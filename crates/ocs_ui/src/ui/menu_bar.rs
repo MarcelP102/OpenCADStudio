@@ -1359,6 +1359,32 @@ impl<'a> From<Title<'a>> for Element<'a, Message> {
 }
 
 #[cfg(test)]
+/// Every menu, flattened to `menu > sub: label | command | shortcut`
+/// lines, `---` for a separator and `[Toolbars]` for the generated list.
+/// The customization file's menus are compared with it.
+pub(crate) fn flat_menus() -> Vec<String> {
+    fn walk(path: &str, entries: &[Entry], out: &mut Vec<String>) {
+        for entry in entries {
+            match entry {
+                Entry::Cmd(label, line, shortcut) => {
+                    out.push(format!("{path}: {label} | {line} | {shortcut}"))
+                }
+                Entry::Sep => out.push(format!("{path}: ---")),
+                Entry::Sub(label, sub) if std::ptr::eq(*sub, TOOLBARS) => {
+                    out.push(format!("{path}: [{label}]"))
+                }
+                Entry::Sub(label, sub) => walk(&format!("{path} > {label}"), sub, out),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (title, entries) in MENUS {
+        walk(title, entries, &mut out);
+    }
+    out
+}
+
+#[cfg(test)]
 mod tests {
     use super::MENUS;
 

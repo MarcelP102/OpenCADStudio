@@ -1,10 +1,54 @@
 //! Build script: pairs the 32 px icons with their 16 px drawings for the
-//! UI (`icon_pairs.rs` in `OUT_DIR`).
+//! UI (`icon_pairs.rs` in `OUT_DIR`), and names every 16 px icon for the
+//! customization file (`icon_names.rs`).
 
 use std::path::{Path, PathBuf};
 
 fn main() {
     write_icon_pairs();
+    write_icon_names();
+}
+
+/// Name every 16 px icon (`assets/icons/<name>.svg`, outside `32/`) in
+/// `$OUT_DIR/icon_names.rs`, sorted, so a customization file can refer to
+/// a built-in picture as `draw/line`.
+fn write_icon_names() {
+    let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("manifest dir"));
+    let icons = manifest.join("../../assets").join("icons");
+    let mut relative = Vec::new();
+    let mut dirs = Vec::new();
+    collect_svgs(&icons, &icons, &mut relative, &mut dirs);
+    for dir in &dirs {
+        if !dir.starts_with("32") {
+            let watched = Path::new("../../assets").join("icons").join(dir);
+            println!("cargo:rerun-if-changed={}", watched.display());
+        }
+    }
+    let mut named: Vec<(String, PathBuf)> = relative
+        .into_iter()
+        .filter(|path| !path.starts_with("32"))
+        .map(|path| {
+            let name = path
+                .with_extension("")
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join("/");
+            (name, path)
+        })
+        .collect();
+    named.sort();
+    let mut source = String::from("pub static ICON_NAMES: &[(&str, &[u8])] = &[\n");
+    for (name, path) in &named {
+        source.push_str(&format!(
+            "    ({:?}, include_bytes!({:?})),\n",
+            name,
+            icons.join(path).display().to_string()
+        ));
+    }
+    source.push_str("];\n");
+    let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("icon_names.rs");
+    std::fs::write(out, source).expect("write icon_names.rs");
 }
 
 /// Pair every icon drawn for 32 px (`assets/icons/32/<p>`) with its 16 px

@@ -27,6 +27,29 @@ pub use crate::icon_assets::*;
 // build.rs.
 include!(concat!(env!("OUT_DIR"), "/icon_pairs.rs"));
 
+// `ICON_NAMES`: every 16 px icon as `(name, bytes)`, the name being its
+// path below `assets/icons` without `.svg`, sorted; written by build.rs.
+include!(concat!(env!("OUT_DIR"), "/icon_names.rs"));
+
+/// The 16 px drawing of the built-in icon `name` (`draw/line`), for a
+/// customization file's pictures.
+pub fn builtin_icon(name: &str) -> Option<&'static [u8]> {
+    let name = name.trim().trim_end_matches(".svg");
+    ICON_NAMES
+        .binary_search_by(|(known, _)| (*known).cmp(name))
+        .ok()
+        .and_then(|index| ICON_NAMES.get(index))
+        .map(|(_, bytes)| *bytes)
+}
+
+/// The name of the built-in icon drawn by `bytes`, if it is one.
+pub fn builtin_icon_name(bytes: &[u8]) -> Option<&'static str> {
+    ICON_NAMES
+        .iter()
+        .find(|(_, known)| *known == bytes)
+        .map(|(name, _)| *name)
+}
+
 /// The 32 px drawing of the icon whose 16 px drawing is `bytes`, if it has
 /// one.
 ///

@@ -9,10 +9,41 @@
 pub mod xml;
 
 #[cfg(test)]
+mod asset_tests;
+#[cfg(test)]
 mod tests;
 
 use crate::ui::popup::context_menu::MenuCustomization;
 use crate::ui::ribbon::QatPosition;
+
+/// The shipped customization file's text.
+pub const MAIN_CUI: &str = include_str!("../../../../../assets/cui/main.cui");
+
+/// The shipped customization file: the default toolbars, the menu bar,
+/// the Quick Access Toolbar and the workspaces. Read-only; the user's
+/// edits are read on top of it.
+pub fn main_cui() -> &'static CuiFile {
+    static MAIN: std::sync::OnceLock<CuiFile> = std::sync::OnceLock::new();
+    MAIN.get_or_init(|| match xml::read(MAIN_CUI) {
+        Ok(file) => file,
+        Err(err) => {
+            // The asset tests keep this from happening; an empty file keeps
+            // the app usable if it ever does.
+            log::error!("the shipped customization file is broken: {err}");
+            CuiFile::default()
+        }
+    })
+}
+
+/// The picture a tool shows at `size` px: its own, else its command's
+/// ribbon icon.
+pub fn tool_icon(tool: &Tool) -> Option<&'static [u8]> {
+    match &tool.small {
+        Some(Image::Builtin(name)) => crate::ui::icons::builtin_icon(name),
+        Some(Image::File(_)) => None,
+        None => crate::modules::registry::command_icon(&tool.command),
+    }
+}
 
 /// One customization file: a named group of toolbars, menus and the rest.
 #[derive(Clone, Debug, Default, PartialEq)]

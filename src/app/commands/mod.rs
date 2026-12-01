@@ -184,7 +184,7 @@ fn families() -> &'static [&'static AppCommandFamily] {
 
 /// A point modifier a toolbar button sends (`_ENDP`, `_FROM`, ...): only
 /// these macro words, so a button running INSERT or INTERSECT stays a command.
-pub(in crate::app) fn is_point_modifier_token(cmd: &str) -> bool {
+pub(crate) fn is_point_modifier_token(cmd: &str) -> bool {
     const WORDS: [&str; 17] = [
         "_ENDP", "_MID", "_INT", "_APPINT", "_EXT", "_CEN", "_GCEN", "_QUA", "_TAN", "_PER",
         "_PAR", "_INS", "_NOD", "_NEA", "_NON", "_FROM", "_M2P",
