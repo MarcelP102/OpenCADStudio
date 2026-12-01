@@ -1,0 +1,405 @@
+//! The customization file: toolbars, the menu bar, the Quick Access
+//! Toolbar, the shortcut-menu edits and the workspaces, in one model.
+//!
+//! A [`CuiFile`] is one `.cui` file. The shipped main file is read-only;
+//! the user's edits and any partial files are read on top of it. The file
+//! only holds definitions and the *default* placement of each toolbar;
+//! where a toolbar actually sits is kept per workspace in the settings.
+
+pub mod xml;
+
+#[cfg(test)]
+mod tests;
+
+use crate::ui::popup::context_menu::MenuCustomization;
+use crate::ui::ribbon::QatPosition;
+
+/// One customization file: a named group of toolbars, menus and the rest.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CuiFile {
+    /// The group's name. A partial file's aliases are prefixed with it.
+    pub group: String,
+    pub toolbars: Vec<Toolbar>,
+    /// The pull-down menus, in menu-bar order.
+    pub menus: Vec<Menu>,
+    pub qat: Option<QatDef>,
+    /// The hidden rows and added commands of the drawing's shortcut menu.
+    pub context_menu: Option<MenuCustomization>,
+    pub workspaces: Vec<Workspace>,
+    /// Elements this version does not know, kept as their source text so a
+    /// file from a later version survives a save.
+    pub extra: Vec<String>,
+}
+
+impl CuiFile {
+    pub fn toolbar(&self, alias: &str) -> Option<&Toolbar> {
+        self.toolbars
+            .iter()
+            .find(|t| t.alias.eq_ignore_ascii_case(alias))
+    }
+
+    pub fn menu(&self, alias: &str) -> Option<&Menu> {
+        self.menus
+            .iter()
+            .find(|m| m.alias.eq_ignore_ascii_case(alias))
+    }
+
+    pub fn workspace(&self, name: &str) -> Option<&Workspace> {
+        self.workspaces
+            .iter()
+            .find(|w| w.name.eq_ignore_ascii_case(name))
+    }
+}
+
+/// Where a toolbar sits by default, or where a workspace puts it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ToolbarPos {
+    #[default]
+    Floating,
+    Top,
+    Left,
+    Bottom,
+    Right,
+}
+
+impl ToolbarPos {
+    pub const ALL: [ToolbarPos; 5] = [
+        ToolbarPos::Floating,
+        ToolbarPos::Top,
+        ToolbarPos::Left,
+        ToolbarPos::Bottom,
+        ToolbarPos::Right,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            ToolbarPos::Floating => "floating",
+            ToolbarPos::Top => "top",
+            ToolbarPos::Left => "left",
+            ToolbarPos::Bottom => "bottom",
+            ToolbarPos::Right => "right",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<ToolbarPos> {
+        Self::ALL
+            .into_iter()
+            .find(|pos| pos.key().eq_ignore_ascii_case(key.trim()))
+    }
+}
+
+/// A toolbar definition.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Toolbar {
+    /// The name it is found by (`TOOLBAR <alias>`, flyout targets).
+    pub alias: String,
+    /// The shown name. A shipped title is translated through
+    /// `cui-toolbar-<alias>`; a user's title is shown as typed.
+    pub title: String,
+    /// Default placement the first time a workspace shows it.
+    pub pos: ToolbarPos,
+    /// Whether a workspace that does not list it shows it by default.
+    pub display: bool,
+    /// Rows when floating by default.
+    pub rows: u8,
+    pub x: f32,
+    pub y: f32,
+    /// Only a flyout's target: left out of the toolbar lists.
+    pub flyout_only: bool,
+    pub items: Vec<ToolbarItem>,
+    pub extra: Vec<String>,
+}
+
+impl Default for Toolbar {
+    fn default() -> Self {
+        Toolbar {
+            alias: String::new(),
+            title: String::new(),
+            pos: ToolbarPos::Floating,
+            display: false,
+            rows: 1,
+            x: 0.0,
+            y: 0.0,
+            flyout_only: false,
+            items: Vec::new(),
+            extra: Vec::new(),
+        }
+    }
+}
+
+impl Toolbar {
+    /// A toolbar holding a control keeps to one row.
+    pub fn has_control(&self) -> bool {
+        self.items
+            .iter()
+            .any(|item| matches!(item, ToolbarItem::Control(_)))
+    }
+}
+
+/// One item of a toolbar or of the Quick Access Toolbar.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ToolbarItem {
+    Tool(Tool),
+    /// A button that opens another toolbar as a strip of tools.
+    Flyout(Flyout),
+    Separator,
+    Control(ControlKind),
+}
+
+/// A command button (or a menu item).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Tool {
+    /// Stable across edits; generated once.
+    pub id: String,
+    /// Tooltip and menu label.
+    pub title: String,
+    /// The status-bar help line.
+    pub help: String,
+    /// The command line or macro, e.g. `LINE` or `^C^C_ZOOM _E`.
+    pub command: String,
+    /// Shortcut text shown beside a menu item, e.g. `Ctrl+S`.
+    pub shortcut: String,
+    pub small: Option<Image>,
+    pub large: Option<Image>,
+}
+
+/// A flyout button.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Flyout {
+    /// Stable across edits: the key of the last tool picked from it.
+    pub id: String,
+    pub title: String,
+    /// Alias of the toolbar whose tools it lists.
+    pub target: String,
+    /// Its own face. `None` shows the last tool picked (else the first).
+    pub own_icon: Option<Image>,
+}
+
+/// A button's picture.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Image {
+    /// A name in the app's icon set, e.g. `draw/line`.
+    Builtin(String),
+    /// An SVG or PNG file.
+    File(String),
+}
+
+impl Image {
+    const FILE_PREFIX: &'static str = "file:";
+
+    /// The attribute text: a builtin name, or `file:` and a path.
+    pub fn to_attr(&self) -> String {
+        match self {
+            Image::Builtin(name) => name.clone(),
+            Image::File(path) => format!("{}{path}", Self::FILE_PREFIX),
+        }
+    }
+
+    pub fn from_attr(text: &str) -> Option<Image> {
+        let text = text.trim();
+        if text.is_empty() {
+            None
+        } else if let Some(path) = text.strip_prefix(Self::FILE_PREFIX) {
+            Some(Image::File(path.to_string()))
+        } else {
+            Some(Image::Builtin(text.to_string()))
+        }
+    }
+}
+
+/// The controls a toolbar can hold: a list or a picker of their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ControlKind {
+    Layer,
+    Color,
+    Linetype,
+    Lineweight,
+    PlotStyle,
+    TextStyle,
+    DimStyle,
+    TableStyle,
+    MleaderStyle,
+    VisualStyle,
+    NamedView,
+    Ucs,
+    Workspace,
+    ViewportScale,
+    UndoList,
+    RedoList,
+    /// The Quick Access Toolbar's own controls.
+    SwitchWindows,
+    UserInterface,
+    DimLayer,
+    MleaderLayer,
+    CenterLayer,
+}
+
+impl ControlKind {
+    pub const ALL: [ControlKind; 21] = [
+        ControlKind::Layer,
+        ControlKind::Color,
+        ControlKind::Linetype,
+        ControlKind::Lineweight,
+        ControlKind::PlotStyle,
+        ControlKind::TextStyle,
+        ControlKind::DimStyle,
+        ControlKind::TableStyle,
+        ControlKind::MleaderStyle,
+        ControlKind::VisualStyle,
+        ControlKind::NamedView,
+        ControlKind::Ucs,
+        ControlKind::Workspace,
+        ControlKind::ViewportScale,
+        ControlKind::UndoList,
+        ControlKind::RedoList,
+        ControlKind::SwitchWindows,
+        ControlKind::UserInterface,
+        ControlKind::DimLayer,
+        ControlKind::MleaderLayer,
+        ControlKind::CenterLayer,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            ControlKind::Layer => "layer",
+            ControlKind::Color => "color",
+            ControlKind::Linetype => "linetype",
+            ControlKind::Lineweight => "lineweight",
+            ControlKind::PlotStyle => "plot-style",
+            ControlKind::TextStyle => "text-style",
+            ControlKind::DimStyle => "dim-style",
+            ControlKind::TableStyle => "table-style",
+            ControlKind::MleaderStyle => "mleader-style",
+            ControlKind::VisualStyle => "visual-style",
+            ControlKind::NamedView => "named-view",
+            ControlKind::Ucs => "ucs",
+            ControlKind::Workspace => "workspace",
+            ControlKind::ViewportScale => "viewport-scale",
+            ControlKind::UndoList => "undo-list",
+            ControlKind::RedoList => "redo-list",
+            ControlKind::SwitchWindows => "switch-windows",
+            ControlKind::UserInterface => "user-interface",
+            ControlKind::DimLayer => "dim-layer",
+            ControlKind::MleaderLayer => "mleader-layer",
+            ControlKind::CenterLayer => "center-layer",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<ControlKind> {
+        Self::ALL
+            .into_iter()
+            .find(|kind| kind.key().eq_ignore_ascii_case(key.trim()))
+    }
+}
+
+/// A pull-down menu or a submenu.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Menu {
+    pub alias: String,
+    /// The label, with `&` before the mnemonic letter.
+    pub title: String,
+    /// Filled in at run time instead of from `items`: `toolbars` lists the
+    /// toolbars. Empty for an ordinary menu.
+    pub generated: String,
+    pub items: Vec<MenuItem>,
+    pub extra: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum MenuItem {
+    Item(Tool),
+    Sub(Menu),
+    Separator,
+}
+
+/// The Quick Access Toolbar's items.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct QatDef {
+    pub items: Vec<ToolbarItem>,
+}
+
+/// The tool button size: 16, 24 or 32 px.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ButtonSize {
+    #[default]
+    Small,
+    Large,
+    ExtraLarge,
+}
+
+impl ButtonSize {
+    pub const ALL: [ButtonSize; 3] = [ButtonSize::Small, ButtonSize::Large, ButtonSize::ExtraLarge];
+
+    /// The `TOOLBUTTONSIZE` value.
+    pub fn index(self) -> u8 {
+        match self {
+            ButtonSize::Small => 0,
+            ButtonSize::Large => 1,
+            ButtonSize::ExtraLarge => 2,
+        }
+    }
+
+    pub fn from_index(index: i64) -> Option<ButtonSize> {
+        Self::ALL
+            .into_iter()
+            .find(|size| i64::from(size.index()) == index)
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            ButtonSize::Small => "small",
+            ButtonSize::Large => "large",
+            ButtonSize::ExtraLarge => "extra-large",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<ButtonSize> {
+        Self::ALL
+            .into_iter()
+            .find(|size| size.key().eq_ignore_ascii_case(key.trim()))
+    }
+}
+
+pub fn qat_position_key(pos: QatPosition) -> &'static str {
+    match pos {
+        QatPosition::TitleBar => "title-bar",
+        QatPosition::BeforeTabs => "before-tabs",
+        QatPosition::BelowRibbon => "below-ribbon",
+    }
+}
+
+pub fn qat_position_from_key(key: &str) -> Option<QatPosition> {
+    [
+        QatPosition::TitleBar,
+        QatPosition::BeforeTabs,
+        QatPosition::BelowRibbon,
+    ]
+    .into_iter()
+    .find(|pos| qat_position_key(*pos).eq_ignore_ascii_case(key.trim()))
+}
+
+/// A workspace: which bars show, and where its toolbars start out.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Workspace {
+    pub name: String,
+    pub menubar: bool,
+    pub ribbon: bool,
+    pub toolbars: Vec<WorkspaceToolbar>,
+    pub qat_position: QatPosition,
+    pub button_size: ButtonSize,
+    pub extra: Vec<String>,
+}
+
+/// A toolbar a workspace shows, and where.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct WorkspaceToolbar {
+    pub alias: String,
+    pub pos: ToolbarPos,
+    /// Docked: the row on its side (0 nearest the edge of the drawing).
+    pub row: u16,
+    /// Docked: the distance along the row in px.
+    pub offset: f32,
+    /// Floating: the top-left corner.
+    pub x: f32,
+    pub y: f32,
+}

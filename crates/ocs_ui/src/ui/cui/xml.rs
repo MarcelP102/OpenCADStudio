@@ -1,0 +1,517 @@
+//! Reading and writing a `.cui` file.
+//!
+//! ```xml
+//! <CustomizationGroup name="OCS" version="1">
+//!   <Toolbar alias="draw" title="Draw" position="left" display="true">
+//!     <Tool id="draw.line" title="Line" command="LINE" small="draw/line"/>
+//!     <Flyout id="draw.circle" title="Circle" target="draw-circle"/>
+//!     <Separator/>
+//!     <Control kind="layer"/>
+//!   </Toolbar>
+//!   <Menu alias="file" title="&amp;File">
+//!     <Item id="file.new" title="&amp;New" command="NEW"/>
+//!     <Menu alias="file-recent" title="Recent">…</Menu>
+//!     <Separator/>
+//!   </Menu>
+//!   <Qat>…toolbar items…</Qat>
+//!   <ContextMenu><Hide key="ERASE"/><Add title="Hatch" command="HATCH"/></ContextMenu>
+//!   <Workspace name="classic" menubar="true" ribbon="false">
+//!     <Toolbar alias="draw" position="left" row="0" offset="0"/>
+//!   </Workspace>
+//! </CustomizationGroup>
+//! ```
+//!
+//! Elements this version does not know are kept as their source text.
+
+use std::fmt;
+use std::fmt::Write as _;
+
+use super::{
+    qat_position_from_key, qat_position_key, ButtonSize, ControlKind, CuiFile, Flyout, Image, Menu,
+    MenuItem, QatDef, Tool, Toolbar, ToolbarItem, ToolbarPos, Workspace, WorkspaceToolbar,
+};
+use crate::ui::popup::context_menu::MenuCustomization;
+
+/// The format version this code writes.
+pub const VERSION: u32 = 1;
+
+/// How deeply a customization file may nest; real files nest five levels
+/// (group, menu, submenus, item).
+const MAX_XML_DEPTH: usize = 64;
+
+/// A file that could not be read, with the line where it went wrong.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CuiError {
+    /// 1-based; 0 when the error is not tied to a line.
+    pub line: u32,
+    pub message: String,
+}
+
+impl fmt::Display for CuiError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.line > 0 {
+            write!(f, "line {}: {}", self.line, self.message)
+        } else {
+            f.write_str(&self.message)
+        }
+    }
+}
+
+impl std::error::Error for CuiError {}
+
+type Node<'a, 'input> = roxmltree::Node<'a, 'input>;
+
+/// Read a customization file's text.
+pub fn read(text: &str) -> Result<CuiFile, CuiError> {
+    let text = text.trim_start_matches('\u{feff}');
+    if !crate::xml_depth::within(text, MAX_XML_DEPTH) {
+        return Err(CuiError {
+            line: 0,
+            message: format!("the file nests deeper than {MAX_XML_DEPTH} levels"),
+        });
+    }
+    let doc = roxmltree::Document::parse(text).map_err(|e| CuiError {
+        line: e.pos().row,
+        message: e.to_string(),
+    })?;
+    let reader = Reader { doc: &doc, text };
+    reader.group(doc.root_element())
+}
+
+struct Reader<'a, 'input> {
+    doc: &'a roxmltree::Document<'input>,
+    text: &'input str,
+}
+
+impl<'a, 'input> Reader<'a, 'input> {
+    fn error(&self, node: Node<'a, 'input>, message: impl Into<String>) -> CuiError {
+        CuiError {
+            line: self.doc.text_pos_at(node.range().start).row,
+            message: message.into(),
+        }
+    }
+
+    fn raw(&self, node: Node<'a, 'input>) -> String {
+        self.text[node.range()].to_string()
+    }
+
+    fn required(&self, node: Node<'a, 'input>, name: &str) -> Result<String, CuiError> {
+        match node.attribute(name) {
+            Some(value) if !value.trim().is_empty() => Ok(value.to_string()),
+            _ => Err(self.error(
+                node,
+                format!("<{}> needs a \"{name}\" attribute", node.tag_name().name()),
+            )),
+        }
+    }
+
+    fn bool_attr(
+        &self,
+        node: Node<'a, 'input>,
+        name: &str,
+        default: bool,
+    ) -> Result<bool, CuiError> {
+        match node.attribute(name).map(str::trim) {
+            None => Ok(default),
+            Some("true" | "1" | "yes") => Ok(true),
+            Some("false" | "0" | "no") => Ok(false),
+            Some(other) => {
+                Err(self.error(node, format!("\"{name}\" is not true or false: {other}")))
+            }
+        }
+    }
+
+    fn num_attr<T: std::str::FromStr>(
+        &self,
+        node: Node<'a, 'input>,
+        name: &str,
+        default: T,
+    ) -> Result<T, CuiError> {
+        match node.attribute(name) {
+            None => Ok(default),
+            Some(text) => text
+                .trim()
+                .parse()
+                .map_err(|_| self.error(node, format!("\"{name}\" is not a number: {text}"))),
+        }
+    }
+
+    fn pos_attr(&self, node: Node<'a, 'input>) -> Result<ToolbarPos, CuiError> {
+        match node.attribute("position") {
+            None => Ok(ToolbarPos::Floating),
+            Some(text) => ToolbarPos::from_key(text)
+                .ok_or_else(|| self.error(node, format!("unknown position: {text}"))),
+        }
+    }
+
+    fn group(&self, root: Node<'a, 'input>) -> Result<CuiFile, CuiError> {
+        if !root.has_tag_name("CustomizationGroup") {
+            return Err(self.error(root, "not a customization file"));
+        }
+        let mut file = CuiFile {
+            group: root.attribute("name").unwrap_or_default().to_string(),
+            ..CuiFile::default()
+        };
+        for node in root.children().filter(Node::is_element) {
+            match node.tag_name().name() {
+                "Toolbar" => file.toolbars.push(self.toolbar(node)?),
+                "Menu" => file.menus.push(self.menu(node)?),
+                "Qat" => {
+                    file.qat = Some(QatDef {
+                        items: self.toolbar_items(node, &mut Vec::new())?,
+                    })
+                }
+                "ContextMenu" => file.context_menu = Some(self.context_menu(node)?),
+                "Workspace" => file.workspaces.push(self.workspace(node)?),
+                _ => file.extra.push(self.raw(node)),
+            }
+        }
+        Ok(file)
+    }
+
+    fn toolbar(&self, node: Node<'a, 'input>) -> Result<Toolbar, CuiError> {
+        let mut toolbar = Toolbar {
+            alias: self.required(node, "alias")?,
+            title: node.attribute("title").unwrap_or_default().to_string(),
+            pos: self.pos_attr(node)?,
+            display: self.bool_attr(node, "display", false)?,
+            rows: self.num_attr(node, "rows", 1u8)?.max(1),
+            x: self.num_attr(node, "x", 0.0f32)?,
+            y: self.num_attr(node, "y", 0.0f32)?,
+            flyout_only: self.bool_attr(node, "flyoutOnly", false)?,
+            ..Toolbar::default()
+        };
+        toolbar.items = self.toolbar_items(node, &mut toolbar.extra)?;
+        Ok(toolbar)
+    }
+
+    fn toolbar_items(
+        &self,
+        parent: Node<'a, 'input>,
+        extra: &mut Vec<String>,
+    ) -> Result<Vec<ToolbarItem>, CuiError> {
+        let mut items = Vec::new();
+        for node in parent.children().filter(Node::is_element) {
+            match node.tag_name().name() {
+                "Tool" => items.push(ToolbarItem::Tool(self.tool(node)?)),
+                "Flyout" => items.push(ToolbarItem::Flyout(Flyout {
+                    id: node.attribute("id").unwrap_or_default().to_string(),
+                    title: node.attribute("title").unwrap_or_default().to_string(),
+                    target: self.required(node, "target")?,
+                    own_icon: node.attribute("ownIcon").and_then(Image::from_attr),
+                })),
+                "Separator" => items.push(ToolbarItem::Separator),
+                "Control" => {
+                    let kind = self.required(node, "kind")?;
+                    let kind = ControlKind::from_key(&kind)
+                        .ok_or_else(|| self.error(node, format!("unknown control: {kind}")))?;
+                    items.push(ToolbarItem::Control(kind));
+                }
+                _ => extra.push(self.raw(node)),
+            }
+        }
+        Ok(items)
+    }
+
+    fn tool(&self, node: Node<'a, 'input>) -> Result<Tool, CuiError> {
+        Ok(Tool {
+            id: node.attribute("id").unwrap_or_default().to_string(),
+            title: node.attribute("title").unwrap_or_default().to_string(),
+            help: node.attribute("help").unwrap_or_default().to_string(),
+            command: self.required(node, "command")?,
+            shortcut: node.attribute("shortcut").unwrap_or_default().to_string(),
+            small: node.attribute("small").and_then(Image::from_attr),
+            large: node.attribute("large").and_then(Image::from_attr),
+        })
+    }
+
+    fn menu(&self, node: Node<'a, 'input>) -> Result<Menu, CuiError> {
+        let mut menu = Menu {
+            alias: self.required(node, "alias")?,
+            title: node.attribute("title").unwrap_or_default().to_string(),
+            generated: node.attribute("generated").unwrap_or_default().to_string(),
+            ..Menu::default()
+        };
+        for child in node.children().filter(Node::is_element) {
+            match child.tag_name().name() {
+                "Item" => menu.items.push(MenuItem::Item(self.tool(child)?)),
+                "Menu" => menu.items.push(MenuItem::Sub(self.menu(child)?)),
+                "Separator" => menu.items.push(MenuItem::Separator),
+                _ => menu.extra.push(self.raw(child)),
+            }
+        }
+        Ok(menu)
+    }
+
+    fn context_menu(&self, node: Node<'a, 'input>) -> Result<MenuCustomization, CuiError> {
+        let mut edits = MenuCustomization::default();
+        for child in node.children().filter(Node::is_element) {
+            match child.tag_name().name() {
+                "Hide" => edits.hidden.push(self.required(child, "key")?),
+                "Add" => edits.custom.push((
+                    child.attribute("title").unwrap_or_default().to_string(),
+                    self.required(child, "command")?,
+                )),
+                // A shortcut-menu edit this version cannot apply is dropped:
+                // the shortcut menu itself is built in code.
+                _ => {}
+            }
+        }
+        Ok(edits)
+    }
+
+    fn workspace(&self, node: Node<'a, 'input>) -> Result<Workspace, CuiError> {
+        let mut workspace = Workspace {
+            name: self.required(node, "name")?,
+            menubar: self.bool_attr(node, "menubar", false)?,
+            ribbon: self.bool_attr(node, "ribbon", false)?,
+            ..Workspace::default()
+        };
+        if let Some(text) = node.attribute("qatPosition") {
+            workspace.qat_position = qat_position_from_key(text)
+                .ok_or_else(|| self.error(node, format!("unknown QAT position: {text}")))?;
+        }
+        if let Some(text) = node.attribute("buttonSize") {
+            workspace.button_size = ButtonSize::from_key(text)
+                .ok_or_else(|| self.error(node, format!("unknown button size: {text}")))?;
+        }
+        for child in node.children().filter(Node::is_element) {
+            if child.has_tag_name("Toolbar") {
+                workspace.toolbars.push(WorkspaceToolbar {
+                    alias: self.required(child, "alias")?,
+                    pos: self.pos_attr(child)?,
+                    row: self.num_attr(child, "row", 0u16)?,
+                    offset: self.num_attr(child, "offset", 0.0f32)?,
+                    x: self.num_attr(child, "x", 0.0f32)?,
+                    y: self.num_attr(child, "y", 0.0f32)?,
+                });
+            } else {
+                workspace.extra.push(self.raw(child));
+            }
+        }
+        Ok(workspace)
+    }
+}
+
+/// Write a customization file as text.
+pub fn write(file: &CuiFile) -> String {
+    let mut out = String::new();
+    out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    let _ = writeln!(
+        out,
+        "<CustomizationGroup name=\"{}\" version=\"{VERSION}\">",
+        escape(&file.group)
+    );
+    for toolbar in &file.toolbars {
+        write_toolbar(&mut out, toolbar, 1);
+    }
+    for menu in &file.menus {
+        write_menu(&mut out, menu, 1);
+    }
+    if let Some(qat) = &file.qat {
+        open(&mut out, 1, "Qat", &[], qat.items.is_empty());
+        if !qat.items.is_empty() {
+            write_items(&mut out, &qat.items, 2);
+            close(&mut out, 1, "Qat");
+        }
+    }
+    if let Some(edits) = &file.context_menu {
+        let empty = edits.hidden.is_empty() && edits.custom.is_empty();
+        open(&mut out, 1, "ContextMenu", &[], empty);
+        if !empty {
+            for key in &edits.hidden {
+                open(&mut out, 2, "Hide", &[("key", key.clone())], true);
+            }
+            for (title, command) in &edits.custom {
+                let attrs = [("title", title.clone()), ("command", command.clone())];
+                open(&mut out, 2, "Add", &attrs, true);
+            }
+            close(&mut out, 1, "ContextMenu");
+        }
+    }
+    for workspace in &file.workspaces {
+        write_workspace(&mut out, workspace, 1);
+    }
+    write_extra(&mut out, &file.extra, 1);
+    out.push_str("</CustomizationGroup>\n");
+    out
+}
+
+fn write_toolbar(out: &mut String, toolbar: &Toolbar, depth: usize) {
+    let mut attrs = vec![
+        ("alias", toolbar.alias.clone()),
+        ("title", toolbar.title.clone()),
+        ("position", toolbar.pos.key().to_string()),
+        ("display", toolbar.display.to_string()),
+    ];
+    if toolbar.rows != 1 {
+        attrs.push(("rows", toolbar.rows.to_string()));
+    }
+    if toolbar.x != 0.0 || toolbar.y != 0.0 {
+        attrs.push(("x", toolbar.x.to_string()));
+        attrs.push(("y", toolbar.y.to_string()));
+    }
+    if toolbar.flyout_only {
+        attrs.push(("flyoutOnly", "true".to_string()));
+    }
+    let empty = toolbar.items.is_empty() && toolbar.extra.is_empty();
+    open(out, depth, "Toolbar", &attrs, empty);
+    if !empty {
+        write_items(out, &toolbar.items, depth + 1);
+        write_extra(out, &toolbar.extra, depth + 1);
+        close(out, depth, "Toolbar");
+    }
+}
+
+fn write_items(out: &mut String, items: &[ToolbarItem], depth: usize) {
+    for item in items {
+        match item {
+            ToolbarItem::Tool(tool) => write_tool(out, "Tool", tool, depth),
+            ToolbarItem::Flyout(flyout) => {
+                let mut attrs = vec![
+                    ("id", flyout.id.clone()),
+                    ("title", flyout.title.clone()),
+                    ("target", flyout.target.clone()),
+                ];
+                if let Some(image) = &flyout.own_icon {
+                    attrs.push(("ownIcon", image.to_attr()));
+                }
+                open(out, depth, "Flyout", &attrs, true);
+            }
+            ToolbarItem::Separator => open(out, depth, "Separator", &[], true),
+            ToolbarItem::Control(kind) => open(
+                out,
+                depth,
+                "Control",
+                &[("kind", kind.key().to_string())],
+                true,
+            ),
+        }
+    }
+}
+
+fn write_tool(out: &mut String, tag: &str, tool: &Tool, depth: usize) {
+    let mut attrs = vec![
+        ("id", tool.id.clone()),
+        ("title", tool.title.clone()),
+        ("command", tool.command.clone()),
+    ];
+    if !tool.help.is_empty() {
+        attrs.push(("help", tool.help.clone()));
+    }
+    if !tool.shortcut.is_empty() {
+        attrs.push(("shortcut", tool.shortcut.clone()));
+    }
+    if let Some(image) = &tool.small {
+        attrs.push(("small", image.to_attr()));
+    }
+    if let Some(image) = &tool.large {
+        attrs.push(("large", image.to_attr()));
+    }
+    open(out, depth, tag, &attrs, true);
+}
+
+fn write_menu(out: &mut String, menu: &Menu, depth: usize) {
+    let mut attrs = vec![("alias", menu.alias.clone()), ("title", menu.title.clone())];
+    if !menu.generated.is_empty() {
+        attrs.push(("generated", menu.generated.clone()));
+    }
+    let empty = menu.items.is_empty() && menu.extra.is_empty();
+    open(out, depth, "Menu", &attrs, empty);
+    if empty {
+        return;
+    }
+    for item in &menu.items {
+        match item {
+            MenuItem::Item(tool) => write_tool(out, "Item", tool, depth + 1),
+            MenuItem::Sub(sub) => write_menu(out, sub, depth + 1),
+            MenuItem::Separator => open(out, depth + 1, "Separator", &[], true),
+        }
+    }
+    write_extra(out, &menu.extra, depth + 1);
+    close(out, depth, "Menu");
+}
+
+fn write_workspace(out: &mut String, workspace: &Workspace, depth: usize) {
+    let attrs = [
+        ("name", workspace.name.clone()),
+        ("menubar", workspace.menubar.to_string()),
+        ("ribbon", workspace.ribbon.to_string()),
+        (
+            "qatPosition",
+            qat_position_key(workspace.qat_position).to_string(),
+        ),
+        ("buttonSize", workspace.button_size.key().to_string()),
+    ];
+    let empty = workspace.toolbars.is_empty() && workspace.extra.is_empty();
+    open(out, depth, "Workspace", &attrs, empty);
+    if empty {
+        return;
+    }
+    for toolbar in &workspace.toolbars {
+        let mut attrs = vec![
+            ("alias", toolbar.alias.clone()),
+            ("position", toolbar.pos.key().to_string()),
+        ];
+        if toolbar.pos == ToolbarPos::Floating {
+            attrs.push(("x", toolbar.x.to_string()));
+            attrs.push(("y", toolbar.y.to_string()));
+        } else {
+            attrs.push(("row", toolbar.row.to_string()));
+            attrs.push(("offset", toolbar.offset.to_string()));
+        }
+        open(out, depth + 1, "Toolbar", &attrs, true);
+    }
+    write_extra(out, &workspace.extra, depth + 1);
+    close(out, depth, "Workspace");
+}
+
+fn write_extra(out: &mut String, extra: &[String], depth: usize) {
+    for raw in extra {
+        indent(out, depth);
+        out.push_str(raw);
+        out.push('\n');
+    }
+}
+
+fn indent(out: &mut String, depth: usize) {
+    for _ in 0..depth {
+        out.push_str("  ");
+    }
+}
+
+fn open(out: &mut String, depth: usize, tag: &str, attrs: &[(&str, String)], empty: bool) {
+    indent(out, depth);
+    out.push('<');
+    out.push_str(tag);
+    for (name, value) in attrs {
+        let _ = write!(out, " {name}=\"{}\"", escape(value));
+    }
+    out.push_str(if empty { "/>\n" } else { ">\n" });
+}
+
+fn close(out: &mut String, depth: usize, tag: &str) {
+    indent(out, depth);
+    let _ = writeln!(out, "</{tag}>");
+}
+
+/// Attribute text, escaped so it reads back exactly: markup characters and
+/// the whitespace an attribute would otherwise lose become references, and
+/// characters XML 1.0 cannot hold are dropped.
+fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\t' => out.push_str("&#9;"),
+            '\n' => out.push_str("&#10;"),
+            '\r' => out.push_str("&#13;"),
+            c if (c as u32) < 0x20 || c == '\u{FFFE}' || c == '\u{FFFF}' => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
