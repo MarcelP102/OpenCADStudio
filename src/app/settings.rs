@@ -316,6 +316,12 @@ pub struct UserSettings {
     pub status_bar_hidden: bool,
     /// RIBBONCLOSE hid the ribbon; RIBBON brings it back.
     pub ribbon_closed: bool,
+    /// The toolbars each workspace shows and where, by workspace name. A
+    /// workspace with no entry is seeded from the customization file.
+    pub toolbar_layouts: std::collections::BTreeMap<String, crate::ui::toolbars::ToolbarLayout>,
+    /// The tool each flyout shows on its face (the last one picked), by
+    /// flyout id.
+    pub flyout_last: std::collections::BTreeMap<String, String>,
     /// COMMANDLINEHIDE (Ctrl+9) hid the command line; COMMANDLINE shows it.
     pub command_line_hidden: bool,
     /// The Layer Manager's column order; a hidden column is led by `-`.
@@ -953,6 +959,8 @@ impl Default for UserSettings {
             menu_bar_position: MenuBarPosition::OwnRow,
             status_bar_hidden: false,
             ribbon_closed: false,
+            toolbar_layouts: Default::default(),
+            flyout_last: Default::default(),
             command_line_hidden: false,
             layer_columns: Vec::new(),
             ribbon_layers_follow_filter: false,

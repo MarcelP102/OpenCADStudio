@@ -435,7 +435,7 @@ pub struct Workspace {
 pub struct WorkspaceToolbar {
     pub alias: String,
     pub pos: ToolbarPos,
-    /// Docked: the row on its side (0 nearest the edge of the drawing).
+    /// Docked: the row on its side (0 at the window edge).
     pub row: u16,
     /// Docked: the distance along the row in px.
     pub offset: f32,

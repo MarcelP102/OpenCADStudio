@@ -1,0 +1,313 @@
+use iced::{Point, Rectangle, Size};
+
+use super::layout::*;
+use crate::ui::cui::{main_cui, ToolbarPos, Workspace, WorkspaceToolbar};
+
+const THICK: f32 = 26.0;
+
+fn len(alias: &str) -> f32 {
+    match alias {
+        "long" => 700.0,
+        _ => 200.0,
+    }
+}
+
+fn docked(side: Side, row: u16, offset: f32) -> Placement {
+    Placement::Docked { side, row, offset }
+}
+
+fn area() -> Rectangle {
+    Rectangle::new(Point::new(0.0, 100.0), Size::new(1000.0, 600.0))
+}
+
+fn ctx<'a>(lengths: &'a dyn Fn(&str) -> f32) -> DropContext<'a> {
+    DropContext {
+        area: area(),
+        thickness: THICK,
+        len: 200.0,
+        grab: 5.0,
+        lengths,
+    }
+}
+
+fn starts(rows: &[Vec<Slot>]) -> Vec<Vec<(String, f32)>> {
+    rows.iter()
+        .map(|row| row.iter().map(|s| (s.alias.clone(), s.start)).collect())
+        .collect()
+}
+
+#[test]
+fn rows_pack_in_offset_order_without_overlap() {
+    let mut layout = ToolbarLayout::default();
+    layout.show("b", docked(Side::Top, 0, 1.0));
+    layout.show("a", docked(Side::Top, 0, 0.0));
+    layout.show("c", docked(Side::Top, 0, 600.0));
+    let rows = layout.rows(Side::Top, 1000.0, &len);
+    assert_eq!(
+        starts(&rows),
+        [[("a".into(), 0.0), ("b".into(), 202.0), ("c".into(), 600.0)]]
+    );
+}
+
+#[test]
+fn an_overflowing_row_wraps_and_a_long_toolbar_slides_back() {
+    let mut layout = ToolbarLayout::default();
+    layout.show("a", docked(Side::Top, 0, 0.0));
+    layout.show("long", docked(Side::Top, 0, 1.0));
+    layout.show("c", docked(Side::Top, 1, 0.0));
+    // a (0–200) + long (202–902) fit 1000; at 800 long wraps.
+    let rows = layout.rows(Side::Top, 800.0, &len);
+    assert_eq!(
+        starts(&rows),
+        [
+            vec![("a".to_string(), 0.0)],
+            vec![("long".to_string(), 0.0)],
+            vec![("c".to_string(), 0.0)]
+        ]
+    );
+    // An offset past the end slides back to fit.
+    let mut layout = ToolbarLayout::default();
+    layout.show("a", docked(Side::Left, 0, 950.0));
+    let rows = layout.rows(Side::Left, 1000.0, &len);
+    assert_eq!(starts(&rows), [[("a".to_string(), 800.0)]]);
+    assert_eq!(
+        layout.band_thickness(Side::Left, 1000.0, THICK, &len),
+        THICK
+    );
+    assert_eq!(layout.band_thickness(Side::Right, 1000.0, THICK, &len), 0.0);
+}
+
+#[test]
+fn a_drop_near_each_edge_docks_there() {
+    let layout = ToolbarLayout::default();
+    let ctx = ctx(&len);
+    let cases = [
+        (Point::new(300.0, 110.0), Side::Top),
+        (Point::new(300.0, 690.0), Side::Bottom),
+        (Point::new(10.0, 400.0), Side::Left),
+        (Point::new(990.0, 400.0), Side::Right),
+    ];
+    for (point, side) in cases {
+        match drop_target(&layout, "x", &ctx, point, false) {
+            DropTarget::NewRow {
+                side: s, row: 0, ..
+            } => assert_eq!(s, side, "{point:?}"),
+            other => panic!("{point:?}: {other:?}"),
+        }
+    }
+    // In the middle it floats, the grab kept.
+    assert_eq!(
+        drop_target(&layout, "x", &ctx, Point::new(500.0, 400.0), false),
+        DropTarget::Float(Point::new(495.0, 399.0))
+    );
+}
+
+#[test]
+fn a_drop_between_two_toolbars_and_beyond_the_last_row() {
+    let mut layout = ToolbarLayout::default();
+    layout.show("a", docked(Side::Top, 0, 0.0));
+    layout.show("b", docked(Side::Top, 0, 400.0));
+    let ctx = ctx(&len);
+    let target = drop_target(&layout, "x", &ctx, Point::new(255.0, 110.0), false);
+    assert_eq!(
+        target,
+        DropTarget::Row {
+            side: Side::Top,
+            row: 0,
+            offset: 250.0
+        }
+    );
+    layout.apply_drop("x", target);
+    let rows = layout.rows(Side::Top, 1000.0, &len);
+    assert_eq!(
+        starts(&rows),
+        [[("a".into(), 0.0), ("x".into(), 250.0), ("b".into(), 452.0)]]
+    );
+    // Just under the row: a new row 1.
+    let target = drop_target(
+        &layout,
+        "y",
+        &ctx,
+        Point::new(50.0, 100.0 + THICK + 3.0),
+        false,
+    );
+    assert!(
+        matches!(
+            target,
+            DropTarget::NewRow {
+                side: Side::Top,
+                row: 1,
+                ..
+            }
+        ),
+        "{target:?}"
+    );
+}
+
+#[test]
+fn a_new_row_between_rows_moves_the_outer_ones_in() {
+    let mut layout = ToolbarLayout::default();
+    layout.show("a", docked(Side::Left, 0, 0.0));
+    layout.show("b", docked(Side::Left, 1, 0.0));
+    layout.apply_drop(
+        "c",
+        DropTarget::NewRow {
+            side: Side::Left,
+            row: 1,
+            offset: 0.0,
+        },
+    );
+    assert_eq!(layout.placement("b"), Some(docked(Side::Left, 2, 0.0)));
+    assert_eq!(layout.placement("c"), Some(docked(Side::Left, 1, 0.0)));
+    // Hiding the middle row closes the gap.
+    layout.hide("c");
+    assert_eq!(layout.placement("b"), Some(docked(Side::Left, 1, 0.0)));
+}
+
+#[test]
+fn ctrl_or_a_lock_keeps_it_floating() {
+    let layout = ToolbarLayout::default();
+    let target = drop_target(&layout, "x", &ctx(&len), Point::new(300.0, 110.0), true);
+    assert!(matches!(target, DropTarget::Float(_)));
+}
+
+#[test]
+fn floating_toolbars_stack_and_keep_their_shape() {
+    let mut layout = ToolbarLayout::default();
+    layout.show(
+        "a",
+        Placement::Floating {
+            x: 1.0,
+            y: 2.0,
+            cols: 3,
+        },
+    );
+    layout.show(
+        "b",
+        Placement::Floating {
+            x: 5.0,
+            y: 5.0,
+            cols: 0,
+        },
+    );
+    assert_eq!(layout.z, ["a", "b"]);
+    layout.raise("a");
+    assert_eq!(layout.z, ["b", "a"]);
+    layout.apply_drop("a", DropTarget::Float(Point::new(10.0, 20.0)));
+    assert_eq!(
+        layout.placement("a"),
+        Some(Placement::Floating {
+            x: 10.0,
+            y: 20.0,
+            cols: 3
+        })
+    );
+    layout.apply_drop(
+        "a",
+        DropTarget::Row {
+            side: Side::Top,
+            row: 0,
+            offset: 0.0,
+        },
+    );
+    assert_eq!(layout.z, ["b"]);
+    assert!(layout.hide("b"));
+    assert!(!layout.hide("b"));
+}
+
+fn cells(pattern: &str) -> Vec<Cell> {
+    pattern
+        .chars()
+        .map(|c| Cell {
+            len: if c == '|' { 7.0 } else { 22.0 },
+            separator: c == '|',
+        })
+        .collect()
+}
+
+#[test]
+fn reflow_breaks_lines_and_drops_separators_at_the_breaks() {
+    let items = cells("ab|cd|ef");
+    assert_eq!(reflow(&items, 0), [vec![0, 1, 2, 3, 4, 5, 6, 7]]);
+    assert_eq!(reflow(&items, 2), [vec![0, 1], vec![3, 4], vec![6, 7]]);
+    assert_eq!(reflow(&items, 3), [vec![0, 1, 2, 3], vec![4, 5, 6, 7]]);
+    assert_eq!(reflow(&items, 1).len(), 6);
+    let lines = reflow(&items, 3);
+    assert_eq!(lines_size(&items, &lines, 26.0), Size::new(73.0, 52.0));
+    assert_eq!(cols_for_width(&items, 75.0), 3);
+    assert_eq!(cols_for_width(&items, 10.0), 1);
+    assert_eq!(cols_for_rows(&items, 2), 3);
+    assert_eq!(cols_for_rows(&items, 0), 6);
+}
+
+#[test]
+fn a_floating_toolbar_stays_on_screen() {
+    let window = Rectangle::new(Point::ORIGIN, Size::new(800.0, 600.0));
+    let size = Size::new(200.0, 30.0);
+    assert_eq!(
+        clamp_floating(Point::new(900.0, -50.0), size, window),
+        Point::new(600.0, 0.0)
+    );
+    assert_eq!(
+        clamp_floating(Point::new(50.0, 60.0), size, window),
+        Point::new(50.0, 60.0)
+    );
+    // Wider than the window: some of it stays.
+    let wide = Size::new(1000.0, 30.0);
+    let at = clamp_floating(Point::new(700.0, 10.0), wide, window);
+    assert!(at.x <= 800.0 - 800.0_f32.min(1000.0), "{at:?}");
+}
+
+#[test]
+fn a_workspace_seeds_its_layout() {
+    let workspace = Workspace {
+        toolbars: vec![
+            WorkspaceToolbar {
+                alias: "draw".into(),
+                pos: ToolbarPos::Left,
+                row: 3,
+                offset: 0.0,
+                ..WorkspaceToolbar::default()
+            },
+            WorkspaceToolbar {
+                alias: "zoom".into(),
+                pos: ToolbarPos::Floating,
+                x: 40.0,
+                y: 50.0,
+                ..WorkspaceToolbar::default()
+            },
+        ],
+        ..Workspace::default()
+    };
+    let layout = ToolbarLayout::seed(&workspace);
+    assert_eq!(layout.placement("DRAW"), Some(docked(Side::Left, 0, 0.0)));
+    assert_eq!(
+        layout.placement("zoom"),
+        Some(Placement::Floating {
+            x: 40.0,
+            y: 50.0,
+            cols: 0
+        })
+    );
+    let classic = ToolbarLayout::seed(main_cui().workspace("classic").expect("classic"));
+    assert_eq!(classic.shown.len(), 6);
+}
+
+#[test]
+fn a_layout_round_trips_through_json() {
+    let mut layout = ToolbarLayout::default();
+    layout.show("a", docked(Side::Bottom, 0, 12.0));
+    layout.show(
+        "b",
+        Placement::Floating {
+            x: 1.0,
+            y: 2.0,
+            cols: 4,
+        },
+    );
+    let json = serde_json::to_string(&layout).unwrap();
+    assert_eq!(
+        serde_json::from_str::<ToolbarLayout>(&json).unwrap(),
+        layout
+    );
+}
