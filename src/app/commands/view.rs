@@ -1957,7 +1957,6 @@ fn start_cuiimport_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) 
     let cmd = command_text;
     let path = cmd
         .trim_start_matches("CUIIMPORT")
-        .trim_start_matches("CUILOAD")
         .trim();
     if path.is_empty() {
         app.command_line.push_info(
@@ -1971,11 +1970,6 @@ fn start_cuiimport_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) 
 
 inventory::submit!(crate::app::commands::AppCommandPrefix {
     prefix: "CUIIMPORT ",
-    start: start_cuiimport_args,
-});
-
-inventory::submit!(crate::app::commands::AppCommandPrefix {
-    prefix: "CUILOAD ",
     start: start_cuiimport_args,
 });
 
@@ -4660,6 +4654,6 @@ mod viewport_highlight_tests {
 }
 
 inventory::submit!(crate::command::CommandStart {
-    names: &["CUIIMPORT", "CUILOAD"],
+    names: &["CUIIMPORT"],
     start: || Box::new(crate::command::ValuePromptCommand::new("CUIIMPORT", "CUIIMPORT  shortcuts file to load:")),
 });

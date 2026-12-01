@@ -11672,3 +11672,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = Plik jest większy niż 1 MB.
+    .no-group = Plik nie ma nazwy grupy.
+    .no-groups = Nie wczytano żadnych częściowych plików dostosowania.
+    .groups = Wczytane częściowe pliki dostosowania: { $groups }
+    .save-failed = Nie można zapisać plików dostosowania: { $error }
+    .loaded = CUILOAD: wczytano „{ $group }” z „{ $path }”.
+    .load-failed = CUILOAD: nie można odczytać „{ $path }”: { $error }
+    .web-upload = W aplikacji webowej wczytaj częściowy plik dostosowania z okna Dostosuj.
+    .unload-usage = Użycie: CUIUNLOAD <group> — usuwa częściowy plik dostosowania.
+    .unloaded = CUIUNLOAD: usunięto „{ $group }”.
+    .not-loaded = CUIUNLOAD: nie wczytano częściowego pliku dostosowania „{ $group }”.
+    .read-failed = Nie można odczytać pliku dostosowania, używany jest plik dostarczony: { $problem }

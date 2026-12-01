@@ -11669,3 +11669,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = Fayl 1 MB dan katta.
+    .no-group = Faylda guruh nomi yo'q.
+    .no-groups = Qisman moslash fayllari yuklanmagan.
+    .groups = Yuklangan qisman moslash fayllari: { $groups }
+    .save-failed = Moslash fayllarini saqlab bo'lmadi: { $error }
+    .loaded = CUILOAD: "{ $group }" "{ $path }" dan yuklandi.
+    .load-failed = CUILOAD: "{ $path }" ni o'qib bo'lmadi: { $error }
+    .web-upload = Veb ilovada qisman moslash faylini Moslash oynasidan yuklang.
+    .unload-usage = Foydalanish: CUIUNLOAD <group> — qisman moslash faylini olib tashlash.
+    .unloaded = CUIUNLOAD: "{ $group }" olib tashlandi.
+    .not-loaded = CUIUNLOAD: "{ $group }" qisman moslash fayli yuklanmagan.
+    .read-failed = Moslash faylini o'qib bo'lmadi, standart fayl ishlatiladi: { $problem }

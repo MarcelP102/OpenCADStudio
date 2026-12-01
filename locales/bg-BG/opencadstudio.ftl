@@ -11670,3 +11670,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = Файлът е по-голям от 1 MB.
+    .no-group = Файлът няма име на група.
+    .no-groups = Няма заредени частични файлове за персонализиране.
+    .groups = Заредени частични файлове за персонализиране: { $groups }
+    .save-failed = Файловете за персонализиране не можаха да бъдат записани: { $error }
+    .loaded = CUILOAD: заредено „{ $group }“ от „{ $path }“.
+    .load-failed = CUILOAD: „{ $path }“ не може да бъде прочетен: { $error }
+    .web-upload = В уеб приложението заредете частичен файл за персонализиране от прозореца „Персонализиране“.
+    .unload-usage = Употреба: CUIUNLOAD <group> — разтоварва частичен файл за персонализиране.
+    .unloaded = CUIUNLOAD: „{ $group }“ е разтоварено.
+    .not-loaded = CUIUNLOAD: няма зареден частичен файл за персонализиране „{ $group }“.
+    .read-failed = Файл за персонализиране не можа да бъде прочетен, използва се доставеният: { $problem }

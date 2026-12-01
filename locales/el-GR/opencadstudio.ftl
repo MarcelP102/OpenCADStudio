@@ -11670,3 +11670,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = Το αρχείο είναι μεγαλύτερο από 1 MB.
+    .no-group = Το αρχείο δεν έχει όνομα ομάδας.
+    .no-groups = Δεν έχουν φορτωθεί μερικά αρχεία προσαρμογής.
+    .groups = Φορτωμένα μερικά αρχεία προσαρμογής: { $groups }
+    .save-failed = Δεν ήταν δυνατή η αποθήκευση των αρχείων προσαρμογής: { $error }
+    .loaded = CUILOAD: φορτώθηκε το «{ $group }» από «{ $path }».
+    .load-failed = CUILOAD: δεν είναι δυνατή η ανάγνωση του «{ $path }»: { $error }
+    .web-upload = Στην εφαρμογή ιστού, φορτώστε ένα μερικό αρχείο προσαρμογής από το παράθυρο «Προσαρμογή».
+    .unload-usage = Χρήση: CUIUNLOAD <group> — αποφόρτωση μερικού αρχείου προσαρμογής.
+    .unloaded = CUIUNLOAD: αποφορτώθηκε το «{ $group }».
+    .not-loaded = CUIUNLOAD: δεν έχει φορτωθεί μερικό αρχείο προσαρμογής «{ $group }».
+    .read-failed = Δεν ήταν δυνατή η ανάγνωση ενός αρχείου προσαρμογής, χρησιμοποιείται το προεπιλεγμένο: { $problem }

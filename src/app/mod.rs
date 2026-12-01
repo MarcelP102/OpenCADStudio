@@ -655,6 +655,9 @@ pub(super) struct OpenCADStudio {
     pub(crate) linetype_manager: LinetypeManager,
     /// The keyboard shortcut editor (`ShortcutEditor`).
     pub(crate) shortcut_editor: ShortcutEditor,
+    /// The customization in effect: the shipped file, the partial files
+    /// and the user's edits (toolbars, menus, the QAT).
+    pub(crate) cui: crate::ui::cui::merge::Cui,
     /// The Text Style manager (`TextStyleManager`).
     pub(crate) text_style_manager: Box<TextStyleManager>,
     /// The Table Style dialog's working copy (`TableStyleDialog`).
@@ -3520,6 +3523,7 @@ impl OpenCADStudio {
                 linetype_draft: Default::default(),
                 linetype_library_status: String::new(),
             },
+            cui: crate::ui::cui::merge::Cui::shipped(),
             shortcut_editor: ShortcutEditor {
                 // Keyboard shortcuts
                 shortcut_bindings: rustc_hash::FxHashMap::default(),
@@ -3761,6 +3765,7 @@ impl OpenCADStudio {
             }
             app.rebuild_ribbon_modules();
         }
+        app.load_customization();
         crate::sys::startup_times::mark("App::new: done");
         app.lifecycle.last_saved_config = Some(app.current_config());
         app.sync_ribbon_layers();

@@ -11655,3 +11655,17 @@ named-selection-target =
     .name = 選取集名稱
     .name-first = 請先命名選取集
     .selection-set = 選取集
+
+cui =
+    .too-large = 檔案大於 1 MB。
+    .no-group = 檔案沒有群組名稱。
+    .no-groups = 未載入部分自訂檔案。
+    .groups = 已載入的部分自訂檔案：{ $groups }
+    .save-failed = 無法儲存自訂檔案：{ $error }
+    .loaded = CUILOAD：已從「{ $path }」載入「{ $group }」。
+    .load-failed = CUILOAD：無法讀取「{ $path }」：{ $error }
+    .web-upload = 在網頁應用程式中，請從「自訂」視窗載入部分自訂檔案。
+    .unload-usage = 用法：CUIUNLOAD <group> — 卸載部分自訂檔案。
+    .unloaded = CUIUNLOAD：已卸載「{ $group }」。
+    .not-loaded = CUIUNLOAD：未載入部分自訂檔案「{ $group }」。
+    .read-failed = 無法讀取自訂檔案，將使用內建檔案：{ $problem }

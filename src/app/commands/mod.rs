@@ -107,6 +107,7 @@ mod point_cloud;
 mod refedit;
 pub(crate) mod sheet_set;
 mod spell;
+mod toolbar;
 pub(crate) use spell::{
     custom_words, dictionary_languages, misspelled, read_word_file, spelling_suggestions,
     write_word_file,
@@ -1076,6 +1077,7 @@ pub fn start_allowed(cmd: &str) -> bool {
             | "CUI"
             | "ALIASEDIT"
             | "CUILOAD"
+            | "CUIUNLOAD"
             | "CUIIMPORT"
             // The start page already offers Options as a button, so the
             // command that opens the same dialog belongs here too.
@@ -1239,6 +1241,7 @@ inventory::submit!(crate::command::CommandRegistration {
         "CUIEXPORT",
         "CUIIMPORT",
         "CUILOAD",
+        "CUIUNLOAD",
         // Save every open drawing.
         "SAVEALL",
         // Draw-order: all text/dims to front or back; hatches to back.

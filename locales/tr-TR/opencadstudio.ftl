@@ -11589,3 +11589,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = Dosya 1 MB'tan büyük.
+    .no-group = Dosyanın grup adı yok.
+    .no-groups = Yüklü kısmi özelleştirme dosyası yok.
+    .groups = Yüklü kısmi özelleştirme dosyaları: { $groups }
+    .save-failed = Özelleştirme dosyaları kaydedilemedi: { $error }
+    .loaded = CUILOAD: "{ $group }", "{ $path }" dosyasından yüklendi.
+    .load-failed = CUILOAD: "{ $path }" okunamıyor: { $error }
+    .web-upload = Web uygulamasında kısmi özelleştirme dosyasını Özelleştir penceresinden yükleyin.
+    .unload-usage = Kullanım: CUIUNLOAD <group> — kısmi özelleştirme dosyasını kaldırır.
+    .unloaded = CUIUNLOAD: "{ $group }" kaldırıldı.
+    .not-loaded = CUIUNLOAD: "{ $group }" adlı kısmi özelleştirme dosyası yüklü değil.
+    .read-failed = Bir özelleştirme dosyası okunamadı, varsayılan dosya kullanılıyor: { $problem }

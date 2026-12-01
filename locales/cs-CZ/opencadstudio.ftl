@@ -11676,3 +11676,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = Soubor je větší než 1 MB.
+    .no-group = Soubor nemá název skupiny.
+    .no-groups = Nejsou načteny žádné dílčí soubory přizpůsobení.
+    .groups = Načtené dílčí soubory přizpůsobení: { $groups }
+    .save-failed = Soubory přizpůsobení nelze uložit: { $error }
+    .loaded = CUILOAD: načteno „{ $group }“ z „{ $path }“.
+    .load-failed = CUILOAD: „{ $path }“ nelze přečíst: { $error }
+    .web-upload = Ve webové aplikaci načtěte dílčí soubor přizpůsobení z okna Přizpůsobit.
+    .unload-usage = Použití: CUIUNLOAD <group> — uvolní dílčí soubor přizpůsobení.
+    .unloaded = CUIUNLOAD: „{ $group }“ uvolněno.
+    .not-loaded = CUIUNLOAD: dílčí soubor přizpůsobení „{ $group }“ není načten.
+    .read-failed = Soubor přizpůsobení nelze přečíst, použije se dodaný: { $problem }

@@ -11639,3 +11639,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = 文件大于 1 MB。
+    .no-group = 文件没有组名。
+    .no-groups = 未加载局部自定义文件。
+    .groups = 已加载的局部自定义文件：{ $groups }
+    .save-failed = 无法保存自定义文件：{ $error }
+    .loaded = CUILOAD：已从“{ $path }”加载“{ $group }”。
+    .load-failed = CUILOAD：无法读取“{ $path }”：{ $error }
+    .web-upload = 在 Web 应用中，请从“自定义”窗口加载局部自定义文件。
+    .unload-usage = 用法：CUIUNLOAD <group> — 卸载局部自定义文件。
+    .unloaded = CUIUNLOAD：已卸载“{ $group }”。
+    .not-loaded = CUIUNLOAD：未加载局部自定义文件“{ $group }”。
+    .read-failed = 无法读取自定义文件，将使用内置文件：{ $problem }

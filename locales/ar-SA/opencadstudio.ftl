@@ -11673,3 +11673,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = حجم الملف أكبر من 1 ميغابايت.
+    .no-group = لا يحتوي الملف على اسم مجموعة.
+    .no-groups = لم يتم تحميل أي ملفات تخصيص جزئية.
+    .groups = ملفات التخصيص الجزئية المحمّلة: { $groups }
+    .save-failed = تعذّر حفظ ملفات التخصيص: { $error }
+    .loaded = CUILOAD: تم تحميل "{ $group }" من "{ $path }".
+    .load-failed = CUILOAD: تعذّرت قراءة "{ $path }": { $error }
+    .web-upload = في تطبيق الويب، حمّل ملف التخصيص الجزئي من نافذة التخصيص.
+    .unload-usage = الاستخدام: CUIUNLOAD <group> — إلغاء تحميل ملف تخصيص جزئي.
+    .unloaded = CUIUNLOAD: تم إلغاء تحميل "{ $group }".
+    .not-loaded = CUIUNLOAD: لم يتم تحميل ملف تخصيص جزئي باسم "{ $group }".
+    .read-failed = تعذّرت قراءة ملف تخصيص، وسيُستخدم الملف المرفق: { $problem }

@@ -11668,3 +11668,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = Die Datei ist größer als 1 MB.
+    .no-group = Die Datei hat keinen Gruppennamen.
+    .no-groups = Es sind keine Teil-Anpassungsdateien geladen.
+    .groups = Geladene Teil-Anpassungsdateien: { $groups }
+    .save-failed = Die Anpassungsdateien konnten nicht gespeichert werden: { $error }
+    .loaded = CUILOAD: „{ $group }“ aus „{ $path }“ geladen.
+    .load-failed = CUILOAD: „{ $path }“ kann nicht gelesen werden: { $error }
+    .web-upload = Laden Sie in der Web-App eine Teil-Anpassungsdatei im Fenster „Anpassen“.
+    .unload-usage = Verwendung: CUIUNLOAD <group> — eine Teil-Anpassungsdatei entladen.
+    .unloaded = CUIUNLOAD: „{ $group }“ entladen.
+    .not-loaded = CUIUNLOAD: Es ist keine Teil-Anpassungsdatei „{ $group }“ geladen.
+    .read-failed = Eine Anpassungsdatei konnte nicht gelesen werden, die mitgelieferte wird verwendet: { $problem }

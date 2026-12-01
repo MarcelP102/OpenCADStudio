@@ -11669,3 +11669,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = The file is larger than 1 MB.
+    .no-group = The file has no group name.
+    .no-groups = No partial customization files are loaded.
+    .groups = Loaded partial customization files: { $groups }
+    .save-failed = The customization files could not be saved: { $error }
+    .loaded = CUILOAD: loaded "{ $group }" from "{ $path }".
+    .load-failed = CUILOAD: cannot read "{ $path }": { $error }
+    .web-upload = In the web app, load a partial customization file from the Customize window.
+    .unload-usage = Usage: CUIUNLOAD <group> — unload a partial customization file.
+    .unloaded = CUIUNLOAD: unloaded "{ $group }".
+    .not-loaded = CUIUNLOAD: no partial customization file "{ $group }" is loaded.
+    .read-failed = A customization file could not be read, the shipped one is used: { $problem }

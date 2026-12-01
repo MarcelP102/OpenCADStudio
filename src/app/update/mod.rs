@@ -1540,6 +1540,7 @@ mod options;
 mod parameters;
 mod print;
 mod alias;
+mod cui;
 mod shortcut;
 mod wblock;
 

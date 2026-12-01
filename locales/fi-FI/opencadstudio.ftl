@@ -11667,3 +11667,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = Tiedosto on suurempi kuin 1 Mt.
+    .no-group = Tiedostolla ei ole ryhmän nimeä.
+    .no-groups = Osittaisia mukautustiedostoja ei ole ladattu.
+    .groups = Ladatut osittaiset mukautustiedostot: { $groups }
+    .save-failed = Mukautustiedostoja ei voitu tallentaa: { $error }
+    .loaded = CUILOAD: ladattiin ”{ $group }” tiedostosta ”{ $path }”.
+    .load-failed = CUILOAD: tiedostoa ”{ $path }” ei voi lukea: { $error }
+    .web-upload = Lataa verkkosovelluksessa osittainen mukautustiedosto Mukauta-ikkunasta.
+    .unload-usage = Käyttö: CUIUNLOAD <group> — poistaa osittaisen mukautustiedoston.
+    .unloaded = CUIUNLOAD: ”{ $group }” poistettiin.
+    .not-loaded = CUIUNLOAD: osittaista mukautustiedostoa ”{ $group }” ei ole ladattu.
+    .read-failed = Mukautustiedostoa ei voitu lukea, käytetään toimitettua: { $problem }

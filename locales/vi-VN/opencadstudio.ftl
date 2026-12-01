@@ -11667,3 +11667,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = Tệp lớn hơn 1 MB.
+    .no-group = Tệp không có tên nhóm.
+    .no-groups = Không có tệp tùy chỉnh một phần nào được tải.
+    .groups = Các tệp tùy chỉnh một phần đã tải: { $groups }
+    .save-failed = Không thể lưu các tệp tùy chỉnh: { $error }
+    .loaded = CUILOAD: đã tải "{ $group }" từ "{ $path }".
+    .load-failed = CUILOAD: không thể đọc "{ $path }": { $error }
+    .web-upload = Trong ứng dụng web, hãy tải tệp tùy chỉnh một phần từ cửa sổ Tùy chỉnh.
+    .unload-usage = Cách dùng: CUIUNLOAD <group> — gỡ tệp tùy chỉnh một phần.
+    .unloaded = CUIUNLOAD: đã gỡ "{ $group }".
+    .not-loaded = CUIUNLOAD: không có tệp tùy chỉnh một phần "{ $group }" nào được tải.
+    .read-failed = Không thể đọc một tệp tùy chỉnh, tệp đi kèm sẽ được dùng: { $problem }

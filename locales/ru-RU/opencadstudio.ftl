@@ -11674,3 +11674,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = Файл больше 1 МБ.
+    .no-group = У файла нет имени группы.
+    .no-groups = Частичные файлы адаптации не загружены.
+    .groups = Загруженные частичные файлы адаптации: { $groups }
+    .save-failed = Не удалось сохранить файлы адаптации: { $error }
+    .loaded = CUILOAD: «{ $group }» загружено из «{ $path }».
+    .load-failed = CUILOAD: не удаётся прочитать «{ $path }»: { $error }
+    .web-upload = В веб-приложении загрузите частичный файл адаптации из окна «Адаптация».
+    .unload-usage = Использование: CUIUNLOAD <group> — выгрузить частичный файл адаптации.
+    .unloaded = CUIUNLOAD: «{ $group }» выгружено.
+    .not-loaded = CUIUNLOAD: частичный файл адаптации «{ $group }» не загружен.
+    .read-failed = Не удалось прочитать файл адаптации, используется стандартный: { $problem }

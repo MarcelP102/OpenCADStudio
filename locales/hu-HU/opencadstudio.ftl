@@ -11648,3 +11648,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = A fájl nagyobb 1 MB-nál.
+    .no-group = A fájlnak nincs csoportneve.
+    .no-groups = Nincs betöltött részleges testreszabási fájl.
+    .groups = Betöltött részleges testreszabási fájlok: { $groups }
+    .save-failed = A testreszabási fájlokat nem sikerült menteni: { $error }
+    .loaded = CUILOAD: „{ $group }” betöltve innen: „{ $path }”.
+    .load-failed = CUILOAD: „{ $path }” nem olvasható: { $error }
+    .web-upload = A webalkalmazásban a Testreszabás ablakból töltsön be részleges testreszabási fájlt.
+    .unload-usage = Használat: CUIUNLOAD <group> — részleges testreszabási fájl eltávolítása.
+    .unloaded = CUIUNLOAD: „{ $group }” eltávolítva.
+    .not-loaded = CUIUNLOAD: nincs betöltve „{ $group }” részleges testreszabási fájl.
+    .read-failed = Egy testreszabási fájl nem olvasható, a beépített használatos: { $problem }

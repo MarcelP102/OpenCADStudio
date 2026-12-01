@@ -6270,6 +6270,7 @@ impl OpenCADStudio {
             Message::Alias(msg) => self.update_alias(msg),
             Message::HatchPanel(msg) => self.on_hatch_panel(msg),
             Message::RibbonCustomize(msg) => self.on_ribbon_customize(msg),
+            Message::Cui(msg) => self.update_cui(msg),
             Message::ContextMenuEdit(msg) => self.on_context_menu_edit(msg),
             Message::ShortcutsPanel(ShortcutsPanelMsg::KeyListExport(aliases)) => {
                 let (header, rows, name) = if aliases {

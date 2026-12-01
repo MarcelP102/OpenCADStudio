@@ -1,8 +1,20 @@
 ---
-summary: Same as `CUIIMPORT`.
-related: CUIIMPORT
+summary: Loads a partial customization file, adding its toolbars, menus and workspaces.
+related: CUIUNLOAD, CUI, TOOLBAR, WSCURRENT
 ribbon: Manage tab › Customization panel
-web: Not available in the web app.
+web: Use the Customize window to load a file.
 ---
 
-`CUILOAD` runs [`CUIIMPORT`](CUIIMPORT-Command). On the ribbon it is the **Load Partial CUI** item under **Edit Aliases**.
+## Usage
+1. Start the command. The loaded partial files are listed on the command line.
+2. Pick a `.cui` file.
+
+You can also give the path directly: `CUILOAD C:\path\tools.cui`.
+
+## Notes
+- A partial file adds its toolbars, menus and workspaces to the ones OCS ships. Its toolbar names get the file's group name in front, for example `ET:Blocks`, so they never clash with other toolbars.
+- A copy of the file is kept with your settings, so it stays loaded after a restart, even if the original moves.
+- Loading a file whose group is already loaded replaces it.
+- Files larger than 1 MB are not loaded.
+- A file that cannot be read is reported with the line where it went wrong.
+- [`CUIUNLOAD`](CUIUNLOAD-Command) removes a loaded file again. Keyboard shortcuts from a text file are loaded with [`CUIIMPORT`](CUIIMPORT-Command).

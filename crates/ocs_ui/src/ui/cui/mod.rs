@@ -6,6 +6,8 @@
 //! only holds definitions and the *default* placement of each toolbar;
 //! where a toolbar actually sits is kept per workspace in the settings.
 
+pub mod merge;
+pub mod store;
 pub mod xml;
 
 #[cfg(test)]
@@ -15,6 +17,13 @@ mod tests;
 
 use crate::ui::popup::context_menu::MenuCustomization;
 use crate::ui::ribbon::QatPosition;
+
+/// What happened to the customization files.
+#[derive(Clone, Debug)]
+pub enum Msg {
+    /// CUILOAD read a partial file: its path and what it held.
+    Loaded(String, Result<CuiFile, String>),
+}
 
 /// The shipped customization file's text.
 pub const MAIN_CUI: &str = include_str!("../../../../../assets/cui/main.cui");

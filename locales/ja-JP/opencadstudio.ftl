@@ -11648,3 +11648,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = ファイルが 1 MB を超えています。
+    .no-group = ファイルにグループ名がありません。
+    .no-groups = 部分カスタマイズ ファイルは読み込まれていません。
+    .groups = 読み込まれた部分カスタマイズ ファイル: { $groups }
+    .save-failed = カスタマイズ ファイルを保存できませんでした: { $error }
+    .loaded = CUILOAD: "{ $path }" から "{ $group }" を読み込みました。
+    .load-failed = CUILOAD: "{ $path }" を読み取れません: { $error }
+    .web-upload = Web アプリでは、[カスタマイズ] ウィンドウから部分カスタマイズ ファイルを読み込んでください。
+    .unload-usage = 使い方: CUIUNLOAD <group> — 部分カスタマイズ ファイルをアンロードします。
+    .unloaded = CUIUNLOAD: "{ $group }" をアンロードしました。
+    .not-loaded = CUIUNLOAD: 部分カスタマイズ ファイル "{ $group }" は読み込まれていません。
+    .read-failed = カスタマイズ ファイルを読み取れなかったため、付属のファイルを使用します: { $problem }

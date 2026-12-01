@@ -230,6 +230,8 @@ pub enum Message {
     Alias(crate::ui::window::alias_editor::AliasMsg),
     /// An edit of the right-click menu in its in-place editor.
     ContextMenuEdit(ContextMenuEditMsg),
+    /// A customization file loaded or changed (CUILOAD).
+    Cui(crate::ui::cui::Msg),
     /// An edit in Customize User Interface.
     RibbonCustomize(crate::ui::window::ribbon_customize::Msg),
     /// An edit in the Hatch panel shown while HATCH runs.

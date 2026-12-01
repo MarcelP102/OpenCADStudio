@@ -11668,3 +11668,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = Het bestand is groter dan 1 MB.
+    .no-group = Het bestand heeft geen groepsnaam.
+    .no-groups = Er zijn geen gedeeltelijke aanpassingsbestanden geladen.
+    .groups = Geladen gedeeltelijke aanpassingsbestanden: { $groups }
+    .save-failed = De aanpassingsbestanden konden niet worden opgeslagen: { $error }
+    .loaded = CUILOAD: "{ $group }" geladen uit "{ $path }".
+    .load-failed = CUILOAD: kan "{ $path }" niet lezen: { $error }
+    .web-upload = Laad in de webapp een gedeeltelijk aanpassingsbestand vanuit het venster Aanpassen.
+    .unload-usage = Gebruik: CUIUNLOAD <group> — een gedeeltelijk aanpassingsbestand verwijderen.
+    .unloaded = CUIUNLOAD: "{ $group }" verwijderd.
+    .not-loaded = CUIUNLOAD: er is geen gedeeltelijk aanpassingsbestand "{ $group }" geladen.
+    .read-failed = Een aanpassingsbestand kon niet worden gelezen, het meegeleverde wordt gebruikt: { $problem }

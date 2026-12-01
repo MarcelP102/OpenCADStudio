@@ -11670,3 +11670,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = El archivo ocupa más de 1 MB.
+    .no-group = El archivo no tiene nombre de grupo.
+    .no-groups = No hay archivos de personalización parciales cargados.
+    .groups = Archivos de personalización parciales cargados: { $groups }
+    .save-failed = No se pudieron guardar los archivos de personalización: { $error }
+    .loaded = CUILOAD: se ha cargado «{ $group }» desde «{ $path }».
+    .load-failed = CUILOAD: no se puede leer «{ $path }»: { $error }
+    .web-upload = En la aplicación web, cargue un archivo de personalización parcial desde la ventana Personalizar.
+    .unload-usage = Uso: CUIUNLOAD <group> — descarga un archivo de personalización parcial.
+    .unloaded = CUIUNLOAD: se ha descargado «{ $group }».
+    .not-loaded = CUIUNLOAD: no hay ningún archivo de personalización parcial «{ $group }» cargado.
+    .read-failed = No se pudo leer un archivo de personalización; se usa el incluido: { $problem }

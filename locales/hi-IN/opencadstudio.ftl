@@ -11658,3 +11658,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = फ़ाइल 1 MB से बड़ी है।
+    .no-group = फ़ाइल में समूह का नाम नहीं है।
+    .no-groups = कोई आंशिक अनुकूलन फ़ाइल लोड नहीं है।
+    .groups = लोड की गई आंशिक अनुकूलन फ़ाइलें: { $groups }
+    .save-failed = अनुकूलन फ़ाइलें सहेजी नहीं जा सकीं: { $error }
+    .loaded = CUILOAD: "{ $path }" से "{ $group }" लोड किया गया।
+    .load-failed = CUILOAD: "{ $path }" पढ़ा नहीं जा सकता: { $error }
+    .web-upload = वेब ऐप में, अनुकूलित करें विंडो से आंशिक अनुकूलन फ़ाइल लोड करें।
+    .unload-usage = उपयोग: CUIUNLOAD <group> — आंशिक अनुकूलन फ़ाइल अनलोड करें।
+    .unloaded = CUIUNLOAD: "{ $group }" अनलोड किया गया।
+    .not-loaded = CUIUNLOAD: "{ $group }" नाम की कोई आंशिक अनुकूलन फ़ाइल लोड नहीं है।
+    .read-failed = एक अनुकूलन फ़ाइल पढ़ी नहीं जा सकी, साथ आई फ़ाइल का उपयोग हो रहा है: { $problem }

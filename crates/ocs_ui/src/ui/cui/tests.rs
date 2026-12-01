@@ -219,3 +219,162 @@ fn keys_round_trip() {
     );
     assert_eq!(Image::from_attr(" "), None);
 }
+
+mod merging {
+    use super::super::merge::{group_alias, Cui};
+    use super::super::store;
+    use super::*;
+
+    fn toolbar(alias: &str, items: Vec<ToolbarItem>) -> Toolbar {
+        Toolbar {
+            alias: alias.into(),
+            title: alias.into(),
+            items,
+            ..Toolbar::default()
+        }
+    }
+
+    fn line() -> ToolbarItem {
+        ToolbarItem::Tool(tool("t.line", "Line", "LINE"))
+    }
+
+    fn base() -> CuiFile {
+        CuiFile {
+            group: "OCS".into(),
+            toolbars: vec![toolbar("draw", vec![line()]), toolbar("zoom", vec![])],
+            ..CuiFile::default()
+        }
+    }
+
+    fn partial() -> CuiFile {
+        CuiFile {
+            group: "ET".into(),
+            toolbars: vec![
+                toolbar(
+                    "Blocks",
+                    vec![ToolbarItem::Flyout(Flyout {
+                        id: "f".into(),
+                        title: "More".into(),
+                        target: "more".into(),
+                        own_icon: None,
+                    })],
+                ),
+                Toolbar {
+                    flyout_only: true,
+                    ..toolbar("more", vec![line()])
+                },
+            ],
+            workspaces: vec![Workspace {
+                name: "et".into(),
+                toolbars: vec![
+                    WorkspaceToolbar {
+                        alias: "Blocks".into(),
+                        ..WorkspaceToolbar::default()
+                    },
+                    WorkspaceToolbar {
+                        alias: "draw".into(),
+                        ..WorkspaceToolbar::default()
+                    },
+                ],
+                ..Workspace::default()
+            }],
+            ..CuiFile::default()
+        }
+    }
+
+    fn aliases(cui: &Cui) -> Vec<String> {
+        cui.resolved()
+            .toolbars
+            .iter()
+            .map(|t| t.alias.clone())
+            .collect()
+    }
+
+    #[test]
+    fn a_partial_is_prefixed_and_its_own_references_follow() {
+        let cui = Cui::new(base(), vec![partial()], CuiFile::default());
+        assert_eq!(aliases(&cui), ["draw", "zoom", "ET:Blocks", "ET:more"]);
+        let blocks = cui.resolved().toolbar("et:blocks").expect("prefixed");
+        let ToolbarItem::Flyout(flyout) = &blocks.items[0] else {
+            panic!("a flyout")
+        };
+        assert_eq!(flyout.target, "ET:more");
+        assert_eq!(flyout.id, "ET:f");
+        let workspace = cui.resolved().workspace("et").expect("workspace");
+        let shown: Vec<&str> = workspace
+            .toolbars
+            .iter()
+            .map(|t| t.alias.as_str())
+            .collect();
+        // A main toolbar it shows keeps its alias.
+        assert_eq!(shown, ["ET:Blocks", "draw"]);
+        assert_eq!(group_alias("ET", "et:x"), "et:x");
+    }
+
+    #[test]
+    fn the_user_file_wins_and_unloading_removes_a_group() {
+        let user = CuiFile {
+            toolbars: vec![
+                toolbar("draw", vec![ToolbarItem::Separator]),
+                toolbar("ET:Blocks", vec![]),
+                toolbar("mine", vec![line()]),
+            ],
+            qat: Some(QatDef {
+                items: vec![line()],
+            }),
+            ..CuiFile::default()
+        };
+        let mut cui = Cui::new(base(), vec![partial()], user);
+        let resolved = cui.resolved();
+        assert_eq!(
+            resolved.toolbar("draw").unwrap().items,
+            [ToolbarItem::Separator]
+        );
+        assert!(resolved.toolbar("ET:Blocks").unwrap().items.is_empty());
+        assert_eq!(
+            aliases(&cui),
+            ["draw", "zoom", "ET:Blocks", "ET:more", "mine"]
+        );
+        assert_eq!(cui.resolved().qat.as_ref().unwrap().items.len(), 1);
+
+        assert!(cui.unload_partial("et"));
+        // The user's override of a partial toolbar stays, the rest goes.
+        assert_eq!(aliases(&cui), ["draw", "zoom", "ET:Blocks", "mine"]);
+        assert!(!cui.unload_partial("et"));
+
+        // Loading a group again replaces it.
+        assert!(!cui.load_partial(partial()));
+        assert!(cui.load_partial(partial()));
+        assert_eq!(cui.partials().len(), 1);
+    }
+
+    #[test]
+    fn the_store_round_trips_and_a_broken_user_file_falls_back() {
+        let user = CuiFile {
+            toolbars: vec![toolbar("mine", vec![line()])],
+            ..CuiFile::default()
+        };
+        store::save_user(&user).expect("saves");
+        store::save_partials(&[partial()]).expect("saves partials");
+        let loaded = store::load();
+        assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
+        assert_eq!(loaded.cui.user().toolbars, user.toolbars);
+        assert_eq!(loaded.cui.partials().len(), 1);
+        assert!(loaded.cui.resolved().toolbar("ET:Blocks").is_some());
+
+        let folder = crate::config::config_dir().unwrap().join("cui");
+        std::fs::write(folder.join("user.cui"), "<CustomizationGroup>").unwrap();
+        let loaded = store::load();
+        assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
+        assert!(loaded.cui.user().toolbars.is_empty());
+        assert_eq!(
+            loaded.cui.resolved().toolbars.len(),
+            main_cui().toolbars.len() + 2
+        );
+
+        store::save_user(&CuiFile::default()).expect("removes");
+        assert!(!folder.join("user.cui").exists());
+        store::save_partials(&[]).expect("clears");
+        assert!(store::load().cui.partials().is_empty());
+    }
+}

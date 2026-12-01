@@ -11661,3 +11661,17 @@ named-selection-target =
     .name = Name of the set
     .name-first = Name the set first
     .selection-set = Selection set
+
+cui =
+    .too-large = ໄຟລ໌ໃຫຍ່ກວ່າ 1 MB.
+    .no-group = ໄຟລ໌ບໍ່ມີຊື່ກຸ່ມ.
+    .no-groups = ບໍ່ມີໄຟລ໌ປັບແຕ່ງບາງສ່ວນທີ່ໂຫຼດໄວ້.
+    .groups = ໄຟລ໌ປັບແຕ່ງບາງສ່ວນທີ່ໂຫຼດແລ້ວ: { $groups }
+    .save-failed = ບໍ່ສາມາດບັນທຶກໄຟລ໌ປັບແຕ່ງໄດ້: { $error }
+    .loaded = CUILOAD: ໂຫຼດ "{ $group }" ຈາກ "{ $path }" ແລ້ວ.
+    .load-failed = CUILOAD: ບໍ່ສາມາດອ່ານ "{ $path }": { $error }
+    .web-upload = ໃນແອັບເວັບ, ໃຫ້ໂຫຼດໄຟລ໌ປັບແຕ່ງບາງສ່ວນຈາກໜ້າຕ່າງປັບແຕ່ງ.
+    .unload-usage = ວິທີໃຊ້: CUIUNLOAD <group> — ຖອນໄຟລ໌ປັບແຕ່ງບາງສ່ວນ.
+    .unloaded = CUIUNLOAD: ຖອນ "{ $group }" ແລ້ວ.
+    .not-loaded = CUIUNLOAD: ບໍ່ມີໄຟລ໌ປັບແຕ່ງບາງສ່ວນ "{ $group }" ທີ່ໂຫຼດໄວ້.
+    .read-failed = ບໍ່ສາມາດອ່ານໄຟລ໌ປັບແຕ່ງໄດ້, ຈະໃຊ້ໄຟລ໌ທີ່ມາພ້ອມແທນ: { $problem }
