@@ -17,6 +17,10 @@ pub fn line() -> f32 {
     crate::ui::icons::hairline()
 }
 
+/// A dashed outline's dashes and the gaps between them (a drop spot).
+pub const DASH: f32 = 4.0;
+pub const DASH_GAP: f32 = 3.0;
+
 // ── Palette strip ─────────────────────────────────────────────────────────
 
 /// The light part of the strip, where the icons and names are centred.

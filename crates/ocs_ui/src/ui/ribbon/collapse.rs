@@ -278,43 +278,6 @@ fn off_row(row: Rectangle, at: Point) -> bool {
     at.y < row.y - FLOAT_MARGIN || at.y > row.y + row.height + FLOAT_MARGIN
 }
 
-/// A 1 px dashed outline along the inside of `r`.
-fn dashed_outline(renderer: &mut Renderer, r: Rectangle, color: Color) {
-    const DASH: f32 = 4.0;
-    const GAP: f32 = 3.0;
-    let mut quad = |bounds: Rectangle| {
-        renderer.fill_quad(
-            renderer::Quad {
-                bounds,
-                border: Border::default(),
-                shadow: Shadow::default(),
-                snap: true,
-            },
-            Background::Color(color),
-        );
-    };
-    let mut x = r.x;
-    while x < r.x + r.width {
-        let width = DASH.min(r.x + r.width - x);
-        quad(Rectangle::new(Point::new(x, r.y), Size::new(width, 1.0)));
-        quad(Rectangle::new(
-            Point::new(x, r.y + r.height - 1.0),
-            Size::new(width, 1.0),
-        ));
-        x += DASH + GAP;
-    }
-    let mut y = r.y;
-    while y < r.y + r.height {
-        let height = DASH.min(r.y + r.height - y);
-        quad(Rectangle::new(Point::new(r.x, y), Size::new(1.0, height)));
-        quad(Rectangle::new(
-            Point::new(r.x + r.width - 1.0, y),
-            Size::new(1.0, height),
-        ));
-        y += DASH + GAP;
-    }
-}
-
 #[derive(Default)]
 struct MeasureCache {
     key: Option<u64>,
@@ -889,7 +852,7 @@ impl<'a> Widget<Message, Theme, Renderer> for CollapsePanels<'a> {
                     },
                     Background::Color(chrome::title_bar(theme)),
                 );
-                dashed_outline(renderer, b.shrink(PLACEHOLDER_INSET), chrome::accent(theme));
+                crate::ui::kit::dashed_outline(renderer, b.shrink(PLACEHOLDER_INSET), chrome::accent(theme));
                 continue;
             }
             let level = levels[i];

@@ -47,6 +47,7 @@
 //! - Icons in `assets/icons/` follow `docs/ui/icon-spec.md`: sizes, pixel
 //!   grid, source colours and what the SVG may contain.
 
+mod dashed;
 mod dropdown;
 mod field;
 pub mod form;
@@ -61,6 +62,7 @@ mod toolbar;
 mod tooltip;
 mod tree;
 
+pub use dashed::*;
 pub use dropdown::*;
 pub use field::*;
 pub use frame::*;
