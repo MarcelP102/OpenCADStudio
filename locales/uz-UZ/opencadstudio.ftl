@@ -11781,7 +11781,6 @@ cui =
     .save-failed = Moslash fayllarini saqlab bo'lmadi: { $error }
     .loaded = CUILOAD: "{ $group }" "{ $path }" dan yuklandi.
     .load-failed = CUILOAD: "{ $path }" ni o'qib bo'lmadi: { $error }
-    .web-upload = Veb ilovada qisman moslash faylini Moslash oynasidan yuklang.
     .unload-usage = Foydalanish: CUIUNLOAD <group> — qisman moslash faylini olib tashlash.
     .unloaded = CUIUNLOAD: "{ $group }" olib tashlandi.
     .not-loaded = CUIUNLOAD: "{ $group }" qisman moslash fayli yuklanmagan.

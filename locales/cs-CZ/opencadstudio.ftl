@@ -11788,7 +11788,6 @@ cui =
     .save-failed = Soubory přizpůsobení nelze uložit: { $error }
     .loaded = CUILOAD: načteno „{ $group }“ z „{ $path }“.
     .load-failed = CUILOAD: „{ $path }“ nelze přečíst: { $error }
-    .web-upload = Ve webové aplikaci načtěte dílčí soubor přizpůsobení z okna Přizpůsobit.
     .unload-usage = Použití: CUIUNLOAD <group> — uvolní dílčí soubor přizpůsobení.
     .unloaded = CUIUNLOAD: „{ $group }“ uvolněno.
     .not-loaded = CUIUNLOAD: dílčí soubor přizpůsobení „{ $group }“ není načten.

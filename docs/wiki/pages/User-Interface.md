@@ -9,6 +9,7 @@ The window has the same parts in the desktop program and in the web app:
 | Application menu | Top-left button | New, open, save, export, recent drawings, plot, close. |
 | Quick Access Toolbar | Beside the application menu | The commands you use all the time, plus the current layer and window switching. |
 | Ribbon | Under the title bar | Every tool, arranged in tabs and panels. |
+| Menu bar and toolbars | Under the title bar, at the edges or floating | The classic way to reach the tools, shown by the classic workspaces. |
 | Drawing tabs | Above the drawing | One tab per open drawing. Ctrl+Tab and Ctrl+Shift+Tab move between them. |
 | Drawing area | Centre | The drawing, the cursor, the ViewCube and the UCS icon. |
 | Layout tabs | Under the drawing | **Model** and one tab per sheet layout. |
@@ -40,6 +41,16 @@ Some tabs appear only when they apply: **Block Editor** while you edit a block, 
 **Search.** The search box finds any command on the ribbon, the menus or the Quick Access Toolbar by name and runs it as its button would.
 
 To hide the ribbon, use `RIBBONCLOSE`; `RIBBON` brings it back. `CLEANSCREEN` (**Ctrl+0**) hides the ribbon and the palettes together.
+
+## Toolbars and workspaces
+
+A **workspace** decides what the window shows: the ribbon, the menu bar and which toolbars. Switch with the workspace control on the status bar or with [`WSCURRENT`](WSCURRENT-Command); the classic workspaces show the menu bar and toolbars instead of the ribbon.
+
+**Toolbars** dock in rows along any edge of the drawing area, or float. Drag a toolbar by its grip to move it; drop it near an edge to dock it, anywhere else to float it. A button with a small triangle is a **flyout**: hold it to open its list, and the tool you pick becomes its button. Some toolbars carry **controls**, such as the layer, colour or linetype list.
+
+Right-click any toolbar to show or hide toolbars, choose the **button size**, lock the toolbars in place, or open **Customize…**. Holding **Ctrl** while dragging moves a locked toolbar. [`TOOLBAR`](TOOLBAR-Command) does the same from the command line, and the [`LOCKUI`](LOCKUI-System-Variable) and [`TOOLBUTTONSIZE`](TOOLBUTTONSIZE-System-Variable) system variables keep the lock and the size.
+
+[`CUI`](CUI-Command) opens the Customize window: change toolbars, menus, the Quick Access Toolbar, the right-click menu and workspaces. [`CUILOAD`](CUILOAD-Command) adds a partial customization file, for example one shared by a colleague, and [`CUIUNLOAD`](CUIUNLOAD-Command) takes it out again.
 
 ## The command line
 

@@ -11770,7 +11770,6 @@ cui =
     .save-failed = अनुकूलन फ़ाइलें सहेजी नहीं जा सकीं: { $error }
     .loaded = CUILOAD: "{ $path }" से "{ $group }" लोड किया गया।
     .load-failed = CUILOAD: "{ $path }" पढ़ा नहीं जा सकता: { $error }
-    .web-upload = वेब ऐप में, अनुकूलित करें विंडो से आंशिक अनुकूलन फ़ाइल लोड करें।
     .unload-usage = उपयोग: CUIUNLOAD <group> — आंशिक अनुकूलन फ़ाइल अनलोड करें।
     .unloaded = CUIUNLOAD: "{ $group }" अनलोड किया गया।
     .not-loaded = CUIUNLOAD: "{ $group }" नाम की कोई आंशिक अनुकूलन फ़ाइल लोड नहीं है।

@@ -11779,7 +11779,6 @@ cui =
     .save-failed = Không thể lưu các tệp tùy chỉnh: { $error }
     .loaded = CUILOAD: đã tải "{ $group }" từ "{ $path }".
     .load-failed = CUILOAD: không thể đọc "{ $path }": { $error }
-    .web-upload = Trong ứng dụng web, hãy tải tệp tùy chỉnh một phần từ cửa sổ Tùy chỉnh.
     .unload-usage = Cách dùng: CUIUNLOAD <group> — gỡ tệp tùy chỉnh một phần.
     .unloaded = CUIUNLOAD: đã gỡ "{ $group }".
     .not-loaded = CUIUNLOAD: không có tệp tùy chỉnh một phần "{ $group }" nào được tải.

@@ -11784,7 +11784,6 @@ cui =
     .save-failed = Nie można zapisać plików dostosowania: { $error }
     .loaded = CUILOAD: wczytano „{ $group }” z „{ $path }”.
     .load-failed = CUILOAD: nie można odczytać „{ $path }”: { $error }
-    .web-upload = W aplikacji webowej wczytaj częściowy plik dostosowania z okna Dostosuj.
     .unload-usage = Użycie: CUIUNLOAD <group> — usuwa częściowy plik dostosowania.
     .unloaded = CUIUNLOAD: usunięto „{ $group }”.
     .not-loaded = CUIUNLOAD: nie wczytano częściowego pliku dostosowania „{ $group }”.

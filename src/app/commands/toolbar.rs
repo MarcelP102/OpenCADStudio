@@ -13,7 +13,16 @@ pub(in crate::app) fn read_partial(path: &str) -> Result<cui::CuiFile, String> {
     if size > cui::store::MAX_PARTIAL_BYTES as u64 {
         return Err(crate::tr!("cui", "too-large"));
     }
-    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    parse_partial(std::fs::read(path).map_err(|e| e.to_string())?)
+}
+
+/// A partial customization file from its bytes: a file read from disk, or
+/// one picked in the browser.
+fn parse_partial(bytes: Vec<u8>) -> Result<cui::CuiFile, String> {
+    if bytes.len() > cui::store::MAX_PARTIAL_BYTES {
+        return Err(crate::tr!("cui", "too-large"));
+    }
+    let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
     let file = cui::xml::read(&text).map_err(|e| e.to_string())?;
     if file.group.trim().is_empty() {
         return Err(crate::tr!("cui", "no-group"));
@@ -82,12 +91,8 @@ fn start_cuiload(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Opti
         .to_string();
     if path.is_empty() {
         app.list_partial_groups();
-        #[cfg(target_arch = "wasm32")]
-        {
-            app.command_line.push_info(&crate::tr!("cui", "web-upload"));
-            return Some(Task::none());
-        }
-        #[cfg(not(target_arch = "wasm32"))]
+        // Desktop reads the picked path; the browser has only the file's
+        // bytes.
         return Some(Task::perform(
             async {
                 let handle = crate::sys::file_dialog()
@@ -95,6 +100,9 @@ fn start_cuiload(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Opti
                     .pick_file()
                     .await?;
                 let path = crate::sys::handle_path(&handle).display().to_string();
+                #[cfg(target_arch = "wasm32")]
+                let file = parse_partial(handle.read().await);
+                #[cfg(not(target_arch = "wasm32"))]
                 let file = read_partial(&path);
                 Some((path, file))
             },

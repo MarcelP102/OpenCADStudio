@@ -11780,7 +11780,6 @@ cui =
     .save-failed = De aanpassingsbestanden konden niet worden opgeslagen: { $error }
     .loaded = CUILOAD: "{ $group }" geladen uit "{ $path }".
     .load-failed = CUILOAD: kan "{ $path }" niet lezen: { $error }
-    .web-upload = Laad in de webapp een gedeeltelijk aanpassingsbestand vanuit het venster Aanpassen.
     .unload-usage = Gebruik: CUIUNLOAD <group> — een gedeeltelijk aanpassingsbestand verwijderen.
     .unloaded = CUIUNLOAD: "{ $group }" verwijderd.
     .not-loaded = CUIUNLOAD: er is geen gedeeltelijk aanpassingsbestand "{ $group }" geladen.

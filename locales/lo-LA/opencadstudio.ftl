@@ -11773,7 +11773,6 @@ cui =
     .save-failed = ບໍ່ສາມາດບັນທຶກໄຟລ໌ປັບແຕ່ງໄດ້: { $error }
     .loaded = CUILOAD: ໂຫຼດ "{ $group }" ຈາກ "{ $path }" ແລ້ວ.
     .load-failed = CUILOAD: ບໍ່ສາມາດອ່ານ "{ $path }": { $error }
-    .web-upload = ໃນແອັບເວັບ, ໃຫ້ໂຫຼດໄຟລ໌ປັບແຕ່ງບາງສ່ວນຈາກໜ້າຕ່າງປັບແຕ່ງ.
     .unload-usage = ວິທີໃຊ້: CUIUNLOAD <group> — ຖອນໄຟລ໌ປັບແຕ່ງບາງສ່ວນ.
     .unloaded = CUIUNLOAD: ຖອນ "{ $group }" ແລ້ວ.
     .not-loaded = CUIUNLOAD: ບໍ່ມີໄຟລ໌ປັບແຕ່ງບາງສ່ວນ "{ $group }" ທີ່ໂຫຼດໄວ້.

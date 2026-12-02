@@ -11780,7 +11780,6 @@ cui =
     .save-failed = Die Anpassungsdateien konnten nicht gespeichert werden: { $error }
     .loaded = CUILOAD: „{ $group }“ aus „{ $path }“ geladen.
     .load-failed = CUILOAD: „{ $path }“ kann nicht gelesen werden: { $error }
-    .web-upload = Laden Sie in der Web-App eine Teil-Anpassungsdatei im Fenster „Anpassen“.
     .unload-usage = Verwendung: CUIUNLOAD <group> — eine Teil-Anpassungsdatei entladen.
     .unloaded = CUIUNLOAD: „{ $group }“ entladen.
     .not-loaded = CUIUNLOAD: Es ist keine Teil-Anpassungsdatei „{ $group }“ geladen.

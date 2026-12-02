@@ -11760,7 +11760,6 @@ cui =
     .save-failed = カスタマイズ ファイルを保存できませんでした: { $error }
     .loaded = CUILOAD: "{ $path }" から "{ $group }" を読み込みました。
     .load-failed = CUILOAD: "{ $path }" を読み取れません: { $error }
-    .web-upload = Web アプリでは、[カスタマイズ] ウィンドウから部分カスタマイズ ファイルを読み込んでください。
     .unload-usage = 使い方: CUIUNLOAD <group> — 部分カスタマイズ ファイルをアンロードします。
     .unloaded = CUIUNLOAD: "{ $group }" をアンロードしました。
     .not-loaded = CUIUNLOAD: 部分カスタマイズ ファイル "{ $group }" は読み込まれていません。

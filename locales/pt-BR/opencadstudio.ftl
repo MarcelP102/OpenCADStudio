@@ -11782,7 +11782,6 @@ cui =
     .save-failed = Não foi possível salvar os arquivos de personalização: { $error }
     .loaded = CUILOAD: "{ $group }" carregado de "{ $path }".
     .load-failed = CUILOAD: não é possível ler "{ $path }": { $error }
-    .web-upload = No aplicativo web, carregue um arquivo de personalização parcial pela janela Personalizar.
     .unload-usage = Uso: CUIUNLOAD <group> — descarrega um arquivo de personalização parcial.
     .unloaded = CUIUNLOAD: "{ $group }" descarregado.
     .not-loaded = CUIUNLOAD: nenhum arquivo de personalização parcial "{ $group }" está carregado.

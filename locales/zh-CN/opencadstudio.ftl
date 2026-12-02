@@ -11751,7 +11751,6 @@ cui =
     .save-failed = 无法保存自定义文件：{ $error }
     .loaded = CUILOAD：已从“{ $path }”加载“{ $group }”。
     .load-failed = CUILOAD：无法读取“{ $path }”：{ $error }
-    .web-upload = 在 Web 应用中，请从“自定义”窗口加载局部自定义文件。
     .unload-usage = 用法：CUIUNLOAD <group> — 卸载局部自定义文件。
     .unloaded = CUIUNLOAD：已卸载“{ $group }”。
     .not-loaded = CUIUNLOAD：未加载局部自定义文件“{ $group }”。

@@ -11701,7 +11701,6 @@ cui =
     .save-failed = Özelleştirme dosyaları kaydedilemedi: { $error }
     .loaded = CUILOAD: "{ $group }", "{ $path }" dosyasından yüklendi.
     .load-failed = CUILOAD: "{ $path }" okunamıyor: { $error }
-    .web-upload = Web uygulamasında kısmi özelleştirme dosyasını Özelleştir penceresinden yükleyin.
     .unload-usage = Kullanım: CUIUNLOAD <group> — kısmi özelleştirme dosyasını kaldırır.
     .unloaded = CUIUNLOAD: "{ $group }" kaldırıldı.
     .not-loaded = CUIUNLOAD: "{ $group }" adlı kısmi özelleştirme dosyası yüklü değil.

@@ -11779,7 +11779,6 @@ cui =
     .save-failed = Mukautustiedostoja ei voitu tallentaa: { $error }
     .loaded = CUILOAD: ladattiin ”{ $group }” tiedostosta ”{ $path }”.
     .load-failed = CUILOAD: tiedostoa ”{ $path }” ei voi lukea: { $error }
-    .web-upload = Lataa verkkosovelluksessa osittainen mukautustiedosto Mukauta-ikkunasta.
     .unload-usage = Käyttö: CUIUNLOAD <group> — poistaa osittaisen mukautustiedoston.
     .unloaded = CUIUNLOAD: ”{ $group }” poistettiin.
     .not-loaded = CUIUNLOAD: osittaista mukautustiedostoa ”{ $group }” ei ole ladattu.

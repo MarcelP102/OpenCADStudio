@@ -11771,7 +11771,6 @@ cui =
     .save-failed = 사용자화 파일을 저장할 수 없습니다: { $error }
     .loaded = CUILOAD: "{ $path }"에서 "{ $group }"을(를) 로드했습니다.
     .load-failed = CUILOAD: "{ $path }"을(를) 읽을 수 없습니다: { $error }
-    .web-upload = 웹 앱에서는 사용자화 창에서 부분 사용자화 파일을 로드하세요.
     .unload-usage = 사용법: CUIUNLOAD <group> — 부분 사용자화 파일을 언로드합니다.
     .unloaded = CUIUNLOAD: "{ $group }"을(를) 언로드했습니다.
     .not-loaded = CUIUNLOAD: 부분 사용자화 파일 "{ $group }"이(가) 로드되어 있지 않습니다.
