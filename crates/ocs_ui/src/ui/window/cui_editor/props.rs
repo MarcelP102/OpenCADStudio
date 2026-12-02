@@ -1,7 +1,8 @@
-//! The window's right side: the buttons that add and remove, and the
-//! picked toolbar's or item's properties.
+//! The properties pane under the trees: the picked toolbar's, menu's or
+//! item's properties, as BricsCAD's (Title, Tool ID, Help, Command,
+//! Image). What is added or removed is in the tree's right-click menus.
 
-use iced::widget::{column, row, text, text_input, Space};
+use iced::widget::{row, text, text_input, Space};
 use iced::{Element, Length};
 
 use super::{msg, Ctx, Msg, Node};
@@ -11,6 +12,8 @@ use crate::ui::kit;
 use crate::ui::message::Message;
 use crate::ui::style::common::muted_style;
 use crate::ui::style::form::field_style;
+use crate::ui::style::kit_metrics as km;
+use crate::ui::style::text as ui_text;
 
 fn field<'a>(value: &str, on_input: impl Fn(String) -> Msg + 'a) -> Element<'a, Message> {
     text_input("", value)
@@ -64,95 +67,6 @@ fn select<'a, T: Copy + PartialEq + 'a>(
         width,
         false,
     )
-}
-
-/// The buttons that add, remove and move, and revert.
-fn actions<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
-    let state = ctx.state;
-    let toolbar = state.toolbar.is_some();
-    let shipped = state
-        .toolbar
-        .as_deref()
-        .is_some_and(|alias| ctx.main.toolbar(alias).is_some());
-    let edited = state
-        .toolbar
-        .as_deref()
-        .is_some_and(|alias| ctx.user.toolbar(alias).is_some());
-    let button = |label: String, message: Msg, enabled: bool| -> Element<'a, Message> {
-        if enabled {
-            kit::form::button(label, msg(message))
-        } else {
-            text(label).size(12).style(muted_style).into()
-        }
-    };
-    let new_toolbar = row![
-        text_input(
-            &crate::tr!("cui", "new-toolbar-title"),
-            &state.toolbar_draft
-        )
-        .on_input(|s| msg(Msg::ToolbarDraft(s)))
-        .on_submit(msg(Msg::AppendToolbar))
-        .size(12)
-        .padding([2, 6])
-        .style(field_style)
-        .width(Length::Fixed(200.0)),
-        button(
-            crate::tr!("cui", "append-toolbar"),
-            Msg::AppendToolbar,
-            !state.toolbar_draft.trim().is_empty()
-        ),
-    ]
-    .spacing(6)
-    .align_y(iced::Center);
-    let new_tool = row![
-        text_input(&crate::tr!("cui", "new-tool-command"), &state.command_draft)
-            .on_input(|s| msg(Msg::CommandDraft(s)))
-            .on_submit(msg(Msg::AppendTool))
-            .size(12)
-            .padding([2, 6])
-            .style(field_style)
-            .width(Length::Fixed(200.0)),
-        button(
-            crate::tr!("cui", "append-tool"),
-            Msg::AppendTool,
-            toolbar && !state.command_draft.trim().is_empty()
-        ),
-    ]
-    .spacing(6)
-    .align_y(iced::Center);
-    let items = row![
-        button(
-            crate::tr!("cui", "append-flyout"),
-            Msg::AppendFlyout,
-            toolbar
-        ),
-        button(
-            crate::tr!("cui", "append-control"),
-            Msg::AppendControl,
-            toolbar
-        ),
-        button(
-            crate::tr!("cui", "append-separator"),
-            Msg::AppendSeparator,
-            toolbar
-        ),
-    ]
-    .spacing(6);
-    let item = state.item.is_some();
-    let edits = row![
-        button(crate::tr!("cui", "move-up"), Msg::Move(true), item),
-        button(crate::tr!("cui", "move-down"), Msg::Move(false), item),
-        button(
-            crate::tr!("cui", "delete"),
-            Msg::Delete,
-            item || (toolbar && !shipped)
-        ),
-        button(crate::tr!("cui", "revert"), Msg::Revert, shipped && edited),
-    ]
-    .spacing(6);
-    column![new_toolbar, new_tool, items, edits]
-        .spacing(6)
-        .into()
 }
 
 fn toolbar_props<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Vec<Element<'a, Message>> {
@@ -215,6 +129,7 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Element<'a, Messa
                 crate::tr!("cui", "prop-title"),
                 field(&tool.title, Msg::ToolTitle),
             ),
+            read_only(crate::tr!("cui", "prop-tool-id"), &tool.id),
             kit::form::row(
                 crate::tr!("cui", "prop-command"),
                 field(&tool.command, Msg::Command),
@@ -283,8 +198,6 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     let mut parts: Vec<Element<'a, Message>> = Vec::new();
     match state.node {
         Node::Toolbars => {
-            parts.push(super::commands::view(ctx));
-            parts.push(actions(ctx));
             let toolbar = state
                 .toolbar
                 .as_deref()
@@ -296,7 +209,10 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     }
                 }
                 (Some(toolbar), None) => parts.extend(toolbar_props(ctx, toolbar)),
-                _ => parts.push(kit::form::hint(crate::tr!("cui", "pick-toolbar"), false)),
+                _ => {
+                    parts.extend(group_props(ctx));
+                    parts.push(kit::form::hint(crate::tr!("cui", "pick-toolbar"), false));
+                }
             }
         }
         Node::RibbonPanels => {
@@ -310,28 +226,49 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             ));
         }
         Node::Menus => {
-            parts.push(super::commands::view(ctx));
-            parts.push(menu_actions(ctx));
+            if state.menu.is_none() {
+                parts.extend(group_props(ctx));
+            }
             parts.extend(menu_props(ctx));
         }
         Node::Qat => {
-            parts.push(super::commands::view(ctx));
-            parts.push(qat_actions(ctx));
             let items = ctx
                 .cui
                 .qat
                 .as_ref()
                 .map(|q| q.items.as_slice())
                 .unwrap_or_default();
-            if let Some(item) = state.qat_item.and_then(|i| items.get(i)) {
-                parts.extend(item_props(ctx, item));
+            match state.qat_item.and_then(|i| items.get(i)) {
+                Some(item) => parts.extend(item_props(ctx, item)),
+                None => parts.push(kit::form::hint(crate::tr!("cui", "pick-qat"), false)),
             }
         }
         Node::ContextMenu => parts.extend(context_props(ctx)),
         Node::Workspaces => parts.extend(workspace_props(ctx)),
     }
-    parts.push(Space::new().height(8).into());
+    parts.push(Space::new().height(km::FORM_SECTION_GAP).into());
     kit::form::rows(parts).width(Length::Fill).into()
+}
+
+/// The group's properties: its name and file.
+fn group_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
+    vec![
+        kit::form::section(crate::tr!("cui", "menu-group")),
+        read_only(crate::tr!("cui", "prop-name"), &super::tree::group_name(ctx.main)),
+        read_only(crate::tr!("cui", "prop-file"), &ctx.main_file),
+    ]
+}
+
+/// A row whose value is shown, not edited.
+fn read_only<'a>(name: String, value: &str) -> Element<'a, Message> {
+    kit::form::row(
+        name,
+        text_input("", value)
+            .size(ui_text::UI)
+            .padding([2, 6])
+            .style(field_style)
+            .into(),
+    )
 }
 
 fn plain_button<'a>(label: String, message: Msg, enabled: bool) -> Element<'a, Message> {
@@ -356,70 +293,6 @@ fn draft_field<'a>(
         .style(field_style)
         .width(Length::Fixed(200.0))
         .into()
-}
-
-fn menu_actions<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
-    let state = ctx.state;
-    let picked = state.menu.is_some();
-    let entry = state
-        .menu
-        .as_ref()
-        .is_some_and(|(_, path)| !path.is_empty());
-    let edited = state
-        .menu
-        .as_ref()
-        .is_some_and(|(top, _)| ctx.user.menu(top).is_some() && ctx.main.menu(top).is_some());
-    column![
-        row![
-            draft_field(
-                crate::tr!("cui", "new-menu-title"),
-                &state.menu_draft,
-                Msg::MenuDraft,
-                Msg::AppendMenu
-            ),
-            plain_button(
-                crate::tr!("cui", "append-menu"),
-                Msg::AppendMenu,
-                !state.menu_draft.trim().is_empty()
-            ),
-            plain_button(
-                crate::tr!("cui", "append-submenu"),
-                Msg::AppendSubmenu,
-                picked && !state.menu_draft.trim().is_empty()
-            ),
-        ]
-        .spacing(6)
-        .align_y(iced::Center),
-        row![
-            draft_field(
-                crate::tr!("cui", "new-tool-command"),
-                &state.command_draft,
-                Msg::CommandDraft,
-                Msg::AppendTool
-            ),
-            plain_button(
-                crate::tr!("cui", "append-item"),
-                Msg::AppendTool,
-                picked && !state.command_draft.trim().is_empty()
-            ),
-            plain_button(
-                crate::tr!("cui", "append-separator"),
-                Msg::AppendMenuSeparator,
-                picked
-            ),
-        ]
-        .spacing(6)
-        .align_y(iced::Center),
-        row![
-            plain_button(crate::tr!("cui", "move-up"), Msg::Move(true), entry),
-            plain_button(crate::tr!("cui", "move-down"), Msg::Move(false), entry),
-            plain_button(crate::tr!("cui", "delete"), Msg::Delete, picked),
-            plain_button(crate::tr!("cui", "revert"), Msg::Revert, edited),
-        ]
-        .spacing(6),
-    ]
-    .spacing(6)
-    .into()
 }
 
 fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
@@ -447,6 +320,7 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
                 crate::tr!("cui", "prop-title"),
                 field(&tool.title, Msg::ToolTitle),
             ),
+            read_only(crate::tr!("cui", "prop-tool-id"), &tool.id),
             kit::form::row(
                 crate::tr!("cui", "prop-command"),
                 field(&tool.command, Msg::Command),
@@ -474,51 +348,6 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         }
         None => Vec::new(),
     }
-}
-
-fn qat_actions<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
-    let state = ctx.state;
-    let item = state.qat_item.is_some();
-    column![
-        row![
-            draft_field(
-                crate::tr!("cui", "new-tool-command"),
-                &state.command_draft,
-                Msg::CommandDraft,
-                Msg::AppendTool
-            ),
-            plain_button(
-                crate::tr!("cui", "append-tool"),
-                Msg::AppendTool,
-                !state.command_draft.trim().is_empty()
-            ),
-            plain_button(
-                crate::tr!("cui", "append-control"),
-                Msg::AppendControl,
-                true
-            ),
-            plain_button(
-                crate::tr!("cui", "append-separator"),
-                Msg::AppendSeparator,
-                true
-            ),
-        ]
-        .spacing(6)
-        .align_y(iced::Center),
-        row![
-            plain_button(crate::tr!("cui", "move-up"), Msg::Move(true), item),
-            plain_button(crate::tr!("cui", "move-down"), Msg::Move(false), item),
-            plain_button(crate::tr!("cui", "delete"), Msg::Delete, item),
-            plain_button(
-                crate::tr!("cui", "revert"),
-                Msg::Revert,
-                ctx.user.qat.is_some()
-            ),
-        ]
-        .spacing(6),
-    ]
-    .spacing(6)
-    .into()
 }
 
 fn context_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
@@ -549,7 +378,6 @@ fn context_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
             .into(),
         );
     }
-    out.push(super::commands::view(ctx));
     out.push(
         row![
             draft_field(

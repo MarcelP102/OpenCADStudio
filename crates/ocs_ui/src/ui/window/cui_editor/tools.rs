@@ -1,0 +1,144 @@
+//! The available tools: every tool of the customization, grouped by the
+//! toolbox (the toolbar) it comes from, and while searching the commands
+//! the search finds. A tool is dragged from here into the tree on the
+//! left; a double-click adds it after the picked row. The "Add tool"
+//! dialog lists the same tree to pick from.
+
+use iced::widget::column;
+use iced::Element;
+
+use super::{msg, Ctx, Msg, ToolDraft};
+use crate::ui::cui::{CuiFile, Tool, ToolbarItem};
+use crate::ui::kit::tree_row;
+use crate::ui::message::Message;
+use crate::ui::style::kit_metrics as km;
+
+/// The toolbox of the commands the search finds outside every toolbox.
+pub const COMMANDS: &str = "\u{0}commands";
+
+/// The toolboxes: each toolbar's title and its tools, those that match
+/// `search` (title or command, any case) when there is one.
+pub fn toolboxes<'a>(cui: &'a CuiFile, search: &str) -> Vec<(String, Vec<&'a Tool>)> {
+    let needle = search.trim().to_lowercase();
+    cui.toolbars
+        .iter()
+        .filter_map(|toolbar| {
+            let tools: Vec<&Tool> = toolbar
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    ToolbarItem::Tool(tool) => Some(tool),
+                    _ => None,
+                })
+                .filter(|tool| {
+                    needle.is_empty()
+                        || crate::ui::toolbars::button::title(&tool.title)
+                            .to_lowercase()
+                            .contains(&needle)
+                        || tool.command.to_lowercase().contains(&needle)
+                })
+                .collect();
+            (!tools.is_empty())
+                .then(|| (crate::ui::toolbars::button::title(&toolbar.title), tools))
+        })
+        .collect()
+}
+
+/// A command found by the search, as a tool.
+pub fn command_tool(command: &str) -> ToolDraft {
+    let title = crate::ui::menu_bar::entry_for_line(command)
+        .map(|(label, _)| crate::ui::menu_bar::shown_title(&label))
+        .unwrap_or_else(|| command.to_string());
+    ToolDraft {
+        title,
+        command: command.to_string(),
+        ..ToolDraft::default()
+    }
+}
+
+/// How many tools the search shows (for F3).
+pub fn match_count(cui: &CuiFile, commands: usize, search: &str) -> usize {
+    if search.trim().is_empty() {
+        return 0;
+    }
+    toolboxes(cui, search)
+        .iter()
+        .map(|(_, tools)| tools.len())
+        .sum::<usize>()
+        + commands
+}
+
+/// How a row of the tree answers.
+pub enum Mode<'b> {
+    /// The window's own list: drag, double-click to add.
+    Drag,
+    /// The dialog's: a press picks the tool (`picked` is lit).
+    Pick(Option<&'b ToolDraft>),
+}
+
+/// The tree's rows.
+pub fn rows<'a>(ctx: &Ctx<'a>, mode: Mode<'_>) -> Vec<Element<'a, Message>> {
+    let state = ctx.state;
+    let searching = !state.search.trim().is_empty();
+    let mut out: Vec<Element<'a, Message>> = vec![tree_row(crate::tr!("cui", "available-tools"))
+        .muted(true)
+        .view()];
+    let mut k = 0usize;
+    let mut tool_row = |draft: ToolDraft, bytes: &'static [u8], out: &mut Vec<Element<'a, Message>>| {
+        let lit = match &mode {
+            Mode::Drag => searching && k == state.hit,
+            Mode::Pick(picked) => picked.is_some_and(|p| *p == draft),
+        };
+        k += 1;
+        let row = tree_row(crate::ui::toolbars::button::title(&draft.title))
+            .depth(2)
+            .caret_room()
+            .icon(crate::ui::icons::tool(bytes, km::ROW_ICON))
+            .selected(lit);
+        let row = match &mode {
+            Mode::Drag => row
+                .on_press(msg(Msg::DragTool(draft.clone())))
+                .on_double_click(msg(Msg::AddCommand(draft.command.clone()))),
+            Mode::Pick(_) => row.on_press(msg(Msg::DialogPick(draft))),
+        };
+        out.push(row.view());
+    };
+    for (title, tools) in toolboxes(ctx.cui, &state.search) {
+        let open = searching || state.open_toolboxes.contains(&title);
+        out.push(
+            tree_row(title.clone())
+                .depth(1)
+                .fold(open, msg(Msg::FoldToolbox(title.clone())))
+                .on_press(msg(Msg::FoldToolbox(title)))
+                .view(),
+        );
+        if !open {
+            continue;
+        }
+        for tool in tools {
+            tool_row(
+                ToolDraft::of(tool),
+                crate::ui::toolbars::button::tool_picture(tool, None),
+                &mut out,
+            );
+        }
+    }
+    if searching && !ctx.commands.is_empty() {
+        out.push(
+            tree_row(crate::tr!("cui", "all-commands"))
+                .depth(1)
+                .fold(true, msg(Msg::FoldToolbox(COMMANDS.to_string())))
+                .view(),
+        );
+        for command in &ctx.commands {
+            let bytes = crate::modules::registry::command_icon(command)
+                .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon);
+            tool_row(command_tool(command), bytes, &mut out);
+        }
+    }
+    out
+}
+
+pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
+    column(rows(ctx, Mode::Drag)).into()
+}

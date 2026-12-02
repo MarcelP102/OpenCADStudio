@@ -293,7 +293,10 @@ impl OpenCADStudio {
         &mut self,
         toolbar: Option<String>,
     ) -> iced::Task<crate::ui::message::Message> {
-        let mut state = crate::ui::window::cui_editor::State::default();
+        let mut state = crate::ui::window::cui_editor::State {
+            original: Some(self.cui.user().clone()),
+            ..Default::default()
+        };
         if let Some(alias) = toolbar {
             state.open.insert(alias.clone());
             state.toolbar = Some(alias);

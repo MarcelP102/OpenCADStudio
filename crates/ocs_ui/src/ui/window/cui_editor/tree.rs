@@ -1,10 +1,11 @@
-//! The window's tree: the top nodes, and under Toolbars every toolbar
-//! with its items.
+//! The window's tree: the customization group, the tab's nodes under it,
+//! and under Toolbars every toolbar with its items, under Menus every menu.
+//! A right-click on a row picks it and opens what can be done there.
 
 use iced::widget::column;
 use iced::Element;
 
-use super::{msg, Ctx, Msg, Node};
+use super::{msg, Ctx, Msg, Node, TreeTarget};
 use crate::ui::cui::{ControlKind, CuiFile, Toolbar, ToolbarItem};
 use crate::ui::kit::tree_row;
 use crate::ui::message::Message;
@@ -70,11 +71,12 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
     out.push(drop_target(
         ctx,
         tree_row(title)
-            .depth(1)
+            .depth(2)
             .fold(open, msg(Msg::Fold(alias.clone())))
             .muted(toolbar.flyout_only)
             .selected(picked && state.item.is_none())
             .on_press(msg(Msg::SelectToolbar(alias.clone())))
+            .on_right_press(msg(Msg::TreeMenu(TreeTarget::Toolbar(alias.clone()))))
             .view(),
         &alias,
         None,
@@ -86,10 +88,15 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
         out.push(drop_target(
             ctx,
             tree_row(item_label(ctx.cui, item))
-                .depth(2)
+                .depth(3)
                 .caret_room()
+                .icon(item_icon(item))
                 .selected(picked && state.item == Some(index))
                 .on_press(msg(Msg::SelectItem(alias.clone(), index)))
+                .on_right_press(msg(Msg::TreeMenu(TreeTarget::ToolbarItem(
+                    alias.clone(),
+                    index,
+                ))))
                 .view(),
             &alias,
             Some(index),
@@ -113,13 +120,41 @@ fn drop_target<'a>(
         .into()
 }
 
+/// An item's picture in the tree: a tool's icon, else a blank.
+fn item_icon<'a>(item: &ToolbarItem) -> Element<'a, Message> {
+    let km = crate::ui::style::kit_metrics::ROW_ICON;
+    match item {
+        ToolbarItem::Tool(tool) => {
+            crate::ui::icons::tool(crate::ui::toolbars::button::tool_picture(tool, None), km)
+        }
+        _ => iced::widget::Space::new().width(km).height(km).into(),
+    }
+}
+
+/// The group at the tree's root: the main file's group name.
+pub fn group_name(cui: &CuiFile) -> String {
+    if cui.group.trim().is_empty() {
+        "OCS".to_string()
+    } else {
+        cui.group.clone()
+    }
+}
+
 pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
-    let mut rows: Vec<Element<'a, Message>> = Vec::new();
-    for node in Node::ALL {
+    let mut rows: Vec<Element<'a, Message>> = vec![tree_row(group_name(ctx.main))
+        .on_right_press(msg(Msg::TreeMenu(TreeTarget::Group)))
+        .view()];
+    for &node in ctx.state.node.tab().nodes() {
         rows.push(
             tree_row(node.label())
-                .selected(ctx.state.node == node && ctx.state.toolbar.is_none())
+                .depth(1)
+                .selected(
+                    ctx.state.node == node
+                        && ctx.state.toolbar.is_none()
+                        && ctx.state.menu.is_none(),
+                )
                 .on_press(msg(Msg::Node(node)))
+                .on_right_press(msg(Msg::TreeMenu(TreeTarget::Group)))
                 .view(),
         );
         if ctx.state.node != node {
@@ -133,7 +168,7 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             }
             Node::Menus => {
                 for menu in &ctx.cui.menus {
-                    menu_rows(ctx, &menu.alias, menu, Vec::new(), 1, &mut rows);
+                    menu_rows(ctx, &menu.alias, menu, Vec::new(), 2, &mut rows);
                 }
             }
             Node::Qat => {
@@ -146,9 +181,12 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 for (index, item) in items.iter().enumerate() {
                     rows.push(
                         tree_row(item_label(ctx.cui, item))
-                            .depth(1)
+                            .depth(2)
+                            .caret_room()
+                            .icon(item_icon(item))
                             .selected(ctx.state.qat_item == Some(index))
                             .on_press(msg(Msg::SelectQat(index)))
+                            .on_right_press(msg(Msg::TreeMenu(TreeTarget::QatItem(index))))
                             .view(),
                     );
                 }
@@ -161,7 +199,7 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     }
                     rows.push(
                         tree_row(label)
-                            .depth(1)
+                            .depth(2)
                             .selected(
                                 ctx.state.workspace.as_deref() == Some(workspace.name.as_str()),
                             )
@@ -210,6 +248,10 @@ fn menu_rows<'a>(
             .muted(!menu.generated.is_empty())
             .selected(picked)
             .on_press(msg(Msg::SelectMenu((top.to_string(), path.clone()))))
+            .on_right_press(msg(Msg::TreeMenu(TreeTarget::Menu((
+                top.to_string(),
+                path.clone(),
+            )))))
             .view(),
     );
     if !open {
@@ -224,6 +266,14 @@ fn menu_rows<'a>(
                 tree_row(crate::ui::menu_bar::shown_title(&tool.title))
                     .depth(depth + 1)
                     .caret_room()
+                    .icon(crate::ui::icons::tool(
+                        crate::ui::toolbars::button::tool_picture(tool, None),
+                        crate::ui::style::kit_metrics::ROW_ICON,
+                    ))
+                    .on_right_press(msg(Msg::TreeMenu(TreeTarget::Menu((
+                        top.to_string(),
+                        child.clone(),
+                    )))))
                     .selected(
                         ctx.state
                             .menu
@@ -237,6 +287,10 @@ fn menu_rows<'a>(
                 tree_row("———")
                     .depth(depth + 1)
                     .caret_room()
+                    .on_right_press(msg(Msg::TreeMenu(TreeTarget::Menu((
+                        top.to_string(),
+                        child.clone(),
+                    )))))
                     .selected(
                         ctx.state
                             .menu

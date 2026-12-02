@@ -258,6 +258,12 @@ pub fn check<'a>(
     .into()
 }
 
+/// A choice of several: [`check`] that shows `selected`, and sends
+/// `on_select` when pressed while not.
+pub fn radio<'a>(name: impl Into<String>, selected: bool, on_select: Message) -> Element<'a, Message> {
+    check(name, selected, (!selected).then_some(on_select).or(Some(Message::Noop)))
+}
+
 /// A three-state check box (no label): checked, cleared, or mixed
 /// (`None`, a dash in the checked box's colours) for a parent whose
 /// children are partly checked. A press sends `on_press`.
@@ -452,10 +458,19 @@ pub fn hint<'a>(note: impl Into<String>, warn: bool) -> Element<'a, Message> {
 /// A footer: `buttons` at its right, on the darker grey of the ribbon's
 /// panel-title strip (`chrome::title_bar`).
 pub fn footer<'a>(buttons: Vec<Element<'a, Message>>) -> Element<'a, Message> {
-    let mut content = iced::widget::row![Space::new().width(Length::Fill)]
+    footer_split(Vec::new(), buttons)
+}
+
+/// A footer with `left` buttons at its left and `right` ones at its right.
+pub fn footer_split<'a>(
+    left: Vec<Element<'a, Message>>,
+    right: Vec<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    let mut content = iced::widget::row(left)
         .spacing(km::FORM_TILE_GAP)
-        .align_y(iced::Center);
-    for button in buttons {
+        .align_y(iced::Center)
+        .push(Space::new().width(Length::Fill));
+    for button in right {
         content = content.push(button);
     }
     container(content)

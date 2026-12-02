@@ -12,7 +12,13 @@ use iced::{Element, Event, Length, Rectangle, Size, Theme, Vector};
 struct PressFirst<'a> {
     content: Element<'a, Message>,
     button: mouse::Button,
-    message: Message,
+    message: Sent<'a>,
+}
+
+/// What a press sends: a message, or one made from where it was.
+enum Sent<'a> {
+    Fixed(Message),
+    At(Box<dyn Fn(iced::Point, Size) -> Message + 'a>),
 }
 
 /// `content`, sending `message` when `button` is pressed over it, before
@@ -25,7 +31,21 @@ pub fn press_first<'a>(
     Element::new(PressFirst {
         content: content.into(),
         button,
-        message,
+        message: Sent::Fixed(message),
+    })
+}
+
+/// `content`, sending `at(point, size)` on a right-press over it, before
+/// `content` handles the press: the point inside `content` and its size,
+/// for a context menu that `content` opens over itself.
+pub fn right_press_at<'a>(
+    content: impl Into<Element<'a, Message>>,
+    at: impl Fn(iced::Point, Size) -> Message + 'a,
+) -> Element<'a, Message> {
+    Element::new(PressFirst {
+        content: content.into(),
+        button: mouse::Button::Right,
+        message: Sent::At(Box::new(at)),
     })
 }
 
@@ -64,8 +84,15 @@ impl Widget<Message, Theme, iced::Renderer> for PressFirst<'_> {
         viewport: &Rectangle,
     ) {
         if let Event::Mouse(mouse::Event::ButtonPressed(button)) = event {
-            if *button == self.button && cursor.is_over(layout.bounds()) {
-                shell.publish(self.message.clone());
+            let bounds = layout.bounds();
+            if let Some(p) = cursor.position_over(bounds).filter(|_| *button == self.button) {
+                shell.publish(match &self.message {
+                    Sent::Fixed(message) => message.clone(),
+                    Sent::At(at) => at(
+                        iced::Point::new(p.x - bounds.x, p.y - bounds.y),
+                        bounds.size(),
+                    ),
+                });
             }
         }
         self.content.as_widget_mut().update(

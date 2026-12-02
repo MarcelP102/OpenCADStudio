@@ -43,6 +43,18 @@ pub fn load() -> Loaded {
     }
 }
 
+/// Where the user's file is kept, as shown: its path on the desktop.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn user_file() -> Option<std::path::PathBuf> {
+    disk::folder().map(|folder| folder.join("user.cui"))
+}
+
+/// Where the user's file is kept: the browser's storage.
+#[cfg(target_arch = "wasm32")]
+pub fn user_file() -> Option<std::path::PathBuf> {
+    None
+}
+
 /// Save the user's file. An empty file is removed instead.
 pub fn save_user(user: &CuiFile) -> Result<(), String> {
     let empty = user.toolbars.is_empty()

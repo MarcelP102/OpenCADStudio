@@ -6,7 +6,7 @@ use crate::app::OpenCADStudio;
 use crate::ui::cui::edit::{self, EditError};
 use crate::ui::cui::{ControlKind, CuiFile, Image, Toolbar, ToolbarItem};
 use crate::ui::message::Message;
-use crate::ui::window::cui_editor::{Msg, Node};
+use crate::ui::window::cui_editor::{Dialog, Msg, Node, TitleFor, ToolDraft, ToolField, TreeTarget};
 
 fn error_text(error: EditError) -> String {
     match error {
@@ -123,6 +123,223 @@ impl OpenCADStudio {
     }
 
     pub(in crate::app) fn update_cui_editor(&mut self, msg: Msg) -> Task<Message> {
+        let msg = match self.update_cui_window(msg) {
+            Ok(task) => return task,
+            Err(msg) => msg,
+        };
+        // A tool dragged from the available tools keeps its title, help
+        // and image where it is dropped.
+        let dropped = matches!(msg, Msg::DropOn(..) | Msg::AddCommand(_));
+        let task = self.update_cui_node(msg);
+        if dropped {
+            if let Some(draft) = self.cui_editor.as_mut().and_then(|s| s.drag_tool.take()) {
+                self.dress_new_tool(&draft);
+            }
+        }
+        task
+    }
+
+    /// Give the tool just added (it is the picked one) `draft`'s title,
+    /// help and image.
+    fn dress_new_tool(&mut self, draft: &ToolDraft) {
+        if !draft.title.trim().is_empty() {
+            let _ = self.update_cui_node(Msg::ToolTitle(draft.title.clone()));
+        }
+        if !draft.help.trim().is_empty() {
+            let _ = self.update_cui_node(Msg::Help(draft.help.clone()));
+        }
+        if !draft.image.trim().is_empty() {
+            let _ = self.update_cui_node(Msg::SmallImage(draft.image.clone()));
+            if self.cui_editor.as_ref().is_some_and(|s| s.node == Node::Toolbars) {
+                let _ = self.update_cui_node(Msg::LargeImage(draft.image.clone()));
+            }
+        }
+    }
+
+    /// Add `draft` after the picked row, as a tool with its title, help and
+    /// image.
+    fn add_tool_draft(&mut self, draft: ToolDraft) -> Task<Message> {
+        if let Some(state) = self.cui_editor.as_mut() {
+            state.command_draft = draft.command.trim().to_string();
+        }
+        let task = self.update_cui_node(Msg::AppendTool);
+        self.dress_new_tool(&draft);
+        task
+    }
+
+    /// The window's own messages (tabs, the tree's menus, the dialogs, OK
+    /// and Cancel): `Err` gives back one for the picked node.
+    fn update_cui_window(&mut self, msg: Msg) -> Result<Task<Message>, Msg> {
+        let Some(state) = self.cui_editor.as_mut() else {
+            return Ok(Task::none());
+        };
+        match msg {
+            Msg::Tab(tab) => {
+                let node = tab.nodes()[0];
+                if node.tab() != state.node.tab() {
+                    return Ok(self.update_cui_node(Msg::Node(node)));
+                }
+            }
+            Msg::RightAt(at, area) => {
+                state.menu_at = Some(at);
+                state.area = area;
+                state.tree_menu = None;
+            }
+            Msg::TreeMenu(target) => {
+                let select = match &target {
+                    TreeTarget::Group => None,
+                    TreeTarget::Toolbar(alias) => Some(Msg::SelectToolbar(alias.clone())),
+                    TreeTarget::ToolbarItem(alias, index) => {
+                        Some(Msg::SelectItem(alias.clone(), *index))
+                    }
+                    TreeTarget::Menu(path) => Some(Msg::SelectMenu(path.clone())),
+                    TreeTarget::QatItem(index) => Some(Msg::SelectQat(*index)),
+                };
+                state.list = None;
+                state.tree_menu = Some(target);
+                if let Some(select) = select {
+                    let _ = self.update_cui_node(select);
+                }
+            }
+            Msg::MenuClose => state.tree_menu = None,
+            Msg::Dialog(dialog) => {
+                state.tree_menu = None;
+                state.list = None;
+                state.dialog = dialog;
+            }
+            Msg::DialogTitle(text) => {
+                if let Some(Dialog::Title(_, title)) = state.dialog.as_mut() {
+                    *title = text;
+                }
+            }
+            Msg::DialogCreate(on) => {
+                if let Some(Dialog::Tool { create, .. }) = state.dialog.as_mut() {
+                    *create = on;
+                }
+            }
+            Msg::DialogPick(tool) => {
+                if let Some(Dialog::Tool { picked, .. }) = state.dialog.as_mut() {
+                    *picked = Some(tool);
+                }
+            }
+            Msg::DialogField(field, text) => {
+                if let Some(Dialog::Tool { draft, .. }) = state.dialog.as_mut() {
+                    match field {
+                        ToolField::Title => draft.title = text,
+                        ToolField::Help => draft.help = text,
+                        ToolField::Command => draft.command = text,
+                        ToolField::Image => draft.image = text,
+                    }
+                }
+            }
+            Msg::DialogOk => {
+                let Some(dialog) = state.dialog.take() else {
+                    return Ok(Task::none());
+                };
+                match dialog {
+                    Dialog::Title(kind, title) => {
+                        if title.trim().is_empty() {
+                            state.dialog = Some(Dialog::Title(kind, title));
+                            return Ok(Task::none());
+                        }
+                        let append = match kind {
+                            TitleFor::Toolbar => {
+                                state.toolbar_draft = title;
+                                Msg::AppendToolbar
+                            }
+                            TitleFor::Menu => {
+                                state.menu_draft = title;
+                                Msg::AppendMenu
+                            }
+                            TitleFor::Submenu => {
+                                state.menu_draft = title;
+                                Msg::AppendSubmenu
+                            }
+                        };
+                        return Ok(self.update_cui_node(append));
+                    }
+                    Dialog::Tool {
+                        create,
+                        picked,
+                        draft,
+                    } => {
+                        let tool = if create { Some(draft) } else { picked };
+                        match tool.filter(|t| !t.command.trim().is_empty()) {
+                            Some(tool) => return Ok(self.add_tool_draft(tool)),
+                            None => {
+                                state.dialog = Some(Dialog::Tool {
+                                    create,
+                                    picked: None,
+                                    draft: ToolDraft::default(),
+                                })
+                            }
+                        }
+                    }
+                    Dialog::Manage => {}
+                }
+            }
+            Msg::FoldToolbox(name) => {
+                if !state.open_toolboxes.remove(&name) {
+                    state.open_toolboxes.insert(name);
+                }
+            }
+            Msg::DragTool(tool) => {
+                state.dragging = Some(tool.command.clone());
+                state.drag_tool = Some(tool);
+            }
+            Msg::DragEnd => {
+                state.dragging = None;
+                state.drag_tool = None;
+            }
+            Msg::NewPartial => {
+                state.list = None;
+                state.tree_menu = None;
+                return Ok(new_partial());
+            }
+            Msg::UnloadPartial(group) => {
+                return Ok(self.update(Message::MenuCommand(format!("CUIUNLOAD {group}"))));
+            }
+            Msg::ResetAll => {
+                state.dialog = None;
+                self.edit_cui(|user, _| {
+                    *user = CuiFile::default();
+                    Ok(())
+                });
+            }
+            Msg::ShowFile => {
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(folder) = crate::ui::cui::store::user_file()
+                    .and_then(|file| file.parent().map(std::path::Path::to_path_buf))
+                {
+                    let _ = std::fs::create_dir_all(&folder);
+                    return Ok(crate::sys::open_local_path(&folder, self.windows.main_window));
+                }
+            }
+            Msg::Ok => {
+                self.cui_editor = None;
+                return Ok(self.update(Message::CloseModal));
+            }
+            Msg::Cancel => {
+                if let Some(original) = state.original.take() {
+                    if original != *self.cui.user() {
+                        if let Err(error) = crate::ui::cui::store::save_user(&original) {
+                            self.command_line
+                                .push_error(&crate::tr!("cui", "save-failed", error = error));
+                        }
+                        self.cui.set_user(original);
+                        self.cui_changed();
+                    }
+                }
+                self.cui_editor = None;
+                return Ok(self.update(Message::CloseModal));
+            }
+            other => return Err(other),
+        }
+        Ok(Task::none())
+    }
+
+    /// A message for the picked node.
+    fn update_cui_node(&mut self, msg: Msg) -> Task<Message> {
         let Some(node) = self.cui_editor.as_ref().map(|s| s.node) else {
             return Task::none();
         };
@@ -366,20 +583,44 @@ impl OpenCADStudio {
                 state.hit = 0;
             }
             Msg::FindNext(forward) => {
-                let count = crate::ui::command_line::ranked_matches(
+                let commands = crate::ui::command_line::ranked_matches(
                     &state.search,
                     &self.command_line.dynamic_commands,
                     &self.command_aliases,
                 )
                 .len()
                 .min(crate::ui::window::cui_editor::commands::MAX_ROWS);
+                let count = crate::ui::window::cui_editor::tools::match_count(
+                    self.cui.resolved(),
+                    commands,
+                    &state.search,
+                );
                 if let Some(state) = self.cui_editor.as_mut() {
                     state.hit =
                         crate::ui::window::cui_editor::commands::step(state.hit, count, forward);
                 }
             }
             Msg::DragCommand(command) => state.dragging = Some(command),
-            Msg::DragEnd => state.dragging = None,
+            // The window's own messages, handled before the node's.
+            Msg::Tab(_)
+            | Msg::TreeMenu(_)
+            | Msg::RightAt(..)
+            | Msg::MenuClose
+            | Msg::Dialog(_)
+            | Msg::DialogTitle(_)
+            | Msg::DialogCreate(_)
+            | Msg::DialogPick(_)
+            | Msg::DialogField(..)
+            | Msg::DialogOk
+            | Msg::NewPartial
+            | Msg::UnloadPartial(_)
+            | Msg::ResetAll
+            | Msg::ShowFile
+            | Msg::FoldToolbox(_)
+            | Msg::DragTool(_)
+            | Msg::DragEnd
+            | Msg::Ok
+            | Msg::Cancel => {}
             Msg::AddCommand(command) => {
                 state.dragging = None;
                 state.command_draft = command;
@@ -879,6 +1120,41 @@ impl OpenCADStudio {
     }
 }
 
+/// File ▸ Create new partial customization file…: an empty file, its group
+/// named after it, saved where the user picks and loaded.
+fn new_partial() -> Task<Message> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        Task::none()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    Task::perform(
+        async move {
+            let handle = crate::sys::file_dialog()
+                .set_file_name("custom.cui")
+                .add_filter("Customization (*.cui)", &["cui"])
+                .save_file()
+                .await?;
+            let path = crate::sys::handle_path(&handle);
+            let group = path
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .filter(|stem| !stem.trim().is_empty())
+                .unwrap_or_else(|| "custom".to_string());
+            let file = CuiFile {
+                group,
+                ..CuiFile::default()
+            };
+            std::fs::write(&path, crate::ui::cui::xml::write(&file)).ok()?;
+            Some((path.display().to_string(), Ok(file)))
+        },
+        |made| match made {
+            Some((path, file)) => Message::Cui(crate::ui::cui::Msg::Loaded(path, file)),
+            None => Message::Noop,
+        },
+    )
+}
+
 /// File ▸ Save main customization file as…: a copy of the shipped file to
 /// start a partial file from.
 fn save_main_as() -> Task<Message> {
@@ -907,7 +1183,7 @@ fn save_main_as() -> Task<Message> {
 mod tests {
     use crate::app::OpenCADStudio;
     use crate::ui::cui::ToolbarItem;
-    use crate::ui::window::cui_editor::Msg;
+    use crate::ui::window::cui_editor::{Dialog, Msg, TitleFor, ToolDraft, ToolField, TreeTarget};
 
     fn editor(app: &mut OpenCADStudio, msg: Msg) {
         let _ = app.update_cui_editor(msg);
@@ -990,11 +1266,19 @@ mod tests {
             &app.command_aliases,
         );
         assert!(hits.len() > 1);
+        // F3 steps through the available tools the search shows: the
+        // toolboxes' matching tools, then the commands found.
+        let count = crate::ui::window::cui_editor::tools::match_count(
+            app.cui.resolved(),
+            hits.len(),
+            "circ",
+        );
+        assert!(count > hits.len());
         editor(&mut app, Msg::FindNext(true));
         assert_eq!(app.cui_editor.as_ref().unwrap().hit, 1);
         editor(&mut app, Msg::FindNext(false));
         editor(&mut app, Msg::FindNext(false));
-        assert_eq!(app.cui_editor.as_ref().unwrap().hit, hits.len() - 1);
+        assert_eq!(app.cui_editor.as_ref().unwrap().hit, count - 1);
 
         editor(&mut app, Msg::DragCommand("CIRCLE".into()));
         editor(&mut app, Msg::DropOn("draw".into(), Some(0)));
@@ -1008,6 +1292,101 @@ mod tests {
         editor(&mut app, Msg::AddCommand("ARC".into()));
         let draw = app.cui.resolved().toolbar("draw").cloned().unwrap();
         assert!(matches!(&draw.items[2], ToolbarItem::Tool(t) if t.command == "ARC"));
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
+
+    /// The window's tabs, the tree's right-click menu, its dialogs, a tool
+    /// dragged from the available tools, and Cancel, which takes it all
+    /// back.
+    #[test]
+    fn the_tree_menu_and_dialogs_add_and_cancel_takes_them_back() {
+        let _file = crate::app::update::customization_file_lock();
+        use crate::ui::window::cui_editor::{Node, Tab};
+        let mut app = OpenCADStudio::new_for_test();
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+        app.cui.set_user(Default::default());
+        let _ = app.open_customize(None);
+        let _ = app.view_main();
+
+        // Tabs pick their first node.
+        editor(&mut app, Msg::Tab(Tab::Menus));
+        assert_eq!(app.cui_editor.as_ref().unwrap().node, Node::Menus);
+        editor(&mut app, Msg::Tab(Tab::Toolbars));
+        assert_eq!(app.cui_editor.as_ref().unwrap().node, Node::Toolbars);
+
+        // A right-click on a toolbar picks it and opens its menu where the
+        // pointer is.
+        editor(
+            &mut app,
+            Msg::RightAt(iced::Point::new(40.0, 120.0), iced::Size::new(700.0, 600.0)),
+        );
+        editor(&mut app, Msg::TreeMenu(TreeTarget::Toolbar("draw".into())));
+        let state = app.cui_editor.as_ref().unwrap();
+        assert_eq!(state.toolbar.as_deref(), Some("draw"));
+        assert_eq!(state.tree_menu, Some(TreeTarget::Toolbar("draw".into())));
+        assert_eq!(state.menu_at, Some(iced::Point::new(40.0, 120.0)));
+        let _ = app.view_main();
+
+        // "Add tool…": a new tool, with its title and help.
+        editor(
+            &mut app,
+            Msg::Dialog(Some(Dialog::Tool {
+                create: false,
+                picked: None,
+                draft: ToolDraft::default(),
+            })),
+        );
+        assert!(app.cui_editor.as_ref().unwrap().tree_menu.is_none());
+        let _ = app.view_main();
+        editor(&mut app, Msg::DialogCreate(true));
+        editor(&mut app, Msg::DialogField(ToolField::Command, "DONUT".into()));
+        editor(&mut app, Msg::DialogField(ToolField::Title, "Ring".into()));
+        editor(&mut app, Msg::DialogField(ToolField::Help, "A filled ring".into()));
+        let _ = app.view_main();
+        editor(&mut app, Msg::DialogOk);
+        let draw = app.cui.resolved().toolbar("draw").cloned().unwrap();
+        let ToolbarItem::Tool(ring) = draw.items.last().unwrap() else {
+            panic!("a tool at the end of Draw");
+        };
+        assert_eq!(
+            (ring.title.as_str(), ring.help.as_str(), ring.command.as_str()),
+            ("Ring", "A filled ring", "DONUT")
+        );
+        assert!(app.cui_editor.as_ref().unwrap().dialog.is_none());
+
+        // "Add toolbar…": a title.
+        editor(
+            &mut app,
+            Msg::Dialog(Some(Dialog::Title(TitleFor::Toolbar, String::new()))),
+        );
+        let _ = app.view_main();
+        editor(&mut app, Msg::DialogTitle("Mine".into()));
+        editor(&mut app, Msg::DialogOk);
+        assert!(app
+            .cui
+            .resolved()
+            .toolbars
+            .iter()
+            .any(|t| t.title == "Mine"));
+
+        // A tool dragged from the available tools keeps its title.
+        let line = ToolDraft {
+            title: "My Line".into(),
+            command: "LINE".into(),
+            ..ToolDraft::default()
+        };
+        editor(&mut app, Msg::SelectToolbar("draw".into()));
+        editor(&mut app, Msg::DragTool(line));
+        editor(&mut app, Msg::DropOn("draw".into(), Some(0)));
+        let draw = app.cui.resolved().toolbar("draw").cloned().unwrap();
+        assert!(matches!(&draw.items[1], ToolbarItem::Tool(t) if t.title == "My Line"));
+        assert!(app.cui_editor.as_ref().unwrap().drag_tool.is_none());
+
+        // Cancel: the user's file is as it was when the window opened.
+        editor(&mut app, Msg::Cancel);
+        assert!(app.cui_editor.is_none());
+        assert_eq!(*app.cui.user(), crate::ui::cui::CuiFile::default());
+        assert!(!app.cui.resolved().toolbars.iter().any(|t| t.title == "Mine"));
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 

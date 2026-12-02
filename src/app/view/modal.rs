@@ -604,6 +604,15 @@ impl OpenCADStudio {
                         cui: self.cui.resolved(),
                         main: self.cui.main(),
                         user: self.cui.user(),
+                        partials: self
+                            .cui
+                            .partials()
+                            .iter()
+                            .map(|partial| partial.group.clone())
+                            .collect(),
+                        main_file: crate::ui::cui::store::user_file()
+                            .map(|file| file.display().to_string())
+                            .unwrap_or_default(),
                         commands: commands.clone(),
                         context_rows: context_rows.clone(),
                         current_workspace: self.workspace_name(),

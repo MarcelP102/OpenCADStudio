@@ -1,12 +1,19 @@
-//! The Customize window (CUI): a tree of what can be customized on the
-//! left (toolbars, menus, the Quick Access Toolbar, the right-click menu,
-//! the ribbon's own panels, workspaces), the picked element's properties on
-//! the right. Every change shows at once and is kept in the user's
-//! customization file.
+//! The Customize window (CUI), laid out as BricsCAD's: a File menu, the
+//! main customization file and a search box on top; tabs (Menus,
+//! Toolbars, Ribbon, Workspaces); under them the tab's tree on the left
+//! and the available tools on the right, grouped by toolbox, to drag from
+//! right to left; the picked element's properties below; "Manage your
+//! customizations…", OK and Cancel at the foot. A right-click in the tree
+//! offers what can be added or removed there. Every change shows at once
+//! and is kept in the user's customization file; Cancel takes the
+//! window's changes back.
 
 pub mod commands;
+mod dialog;
 mod props;
+pub mod tools;
 mod tree;
+mod tree_menu;
 
 use std::collections::BTreeSet;
 
@@ -16,8 +23,9 @@ use iced::{Element, Length};
 use crate::ui::cui::{ControlKind, CuiFile, ToolbarPos};
 use crate::ui::kit;
 use crate::ui::message::Message;
-use crate::ui::style::common::muted_style;
+use crate::ui::style::form::field_style;
 use crate::ui::style::kit_metrics as km;
+use crate::ui::style::text as ui_text;
 
 /// The tree's top nodes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -53,10 +61,138 @@ impl Node {
     }
 }
 
+impl Node {
+    /// The tab the node is shown on.
+    pub fn tab(self) -> Tab {
+        match self {
+            Node::Menus | Node::ContextMenu => Tab::Menus,
+            Node::Toolbars | Node::Qat => Tab::Toolbars,
+            Node::RibbonPanels => Tab::Ribbon,
+            Node::Workspaces => Tab::Workspaces,
+        }
+    }
+}
+
+/// The window's tabs. Keyboard, Mouse, Quad, Properties and Command
+/// aliases are not customized here yet, so they are left out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Menus,
+    Toolbars,
+    Ribbon,
+    Workspaces,
+}
+
+impl Tab {
+    pub const ALL: [Tab; 4] = [Tab::Menus, Tab::Toolbars, Tab::Ribbon, Tab::Workspaces];
+
+    pub fn label(self) -> String {
+        match self {
+            Tab::Menus => crate::tr!("cui", "node-menus"),
+            Tab::Toolbars => crate::tr!("cui", "node-toolbars"),
+            Tab::Ribbon => crate::tr!("cui", "tab-ribbon"),
+            Tab::Workspaces => crate::tr!("cui", "node-workspaces"),
+        }
+    }
+
+    /// The tree's nodes on the tab, the first one picked when it opens.
+    pub fn nodes(self) -> &'static [Node] {
+        match self {
+            Tab::Menus => &[Node::Menus, Node::ContextMenu],
+            Tab::Toolbars => &[Node::Toolbars, Node::Qat],
+            Tab::Ribbon => &[Node::RibbonPanels],
+            Tab::Workspaces => &[Node::Workspaces],
+        }
+    }
+}
+
+/// The tree row a right-click menu is open on.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TreeTarget {
+    /// The customization group at the tree's root.
+    Group,
+    Toolbar(String),
+    ToolbarItem(String, usize),
+    Menu(crate::ui::cui::edit::MenuPath),
+    QatItem(usize),
+}
+
+/// A tool as the "Add tool" dialog and a drag from the available tools
+/// carry it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ToolDraft {
+    pub title: String,
+    pub help: String,
+    pub command: String,
+    pub image: String,
+}
+
+impl ToolDraft {
+    pub fn of(tool: &crate::ui::cui::Tool) -> ToolDraft {
+        ToolDraft {
+            title: tool.title.clone(),
+            help: tool.help.clone(),
+            command: tool.command.clone(),
+            image: tool
+                .small
+                .as_ref()
+                .map(crate::ui::cui::Image::to_attr)
+                .unwrap_or_default(),
+        }
+    }
+}
+
+/// What a title dialog names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TitleFor {
+    Toolbar,
+    Menu,
+    Submenu,
+}
+
+/// A small dialog over the window.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Dialog {
+    /// "Add toolbar", "Add menu", "Add submenu": a title.
+    Title(TitleFor, String),
+    /// "Add tool" / "Add item": an available tool (`create` off) or a new
+    /// one.
+    Tool {
+        create: bool,
+        picked: Option<ToolDraft>,
+        draft: ToolDraft,
+    },
+    /// "Manage your customizations…": the partial files, and the user's
+    /// own changes.
+    Manage,
+}
+
+/// A field of the "Add tool" dialog.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ToolField {
+    Title,
+    Help,
+    Command,
+    Image,
+}
+
 /// The window's own state.
 #[derive(Clone, Debug, Default)]
 pub struct State {
     pub node: Node,
+    /// The user's file when the window opened: Cancel puts it back.
+    pub original: Option<CuiFile>,
+    /// The right-click menu: its row, and where (inside the window).
+    pub tree_menu: Option<TreeTarget>,
+    pub menu_at: Option<iced::Point>,
+    /// The window's size, for keeping the menu inside it.
+    pub area: iced::Size,
+    /// The open dialog.
+    pub dialog: Option<Dialog>,
+    /// Toolboxes folded open in the available tools.
+    pub open_toolboxes: BTreeSet<String>,
+    /// The available tool being dragged, with its title, help and image.
+    pub drag_tool: Option<ToolDraft>,
     /// The picked toolbar (alias).
     pub toolbar: Option<String>,
     /// The picked item of that toolbar.
@@ -94,6 +230,33 @@ pub struct State {
 #[derive(Clone, Debug)]
 pub enum Msg {
     Node(Node),
+    Tab(Tab),
+    /// A right-click on a tree row: it is picked and its menu opens.
+    TreeMenu(TreeTarget),
+    /// Where the last right-click was, and the window's size.
+    RightAt(iced::Point, iced::Size),
+    MenuClose,
+    /// Open a dialog, or close the one open.
+    Dialog(Option<Dialog>),
+    DialogTitle(String),
+    DialogCreate(bool),
+    DialogPick(ToolDraft),
+    DialogField(ToolField, String),
+    DialogOk,
+    /// File ▸ Create new partial customization file…
+    NewPartial,
+    /// Unload a partial file (Manage).
+    UnloadPartial(String),
+    /// Drop all the user's own changes (Manage).
+    ResetAll,
+    /// The "…" by the main file: show it in its folder.
+    ShowFile,
+    FoldToolbox(String),
+    /// An available tool was pressed: it may be dragged into the tree.
+    DragTool(ToolDraft),
+    /// OK: keep the changes; Cancel: take them back.
+    Ok,
+    Cancel,
     SelectToolbar(String),
     SelectItem(String, usize),
     Fold(String),
@@ -177,11 +340,15 @@ fn msg(m: Msg) -> Message {
     Message::Cui(crate::ui::cui::Msg::Editor(m))
 }
 
-/// The window's width, and the tree's.
-pub const WIDTH: f32 = 900.0;
-const TREE_W: f32 = 300.0;
-/// The lists' heights before the window is resized.
-const BODY_H: f32 = 460.0;
+/// The window's width.
+pub const WIDTH: f32 = 760.0;
+/// The trees' and the properties' heights before the window is resized.
+const TREES_H: f32 = 300.0;
+const PROPS_H: f32 = 190.0;
+/// The main file's field and the search box.
+const PATH_W: f32 = 300.0;
+const SEARCH_W: f32 = 200.0;
+const FILE_MENU_W: f32 = 260.0;
 
 /// What the window reads.
 pub struct Ctx<'a> {
@@ -192,6 +359,10 @@ pub struct Ctx<'a> {
     pub main: &'a CuiFile,
     /// The user's file: what was changed.
     pub user: &'a CuiFile,
+    /// The loaded partial files' groups.
+    pub partials: Vec<String>,
+    /// Where the user's file is kept.
+    pub main_file: String,
     /// The commands the search finds.
     pub commands: Vec<String>,
     /// The right-click menu's rows as shipped: key and label.
@@ -203,52 +374,79 @@ pub struct Ctx<'a> {
 
 pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
     let fill = ctx.sizing.height == Length::Fill;
-    let height = if fill {
-        Length::Fill
+    let state = ctx.state;
+    let (trees_h, props_h) = if fill {
+        (Length::FillPortion(3), Length::FillPortion(2))
     } else {
-        Length::Fixed(BODY_H)
+        (Length::Fixed(TREES_H), Length::Fixed(PROPS_H))
     };
-    let tree = container(scrollable(tree::view(&ctx)).height(Length::Fill))
-        .width(Length::Fixed(TREE_W))
-        .height(height)
-        .padding(1)
-        .style(well_style);
-    let side: Element<'a, Message> = container(scrollable(props::view(&ctx)).height(Length::Fill))
-        .width(Length::Fill)
-        .height(height)
-        .into();
-    let file = file_menu(ctx.state);
-    let error: Element<'a, Message> = match &ctx.state.error {
+    let main_file = row![
+        text(crate::tr!("cui", "main-file")).size(ui_text::UI),
+        iced::widget::text_input("", &ctx.main_file)
+            .size(ui_text::UI)
+            .padding([2, 6])
+            .style(field_style)
+            .width(Length::Fixed(PATH_W)),
+        kit::form::button("…", msg(Msg::ShowFile)),
+        Space::new().width(Length::Fill),
+        kit::search_field(&crate::tr!("cui", "search"), &state.search, |s| {
+            msg(Msg::Search(s))
+        })
+        .width(Length::Fixed(SEARCH_W)),
+    ]
+    .spacing(km::FORM_BUTTON_GAP)
+    .align_y(iced::Center);
+    let tab = state.node.tab();
+    let tabs = kit::tabs(
+        Tab::ALL
+            .iter()
+            .map(|t| (t.label(), msg(Msg::Tab(*t))))
+            .collect(),
+        Tab::ALL.iter().position(|t| *t == tab).unwrap_or(0),
+    );
+    let tree = well(scrollable(tree::view(&ctx)).height(Length::Fill), trees_h);
+    let available = well(
+        scrollable(tools::view(&ctx)).height(Length::Fill),
+        trees_h,
+    );
+    let props = well(
+        scrollable(container(props::view(&ctx)).padding(km::FORM_TILE_PAD))
+            .height(Length::Fill),
+        props_h,
+    );
+    let error: Element<'a, Message> = match &state.error {
         Some(error) => kit::form::hint(error.clone(), true),
         None => Space::new().height(0).into(),
     };
-    let footer = kit::form::footer(vec![kit::form::button(
-        crate::tr!("cui", "close"),
-        Message::CloseModal,
-    )]);
+    let footer = kit::form::footer_split(
+        vec![kit::form::button(
+            crate::tr!("cui", "manage"),
+            msg(Msg::Dialog(Some(Dialog::Manage))),
+        )],
+        vec![
+            kit::form::button(crate::tr!("cui", "ok"), msg(Msg::Ok)),
+            kit::form::button(crate::tr!("cui", "cancel"), msg(Msg::Cancel)),
+        ],
+    );
     let body = column![
-        container(
-            row![
-                file,
-                text(crate::tr!("cui", "hint")).size(12).style(muted_style)
-            ]
-            .spacing(12)
-            .align_y(iced::Center)
-        )
-        .padding([8.0, km::FORM_LABEL_X]),
-        row![tree, side]
-            .spacing(12)
-            .height(if fill { Length::Fill } else { Length::Shrink }),
+        container(file_menu(state)).padding([0.0, km::FORM_LABEL_X]),
+        container(main_file).padding([0.0, km::FORM_LABEL_X]),
+        tabs,
+        row![tree, available]
+            .spacing(km::FORM_BUTTON_GAP)
+            .height(trees_h),
+        props,
         error,
         footer,
     ]
-    .spacing(8)
+    .spacing(km::FORM_BUTTON_GAP)
     .width(if ctx.sizing.width == Length::Fill {
         Length::Fill
     } else {
         Length::Fixed(WIDTH)
-    });
-    if ctx.state.dragging.is_some() {
+    })
+    .height(if fill { Length::Fill } else { Length::Shrink });
+    let body: Element<'a, Message> = if state.dragging.is_some() {
         // Let go anywhere: the drag ends (over a tree row, after the drop).
         iced::widget::mouse_area(body)
             .on_release(msg(Msg::DragEnd))
@@ -256,10 +454,39 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
             .into()
     } else {
         body.into()
+    };
+    let body = kit::right_press_at(body, |at, size| msg(Msg::RightAt(at, size)));
+    let mut layers = vec![body];
+    if let (Some(target), Some(at)) = (&state.tree_menu, state.menu_at) {
+        layers.push(kit::menu::popup_at(
+            tree_menu::items(&ctx, target),
+            at,
+            state.area,
+            msg(Msg::MenuClose),
+        ));
+    }
+    if let Some(dialog) = &state.dialog {
+        layers.push(dialog::view(&ctx, dialog));
+    }
+    if layers.len() == 1 {
+        layers.remove(0)
+    } else {
+        iced::widget::stack(layers).into()
     }
 }
 
-/// The File ▾ menu: load a partial file, save the main one as a copy.
+/// A framed, inset area `height` high.
+fn well<'a>(content: impl Into<Element<'a, Message>>, height: Length) -> Element<'a, Message> {
+    container(content)
+        .width(Length::Fill)
+        .height(height)
+        .padding(km::line())
+        .style(well_style)
+        .into()
+}
+
+/// The File menu: load a partial file, start a new one, save the main one
+/// as a copy.
 fn file_menu<'a>(state: &State) -> Element<'a, Message> {
     use crate::ui::dropdown_list::DropdownList;
     const ID: &str = "file";
@@ -272,23 +499,26 @@ fn file_menu<'a>(state: &State) -> Element<'a, Message> {
             false,
         ),
         kit::dropdown_option(
+            crate::tr!("cui", "new-partial"),
+            "new",
+            msg(Msg::NewPartial),
+            false,
+        ),
+        kit::dropdown_option(
             crate::tr!("cui", "save-main-as"),
             "save",
             msg(Msg::SaveMainAs),
             false,
         ),
     ];
-    let head = kit::dropdown_head(
-        crate::tr!("cui", "file"),
-        false,
-        open,
-        msg(Msg::List((!open).then_some(ID))),
-    );
-    let head = container(head).width(Length::Fixed(120.0));
+    let head = iced::widget::button(text(crate::tr!("cui", "file")).size(ui_text::UI))
+        .on_press(msg(Msg::List((!open).then_some(ID))))
+        .padding([0.0, km::CELL_PAD_X])
+        .style(kit::flat_button_style(open));
     kit::dropdown(
         head.into(),
         DropdownList::new(rows).on_escape(msg(Msg::List(None))),
-        240.0,
+        FILE_MENU_W,
         msg(Msg::List(None)),
         open,
     )
@@ -301,8 +531,8 @@ fn well_style(theme: &iced::Theme) -> container::Style {
         background: Some(iced::Background::Color(chrome::surface(theme))),
         border: iced::Border {
             color: chrome::border(theme),
-            width: 1.0,
-            radius: 3.0.into(),
+            width: km::line(),
+            radius: 0.0.into(),
         },
         ..Default::default()
     }

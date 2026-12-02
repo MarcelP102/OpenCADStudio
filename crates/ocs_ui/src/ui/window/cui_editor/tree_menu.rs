@@ -1,0 +1,112 @@
+//! The tree's right-click menus, as BricsCAD's: on the group, load or
+//! start a partial file and add a toolbar or menu; on a toolbar or a menu,
+//! add what goes in it; on an item, add after it, move it, delete it.
+
+use super::{msg, Ctx, Dialog, Msg, Node, TitleFor, ToolDraft, TreeTarget};
+use crate::ui::kit::menu::Item;
+
+fn add_tool() -> Msg {
+    Msg::Dialog(Some(Dialog::Tool {
+        create: false,
+        picked: None,
+        draft: ToolDraft::default(),
+    }))
+}
+
+fn title_dialog(kind: TitleFor) -> Msg {
+    Msg::Dialog(Some(Dialog::Title(kind, String::new())))
+}
+
+/// A row labelled by a `cui` key; `dialog` adds the "…" of a row that
+/// opens a dialog.
+macro_rules! item {
+    ($key:literal, $m:expr) => {
+        Item::new(crate::tr!("cui", $key), msg($m))
+    };
+    (dialog $key:literal, $m:expr) => {
+        Item::new(format!("{}…", crate::tr!("cui", $key)), msg($m))
+    };
+}
+
+/// The rows that move and delete an item.
+fn edits(out: &mut Vec<Item>, can_move: bool) {
+    out.push(Item::Separator);
+    if can_move {
+        out.push(item!("move-up", Msg::Move(true)));
+        out.push(item!("move-down", Msg::Move(false)));
+    }
+    out.push(item!("delete", Msg::Delete));
+}
+
+pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
+    match target {
+        TreeTarget::Group => {
+            let mut out = vec![
+                item!("load-partial", Msg::LoadPartial),
+                item!("new-partial", Msg::NewPartial),
+            ];
+            match ctx.state.node {
+                Node::Toolbars => {
+                    out.push(Item::Separator);
+                    out.push(item!(dialog "append-toolbar", title_dialog(TitleFor::Toolbar)));
+                }
+                Node::Menus => {
+                    out.push(Item::Separator);
+                    out.push(item!(dialog "append-menu", title_dialog(TitleFor::Menu)));
+                }
+                Node::Qat => {
+                    out.push(Item::Separator);
+                    out.push(item!(dialog "append-tool", add_tool()));
+                    out.push(item!("append-control", Msg::AppendControl));
+                    out.push(item!("append-separator", Msg::AppendSeparator));
+                }
+                _ => {}
+            }
+            out
+        }
+        TreeTarget::Toolbar(alias) => {
+            let shipped = ctx.main.toolbar(alias).is_some();
+            let edited = ctx.user.toolbar(alias).is_some();
+            let mut out = vec![
+                item!(dialog "append-tool", add_tool()),
+                item!("append-flyout", Msg::AppendFlyout),
+                item!("append-control", Msg::AppendControl),
+                item!("append-separator", Msg::AppendSeparator),
+                Item::Separator,
+            ];
+            if shipped {
+                out.push(item!("revert", Msg::Revert).enabled(edited));
+            }
+            out.push(item!("delete", Msg::Delete).enabled(!shipped));
+            out
+        }
+        TreeTarget::ToolbarItem(..) | TreeTarget::QatItem(_) => {
+            let mut out = vec![
+                item!(dialog "append-tool", add_tool()),
+                item!("append-control", Msg::AppendControl),
+                item!("append-separator", Msg::AppendSeparator),
+            ];
+            if matches!(target, TreeTarget::ToolbarItem(..)) {
+                out.insert(1, item!("append-flyout", Msg::AppendFlyout));
+            }
+            edits(&mut out, true);
+            out
+        }
+        TreeTarget::Menu((top, path)) => {
+            let mut out = vec![
+                item!(dialog "append-item", add_tool()),
+                item!(dialog "append-submenu", title_dialog(TitleFor::Submenu)),
+                item!("append-separator", Msg::AppendMenuSeparator),
+            ];
+            if path.is_empty() {
+                let edited = ctx.user.menu(top).is_some() && ctx.main.menu(top).is_some();
+                out.push(Item::Separator);
+                out.push(item!("revert", Msg::Revert).enabled(edited));
+                out.push(item!("delete", Msg::Delete));
+            } else {
+                edits(&mut out, true);
+            }
+            out
+        }
+    }
+}
