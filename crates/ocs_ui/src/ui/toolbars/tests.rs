@@ -434,3 +434,83 @@ mod flyouts {
         assert_eq!(ui.flyout_release(), None);
     }
 }
+
+mod right_click_menu {
+    use super::super::menu::{groups, items, MAX_ROWS};
+    use super::super::{locked, Placement, Side, ToolbarLayout};
+    use crate::ui::cui::{main_cui, ButtonSize, CuiFile, Toolbar};
+    use crate::ui::kit::menu::{Item, Mark};
+
+    #[test]
+    fn the_list_ticks_the_shown_toolbars_and_groups_partials() {
+        let mut cui = main_cui().clone();
+        cui.toolbars.push(Toolbar {
+            alias: "ET:Blocks".into(),
+            title: "Blocks".into(),
+            ..Toolbar::default()
+        });
+        let groups = groups(&cui, &["ET".to_string()]);
+        assert_eq!(groups.len(), 2);
+        assert_eq!(
+            groups[1].1,
+            [("ET:Blocks".to_string(), "Blocks".to_string())]
+        );
+        // No flyout target is listed.
+        assert!(!groups[0]
+            .1
+            .iter()
+            .any(|(alias, _)| alias.starts_with("fly-")));
+
+        let mut layout = ToolbarLayout::default();
+        layout.show(
+            "draw",
+            Placement::Docked {
+                side: Side::Left,
+                row: 0,
+                offset: 0.0,
+            },
+        );
+        let menu = items(
+            groups,
+            &layout,
+            ButtonSize::Large,
+            1,
+            Some("draw".into()),
+            Some(0),
+        );
+        let Item::Submenu {
+            items: rows, open, ..
+        } = &menu[1]
+        else {
+            panic!("the first group's submenu");
+        };
+        assert!(open);
+        let ticked: Vec<&str> = rows
+            .iter()
+            .filter_map(|row| match row {
+                Item::Action {
+                    mark: Mark::Check(true),
+                    label,
+                    ..
+                } => Some(label.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ticked, ["Draw"]);
+        // The shipped group has more than MAX_ROWS toolbars: "More…" ends it.
+        assert!(rows.len() <= MAX_ROWS + 2);
+    }
+
+    #[test]
+    fn lockui_bits_lock_docked_and_floating_toolbars() {
+        assert!(locked(1, true, false));
+        assert!(!locked(1, false, false));
+        assert!(locked(4, false, false));
+        assert!(locked(5, true, false) && locked(5, false, false));
+        // Ctrl overrides, a negative value suspends.
+        assert!(!locked(5, true, true));
+        assert!(!locked(-5, true, false));
+        assert!(!locked(2, true, false));
+        let _ = CuiFile::default();
+    }
+}

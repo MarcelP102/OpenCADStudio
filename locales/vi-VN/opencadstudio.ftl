@@ -9692,6 +9692,19 @@ ribbon-customize =
     .import-failed = Nhập thất bại, các bảng không đổi: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        Thanh công cụ đã khóa (LOCKUI)
+        Nhấp để mở khóa
+    .menu-toolbars = Thanh công cụ
+    .menu-more = Thêm…
+    .menu-size = Kích thước thanh công cụ
+    .size-small = Nhỏ
+    .size-large = Lớn
+    .size-extra-large = Rất lớn
+    .menu-lock = Khóa thanh công cụ
+    .lock-docked = Thanh công cụ được neo
+    .lock-floating = Thanh công cụ nổi
+    .menu-customize = Tùy chỉnh…
     .control-named-view = Khung nhìn có tên
     .control-ucs = UCS
     .control-workspace = Không gian làm việc

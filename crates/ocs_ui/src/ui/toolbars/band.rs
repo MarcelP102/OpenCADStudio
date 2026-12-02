@@ -130,7 +130,8 @@ pub fn docked_toolbar<'a>(
         column(parts).align_x(iced::Center).into()
     };
     let body = container(body).padding(tm::DOCK_PAD);
-    crate::ui::wrap_bar::PosReport::owned(bounds_id(&toolbar.alias), body).into()
+    let body = crate::ui::wrap_bar::PosReport::owned(bounds_id(&toolbar.alias), body);
+    super::menu::RightPress::new(Some(toolbar.alias.clone()), body).into()
 }
 
 /// A thin line between two groups of buttons.
@@ -200,7 +201,7 @@ pub fn band<'a>(ctx: &Ctx<'a, '_>, side: Side, band_len: f32) -> Option<Element<
     } else {
         row(lines).height(Length::Fill).into()
     };
-    let band = container(stacked)
+    let band = container(super::menu::RightPress::new(None, stacked))
         .clip(true)
         .style(|theme: &Theme| container::Style {
             background: Some(Background::Color(chrome::bar(theme))),

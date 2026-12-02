@@ -9684,6 +9684,19 @@ ribbon-customize =
     .import-failed = 가져오기 실패, 패널은 변경되지 않았습니다: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        도구막대 잠김 (LOCKUI)
+        클릭하여 잠금 해제
+    .menu-toolbars = 도구막대
+    .menu-more = 더 보기…
+    .menu-size = 도구막대 크기
+    .size-small = 작게
+    .size-large = 크게
+    .size-extra-large = 매우 크게
+    .menu-lock = 도구막대 잠금
+    .lock-docked = 고정된 도구막대
+    .lock-floating = 부동 도구막대
+    .menu-customize = 사용자화…
     .control-named-view = 명명된 뷰
     .control-ucs = UCS
     .control-workspace = 작업공간

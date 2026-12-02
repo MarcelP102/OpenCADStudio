@@ -9693,6 +9693,19 @@ ribbon-customize =
     .import-failed = Import fehlgeschlagen, Gruppen unverändert: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        Werkzeugkästen gesperrt (LOCKUI)
+        Zum Entsperren klicken
+    .menu-toolbars = Werkzeugkästen
+    .menu-more = Weitere…
+    .menu-size = Werkzeugkastengröße
+    .size-small = Klein
+    .size-large = Groß
+    .size-extra-large = Sehr groß
+    .menu-lock = Werkzeugkästen sperren
+    .lock-docked = Verankerte Werkzeugkästen
+    .lock-floating = Unverankerte Werkzeugkästen
+    .menu-customize = Anpassen…
     .control-named-view = Benannte Ansichten
     .control-ucs = BKS
     .control-workspace = Arbeitsbereich

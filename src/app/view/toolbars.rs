@@ -101,6 +101,27 @@ impl OpenCADStudio {
         let mut layers: Vec<Element<'_, Message>> = Vec::new();
         layers.extend(floating::layer(&ctx, window));
         layers.extend(self.open_flyout_layer(&layout));
+        if let Some(menu) = &self.toolbars_ui.menu {
+            let partials: Vec<String> = self
+                .cui
+                .partials()
+                .iter()
+                .map(|partial| partial.group.clone())
+                .collect();
+            let items = crate::ui::toolbars::menu::items(
+                crate::ui::toolbars::menu::groups(self.cui.resolved(), &partials),
+                &layout,
+                self.toolbar_button_size(),
+                self.prefs.lockui,
+                menu.toolbar.clone(),
+                menu.sub,
+            );
+            layers.push(crate::ui::toolbars::menu::popup(
+                items,
+                menu.at,
+                iced::Size::new(self.win_size.0, self.win_size.1),
+            ));
+        }
         layers.extend(gesture);
         match layers.len() {
             0 => empty(),

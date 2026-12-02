@@ -125,6 +125,8 @@ pub struct StatusBarModes {
     pub quick_properties: bool,
     pub selection_filter_active: bool,
     pub selection_cycling: bool,
+    /// LOCKUI is on: toolbars do not move (a lock shows; pressed, unlocks).
+    pub toolbars_locked: bool,
 }
 
 /// Cursor coordinate readout inputs.
@@ -232,6 +234,7 @@ impl StatusBar {
             quick_properties,
             selection_filter_active,
             selection_cycling,
+            toolbars_locked,
         } = modes;
         let StatusBarReadout {
             cursor_world,
@@ -703,6 +706,16 @@ impl StatusBar {
             pills.push(tip(
                 status_pill(vp_label),
                 t!("Viewport count in active layout"),
+            ));
+        }
+        if toolbars_locked {
+            pills.push(tip(
+                toggle_pill(
+                    crate::icon_assets::LOCK,
+                    true,
+                    Message::Toolbars(crate::ui::toolbars::Msg::Unlock),
+                ),
+                crate::tr!("toolbar", "statusbar-lockui").into(),
             ));
         }
         if vis(StatusPill::CleanScreen) {

@@ -9683,6 +9683,19 @@ ribbon-customize =
     .import-failed = आयात विफल, पैनल अपरिवर्तित: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        टूलबार लॉक हैं (LOCKUI)
+        अनलॉक करने के लिए क्लिक करें
+    .menu-toolbars = टूलबार
+    .menu-more = और…
+    .menu-size = टूलबार आकार
+    .size-small = छोटा
+    .size-large = बड़ा
+    .size-extra-large = बहुत बड़ा
+    .menu-lock = टूलबार लॉक करें
+    .lock-docked = डॉक किए गए टूलबार
+    .lock-floating = फ़्लोटिंग टूलबार
+    .menu-customize = अनुकूलित करें…
     .control-named-view = नामित दृश्य
     .control-ucs = UCS
     .control-workspace = कार्यक्षेत्र

@@ -9662,6 +9662,19 @@ ribbon-customize =
     .import-failed = 导入失败，面板未更改：{ $error }
 
 toolbar =
+    .statusbar-lockui =
+        工具栏已锁定 (LOCKUI)
+        单击解锁
+    .menu-toolbars = 工具栏
+    .menu-more = 更多…
+    .menu-size = 工具栏大小
+    .size-small = 小
+    .size-large = 大
+    .size-extra-large = 特大
+    .menu-lock = 锁定工具栏
+    .lock-docked = 固定的工具栏
+    .lock-floating = 浮动的工具栏
+    .menu-customize = 自定义…
     .control-named-view = 命名视图
     .control-ucs = UCS
     .control-workspace = 工作空间

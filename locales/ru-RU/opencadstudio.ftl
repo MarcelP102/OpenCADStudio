@@ -9699,6 +9699,19 @@ ribbon-customize =
     .import-failed = Ошибка импорта, панели не изменены: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        Панели инструментов заблокированы (LOCKUI)
+        Щёлкните, чтобы разблокировать
+    .menu-toolbars = Панели инструментов
+    .menu-more = Ещё…
+    .menu-size = Размер панелей
+    .size-small = Мелкий
+    .size-large = Крупный
+    .size-extra-large = Очень крупный
+    .menu-lock = Закрепить панели
+    .lock-docked = Закреплённые панели
+    .lock-floating = Плавающие панели
+    .menu-customize = Адаптация…
     .control-named-view = Именованные виды
     .control-ucs = ПСК
     .control-workspace = Рабочее пространство

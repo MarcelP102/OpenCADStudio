@@ -88,6 +88,14 @@ pub(crate) const APP_VARS: &[AppVar] = &[
         run: setvar_statusbar,
     },
     AppVar {
+        names: &["TOOLBUTTONSIZE"],
+        run: setvar_toolbuttonsize,
+    },
+    AppVar {
+        names: &["LOCKUI"],
+        run: setvar_lockui,
+    },
+    AppVar {
         names: &["HPASSOC"],
         run: setvar_hpassoc,
     },
@@ -741,6 +749,54 @@ fn setvar_statusbar(
             format!("STATUSBAR = {}", u8::from(!app.prefs.status_bar_hidden)),
             false,
         )),
+    }
+}
+
+/// TOOLBUTTONSIZE: the tool button size of the current workspace's
+/// toolbars, 0 small (16), 1 large (24) or 2 extra large (32).
+fn setvar_toolbuttonsize(
+    app: &mut OpenCADStudio,
+    _i: usize,
+    _name: &String,
+    value: &Option<String>,
+) -> Outcome {
+    match value.as_deref() {
+        Some(v) => match v
+            .trim()
+            .parse::<i64>()
+            .ok()
+            .and_then(crate::ui::cui::ButtonSize::from_index)
+        {
+            Some(size) => {
+                app.set_toolbar_button_size(size);
+                Ok((format!("TOOLBUTTONSIZE = {}", size.index()), true))
+            }
+            None => Err("SETVAR: 0, 1 or 2 required.".into()),
+        },
+        None => Ok((
+            format!("TOOLBUTTONSIZE = {}", app.toolbar_button_size().index()),
+            false,
+        )),
+    }
+}
+
+/// LOCKUI: bit 1 docked toolbars, 2 docked windows, 4 floating toolbars,
+/// 8 floating windows; a negative value suspends the lock.
+fn setvar_lockui(
+    app: &mut OpenCADStudio,
+    _i: usize,
+    _name: &String,
+    value: &Option<String>,
+) -> Outcome {
+    match value.as_deref() {
+        Some(v) => match v.trim().parse::<i16>() {
+            Ok(n) if (-15..=15).contains(&n) => {
+                app.prefs.lockui = n;
+                Ok((format!("LOCKUI = {n}"), true))
+            }
+            _ => Err("SETVAR: a value from -15 to 15 required.".into()),
+        },
+        None => Ok((format!("LOCKUI = {}", app.prefs.lockui), false)),
     }
 }
 

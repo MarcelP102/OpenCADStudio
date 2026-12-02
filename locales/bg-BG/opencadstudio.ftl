@@ -9695,6 +9695,19 @@ ribbon-customize =
     .import-failed = Импортът не успя, панелите са непроменени: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        Лентите с инструменти са заключени (LOCKUI)
+        Щракнете, за да отключите
+    .menu-toolbars = Ленти с инструменти
+    .menu-more = Още…
+    .menu-size = Размер на лентите
+    .size-small = Малък
+    .size-large = Голям
+    .size-extra-large = Много голям
+    .menu-lock = Заключване на лентите
+    .lock-docked = Закачени ленти
+    .lock-floating = Плаващи ленти
+    .menu-customize = Персонализиране…
     .control-named-view = Именувани изгледи
     .control-ucs = ПКС
     .control-workspace = Работно пространство

@@ -9694,6 +9694,19 @@ ribbon-customize =
     .import-failed = Import muvaffaqiyatsiz, panellar o'zgarmadi: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        Asboblar panellari qulflangan (LOCKUI)
+        Qulfni ochish uchun bosing
+    .menu-toolbars = Asboblar panellari
+    .menu-more = Yana…
+    .menu-size = Panel o'lchami
+    .size-small = Kichik
+    .size-large = Katta
+    .size-extra-large = Juda katta
+    .menu-lock = Panellarni qulflash
+    .lock-docked = Biriktirilgan panellar
+    .lock-floating = Suzuvchi panellar
+    .menu-customize = Moslash…
     .control-named-view = Nomlangan ko'rinishlar
     .control-ucs = UCS
     .control-workspace = Ish maydoni

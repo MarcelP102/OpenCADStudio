@@ -170,6 +170,8 @@ impl OpenCADStudio {
                                         | "NAVVCUBEOPACITY"
                                         | "MENUBAR"
                                         | "STATUSBAR"
+                                        | "TOOLBUTTONSIZE"
+                                        | "LOCKUI"
                                         | "CURSORTYPE"
                                         | "SNAPANG"
                                         | "CLIPROMPTLINES"

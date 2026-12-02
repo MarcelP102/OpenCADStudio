@@ -9614,6 +9614,19 @@ ribbon-customize =
     .import-failed = İçe aktarma başarısız, paneller değişmedi: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        Araç çubukları kilitli (LOCKUI)
+        Kilidi açmak için tıklayın
+    .menu-toolbars = Araç çubukları
+    .menu-more = Diğer…
+    .menu-size = Araç çubuğu boyutu
+    .size-small = Küçük
+    .size-large = Büyük
+    .size-extra-large = Çok büyük
+    .menu-lock = Araç çubuklarını kilitle
+    .lock-docked = Yerleştirilmiş araç çubukları
+    .lock-floating = Kayan araç çubukları
+    .menu-customize = Özelleştir…
     .control-named-view = Adlandırılmış görünümler
     .control-ucs = KKS
     .control-workspace = Çalışma alanı

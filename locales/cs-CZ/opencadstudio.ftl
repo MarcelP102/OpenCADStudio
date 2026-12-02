@@ -9701,6 +9701,19 @@ ribbon-customize =
     .import-failed = Import se nezdařil, panely beze změny: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        Panely nástrojů jsou zamčené (LOCKUI)
+        Klepnutím odemknete
+    .menu-toolbars = Panely nástrojů
+    .menu-more = Další…
+    .menu-size = Velikost panelů
+    .size-small = Malá
+    .size-large = Velká
+    .size-extra-large = Extra velká
+    .menu-lock = Zamknout panely
+    .lock-docked = Ukotvené panely
+    .lock-floating = Plovoucí panely
+    .menu-customize = Přizpůsobit…
     .control-named-view = Pojmenované pohledy
     .control-ucs = USS
     .control-workspace = Pracovní prostor

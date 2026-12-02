@@ -9693,6 +9693,19 @@ ribbon-customize =
     .import-failed = Importeren mislukt, panelen ongewijzigd: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        Werkbalken vergrendeld (LOCKUI)
+        Klik om te ontgrendelen
+    .menu-toolbars = Werkbalken
+    .menu-more = Meer…
+    .menu-size = Werkbalkgrootte
+    .size-small = Klein
+    .size-large = Groot
+    .size-extra-large = Extra groot
+    .menu-lock = Werkbalken vergrendelen
+    .lock-docked = Vastgezette werkbalken
+    .lock-floating = Zwevende werkbalken
+    .menu-customize = Aanpassen…
     .control-named-view = Benoemde aanzichten
     .control-ucs = GCS
     .control-workspace = Werkruimte

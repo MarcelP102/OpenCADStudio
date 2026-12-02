@@ -9695,6 +9695,19 @@ ribbon-customize =
     .import-failed = Η εισαγωγή απέτυχε, οι ομάδες δεν άλλαξαν: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        Οι γραμμές εργαλείων είναι κλειδωμένες (LOCKUI)
+        Κάντε κλικ για ξεκλείδωμα
+    .menu-toolbars = Γραμμές εργαλείων
+    .menu-more = Περισσότερα…
+    .menu-size = Μέγεθος γραμμών εργαλείων
+    .size-small = Μικρό
+    .size-large = Μεγάλο
+    .size-extra-large = Πολύ μεγάλο
+    .menu-lock = Κλείδωμα γραμμών εργαλείων
+    .lock-docked = Προσαρτημένες γραμμές
+    .lock-floating = Κινητές γραμμές
+    .menu-customize = Προσαρμογή…
     .control-named-view = Ονομασμένες όψεις
     .control-ucs = ΣΣΧ
     .control-workspace = Χώρος εργασίας

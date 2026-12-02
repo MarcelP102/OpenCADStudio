@@ -9692,6 +9692,19 @@ ribbon-customize =
     .import-failed = Tuonti epäonnistui, paneelit ennallaan: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        Työkalurivit lukittu (LOCKUI)
+        Avaa lukitus napsauttamalla
+    .menu-toolbars = Työkalurivit
+    .menu-more = Lisää…
+    .menu-size = Työkalurivin koko
+    .size-small = Pieni
+    .size-large = Suuri
+    .size-extra-large = Erittäin suuri
+    .menu-lock = Lukitse työkalurivit
+    .lock-docked = Kiinnitetyt työkalurivit
+    .lock-floating = Kelluvat työkalurivit
+    .menu-customize = Mukauta…
     .control-named-view = Nimetyt näkymät
     .control-ucs = KKJ
     .control-workspace = Työtila

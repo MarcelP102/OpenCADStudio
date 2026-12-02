@@ -9686,6 +9686,19 @@ ribbon-customize =
     .import-failed = ການນຳເຂົ້າບໍ່ສຳເລັດ, ແຜງບໍ່ປ່ຽນແປງ: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        ແຖບເຄື່ອງມືຖືກລັອກ (LOCKUI)
+        ຄລິກເພື່ອປົດລັອກ
+    .menu-toolbars = ແຖບເຄື່ອງມື
+    .menu-more = ເພີ່ມເຕີມ…
+    .menu-size = ຂະໜາດແຖບເຄື່ອງມື
+    .size-small = ນ້ອຍ
+    .size-large = ໃຫຍ່
+    .size-extra-large = ໃຫຍ່ພິເສດ
+    .menu-lock = ລັອກແຖບເຄື່ອງມື
+    .lock-docked = ແຖບເຄື່ອງມືທີ່ຕິດຢູ່
+    .lock-floating = ແຖບເຄື່ອງມືລອຍ
+    .menu-customize = ປັບແຕ່ງ…
     .control-named-view = ມຸມມອງທີ່ມີຊື່
     .control-ucs = UCS
     .control-workspace = ພື້ນທີ່ເຮັດວຽກ

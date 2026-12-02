@@ -9694,6 +9694,19 @@ ribbon-customize =
     .import-failed = Importazione non riuscita, gruppi invariati: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        Barre degli strumenti bloccate (LOCKUI)
+        Fare clic per sbloccare
+    .menu-toolbars = Barre degli strumenti
+    .menu-more = Altro…
+    .menu-size = Dimensione barre
+    .size-small = Piccola
+    .size-large = Grande
+    .size-extra-large = Molto grande
+    .menu-lock = Blocca barre
+    .lock-docked = Barre ancorate
+    .lock-floating = Barre mobili
+    .menu-customize = Personalizza…
     .control-named-view = Viste con nome
     .control-ucs = UCS
     .control-workspace = Area di lavoro

@@ -6,6 +6,7 @@ pub mod button;
 pub mod controls;
 pub mod floating;
 pub mod layout;
+pub mod menu;
 
 #[cfg(test)]
 mod tests;
@@ -58,6 +59,31 @@ pub enum Msg {
     ListClose,
     /// An option of a list was picked: its command runs.
     ListPick(String),
+    /// A right-click on a toolbar (its alias) or an empty band, at a point.
+    MenuOpen(Option<String>, Point),
+    /// The right-click menu's submenu opens (its index), or none.
+    MenuSub(Option<usize>),
+    /// The right-click menu closes.
+    MenuClose,
+    /// Show or hide a toolbar (from the menu's list).
+    ToggleShown(String),
+    /// Toolbar size: Small, Large or Extra large.
+    SetButtonSize(crate::ui::cui::ButtonSize),
+    /// Lock or unlock docked (1) or floating (4) toolbars.
+    ToggleLock(i16),
+    /// The status bar's lock was pressed: LOCKUI goes to 0.
+    Unlock,
+    /// Customize…: the customization window, on a toolbar.
+    Customize(Option<String>),
+}
+
+/// The right-click menu: where it opened, on which toolbar, and the open
+/// submenu.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ToolbarMenu {
+    pub at: Point,
+    pub toolbar: Option<String>,
+    pub sub: Option<usize>,
 }
 
 /// A flyout button: the toolbar it is on and the flyout's id.
@@ -139,6 +165,16 @@ pub struct ToolbarsUi {
     pub open_flyout: Option<FlyoutKey>,
     /// The toolbar list control that is open, by id.
     pub open_list: Option<String>,
+    /// The right-click menu, when open.
+    pub menu: Option<ToolbarMenu>,
+}
+
+/// Whether LOCKUI keeps a toolbar from moving: bit 1 for docked toolbars,
+/// bit 4 for floating ones; a negative value suspends the lock, and Ctrl
+/// overrides it.
+pub fn locked(lockui: i16, docked: bool, ctrl: bool) -> bool {
+    let bit = if docked { 1 } else { 4 };
+    !ctrl && lockui > 0 && lockui & bit != 0
 }
 
 impl ToolbarsUi {

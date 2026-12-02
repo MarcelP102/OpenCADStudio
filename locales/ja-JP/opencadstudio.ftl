@@ -9673,6 +9673,19 @@ ribbon-customize =
     .import-failed = インポートに失敗しました (パネルは変更されません): { $error }
 
 toolbar =
+    .statusbar-lockui =
+        ツールバーはロックされています (LOCKUI)
+        クリックしてロック解除
+    .menu-toolbars = ツールバー
+    .menu-more = その他…
+    .menu-size = ツールバーのサイズ
+    .size-small = 小
+    .size-large = 大
+    .size-extra-large = 特大
+    .menu-lock = ツールバーをロック
+    .lock-docked = ドッキングされたツールバー
+    .lock-floating = フローティング ツールバー
+    .menu-customize = カスタマイズ…
     .control-named-view = 名前の付いたビュー
     .control-ucs = UCS
     .control-workspace = ワークスペース

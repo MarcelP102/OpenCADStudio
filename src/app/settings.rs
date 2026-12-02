@@ -322,6 +322,12 @@ pub struct UserSettings {
     /// The tool each flyout shows on its face (the last one picked), by
     /// flyout id.
     pub flyout_last: std::collections::BTreeMap<String, String>,
+    /// TOOLBUTTONSIZE per workspace (0 small, 1 large, 2 extra large); a
+    /// workspace with no entry takes the customization file's size.
+    pub toolbar_button_sizes: std::collections::BTreeMap<String, u8>,
+    /// LOCKUI: bit 1 locks docked toolbars, bit 4 floating ones (2 and 8,
+    /// the palettes, are kept as set); a negative value suspends the lock.
+    pub lockui: i16,
     /// COMMANDLINEHIDE (Ctrl+9) hid the command line; COMMANDLINE shows it.
     pub command_line_hidden: bool,
     /// The Layer Manager's column order; a hidden column is led by `-`.
@@ -961,6 +967,8 @@ impl Default for UserSettings {
             ribbon_closed: false,
             toolbar_layouts: Default::default(),
             flyout_last: Default::default(),
+            toolbar_button_sizes: Default::default(),
+            lockui: 0,
             command_line_hidden: false,
             layer_columns: Vec::new(),
             ribbon_layers_follow_filter: false,

@@ -9698,6 +9698,19 @@ ribbon-customize =
     .import-failed = فشل الاستيراد، لم تتغير اللوحات: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        أشرطة الأدوات مقفلة (LOCKUI)
+        انقر لإلغاء القفل
+    .menu-toolbars = أشرطة الأدوات
+    .menu-more = المزيد…
+    .menu-size = حجم شريط الأدوات
+    .size-small = صغير
+    .size-large = كبير
+    .size-extra-large = كبير جدًا
+    .menu-lock = قفل أشرطة الأدوات
+    .lock-docked = أشرطة الأدوات المثبتة
+    .lock-floating = أشرطة الأدوات العائمة
+    .menu-customize = تخصيص…
     .control-named-view = العروض المسماة
     .control-ucs = نظام الإحداثيات (UCS)
     .control-workspace = مساحة العمل

@@ -9697,6 +9697,19 @@ ribbon-customize =
     .import-failed = Import nie powiódł się, panele bez zmian: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        Paski narzędzi zablokowane (LOCKUI)
+        Kliknij, aby odblokować
+    .menu-toolbars = Paski narzędzi
+    .menu-more = Więcej…
+    .menu-size = Rozmiar pasków
+    .size-small = Mały
+    .size-large = Duży
+    .size-extra-large = Bardzo duży
+    .menu-lock = Zablokuj paski
+    .lock-docked = Zadokowane paski
+    .lock-floating = Pływające paski
+    .menu-customize = Dostosuj…
     .control-named-view = Nazwane widoki
     .control-ucs = LUW
     .control-workspace = Obszar roboczy

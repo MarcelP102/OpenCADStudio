@@ -9694,6 +9694,19 @@ ribbon-customize =
     .import-failed = Import failed, panels unchanged: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        Toolbars locked (LOCKUI)
+        Click to unlock
+    .menu-toolbars = Toolbars
+    .menu-more = More…
+    .menu-size = Toolbar size
+    .size-small = Small
+    .size-large = Large
+    .size-extra-large = Extra large
+    .menu-lock = Lock toolbars
+    .lock-docked = Docked toolbars
+    .lock-floating = Floating toolbars
+    .menu-customize = Customize…
     .control-named-view = Named views
     .control-ucs = UCS
     .control-workspace = Workspace

@@ -1484,6 +1484,8 @@ inventory::submit!(crate::command::CommandRegistration {
         "NAVVCUBEOPACITY",
         "MENUBAR",
         "STATUSBAR",
+        "TOOLBUTTONSIZE",
+        "LOCKUI",
         "INTERFACESETTINGS",
         "RIBBON",
         "RIBBONCLOSE",

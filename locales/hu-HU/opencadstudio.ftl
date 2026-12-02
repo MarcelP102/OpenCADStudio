@@ -9673,6 +9673,19 @@ ribbon-customize =
     .import-failed = Az importálás sikertelen, a panelek változatlanok: { $error }
 
 toolbar =
+    .statusbar-lockui =
+        Eszköztárak zárolva (LOCKUI)
+        Kattintson a feloldáshoz
+    .menu-toolbars = Eszköztárak
+    .menu-more = Továbbiak…
+    .menu-size = Eszköztár mérete
+    .size-small = Kicsi
+    .size-large = Nagy
+    .size-extra-large = Extra nagy
+    .menu-lock = Eszköztárak zárolása
+    .lock-docked = Rögzített eszköztárak
+    .lock-floating = Lebegő eszköztárak
+    .menu-customize = Testreszabás…
     .control-named-view = Elnevezett nézetek
     .control-ucs = FKR
     .control-workspace = Munkaterület

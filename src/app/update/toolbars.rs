@@ -44,11 +44,35 @@ impl OpenCADStudio {
 
     /// The tool button size of the current workspace.
     pub(crate) fn toolbar_button_size(&self) -> ButtonSize {
+        let name = self.workspace_name();
+        if let Some(size) = self
+            .prefs
+            .toolbar_button_sizes
+            .get(&name)
+            .and_then(|&index| ButtonSize::from_index(i64::from(index)))
+        {
+            return size;
+        }
         self.cui
             .resolved()
-            .workspace(&self.workspace_name())
+            .workspace(&name)
             .map(|workspace| workspace.button_size)
             .unwrap_or_default()
+    }
+
+    /// TOOLBUTTONSIZE: the current workspace's tool button size.
+    pub(crate) fn set_toolbar_button_size(&mut self, size: ButtonSize) {
+        let name = self.workspace_name();
+        self.prefs.toolbar_button_sizes.insert(name, size.index());
+    }
+
+    /// Whether LOCKUI keeps toolbar `alias` where it is (Ctrl overrides).
+    fn toolbar_locked(&self, alias: &str) -> bool {
+        let docked = matches!(
+            self.toolbar_layout().placement(alias),
+            Some(Placement::Docked { .. })
+        );
+        crate::ui::toolbars::locked(self.prefs.lockui, docked, self.keys.ctrl_down)
     }
 
     /// Whether the toolbar bands show: not on a clean screen or the Start
@@ -152,7 +176,10 @@ impl OpenCADStudio {
                 grab: tm::GRIP / 2.0,
                 lengths: &lengths,
             };
-            drop_target(&base, &alias, &ctx, at, self.keys.ctrl_down)
+            // Ctrl keeps it floating; so does a lock on docked toolbars.
+            let float_only =
+                self.keys.ctrl_down || crate::ui::toolbars::locked(self.prefs.lockui, true, false);
+            drop_target(&base, &alias, &ctx, at, float_only)
         };
         let target = match target {
             DropTarget::Float(_) => {
@@ -188,6 +215,14 @@ impl OpenCADStudio {
             at: Some(at),
         });
     }
+
+    /// Customize…: the customization window, on toolbar `toolbar`.
+    pub(crate) fn open_customize(
+        &mut self,
+        _toolbar: Option<String>,
+    ) -> iced::Task<crate::ui::message::Message> {
+        self.update(crate::ui::message::Message::MenuCommand("CUI".to_string()))
+    }
 }
 
 /// Floating with its corner at (`x`, `y`); a toolbar with no place of its
@@ -215,9 +250,15 @@ impl OpenCADStudio {
             }
             Msg::ResizeStart(alias, edge) => {
                 self.toolbar_layout_mut().raise(&alias);
+                if self.toolbar_locked(&alias) {
+                    return iced::Task::none();
+                }
                 self.toolbars_ui.gesture = Some(Gesture::Resize { alias, edge });
             }
             Msg::DragStart(alias) => {
+                if self.toolbar_locked(&alias) {
+                    return iced::Task::none();
+                }
                 let layout = self.toolbar_layout();
                 let from = layout.placement(&alias);
                 let mut base = layout;
@@ -270,6 +311,44 @@ impl OpenCADStudio {
             Msg::ListPick(command) => {
                 self.toolbars_ui.open_list = None;
                 return self.update(crate::ui::toolbars::button::run_message(&command, &command));
+            }
+            Msg::MenuOpen(toolbar, at) => {
+                self.toolbars_ui.menu = Some(crate::ui::toolbars::ToolbarMenu {
+                    at,
+                    toolbar,
+                    sub: None,
+                });
+            }
+            Msg::MenuSub(sub) => {
+                if let Some(menu) = self.toolbars_ui.menu.as_mut() {
+                    menu.sub = sub;
+                }
+            }
+            Msg::MenuClose => self.toolbars_ui.menu = None,
+            Msg::ToggleShown(alias) => {
+                self.toolbars_ui.menu = None;
+                if !self.hide_toolbar(&alias) {
+                    self.show_toolbar(&alias, None);
+                }
+                self.save_config();
+            }
+            Msg::SetButtonSize(size) => {
+                self.toolbars_ui.menu = None;
+                self.set_toolbar_button_size(size);
+                self.save_config();
+            }
+            Msg::ToggleLock(bit) => {
+                self.toolbars_ui.menu = None;
+                self.prefs.lockui = self.prefs.lockui.abs() ^ bit;
+                self.save_config();
+            }
+            Msg::Unlock => {
+                self.prefs.lockui = 0;
+                self.save_config();
+            }
+            Msg::Customize(toolbar) => {
+                self.toolbars_ui.menu = None;
+                return self.open_customize(toolbar);
             }
             Msg::FlyoutClose => {
                 self.toolbars_ui.open_flyout = None;
@@ -521,5 +600,75 @@ mod tests {
             crate::ui::ribbon::history_base("UNDO_HISTORY#standard"),
             crate::ui::ribbon::UNDO_HISTORY_ID
         );
+    }
+
+    /// LOCKUI keeps a docked toolbar where it is, Ctrl overrides it, and a
+    /// locked dock lets a floating toolbar move but not dock.
+    #[test]
+    fn lockui_blocks_dragging_unless_ctrl_is_held() {
+        use crate::ui::toolbars::Side;
+        let mut app = OpenCADStudio::new_for_test();
+        app.win_size = (1200.0, 800.0);
+        app.prefs.ribbon_closed = true;
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.dispatch_command("LOCKUI 1");
+        assert_eq!(app.prefs.lockui, 1);
+        let _ = app.update_toolbars(Msg::DragStart("draw".into()));
+        assert!(app.toolbars_ui.gesture.is_none());
+        app.keys.ctrl_down = true;
+        let _ = app.update_toolbars(Msg::DragStart("draw".into()));
+        assert!(app.toolbars_ui.gesture.is_some());
+        let _ = app.update_toolbars(Msg::Cancel);
+        app.keys.ctrl_down = false;
+        // A floating toolbar moves, but does not dock while docking is locked.
+        floating_zoom(&mut app);
+        let _ = app.update_toolbars(Msg::DragStart("zoom".into()));
+        let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(310.0, 210.0)));
+        let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(10.0, 400.0)));
+        let _ = app.update_toolbars(Msg::PointerUp);
+        assert!(!matches!(
+            app.toolbar_layout().placement("zoom"),
+            Some(Placement::Docked {
+                side: Side::Left,
+                ..
+            })
+        ));
+        // The menu's lock entry and the status bar's lock.
+        let _ = app.update_toolbars(Msg::ToggleLock(4));
+        assert_eq!(app.prefs.lockui, 5);
+        let _ = app.update_toolbars(Msg::Unlock);
+        assert_eq!(app.prefs.lockui, 0);
+    }
+
+    /// TOOLBUTTONSIZE sets the current workspace's button size only.
+    #[test]
+    fn toolbuttonsize_is_kept_per_workspace() {
+        use crate::ui::cui::ButtonSize;
+        let mut app = OpenCADStudio::new_for_test();
+        app.prefs.ribbon_closed = true;
+        app.automation_op(r#"{"op":"new"}"#);
+        assert_eq!(app.toolbar_button_size(), ButtonSize::Small);
+        let _ = app.dispatch_command("TOOLBUTTONSIZE 2");
+        assert_eq!(app.toolbar_button_size(), ButtonSize::ExtraLarge);
+        app.prefs.ribbon_closed = false;
+        assert_eq!(app.toolbar_button_size(), ButtonSize::Small);
+        let _ = app.update_toolbars(Msg::SetButtonSize(ButtonSize::Large));
+        assert_eq!(app.toolbar_button_size(), ButtonSize::Large);
+        app.prefs.ribbon_closed = true;
+        assert_eq!(app.toolbar_button_size(), ButtonSize::ExtraLarge);
+    }
+
+    /// The menu's list shows and hides a toolbar.
+    #[test]
+    fn the_menu_list_toggles_a_toolbar() {
+        let mut app = OpenCADStudio::new_for_test();
+        app.prefs.ribbon_closed = true;
+        let _ = app.update_toolbars(Msg::MenuOpen(Some("draw".into()), iced::Point::ORIGIN));
+        assert!(app.toolbars_ui.menu.is_some());
+        let _ = app.update_toolbars(Msg::ToggleShown("dimension".into()));
+        assert!(app.toolbars_ui.menu.is_none());
+        assert!(app.toolbar_layout().is_shown("dimension"));
+        let _ = app.update_toolbars(Msg::ToggleShown("dimension".into()));
+        assert!(!app.toolbar_layout().is_shown("dimension"));
     }
 }

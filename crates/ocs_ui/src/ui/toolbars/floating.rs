@@ -170,9 +170,9 @@ fn frame<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, 
         .into()
     };
     let body = mouse_area(stack![framed, reshape])
-        .on_press(Message::Toolbars(Msg::Raise(alias)))
+        .on_press(Message::Toolbars(Msg::Raise(alias.clone())))
         .interaction(iced::mouse::Interaction::Idle);
-    body.into()
+    super::menu::RightPress::new(Some(alias), body).into()
 }
 
 fn vertical_rule(size: ButtonSize) -> Element<'static, Message> {
