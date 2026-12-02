@@ -122,6 +122,10 @@ pub fn items(
         lock = lock.icon(crate::icon_assets::LOCK);
     }
     items.push(lock);
+    items.push(Item::new(
+        crate::tr!("toolbar", "menu-reset"),
+        msg(Msg::Reset),
+    ));
     items.push(Item::Separator);
     items.push(Item::new(
         crate::tr!("toolbar", "menu-customize"),

@@ -230,22 +230,11 @@ pub struct RibbonLayout {
     pub qat_faces: BTreeMap<String, String>,
     /// The panels floating over the drawing.
     pub floating: Vec<FloatingPanel>,
-    /// The floating panels of the other layout (Ribbon or Toolbar): the two
-    /// sets swap when the layout changes, so each keeps its own toolbars.
-    pub floating_other_layout: Vec<FloatingPanel>,
     /// The Toolbar layout once floated four ribbon panels (Draw, Modify,
     /// Layers, Properties) as its toolbars; real toolbars took their place
     /// (see [`Self::migrate_legacy`]). Read, never written.
     #[serde(skip_serializing)]
     pub toolbar_layout_seeded: bool,
-    /// Which layout `floating` belongs to: the Toolbar layout
-    /// (`Some(true)`) or the Ribbon layout (`Some(false)`; `None` until a
-    /// settings file from before it is migrated, see `AppConfig::migrate`).
-    /// RIBBON and RIBBONCLOSE open or close the ribbon without swapping the
-    /// sets, so this, not whether the ribbon is closed, says when a layout
-    /// change swaps them.
-    #[serde(default)]
-    pub toolbar_sets_for_toolbar: Option<bool>,
     /// The user's own panels, shown on the My Tools tab.
     pub custom_panels: Vec<CustomPanel>,
     /// The tabs and the panels sit in the middle of the ribbon instead of
@@ -280,9 +269,7 @@ impl Default for RibbonLayout {
             qat_below: false,
             qat_faces: BTreeMap::new(),
             floating: Vec::new(),
-            floating_other_layout: Vec::new(),
             toolbar_layout_seeded: false,
-            toolbar_sets_for_toolbar: None,
             custom_panels: Vec::new(),
             centered: false,
             wheel_switches_tabs: true,
@@ -321,13 +308,7 @@ impl RibbonLayout {
                 .iter()
                 .any(|title| is_key(&panel.key, "draw", title))
         };
-        // The Toolbar layout's set: shown, or set aside while on Ribbon.
-        let set = if self.toolbar_sets_for_toolbar == Some(false) {
-            &mut self.floating_other_layout
-        } else {
-            &mut self.floating
-        };
-        set.retain(|panel| !old(panel));
+        self.floating.retain(|panel| !old(panel));
     }
 
     /// `groups` of module `module_id` in the user's order. The panels the

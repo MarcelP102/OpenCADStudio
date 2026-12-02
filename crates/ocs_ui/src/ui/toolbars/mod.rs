@@ -73,6 +73,9 @@ pub enum Msg {
     ToggleLock(i16),
     /// The status bar's lock was pressed: LOCKUI goes to 0.
     Unlock,
+    /// Reset toolbars: the workspace's toolbars go back where the
+    /// customization file puts them, and no ribbon panel floats.
+    Reset,
     /// Customize…: the customization window, on a toolbar.
     Customize(Option<String>),
 }

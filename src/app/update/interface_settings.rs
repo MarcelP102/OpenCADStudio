@@ -46,7 +46,6 @@ impl OpenCADStudio {
                 }
             }
             InterfaceMsg::List(list) => self.interface_settings.open_list = list,
-            InterfaceMsg::ToolbarTab(id) => self.interface_settings.toolbar_tab = Some(id),
             InterfaceMsg::Layout(toolbar) => self.set_interface_layout(toolbar),
             InterfaceMsg::Theme(name) => {
                 return self.update(Message::Options(OptionsMsg::ThemeChanged(name)))
@@ -95,26 +94,6 @@ impl OpenCADStudio {
             InterfaceMsg::WheelTabs(on) => {
                 return self.update(Message::Ribbon(RibbonMsg::WheelTabsChanged(on)));
             }
-            InterfaceMsg::Toolbar {
-                module,
-                title,
-                show,
-            } => {
-                let origin = self.toolbar_origin();
-                if self.ribbon.show_toolbar(module, title, show, origin) {
-                    self.save_config();
-                }
-            }
-            InterfaceMsg::ToolbarTitleSide(side) => {
-                if self.ribbon.set_toolbar_titles_side(side) {
-                    self.save_config();
-                }
-            }
-            InterfaceMsg::ResetToolbars => {
-                self.ribbon.reset_toolbars();
-                self.reseed_toolbars();
-                self.save_config();
-            }
             InterfaceMsg::Options => {
                 self.ribbon.close_dropdown();
                 self.prefs.options_tab = crate::ui::window::options::OptionsTab::Display;
@@ -140,17 +119,13 @@ impl OpenCADStudio {
     }
 
     /// The Toolbar layout (`toolbar`) or the Ribbon layout. Toolbar closes
-    /// the ribbon and shows the menu bar; each layout keeps its own floating
-    /// toolbars, and the first time Toolbar shows the default ones. RIBBON
-    /// and RIBBONCLOSE only open or close the ribbon.
+    /// the ribbon and shows the menu bar; the toolbars are the workspace's.
+    /// RIBBON and RIBBONCLOSE only open or close the ribbon.
     pub(in crate::app) fn set_interface_layout(&mut self, toolbar: bool) {
         // The Toolbar layout is the Classic workspace, Ribbon the Ribbon one.
         self.prefs.workspace = if toolbar { "classic" } else { "ribbon" }.to_string();
         self.prefs.ribbon_closed = toolbar;
         self.ribbon.closed = toolbar;
-        // Also when the ribbon was already closed (RIBBONCLOSE): the
-        // floating ribbon panels follow the layout.
-        self.ribbon.switch_toolbar_set(toolbar);
         if toolbar {
             self.prefs.show_menu_bar = true;
         }
@@ -168,20 +143,6 @@ impl OpenCADStudio {
                 self.prefs.ribbon_closed || self.clean_screen_saved.clean_screen,
                 is_start,
             );
-        // The panels of the tab picked above them (Home at first).
-        let toolbar_tabs = self.ribbon.toolbar_tabs();
-        let toolbar_tab = self
-            .interface_settings
-            .toolbar_tab
-            .filter(|id| toolbar_tabs.iter().any(|(tab, _)| tab == id))
-            .unwrap_or("draw");
-        let toolbars = self
-            .ribbon
-            .toolbars()
-            .into_iter()
-            .filter(|(module, _, _)| *module == toolbar_tab)
-            .collect();
-        let floating = &layout.floating;
         Snapshot {
             toolbar_layout,
             themes: theme_names().to_vec(),
@@ -199,11 +160,6 @@ impl OpenCADStudio {
             panel_titles: layout.show_panel_titles,
             centered: layout.centered,
             wheel_tabs: layout.wheel_switches_tabs,
-            toolbar_tabs,
-            toolbar_tab,
-            toolbars,
-            toolbar_titles_side: !floating.is_empty()
-                && floating.iter().all(|panel| panel.extras_right),
         }
     }
 }
@@ -216,31 +172,6 @@ mod tests {
 
     fn app() -> OpenCADStudio {
         OpenCADStudio::new_for_test()
-    }
-
-    fn shown_toolbars(app: &OpenCADStudio) -> Vec<&'static str> {
-        app.ribbon
-            .toolbars()
-            .into_iter()
-            .filter(|(_, _, shown)| *shown)
-            .map(|(_, title, _)| title)
-            .collect()
-    }
-
-    /// Toolbars lists the panels of the tab picked above them, Home first.
-    #[test]
-    fn toolbars_list_the_panels_of_the_picked_tab() {
-        let mut app = app();
-        let tabs = |snap: &Snapshot| -> Vec<&'static str> {
-            snap.toolbars.iter().map(|(module, _, _)| *module).collect()
-        };
-        let snap = app.interface_snapshot();
-        assert!(snap.toolbar_tabs.iter().any(|(id, _)| *id == "annotate"));
-        assert!(!tabs(&snap).is_empty() && tabs(&snap).iter().all(|m| *m == "draw"));
-        let _ = app.update(Message::Interface(M::ToolbarTab("annotate")));
-        let snap = app.interface_snapshot();
-        assert_eq!(snap.toolbar_tab, "annotate");
-        assert!(!tabs(&snap).is_empty() && tabs(&snap).iter().all(|m| *m == "annotate"));
     }
 
     #[test]
@@ -273,56 +204,19 @@ mod tests {
         assert!(!app.interface_settings_open());
     }
 
-    /// The Toolbar layout shows the classic workspace's toolbars, no ribbon
-    /// panels; a panel floated there stays with that layout.
+    /// The Toolbar layout is the classic workspace with its toolbars.
     #[test]
-    fn the_toolbar_layout_shows_toolbars_and_each_layout_keeps_its_panels() {
+    fn the_toolbar_layout_shows_the_classic_toolbars() {
         let mut app = app();
-        app.ribbon.set_window_size((1600.0, 1000.0));
         app.automation_op(r#"{"op":"new"}"#);
         let _ = app.update(Message::Interface(M::Layout(true)));
         assert!(app.prefs.ribbon_closed);
         assert!(app.prefs.show_menu_bar);
         assert_eq!(app.workspace_name(), "classic");
-        assert!(shown_toolbars(&app).is_empty());
         assert!(app.toolbar_layout().is_shown("draw"));
-
-        // A panel floated in the Toolbar layout: gone on Ribbon, back on
-        // Toolbar where it was left.
-        let origin = app.toolbar_origin();
-        assert!(app.ribbon.show_toolbar("draw", "Block", true, origin));
-        let mut layout = app.ribbon.layout().clone();
-        layout.floating[0].x = 321.0;
-        app.ribbon.set_layout(layout);
         let _ = app.update(Message::Interface(M::Layout(false)));
         assert!(!app.prefs.ribbon_closed);
-        assert!(shown_toolbars(&app).is_empty());
-        let _ = app.update(Message::Interface(M::Layout(true)));
-        assert_eq!(app.ribbon.layout().floating[0].x, 321.0);
-
-        // Reset toolbars: no panel floats, the toolbars are the defaults.
-        let _ = app.update(Message::Interface(M::ResetToolbars));
-        assert!(shown_toolbars(&app).is_empty());
-        assert!(app.toolbar_layout().is_shown("draw"));
-    }
-
-    #[test]
-    fn ribbonclose_then_classic_keeps_the_ribbon_layouts_panel_apart() {
-        let mut app = app();
-        app.ribbon.set_window_size((1600.0, 1000.0));
-        app.automation_op(r#"{"op":"new"}"#);
-        // A panel floats in the Ribbon layout, then RIBBONCLOSE.
-        let origin = app.toolbar_origin();
-        assert!(app.ribbon.show_toolbar("draw", "Block", true, origin));
-        let _ = app.run_command_line("RIBBONCLOSE");
-        assert!(app.prefs.ribbon_closed);
-
-        // Classic: the Ribbon layout's panel set aside, no panels of its own.
-        let _ = app.run_command_line("WSCURRENT CLASSIC");
-        assert!(shown_toolbars(&app).is_empty());
-        // Ribbon brings the Ribbon layout's panel back.
-        let _ = app.update(Message::Interface(M::Layout(false)));
-        assert_eq!(shown_toolbars(&app), ["Block"]);
+        assert_eq!(app.workspace_name(), "ribbon");
     }
 
     #[test]
@@ -402,7 +296,6 @@ mod tests {
                 Some(crate::ui::interface_settings::List::Theme),
                 Some(crate::ui::interface_settings::List::QatPosition),
                 Some(crate::ui::interface_settings::List::MinimizeTo),
-                Some(crate::ui::interface_settings::List::ToolbarTitle),
             ] {
                 app.interface_settings.open_list = list;
                 std::hint::black_box(crate::ui::interface_settings::view(

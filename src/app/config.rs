@@ -258,12 +258,6 @@ impl AppConfig {
         if self.ribbon.layout.migrate_legacy() && self.settings.show_menu_bar {
             self.settings.menu_bar_position = crate::app::settings::MenuBarPosition::TitleBar;
         }
-        // The toolbars shown belong to the layout shown: the Toolbar layout
-        // while the ribbon is closed.
-        let layout = &mut self.ribbon.layout;
-        if layout.toolbar_sets_for_toolbar.is_none() {
-            layout.toolbar_sets_for_toolbar = Some(self.settings.ribbon_closed);
-        }
     }
 
     /// Persist the config as JSON. Best-effort; silent on unavailable or
@@ -590,34 +584,26 @@ mod tests {
         assert!(!old.ribbon.layout.qat_hidden);
         assert_eq!(old.settings.menu_bar_position, MenuBarPosition::OwnRow);
         assert!(!old.settings.status_bar_hidden);
-        assert!(old.ribbon.layout.floating_other_layout.is_empty());
         assert!(!old.ribbon.layout.toolbar_layout_seeded);
-        assert_eq!(old.ribbon.layout.toolbar_sets_for_toolbar, Some(false));
-
-        // A closed ribbon's floating panels are the Toolbar layout's.
-        let mut old: AppConfig =
-            serde_json::from_str(r#"{"settings":{"ribbon_closed":true},"ribbon":{"floating":[]}}"#)
-                .expect("old config");
-        assert_eq!(old.ribbon.layout.toolbar_sets_for_toolbar, None);
-        old.migrate();
-        assert_eq!(old.ribbon.layout.toolbar_sets_for_toolbar, Some(true));
 
         // The ribbon panels the Toolbar layout floated as its toolbars go,
-        // once; a panel the user floated stays. Shown, or set aside on Ribbon.
+        // once; a panel the user floated stays.
         let panels = r#"[{"key":"draw/Draw"},{"key":"draw/Layers"},{"key":"draw/Block"}]"#;
-        for (closed, set) in [(true, "floating"), (false, "floating_other_layout")] {
-            let json = format!(
-                r#"{{"settings":{{"ribbon_closed":{closed}}},"ribbon":{{"toolbar_layout_seeded":true,"toolbar_sets_for_toolbar":{closed},"{set}":{panels}}}}}"#
-            );
-            let mut old: AppConfig = serde_json::from_str(&json).expect("old config");
-            old.migrate();
-            let layout = &old.ribbon.layout;
-            let kept = if closed { &layout.floating } else { &layout.floating_other_layout };
-            let keys: Vec<&str> = kept.iter().map(|p| p.key.as_str()).collect();
-            assert_eq!(keys, ["draw/Block"]);
-            let saved = serde_json::to_value(&old).expect("json");
-            assert!(saved["ribbon"].get("toolbar_layout_seeded").is_none());
-        }
+        let json = format!(
+            r#"{{"settings":{{"ribbon_closed":true}},"ribbon":{{"toolbar_layout_seeded":true,"floating":{panels}}}}}"#
+        );
+        let mut old: AppConfig = serde_json::from_str(&json).expect("old config");
+        old.migrate();
+        let keys: Vec<&str> = old
+            .ribbon
+            .layout
+            .floating
+            .iter()
+            .map(|p| p.key.as_str())
+            .collect();
+        assert_eq!(keys, ["draw/Block"]);
+        let saved = serde_json::to_value(&old).expect("json");
+        assert!(saved["ribbon"].get("toolbar_layout_seeded").is_none());
     }
 
     #[test]

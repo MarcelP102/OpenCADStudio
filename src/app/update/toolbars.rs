@@ -431,6 +431,12 @@ impl OpenCADStudio {
                 self.prefs.lockui = self.prefs.lockui.abs() ^ bit;
                 self.save_config();
             }
+            Msg::Reset => {
+                self.toolbars_ui.menu = None;
+                self.ribbon.dock_all_floating();
+                self.reseed_toolbars();
+                self.save_config();
+            }
             Msg::Unlock => {
                 self.prefs.lockui = 0;
                 self.save_config();
@@ -791,9 +797,9 @@ mod tests {
         let _ = app.dispatch_command("WSCURRENT nowhere");
         assert!(app.command_line.history_plain_text().contains("nowhere"));
 
-        // Reset toolbars reseeds the current workspace.
+        // Reset toolbars (the right-click menu) reseeds the current workspace.
         let _ = app.dispatch_command("WSCURRENT 3d-modeling-classic");
-        app.reseed_toolbars();
+        let _ = app.update_toolbars(Msg::Reset);
         assert!(app.toolbar_layout().is_shown("smooth-mesh"));
     }
 
