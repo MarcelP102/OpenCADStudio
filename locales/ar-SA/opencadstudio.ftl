@@ -9698,6 +9698,7 @@ ribbon-customize =
     .import-failed = فشل الاستيراد، لم تتغير اللوحات: { $error }
 
 toolbar =
+    .panel-hint = لوحات الشريط ليست أشرطة أدوات: اسحب لوحة خارج الشريط لجعلها عائمة.
     .list = أشرطة الأدوات (● ظاهرة):
     .not-found = TOOLBAR: لا يوجد شريط باسم "{ $name }".
     .workspace = WSCURRENT  مساحة العمل الحالية: { $current } [Classic/Ribbon]

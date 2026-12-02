@@ -9694,6 +9694,7 @@ ribbon-customize =
     .import-failed = Import muvaffaqiyatsiz, panellar o'zgarmadi: { $error }
 
 toolbar =
+    .panel-hint = Lenta panellari asboblar paneli emas: panelni suzuvchi qilish uchun uni lentadan sudrab chiqaring.
     .list = Asboblar panellari (● körsatilgan):
     .not-found = TOOLBAR: "{ $name }" nomli asboblar paneli yöq.
     .workspace = WSCURRENT  joriy işçi maydon: { $current } [Klassik/Tasma]

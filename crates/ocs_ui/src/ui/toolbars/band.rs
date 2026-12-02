@@ -1,0 +1,200 @@
+//! A docked side: its rows of toolbars, each led by a dotted grip.
+
+use std::collections::BTreeMap;
+
+use iced::widget::{column, container, mouse_area, row, Space};
+use iced::{Background, Element, Length, Theme};
+
+use super::button::{flyout_face, title, tool_button};
+use super::layout::{Side, ToolbarLayout};
+use crate::ui::cui::{ButtonSize, CuiFile, Toolbar, ToolbarItem};
+use crate::ui::kit::{tooltip, TipPosition};
+use crate::ui::message::Message;
+use crate::ui::style::{chrome, toolbar_metrics as tm};
+
+/// What the toolbar views read.
+pub struct Ctx<'a, 'l> {
+    /// The customization in effect.
+    pub cui: &'a CuiFile,
+    pub layout: &'l ToolbarLayout,
+    pub size: ButtonSize,
+    /// The tool on each flyout's face, by flyout id.
+    pub flyout_last: &'a BTreeMap<String, String>,
+}
+
+/// The id a toolbar reports its bounds under.
+pub fn bounds_id(alias: &str) -> String {
+    format!("toolbar:{alias}")
+}
+
+/// An item's length along a row (`along` the run of a docked or floating
+/// toolbar), or `None` when it is not drawn there.
+pub fn item_len(item: &ToolbarItem, size: ButtonSize) -> Option<f32> {
+    match item {
+        ToolbarItem::Tool(_) | ToolbarItem::Flyout(_) => Some(tm::button(size)),
+        ToolbarItem::Separator => Some(tm::SEPARATOR),
+        // Controls come with their own widgets.
+        ToolbarItem::Control(_) => None,
+    }
+}
+
+/// A docked toolbar's length along its row: grip, room and items.
+pub fn docked_len(toolbar: &Toolbar, size: ButtonSize) -> f32 {
+    tm::GRIP
+        + 2.0 * tm::DOCK_PAD
+        + toolbar
+            .items
+            .iter()
+            .filter_map(|item| item_len(item, size))
+            .sum::<f32>()
+}
+
+fn tip_toward_drawing(side: Side) -> TipPosition {
+    match side {
+        Side::Top => TipPosition::Bottom,
+        Side::Bottom => TipPosition::Top,
+        Side::Left => TipPosition::Right,
+        Side::Right => TipPosition::Left,
+    }
+}
+
+/// Three dots in a line, across (`horizontal`) or down.
+pub fn dots(horizontal: bool) -> Element<'static, Message> {
+    let dot = || {
+        container(Space::new().width(2.0).height(2.0))
+            .style(|theme: &Theme| container::Style {
+                background: Some(Background::Color(chrome::muted(theme))),
+                ..Default::default()
+            })
+            .into()
+    };
+    let parts: Vec<Element<'static, Message>> = vec![dot(), dot(), dot()];
+    if horizontal {
+        row(parts).spacing(2).into()
+    } else {
+        column(parts).spacing(2).into()
+    }
+}
+
+/// The dotted grip at a docked toolbar's start: the move cursor over it,
+/// the toolbar's name as its tip.
+fn grip(name: String, side: Side, size: ButtonSize) -> Element<'static, Message> {
+    let thickness = tm::button(size);
+    let (width, height) = if side.horizontal() {
+        (tm::GRIP, thickness)
+    } else {
+        (thickness, tm::GRIP)
+    };
+    let body = container(dots(!side.horizontal()))
+        .center_x(Length::Fixed(width))
+        .center_y(Length::Fixed(height));
+    let body = mouse_area(body).interaction(iced::mouse::Interaction::Move);
+    tooltip(body, name, tip_toward_drawing(side))
+}
+
+/// One docked toolbar: its grip and its buttons along `side`'s run.
+pub fn docked_toolbar<'a>(
+    ctx: &Ctx<'a, '_>,
+    toolbar: &'a Toolbar,
+    side: Side,
+) -> Element<'a, Message> {
+    let tip = tip_toward_drawing(side);
+    let mut parts: Vec<Element<'a, Message>> = vec![grip(title(&toolbar.title), side, ctx.size)];
+    for item in &toolbar.items {
+        match item {
+            ToolbarItem::Tool(tool) => parts.push(tool_button(tool, None, ctx.size, tip)),
+            ToolbarItem::Flyout(flyout) => {
+                if let Some(face) = flyout_face(ctx.cui, flyout, ctx.flyout_last) {
+                    parts.push(tool_button(face, flyout.own_icon.as_ref(), ctx.size, tip));
+                }
+            }
+            ToolbarItem::Separator => parts.push(separator(side)),
+            ToolbarItem::Control(_) => {}
+        }
+    }
+    let body: Element<'a, Message> = if side.horizontal() {
+        row(parts).align_y(iced::Center).into()
+    } else {
+        column(parts).align_x(iced::Center).into()
+    };
+    let body = container(body).padding(tm::DOCK_PAD);
+    crate::ui::wrap_bar::PosReport::owned(bounds_id(&toolbar.alias), body).into()
+}
+
+/// A thin line between two groups of buttons.
+fn separator(side: Side) -> Element<'static, Message> {
+    let line =
+        container(Space::new().width(1.0).height(1.0)).style(|theme: &Theme| container::Style {
+            background: Some(Background::Color(chrome::border(theme))),
+            ..Default::default()
+        });
+    if side.horizontal() {
+        container(line.height(Length::Fill))
+            .center_x(Length::Fixed(tm::SEPARATOR))
+            .padding([3, 0])
+            .into()
+    } else {
+        container(line.width(Length::Fill))
+            .center_y(Length::Fixed(tm::SEPARATOR))
+            .padding([0, 3])
+            .into()
+    }
+}
+
+/// The band at `side`, `band_len` px long: its rows of toolbars, row 0 at
+/// the window edge. `None` when no toolbar is docked there.
+pub fn band<'a>(ctx: &Ctx<'a, '_>, side: Side, band_len: f32) -> Option<Element<'a, Message>> {
+    let len = |alias: &str| {
+        ctx.cui
+            .toolbar(alias)
+            .map_or(0.0, |toolbar| docked_len(toolbar, ctx.size))
+    };
+    let rows = ctx.layout.rows(side, band_len, &len);
+    if rows.is_empty() {
+        return None;
+    }
+    let thickness = tm::row_thickness(ctx.size);
+    let mut lines: Vec<Element<'a, Message>> = Vec::new();
+    for slots in rows {
+        let mut parts: Vec<Element<'a, Message>> = Vec::new();
+        let mut end = 0.0;
+        for slot in slots {
+            let Some(toolbar) = ctx.cui.toolbar(&slot.alias) else {
+                continue;
+            };
+            let gap = (slot.start - end).max(0.0);
+            if gap > 0.0 {
+                parts.push(if side.horizontal() {
+                    Space::new().width(gap).into()
+                } else {
+                    Space::new().height(gap).into()
+                });
+            }
+            parts.push(docked_toolbar(ctx, toolbar, side));
+            end = slot.start + slot.len;
+        }
+        lines.push(if side.horizontal() {
+            row(parts).height(thickness).align_y(iced::Center).into()
+        } else {
+            column(parts).width(thickness).align_x(iced::Center).into()
+        });
+    }
+    // Row 0 sits at the window edge.
+    if matches!(side, Side::Bottom | Side::Right) {
+        lines.reverse();
+    }
+    let stacked: Element<'a, Message> = if side.horizontal() {
+        column(lines).width(Length::Fill).into()
+    } else {
+        row(lines).height(Length::Fill).into()
+    };
+    Some(
+        container(stacked)
+            .clip(true)
+            .style(|theme: &Theme| container::Style {
+                background: Some(Background::Color(chrome::bar(theme))),
+                ..Default::default()
+            })
+            .into(),
+    )
+}

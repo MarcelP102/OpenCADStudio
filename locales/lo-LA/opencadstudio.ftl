@@ -9686,6 +9686,7 @@ ribbon-customize =
     .import-failed = ການນຳເຂົ້າບໍ່ສຳເລັດ, ແຜງບໍ່ປ່ຽນແປງ: { $error }
 
 toolbar =
+    .panel-hint = ແຜງຣິບບອນບໍ່ແມ່ນແຖບເຄື່ອງມື: ລາກແຜງອອກຈາກຣິບບອນເພື່ອໃຫ້ມັນລອຍ.
     .list = ແຖບເຄື່ອງມື (● ສະແດງ):
     .not-found = TOOLBAR: ບໍ່ມີແຖບ "{ $name }".
     .workspace = WSCURRENT  ພື້ນທີ່ເຮັດວຽກປັດຈຸບັນ: { $current } [Classic/Ribbon]

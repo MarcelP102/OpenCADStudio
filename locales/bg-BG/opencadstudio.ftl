@@ -9695,6 +9695,7 @@ ribbon-customize =
     .import-failed = Импортът не успя, панелите са непроменени: { $error }
 
 toolbar =
+    .panel-hint = Панелите на лентата не са ленти с инструменти: изтеглете панел от лентата, за да стане плаващ.
     .list = Ленти с инструменти (● показани):
     .not-found = TOOLBAR: няма лента "{ $name }".
     .workspace = WSCURRENT  текущо работно пространство: { $current } [Classic/Ribbon]

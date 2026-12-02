@@ -9684,6 +9684,7 @@ ribbon-customize =
     .import-failed = 가져오기 실패, 패널은 변경되지 않았습니다: { $error }
 
 toolbar =
+    .panel-hint = 리본 패널은 도구막대가 아닙니다. 패널을 리본 밖으로 끌면 떠 있는 패널이 됩니다.
     .list = 도구 막대 (● 표시됨):
     .not-found = TOOLBAR: "{ $name }" 도구 막대가 없습니다.
     .workspace = WSCURRENT  현재 작업공간: { $current } [Classic/Ribbon]

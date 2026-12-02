@@ -9614,6 +9614,7 @@ ribbon-customize =
     .import-failed = İçe aktarma başarısız, paneller değişmedi: { $error }
 
 toolbar =
+    .panel-hint = Şerit panelleri araç çubuğu değildir: bir paneli serbest bırakmak için şeritten dışarı sürükleyin.
     .list = Araç çubukları (● gösteriliyor):
     .not-found = TOOLBAR: "{ $name }" adlı araç çubuğu yok.
     .workspace = WSCURRENT  geçerli çalışma alanı: { $current } [Classic/Ribbon]

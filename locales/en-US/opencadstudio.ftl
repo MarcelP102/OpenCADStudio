@@ -9694,6 +9694,7 @@ ribbon-customize =
     .import-failed = Import failed, panels unchanged: { $error }
 
 toolbar =
+    .panel-hint = Ribbon panels are not toolbars: drag a panel off the ribbon to float it.
     .list = Toolbars (● shown):
     .not-found = TOOLBAR: no toolbar named "{ $name }".
     .workspace = WSCURRENT  current workspace: { $current } [Classic/Ribbon]

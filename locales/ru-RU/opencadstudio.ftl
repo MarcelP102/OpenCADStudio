@@ -9699,6 +9699,7 @@ ribbon-customize =
     .import-failed = Ошибка импорта, панели не изменены: { $error }
 
 toolbar =
+    .panel-hint = Панели ленты не являются панелями инструментов: перетащите панель с ленты, чтобы сделать её плавающей.
     .list = Панели инструментов (● показаны):
     .not-found = TOOLBAR: нет панели «{ $name }».
     .workspace = WSCURRENT  текущее рабочее пространство: { $current } [Classic/Ribbon]

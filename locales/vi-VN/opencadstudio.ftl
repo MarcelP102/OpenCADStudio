@@ -9692,6 +9692,7 @@ ribbon-customize =
     .import-failed = Nhập thất bại, các bảng không đổi: { $error }
 
 toolbar =
+    .panel-hint = Bảng trên ribbon không phải là thanh công cụ: kéo một bảng ra khỏi ribbon để làm nó nổi.
     .list = Thanh công cụ (● đang hiện):
     .not-found = TOOLBAR: không có thanh công cụ "{ $name }".
     .workspace = WSCURRENT  không gian làm việc hiện tại: { $current } [Classic/Ribbon]

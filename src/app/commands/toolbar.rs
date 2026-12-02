@@ -221,3 +221,237 @@ mod tests {
         let _ = std::fs::remove_file(path);
     }
 }
+
+/// What TOOLBAR does with the toolbars it names.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ToolbarAction {
+    Show,
+    Hide,
+    Dock(crate::ui::toolbars::Side),
+    Float,
+    /// A bare name: show it when hidden, hide it when shown.
+    Toggle,
+}
+
+/// `<name|All> [Show|Hide|Left|Right|Top|Bottom|Float]`: the name and what
+/// to do. A name may have spaces, and may be quoted.
+fn parse_toolbar_args(rest: &str) -> (String, ToolbarAction) {
+    use crate::ui::toolbars::Side;
+    let words: Vec<&str> = rest.split_whitespace().collect();
+    let action = words.last().and_then(|word| {
+        let word = word.to_ascii_uppercase();
+        let action = match word.as_str() {
+            "SHOW" | "S" => ToolbarAction::Show,
+            "HIDE" | "H" => ToolbarAction::Hide,
+            "LEFT" | "L" => ToolbarAction::Dock(Side::Left),
+            "RIGHT" | "R" => ToolbarAction::Dock(Side::Right),
+            "TOP" | "T" => ToolbarAction::Dock(Side::Top),
+            "BOTTOM" | "B" => ToolbarAction::Dock(Side::Bottom),
+            "FLOAT" | "F" => ToolbarAction::Float,
+            _ => return None,
+        };
+        (words.len() > 1).then_some(action)
+    });
+    let name_words = if action.is_some() {
+        &words[..words.len() - 1]
+    } else {
+        &words[..]
+    };
+    let name = name_words.join(" ").trim_matches('"').to_string();
+    (name, action.unwrap_or(ToolbarAction::Toggle))
+}
+
+impl OpenCADStudio {
+    /// The aliases TOOLBAR's `name` stands for: every listed toolbar for
+    /// `All`, else the one whose alias or title (as shown or as shipped)
+    /// matches.
+    fn toolbars_named(&self, name: &str) -> Vec<String> {
+        let cui = self.cui.resolved();
+        if name.eq_ignore_ascii_case("all") {
+            return cui
+                .toolbars
+                .iter()
+                .filter(|toolbar| !toolbar.flyout_only)
+                .map(|toolbar| toolbar.alias.clone())
+                .collect();
+        }
+        cui.toolbars
+            .iter()
+            .find(|toolbar| {
+                toolbar.alias.eq_ignore_ascii_case(name)
+                    || toolbar.title.eq_ignore_ascii_case(name)
+                    || crate::ui::toolbars::button::title(&toolbar.title).eq_ignore_ascii_case(name)
+            })
+            .map(|toolbar| vec![toolbar.alias.clone()])
+            .unwrap_or_default()
+    }
+
+    /// TOOLBAR alone: every toolbar, a dot before the shown ones.
+    fn list_toolbars(&mut self) {
+        let layout = self.toolbar_layout();
+        let lines: Vec<String> = self
+            .cui
+            .resolved()
+            .toolbars
+            .iter()
+            .filter(|toolbar| !toolbar.flyout_only)
+            .map(|toolbar| {
+                format!(
+                    "{}{}",
+                    if layout.is_shown(&toolbar.alias) {
+                        "● "
+                    } else {
+                        "  "
+                    },
+                    crate::ui::toolbars::button::title(&toolbar.title)
+                )
+            })
+            .collect();
+        self.command_line
+            .push_output(&crate::tr!("toolbar", "list"));
+        for line in lines {
+            self.command_line.push_output(&line);
+        }
+    }
+}
+
+/// TOOLBAR / -TOOLBAR: list the toolbars, or show, hide, dock or float one
+/// (or All).
+fn start_toolbar(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
+    let rest = command_text
+        .trim_start_matches('-')
+        .get("TOOLBAR".len()..)
+        .unwrap_or_default()
+        .trim();
+    if rest.is_empty() {
+        app.list_toolbars();
+        return Some(Task::none());
+    }
+    let (name, action) = parse_toolbar_args(rest);
+    let aliases = app.toolbars_named(&name);
+    if aliases.is_empty() {
+        app.command_line
+            .push_error(&crate::tr!("toolbar", "not-found", name = name.clone()));
+        if name.contains('/') {
+            app.command_line
+                .push_info(&crate::tr!("toolbar", "panel-hint"));
+        }
+        return Some(Task::none());
+    }
+    for alias in aliases {
+        match action {
+            ToolbarAction::Show => app.show_toolbar(&alias, None),
+            ToolbarAction::Hide => {
+                app.hide_toolbar(&alias);
+            }
+            ToolbarAction::Dock(side) => {
+                let placement = app.dock_at_end(side);
+                app.show_toolbar(&alias, Some(placement));
+            }
+            ToolbarAction::Float => {
+                let placement = match app.toolbar_layout().placement(&alias) {
+                    Some(placement @ crate::ui::toolbars::Placement::Floating { .. }) => placement,
+                    _ => {
+                        let (x, y) = app
+                            .cui
+                            .resolved()
+                            .toolbar(&alias)
+                            .map_or((0.0, 0.0), |toolbar| (toolbar.x, toolbar.y));
+                        crate::app::update::float_at(x, y)
+                    }
+                };
+                app.show_toolbar(&alias, Some(placement));
+            }
+            ToolbarAction::Toggle => {
+                if !app.hide_toolbar(&alias) {
+                    app.show_toolbar(&alias, None);
+                }
+            }
+        }
+    }
+    app.save_config();
+    Some(Task::none())
+}
+
+inventory::submit!(crate::app::commands::AppCommandStart {
+    names: &["TOOLBAR", "-TOOLBAR"],
+    start: start_toolbar,
+});
+
+inventory::submit!(crate::app::commands::AppCommandPrefix {
+    prefix: "TOOLBAR ",
+    start: start_toolbar,
+});
+
+inventory::submit!(crate::app::commands::AppCommandPrefix {
+    prefix: "-TOOLBAR ",
+    start: start_toolbar,
+});
+
+#[cfg(test)]
+mod toolbar_tests {
+    use super::{parse_toolbar_args, ToolbarAction};
+    use crate::app::OpenCADStudio;
+    use crate::ui::toolbars::{Placement, Side};
+
+    #[test]
+    fn toolbar_arguments_parse() {
+        let cases = [
+            ("Draw", "Draw", ToolbarAction::Toggle),
+            (
+                "Draw Order Bottom",
+                "Draw Order",
+                ToolbarAction::Dock(Side::Bottom),
+            ),
+            ("\"Object Snap\" float", "Object Snap", ToolbarAction::Float),
+            ("All Hide", "All", ToolbarAction::Hide),
+            ("Dimension s", "Dimension", ToolbarAction::Show),
+            ("Left", "Left", ToolbarAction::Toggle),
+            ("zoom T", "zoom", ToolbarAction::Dock(Side::Top)),
+            ("ucs r", "ucs", ToolbarAction::Dock(Side::Right)),
+            ("UCS L", "UCS", ToolbarAction::Dock(Side::Left)),
+        ];
+        for (text, name, action) in cases {
+            assert_eq!(
+                parse_toolbar_args(text),
+                (name.to_string(), action),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn toolbar_docks_shows_hides_and_lists() {
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.dispatch_command("TOOLBAR Dimension Bottom");
+        assert!(matches!(
+            app.toolbar_layout().placement("dimension"),
+            Some(Placement::Docked {
+                side: Side::Bottom,
+                ..
+            })
+        ));
+        let _ = app.dispatch_command("-TOOLBAR dimension float");
+        assert!(matches!(
+            app.toolbar_layout().placement("dimension"),
+            Some(Placement::Floating { .. })
+        ));
+        let _ = app.dispatch_command("TOOLBAR Dimension");
+        assert!(!app.toolbar_layout().is_shown("dimension"));
+        let _ = app.dispatch_command("TOOLBAR All Show");
+        let layout = app.toolbar_layout();
+        assert!(layout.is_shown("modeling") && layout.is_shown("draw"));
+        assert!(
+            !layout.is_shown("fly-circle"),
+            "flyout targets stay out of All"
+        );
+        let _ = app.dispatch_command("-TOOLBAR All Hide");
+        assert!(app.toolbar_layout().shown.is_empty());
+        let _ = app.dispatch_command("TOOLBAR");
+        let _ = app.dispatch_command("TOOLBAR draw/Modify");
+        let history = app.command_line.history_plain_text();
+        assert!(history.contains("Object Snap"), "{history}");
+        assert!(history.contains("draw/Modify"), "{history}");
+    }
+}

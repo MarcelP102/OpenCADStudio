@@ -312,6 +312,7 @@ use std::sync::Arc;
 
 mod controls;
 mod modal;
+mod toolbars;
 pub(in crate::app) mod overlay;
 mod viewcube;
 
@@ -3757,16 +3758,6 @@ bg={bg_ms:.1}ms n={view_count}"
         if let Some(e) = left_edge {
             parts.push(e);
         }
-        // Ribbon panels docked as toolbars sit between the pallets and the
-        // drawing, which gives them their room.
-        let docked_toolbar = |edge| {
-            (!self.clean_screen_saved.clean_screen && !tab.is_start)
-                .then(|| self.ribbon.docked_toolbars(edge))
-                .flatten()
-        };
-        if let Some(e) = docked_toolbar(crate::ui::ribbon::ToolbarEdge::Left) {
-            parts.push(e);
-        }
         let viewport: Element<'_, Message> =
             crate::ui::wrap_bar::PosReport::new(VIEWPORT_CAPTURE_BOUNDS_ID, viewport_stack).into();
         // The drawing tabs sit over the drawing, between the docks, unless
@@ -3834,13 +3825,12 @@ bg={bg_ms:.1}ms n={view_count}"
                 .into()
         };
         parts.push(center);
-        if let Some(e) = docked_toolbar(crate::ui::ribbon::ToolbarEdge::Right) {
-            parts.push(e);
-        }
         if let Some(e) = right_edge {
             parts.push(e);
         }
         let center_stack: Element<'_, Message> = row(parts).width(Fill).height(Fill).into();
+        // The docked toolbars have bands of their own outside the pallets.
+        let center_stack = self.with_toolbar_bands(center_stack);
         // Floating pallets draw over the command line, so the bottom rows of
         // a tall one (Layer Manager with many layers) are not hidden by it.
         let center_stack = self.dock_overlay(center_stack, tab);

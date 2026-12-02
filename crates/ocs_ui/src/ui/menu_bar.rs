@@ -46,24 +46,29 @@ pub enum MenuBarPosition {
 
 /// The Toolbars submenu: each entry shows that ribbon panel as a toolbar
 /// over the drawing, or puts it back. `TOOLBAR` alone lists them all.
+// The default toolbars; each entry shows or hides one. Until the menus
+// come from the customization file this list is kept by hand.
 const TOOLBARS: &[Entry] = &[
-    Cmd("Draw", "TOOLBAR draw/Draw", ""),
-    Cmd("Modify", "TOOLBAR draw/Modify", ""),
-    Cmd("Layers", "TOOLBAR draw/Layers", ""),
-    Cmd("Properties", "TOOLBAR draw/Properties", ""),
-    Cmd("Annotation", "TOOLBAR draw/Annotation", ""),
-    Cmd("Block", "TOOLBAR draw/Block", ""),
-    Cmd("Groups", "TOOLBAR draw/Groups", ""),
-    Cmd("Clipboard", "TOOLBAR draw/Clipboard", ""),
-    Cmd("Measure", "TOOLBAR draw/Measure", ""),
+    Cmd("Standard", "TOOLBAR standard", ""),
+    Cmd("Styles", "TOOLBAR styles", ""),
+    Cmd("Layers", "TOOLBAR layers", ""),
+    Cmd("Properties", "TOOLBAR properties", ""),
+    Cmd("Draw", "TOOLBAR draw", ""),
+    Cmd("Modify", "TOOLBAR modify", ""),
     Sep,
-    Cmd("Text", "TOOLBAR annotate/Text", ""),
-    Cmd("Dimensions", "TOOLBAR annotate/Dimensions", ""),
-    Cmd("Leaders", "TOOLBAR annotate/Leaders", ""),
-    Cmd("Tables", "TOOLBAR annotate/Tables", ""),
+    Cmd("Dimension", "TOOLBAR dimension", ""),
+    Cmd("Object Snap", "TOOLBAR object-snap", ""),
+    Cmd("Inquiry", "TOOLBAR inquiry", ""),
+    Cmd("UCS", "TOOLBAR ucs", ""),
+    Cmd("View", "TOOLBAR view", ""),
+    Cmd("Zoom", "TOOLBAR zoom", ""),
+    Cmd("Draw Order", "TOOLBAR draw-order", ""),
+    Cmd("Text", "TOOLBAR text", ""),
+    Cmd("Insert", "TOOLBAR insert", ""),
+    Cmd("Layouts", "TOOLBAR layouts", ""),
     Sep,
-    Cmd("Navigate", "TOOLBAR view/Navigate", ""),
-    Cmd("Visual Style", "TOOLBAR view/Visual Style", ""),
+    Cmd("Modeling", "TOOLBAR modeling", ""),
+    Cmd("Solid Editing", "TOOLBAR solid-editing", ""),
 ];
 
 /// The menus in menu-bar order. The Window menu also lists the open

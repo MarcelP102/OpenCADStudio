@@ -9673,6 +9673,7 @@ ribbon-customize =
     .import-failed = Az importálás sikertelen, a panelek változatlanok: { $error }
 
 toolbar =
+    .panel-hint = A szalag panelei nem eszköztárak: húzzon ki egy panelt a szalagról, hogy lebegjen.
     .list = Eszköztárak (● látható):
     .not-found = TOOLBAR: nincs "{ $name }" nevű eszköztár.
     .workspace = WSCURRENT  aktuális munkaterület: { $current } [Classic/Ribbon]

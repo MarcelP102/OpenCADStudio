@@ -9693,6 +9693,7 @@ ribbon-customize =
     .import-failed = Importeren mislukt, panelen ongewijzigd: { $error }
 
 toolbar =
+    .panel-hint = Lintpanelen zijn geen werkbalken: sleep een paneel uit het lint om het te laten zweven.
     .list = Werkbalken (● getoond):
     .not-found = TOOLBAR: geen werkbalk met de naam "{ $name }".
     .workspace = WSCURRENT  huidige werkruimte: { $current } [Classic/Ribbon]

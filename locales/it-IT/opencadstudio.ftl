@@ -9694,6 +9694,7 @@ ribbon-customize =
     .import-failed = Importazione non riuscita, gruppi invariati: { $error }
 
 toolbar =
+    .panel-hint = I gruppi della barra multifunzione non sono barre degli strumenti: trascina un gruppo fuori dalla barra per renderlo mobile.
     .list = Barre degli strumenti (● visibili):
     .not-found = TOOLBAR: nessuna barra chiamata "{ $name }".
     .workspace = WSCURRENT  area di lavoro corrente: { $current } [Classic/Ribbon]

@@ -9695,6 +9695,7 @@ ribbon-customize =
     .import-failed = Η εισαγωγή απέτυχε, οι ομάδες δεν άλλαξαν: { $error }
 
 toolbar =
+    .panel-hint = Οι πίνακες της κορδέλας δεν είναι γραμμές εργαλείων: σύρετε έναν πίνακα έξω από την κορδέλα για να αιωρείται.
     .list = Γραμμές εργαλείων (● εμφανείς):
     .not-found = TOOLBAR: δεν υπάρχει γραμμή "{ $name }".
     .workspace = WSCURRENT  τρέχων χώρος εργασίας: { $current } [Classic/Ribbon]

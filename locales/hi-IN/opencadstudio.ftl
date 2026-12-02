@@ -9683,6 +9683,7 @@ ribbon-customize =
     .import-failed = आयात विफल, पैनल अपरिवर्तित: { $error }
 
 toolbar =
+    .panel-hint = रिबन पैनल टूलबार नहीं हैं: किसी पैनल को रिबन से बाहर खींचकर फ़्लोट करें।
     .list = टूलबार (● दिख रहे):
     .not-found = TOOLBAR: "{ $name }" नाम का कोई टूलबार नहीं।
     .workspace = WSCURRENT  वर्तमान वर्कस्पेस: { $current } [Classic/Ribbon]

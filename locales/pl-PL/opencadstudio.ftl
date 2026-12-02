@@ -9697,6 +9697,7 @@ ribbon-customize =
     .import-failed = Import nie powiódł się, panele bez zmian: { $error }
 
 toolbar =
+    .panel-hint = Panele wstążki nie są paskami narzędzi: przeciągnij panel poza wstążkę, aby był pływający.
     .list = Paski narzędzi (● widoczne):
     .not-found = TOOLBAR: brak paska "{ $name }".
     .workspace = WSCURRENT  bieżący obszar roboczy: { $current } [Classic/Ribbon]

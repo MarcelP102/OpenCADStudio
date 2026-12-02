@@ -9695,6 +9695,7 @@ ribbon-customize =
     .import-failed = Error al importar, grupos sin cambios: { $error }
 
 toolbar =
+    .panel-hint = Los paneles de la cinta no son barras de herramientas: arrastre un panel fuera de la cinta para que flote.
     .list = Barras de herramientas (● mostradas):
     .not-found = TOOLBAR: no hay ninguna barra llamada "{ $name }".
     .workspace = WSCURRENT  espacio de trabajo actual: { $current } [Classic/Ribbon]

@@ -349,27 +349,6 @@ mod tests {
     }
 
     #[test]
-    fn docked_toolbars_stay_with_their_layout_and_reset_undocks_them() {
-        use crate::ui::ribbon::ToolbarEdge;
-        let mut app = app();
-        app.ribbon.set_window_size((1600.0, 1000.0));
-        let _ = app.update(Message::Interface(M::Layout(true)));
-        assert!(app.ribbon.dock_toolbar("draw", "Draw", ToolbarEdge::Left));
-        assert_eq!(app.ribbon.layout().docked.len(), 1);
-
-        // The Ribbon layout has none docked; back on Toolbar it is there.
-        let _ = app.update(Message::Interface(M::Layout(false)));
-        assert!(app.ribbon.layout().docked.is_empty());
-        let _ = app.update(Message::Interface(M::Layout(true)));
-        assert_eq!(app.ribbon.layout().docked.len(), 1);
-
-        // Reset toolbars: the defaults float again, nothing docked.
-        let _ = app.update(Message::Interface(M::ResetToolbars));
-        assert!(app.ribbon.layout().docked.is_empty());
-        assert_eq!(app.ribbon.layout().floating.len(), 4);
-    }
-
-    #[test]
     fn the_toolbar_layout_keeps_the_quick_access_place_for_the_ribbon() {
         let mut app = app();
         let _ = app.update(Message::Interface(M::QatPosition(QatPosition::BelowRibbon)));

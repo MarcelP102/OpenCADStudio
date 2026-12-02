@@ -9673,6 +9673,7 @@ ribbon-customize =
     .import-failed = インポートに失敗しました (パネルは変更されません): { $error }
 
 toolbar =
+    .panel-hint = リボン パネルはツールバーではありません。パネルをリボンからドラッグするとフローティングになります。
     .list = ツールバー (● 表示中):
     .not-found = TOOLBAR: 「{ $name }」というツールバーはありません。
     .workspace = WSCURRENT  現在のワークスペース: { $current } [Classic/Ribbon]

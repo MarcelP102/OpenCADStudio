@@ -1541,6 +1541,8 @@ mod parameters;
 mod print;
 mod alias;
 mod cui;
+mod toolbars;
+pub(in crate::app) use toolbars::float_at;
 mod shortcut;
 mod wblock;
 
