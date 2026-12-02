@@ -11672,6 +11672,8 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .search = Parancsok keresése (F3: következő)
+    .search-hint = Írja be egy parancs nevének részét. Kattintással a kijelölt elem után kerül, vagy húzza egy eszköztárra.
     .title = Testreszabás
     .hint = A módosítások azonnal látszanak, és a testreszabási fájlba kerülnek.
     .close = Bezárás

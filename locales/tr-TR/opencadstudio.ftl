@@ -11613,6 +11613,8 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .search = Komut ara (F3: sonraki)
+    .search-hint = Bir komut adının bir kısmını yazın. Seçili öğeden sonra eklemek için tıklayın veya bir araç çubuğuna sürükleyin.
     .title = Özelleştir
     .hint = Değişiklikler hemen görünür ve özelleştirme dosyanızda saklanır.
     .close = Kapat

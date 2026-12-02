@@ -11700,6 +11700,8 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .search = Hledat příkazy (F3: další)
+    .search-hint = Napište část názvu příkazu. Klepnutím příkaz přidáte za vybranou položku, nebo ho přetáhněte na panel.
     .title = Přizpůsobit
     .hint = Změny se projeví hned a uloží se do vašeho souboru přizpůsobení.
     .close = Zavřít

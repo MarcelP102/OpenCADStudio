@@ -4,6 +4,7 @@
 //! the right. Every change shows at once and is kept in the user's
 //! customization file.
 
+pub mod commands;
 mod props;
 mod tree;
 
@@ -72,6 +73,11 @@ pub struct State {
     pub error: Option<String>,
     /// The open list (position, control kind, flyout target, File menu).
     pub list: Option<&'static str>,
+    /// The command search, and the match F3 is on.
+    pub search: String,
+    pub hit: usize,
+    /// A command being dragged from the list into the tree.
+    pub dragging: Option<String>,
 }
 
 /// What happens in the window.
@@ -122,6 +128,19 @@ pub enum Msg {
     SaveMainAs,
     /// The ribbon's own panels (My Tools).
     RibbonPanels,
+    /// The command search, as typed.
+    Search(String),
+    /// F3 (forward) or Shift+F3: the next or previous match.
+    FindNext(bool),
+    /// A command row was pressed: it may be dragged into the tree.
+    DragCommand(String),
+    /// Let go over the command row it was taken from: a click, which adds
+    /// it after the picked item.
+    AddCommand(String),
+    /// Let go over a toolbar (`None`: at its end) or an item of one.
+    DropOn(String, Option<usize>),
+    /// Let go anywhere else.
+    DragEnd,
 }
 
 fn msg(m: Msg) -> Message {
@@ -143,6 +162,8 @@ pub struct Ctx<'a> {
     pub main: &'a CuiFile,
     /// The user's file: what was changed.
     pub user: &'a CuiFile,
+    /// The commands the search finds.
+    pub commands: Vec<String>,
     pub sizing: crate::ui::modal::ModalSizing,
 }
 
@@ -171,7 +192,7 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         crate::tr!("cui", "close"),
         Message::CloseModal,
     )]);
-    column![
+    let body = column![
         container(
             row![
                 file,
@@ -192,8 +213,16 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         Length::Fill
     } else {
         Length::Fixed(WIDTH)
-    })
-    .into()
+    });
+    if ctx.state.dragging.is_some() {
+        // Let go anywhere: the drag ends (over a tree row, after the drop).
+        iced::widget::mouse_area(body)
+            .on_release(msg(Msg::DragEnd))
+            .interaction(iced::mouse::Interaction::Grabbing)
+            .into()
+    } else {
+        body.into()
+    }
 }
 
 /// The File ▾ menu: load a partial file, save the main one as a copy.

@@ -11679,6 +11679,8 @@ named-selection-target =
     .selection-set = 選取集
 
 cui =
+    .search = 搜尋指令(F3:下一個)
+    .search-hint = 輸入指令名稱的一部分。按一下可加到所選項目之後，或拖到工具列上。
     .title = 自訂
     .hint = 變更會立即顯示，並保存在您的自訂檔案中。
     .close = 關閉

@@ -11692,6 +11692,8 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .search = Befehle suchen (F3: weiter)
+    .search-hint = Geben Sie einen Teil eines Befehlsnamens ein. Klicken Sie auf einen Befehl, um ihn nach dem gewählten Element einzufügen, oder ziehen Sie ihn auf einen Werkzeugkasten.
     .title = Anpassen
     .hint = Änderungen wirken sofort und werden in Ihrer Anpassungsdatei gespeichert.
     .close = Schließen

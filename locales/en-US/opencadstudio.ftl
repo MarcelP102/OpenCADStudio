@@ -11693,6 +11693,8 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .search = Search commands (F3: next)
+    .search-hint = Type part of a command's name. Click a command to add it after the picked item, or drag it onto a toolbar.
     .title = Customize
     .hint = Changes show at once and are kept in your customization file.
     .close = Close

@@ -339,6 +339,40 @@ impl OpenCADStudio {
                 state.list = None;
                 return save_main_as();
             }
+            Msg::Search(text) => {
+                state.search = text;
+                state.hit = 0;
+            }
+            Msg::FindNext(forward) => {
+                let count = crate::ui::command_line::ranked_matches(
+                    &state.search,
+                    &self.command_line.dynamic_commands,
+                    &self.command_aliases,
+                )
+                .len()
+                .min(crate::ui::window::cui_editor::commands::MAX_ROWS);
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.hit =
+                        crate::ui::window::cui_editor::commands::step(state.hit, count, forward);
+                }
+            }
+            Msg::DragCommand(command) => state.dragging = Some(command),
+            Msg::DragEnd => state.dragging = None,
+            Msg::AddCommand(command) => {
+                state.dragging = None;
+                state.command_draft = command;
+                return self.update_cui_editor(Msg::AppendTool);
+            }
+            Msg::DropOn(alias, index) => {
+                let Some(command) = state.dragging.take() else {
+                    return Task::none();
+                };
+                // Dropped on a toolbar: at its end; on an item: after it.
+                state.toolbar = Some(alias.clone());
+                state.item = index;
+                state.command_draft = command;
+                return self.update_cui_editor(Msg::AppendTool);
+            }
             Msg::RibbonPanels => {
                 self.cui_editor = None;
                 return self.update(Message::Ribbon(crate::ui::ribbon::RibbonMsg::CustomizeOpen));
@@ -447,5 +481,39 @@ mod tests {
             editor(&mut app, Msg::Node(node));
             let _ = app.view_main();
         }
+    }
+
+    /// A command from the list goes where it is dropped, or after the
+    /// picked item on a click; F3 steps through the matches.
+    #[test]
+    fn a_command_is_dragged_in_or_clicked_in() {
+        let mut app = OpenCADStudio::new_for_test();
+        let _ = app.open_customize(None);
+        editor(&mut app, Msg::Search("circ".into()));
+        let hits = crate::ui::command_line::ranked_matches(
+            "circ",
+            &app.command_line.dynamic_commands,
+            &app.command_aliases,
+        );
+        assert!(hits.len() > 1);
+        editor(&mut app, Msg::FindNext(true));
+        assert_eq!(app.cui_editor.as_ref().unwrap().hit, 1);
+        editor(&mut app, Msg::FindNext(false));
+        editor(&mut app, Msg::FindNext(false));
+        assert_eq!(app.cui_editor.as_ref().unwrap().hit, hits.len() - 1);
+
+        editor(&mut app, Msg::DragCommand("CIRCLE".into()));
+        editor(&mut app, Msg::DropOn("draw".into(), Some(0)));
+        editor(&mut app, Msg::DragEnd);
+        let draw = app.cui.resolved().toolbar("draw").cloned().unwrap();
+        assert!(matches!(&draw.items[1], ToolbarItem::Tool(t) if t.command == "CIRCLE"));
+        assert!(app.cui_editor.as_ref().unwrap().dragging.is_none());
+
+        // A click adds after the picked item: the one just dropped.
+        editor(&mut app, Msg::DragCommand("ARC".into()));
+        editor(&mut app, Msg::AddCommand("ARC".into()));
+        let draw = app.cui.resolved().toolbar("draw").cloned().unwrap();
+        assert!(matches!(&draw.items[2], ToolbarItem::Tool(t) if t.command == "ARC"));
+        let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 }

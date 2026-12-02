@@ -11672,6 +11672,8 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .search = コマンドを検索 (F3: 次へ)
+    .search-hint = コマンド名の一部を入力します。クリックすると選択した項目の後に追加され、ツールバーへドラッグもできます。
     .title = カスタマイズ
     .hint = 変更はすぐに反映され、カスタマイズ ファイルに保存されます。
     .close = 閉じる

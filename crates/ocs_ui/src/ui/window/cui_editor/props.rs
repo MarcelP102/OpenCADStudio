@@ -283,6 +283,7 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     let mut parts: Vec<Element<'a, Message>> = Vec::new();
     match state.node {
         Node::Toolbars => {
+            parts.push(super::commands::view(ctx));
             parts.push(actions(ctx));
             let toolbar = state
                 .toolbar

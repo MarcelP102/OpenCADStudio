@@ -11692,6 +11692,8 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .search = Opdrachten zoeken (F3: volgende)
+    .search-hint = Typ een deel van een opdrachtnaam. Klik op een opdracht om hem na het gekozen onderdeel toe te voegen, of sleep hem naar een werkbalk.
     .title = Aanpassen
     .hint = Wijzigingen zijn meteen zichtbaar en worden in uw aanpassingsbestand bewaard.
     .close = Sluiten

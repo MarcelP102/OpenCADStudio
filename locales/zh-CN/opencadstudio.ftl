@@ -11663,6 +11663,8 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .search = 搜索命令(F3:下一个)
+    .search-hint = 输入命令名称的一部分。单击可添加到所选项目之后，或拖到工具栏上。
     .title = 自定义
     .hint = 更改会立即显示，并保存在您的自定义文件中。
     .close = 关闭

@@ -67,7 +67,8 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
     if let Some(edited) = edited {
         title = format!("{title}  ({edited})");
     }
-    out.push(
+    out.push(drop_target(
+        ctx,
         tree_row(title)
             .depth(1)
             .fold(open, msg(Msg::Fold(alias.clone())))
@@ -75,20 +76,41 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
             .selected(picked && state.item.is_none())
             .on_press(msg(Msg::SelectToolbar(alias.clone())))
             .view(),
-    );
+        &alias,
+        None,
+    ));
     if !open {
         return;
     }
     for (index, item) in toolbar.items.iter().enumerate() {
-        out.push(
+        out.push(drop_target(
+            ctx,
             tree_row(item_label(ctx.cui, item))
                 .depth(2)
                 .caret_room()
                 .selected(picked && state.item == Some(index))
                 .on_press(msg(Msg::SelectItem(alias.clone(), index)))
                 .view(),
-        );
+            &alias,
+            Some(index),
+        ));
     }
+}
+
+/// While a command is dragged, a row takes it when it is let go there.
+fn drop_target<'a>(
+    ctx: &Ctx<'a>,
+    row: Element<'a, Message>,
+    alias: &str,
+    index: Option<usize>,
+) -> Element<'a, Message> {
+    if ctx.state.dragging.is_none() {
+        return row;
+    }
+    iced::widget::mouse_area(row)
+        .on_release(msg(Msg::DropOn(alias.to_string(), index)))
+        .interaction(iced::mouse::Interaction::Grabbing)
+        .into()
 }
 
 pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {

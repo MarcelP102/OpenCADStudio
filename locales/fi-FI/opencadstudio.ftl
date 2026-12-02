@@ -11691,6 +11691,8 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .search = Etsi komentoja (F3: seuraava)
+    .search-hint = Kirjoita osa komennon nimestä. Lisää komento valitun kohteen jälkeen napsauttamalla tai vedä se työkaluriville.
     .title = Mukauta
     .hint = Muutokset näkyvät heti ja tallentuvat mukautustiedostoosi.
     .close = Sulje

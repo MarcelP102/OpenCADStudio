@@ -11693,6 +11693,8 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .search = Buyruqlarni qidirish (F3: keyingi)
+    .search-hint = Buyruq nomining bir qismini yozing. Tanlangan banddan keyin qo'shish uchun bosing yoki panelga torting.
     .title = Moslash
     .hint = O'zgarishlar darhol ko'rinadi va moslash faylingizda saqlanadi.
     .close = Yopish

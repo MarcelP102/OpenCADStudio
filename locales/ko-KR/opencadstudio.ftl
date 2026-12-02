@@ -11683,6 +11683,8 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .search = 명령 검색(F3: 다음)
+    .search-hint = 명령 이름의 일부를 입력하세요. 클릭하면 선택한 항목 뒤에 추가되고, 도구막대로 끌어 놓을 수도 있습니다.
     .title = 사용자화
     .hint = 변경 내용은 바로 적용되고 사용자화 파일에 저장됩니다.
     .close = 닫기

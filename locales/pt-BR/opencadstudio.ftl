@@ -11694,6 +11694,8 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .search = Pesquisar comandos (F3: próximo)
+    .search-hint = Digite parte do nome de um comando. Clique para adicioná-lo após o item escolhido, ou arraste-o para uma barra.
     .title = Personalizar
     .hint = As alterações aparecem na hora e ficam no seu arquivo de personalização.
     .close = Fechar

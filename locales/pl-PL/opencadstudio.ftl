@@ -11696,6 +11696,8 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .search = Szukaj poleceń (F3: następne)
+    .search-hint = Wpisz część nazwy polecenia. Kliknij, aby dodać je po wybranym elemencie, lub przeciągnij na pasek.
     .title = Dostosuj
     .hint = Zmiany widać od razu i są zapisywane w pliku dostosowania.
     .close = Zamknij

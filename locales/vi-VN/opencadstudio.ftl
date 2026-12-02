@@ -11691,6 +11691,8 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .search = Tìm lệnh (F3: tiếp)
+    .search-hint = Gõ một phần tên lệnh. Nhấp để thêm sau mục đã chọn, hoặc kéo lên một thanh công cụ.
     .title = Tùy chỉnh
     .hint = Thay đổi hiển thị ngay và được lưu trong tệp tùy chỉnh của bạn.
     .close = Đóng
