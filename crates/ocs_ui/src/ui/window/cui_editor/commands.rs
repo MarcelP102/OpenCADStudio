@@ -3,13 +3,14 @@
 //! item in the tree, it goes there. F3 and Shift+F3 step through the
 //! matches.
 
-use iced::widget::{column, container, mouse_area, row, scrollable, text, text_input, Space};
+use iced::widget::{column, container, mouse_area, row, scrollable, text, text_input};
 use iced::{Element, Length};
 
 use super::{msg, Ctx, Msg};
 use crate::ui::message::Message;
 use crate::ui::style::common::muted_style;
 use crate::ui::style::form::field_style;
+use crate::ui::style::kit_metrics as km;
 
 /// Most rows the list shows.
 pub const MAX_ROWS: usize = 200;
@@ -36,10 +37,9 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
         .style(field_style);
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
     for (k, command) in ctx.commands.iter().take(MAX_ROWS).enumerate() {
-        let icon: Element<'a, Message> = match crate::modules::registry::command_icon(command) {
-            Some(bytes) => crate::ui::icons::tool(bytes, 16.0),
-            None => Space::new().width(16).height(16).into(),
-        };
+        let bytes = crate::modules::registry::command_icon(command)
+            .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon);
+        let icon: Element<'a, Message> = crate::ui::icons::tool(bytes, km::ROW_ICON);
         let current = k == state.hit;
         let line = container(
             row![icon, text(command.clone()).size(12)]

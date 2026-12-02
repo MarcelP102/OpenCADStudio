@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use iced::widget::{button, container, text};
+use iced::widget::{button, container};
 use iced::{Element, Length};
 
 use crate::modules::ModuleEvent;
@@ -61,28 +61,28 @@ pub fn flyout_face<'a>(
         .or_else(|| tools.first().copied())
 }
 
-/// A tool's picture at `size`, or its first letters when it has none.
-fn face(tool: &Tool, own: Option<&Image>, size: ButtonSize) -> Element<'static, Message> {
-    let px = tm::icon(size);
+/// The picture of a tool without art of its own: a generic tool.
+pub fn placeholder_icon() -> &'static [u8] {
+    crate::ui::icons::builtin_icon(PLACEHOLDER).unwrap_or(crate::icon_assets::CLOSE)
+}
+
+/// The built-in name of the placeholder picture.
+pub const PLACEHOLDER: &str = "ui/tool_placeholder";
+
+/// A tool's picture: its own (`own`, then the tool's image), its command's
+/// ribbon icon, else the placeholder.
+pub fn tool_picture(tool: &Tool, own: Option<&Image>) -> &'static [u8] {
     let bytes = match own {
         Some(Image::Builtin(name)) => crate::ui::icons::builtin_icon(name),
         Some(Image::File(_)) => None,
         None => tool_icon(tool),
     };
-    match bytes {
-        Some(bytes) => crate::ui::icons::tool(bytes, px),
-        None => {
-            let letters: String = title(&tool.title)
-                .chars()
-                .filter(|c| c.is_alphanumeric())
-                .take(3)
-                .collect();
-            container(text(letters).size(px * 0.55))
-                .center_x(Length::Fixed(px))
-                .center_y(Length::Fixed(px))
-                .into()
-        }
-    }
+    bytes.unwrap_or_else(placeholder_icon)
+}
+
+/// A tool's picture at `size`.
+fn face(tool: &Tool, own: Option<&Image>, size: ButtonSize) -> Element<'static, Message> {
+    crate::ui::icons::tool(tool_picture(tool, own), tm::icon(size))
 }
 
 /// A square tool button that runs `tool`, its title as the tip.

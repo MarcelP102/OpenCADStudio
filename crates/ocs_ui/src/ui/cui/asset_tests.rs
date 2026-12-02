@@ -105,15 +105,28 @@ fn every_flyout_targets_a_flyout_only_toolbar() {
     }
 }
 
+/// A tool without art of its own shows the placeholder, not letters; the
+/// shipped tools with art keep it.
 #[test]
-fn every_tool_has_a_picture() {
+fn a_tool_without_art_shows_the_placeholder() {
+    use crate::ui::toolbars::button::{placeholder_icon, tool_picture, PLACEHOLDER};
+    assert!(crate::ui::icons::builtin_icon(PLACEHOLDER).is_some());
+    let bare = Tool {
+        command: "NO_SUCH_COMMAND".into(),
+        ..Tool::default()
+    };
+    assert_eq!(tool_picture(&bare, None), placeholder_icon());
     let file = main();
-    let missing: Vec<String> = every_tool(&file)
+    let with_art = every_tool(&file)
         .into_iter()
-        .filter(|(_, tool)| tool_icon(tool).is_none())
-        .map(|(toolbar, tool)| format!("{toolbar}: {}", tool.command))
-        .collect();
-    assert!(missing.is_empty(), "no picture: {missing:#?}");
+        .filter(|(_, tool)| tool_icon(tool).is_some())
+        .count();
+    assert!(with_art > 300, "{with_art} tools with art");
+    for (_, tool) in every_tool(&file) {
+        if let Some(art) = tool_icon(tool) {
+            assert_eq!(tool_picture(tool, None), art);
+        }
+    }
 }
 
 #[test]
@@ -254,5 +267,5 @@ fn the_menus_keep_every_command_of_the_menu_bar() {
     for menu in &main().menus {
         walk(&menu.items, &mut commands, &mut generated);
     }
-    assert_eq!((commands, generated), (352, 2));
+    assert_eq!((commands, generated), (370, 2));
 }

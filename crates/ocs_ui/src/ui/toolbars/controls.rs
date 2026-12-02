@@ -80,7 +80,7 @@ pub fn list_control<'a>(
     vertical: bool,
     size: ButtonSize,
 ) -> Element<'a, Message> {
-    use iced::widget::{button, container, text};
+    use iced::widget::{button, container};
     use iced::Length;
 
     use super::Msg;
@@ -89,12 +89,10 @@ pub fn list_control<'a>(
     let close = Message::Toolbars(Msg::ListClose);
     let head: Element<'a, Message> = if vertical {
         let side = tm::button(size);
-        let face: Element<'a, Message> = match list.icon {
-            Some(bytes) => crate::ui::icons::tool(bytes, tm::icon(size)),
-            None => text(list.tip.chars().take(2).collect::<String>())
-                .size(10)
-                .into(),
-        };
+        let bytes = list
+            .icon
+            .unwrap_or_else(super::button::placeholder_icon);
+        let face: Element<'a, Message> = crate::ui::icons::tool(bytes, tm::icon(size));
         let btn = button(
             container(face)
                 .center_x(Length::Fill)
