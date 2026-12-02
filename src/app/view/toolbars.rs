@@ -185,8 +185,8 @@ impl OpenCADStudio {
         )
     }
 
-    /// The open flyout: its tools as a strip over its button, in the
-    /// toolbar's direction, over a layer that closes it on a press
+    /// The open flyout: its tools as a strip against its button, across
+    /// the toolbar's direction, over a layer that closes it on a press
     /// elsewhere.
     fn open_flyout_layer(
         &self,
@@ -205,17 +205,26 @@ impl OpenCADStudio {
                 _ => None,
             })?;
         let at = crate::ui::wrap_bar::recent_bounds(&key.bounds_id())?;
-        let horizontal = match layout.placement(&key.toolbar) {
-            Some(Placement::Docked { side, .. }) => side.horizontal(),
-            _ => true,
+        let size = self.toolbar_button_size();
+        let side = match layout.placement(&key.toolbar) {
+            Some(Placement::Docked { side, .. }) => side,
+            // A floating toolbar runs across: the strip drops down.
+            _ => Side::Top,
         };
-        let strip = crate::ui::toolbars::button::flyout_strip(
-            cui,
-            key,
-            flyout,
-            self.toolbar_button_size(),
-            horizontal,
-        )?;
+        // Across the toolbar: a strip across beside a side toolbar, a strip
+        // down under (or above) a top or bottom one.
+        let horizontal = !side.horizontal();
+        let strip = crate::ui::toolbars::button::flyout_strip(cui, key, flyout, size, horizontal)?;
+        let count = cui.toolbar(&flyout.target).map_or(0, |target| {
+            target
+                .items
+                .iter()
+                .filter(|item| matches!(item, ToolbarItem::Tool(_)))
+                .count()
+        });
+        let border = crate::ui::style::toolbar_metrics::FLOAT_BORDER;
+        let run = count as f32 * crate::ui::style::toolbar_metrics::button(size) + 2.0 * border;
+        let (x, y) = flyout_strip_at(side, at, run, border);
         let dismiss = iced::widget::mouse_area(
             iced::widget::Space::new()
                 .width(Length::Fill)
@@ -228,8 +237,8 @@ impl OpenCADStudio {
             iced::widget::stack![
                 dismiss,
                 iced::widget::pin(strip)
-                    .x(at.x - border)
-                    .y(at.y - border)
+                    .x(x)
+                    .y(y)
                     .width(Length::Fill)
                     .height(Length::Fill),
             ]
@@ -425,5 +434,38 @@ impl OpenCADStudio {
                 ..ListControl::default()
             },
         }
+    }
+}
+
+/// Where an open flyout's strip (`run` px long) goes against its button at
+/// `at`, on a toolbar docked at `side` (floating: `Side::Top`): to the right
+/// of a left toolbar, to the left of a right one, under a top one and above
+/// a bottom one, its first tool lined up with the button.
+pub(in crate::app) fn flyout_strip_at(
+    side: Side,
+    at: iced::Rectangle,
+    run: f32,
+    border: f32,
+) -> (f32, f32) {
+    match side {
+        Side::Left => (at.x + at.width, at.y - border),
+        Side::Right => (at.x - run, at.y - border),
+        Side::Top => (at.x - border, at.y + at.height),
+        Side::Bottom => (at.x - border, at.y - run),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::flyout_strip_at;
+    use crate::ui::toolbars::Side;
+
+    #[test]
+    fn a_flyout_opens_across_its_toolbar_beside_the_button() {
+        let at = iced::Rectangle::new(iced::Point::new(100.0, 200.0), iced::Size::new(22.0, 22.0));
+        assert_eq!(flyout_strip_at(Side::Left, at, 90.0, 1.0), (122.0, 199.0));
+        assert_eq!(flyout_strip_at(Side::Right, at, 90.0, 1.0), (10.0, 199.0));
+        assert_eq!(flyout_strip_at(Side::Top, at, 90.0, 1.0), (99.0, 222.0));
+        assert_eq!(flyout_strip_at(Side::Bottom, at, 90.0, 1.0), (99.0, 110.0));
     }
 }
