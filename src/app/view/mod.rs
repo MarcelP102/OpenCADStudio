@@ -4887,7 +4887,17 @@ impl OpenCADStudio {
             drawings: self.open_drawings(),
             aliases: &self.command_line.command_aliases,
             is_start: self.tabs[self.active_tab].is_start,
+            shown_toolbars: self.shown_toolbar_aliases(),
         }
+    }
+
+    /// The toolbars on show in the current workspace (aliases).
+    pub(in crate::app) fn shown_toolbar_aliases(&self) -> Vec<String> {
+        self.toolbar_layout()
+            .shown
+            .into_iter()
+            .map(|(alias, _)| alias)
+            .collect()
     }
 }
 

@@ -128,7 +128,12 @@ impl OpenCADStudio {
             .ui
             .open_submenu;
         if let Some(menu) = self.menus.menu_bar_popup.and_then(|index| {
-            crate::ui::menu_bar::keyboard_menu(index, &self.command_aliases, open)
+            crate::ui::menu_bar::keyboard_menu(
+                index,
+                &self.command_aliases,
+                &self.shown_toolbar_aliases(),
+                open,
+            )
         }) {
             return menu;
         }

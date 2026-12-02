@@ -122,6 +122,8 @@ pub struct MenuContext<'a> {
     pub aliases: &'a rustc_hash::FxHashMap<String, String>,
     /// The Start tab is on show: only File, Window and Help.
     pub is_start: bool,
+    /// The toolbars on show (aliases): ticked in the Toolbars submenu.
+    pub shown_toolbars: Vec<String>,
 }
 
 /// The menu bar, one pull-down per menu, as a row across the window.
@@ -137,7 +139,7 @@ pub fn view_inline<'a>(context: MenuContext<'_>) -> Element<'a, Message> {
 
 fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Message> {
     let set = current();
-    let menus = menu_rows(context.aliases);
+    let menus = menu_rows(context.aliases, &context.shown_toolbars);
     let roots = set
         .menus
         .iter()
@@ -253,10 +255,11 @@ pub fn menu_for_letter(letter: char, is_start: bool) -> Option<(usize, f32)> {
 pub fn keyboard_menu(
     index: usize,
     aliases: &rustc_hash::FxHashMap<String, String>,
+    shown_toolbars: &[String],
     open: Option<crate::ui::popup::context_menu::SubmenuId>,
 ) -> Option<crate::ui::popup::context_menu::ContextMenu> {
     use crate::ui::popup::context_menu::{menu_line_item, ContextMenu, MenuRow, SubmenuId};
-    let menus = menu_rows(aliases);
+    let menus = menu_rows(aliases, shown_toolbars);
     let rows = menus.get(index)?;
     fn item(row: &Row) -> Option<crate::ui::popup::context_menu::MenuItem> {
         let Row::Cmd {
@@ -306,9 +309,12 @@ pub fn keyboard_menu(
 }
 
 /// The rows of every menu, in `MENUS` order: built again only when the
-/// language or the alias → command table changes, since the bar is built
-/// every frame.
-fn menu_rows(aliases: &rustc_hash::FxHashMap<String, String>) -> std::rc::Rc<Vec<Vec<Row>>> {
+/// language, the alias → command table or the toolbars on show change,
+/// since the bar is built every frame.
+fn menu_rows(
+    aliases: &rustc_hash::FxHashMap<String, String>,
+    shown_toolbars: &[String],
+) -> std::rc::Rc<Vec<Vec<Row>>> {
     use std::hash::{Hash, Hasher};
     type Menus = std::rc::Rc<Vec<Vec<Row>>>;
     thread_local! {
@@ -321,10 +327,15 @@ fn menu_rows(aliases: &rustc_hash::FxHashMap<String, String>) -> std::rc::Rc<Vec
         pair.hash(&mut hasher);
         acc ^ hasher.finish()
     });
+    let shown_print = {
+        let mut hasher = rustc_hash::FxHasher::default();
+        shown_toolbars.hash(&mut hasher);
+        hasher.finish()
+    };
     let set = current();
     let key = (
         crate::i18n::language_generation(),
-        fingerprint ^ set.generation.rotate_left(32),
+        fingerprint ^ set.generation.rotate_left(32) ^ shown_print.rotate_left(16),
     );
     CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
@@ -337,7 +348,7 @@ fn menu_rows(aliases: &rustc_hash::FxHashMap<String, String>) -> std::rc::Rc<Vec
         let menus: Menus = std::rc::Rc::new(
             set.menus
                 .iter()
-                .map(|menu| rows(&menu.items, &set.toolbars, &by_command))
+                .map(|menu| rows(&menu.items, &set.toolbars, shown_toolbars, &by_command))
                 .collect(),
         );
         *cache = Some((key, menus.clone()));
@@ -504,6 +515,7 @@ fn menu<'a>(rows: &[&Row], offset: f32) -> Menu<'a, Message, Theme, Renderer> {
 fn rows(
     items: &[cui::MenuItem],
     toolbars: &[(String, String)],
+    shown: &[String],
     aliases: &rustc_hash::FxHashMap<String, Vec<String>>,
 ) -> Vec<Row> {
     items
@@ -532,22 +544,29 @@ fn rows(
                 }
             }
             cui::MenuItem::Separator => Row::Sep,
-            // The toolbar list: each entry shows that toolbar.
+            // The toolbar list: a tick at each toolbar on show; an entry
+            // shows or hides its toolbar.
             cui::MenuItem::Sub(sub) if sub.generated == "toolbars" => Row::Sub(
                 shown_title(&sub.title),
                 toolbars
                     .iter()
                     .map(|(alias, title)| Row::Cmd {
-                        icon: None,
+                        icon: shown
+                            .iter()
+                            .any(|known| known.eq_ignore_ascii_case(alias))
+                            .then_some(crate::icon_assets::CHECK),
                         label: shown_title(title),
                         tail: String::new(),
-                        on_press: Some(Box::new(Message::MenuCommand(format!("TOOLBAR {alias}")))),
+                        on_press: Some(Box::new(Message::Toolbars(
+                            crate::ui::toolbars::Msg::ToggleShown(alias.clone()),
+                        ))),
                     })
                     .collect(),
             ),
-            cui::MenuItem::Sub(sub) => {
-                Row::Sub(shown_title(&sub.title), rows(&sub.items, toolbars, aliases))
-            }
+            cui::MenuItem::Sub(sub) => Row::Sub(
+                shown_title(&sub.title),
+                rows(&sub.items, toolbars, shown, aliases),
+            ),
         })
         .collect()
 }
@@ -809,6 +828,7 @@ mod tests {
             drawings: Vec::new(),
             aliases: &aliases,
             is_start: false,
+            shown_toolbars: Vec::new(),
         };
         // In the title bar the menus take their own width, so the rest of
         // the row still moves the window; the row of its own spans it.
@@ -847,7 +867,7 @@ mod tests {
 
     #[test]
     fn the_edit_menu_has_cut_with_base_point() {
-        let rows = super::menu_rows(&Default::default());
+        let rows = super::menu_rows(&Default::default(), &[]);
         let main = crate::ui::cui::main_cui();
         let edit = main
             .menus
@@ -862,7 +882,7 @@ mod tests {
 
     #[test]
     fn the_toolbars_submenu_lists_the_toolbars() {
-        let rows = super::menu_rows(&Default::default());
+        let rows = super::menu_rows(&Default::default(), &["draw".to_string()]);
         let toolbars = rows
             .iter()
             .flatten()
@@ -871,9 +891,15 @@ mod tests {
                 _ => None,
             })
             .expect("a Toolbars submenu");
+        // A tick at a toolbar on show, none at one hidden; each toggles.
         assert!(toolbars.iter().any(|row| matches!(
             row,
-            super::Row::Cmd { label, .. } if label == "Draw"
+            super::Row::Cmd { label, icon: Some(_), on_press: Some(press), .. } if label == "Draw"
+                && matches!(**press, crate::ui::message::Message::Toolbars(crate::ui::toolbars::Msg::ToggleShown(ref a)) if a == "draw")
+        )));
+        assert!(toolbars.iter().any(|row| matches!(
+            row,
+            super::Row::Cmd { label, icon: None, .. } if label == "Modify"
         )));
         assert!(!toolbars.iter().any(|row| matches!(
             row,
