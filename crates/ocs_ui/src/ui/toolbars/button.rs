@@ -116,7 +116,7 @@ pub fn flyout_button<'a>(
     size: ButtonSize,
     tip: TipPosition,
 ) -> Element<'a, Message> {
-    use iced::widget::{mouse_area, stack};
+    use iced::widget::{mouse_area, stack, Space};
 
     use super::{FlyoutFace, FlyoutKey, Msg};
     let side = tm::button(size);
@@ -135,33 +135,47 @@ pub fn flyout_button<'a>(
         .on_press(Message::Toolbars(Msg::FlyoutPress(key.clone(), face_of)))
         .on_release(Message::Toolbars(Msg::FlyoutRelease))
         .interaction(iced::mouse::Interaction::Pointer);
-    // The mark covers the button's bottom-right corner.
-    let mark_side = side / 3.0;
-    let mark = mouse_area(
-        container(crate::ui::icons::chrome(
-            crate::icon_assets::TRI_CORNER,
-            side,
-        ))
-        .width(Length::Fixed(side))
-        .height(Length::Fixed(side)),
-    )
-    .on_press(Message::Toolbars(Msg::FlyoutOpen(key.clone())));
-    let mark = container(
-        container(mark)
-            .width(Length::Fixed(mark_side))
-            .height(Length::Fixed(mark_side))
-            .align_right(Length::Fixed(mark_side))
-            .align_bottom(Length::Fixed(mark_side))
-            .clip(true),
-    )
-    .align_right(Length::Fixed(side))
-    .align_bottom(Length::Fixed(side));
-    let button = stack![body, mark]
+    // A press on the button's bottom-right corner opens the list at once;
+    // the mark drawn there is small and the same at every size.
+    let press_side = (side / 3.0).round();
+    let press = mouse_area(Space::new().width(press_side).height(press_side))
+        .on_press(Message::Toolbars(Msg::FlyoutOpen(key.clone())));
+    let press = container(press)
+        .align_right(Length::Fixed(side))
+        .align_bottom(Length::Fixed(side));
+    let mark = container(corner_mark())
+        .padding(tm::FLYOUT_MARK_INSET)
+        .align_right(Length::Fixed(side))
+        .align_bottom(Length::Fixed(side));
+    let button = stack![body, mark, press]
         .width(Length::Fixed(side))
         .height(Length::Fixed(side));
     let button = crate::ui::wrap_bar::PosReport::owned(key.bounds_id(), button);
     let name = format!("{} ▸ {}", title(&flyout.title), title(&face_tool.title));
     tooltip(button, name, tip)
+}
+
+/// The flyout's corner mark: a small right-angled triangle filling the
+/// bottom-right corner, drawn as 1 px lines that grow towards the bottom,
+/// `tm::FLYOUT_MARK` px on a side at every button size.
+pub fn corner_mark() -> Element<'static, Message> {
+    use iced::widget::{column, Space};
+    use iced::{Background, Theme};
+    let steps = tm::FLYOUT_MARK as u16;
+    let lines: Vec<Element<'static, Message>> = (1..=steps)
+        .map(|k| {
+            container(Space::new().width(f32::from(k)).height(1.0))
+                .style(|theme: &Theme| container::Style {
+                    background: Some(Background::Color(crate::ui::style::chrome::text(theme))),
+                    ..Default::default()
+                })
+                .into()
+        })
+        .collect();
+    column(lines)
+        .align_x(iced::alignment::Horizontal::Right)
+        .width(Length::Fixed(tm::FLYOUT_MARK))
+        .into()
 }
 
 /// An open flyout: the target toolbar's tools as a strip, across

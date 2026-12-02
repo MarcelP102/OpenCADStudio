@@ -59,8 +59,10 @@ pub const FLOAT_KEEP: f32 = 24.0;
 pub const DROP_MARGIN: f32 = 24.0;
 /// How long a press on a flyout button lasts before its list opens, ms.
 pub const FLYOUT_HOLD_MS: u64 = 350;
-/// The flyout's corner mark.
+/// The flyout's corner mark: a triangle this many px on a side, the same
+/// at every button size, this far in from the button's corner.
 pub const FLYOUT_MARK: f32 = 5.0;
+pub const FLYOUT_MARK_INSET: f32 = 1.0;
 /// The band along a floating toolbar's right and bottom edges that reshapes
 /// it.
 pub const FLOAT_RESIZE: f32 = 4.0;

@@ -2,8 +2,6 @@
 //! tinted, cached) is `ui::icons`; the tools name their ribbon icons from here.
 
 pub static TRI_DOWN: &[u8] = include_bytes!("../../../assets/icons/ui/tri_down.svg");
-/// The corner mark of a toolbar button that opens a flyout.
-pub static TRI_CORNER: &[u8] = include_bytes!("../../../assets/icons/ui/tri_corner.svg");
 
 pub static TRI_UP: &[u8] = include_bytes!("../../../assets/icons/ui/tri_up.svg");
 
