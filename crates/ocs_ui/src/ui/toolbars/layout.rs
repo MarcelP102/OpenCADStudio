@@ -13,6 +13,12 @@ use serde::{Deserialize, Serialize};
 use crate::ui::cui::{ToolbarPos, Workspace};
 use crate::ui::style::toolbar_metrics as tm;
 
+/// Where a floating toolbar without a place of its own goes: over the
+/// drawing area, below the title bar, menu bar and the top toolbar rows.
+pub const UNPLACED: (f32, f32) = (80.0, 160.0);
+/// How far each further one steps down and right.
+pub const UNPLACED_STEP: f32 = 24.0;
+
 /// A side of the window a toolbar docks at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Side {
@@ -100,15 +106,34 @@ impl ToolbarLayout {
                     row: shown.row,
                     offset: shown.offset,
                 },
-                None => Placement::Floating {
-                    x: shown.x,
-                    y: shown.y,
-                    cols: 0,
-                },
+                None => layout.floating_at(shown.x, shown.y),
             };
             layout.show(&shown.alias, placement);
         }
         layout
+    }
+
+    /// Floating at `x`, `y` (window coordinates). A toolbar the
+    /// customization file gives no place (0, 0) floats over the drawing
+    /// area instead of the title bar, a step down and right from the last
+    /// one put there.
+    pub fn floating_at(&self, x: f32, y: f32) -> Placement {
+        if x != 0.0 || y != 0.0 {
+            return Placement::Floating { x, y, cols: 0 };
+        }
+        let (x0, y0) = UNPLACED;
+        let mut step = 0.0;
+        while self.shown.iter().any(|(_, at)| {
+            matches!(at, Placement::Floating { x, y, .. }
+                if (x - (x0 + step)).abs() < 1.0 && (y - (y0 + step)).abs() < 1.0)
+        }) {
+            step += UNPLACED_STEP;
+        }
+        Placement::Floating {
+            x: x0 + step,
+            y: y0 + step,
+            cols: 0,
+        }
     }
 
     pub fn placement(&self, alias: &str) -> Option<Placement> {

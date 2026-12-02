@@ -514,3 +514,48 @@ mod right_click_menu {
         let _ = CuiFile::default();
     }
 }
+
+/// A floating toolbar the customization file gives no place floats over the
+/// drawing area, not on the title bar; a second one steps aside.
+#[test]
+fn an_unplaced_floating_toolbar_floats_over_the_drawing() {
+    let unplaced = |alias: &str| WorkspaceToolbar {
+        alias: alias.into(),
+        pos: ToolbarPos::Floating,
+        row: 0,
+        offset: 0.0,
+        x: 0.0,
+        y: 0.0,
+    };
+    let workspace = Workspace {
+        toolbars: vec![unplaced("dimension"), unplaced("zoom")],
+        ..Default::default()
+    };
+    let layout = ToolbarLayout::seed(&workspace);
+    let (x0, y0) = UNPLACED;
+    assert_eq!(
+        layout.placement("dimension"),
+        Some(Placement::Floating {
+            x: x0,
+            y: y0,
+            cols: 0
+        })
+    );
+    assert_eq!(
+        layout.placement("zoom"),
+        Some(Placement::Floating {
+            x: x0 + UNPLACED_STEP,
+            y: y0 + UNPLACED_STEP,
+            cols: 0
+        })
+    );
+    // A place of its own is kept.
+    assert_eq!(
+        layout.floating_at(300.0, 200.0),
+        Placement::Floating {
+            x: 300.0,
+            y: 200.0,
+            cols: 0
+        }
+    );
+}

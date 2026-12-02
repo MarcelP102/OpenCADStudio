@@ -137,14 +137,15 @@ impl OpenCADStudio {
                 if self.toolbar_layout().is_shown(alias) {
                     return;
                 }
+                let layout = self.toolbar_layout();
                 let default =
                     self.cui.resolved().toolbar(alias).map(|toolbar| {
                         match Side::from_pos(toolbar.pos) {
                             Some(side) => self.dock_at_end(side),
-                            None => float_at(toolbar.x, toolbar.y),
+                            None => layout.floating_at(toolbar.x, toolbar.y),
                         }
                     });
-                default.unwrap_or_else(|| float_at(0.0, 0.0))
+                default.unwrap_or_else(|| layout.floating_at(0.0, 0.0))
             }
         };
         self.toolbar_layout_mut().show(alias, placement);
@@ -291,7 +292,7 @@ fn workspace_key(name: &str) -> String {
 /// own floats near the top left of the drawing.
 pub(crate) fn float_at(x: f32, y: f32) -> Placement {
     let (x, y) = if x == 0.0 && y == 0.0 {
-        (80.0, 160.0)
+        crate::ui::toolbars::layout::UNPLACED
     } else {
         (x, y)
     };
@@ -777,5 +778,30 @@ mod tests {
         app.prefs.ribbon_closed = true;
         assert_eq!(app.workspace_name(), "classic");
         assert!(app.toolbar_layout().is_shown("draw"));
+    }
+
+    /// Esc closes an open flyout, from the command line or as a shortcut.
+    #[test]
+    fn esc_closes_an_open_flyout() {
+        use crate::app::Message;
+        use crate::ui::toolbars::FlyoutKey;
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let key = FlyoutKey {
+            toolbar: "draw".into(),
+            flyout: "draw.fly-arc".into(),
+        };
+        let escapes = [
+            Message::CommandLine(crate::ui::command_line::CommandLineMsg::Escape),
+            Message::Shortcut(crate::ui::window::shortcuts::ShortcutMsg::Pressed(
+                "ESCAPE".into(),
+            )),
+        ];
+        for escape in escapes {
+            let _ = app.update_toolbars(Msg::FlyoutOpen(key.clone()));
+            assert!(app.toolbars_ui.open_flyout.is_some());
+            let _ = app.update(escape);
+            assert!(app.toolbars_ui.open_flyout.is_none());
+        }
     }
 }

@@ -169,7 +169,8 @@ impl OpenCADStudio {
                 .width(Length::Fill)
                 .height(Length::Fill),
         )
-        .on_press(Message::Toolbars(Msg::FlyoutClose));
+        .on_press(Message::Toolbars(Msg::FlyoutClose))
+        .on_right_press(Message::Toolbars(Msg::FlyoutClose));
         let border = crate::ui::style::toolbar_metrics::FLOAT_BORDER;
         Some(
             iced::widget::stack![
