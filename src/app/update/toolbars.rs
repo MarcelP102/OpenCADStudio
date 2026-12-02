@@ -229,6 +229,36 @@ impl OpenCADStudio {
                 });
             }
             Msg::PointerMove(at) => self.toolbar_pointer_move(at),
+            Msg::FlyoutPress(key, face) => {
+                self.toolbars_ui
+                    .flyout_press(key, face, iced::time::Instant::now());
+            }
+            Msg::FlyoutTick => self.toolbars_ui.flyout_tick(iced::time::Instant::now()),
+            Msg::FlyoutRelease => {
+                if let Some(face) = self.toolbars_ui.flyout_release() {
+                    return self.update(crate::ui::toolbars::button::run_message(
+                        &face.id,
+                        &face.command,
+                    ));
+                }
+            }
+            Msg::FlyoutOpen(key) => {
+                self.toolbars_ui.hold = None;
+                self.toolbars_ui.open_flyout = Some(key);
+            }
+            Msg::FlyoutPick(key, face) => {
+                self.toolbars_ui.open_flyout = None;
+                self.prefs.flyout_last.insert(key.flyout, face.id.clone());
+                self.save_config();
+                return self.update(crate::ui::toolbars::button::run_message(
+                    &face.id,
+                    &face.command,
+                ));
+            }
+            Msg::FlyoutClose => {
+                self.toolbars_ui.open_flyout = None;
+                self.toolbars_ui.hold = None;
+            }
             Msg::PointerUp => {
                 if self.toolbars_ui.gesture.take().is_some() {
                     self.save_config();
@@ -396,5 +426,36 @@ mod tests {
             app.toolbar_layout().placement("zoom"),
             Some(Placement::Floating { .. })
         ));
+    }
+
+    /// Picking from a flyout makes that tool its face, also after a restart.
+    #[test]
+    fn a_picked_flyout_tool_becomes_the_face_and_is_kept() {
+        use crate::ui::toolbars::{FlyoutFace, FlyoutKey};
+        let mut app = OpenCADStudio::new_for_test();
+        let key = FlyoutKey {
+            toolbar: "draw".into(),
+            flyout: "draw.fly-arc".into(),
+        };
+        let _ = app.update_toolbars(Msg::FlyoutOpen(key.clone()));
+        assert_eq!(app.toolbars_ui.open_flyout, Some(key.clone()));
+        let _ = app.update_toolbars(Msg::FlyoutPick(
+            key,
+            FlyoutFace {
+                id: "fly-arc.arc-sce".into(),
+                command: "ARC_SCE".into(),
+            },
+        ));
+        assert!(app.toolbars_ui.open_flyout.is_none());
+        assert_eq!(
+            app.prefs
+                .flyout_last
+                .get("draw.fly-arc")
+                .map(String::as_str),
+            Some("fly-arc.arc-sce")
+        );
+        let json = serde_json::to_string(&app.prefs).unwrap();
+        let back: crate::app::settings::UserSettings = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.flyout_last, app.prefs.flyout_last);
     }
 }

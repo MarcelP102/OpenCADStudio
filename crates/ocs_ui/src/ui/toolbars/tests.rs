@@ -367,3 +367,70 @@ fn reshaping_a_floating_toolbar_reflows_its_buttons() {
     let layers = main_cui().toolbar("layers").expect("layers");
     assert_eq!(frame_size(layers, size, 1), frame_size(layers, size, 0));
 }
+
+mod flyouts {
+    use std::collections::BTreeMap;
+    use std::time::Duration;
+
+    use super::super::button::flyout_face;
+    use super::super::{FlyoutFace, FlyoutKey, ToolbarsUi};
+    use crate::ui::cui::{main_cui, Flyout, ToolbarItem};
+
+    fn circle_flyout() -> Flyout {
+        main_cui()
+            .toolbar("draw")
+            .unwrap()
+            .items
+            .iter()
+            .find_map(|item| match item {
+                ToolbarItem::Flyout(f) if f.target == "fly-circle" => Some(f.clone()),
+                _ => None,
+            })
+            .expect("Draw has a Circle flyout")
+    }
+
+    #[test]
+    fn the_face_is_the_last_tool_picked_else_the_first() {
+        let flyout = circle_flyout();
+        let mut last = BTreeMap::new();
+        assert_eq!(
+            flyout_face(main_cui(), &flyout, &last).unwrap().command,
+            "CIRCLE"
+        );
+        last.insert(flyout.id.clone(), "fly-circle.circle-ttr".to_string());
+        assert_eq!(
+            flyout_face(main_cui(), &flyout, &last).unwrap().command,
+            "CIRCLE_TTR"
+        );
+        // A tool no longer there: the first again.
+        last.insert(flyout.id.clone(), "gone".to_string());
+        assert_eq!(
+            flyout_face(main_cui(), &flyout, &last).unwrap().command,
+            "CIRCLE"
+        );
+    }
+
+    #[test]
+    fn a_short_press_runs_the_face_and_a_long_one_opens_the_list() {
+        let key = FlyoutKey {
+            toolbar: "draw".into(),
+            flyout: "draw.fly-circle".into(),
+        };
+        let face = FlyoutFace {
+            id: "x".into(),
+            command: "CIRCLE".into(),
+        };
+        let start = iced::time::Instant::now();
+        let mut ui = ToolbarsUi::default();
+        ui.flyout_press(key.clone(), face.clone(), start);
+        ui.flyout_tick(start + Duration::from_millis(100));
+        assert!(ui.open_flyout.is_none());
+        assert_eq!(ui.flyout_release(), Some(face.clone()));
+
+        ui.flyout_press(key.clone(), face, start);
+        ui.flyout_tick(start + Duration::from_millis(400));
+        assert_eq!(ui.open_flyout, Some(key));
+        // Let go after it opened: nothing runs.
+        assert_eq!(ui.flyout_release(), None);
+    }
+}

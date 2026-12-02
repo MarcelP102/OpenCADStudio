@@ -105,3 +105,130 @@ pub fn tool_button(
     .style(flat_button_style(false));
     tooltip(btn, title(&tool.title), tip)
 }
+
+/// A flyout button: its face (the last tool picked, or its own picture)
+/// with the corner mark. A short press runs the face, a long one or a
+/// press on the mark opens the list.
+pub fn flyout_button<'a>(
+    toolbar: &str,
+    flyout: &Flyout,
+    face_tool: &Tool,
+    size: ButtonSize,
+    tip: TipPosition,
+) -> Element<'a, Message> {
+    use iced::widget::{mouse_area, stack};
+
+    use super::{FlyoutFace, FlyoutKey, Msg};
+    let side = tm::button(size);
+    let key = FlyoutKey {
+        toolbar: toolbar.to_string(),
+        flyout: flyout.id.clone(),
+    };
+    let face_of = FlyoutFace {
+        id: face_tool.id.clone(),
+        command: face_tool.command.clone(),
+    };
+    let body = container(face(face_tool, flyout.own_icon.as_ref(), size))
+        .center_x(Length::Fixed(side))
+        .center_y(Length::Fixed(side));
+    let body = mouse_area(body)
+        .on_press(Message::Toolbars(Msg::FlyoutPress(key.clone(), face_of)))
+        .on_release(Message::Toolbars(Msg::FlyoutRelease))
+        .interaction(iced::mouse::Interaction::Pointer);
+    // The mark covers the button's bottom-right corner.
+    let mark_side = side / 3.0;
+    let mark = mouse_area(
+        container(crate::ui::icons::chrome(
+            crate::icon_assets::TRI_CORNER,
+            side,
+        ))
+        .width(Length::Fixed(side))
+        .height(Length::Fixed(side)),
+    )
+    .on_press(Message::Toolbars(Msg::FlyoutOpen(key.clone())));
+    let mark = container(
+        container(mark)
+            .width(Length::Fixed(mark_side))
+            .height(Length::Fixed(mark_side))
+            .align_right(Length::Fixed(mark_side))
+            .align_bottom(Length::Fixed(mark_side))
+            .clip(true),
+    )
+    .align_right(Length::Fixed(side))
+    .align_bottom(Length::Fixed(side));
+    let button = stack![body, mark]
+        .width(Length::Fixed(side))
+        .height(Length::Fixed(side));
+    let button = crate::ui::wrap_bar::PosReport::owned(key.bounds_id(), button);
+    let name = format!("{} ▸ {}", title(&flyout.title), title(&face_tool.title));
+    tooltip(button, name, tip)
+}
+
+/// An open flyout: the target toolbar's tools as a strip, across
+/// (`horizontal`) or down, each running its tool and becoming the face.
+pub fn flyout_strip<'a>(
+    cui: &'a CuiFile,
+    key: &super::FlyoutKey,
+    flyout: &Flyout,
+    size: ButtonSize,
+    horizontal: bool,
+) -> Option<Element<'a, Message>> {
+    use iced::widget::{column, row};
+    use iced::{Background, Border, Theme};
+
+    use super::{FlyoutFace, Msg};
+    let tip = if horizontal {
+        TipPosition::Bottom
+    } else {
+        TipPosition::Right
+    };
+    let side = tm::button(size);
+    let tools: Vec<Element<'a, Message>> = cui
+        .toolbar(&flyout.target)?
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            ToolbarItem::Tool(tool) => Some(tool),
+            _ => None,
+        })
+        .map(|tool| {
+            let pick = Message::Toolbars(Msg::FlyoutPick(
+                key.clone(),
+                FlyoutFace {
+                    id: tool.id.clone(),
+                    command: tool.command.clone(),
+                },
+            ));
+            let btn = button(
+                container(face(tool, None, size))
+                    .center_x(Length::Fill)
+                    .center_y(Length::Fill),
+            )
+            .padding(0)
+            .width(Length::Fixed(side))
+            .height(Length::Fixed(side))
+            .on_press(pick)
+            .style(flat_button_style(false));
+            tooltip(btn, title(&tool.title), tip)
+        })
+        .collect();
+    let strip: Element<'a, Message> = if horizontal {
+        row(tools).into()
+    } else {
+        column(tools).into()
+    };
+    Some(
+        container(strip)
+            .padding(tm::FLOAT_BORDER)
+            .style(|theme: &Theme| container::Style {
+                background: Some(Background::Color(crate::ui::style::chrome::panel(theme))),
+                border: Border {
+                    color: crate::ui::style::chrome::border(theme),
+                    width: tm::FLOAT_BORDER,
+                    radius: 0.0.into(),
+                },
+                ..Default::default()
+            })
+            .into(),
+    )
+}

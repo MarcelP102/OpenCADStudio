@@ -38,6 +38,48 @@ pub enum Msg {
     PointerUp,
     /// Esc: the move ends where it started.
     Cancel,
+    /// A flyout button was pressed: held long enough, its list opens; let
+    /// go sooner, its face runs.
+    FlyoutPress(FlyoutKey, FlyoutFace),
+    /// The pointer was let go over a flyout button.
+    FlyoutRelease,
+    /// Time passes while a flyout button is held.
+    FlyoutTick,
+    /// The flyout's corner mark was pressed: its list opens at once.
+    FlyoutOpen(FlyoutKey),
+    /// A tool was picked from an open flyout: it runs and becomes the face.
+    FlyoutPick(FlyoutKey, FlyoutFace),
+    /// The open flyout closes (a press elsewhere, Esc).
+    FlyoutClose,
+}
+
+/// A flyout button: the toolbar it is on and the flyout's id.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FlyoutKey {
+    pub toolbar: String,
+    pub flyout: String,
+}
+
+impl FlyoutKey {
+    /// The id the button reports its bounds under.
+    pub fn bounds_id(&self) -> String {
+        format!("flyout:{}:{}", self.toolbar, self.flyout)
+    }
+}
+
+/// The tool a flyout runs: its id and command.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FlyoutFace {
+    pub id: String,
+    pub command: String,
+}
+
+/// A flyout button being held.
+#[derive(Clone, Debug)]
+pub struct FlyoutHold {
+    pub key: FlyoutKey,
+    pub face: FlyoutFace,
+    pub since: iced::time::Instant,
 }
 
 /// A toolbar being moved or reshaped.
@@ -84,4 +126,39 @@ impl Gesture {
 #[derive(Clone, Debug, Default)]
 pub struct ToolbarsUi {
     pub gesture: Option<Gesture>,
+    /// A flyout button held down.
+    pub hold: Option<FlyoutHold>,
+    /// The flyout whose list is open.
+    pub open_flyout: Option<FlyoutKey>,
+}
+
+impl ToolbarsUi {
+    /// What a press on a flyout button does: remember it, to open the list
+    /// once it is held long enough.
+    pub fn flyout_press(&mut self, key: FlyoutKey, face: FlyoutFace, now: iced::time::Instant) {
+        self.open_flyout = None;
+        self.hold = Some(FlyoutHold {
+            key,
+            face,
+            since: now,
+        });
+    }
+
+    /// Time passes: a press held long enough opens its flyout.
+    pub fn flyout_tick(&mut self, now: iced::time::Instant) {
+        let held = self.hold.as_ref().is_some_and(|hold| {
+            now.duration_since(hold.since)
+                >= std::time::Duration::from_millis(
+                    crate::ui::style::toolbar_metrics::FLYOUT_HOLD_MS,
+                )
+        });
+        if held {
+            self.open_flyout = self.hold.take().map(|hold| hold.key);
+        }
+    }
+
+    /// The pointer was let go: the face to run, when the press was short.
+    pub fn flyout_release(&mut self) -> Option<FlyoutFace> {
+        self.hold.take().map(|hold| hold.face)
+    }
 }

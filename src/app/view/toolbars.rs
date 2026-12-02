@@ -94,15 +94,70 @@ impl OpenCADStudio {
             iced::Point::ORIGIN,
             iced::Size::new(self.win_size.0, self.win_size.1),
         );
-        let frames = floating::layer(&ctx, window);
-        match (frames, gesture) {
-            (None, None) => empty(),
-            (Some(frames), None) => frames,
-            (None, Some(gesture)) => gesture,
-            (Some(frames), Some(gesture)) => iced::widget::stack![frames, gesture]
+        let mut layers: Vec<Element<'_, Message>> = Vec::new();
+        layers.extend(floating::layer(&ctx, window));
+        layers.extend(self.open_flyout_layer(&layout));
+        layers.extend(gesture);
+        match layers.len() {
+            0 => empty(),
+            1 => layers.remove(0),
+            _ => iced::widget::stack(layers)
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .into(),
         }
+    }
+
+    /// The open flyout: its tools as a strip over its button, in the
+    /// toolbar's direction, over a layer that closes it on a press
+    /// elsewhere.
+    fn open_flyout_layer(
+        &self,
+        layout: &crate::ui::toolbars::ToolbarLayout,
+    ) -> Option<Element<'_, Message>> {
+        use crate::ui::cui::ToolbarItem;
+        use crate::ui::toolbars::{Msg, Placement};
+        let key = self.toolbars_ui.open_flyout.as_ref()?;
+        let cui = self.cui.resolved();
+        let flyout = cui
+            .toolbar(&key.toolbar)?
+            .items
+            .iter()
+            .find_map(|item| match item {
+                ToolbarItem::Flyout(flyout) if flyout.id == key.flyout => Some(flyout),
+                _ => None,
+            })?;
+        let at = crate::ui::wrap_bar::recent_bounds(&key.bounds_id())?;
+        let horizontal = match layout.placement(&key.toolbar) {
+            Some(Placement::Docked { side, .. }) => side.horizontal(),
+            _ => true,
+        };
+        let strip = crate::ui::toolbars::button::flyout_strip(
+            cui,
+            key,
+            flyout,
+            self.toolbar_button_size(),
+            horizontal,
+        )?;
+        let dismiss = iced::widget::mouse_area(
+            iced::widget::Space::new()
+                .width(Length::Fill)
+                .height(Length::Fill),
+        )
+        .on_press(Message::Toolbars(Msg::FlyoutClose));
+        let border = crate::ui::style::toolbar_metrics::FLOAT_BORDER;
+        Some(
+            iced::widget::stack![
+                dismiss,
+                iced::widget::pin(strip)
+                    .x(at.x - border)
+                    .y(at.y - border)
+                    .width(Length::Fill)
+                    .height(Length::Fill),
+            ]
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into(),
+        )
     }
 }

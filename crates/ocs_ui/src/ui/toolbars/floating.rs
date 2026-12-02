@@ -7,7 +7,7 @@ use iced::widget::{column, container, mouse_area, pin, row, stack, Space};
 use iced::{Background, Border, Element, Length, Point, Rectangle, Size, Theme};
 
 use super::band::{bounds_id, dots, item_len, Ctx};
-use super::button::{flyout_face, title, tool_button};
+use super::button::{flyout_button, flyout_face, title, tool_button};
 use super::layout::{clamp_floating, lines_size, reflow, Cell, Placement};
 use super::{Edge, Msg};
 use crate::ui::cui::{ButtonSize, Toolbar, ToolbarItem};
@@ -93,7 +93,7 @@ fn frame<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, 
                 ToolbarItem::Tool(tool) => parts.push(tool_button(tool, None, ctx.size, tip)),
                 ToolbarItem::Flyout(flyout) => {
                     if let Some(face) = flyout_face(ctx.cui, flyout, ctx.flyout_last) {
-                        parts.push(tool_button(face, flyout.own_icon.as_ref(), ctx.size, tip));
+                        parts.push(flyout_button(&toolbar.alias, flyout, face, ctx.size, tip));
                     }
                 }
                 ToolbarItem::Separator => parts.push(vertical_rule(ctx.size)),

@@ -4594,6 +4594,13 @@ impl OpenCADStudio {
         } else {
             Subscription::none()
         };
+        // A held flyout button opens its list after a moment.
+        let flyout_hold = if self.toolbars_ui.hold.is_some() {
+            every(std::time::Duration::from_millis(50))
+                .map(|_| Message::Toolbars(crate::ui::toolbars::Msg::FlyoutTick))
+        } else {
+            Subscription::none()
+        };
         // Turns the Plugin Manager's spinners while a download or a release
         // check runs.
         let plugin_spinner = if self.plugins.plugin_installing.is_empty()
@@ -4784,6 +4791,7 @@ impl OpenCADStudio {
             quick_calc_flash,
             assistant_poll,
             ribbon_minimize,
+            flyout_hold,
             plugin_spinner,
             ole_edits,
             web_fonts,

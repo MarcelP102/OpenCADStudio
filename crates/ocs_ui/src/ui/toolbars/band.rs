@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use iced::widget::{column, container, mouse_area, row, Space};
 use iced::{Background, Element, Length, Theme};
 
-use super::button::{flyout_face, title, tool_button};
+use super::button::{flyout_button, flyout_face, title, tool_button};
 use super::layout::{Side, ToolbarLayout};
 use crate::ui::cui::{ButtonSize, CuiFile, Toolbar, ToolbarItem};
 use crate::ui::kit::{tooltip, TipPosition};
@@ -114,7 +114,7 @@ pub fn docked_toolbar<'a>(
             ToolbarItem::Tool(tool) => parts.push(tool_button(tool, None, ctx.size, tip)),
             ToolbarItem::Flyout(flyout) => {
                 if let Some(face) = flyout_face(ctx.cui, flyout, ctx.flyout_last) {
-                    parts.push(tool_button(face, flyout.own_icon.as_ref(), ctx.size, tip));
+                    parts.push(flyout_button(&toolbar.alias, flyout, face, ctx.size, tip));
                 }
             }
             ToolbarItem::Separator => parts.push(separator(side)),
