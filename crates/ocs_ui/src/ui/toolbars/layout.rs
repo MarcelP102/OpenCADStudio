@@ -374,7 +374,8 @@ pub fn drop_target(
         } else {
             area.height
         };
-        let rows = others.rows(side, band_len, ctx.lengths).len();
+        let laid = others.rows(side, band_len, ctx.lengths);
+        let rows = laid.len();
         let depth = rows.max(ctx.held[side.index()]) as f32 * ctx.thickness;
         // Distance from the window edge inwards, and along the row.
         let (inward, along) = match side {
@@ -391,8 +392,9 @@ pub fn drop_target(
         if !across_ok || inward < 0.0 || inward > depth + tm::DROP_MARGIN {
             continue;
         }
-        let offset = (along - ctx.grab).max(0.0);
         let row = (inward / ctx.thickness).floor().max(0.0) as usize;
+        let slots = laid.get(row).map(Vec::as_slice).unwrap_or_default();
+        let offset = snap_offset((along - ctx.grab).max(0.0), ctx.len, slots);
         return if row < rows {
             DropTarget::Row {
                 side,
@@ -408,6 +410,29 @@ pub fn drop_target(
         };
     }
     float
+}
+
+/// A docked drop's offset moved tight against the row's start or a
+/// neighbour's edge when it is within `tm::FLOAT_SNAP` px of it: after
+/// the end of a toolbar, or before the start of one (the dragged toolbar
+/// `len` px long).
+pub fn snap_offset(offset: f32, len: f32, slots: &[Slot]) -> f32 {
+    let mut best: Option<(f32, f32)> = None;
+    let mut consider = |to: f32| {
+        let distance = (offset - to).abs();
+        if to >= 0.0
+            && distance <= tm::FLOAT_SNAP
+            && best.is_none_or(|(_, known)| distance < known)
+        {
+            best = Some((to, distance));
+        }
+    };
+    consider(0.0);
+    for slot in slots {
+        consider(slot.start + slot.len + tm::DOCK_GAP);
+        consider(slot.start - tm::DOCK_GAP - len);
+    }
+    best.map_or(offset, |(to, _)| to)
 }
 
 /// One item of a toolbar as laid out: how long it is along a line, and

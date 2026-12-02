@@ -165,6 +165,31 @@ fn a_new_row_between_rows_moves_the_outer_ones_in() {
     assert_eq!(layout.placement("b"), Some(docked(Side::Left, 1, 0.0)));
 }
 
+/// A docked drop near the row's start or a neighbour's edge snaps tight
+/// against it; farther away it stays where it is let go.
+#[test]
+fn a_docked_drop_snaps_to_the_row_start_and_its_neighbours() {
+    let gap = crate::ui::style::toolbar_metrics::DOCK_GAP;
+    let mut layout = ToolbarLayout::default();
+    layout.show("a", docked(Side::Top, 0, 0.0));
+    layout.show("b", docked(Side::Top, 0, 600.0));
+    let ctx = ctx(&len);
+    let offset = |x: f32| match drop_target(&layout, "x", &ctx, Point::new(x, 110.0), false) {
+        DropTarget::Row { offset, .. } => offset,
+        other => panic!("{other:?}"),
+    };
+    // Grab is 5 px in: the pointer at x drops the toolbar at x - 5.
+    assert_eq!(offset(205.0 + gap + 5.0), 200.0 + gap, "after a");
+    assert_eq!(offset(400.0 - gap + 4.0), 400.0 - gap, "before b");
+    assert_eq!(offset(300.0), 295.0, "free");
+    let mut alone = ToolbarLayout::default();
+    alone.show("a", docked(Side::Top, 0, 500.0));
+    assert!(matches!(
+        drop_target(&alone, "x", &ctx, Point::new(11.0, 110.0), false),
+        DropTarget::Row { offset, .. } if offset == 0.0
+    ));
+}
+
 /// A toolbar dragged out of the only left row: the band keeps its depth
 /// while the drag lasts, so dropping it back where it was docks it again.
 #[test]
