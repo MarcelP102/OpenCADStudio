@@ -19,7 +19,7 @@ A partial customization file loaded with [`CUILOAD`](CUILOAD-Command) can add wo
 
 ## Notes
 - The name can be typed in any case, with spaces or dashes: `3D Modeling Classic` and `3d-modeling-classic` both work.
-- Each workspace keeps its own toolbars: where they are, which ones show, and the button size ([`TOOLBUTTONSIZE`](TOOLBUTTONSIZE-Variable)). The first time a workspace is used, its toolbars start where the customization file puts them.
+- Each workspace keeps its own toolbars: where they are, which ones show, and the button size ([`TOOLBUTTONSIZE`](TOOLBUTTONSIZE-System-Variable)). The first time a workspace is used, its toolbars start where the customization file puts them.
 - Reset toolbars in Interface Settings puts the current workspace's toolbars back where they started.
 - The Ribbon and Toolbar layouts in Interface Settings are the Ribbon and Classic workspaces.
 - The choice is saved with your settings.
