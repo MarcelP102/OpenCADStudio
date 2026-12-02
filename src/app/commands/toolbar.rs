@@ -189,6 +189,7 @@ mod tests {
     /// it; CUIUNLOAD takes it away again.
     #[test]
     fn cuiload_and_cuiunload_add_and_remove_a_group() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         let path = partial_file("ETEST");
@@ -216,6 +217,7 @@ mod tests {
 
     #[test]
     fn a_broken_partial_file_is_reported() {
+        let _file = crate::app::update::customization_file_lock();
         let path = std::env::temp_dir().join(format!("ocs-cuiload-bad-{}.cui", std::process::id()));
         std::fs::write(&path, "<CustomizationGroup name=\"X\">\n<Toolbar>").unwrap();
         let err = super::read_partial(&path.display().to_string()).expect_err("broken");

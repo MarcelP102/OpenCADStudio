@@ -597,6 +597,7 @@ impl OpenCADStudio {
                     &self.command_aliases,
                 );
                 commands.truncate(crate::ui::window::cui_editor::commands::MAX_ROWS);
+                let context_rows = self.cui_context_rows();
                 sized_flow_min(ex, crate::ui::window::cui_editor::WIDTH, 620, |sizing| {
                     crate::ui::window::cui_editor::view_window(crate::ui::window::cui_editor::Ctx {
                         state,
@@ -604,6 +605,8 @@ impl OpenCADStudio {
                         main: self.cui.main(),
                         user: self.cui.user(),
                         commands: commands.clone(),
+                        context_rows: context_rows.clone(),
+                        current_workspace: self.workspace_name(),
                         sizing,
                     })
                 })

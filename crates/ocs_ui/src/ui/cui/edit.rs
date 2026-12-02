@@ -270,6 +270,330 @@ pub fn delete_toolbar(user: &mut CuiFile, main: &CuiFile, alias: &str) -> Result
     Ok(())
 }
 
+// ── Menus ────────────────────────────────────────────────────────────────
+
+/// Where in a menu: the top menu's alias, then the index at each level
+/// (an empty path is the top menu itself).
+pub type MenuPath = (String, Vec<usize>);
+
+/// The user's copy of top menu `alias`.
+fn own_menu<'u>(
+    user: &'u mut CuiFile,
+    resolved: &CuiFile,
+    alias: &str,
+) -> Result<&'u mut super::Menu, EditError> {
+    if let Some(index) = user
+        .menus
+        .iter()
+        .position(|m| m.alias.eq_ignore_ascii_case(alias))
+    {
+        return Ok(&mut user.menus[index]);
+    }
+    let copy = resolved.menu(alias).cloned().ok_or(EditError::Missing)?;
+    user.menus.push(copy);
+    user.menus.last_mut().ok_or(EditError::Missing)
+}
+
+/// The items list that holds the entry at `path` (the menu itself for a
+/// one-step path), and the entry's index in it.
+fn menu_slot<'m>(
+    menu: &'m mut super::Menu,
+    path: &[usize],
+) -> Result<(&'m mut Vec<super::MenuItem>, usize), EditError> {
+    let (last, parents) = path.split_last().ok_or(EditError::Missing)?;
+    let mut items = &mut menu.items;
+    for &index in parents {
+        match items.get_mut(index) {
+            Some(super::MenuItem::Sub(sub)) => items = &mut sub.items,
+            _ => return Err(EditError::Missing),
+        }
+    }
+    Ok((items, *last))
+}
+
+/// The entry at `path` of the menus in effect.
+pub fn menu_entry<'f>(resolved: &'f CuiFile, path: &MenuPath) -> Option<&'f super::MenuItem> {
+    let menu = resolved.menu(&path.0)?;
+    let mut items = &menu.items;
+    let (last, parents) = path.1.split_last()?;
+    for &index in parents {
+        match items.get(index)? {
+            super::MenuItem::Sub(sub) => items = &sub.items,
+            _ => return None,
+        }
+    }
+    items.get(*last)
+}
+
+/// A new top menu named `title` at the end of the menu bar: its alias.
+pub fn append_menu(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    title: &str,
+) -> Result<String, EditError> {
+    let plain = title.replace('&', "");
+    if !valid_title(&plain) {
+        return Err(EditError::BadTitle);
+    }
+    let alias = unique(&alias_for(&plain), |a| resolved.menu(a).is_some());
+    user.menus.push(super::Menu {
+        alias: alias.clone(),
+        title: title.trim().to_string(),
+        ..super::Menu::default()
+    });
+    Ok(alias)
+}
+
+/// Put `entry` after the one at `path` (into a submenu or top menu at its
+/// end when `path` names it): the new entry's path.
+pub fn insert_menu_entry(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    path: &MenuPath,
+    entry: super::MenuItem,
+) -> Result<MenuPath, EditError> {
+    let into_container =
+        path.1.is_empty() || matches!(menu_entry(resolved, path), Some(super::MenuItem::Sub(_)));
+    let menu = own_menu(user, resolved, &path.0)?;
+    let mut new_path = path.1.clone();
+    if into_container {
+        let items = if path.1.is_empty() {
+            &mut menu.items
+        } else {
+            let (items, index) = menu_slot(menu, &path.1)?;
+            match items.get_mut(index) {
+                Some(super::MenuItem::Sub(sub)) => &mut sub.items,
+                _ => return Err(EditError::Missing),
+            }
+        };
+        new_path.push(items.len());
+        items.push(entry);
+    } else {
+        let (items, index) = menu_slot(menu, &path.1)?;
+        let at = (index + 1).min(items.len());
+        items.insert(at, entry);
+        if let Some(last) = new_path.last_mut() {
+            *last = at;
+        }
+    }
+    Ok((path.0.clone(), new_path))
+}
+
+/// Take the entry at `path` out (a top menu with an empty path).
+pub fn delete_menu_entry(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    path: &MenuPath,
+) -> Result<(), EditError> {
+    if path.1.is_empty() {
+        if super::main_cui().menu(&path.0).is_some() {
+            return Err(EditError::Shipped);
+        }
+        let before = user.menus.len();
+        user.menus
+            .retain(|m| !m.alias.eq_ignore_ascii_case(&path.0));
+        return if before == user.menus.len() {
+            Err(EditError::Missing)
+        } else {
+            Ok(())
+        };
+    }
+    let menu = own_menu(user, resolved, &path.0)?;
+    let (items, index) = menu_slot(menu, &path.1)?;
+    if index >= items.len() {
+        return Err(EditError::Missing);
+    }
+    items.remove(index);
+    Ok(())
+}
+
+/// Move the entry at `path` up or down among its siblings: its new path.
+pub fn move_menu_entry(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    path: &MenuPath,
+    up: bool,
+) -> Result<MenuPath, EditError> {
+    let menu = own_menu(user, resolved, &path.0)?;
+    let (items, index) = menu_slot(menu, &path.1)?;
+    let to = if up {
+        index.checked_sub(1).ok_or(EditError::Missing)?
+    } else if index + 1 < items.len() {
+        index + 1
+    } else {
+        return Err(EditError::Missing);
+    };
+    items.swap(index, to);
+    let mut new_path = path.1.clone();
+    if let Some(last) = new_path.last_mut() {
+        *last = to;
+    }
+    Ok((path.0.clone(), new_path))
+}
+
+/// Replace the entry at `path` (a property edit); with an empty path, the
+/// top menu's title.
+pub fn set_menu_entry(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    path: &MenuPath,
+    entry: super::MenuItem,
+) -> Result<(), EditError> {
+    let menu = own_menu(user, resolved, &path.0)?;
+    let (items, index) = menu_slot(menu, &path.1)?;
+    let slot = items.get_mut(index).ok_or(EditError::Missing)?;
+    *slot = entry;
+    Ok(())
+}
+
+/// Rename top menu `alias`.
+pub fn set_menu_title(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    alias: &str,
+    title: &str,
+) -> Result<(), EditError> {
+    if !valid_title(&title.replace('&', "")) {
+        return Err(EditError::BadTitle);
+    }
+    own_menu(user, resolved, alias)?.title = title.trim().to_string();
+    Ok(())
+}
+
+/// Drop the user's override of top menu `alias`.
+pub fn revert_menu(user: &mut CuiFile, alias: &str) -> bool {
+    let before = user.menus.len();
+    user.menus.retain(|m| !m.alias.eq_ignore_ascii_case(alias));
+    before != user.menus.len()
+}
+
+// ── Quick Access Toolbar ─────────────────────────────────────────────────
+
+fn own_qat<'u>(user: &'u mut CuiFile, resolved: &CuiFile) -> &'u mut Vec<ToolbarItem> {
+    if user.qat.is_none() {
+        user.qat = Some(resolved.qat.clone().unwrap_or_default());
+    }
+    &mut user.qat.get_or_insert_with(Default::default).items
+}
+
+/// Put `item` into the QAT after `after` (at the end without one).
+pub fn insert_qat(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    after: Option<usize>,
+    item: ToolbarItem,
+) -> usize {
+    let items = own_qat(user, resolved);
+    let at = after.map_or(items.len(), |i| (i + 1).min(items.len()));
+    items.insert(at, item);
+    at
+}
+
+/// Take QAT item `index` out.
+pub fn delete_qat(user: &mut CuiFile, resolved: &CuiFile, index: usize) -> Result<(), EditError> {
+    let items = own_qat(user, resolved);
+    if index >= items.len() {
+        return Err(EditError::Missing);
+    }
+    items.remove(index);
+    Ok(())
+}
+
+/// Move QAT item `index` up or down: its new index.
+pub fn move_qat(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    index: usize,
+    up: bool,
+) -> Result<usize, EditError> {
+    let items = own_qat(user, resolved);
+    let to = if up {
+        index.checked_sub(1).ok_or(EditError::Missing)?
+    } else if index + 1 < items.len() {
+        index + 1
+    } else {
+        return Err(EditError::Missing);
+    };
+    items.swap(index, to);
+    Ok(to)
+}
+
+/// The QAT as shipped again.
+pub fn revert_qat(user: &mut CuiFile) -> bool {
+    user.qat.take().is_some()
+}
+
+// ── Right-click menu ─────────────────────────────────────────────────────
+
+fn own_context<'u>(
+    user: &'u mut CuiFile,
+    resolved: &CuiFile,
+) -> &'u mut crate::ui::popup::context_menu::MenuCustomization {
+    if user.context_menu.is_none() {
+        user.context_menu = Some(resolved.context_menu.clone().unwrap_or_default());
+    }
+    user.context_menu.get_or_insert_with(Default::default)
+}
+
+/// Show or hide the right-click menu's row `key`.
+pub fn toggle_context_row(user: &mut CuiFile, resolved: &CuiFile, key: &str) {
+    let edits = own_context(user, resolved);
+    if let Some(index) = edits.hidden.iter().position(|k| k == key) {
+        edits.hidden.remove(index);
+    } else {
+        edits.hidden.push(key.to_string());
+    }
+}
+
+/// Add command `command`, titled `title`, to the right-click menu.
+pub fn add_context_command(user: &mut CuiFile, resolved: &CuiFile, title: &str, command: &str) {
+    own_context(user, resolved)
+        .custom
+        .push((title.to_string(), command.to_string()));
+}
+
+/// Take the right-click menu's added command `index` out.
+pub fn delete_context_command(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    index: usize,
+) -> Result<(), EditError> {
+    let edits = own_context(user, resolved);
+    if index >= edits.custom.len() {
+        return Err(EditError::Missing);
+    }
+    edits.custom.remove(index);
+    Ok(())
+}
+
+// ── Workspaces ───────────────────────────────────────────────────────────
+
+/// Change workspace `name` with `change` (the user's copy).
+pub fn edit_workspace(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    name: &str,
+    change: impl FnOnce(&mut super::Workspace),
+) -> Result<(), EditError> {
+    let index = match user
+        .workspaces
+        .iter()
+        .position(|w| w.name.eq_ignore_ascii_case(name))
+    {
+        Some(index) => index,
+        None => {
+            let copy = resolved
+                .workspace(name)
+                .cloned()
+                .ok_or(EditError::Missing)?;
+            user.workspaces.push(copy);
+            user.workspaces.len() - 1
+        }
+    };
+    change(&mut user.workspaces[index]);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::main_cui;
@@ -395,5 +719,74 @@ mod tests {
         };
         // fly-circle.circle is taken by the shipped flyout's tool.
         assert_eq!(tool.id, "fly-circle.circle-2");
+    }
+
+    #[test]
+    fn menus_take_items_submenus_and_moves() {
+        use super::super::MenuItem;
+        let mut user = CuiFile::default();
+        let r = resolved(&user);
+        let file_len = r.menu("file").unwrap().items.len();
+        // After the first File item.
+        let path = ("file".to_string(), vec![0]);
+        let tool = MenuItem::Item(super::super::Tool {
+            id: "x".into(),
+            title: "PDF export".into(),
+            command: "EXPORTPDF".into(),
+            ..Default::default()
+        });
+        let at = insert_menu_entry(&mut user, &r, &path, tool).unwrap();
+        assert_eq!(at.1, [1]);
+        let r = resolved(&user);
+        assert_eq!(r.menu("file").unwrap().items.len(), file_len + 1);
+        assert!(matches!(menu_entry(&r, &at), Some(MenuItem::Item(t)) if t.command == "EXPORTPDF"));
+        // Into a submenu.
+        let sub = insert_menu_entry(
+            &mut user,
+            &r,
+            &("file".into(), vec![]),
+            MenuItem::Sub(Default::default()),
+        )
+        .unwrap();
+        let r = resolved(&user);
+        let inner = insert_menu_entry(&mut user, &r, &sub, MenuItem::Separator).unwrap();
+        assert_eq!(inner.1, [sub.1[0], 0]);
+        let r = resolved(&user);
+        let moved = move_menu_entry(&mut user, &r, &at, true).unwrap();
+        assert_eq!(moved.1, [0]);
+        let r = resolved(&user);
+        delete_menu_entry(&mut user, &r, &moved).unwrap();
+        let r = resolved(&user);
+        assert_eq!(
+            delete_menu_entry(&mut user, &r, &("file".into(), vec![])),
+            Err(EditError::Shipped)
+        );
+        assert!(revert_menu(&mut user, "file"));
+        let r = resolved(&user);
+        let alias = append_menu(&mut user, &r, "&Mine").unwrap();
+        assert_eq!(alias, "mine");
+    }
+
+    #[test]
+    fn the_qat_context_menu_and_workspaces_are_edited_as_copies() {
+        let mut user = CuiFile::default();
+        let r = resolved(&user);
+        let shipped = r.qat.as_ref().unwrap().items.len();
+        let at = insert_qat(&mut user, &r, None, new_control(ControlKind::Color));
+        assert_eq!(at, shipped);
+        assert_eq!(move_qat(&mut user, &r, at, true), Ok(at - 1));
+        delete_qat(&mut user, &r, 0).unwrap();
+        assert_eq!(user.qat.as_ref().unwrap().items.len(), shipped);
+        assert!(revert_qat(&mut user));
+
+        toggle_context_row(&mut user, &r, "ERASE");
+        add_context_command(&mut user, &r, "Hatch", "HATCH");
+        assert_eq!(user.context_menu.as_ref().unwrap().hidden, ["ERASE"]);
+        toggle_context_row(&mut user, &r, "ERASE");
+        assert!(user.context_menu.as_ref().unwrap().hidden.is_empty());
+        delete_context_command(&mut user, &r, 0).unwrap();
+
+        edit_workspace(&mut user, &r, "classic", |w| w.ribbon = true).unwrap();
+        assert!(resolved(&user).workspace("classic").unwrap().ribbon);
     }
 }

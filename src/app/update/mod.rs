@@ -1570,6 +1570,8 @@ mod parameters;
 mod print;
 mod alias;
 mod cui;
+#[cfg(test)]
+pub(in crate::app) use cui::customization_file_lock;
 mod cui_editor;
 mod toolbars;
 pub(in crate::app) use toolbars::float_at;

@@ -122,6 +122,14 @@ impl OpenCADStudio {
     }
 }
 
+/// Tests that write the user's customization file and read it back take
+/// this first: they share one test folder.
+#[cfg(test)]
+pub(crate) fn customization_file_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     use crate::app::OpenCADStudio;
@@ -132,6 +140,7 @@ mod tests {
     /// moves there.
     #[test]
     fn a_qat_edit_is_kept_in_the_customization_file() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = OpenCADStudio::new_for_test();
         let mut layout = app.ribbon.layout().clone();
         layout.qat.push(QatItem::Command("HATCH".into()));

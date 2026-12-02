@@ -122,11 +122,130 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 .on_press(msg(Msg::Node(node)))
                 .view(),
         );
-        if node == Node::Toolbars && ctx.state.node == Node::Toolbars {
-            for toolbar in &ctx.cui.toolbars {
-                toolbar_rows(ctx, toolbar, &mut rows);
+        if ctx.state.node != node {
+            continue;
+        }
+        match node {
+            Node::Toolbars => {
+                for toolbar in &ctx.cui.toolbars {
+                    toolbar_rows(ctx, toolbar, &mut rows);
+                }
             }
+            Node::Menus => {
+                for menu in &ctx.cui.menus {
+                    menu_rows(ctx, &menu.alias, menu, Vec::new(), 1, &mut rows);
+                }
+            }
+            Node::Qat => {
+                let items = ctx
+                    .cui
+                    .qat
+                    .as_ref()
+                    .map(|q| q.items.as_slice())
+                    .unwrap_or_default();
+                for (index, item) in items.iter().enumerate() {
+                    rows.push(
+                        tree_row(item_label(ctx.cui, item))
+                            .depth(1)
+                            .selected(ctx.state.qat_item == Some(index))
+                            .on_press(msg(Msg::SelectQat(index)))
+                            .view(),
+                    );
+                }
+            }
+            Node::Workspaces => {
+                for workspace in &ctx.cui.workspaces {
+                    let mut label = crate::ui::cui::workspace_title(&workspace.name);
+                    if workspace.name.eq_ignore_ascii_case(&ctx.current_workspace) {
+                        label = format!("{label}  ({})", crate::tr!("cui", "current"));
+                    }
+                    rows.push(
+                        tree_row(label)
+                            .depth(1)
+                            .selected(
+                                ctx.state.workspace.as_deref() == Some(workspace.name.as_str()),
+                            )
+                            .on_press(msg(Msg::SelectWorkspace(workspace.name.clone())))
+                            .view(),
+                    );
+                }
+            }
+            Node::ContextMenu | Node::RibbonPanels => {}
         }
     }
     column(rows).into()
+}
+
+/// A menu's (or submenu's) row and, folded open, its entries.
+fn menu_rows<'a>(
+    ctx: &Ctx<'a>,
+    top: &str,
+    menu: &'a crate::ui::cui::Menu,
+    path: Vec<usize>,
+    depth: u16,
+    out: &mut Vec<Element<'a, Message>>,
+) {
+    use crate::ui::cui::MenuItem;
+    let key = format!(
+        "{top}/{}",
+        path.iter()
+            .map(usize::to_string)
+            .collect::<Vec<_>>()
+            .join("/")
+    );
+    let open = ctx.state.open_menus.contains(&key);
+    let picked = ctx
+        .state
+        .menu
+        .as_ref()
+        .is_some_and(|(t, p)| t == top && *p == path);
+    let mut title = crate::ui::menu_bar::shown_title(&menu.title);
+    if path.is_empty() && ctx.user.menu(top).is_some() {
+        title = format!("{title}  ({})", crate::tr!("cui", "edited"));
+    }
+    out.push(
+        tree_row(title)
+            .depth(depth)
+            .fold(open, msg(Msg::FoldMenu(key)))
+            .muted(!menu.generated.is_empty())
+            .selected(picked)
+            .on_press(msg(Msg::SelectMenu((top.to_string(), path.clone()))))
+            .view(),
+    );
+    if !open {
+        return;
+    }
+    for (index, entry) in menu.items.iter().enumerate() {
+        let mut child = path.clone();
+        child.push(index);
+        match entry {
+            MenuItem::Sub(sub) => menu_rows(ctx, top, sub, child, depth + 1, out),
+            MenuItem::Item(tool) => out.push(
+                tree_row(crate::ui::menu_bar::shown_title(&tool.title))
+                    .depth(depth + 1)
+                    .caret_room()
+                    .selected(
+                        ctx.state
+                            .menu
+                            .as_ref()
+                            .is_some_and(|(t, p)| t == top && *p == child),
+                    )
+                    .on_press(msg(Msg::SelectMenu((top.to_string(), child))))
+                    .view(),
+            ),
+            MenuItem::Separator => out.push(
+                tree_row("———")
+                    .depth(depth + 1)
+                    .caret_room()
+                    .selected(
+                        ctx.state
+                            .menu
+                            .as_ref()
+                            .is_some_and(|(t, p)| t == top && *p == child),
+                    )
+                    .on_press(msg(Msg::SelectMenu((top.to_string(), child))))
+                    .view(),
+            ),
+        }
+    }
 }

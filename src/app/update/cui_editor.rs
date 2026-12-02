@@ -123,6 +123,28 @@ impl OpenCADStudio {
     }
 
     pub(in crate::app) fn update_cui_editor(&mut self, msg: Msg) -> Task<Message> {
+        let Some(node) = self.cui_editor.as_ref().map(|s| s.node) else {
+            return Task::none();
+        };
+        let msg = match node {
+            Node::Menus => match self.update_cui_menus(msg) {
+                Ok(task) => return task,
+                Err(msg) => msg,
+            },
+            Node::Qat => match self.update_cui_qat(msg) {
+                Ok(task) => return task,
+                Err(msg) => msg,
+            },
+            Node::ContextMenu => match self.update_cui_context(msg) {
+                Ok(task) => return task,
+                Err(msg) => msg,
+            },
+            Node::Workspaces => match self.update_cui_workspaces(msg) {
+                Ok(task) => return task,
+                Err(msg) => msg,
+            },
+            Node::Toolbars | Node::RibbonPanels => msg,
+        };
         let Some(state) = self.cui_editor.as_mut() else {
             return Task::none();
         };
@@ -373,6 +395,23 @@ impl OpenCADStudio {
                 state.command_draft = command;
                 return self.update_cui_editor(Msg::AppendTool);
             }
+            // The other nodes' messages, when their node is not shown.
+            Msg::SelectMenu(_)
+            | Msg::FoldMenu(_)
+            | Msg::MenuDraft(_)
+            | Msg::AppendMenu
+            | Msg::AppendSubmenu
+            | Msg::AppendMenuSeparator
+            | Msg::MenuTitle(_)
+            | Msg::MenuShortcut(_)
+            | Msg::SelectQat(_)
+            | Msg::ContextToggle(_)
+            | Msg::ContextDelete(_)
+            | Msg::SelectWorkspace(_)
+            | Msg::WorkspaceMenubar(_)
+            | Msg::WorkspaceRibbon(_)
+            | Msg::WorkspaceSize(_)
+            | Msg::WorkspaceToolbar(..) => {}
             Msg::RibbonPanels => {
                 self.cui_editor = None;
                 return self.update(Message::Ribbon(crate::ui::ribbon::RibbonMsg::CustomizeOpen));
@@ -384,6 +423,459 @@ impl OpenCADStudio {
             }
         }
         Task::none()
+    }
+}
+
+impl OpenCADStudio {
+    fn cui_state(&mut self) -> Option<&mut crate::ui::window::cui_editor::State> {
+        self.cui_editor.as_mut()
+    }
+
+    /// The tool a typed command makes: titled like its menu item, else by
+    /// the command.
+    fn tool_for(&self, prefix: &str, command: &str) -> crate::ui::cui::Tool {
+        let title = crate::ui::menu_bar::entry_for_line(command)
+            .map(|(label, _)| label)
+            .unwrap_or_else(|| command.to_string());
+        crate::ui::cui::Tool {
+            id: edit::fresh_id(self.cui.resolved(), prefix, &title),
+            title,
+            command: command.to_string(),
+            ..Default::default()
+        }
+    }
+
+    /// The Menus node: `Err` gives back a message it does not handle.
+    fn update_cui_menus(&mut self, msg: Msg) -> Result<Task<Message>, Msg> {
+        use crate::ui::cui::MenuItem;
+        let picked = self.cui_editor.as_ref().and_then(|s| s.menu.clone());
+        match msg {
+            Msg::SelectMenu(path) => {
+                if let Some(state) = self.cui_state() {
+                    state.menu = Some(path);
+                }
+            }
+            Msg::FoldMenu(key) => {
+                if let Some(state) = self.cui_state() {
+                    if !state.open_menus.remove(&key) {
+                        state.open_menus.insert(key);
+                    }
+                }
+            }
+            Msg::MenuDraft(text) => {
+                if let Some(state) = self.cui_state() {
+                    state.menu_draft = text;
+                }
+            }
+            Msg::AppendMenu => {
+                let title = self
+                    .cui_editor
+                    .as_ref()
+                    .map(|s| s.menu_draft.clone())
+                    .unwrap_or_default();
+                if let Some(alias) =
+                    self.edit_cui(|user, resolved| edit::append_menu(user, resolved, &title))
+                {
+                    if let Some(state) = self.cui_state() {
+                        state.menu_draft.clear();
+                        state.menu = Some((alias, Vec::new()));
+                    }
+                }
+            }
+            Msg::AppendSubmenu
+            | Msg::AppendMenuSeparator
+            | Msg::AppendTool
+            | Msg::AddCommand(_) => {
+                let Some(path) = picked else {
+                    return Ok(Task::none());
+                };
+                let state = self.cui_editor.clone().unwrap_or_default();
+                let entry = match msg {
+                    Msg::AppendSubmenu => {
+                        let title = state.menu_draft.trim().to_string();
+                        if title.is_empty() {
+                            return Ok(Task::none());
+                        }
+                        let alias =
+                            edit::unique(&format!("{}-{}", path.0, edit::alias_for(&title)), |a| {
+                                self.cui.resolved().menus.iter().any(|m| m.alias == a)
+                            });
+                        MenuItem::Sub(crate::ui::cui::Menu {
+                            alias,
+                            title,
+                            ..Default::default()
+                        })
+                    }
+                    Msg::AppendMenuSeparator => MenuItem::Separator,
+                    Msg::AddCommand(command) => MenuItem::Item(self.tool_for(&path.0, &command)),
+                    _ => {
+                        let command = state.command_draft.trim().to_string();
+                        if command.is_empty() {
+                            return Ok(Task::none());
+                        }
+                        MenuItem::Item(self.tool_for(&path.0, &command))
+                    }
+                };
+                if let Some(new_path) = self.edit_cui(|user, resolved| {
+                    edit::insert_menu_entry(user, resolved, &path, entry)
+                }) {
+                    if let Some(state) = self.cui_state() {
+                        state.menu = Some(new_path);
+                        state.command_draft.clear();
+                        state.menu_draft.clear();
+                        state.dragging = None;
+                        state.open_menus.insert(format!(
+                            "{}/{}",
+                            path.0,
+                            path.1
+                                .iter()
+                                .map(usize::to_string)
+                                .collect::<Vec<_>>()
+                                .join("/")
+                        ));
+                    }
+                }
+            }
+            Msg::Delete => {
+                let Some(path) = picked else {
+                    return Ok(Task::none());
+                };
+                if self
+                    .edit_cui(|user, resolved| edit::delete_menu_entry(user, resolved, &path))
+                    .is_some()
+                {
+                    if let Some(state) = self.cui_state() {
+                        state.menu = None;
+                    }
+                }
+            }
+            Msg::Move(up) => {
+                let Some(path) = picked else {
+                    return Ok(Task::none());
+                };
+                if let Some(to) =
+                    self.edit_cui(|user, resolved| edit::move_menu_entry(user, resolved, &path, up))
+                {
+                    if let Some(state) = self.cui_state() {
+                        state.menu = Some(to);
+                    }
+                }
+            }
+            Msg::Revert => {
+                let Some((top, _)) = picked else {
+                    return Ok(Task::none());
+                };
+                self.edit_cui(|user, _| {
+                    edit::revert_menu(user, &top)
+                        .then_some(())
+                        .ok_or(EditError::Missing)
+                });
+                if let Some(state) = self.cui_state() {
+                    state.menu = Some((top, Vec::new()));
+                }
+            }
+            Msg::MenuTitle(title) => {
+                let Some(path) = picked else {
+                    return Ok(Task::none());
+                };
+                if path.1.is_empty() {
+                    self.edit_cui(|user, resolved| {
+                        edit::set_menu_title(user, resolved, &path.0, &title)
+                    });
+                } else {
+                    self.edit_menu_entry(&path, |entry| {
+                        if let MenuItem::Sub(sub) = entry {
+                            sub.title = title;
+                        }
+                    });
+                }
+            }
+            Msg::ToolTitle(text) => self.edit_menu_tool(picked, |tool| tool.title = text),
+            Msg::Command(text) => self.edit_menu_tool(picked, |tool| tool.command = text),
+            Msg::Help(text) => self.edit_menu_tool(picked, |tool| tool.help = text),
+            Msg::MenuShortcut(text) => self.edit_menu_tool(picked, |tool| tool.shortcut = text),
+            Msg::SmallImage(text) => {
+                self.edit_menu_tool(picked, |tool| tool.small = Image::from_attr(&text))
+            }
+            Msg::DropOn(..) => {
+                if let Some(state) = self.cui_state() {
+                    state.dragging = None;
+                }
+            }
+            other => return Err(other),
+        }
+        Ok(Task::none())
+    }
+
+    fn edit_menu_entry(
+        &mut self,
+        path: &edit::MenuPath,
+        change: impl FnOnce(&mut crate::ui::cui::MenuItem),
+    ) {
+        let Some(mut entry) = edit::menu_entry(self.cui.resolved(), path).cloned() else {
+            return;
+        };
+        change(&mut entry);
+        self.edit_cui(|user, resolved| edit::set_menu_entry(user, resolved, path, entry));
+    }
+
+    fn edit_menu_tool(
+        &mut self,
+        path: Option<edit::MenuPath>,
+        change: impl FnOnce(&mut crate::ui::cui::Tool),
+    ) {
+        let Some(path) = path else {
+            return;
+        };
+        self.edit_menu_entry(&path, |entry| {
+            if let crate::ui::cui::MenuItem::Item(tool) = entry {
+                change(tool);
+            }
+        });
+    }
+
+    /// The Quick Access Toolbar node.
+    fn update_cui_qat(&mut self, msg: Msg) -> Result<Task<Message>, Msg> {
+        let picked = self.cui_editor.as_ref().and_then(|s| s.qat_item);
+        let insert = |app: &mut Self, item: ToolbarItem| {
+            if let Some(at) =
+                app.edit_cui(|user, resolved| Ok(edit::insert_qat(user, resolved, picked, item)))
+            {
+                if let Some(state) = app.cui_state() {
+                    state.qat_item = Some(at);
+                    state.command_draft.clear();
+                    state.dragging = None;
+                }
+            }
+        };
+        match msg {
+            Msg::SelectQat(index) => {
+                if let Some(state) = self.cui_state() {
+                    state.qat_item = Some(index);
+                }
+            }
+            Msg::AppendTool => {
+                let command = self
+                    .cui_editor
+                    .as_ref()
+                    .map(|s| s.command_draft.trim().to_string())
+                    .unwrap_or_default();
+                if !command.is_empty() {
+                    let tool = ToolbarItem::Tool(self.tool_for("qat", &command));
+                    insert(self, tool);
+                }
+            }
+            Msg::AddCommand(command) => {
+                let tool = ToolbarItem::Tool(self.tool_for("qat", &command));
+                insert(self, tool);
+            }
+            Msg::AppendControl => insert(self, edit::new_control(ControlKind::Layer)),
+            Msg::AppendSeparator => insert(self, ToolbarItem::Separator),
+            Msg::Delete => {
+                if let Some(index) = picked {
+                    if self
+                        .edit_cui(|user, resolved| edit::delete_qat(user, resolved, index))
+                        .is_some()
+                    {
+                        if let Some(state) = self.cui_state() {
+                            state.qat_item = None;
+                        }
+                    }
+                }
+            }
+            Msg::Move(up) => {
+                if let Some(index) = picked {
+                    if let Some(to) =
+                        self.edit_cui(|user, resolved| edit::move_qat(user, resolved, index, up))
+                    {
+                        if let Some(state) = self.cui_state() {
+                            state.qat_item = Some(to);
+                        }
+                    }
+                }
+            }
+            Msg::Revert => {
+                self.edit_cui(|user, _| {
+                    edit::revert_qat(user)
+                        .then_some(())
+                        .ok_or(EditError::Missing)
+                });
+                if let Some(state) = self.cui_state() {
+                    state.qat_item = None;
+                }
+            }
+            Msg::Control(kind) => {
+                if let Some(index) = picked {
+                    if let Some(state) = self.cui_state() {
+                        state.list = None;
+                    }
+                    self.edit_cui(|user, resolved| {
+                        edit::delete_qat(user, resolved, index)?;
+                        let after = index.checked_sub(1);
+                        edit::insert_qat(user, resolved, after, ToolbarItem::Control(kind));
+                        Ok(())
+                    });
+                }
+            }
+            Msg::ToolTitle(_)
+            | Msg::Command(_)
+            | Msg::Help(_)
+            | Msg::SmallImage(_)
+            | Msg::LargeImage(_) => {
+                // A QAT tool's command and look: edited as a whole item.
+                if let (Some(index), Some(mut item)) = (
+                    picked,
+                    picked.and_then(|i| self.cui.resolved().qat.as_ref()?.items.get(i).cloned()),
+                ) {
+                    if let ToolbarItem::Tool(tool) = &mut item {
+                        match msg {
+                            Msg::ToolTitle(t) => tool.title = t,
+                            Msg::Command(t) => tool.command = t,
+                            Msg::Help(t) => tool.help = t,
+                            Msg::SmallImage(t) => tool.small = Image::from_attr(&t),
+                            Msg::LargeImage(t) => tool.large = Image::from_attr(&t),
+                            _ => {}
+                        }
+                    }
+                    self.edit_cui(|user, resolved| {
+                        edit::delete_qat(user, resolved, index)?;
+                        edit::insert_qat(user, resolved, index.checked_sub(1), item);
+                        Ok(())
+                    });
+                }
+            }
+            Msg::DropOn(..) => {
+                if let Some(state) = self.cui_state() {
+                    state.dragging = None;
+                }
+            }
+            other => return Err(other),
+        }
+        Ok(Task::none())
+    }
+
+    /// The right-click menu node.
+    fn update_cui_context(&mut self, msg: Msg) -> Result<Task<Message>, Msg> {
+        match msg {
+            Msg::ContextToggle(key) => {
+                self.edit_cui(|user, resolved| {
+                    edit::toggle_context_row(user, resolved, &key);
+                    Ok(())
+                });
+            }
+            Msg::ContextDelete(index) => {
+                self.edit_cui(|user, resolved| edit::delete_context_command(user, resolved, index));
+            }
+            Msg::AppendTool | Msg::AddCommand(_) => {
+                let command = match msg {
+                    Msg::AddCommand(command) => command,
+                    _ => self
+                        .cui_editor
+                        .as_ref()
+                        .map(|s| s.command_draft.trim().to_string())
+                        .unwrap_or_default(),
+                };
+                if command.is_empty() {
+                    return Ok(Task::none());
+                }
+                let title = self.tool_for("context", &command).title;
+                self.edit_cui(|user, resolved| {
+                    edit::add_context_command(user, resolved, &title, &command);
+                    Ok(())
+                });
+                if let Some(state) = self.cui_state() {
+                    state.command_draft.clear();
+                    state.dragging = None;
+                }
+            }
+            other => return Err(other),
+        }
+        Ok(Task::none())
+    }
+
+    /// The Workspaces node.
+    fn update_cui_workspaces(&mut self, msg: Msg) -> Result<Task<Message>, Msg> {
+        let picked = self.cui_editor.as_ref().and_then(|s| s.workspace.clone());
+        let current = picked
+            .as_deref()
+            .is_some_and(|name| name.eq_ignore_ascii_case(&self.workspace_name()));
+        match msg {
+            Msg::SelectWorkspace(name) => {
+                if let Some(state) = self.cui_state() {
+                    state.workspace = Some(name);
+                }
+                return Ok(Task::none());
+            }
+            Msg::WorkspaceMenubar(on) => {
+                let Some(name) = picked.clone() else {
+                    return Ok(Task::none());
+                };
+                self.edit_cui(|user, resolved| {
+                    edit::edit_workspace(user, resolved, &name, |w| w.menubar = on)
+                });
+            }
+            Msg::WorkspaceRibbon(on) => {
+                let Some(name) = picked.clone() else {
+                    return Ok(Task::none());
+                };
+                self.edit_cui(|user, resolved| {
+                    edit::edit_workspace(user, resolved, &name, |w| w.ribbon = on)
+                });
+            }
+            Msg::WorkspaceSize(size) => {
+                let Some(name) = picked.clone() else {
+                    return Ok(Task::none());
+                };
+                if let Some(state) = self.cui_state() {
+                    state.list = None;
+                }
+                self.edit_cui(|user, resolved| {
+                    edit::edit_workspace(user, resolved, &name, |w| w.button_size = size)
+                });
+                self.prefs.toolbar_button_sizes.remove(&name);
+            }
+            Msg::WorkspaceToolbar(alias, show) => {
+                let Some(name) = picked.clone() else {
+                    return Ok(Task::none());
+                };
+                let default =
+                    self.cui
+                        .resolved()
+                        .toolbar(&alias)
+                        .map(|t| crate::ui::cui::WorkspaceToolbar {
+                            alias: alias.clone(),
+                            pos: t.pos,
+                            row: u16::MAX,
+                            offset: 1.0e6,
+                            x: t.x,
+                            y: t.y,
+                        });
+                self.edit_cui(|user, resolved| {
+                    edit::edit_workspace(user, resolved, &name, |w| {
+                        w.toolbars.retain(|t| !t.alias.eq_ignore_ascii_case(&alias));
+                        if show {
+                            w.toolbars.extend(default);
+                        }
+                    })
+                });
+                if current {
+                    if show {
+                        self.show_toolbar(&alias, None);
+                    } else {
+                        self.hide_toolbar(&alias);
+                    }
+                }
+            }
+            other => return Err(other),
+        }
+        // The workspace in use follows its new settings.
+        if current {
+            if let Some(name) = picked {
+                self.set_workspace(&name);
+            }
+        }
+        self.save_config();
+        Ok(Task::none())
     }
 }
 
@@ -425,6 +917,7 @@ mod tests {
     /// tool, a flyout, a separator and a control shows at once.
     #[test]
     fn the_window_makes_a_toolbar_that_shows_at_once() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         let _ = app.open_customize(Some("draw".into()));
@@ -487,6 +980,7 @@ mod tests {
     /// picked item on a click; F3 steps through the matches.
     #[test]
     fn a_command_is_dragged_in_or_clicked_in() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = OpenCADStudio::new_for_test();
         let _ = app.open_customize(None);
         editor(&mut app, Msg::Search("circ".into()));
@@ -514,6 +1008,101 @@ mod tests {
         editor(&mut app, Msg::AddCommand("ARC".into()));
         let draw = app.cui.resolved().toolbar("draw").cloned().unwrap();
         assert!(matches!(&draw.items[2], ToolbarItem::Tool(t) if t.command == "ARC"));
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
+
+    /// Menus, the Quick Access Toolbar, the right-click menu and workspaces
+    /// are edited in the same window, and take effect at once.
+    #[test]
+    fn the_other_nodes_edit_menus_qat_context_and_workspaces() {
+        let _file = crate::app::update::customization_file_lock();
+        use crate::ui::cui::MenuItem;
+        use crate::ui::window::cui_editor::Node;
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.open_customize(None);
+
+        // Menus: an item at the end of File, renamed, moved up, reverted.
+        editor(&mut app, Msg::Node(Node::Menus));
+        editor(&mut app, Msg::SelectMenu(("file".into(), Vec::new())));
+        editor(&mut app, Msg::CommandDraft("CIRCLE".into()));
+        editor(&mut app, Msg::AppendTool);
+        let path = app.cui_editor.as_ref().unwrap().menu.clone().unwrap();
+        let last = app.cui.resolved().menu("file").unwrap().items.len() - 1;
+        assert_eq!(path, ("file".to_string(), vec![last]));
+        editor(&mut app, Msg::ToolTitle("&Round".into()));
+        editor(&mut app, Msg::Move(true));
+        let file = app.cui.resolved().menu("file").cloned().unwrap();
+        assert!(
+            matches!(&file.items[last - 1], MenuItem::Item(t) if t.title == "&Round" && t.command == "CIRCLE")
+        );
+        editor(&mut app, Msg::Revert);
+        assert!(app.cui.user().menu("file").is_none());
+
+        // A menu of one's own.
+        editor(&mut app, Msg::MenuDraft("Mine".into()));
+        editor(&mut app, Msg::AppendMenu);
+        assert!(app.cui.resolved().menus.iter().any(|m| m.title == "Mine"));
+        editor(&mut app, Msg::Delete);
+        assert!(!app.cui.resolved().menus.iter().any(|m| m.title == "Mine"));
+
+        // The QAT: a tool added after the picked item, then taken out.
+        editor(&mut app, Msg::Node(Node::Qat));
+        let before = app.cui.resolved().qat.as_ref().map_or(0, |q| q.items.len());
+        editor(&mut app, Msg::SelectQat(0));
+        editor(&mut app, Msg::AddCommand("CIRCLE".into()));
+        let qat = app.cui.resolved().qat.clone().unwrap();
+        assert_eq!(qat.items.len(), before + 1);
+        assert!(matches!(&qat.items[1], ToolbarItem::Tool(t) if t.command == "CIRCLE"));
+        editor(&mut app, Msg::Delete);
+        assert_eq!(app.cui.resolved().qat.as_ref().unwrap().items.len(), before);
+        editor(&mut app, Msg::Revert);
+        assert!(app.cui.user().qat.is_none());
+
+        // The right-click menu: a hidden row is gone from the idle menu,
+        // and a command of one's own shows.
+        editor(&mut app, Msg::Node(Node::ContextMenu));
+        let (key, label) = app.cui_context_rows().into_iter().next().unwrap();
+        editor(&mut app, Msg::ContextToggle(key));
+        let labels = |app: &OpenCADStudio| -> Vec<String> {
+            app.current_context_menu()
+                .rows
+                .iter()
+                .filter_map(|row| match row {
+                    crate::ui::popup::context_menu::MenuRow::Item(item) => Some(item.label.clone()),
+                    crate::ui::popup::context_menu::MenuRow::Submenu { label, .. } => {
+                        Some(label.clone())
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        assert!(!labels(&app).contains(&label));
+        editor(&mut app, Msg::AddCommand("CIRCLE".into()));
+        assert_eq!(app.menus.context_menu_custom.custom.len(), 1);
+        editor(&mut app, Msg::ContextDelete(0));
+        assert!(app.menus.context_menu_custom.custom.is_empty());
+
+        // Workspaces: the one in use follows a toolbar taken out.
+        editor(&mut app, Msg::Node(Node::Workspaces));
+        app.set_workspace("classic");
+        editor(&mut app, Msg::SelectWorkspace("classic".into()));
+        let alias = app.cui.resolved().workspace("classic").unwrap().toolbars[0]
+            .alias
+            .clone();
+        assert!(app.toolbar_layout().is_shown(&alias));
+        editor(&mut app, Msg::WorkspaceToolbar(alias.clone(), false));
+        assert!(!app.toolbar_layout().is_shown(&alias));
+        assert!(!app
+            .cui
+            .resolved()
+            .workspace("classic")
+            .unwrap()
+            .toolbars
+            .iter()
+            .any(|t| t.alias == alias));
+        editor(&mut app, Msg::WorkspaceToolbar(alias.clone(), true));
+        assert!(app.toolbar_layout().is_shown(&alias));
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 }

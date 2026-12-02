@@ -29,6 +29,21 @@ Every change shows at once and is kept in your own customization file.
 
 An image is the name of a built-in icon (`draw/line`), or `file:` and the path of an SVG or PNG file. Leave it empty to use the command's own icon.
 
+## Menus
+- **Add menu**: type a name and press Enter. The menu shows at the end of the menu bar.
+- Pick a menu or one of its items, then **Add item** (a command or macro), **Add submenu** or **Add separator**. The new entry goes after the picked one.
+- **Move up**, **Move down**, **Delete**, and **Revert to default** for a menu that comes with OCS.
+- A menu item has a Title, Command, Help, the Shortcut shown next to it and a Small image. An `&` before a letter of a title makes it the letter <kbd>Alt</kbd> opens it with.
+
+## Quick Access Toolbar
+Add a tool, a control or a separator after the picked item, move or delete it, or **Revert to default**. Tools and controls have the same properties as on a toolbar. The same changes made from the ribbon are kept here too.
+
+## Right-click menu
+The rows of the menu shown with no command running. Clear a box to hide that row. Commands you add show after Recent Input; delete them from the list. Rows for a running command or a selection cannot be changed.
+
+## Workspaces
+Pick a workspace to choose whether it shows the menu bar and the ribbon, the size of its toolbar buttons, and which toolbars it shows. Changes to the workspace in use show at once. Switch workspaces with [`WSCURRENT`](WSCURRENT-Command).
+
 ## File menu
 - **Load partial customization file…** does what [`CUILOAD`](CUILOAD-Command) does.
 - **Save main customization file as…** saves a copy of the file OCS ships, to start a partial file from.

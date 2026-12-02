@@ -153,6 +153,24 @@ impl OpenCADStudio {
         menu
     }
 
+    /// The idle menu's rows the user can hide, as (key, label), for the
+    /// Customize window. The default row always stays, so it is left out.
+    pub(in crate::app) fn cui_context_rows(&self) -> Vec<(String, String)> {
+        use crate::ui::popup::context_menu::{row_key, MenuRow};
+        self.uncustomized_context_menu()
+            .rows
+            .iter()
+            .filter_map(|row| {
+                let label = match row {
+                    MenuRow::Item(item) if !item.default => item.label.clone(),
+                    MenuRow::Submenu { label, .. } => label.clone(),
+                    _ => return None,
+                };
+                Some((row_key(row)?, label))
+            })
+            .collect()
+    }
+
     /// The rows the editor lists: the idle menu as built, before the user's
     /// changes.
     pub(in crate::app) fn uncustomized_context_menu(&self) -> ContextMenu {

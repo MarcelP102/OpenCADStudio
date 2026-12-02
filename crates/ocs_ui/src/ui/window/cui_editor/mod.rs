@@ -78,6 +78,16 @@ pub struct State {
     pub hit: usize,
     /// A command being dragged from the list into the tree.
     pub dragging: Option<String>,
+    /// The picked menu entry (Menus).
+    pub menu: Option<crate::ui::cui::edit::MenuPath>,
+    /// Menus and submenus folded open, by their alias.
+    pub open_menus: BTreeSet<String>,
+    /// The picked QAT item.
+    pub qat_item: Option<usize>,
+    /// The picked workspace.
+    pub workspace: Option<String>,
+    /// The title a new menu or submenu gets, as typed.
+    pub menu_draft: String,
 }
 
 /// What happens in the window.
@@ -141,6 +151,26 @@ pub enum Msg {
     DropOn(String, Option<usize>),
     /// Let go anywhere else.
     DragEnd,
+    // Menus.
+    SelectMenu(crate::ui::cui::edit::MenuPath),
+    FoldMenu(String),
+    MenuDraft(String),
+    AppendMenu,
+    AppendSubmenu,
+    AppendMenuSeparator,
+    MenuTitle(String),
+    MenuShortcut(String),
+    // Quick Access Toolbar.
+    SelectQat(usize),
+    // Right-click menu.
+    ContextToggle(String),
+    ContextDelete(usize),
+    // Workspaces.
+    SelectWorkspace(String),
+    WorkspaceMenubar(bool),
+    WorkspaceRibbon(bool),
+    WorkspaceSize(crate::ui::cui::ButtonSize),
+    WorkspaceToolbar(String, bool),
 }
 
 fn msg(m: Msg) -> Message {
@@ -164,6 +194,10 @@ pub struct Ctx<'a> {
     pub user: &'a CuiFile,
     /// The commands the search finds.
     pub commands: Vec<String>,
+    /// The right-click menu's rows as shipped: key and label.
+    pub context_rows: Vec<(String, String)>,
+    /// The workspace in use.
+    pub current_workspace: String,
     pub sizing: crate::ui::modal::ModalSizing,
 }
 

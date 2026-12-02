@@ -86,7 +86,7 @@ fn current() -> std::sync::Arc<MenuSet> {
 
 /// A menu's or item's title as shown: a shipped one translated, without the
 /// `&` that marks its mnemonic.
-fn shown_title(title: &str) -> String {
+pub fn shown_title(title: &str) -> String {
     let plain = title
         .replace("&&", "\u{1}")
         .replace('&', "")
