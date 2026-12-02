@@ -31,6 +31,16 @@ pub enum Side {
 impl Side {
     pub const ALL: [Side; 4] = [Side::Top, Side::Bottom, Side::Left, Side::Right];
 
+    /// Its place in `ALL`, to index per-side values.
+    pub fn index(self) -> usize {
+        match self {
+            Side::Top => 0,
+            Side::Bottom => 1,
+            Side::Left => 2,
+            Side::Right => 3,
+        }
+    }
+
     /// Whether its rows run left to right.
     pub fn horizontal(self) -> bool {
         matches!(self, Side::Top | Side::Bottom)
@@ -317,6 +327,28 @@ pub struct DropContext<'a> {
     pub grab: f32,
     /// The other toolbars' lengths.
     pub lengths: &'a dyn Fn(&str) -> f32,
+    /// The rows each side had when the drag started (by `Side::index`):
+    /// the bands keep that depth while the toolbar is away, so the place
+    /// it came from still takes it back.
+    pub held: [usize; 4],
+}
+
+/// The number of rows on each side (by `Side::index`) in `area`.
+pub fn rows_per_side(
+    layout: &ToolbarLayout,
+    area: Rectangle,
+    lengths: &dyn Fn(&str) -> f32,
+) -> [usize; 4] {
+    let mut out = [0; 4];
+    for side in Side::ALL {
+        let band_len = if side.horizontal() {
+            area.width
+        } else {
+            area.height
+        };
+        out[side.index()] = layout.rows(side, band_len, lengths).len();
+    }
+    out
 }
 
 /// Where a toolbar dragged to `point` lands. `float_only`: Ctrl is held, or
@@ -343,7 +375,7 @@ pub fn drop_target(
             area.height
         };
         let rows = others.rows(side, band_len, ctx.lengths).len();
-        let depth = rows as f32 * ctx.thickness;
+        let depth = rows.max(ctx.held[side.index()]) as f32 * ctx.thickness;
         // Distance from the window edge inwards, and along the row.
         let (inward, along) = match side {
             Side::Top => (point.y - area.y, point.x - area.x),

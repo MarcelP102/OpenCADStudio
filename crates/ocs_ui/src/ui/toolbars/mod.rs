@@ -136,6 +136,9 @@ pub enum Gesture {
         target: Option<DropTarget>,
         /// The pointer, last seen.
         at: Option<Point>,
+        /// The rows each side had when the drag started (by
+        /// `Side::index`): the bands keep that depth until it ends.
+        held_rows: [usize; 4],
     },
 }
 
@@ -143,6 +146,14 @@ pub enum Gesture {
 pub const AREA_ID: &str = "toolbar-area";
 
 impl Gesture {
+    /// The rows each side keeps while a toolbar is dragged (none else).
+    pub fn held_rows(&self) -> [usize; 4] {
+        match self {
+            Gesture::Drag { held_rows, .. } => *held_rows,
+            Gesture::Resize { .. } => [0; 4],
+        }
+    }
+
     /// The side a dragged toolbar would dock at, if any.
     pub fn dock_side(&self) -> Option<Side> {
         match self {

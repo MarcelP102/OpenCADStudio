@@ -24,6 +24,9 @@ pub struct Ctx<'a, 'l> {
     pub tint: Option<Side>,
     /// Draws a toolbar's controls.
     pub controls: &'l super::controls::ControlView<'a>,
+    /// The rows each side keeps while a toolbar is dragged (by
+    /// `Side::index`): empty rows fill a band up to that.
+    pub held_rows: [usize; 4],
 }
 
 /// The id a toolbar reports its bounds under.
@@ -163,7 +166,8 @@ pub fn band<'a>(ctx: &Ctx<'a, '_>, side: Side, band_len: f32) -> Option<Element<
         })
     };
     let rows = ctx.layout.rows(side, band_len, &len);
-    if rows.is_empty() {
+    let held = ctx.held_rows[side.index()];
+    if rows.is_empty() && held == 0 {
         return None;
     }
     let thickness = tm::row_thickness(ctx.size);
@@ -190,6 +194,14 @@ pub fn band<'a>(ctx: &Ctx<'a, '_>, side: Side, band_len: f32) -> Option<Element<
             row(parts).height(thickness).align_y(iced::Center).into()
         } else {
             column(parts).width(thickness).align_x(iced::Center).into()
+        });
+    }
+    // While a toolbar is dragged away, its band keeps its depth.
+    for _ in lines.len()..held {
+        lines.push(if side.horizontal() {
+            Space::new().width(Length::Fill).height(thickness).into()
+        } else {
+            Space::new().width(thickness).height(Length::Fill).into()
         });
     }
     // Row 0 sits at the window edge.

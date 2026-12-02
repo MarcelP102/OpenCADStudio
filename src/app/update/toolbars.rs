@@ -184,6 +184,7 @@ impl OpenCADStudio {
         grab: Option<iced::Vector>,
         from: Option<Placement>,
         base: Option<ToolbarLayout>,
+        held_rows: [usize; 4],
         at: iced::Point,
     ) {
         use crate::ui::style::toolbar_metrics as tm;
@@ -207,10 +208,7 @@ impl OpenCADStudio {
             Some(Placement::Floating { cols, .. }) => cols,
             _ => 0,
         };
-        let (width, height) = self.win_size;
-        let window = iced::Rectangle::new(iced::Point::ORIGIN, iced::Size::new(width, height));
-        let area =
-            crate::ui::wrap_bar::recent_bounds(crate::ui::toolbars::AREA_ID).unwrap_or(window);
+        let area = self.toolbar_area();
         let target = {
             let cui = self.cui.resolved();
             let lengths = |other: &str| {
@@ -223,6 +221,7 @@ impl OpenCADStudio {
                 len: docked_len(&toolbar, size, false),
                 grab: tm::GRIP / 2.0,
                 lengths: &lengths,
+                held: held_rows,
             };
             // Ctrl keeps it floating; so does a lock on docked toolbars.
             let float_only =
@@ -261,7 +260,32 @@ impl OpenCADStudio {
             base: Some(base),
             target: Some(target),
             at: Some(at),
+            held_rows,
         });
+    }
+
+    /// The area the toolbar bands sit in (the window before it is laid
+    /// out).
+    fn toolbar_area(&self) -> iced::Rectangle {
+        let (width, height) = self.win_size;
+        let window = iced::Rectangle::new(iced::Point::ORIGIN, iced::Size::new(width, height));
+        crate::ui::wrap_bar::recent_bounds(crate::ui::toolbars::AREA_ID).unwrap_or(window)
+    }
+
+    /// The rows on each side of the current layout, as the bands show them.
+    fn toolbar_rows_per_side(&self) -> [usize; 4] {
+        use crate::ui::toolbars::band::docked_len;
+        let size = self.toolbar_button_size();
+        let cui = self.cui.resolved();
+        let lengths = |alias: &str| {
+            cui.toolbar(alias)
+                .map_or(0.0, |t| docked_len(t, size, false))
+        };
+        crate::ui::toolbars::layout::rows_per_side(
+            &self.toolbar_layout(),
+            self.toolbar_area(),
+            &lengths,
+        )
     }
 
     /// Customize…: the customization window, on toolbar `toolbar`.
@@ -324,6 +348,7 @@ impl OpenCADStudio {
                 }
                 let layout = self.toolbar_layout();
                 let from = layout.placement(&alias);
+                let held_rows = self.toolbar_rows_per_side();
                 let mut base = layout;
                 base.hide(&alias);
                 self.toolbars_ui.gesture = Some(Gesture::Drag {
@@ -333,6 +358,7 @@ impl OpenCADStudio {
                     base: Some(base),
                     target: None,
                     at: None,
+                    held_rows,
                 });
             }
             Msg::PointerMove(at) => self.toolbar_pointer_move(at),
@@ -465,8 +491,9 @@ impl OpenCADStudio {
                 grab,
                 from,
                 base,
+                held_rows,
                 ..
-            }) => self.toolbar_drag_move(alias, grab, from, base, at),
+            }) => self.toolbar_drag_move(alias, grab, from, base, held_rows, at),
             None => {}
         }
     }

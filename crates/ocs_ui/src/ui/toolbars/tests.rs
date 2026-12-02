@@ -27,6 +27,7 @@ fn ctx<'a>(lengths: &'a dyn Fn(&str) -> f32) -> DropContext<'a> {
         len: 200.0,
         grab: 5.0,
         lengths,
+        held: [0; 4],
     }
 }
 
@@ -162,6 +163,41 @@ fn a_new_row_between_rows_moves_the_outer_ones_in() {
     // Hiding the middle row closes the gap.
     layout.hide("c");
     assert_eq!(layout.placement("b"), Some(docked(Side::Left, 1, 0.0)));
+}
+
+/// A toolbar dragged out of the only left row: the band keeps its depth
+/// while the drag lasts, so dropping it back where it was docks it again.
+#[test]
+fn a_band_keeps_its_rows_while_a_toolbar_is_dragged_away() {
+    let mut layout = ToolbarLayout::default();
+    layout.show("a", docked(Side::Left, 0, 0.0));
+    layout.show("b", docked(Side::Left, 1, 0.0));
+    let held = rows_per_side(&layout, area(), &len);
+    assert_eq!(held[Side::Left.index()], 2);
+    let mut ctx = ctx(&len);
+    // In b's row, which collapses once b is taken out.
+    let point = Point::new(THICK * 1.5 + tm_margin(), 300.0);
+    assert!(matches!(
+        drop_target(&layout, "b", &ctx, point, false),
+        DropTarget::Float(_)
+    ));
+    ctx.held = held;
+    assert!(
+        matches!(
+            drop_target(&layout, "b", &ctx, point, false),
+            DropTarget::NewRow {
+                side: Side::Left,
+                row: 1,
+                ..
+            }
+        ),
+        "the held row takes it back"
+    );
+}
+
+/// Past the drop margin of a one-row band, inside a held second row.
+fn tm_margin() -> f32 {
+    crate::ui::style::toolbar_metrics::DROP_MARGIN
 }
 
 #[test]

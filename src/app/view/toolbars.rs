@@ -37,6 +37,11 @@ impl OpenCADStudio {
                 .as_ref()
                 .and_then(|g| g.dock_side()),
             controls: &controls,
+            held_rows: self
+                .toolbars_ui
+                .gesture
+                .as_ref()
+                .map_or([0; 4], |g| g.held_rows()),
         };
         let (width, height) = self.win_size;
         let side_len = crate::ui::wrap_bar::recent_bounds(super::VIEWPORT_CAPTURE_BOUNDS_ID)
@@ -93,6 +98,11 @@ impl OpenCADStudio {
                 .as_ref()
                 .and_then(|g| g.dock_side()),
             controls: &controls,
+            held_rows: self
+                .toolbars_ui
+                .gesture
+                .as_ref()
+                .map_or([0; 4], |g| g.held_rows()),
         };
         let window = iced::Rectangle::new(
             iced::Point::ORIGIN,
