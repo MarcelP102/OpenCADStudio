@@ -233,27 +233,26 @@ fn the_qat_matches_the_ribbon_default() {
     assert_eq!(mapped, default_qat());
 }
 
+/// The menus as ported from the menu bar's former table: 352 commands,
+/// and the toolbar list generated in two places.
 #[test]
-fn the_menus_match_the_menu_bar() {
-    fn walk(path: &str, items: &[MenuItem], out: &mut Vec<String>) {
+fn the_menus_keep_every_command_of_the_menu_bar() {
+    fn walk(items: &[MenuItem], commands: &mut usize, generated: &mut usize) {
         for item in items {
             match item {
-                MenuItem::Item(tool) => out.push(format!(
-                    "{path}: {} | {} | {}",
-                    tool.title, tool.command, tool.shortcut
-                )),
-                MenuItem::Separator => out.push(format!("{path}: ---")),
-                MenuItem::Sub(sub) if sub.generated == "toolbars" => {
-                    out.push(format!("{path}: [{}]", sub.title))
+                MenuItem::Item(tool) => {
+                    assert!(!tool.command.is_empty(), "{} has no command", tool.title);
+                    *commands += 1;
                 }
-                MenuItem::Sub(sub) => walk(&format!("{path} > {}", sub.title), &sub.items, out),
+                MenuItem::Separator => {}
+                MenuItem::Sub(sub) if sub.generated == "toolbars" => *generated += 1,
+                MenuItem::Sub(sub) => walk(&sub.items, commands, generated),
             }
         }
     }
-    let file = main();
-    let mut flat = Vec::new();
-    for menu in &file.menus {
-        walk(&menu.title, &menu.items, &mut flat);
+    let (mut commands, mut generated) = (0, 0);
+    for menu in &main().menus {
+        walk(&menu.items, &mut commands, &mut generated);
     }
-    assert_eq!(flat, crate::ui::menu_bar::flat_menus());
+    assert_eq!((commands, generated), (352, 2));
 }

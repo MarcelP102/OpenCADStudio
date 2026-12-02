@@ -19,9 +19,15 @@ impl OpenCADStudio {
     pub(in crate::app) fn load_customization(&mut self) {
         let loaded = crate::ui::cui::store::load();
         self.cui = loaded.cui;
+        self.cui_changed();
         for problem in loaded.problems {
             self.command_line
                 .push_error(&crate::tr!("cui", "read-failed", problem = problem));
         }
+    }
+
+    /// The customization in effect changed: the menu bar follows it.
+    pub(in crate::app) fn cui_changed(&mut self) {
+        crate::ui::menu_bar::set_menus(self.cui.resolved());
     }
 }

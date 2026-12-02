@@ -2,6 +2,7 @@
 //! command, so the menus stay a view of the command set rather than a second
 //! implementation of it.
 
+use crate::ui::cui;
 use crate::ui::message::Message;
 use crate::ui::style::{chrome, kit_metrics as km, text as ui_text};
 use iced::advanced::layout::{self, Layout};
@@ -18,18 +19,6 @@ use iced_aw::menu::{DrawPath, Item, Menu, MenuBar};
 const ROW_H: f32 = 25.0;
 const TITLE_H: f32 = 20.0;
 
-/// One menu entry.
-#[derive(Clone, Copy)]
-enum Entry {
-    /// Label, command line (a space separates the answers to its prompts,
-    /// as in a menu macro) and shortcut text.
-    Cmd(&'static str, &'static str, &'static str),
-    Sep,
-    /// Label and the entries of a submenu.
-    Sub(&'static str, &'static [Entry]),
-}
-
-use Entry::{Cmd, Sep, Sub};
 use crate::ui::messages::TabMsg;
 
 /// Where the classic pull-down menus show (MENUBAR 1). Kept with the menu
@@ -44,671 +33,72 @@ pub enum MenuBarPosition {
     OwnRow,
 }
 
-/// The Toolbars submenu: each entry shows that ribbon panel as a toolbar
-/// over the drawing, or puts it back. `TOOLBAR` alone lists them all.
-// The default toolbars; each entry shows or hides one. Until the menus
-// come from the customization file this list is kept by hand.
-const TOOLBARS: &[Entry] = &[
-    Cmd("Standard", "TOOLBAR standard", ""),
-    Cmd("Styles", "TOOLBAR styles", ""),
-    Cmd("Layers", "TOOLBAR layers", ""),
-    Cmd("Properties", "TOOLBAR properties", ""),
-    Cmd("Draw", "TOOLBAR draw", ""),
-    Cmd("Modify", "TOOLBAR modify", ""),
-    Sep,
-    Cmd("Dimension", "TOOLBAR dimension", ""),
-    Cmd("Object Snap", "TOOLBAR object-snap", ""),
-    Cmd("Inquiry", "TOOLBAR inquiry", ""),
-    Cmd("UCS", "TOOLBAR ucs", ""),
-    Cmd("View", "TOOLBAR view", ""),
-    Cmd("Zoom", "TOOLBAR zoom", ""),
-    Cmd("Draw Order", "TOOLBAR draw-order", ""),
-    Cmd("Text", "TOOLBAR text", ""),
-    Cmd("Insert", "TOOLBAR insert", ""),
-    Cmd("Layouts", "TOOLBAR layouts", ""),
-    Sep,
-    Cmd("Modeling", "TOOLBAR modeling", ""),
-    Cmd("Solid Editing", "TOOLBAR solid-editing", ""),
-];
+/// The menus in effect and the toolbars the generated Toolbars submenu
+/// lists, set by the app when the customization changes.
+struct MenuSet {
+    menus: Vec<cui::Menu>,
+    /// Alias and title of each listable toolbar.
+    toolbars: Vec<(String, String)>,
+    /// Counts the changes, so cached rows are rebuilt.
+    generation: u64,
+}
 
-/// The menus in menu-bar order. The Window menu also lists the open
-/// drawings (see `view`).
-const MENUS: &[(&str, &[Entry])] = &[
-    (
-        "File",
-        &[
-            Cmd("New...", "NEW", "Ctrl+N"),
-            Cmd("New Sheet Set...", "NEWSHEETSET", ""),
-            Cmd("Open...", "OPEN", "Ctrl+O"),
-            Cmd("Open Sheet Set...", "OPENSHEETSET", ""),
-            Cmd("Load Markup Set...", "MARKUP", ""),
-            Cmd("Close", "CLOSE", ""),
-            Sep,
-            Cmd("Import...", "IMPORT", ""),
-            Cmd("Attach...", "ATTACH", ""),
-            Sep,
-            Cmd("Save", "QSAVE", "Ctrl+S"),
-            Cmd("Save As...", "SAVEAS", "Ctrl+Shift+S"),
-            Cmd("Export...", "EXPORT", ""),
-            Cmd("Export STL", "STLOUT", ""),
-            Cmd("Export STEP AP214", "STEPOUT", ""),
-            Cmd("eTransmit...", "ETRANSMIT", ""),
-            Sep,
-            Cmd("Page Setup Manager...", "PAGESETUP", ""),
-            Cmd("Plotter Manager...", "PLOTTERMANAGER", ""),
-            Cmd("Plot Style Manager...", "STYLESMANAGER", ""),
-            Cmd("Plot Preview", "PREVIEW", ""),
-            Cmd("Plot...", "PLOT", "Ctrl+P"),
-            Cmd("Publish...", "PUBLISH", ""),
-            Cmd("View Plot and Publish Details...", "VIEWPLOTDETAILS", ""),
-            Sep,
-            Sub(
-                "Drawing Utilities",
-                &[
-                    Cmd("Audit", "AUDIT", ""),
-                    Cmd("Status", "STATUS", ""),
-                    Cmd("Purge...", "PURGE", ""),
-                    Cmd("Recover...", "RECOVER", ""),
-                    Cmd("Recover Drawing and Xrefs...", "RECOVERALL", ""),
-                ],
-            ),
-            Cmd("Send...", "SEND", ""),
-            Cmd("Drawing Properties...", "DWGPROPS", ""),
-            Sep,
-            Cmd("Exit", "QUIT", "Ctrl+Q"),
-        ],
-    ),
-    (
-        "Edit",
-        &[
-            Cmd("Undo", "U", "Ctrl+Z"),
-            Cmd("Redo", "MREDO", "Ctrl+Y"),
-            Sep,
-            Cmd("Cut", "CUTCLIP", "Ctrl+X"),
-            Cmd("Copy", "COPYCLIP", "Ctrl+C"),
-            Cmd("Copy with Base Point", "COPYBASE", "Ctrl+Shift+C"),
-            Cmd("Cut with Base Point", "CUTBASE", "Ctrl+Shift+X"),
-            Cmd("Copy Link", "COPYLINK", ""),
-            Cmd("Paste", "PASTECLIP", "Ctrl+V"),
-            Cmd("Paste as Block", "PASTEBLOCK", "Ctrl+Shift+V"),
-            Cmd("Paste as Hyperlink", "PASTEASHYPERLINK", ""),
-            Cmd("Paste to Original Coordinates", "PASTEORIG", ""),
-            Cmd("Paste Special...", "PASTESPEC", ""),
-            Sep,
-            Cmd("Clear", "ERASE", "Del"),
-            Cmd("Select All", "AI_SELALL", "Ctrl+A"),
-            Sep,
-            Cmd("OLE Links...", "OLELINKS", ""),
-            Cmd("Find...", "FIND", ""),
-        ],
-    ),
-    (
-        "View",
-        &[
-            Cmd("Redraw", "REDRAWALL", ""),
-            Cmd("Regen", "REGEN", ""),
-            Cmd("Regen All", "REGENALL", ""),
-            Sep,
-            Sub(
-                "Zoom",
-                &[
-                    Cmd("Realtime", "ZOOM", ""),
-                    Cmd("Previous", "ZOOM P", ""),
-                    Cmd("Window", "ZOOM W", ""),
-                    Cmd("Dynamic", "ZOOM D", ""),
-                    Cmd("Scale", "ZOOM S", ""),
-                    Cmd("Center", "ZOOM C", ""),
-                    Cmd("Object", "ZOOM O", ""),
-                    Sep,
-                    Cmd("In", "ZOOM 2X", ""),
-                    Cmd("Out", "ZOOM .5X", ""),
-                    Sep,
-                    Cmd("All", "ZOOM A", ""),
-                    Cmd("Extents", "ZOOM E", ""),
-                ],
-            ),
-            Sub(
-                "Pan",
-                &[
-                    Cmd("Realtime", "PAN", ""),
-                    Cmd("Point", "-PAN", ""),
-                    Sep,
-                    Cmd("Left", "PANLEFT", ""),
-                    Cmd("Right", "PANRIGHT", ""),
-                    Cmd("Up", "PANUP", ""),
-                    Cmd("Down", "PANDOWN", ""),
-                ],
-            ),
-            Sep,
-            Cmd("Clean Screen", "CLEANSCREEN", "Ctrl+0"),
-            Sep,
-            Sub(
-                "Viewports",
-                &[
-                    Cmd("Named Viewports...", "VPORTS", ""),
-                    Cmd("New Viewports...", "VPORTS", ""),
-                    Sep,
-                    Cmd("1 Viewport", "-VPORTS 1", ""),
-                    Cmd("2 Viewports", "-VPORTS 2", ""),
-                    Cmd("3 Viewports", "-VPORTS 3", ""),
-                    Cmd("4 Viewports", "-VPORTS 4", ""),
-                    Sep,
-                    Cmd("Join", "VPJOIN", ""),
-                ],
-            ),
-            Cmd("Named Views...", "VIEW", ""),
-            Sub(
-                "3D Views",
-                &[
-                    Cmd("Viewpoint Presets...", "DDVPOINT", ""),
-                    Cmd("Plan View", "PLAN", ""),
-                    Sep,
-                    Cmd("Top", "-VIEW TOP", ""),
-                    Cmd("Bottom", "-VIEW BOTTOM", ""),
-                    Cmd("Left", "-VIEW LEFT", ""),
-                    Cmd("Right", "-VIEW RIGHT", ""),
-                    Cmd("Front", "-VIEW FRONT", ""),
-                    Cmd("Back", "-VIEW BACK", ""),
-                    Sep,
-                    Cmd("SW Isometric", "-VIEW SWISO", ""),
-                    Cmd("SE Isometric", "-VIEW SEISO", ""),
-                    Cmd("NE Isometric", "-VIEW NEISO", ""),
-                    Cmd("NW Isometric", "-VIEW NWISO", ""),
-                ],
-            ),
-            Sep,
-            Sub(
-                "Visual Styles",
-                &[
-                    Cmd("2D Wireframe", "VSCURRENT 2", ""),
-                    Cmd("Wireframe", "VSCURRENT W", ""),
-                    Cmd("Hidden", "VSCURRENT H", ""),
-                    Cmd("Realistic", "VSCURRENT R", ""),
-                    Cmd("Conceptual", "VSCURRENT C", ""),
-                    Cmd("Shaded", "VSCURRENT S", ""),
-                    Sep,
-                    Cmd("Visual Styles Manager...", "VISUALSTYLES", ""),
-                ],
-            ),
-            Sep,
-            Sub(
-                "Display",
-                &[
-                    Cmd("UCS Icon", "UCSICON", ""),
-                    Cmd("Attribute Display", "ATTDISP", ""),
-                    Cmd("Text Window", "TEXTSCR", "Ctrl+F2"),
-                ],
-            ),
-            Sub("Toolbars", TOOLBARS),
-        ],
-    ),
-    (
-        "Insert",
-        &[
-            Cmd("Block...", "INSERT", ""),
-            Cmd("DWG Reference...", "XATTACH", ""),
-            Cmd("DWF Underlay...", "DWFATTACH", ""),
-            Cmd("DGN Underlay...", "DGNATTACH", ""),
-            Cmd("PDF Underlay...", "PDFATTACH", ""),
-            Cmd("Raster Image Reference...", "IMAGEATTACH", ""),
-            Sep,
-            Cmd("Field...", "FIELD", ""),
-            Sep,
-            Sub(
-                "Layout",
-                &[
-                    Cmd("New Layout", "LAYOUT N", ""),
-                    Cmd("Layout from Template...", "LAYOUT T", ""),
-                    Cmd("Create Layout Wizard", "LAYOUTWIZARD", ""),
-                ],
-            ),
-            Sep,
-            Cmd("OLE Object...", "INSERTOBJ", ""),
-            Sep,
-            Cmd("External References", "EXTERNALREFERENCES", ""),
-            Cmd("Hyperlink...", "HYPERLINK", "Ctrl+K"),
-        ],
-    ),
-    (
-        "Format",
-        &[
-            Cmd("Layer...", "LAYERS", ""),
-            Cmd("Layer States Manager...", "LAYERSTATE", ""),
-            Cmd("Layer Walk...", "LAYWALK", ""),
-            Sub(
-                "Layer Tools",
-                &[
-                    Cmd("Make Object's Layer Current", "LAYMCUR", ""),
-                    Cmd("Layer Previous", "LAYERP", ""),
-                    Cmd("Layer Match", "LAYMCH", ""),
-                    Cmd("Change to Current Layer", "LAYCUR", ""),
-                    Cmd("Copy Objects to New Layer", "COPYTOLAYER", ""),
-                    Sep,
-                    Cmd("Layer Isolate", "LAYISO", ""),
-                    Cmd("Layer Unisolate", "LAYUNISO", ""),
-                    Cmd("Layer Off", "LAYOFF", ""),
-                    Cmd("Turn All Layers On", "LAYON", ""),
-                    Cmd("Layer Freeze", "LAYFRZ", ""),
-                    Cmd("Thaw All Layers", "LAYTHW", ""),
-                    Cmd("Layer Lock", "LAYLCK", ""),
-                    Cmd("Layer Unlock", "LAYULK", ""),
-                    Sep,
-                    Cmd("Layer Merge", "LAYMRG", ""),
-                    Cmd("Layer Delete", "LAYDEL", ""),
-                ],
-            ),
-            Sep,
-            Cmd("Color...", "COLOR", ""),
-            Cmd("Linetype...", "LINETYPE", ""),
-            Cmd("Lineweight...", "LWEIGHT", ""),
-            Cmd("Transparency", "TRANSPARENCY", ""),
-            Cmd("Scale List...", "SCALELISTEDIT", ""),
-            Sep,
-            Cmd("Text Style...", "STYLE", ""),
-            Cmd("Dimension Style...", "DIMSTYLE", ""),
-            Cmd("Table Style...", "TABLESTYLE", ""),
-            Cmd("Multileader Style...", "MLEADERSTYLE", ""),
-            Cmd("Plot Style...", "PLOTSTYLE", ""),
-            Cmd("Point Style...", "PTYPE", ""),
-            Cmd("Multiline Style...", "MLSTYLE", ""),
-            Sep,
-            Cmd("Units...", "UNITS", ""),
-            Cmd("Thickness", "THICKNESS", ""),
-            Cmd("Drawing Limits", "LIMITS", ""),
-            Sep,
-            Cmd("Rename...", "RENAME", ""),
-        ],
-    ),
-    (
-        "Tools",
-        &[
-            Sub(
-                "Workspaces",
-                &[
-                    Cmd("Ribbon", "WSCURRENT RIBBON", ""),
-                    Cmd("Classic", "WSCURRENT CLASSIC", ""),
-                    Sep,
-                    Cmd("Customize...", "CUI", ""),
-                ],
-            ),
-            Sub(
-                "Palettes",
-                &[
-                    Cmd("Properties", "PROPERTIES", "Ctrl+1"),
-                    Cmd("Layers", "LAYERS", ""),
-                    Cmd("Design Center", "ADCENTER", "Ctrl+2"),
-                    Cmd("Tool Palettes", "TOOLPALETTES", "Ctrl+3"),
-                    Cmd("Sheet Set Manager", "SHEETSET", "Ctrl+4"),
-                    Cmd("Markup Set Manager", "MARKUP", "Ctrl+7"),
-                    Cmd("QuickCalc", "QUICKCALC", "Ctrl+8"),
-                    Cmd("External References", "EXTERNALREFERENCES", ""),
-                ],
-            ),
-            Sub("Toolbars", TOOLBARS),
-            Cmd("Command Line", "COMMANDLINETOGGLE", "Ctrl+9"),
-            Cmd("Clean Screen", "CLEANSCREEN", "Ctrl+0"),
-            Sep,
-            Cmd("Spelling", "SPELL", ""),
-            Sep,
-            // Selection (#2611 mockup, Menus): saved filters are in FILTER's
-            // list and the drawing's right-click menu.
-            Cmd("Quick Select...", "QSELECT", ""),
-            Cmd("Filter...", "FILTER", ""),
-            Cmd("Select Similar", "SELECTSIMILAR", ""),
-            Cmd("Select All", "SELECTALL", "Ctrl+A"),
-            Sep,
-            Sub(
-                "Draw Order",
-                &[
-                    Cmd("Bring to Front", "DRAWORDER F", ""),
-                    Cmd("Send to Back", "DRAWORDER B", ""),
-                    Cmd("Bring Above Objects", "DRAWORDER A", ""),
-                    Cmd("Send Under Objects", "DRAWORDER U", ""),
-                    Sep,
-                    Cmd("Bring Text to Front", "TEXTTOFRONT T", ""),
-                    Cmd("Bring Dimensions to Front", "TEXTTOFRONT D", ""),
-                    Cmd("Bring Leaders to Front", "TEXTTOFRONT L", ""),
-                    Cmd("Send Hatches to Back", "HATCHTOBACK", ""),
-                ],
-            ),
-            Sub(
-                "Inquiry",
-                &[
-                    Cmd("Distance", "MEASUREGEOM D", ""),
-                    Cmd("Radius", "MEASUREGEOM R", ""),
-                    Cmd("Angle", "MEASUREGEOM A", ""),
-                    Cmd("Area", "MEASUREGEOM AR", ""),
-                    Cmd("Volume", "MEASUREGEOM V", ""),
-                    Sep,
-                    Cmd("Region/Mass Properties", "MASSPROP", ""),
-                    Cmd("List", "LIST", ""),
-                    Cmd("ID Point", "ID", ""),
-                    Cmd("Time", "TIME", ""),
-                    Cmd("Status", "STATUS", ""),
-                    Cmd("Set Variable", "SETVAR", ""),
-                ],
-            ),
-            Sep,
-            Cmd("Update Fields", "UPDATEFIELD", ""),
-            Cmd("Block Editor", "BEDIT", ""),
-            Cmd("Data Extraction...", "DATAEXTRACTION", ""),
-            Sep,
-            Cmd("Load Application...", "APPLOAD", ""),
-            Cmd("Run Script...", "SCRIPT", ""),
-            Sep,
-            Cmd("Named UCS...", "UCSMAN", ""),
-            Sub(
-                "New UCS",
-                &[
-                    Cmd("World", "UCS W", ""),
-                    Cmd("Origin", "UCS O", ""),
-                    Cmd("3 Point", "UCS 3", ""),
-                    Cmd("Object", "UCS OB", ""),
-                    Cmd("View", "UCS V", ""),
-                ],
-            ),
-            Cmd("Geographic Location...", "GEOGRAPHICLOCATION", ""),
-            Sep,
-            Cmd("Drafting Settings...", "DSETTINGS", ""),
-            Sub(
-                "Customize",
-                &[
-                    Cmd("Interface...", "CUI", ""),
-                    Cmd("Tool Palettes...", "CUSTOMIZE", ""),
-                    Cmd("Edit Program Parameters (ocad.pgp)", "AI_EDITCUSTFILE", ""),
-                ],
-            ),
-            Cmd("Options...", "OPTIONS", ""),
-        ],
-    ),
-    (
-        "Draw",
-        &[
-            Cmd("Line", "LINE", ""),
-            Cmd("Ray", "RAY", ""),
-            Cmd("Construction Line", "XLINE", ""),
-            Cmd("Multiline", "MLINE", ""),
-            Sep,
-            Cmd("Polyline", "PLINE", ""),
-            Cmd("3D Polyline", "3DPOLY", ""),
-            Cmd("Polygon", "POLYGON", ""),
-            Cmd("Rectangle", "RECTANG", ""),
-            Cmd("Helix", "HELIX", ""),
-            Sep,
-            Sub(
-                "Arc",
-                &[
-                    Cmd("3 Points", "ARC", ""),
-                    Cmd("Start, Center, End", "ARC SCE", ""),
-                    Cmd("Start, Center, Angle", "ARC SCA", ""),
-                    Cmd("Start, Center, Length", "ARC SCL", ""),
-                    Cmd("Start, End, Angle", "ARC SEA", ""),
-                    Cmd("Start, End, Direction", "ARC SED", ""),
-                    Cmd("Start, End, Radius", "ARC SER", ""),
-                    Sep,
-                    Cmd("Center, Start, End", "ARC CSE", ""),
-                    Cmd("Center, Start, Angle", "ARC CSA", ""),
-                    Cmd("Center, Start, Length", "ARC CSL", ""),
-                    Sep,
-                    Cmd("Continue", "ARC C", ""),
-                ],
-            ),
-            Sub(
-                "Circle",
-                &[
-                    Cmd("Center, Radius", "CIRCLE", ""),
-                    Cmd("Center, Diameter", "CIRCLE D", ""),
-                    Sep,
-                    Cmd("2 Points", "CIRCLE 2P", ""),
-                    Cmd("3 Points", "CIRCLE 3P", ""),
-                    Sep,
-                    Cmd("Tan, Tan, Radius", "CIRCLE TTR", ""),
-                    Cmd("Tan, Tan, Tan", "CIRCLE TTT", ""),
-                ],
-            ),
-            Cmd("Donut", "DONUT", ""),
-            Sub(
-                "Spline",
-                &[
-                    Cmd("Fit Points", "SPLINE F", ""),
-                    Cmd("Control Vertices", "SPLINE CV", ""),
-                ],
-            ),
-            Sub(
-                "Ellipse",
-                &[
-                    Cmd("Center", "ELLIPSE C", ""),
-                    Cmd("Axis, End", "ELLIPSE", ""),
-                    Cmd("Arc", "ELLIPSE A", ""),
-                ],
-            ),
-            Sub(
-                "Block",
-                &[
-                    Cmd("Make...", "BLOCK", ""),
-                    Cmd("Write Block...", "WBLOCK", ""),
-                    Cmd("Base", "BASE", ""),
-                    Sep,
-                    Cmd("Define Attributes...", "ATTDEF", ""),
-                ],
-            ),
-            Cmd("Table...", "TABLE", ""),
-            Sub(
-                "Point",
-                &[
-                    Cmd("Single Point", "POINT", ""),
-                    Cmd("Multiple Point", "POINT M", ""),
-                    Sep,
-                    Cmd("Divide", "DIVIDE", ""),
-                    Cmd("Measure", "MEASURE", ""),
-                ],
-            ),
-            Sep,
-            Cmd("Hatch...", "HATCH", ""),
-            Cmd("Gradient...", "GRADIENT", ""),
-            Cmd("Boundary...", "BOUNDARY", ""),
-            Cmd("Region", "REGION", ""),
-            Cmd("Wipeout", "WIPEOUT", ""),
-            Cmd("Revision Cloud", "REVCLOUD", ""),
-            Sep,
-            Sub(
-                "Text",
-                &[
-                    Cmd("Multiline Text...", "MTEXT", ""),
-                    Cmd("Single Line Text", "TEXT", ""),
-                ],
-            ),
-        ],
-    ),
-    (
-        "Dimension",
-        &[
-            Cmd("Quick Dimension", "QDIM", ""),
-            Cmd("Dimension", "DIM", ""),
-            Sep,
-            Cmd("Linear", "DIMLINEAR", ""),
-            Cmd("Aligned", "DIMALIGNED", ""),
-            Cmd("Arc Length", "DIMARC", ""),
-            Cmd("Ordinate", "DIMORDINATE", ""),
-            Sep,
-            Cmd("Radius", "DIMRADIUS", ""),
-            Cmd("Jogged", "DIMJOGGED", ""),
-            Cmd("Diameter", "DIMDIAMETER", ""),
-            Cmd("Angular", "DIMANGULAR", ""),
-            Sep,
-            Cmd("Baseline", "DIMBASELINE", ""),
-            Cmd("Continue", "DIMCONTINUE", ""),
-            Cmd("Dimension Space", "DIMSPACE", ""),
-            Cmd("Dimension Break", "DIMBREAK", ""),
-            Sep,
-            Cmd("Multileader", "MLEADER", ""),
-            Cmd("Tolerance...", "TOLERANCE", ""),
-            Cmd("Center Mark", "DIMCENTER", ""),
-            Cmd("Inspection", "DIMINSPECT", ""),
-            Cmd("Jogged Linear", "DIMJOGLINE", ""),
-            Sep,
-            Cmd("Oblique", "DIMEDIT O", ""),
-            Sub(
-                "Align Text",
-                &[
-                    Cmd("Home", "DIMTEDIT H", ""),
-                    Cmd("Angle", "DIMTEDIT A", ""),
-                    Sep,
-                    Cmd("Left", "DIMTEDIT L", ""),
-                    Cmd("Center", "DIMTEDIT C", ""),
-                    Cmd("Right", "DIMTEDIT R", ""),
-                ],
-            ),
-            Sep,
-            Cmd("Dimension Style...", "DIMSTYLE", ""),
-            Cmd("Override", "DIMOVERRIDE", ""),
-            Cmd("Update", "-DIMSTYLE A", ""),
-            Cmd("Reassociate Dimensions", "DIMREASSOCIATE", ""),
-        ],
-    ),
-    (
-        "Modify",
-        &[
-            Cmd("Properties", "PROPERTIES", "Ctrl+1"),
-            Cmd("Match Properties", "MATCHPROP", ""),
-            Cmd("Change to ByLayer", "SETBYLAYER", ""),
-            Sub(
-                "Object",
-                &[
-                    Cmd("Hatch...", "HATCHEDIT", ""),
-                    Cmd("Polyline", "PEDIT", ""),
-                    Cmd("Spline", "SPLINEDIT", ""),
-                    Cmd("Multiline...", "MLEDIT", ""),
-                    Sep,
-                    Cmd("Block Description...", "BLOCKDESC", ""),
-                    Cmd("Attribute", "EATTEDIT", ""),
-                    Sep,
-                    Cmd("Text Edit...", "TEXTEDIT", ""),
-                    Cmd("Text Scale", "SCALETEXT", ""),
-                    Cmd("Text Justify", "JUSTIFYTEXT", ""),
-                ],
-            ),
-            Sub(
-                "Clip",
-                &[
-                    Cmd("Xref", "XCLIP", ""),
-                    Cmd("Image", "IMAGECLIP", ""),
-                    Cmd("Underlay", "CLIP", ""),
-                    Cmd("Viewport", "VPCLIP", ""),
-                ],
-            ),
-            Sep,
-            Cmd("Erase", "ERASE", ""),
-            Cmd("Copy", "COPY", ""),
-            Cmd("Mirror", "MIRROR", ""),
-            Cmd("Offset", "OFFSET", ""),
-            Sub(
-                "Array",
-                &[
-                    Cmd("Rectangular Array", "ARRAYRECT", ""),
-                    Cmd("Path Array", "ARRAYPATH", ""),
-                    Cmd("Polar Array", "ARRAYPOLAR", ""),
-                ],
-            ),
-            Cmd("Delete Duplicate Objects", "OVERKILL", ""),
-            Sep,
-            Cmd("Move", "MOVE", ""),
-            Cmd("Rotate", "ROTATE", ""),
-            Cmd("Scale", "SCALE", ""),
-            Cmd("Stretch", "STRETCH", ""),
-            Cmd("Lengthen", "LENGTHEN", ""),
-            Sep,
-            Cmd("Trim", "TRIM", ""),
-            Cmd("Extend", "EXTEND", ""),
-            Cmd("Break", "BREAK", ""),
-            Cmd("Join", "JOIN", ""),
-            Cmd("Chamfer", "CHAMFER", ""),
-            Cmd("Fillet", "FILLET", ""),
-            Sep,
-            Cmd("Change Space", "CHSPACE", ""),
-            Cmd("Explode", "EXPLODE", ""),
-        ],
-    ),
-    (
-        "Parametric",
-        &[
-            Cmd("AutoConstrain", "AUTOCONSTRAIN", ""),
-            Sub(
-                "Geometric Constraints",
-                &[
-                    Cmd("Coincident", "GCCOINCIDENT", ""),
-                    Cmd("Collinear", "GCCOLLINEAR", ""),
-                    Cmd("Concentric", "GCCONCENTRIC", ""),
-                    Cmd("Fix", "GCFIX", ""),
-                    Cmd("Parallel", "GCPARALLEL", ""),
-                    Cmd("Perpendicular", "GCPERPENDICULAR", ""),
-                    Cmd("Horizontal", "GCHORIZONTAL", ""),
-                    Cmd("Vertical", "GCVERTICAL", ""),
-                    Cmd("Tangent", "GCTANGENT", ""),
-                    Cmd("Smooth (G2)", "GCSMOOTH", ""),
-                    Cmd("Symmetric", "GCSYMMETRIC", ""),
-                    Cmd("Equal", "GCEQUAL", ""),
-                ],
-            ),
-            Sub(
-                "Constraint Bars",
-                &[
-                    Cmd("Select Objects", "CONSTRAINTBAR", ""),
-                    Cmd("Show All", "CONSTRAINTBAR S", ""),
-                    Cmd("Hide All", "CONSTRAINTBAR H", ""),
-                ],
-            ),
-            Sub(
-                "Dimensional Constraints",
-                &[
-                    Cmd("Aligned", "DCALIGNED", ""),
-                    Cmd("Horizontal", "DCHORIZONTAL", ""),
-                    Cmd("Vertical", "DCVERTICAL", ""),
-                    Cmd("Angular", "DCANGULAR", ""),
-                    Cmd("Radius", "DCRADIUS", ""),
-                    Cmd("Diameter", "DCDIAMETER", ""),
-                    Sep,
-                    Cmd("Convert", "DCCONVERT", ""),
-                ],
-            ),
-            Sub(
-                "Dynamic Dimensions",
-                &[
-                    Cmd("Select Objects", "DCDISPLAY", ""),
-                    Cmd("Show All", "DCDISPLAY S", ""),
-                    Cmd("Hide All", "DCDISPLAY H", ""),
-                ],
-            ),
-            Sep,
-            Cmd("Delete Constraints", "DELCONSTRAINT", ""),
-            Cmd("Constraint Settings...", "CONSTRAINTSETTINGS", ""),
-            Cmd("Parameters Manager", "PARAMETERS", ""),
-        ],
-    ),
-    (
-        "Window",
-        &[
-            Cmd("Close", "CLOSE", ""),
-            Cmd("Close All", "CLOSEALL", ""),
-            Sep,
-            Cmd("Cascade", "SYSWINDOWS C", ""),
-            Cmd("Tile Horizontally", "SYSWINDOWS H", ""),
-            Cmd("Tile Vertically", "SYSWINDOWS V", ""),
-            Cmd("Arrange Icons", "SYSWINDOWS A", ""),
-        ],
-    ),
-    (
-        "Help",
-        &[
-            Cmd("Help", "HELP", "F1"),
-            Cmd("Keyboard Shortcuts", "SHORTCUTS", ""),
-            Cmd("Send Feedback", "FEEDBACK", ""),
-            Sep,
-            Cmd("Check for Updates...", "CHECKFORUPDATES", ""),
-            Cmd("About Open CAD Studio", "ABOUT", ""),
-        ],
-    ),
-];
+fn menu_set() -> &'static std::sync::RwLock<std::sync::Arc<MenuSet>> {
+    static SET: std::sync::OnceLock<std::sync::RwLock<std::sync::Arc<MenuSet>>> =
+        std::sync::OnceLock::new();
+    SET.get_or_init(|| {
+        let main = cui::main_cui();
+        std::sync::RwLock::new(std::sync::Arc::new(MenuSet {
+            menus: main.menus.clone(),
+            toolbars: listable_toolbars(main),
+            generation: 0,
+        }))
+    })
+}
+
+fn listable_toolbars(file: &cui::CuiFile) -> Vec<(String, String)> {
+    file.toolbars
+        .iter()
+        .filter(|toolbar| !toolbar.flyout_only)
+        .map(|toolbar| (toolbar.alias.clone(), toolbar.title.clone()))
+        .collect()
+}
+
+/// The menu bar shows the menus of `file` (the customization in effect).
+pub fn set_menus(file: &cui::CuiFile) {
+    let mut set = menu_set()
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let generation = set.generation + 1;
+    *set = std::sync::Arc::new(MenuSet {
+        menus: file.menus.clone(),
+        toolbars: listable_toolbars(file),
+        generation,
+    });
+}
+
+fn current() -> std::sync::Arc<MenuSet> {
+    menu_set()
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
+/// A menu's or item's title as shown: a shipped one translated, without the
+/// `&` that marks its mnemonic.
+fn shown_title(title: &str) -> String {
+    let plain = title
+        .replace("&&", "\u{1}")
+        .replace('&', "")
+        .replace('\u{1}', "&");
+    crate::t!(&plain).into_owned()
+}
+
+/// Whether the Start tab keeps menu `menu`: it has no drawing for the
+/// others.
+fn start_menu(menu: &cui::Menu) -> bool {
+    START_MENUS.contains(&menu.alias.to_ascii_lowercase().as_str())
+}
 
 const ENTRY_H: f32 = km::MENU_ITEM_H;
 const ICON: f32 = crate::ui::style::ribbon_metrics::SMALL_ICON;
@@ -722,7 +112,7 @@ const ROW_PAD: f32 = km::MENU_PAD_X;
 const TAIL_GAP: f32 = 8.0;
 const ARROW: f32 = km::CARET;
 /// The menus the Start tab keeps: it has no drawing for the others.
-const START_MENUS: [&str; 3] = ["File", "Window", "Help"];
+const START_MENUS: [&str; 3] = ["file", "window", "help"];
 
 /// What the menu bar shows besides its fixed menus.
 pub struct MenuContext<'a> {
@@ -746,14 +136,16 @@ pub fn view_inline<'a>(context: MenuContext<'_>) -> Element<'a, Message> {
 }
 
 fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Message> {
+    let set = current();
     let menus = menu_rows(context.aliases);
-    let roots = MENUS
+    let roots = set
+        .menus
         .iter()
         .zip(menus.iter())
-        .filter(|((title, _), _)| !context.is_start || START_MENUS.contains(title))
-        .map(|(&(title, _), rows)| {
+        .filter(|(def, _)| !context.is_start || start_menu(def))
+        .map(|(def, rows)| {
             let mut extra = Vec::new();
-            if title == "Window" && !context.drawings.is_empty() {
+            if def.alias.eq_ignore_ascii_case("window") && !context.drawings.is_empty() {
                 extra.push(Row::Sep);
                 extra.extend(context.drawings.iter().enumerate().map(|(n, (tab, name))| {
                     Row::Cmd {
@@ -767,7 +159,7 @@ fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Messa
             let rows: Vec<&Row> = rows.iter().chain(&extra).collect();
             Item::with_menu(
                 Title::new(
-                    container(text(crate::t!(title).into_owned()).size(12))
+                    container(text(shown_title(&def.title)).size(12))
                         .center_y(TITLE_H)
                         .padding([0, 9]),
                 ),
@@ -816,10 +208,11 @@ pub const MENUS_ID: &str = "menu_bar_menus";
 
 /// The width the menu titles take side by side (as the bar draws them).
 pub fn menus_width(is_start: bool) -> f32 {
-    MENUS
+    current()
+        .menus
         .iter()
-        .filter(|(title, _)| !is_start || START_MENUS.contains(title))
-        .map(|(title, _)| title_width(&crate::t!(*title)))
+        .filter(|menu| !is_start || start_menu(menu))
+        .map(|menu| title_width(&shown_title(&menu.title)))
         .sum()
 }
 
@@ -833,12 +226,21 @@ fn title_width(label: &str) -> f32 {
 pub fn menu_for_letter(letter: char, is_start: bool) -> Option<(usize, f32)> {
     let letter = letter.to_uppercase().next()?;
     let mut x = 0.0;
-    for (index, (title, _)) in MENUS.iter().enumerate() {
-        if is_start && !START_MENUS.contains(title) {
+    for (index, menu) in current().menus.iter().enumerate() {
+        if is_start && !start_menu(menu) {
             continue;
         }
-        let label = crate::t!(*title).into_owned();
-        if label.chars().next().and_then(|c| c.to_uppercase().next()) == Some(letter) {
+        let label = shown_title(&menu.title);
+        // The letter after `&`, else the first.
+        let marked = menu
+            .title
+            .split_once('&')
+            .and_then(|(_, rest)| rest.chars().next())
+            .filter(|c| *c != '&');
+        let key = marked
+            .and_then(|c| c.to_uppercase().next())
+            .or_else(|| label.chars().next().and_then(|c| c.to_uppercase().next()));
+        if key == Some(letter) {
             return Some((index, x));
         }
         x += title_width(&label);
@@ -919,7 +321,11 @@ fn menu_rows(aliases: &rustc_hash::FxHashMap<String, String>) -> std::rc::Rc<Vec
         pair.hash(&mut hasher);
         acc ^ hasher.finish()
     });
-    let key = (crate::i18n::language_generation(), fingerprint);
+    let set = current();
+    let key = (
+        crate::i18n::language_generation(),
+        fingerprint ^ set.generation.rotate_left(32),
+    );
     CACHE.with(|cache| {
         let mut cache = cache.borrow_mut();
         if let Some((seen, menus)) = cache.as_ref() {
@@ -929,9 +335,9 @@ fn menu_rows(aliases: &rustc_hash::FxHashMap<String, String>) -> std::rc::Rc<Vec
         }
         let by_command = group_aliases(aliases);
         let menus: Menus = std::rc::Rc::new(
-            MENUS
+            set.menus
                 .iter()
-                .map(|&(_, entries)| rows(entries, &by_command))
+                .map(|menu| rows(&menu.items, &set.toolbars, &by_command))
                 .collect(),
         );
         *cache = Some((key, menus.clone()));
@@ -975,51 +381,55 @@ pub struct SearchEntry {
     /// The menu and submenus it is in, e.g. `File › Drawing Utilities`.
     pub path: String,
     /// Its command line.
-    pub line: &'static str,
+    pub line: String,
     pub icon: Option<&'static [u8]>,
 }
 
 /// The label and icon of the first menu item that runs the command line
 /// `line` (ignoring case), whether OCS has the command or not.
 pub fn entry_for_line(line: &str) -> Option<(String, Option<&'static [u8]>)> {
-    fn walk(entries: &'static [Entry], line: &str) -> Option<(String, Option<&'static [u8]>)> {
-        entries.iter().find_map(|entry| match *entry {
-            Cmd(label, cmd, _) if cmd.eq_ignore_ascii_case(line) => {
-                Some((crate::t!(label).into_owned(), command_icon(cmd)))
+    fn walk(items: &[cui::MenuItem], line: &str) -> Option<(String, Option<&'static [u8]>)> {
+        items.iter().find_map(|item| match item {
+            cui::MenuItem::Item(tool) if tool.command.eq_ignore_ascii_case(line) => {
+                Some((shown_title(&tool.title), item_icon(tool)))
             }
-            Sub(_, entries) => walk(entries, line),
+            cui::MenuItem::Sub(sub) => walk(&sub.items, line),
             _ => None,
         })
     }
-    MENUS
+    current()
+        .menus
         .iter()
-        .find_map(|(_, entries)| walk(entries, line.trim()))
+        .find_map(|menu| walk(&menu.items, line.trim()))
 }
 
 /// Every menu item that runs a command, in menu order.
 pub fn search_entries() -> Vec<SearchEntry> {
-    fn walk(entries: &'static [Entry], path: &str, out: &mut Vec<SearchEntry>) {
-        for entry_def in entries {
-            match *entry_def {
+    fn walk(items: &[cui::MenuItem], path: &str, out: &mut Vec<SearchEntry>) {
+        for item in items {
+            match item {
                 // The menu greys out what has no command yet; search leaves
                 // it out rather than offer it as runnable.
-                Cmd(label, line, _) if implemented(line) => out.push(SearchEntry {
-                    label: crate::t!(label).into_owned(),
+                cui::MenuItem::Item(tool) if implemented(&tool.command) => out.push(SearchEntry {
+                    label: shown_title(&tool.title),
                     path: path.to_string(),
-                    line,
-                    icon: command_icon(line),
+                    line: tool.command.clone(),
+                    icon: item_icon(tool),
                 }),
-                Cmd(..) => {}
-                Sep => {}
-                Sub(label, entries) => {
-                    walk(entries, &format!("{path} › {}", crate::t!(label)), out);
+                cui::MenuItem::Item(_) | cui::MenuItem::Separator => {}
+                cui::MenuItem::Sub(sub) => {
+                    walk(
+                        &sub.items,
+                        &format!("{path} › {}", shown_title(&sub.title)),
+                        out,
+                    );
                 }
             }
         }
     }
     let mut out = Vec::new();
-    for &(title, entries) in MENUS {
-        walk(entries, &crate::t!(title), &mut out);
+    for menu in &current().menus {
+        walk(&menu.items, &shown_title(&menu.title), &mut out);
     }
     out
 }
@@ -1092,13 +502,15 @@ fn menu<'a>(rows: &[&Row], offset: f32) -> Menu<'a, Message, Theme, Renderer> {
 }
 
 fn rows(
-    entries: &'static [Entry],
+    items: &[cui::MenuItem],
+    toolbars: &[(String, String)],
     aliases: &rustc_hash::FxHashMap<String, Vec<String>>,
 ) -> Vec<Row> {
-    entries
+    items
         .iter()
-        .map(|entry_def| match *entry_def {
-            Cmd(label, command, shortcut) => {
+        .map(|item| match item {
+            cui::MenuItem::Item(tool) => {
+                let command = tool.command.as_str();
                 // A command's aliases follow its shortcut; not those of a
                 // line that answers prompts too.
                 let own = (!command.contains(' '))
@@ -1106,23 +518,47 @@ fn rows(
                     .flatten()
                     .map(|list| list.join(", "))
                     .unwrap_or_default();
-                let tail = [shortcut, own.as_str()]
+                let tail = [tool.shortcut.as_str(), own.as_str()]
                     .into_iter()
                     .filter(|part| !part.is_empty())
                     .collect::<Vec<_>>()
                     .join("   ");
                 Row::Cmd {
-                    icon: command_icon(command),
-                    label: crate::t!(label).into_owned(),
+                    icon: item_icon(tool),
+                    label: shown_title(&tool.title),
                     tail,
                     on_press: implemented(command)
                         .then(|| Box::new(Message::MenuCommand(command.to_string()))),
                 }
             }
-            Sep => Row::Sep,
-            Sub(label, entries) => Row::Sub(crate::t!(label).into_owned(), rows(entries, aliases)),
+            cui::MenuItem::Separator => Row::Sep,
+            // The toolbar list: each entry shows that toolbar.
+            cui::MenuItem::Sub(sub) if sub.generated == "toolbars" => Row::Sub(
+                shown_title(&sub.title),
+                toolbars
+                    .iter()
+                    .map(|(alias, title)| Row::Cmd {
+                        icon: None,
+                        label: shown_title(title),
+                        tail: String::new(),
+                        on_press: Some(Box::new(Message::MenuCommand(format!("TOOLBAR {alias}")))),
+                    })
+                    .collect(),
+            ),
+            cui::MenuItem::Sub(sub) => {
+                Row::Sub(shown_title(&sub.title), rows(&sub.items, toolbars, aliases))
+            }
         })
         .collect()
+}
+
+/// A menu item's picture: its own, else its command's ribbon icon.
+fn item_icon(tool: &cui::Tool) -> Option<&'static [u8]> {
+    match &tool.small {
+        Some(cui::Image::Builtin(name)) => crate::ui::icons::builtin_icon(name),
+        Some(cui::Image::File(_)) => None,
+        None => command_icon(&tool.command),
+    }
 }
 
 /// The ribbon icon of the command a menu line starts.
@@ -1364,35 +800,7 @@ impl<'a> From<Title<'a>> for Element<'a, Message> {
 }
 
 #[cfg(test)]
-/// Every menu, flattened to `menu > sub: label | command | shortcut`
-/// lines, `---` for a separator and `[Toolbars]` for the generated list.
-/// The customization file's menus are compared with it.
-pub(crate) fn flat_menus() -> Vec<String> {
-    fn walk(path: &str, entries: &[Entry], out: &mut Vec<String>) {
-        for entry in entries {
-            match entry {
-                Entry::Cmd(label, line, shortcut) => {
-                    out.push(format!("{path}: {label} | {line} | {shortcut}"))
-                }
-                Entry::Sep => out.push(format!("{path}: ---")),
-                Entry::Sub(label, sub) if std::ptr::eq(*sub, TOOLBARS) => {
-                    out.push(format!("{path}: [{label}]"))
-                }
-                Entry::Sub(label, sub) => walk(&format!("{path} > {label}"), sub, out),
-            }
-        }
-    }
-    let mut out = Vec::new();
-    for (title, entries) in MENUS {
-        walk(title, entries, &mut out);
-    }
-    out
-}
-
-#[cfg(test)]
 mod tests {
-    use super::MENUS;
-
     #[test]
     fn the_title_bar_menus_leave_the_rest_of_the_row_free() {
         use iced::Length;
@@ -1416,7 +824,8 @@ mod tests {
 
     #[test]
     fn the_menu_tree_has_every_menu_of_the_design() {
-        let titles: Vec<_> = MENUS.iter().map(|(title, _)| *title).collect();
+        let main = crate::ui::cui::main_cui();
+        let titles: Vec<_> = main.menus.iter().map(|menu| menu.title.as_str()).collect();
         assert_eq!(
             titles,
             [
@@ -1438,13 +847,45 @@ mod tests {
 
     #[test]
     fn the_edit_menu_has_cut_with_base_point() {
-        let (_, edit) = MENUS
+        let rows = super::menu_rows(&Default::default());
+        let main = crate::ui::cui::main_cui();
+        let edit = main
+            .menus
             .iter()
-            .find(|(title, _)| *title == "Edit")
-            .expect("Edit menu");
-        assert!(edit.iter().any(|entry| matches!(
-            entry,
-            super::Entry::Cmd("Cut with Base Point", "CUTBASE", "Ctrl+Shift+X")
+            .position(|m| m.alias == "edit")
+            .expect("Edit");
+        assert!(rows[edit].iter().any(|row| matches!(
+            row,
+            super::Row::Cmd { label, tail, .. } if label == "Cut with Base Point" && tail.starts_with("Ctrl+Shift+X")
         )));
+    }
+
+    #[test]
+    fn the_toolbars_submenu_lists_the_toolbars() {
+        let rows = super::menu_rows(&Default::default());
+        let toolbars = rows
+            .iter()
+            .flatten()
+            .find_map(|row| match row {
+                super::Row::Sub(label, inner) if label == "Toolbars" => Some(inner),
+                _ => None,
+            })
+            .expect("a Toolbars submenu");
+        assert!(toolbars.iter().any(|row| matches!(
+            row,
+            super::Row::Cmd { label, .. } if label == "Draw"
+        )));
+        assert!(!toolbars.iter().any(|row| matches!(
+            row,
+            super::Row::Cmd { label, .. } if label == "Circle"
+        )));
+    }
+
+    #[test]
+    fn a_mnemonic_letter_opens_its_menu() {
+        // Without one, the first letter.
+        assert_eq!(super::menu_for_letter('f', false).map(|(i, _)| i), Some(0));
+        assert_eq!(super::shown_title("E&xport"), "Export");
+        assert_eq!(super::shown_title("Save && Close"), "Save & Close");
     }
 }

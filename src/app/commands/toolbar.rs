@@ -49,6 +49,7 @@ impl OpenCADStudio {
             Ok(file) => {
                 let group = file.group.clone();
                 self.cui.load_partial(file);
+                self.cui_changed();
                 if let Err(error) = cui::store::save_partials(self.cui.partials()) {
                     self.command_line
                         .push_error(&crate::tr!("cui", "save-failed", error = error));
@@ -141,6 +142,7 @@ fn start_cuiunload(
         return Some(Task::none());
     }
     if app.cui.unload_partial(&group) {
+        app.cui_changed();
         if let Err(error) = cui::store::save_partials(app.cui.partials()) {
             app.command_line
                 .push_error(&crate::tr!("cui", "save-failed", error = error));
