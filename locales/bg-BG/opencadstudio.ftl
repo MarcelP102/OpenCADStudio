@@ -9695,7 +9695,7 @@ toolbar =
         Лентите с инструменти са заключени (LOCKUI)
         Щракнете, за да отключите
     .menu-toolbars = Ленти с инструменти
-    .menu-more = Още…
+    .menu-panels = Панели
     .menu-size = Размер на лентите
     .size-small = Малък
     .size-large = Голям
@@ -9705,6 +9705,10 @@ toolbar =
     .lock-docked = Закачени ленти
     .lock-floating = Плаващи ленти
     .menu-customize = Персонализиране…
+    .menu-workspaces = Работни пространства
+    .menu-menu-bar = Лента с менюта
+    .menu-status-bar = Лента на състоянието
+    .menu-clean-screen = Чист екран
     .control-named-view = Именувани изгледи
     .control-ucs = ПКС
     .control-workspace = Работно пространство

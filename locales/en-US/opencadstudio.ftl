@@ -9694,7 +9694,7 @@ toolbar =
         Toolbars locked (LOCKUI)
         Click to unlock
     .menu-toolbars = Toolbars
-    .menu-more = More…
+    .menu-panels = Panels
     .menu-size = Toolbar size
     .size-small = Small
     .size-large = Large
@@ -9704,6 +9704,10 @@ toolbar =
     .lock-docked = Docked toolbars
     .lock-floating = Floating toolbars
     .menu-customize = Customize…
+    .menu-workspaces = Workspaces
+    .menu-menu-bar = Menu Bar
+    .menu-status-bar = Status Bar
+    .menu-clean-screen = Clean Screen
     .control-named-view = Named views
     .control-ucs = UCS
     .control-workspace = Workspace

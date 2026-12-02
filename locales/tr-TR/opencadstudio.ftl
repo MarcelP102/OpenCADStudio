@@ -9614,7 +9614,7 @@ toolbar =
         Araç çubukları kilitli (LOCKUI)
         Kilidi açmak için tıklayın
     .menu-toolbars = Araç çubukları
-    .menu-more = Diğer…
+    .menu-panels = Paneller
     .menu-size = Araç çubuğu boyutu
     .size-small = Küçük
     .size-large = Büyük
@@ -9624,6 +9624,10 @@ toolbar =
     .lock-docked = Yerleştirilmiş araç çubukları
     .lock-floating = Kayan araç çubukları
     .menu-customize = Özelleştir…
+    .menu-workspaces = Çalışma alanları
+    .menu-menu-bar = Menü çubuğu
+    .menu-status-bar = Durum çubuğu
+    .menu-clean-screen = Temiz ekran
     .control-named-view = Adlandırılmış görünümler
     .control-ucs = KKS
     .control-workspace = Çalışma alanı

@@ -445,6 +445,29 @@ impl OpenCADStudio {
                 self.toolbars_ui.menu = None;
                 return self.open_customize(toolbar);
             }
+            Msg::TogglePanel(id) => {
+                self.toolbars_ui.menu = None;
+                let open = !self.dock_panel_visible(id);
+                return self.dock_set_open(id, open);
+            }
+            Msg::ToggleMenuBar => {
+                self.toolbars_ui.menu = None;
+                self.prefs.show_menu_bar = !self.prefs.show_menu_bar;
+                self.persist_settings_if_changed();
+            }
+            Msg::ToggleStatusBar => {
+                self.toolbars_ui.menu = None;
+                self.prefs.status_bar_hidden = !self.prefs.status_bar_hidden;
+                self.persist_settings_if_changed();
+            }
+            Msg::Workspace(name) => {
+                self.toolbars_ui.menu = None;
+                self.set_workspace(&name);
+            }
+            Msg::Run(line) => {
+                self.toolbars_ui.menu = None;
+                return self.run_command_line(&line);
+            }
             Msg::FlyoutClose => {
                 self.toolbars_ui.open_flyout = None;
                 self.toolbars_ui.hold = None;
@@ -801,6 +824,24 @@ mod tests {
         let _ = app.dispatch_command("WSCURRENT 3d-modeling-classic");
         let _ = app.update_toolbars(Msg::Reset);
         assert!(app.toolbar_layout().is_shown("smooth-mesh"));
+    }
+
+    /// The right-click menu shows and hides the bars and switches workspace.
+    #[test]
+    fn the_toolbar_menu_toggles_the_bars_and_picks_a_workspace() {
+        let mut app = OpenCADStudio::new_for_test();
+        app.prefs.show_menu_bar = true;
+        app.prefs.status_bar_hidden = false;
+        let _ = app.update_toolbars(Msg::ToggleMenuBar);
+        let _ = app.update_toolbars(Msg::ToggleStatusBar);
+        assert!(!app.prefs.show_menu_bar);
+        assert!(app.prefs.status_bar_hidden);
+        let state = app.toolbar_menu_state();
+        assert!(!state.menu_bar && !state.status_bar);
+        assert!(state.panels.iter().any(|(_, id, _)| *id == crate::ui::dock::PanelId::Properties));
+        let _ = app.update_toolbars(Msg::Workspace("classic".into()));
+        assert_eq!(app.workspace_name(), "classic");
+        assert_eq!(app.toolbar_menu_state().workspace, "classic");
     }
 
     /// Older settings with the ribbon closed open in Classic.

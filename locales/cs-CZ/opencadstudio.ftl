@@ -9701,7 +9701,7 @@ toolbar =
         Panely nástrojů jsou zamčené (LOCKUI)
         Klepnutím odemknete
     .menu-toolbars = Panely nástrojů
-    .menu-more = Další…
+    .menu-panels = Panely
     .menu-size = Velikost panelů
     .size-small = Malá
     .size-large = Velká
@@ -9711,6 +9711,10 @@ toolbar =
     .lock-docked = Ukotvené panely
     .lock-floating = Plovoucí panely
     .menu-customize = Přizpůsobit…
+    .menu-workspaces = Pracovní prostory
+    .menu-menu-bar = Řádek nabídek
+    .menu-status-bar = Stavový řádek
+    .menu-clean-screen = Čistá obrazovka
     .control-named-view = Pojmenované pohledy
     .control-ucs = USS
     .control-workspace = Pracovní prostor

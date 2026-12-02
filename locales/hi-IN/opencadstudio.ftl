@@ -9683,7 +9683,7 @@ toolbar =
         टूलबार लॉक हैं (LOCKUI)
         अनलॉक करने के लिए क्लिक करें
     .menu-toolbars = टूलबार
-    .menu-more = और…
+    .menu-panels = पैनल
     .menu-size = टूलबार आकार
     .size-small = छोटा
     .size-large = बड़ा
@@ -9693,6 +9693,10 @@ toolbar =
     .lock-docked = डॉक किए गए टूलबार
     .lock-floating = फ़्लोटिंग टूलबार
     .menu-customize = अनुकूलित करें…
+    .menu-workspaces = वर्कस्पेस
+    .menu-menu-bar = मेनू बार
+    .menu-status-bar = स्टेटस बार
+    .menu-clean-screen = क्लीन स्क्रीन
     .control-named-view = नामित दृश्य
     .control-ucs = UCS
     .control-workspace = कार्यक्षेत्र

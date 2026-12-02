@@ -9686,7 +9686,7 @@ toolbar =
         ແຖບເຄື່ອງມືຖືກລັອກ (LOCKUI)
         ຄລິກເພື່ອປົດລັອກ
     .menu-toolbars = ແຖບເຄື່ອງມື
-    .menu-more = ເພີ່ມເຕີມ…
+    .menu-panels = ແຜງ
     .menu-size = ຂະໜາດແຖບເຄື່ອງມື
     .size-small = ນ້ອຍ
     .size-large = ໃຫຍ່
@@ -9696,6 +9696,10 @@ toolbar =
     .lock-docked = ແຖບເຄື່ອງມືທີ່ຕິດຢູ່
     .lock-floating = ແຖບເຄື່ອງມືລອຍ
     .menu-customize = ປັບແຕ່ງ…
+    .menu-workspaces = ພື້ນທີ່ເຮັດວຽກ
+    .menu-menu-bar = ແຖບເມນູ
+    .menu-status-bar = ແຖບສະຖານະ
+    .menu-clean-screen = ໜ້າຈໍສະອາດ
     .control-named-view = ມຸມມອງທີ່ມີຊື່
     .control-ucs = UCS
     .control-workspace = ພື້ນທີ່ເຮັດວຽກ

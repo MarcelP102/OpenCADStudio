@@ -416,6 +416,17 @@ pub fn view_at_least<'a>(items: Vec<Item>, min_width: f32) -> Element<'a, Messag
 /// and a width that changed with the submenu moved it out from under the
 /// pointer, #2258). Coming onto any other row sends `close`.
 pub fn with_submenus<'a>(items: Vec<Item>, close: Message) -> Element<'a, Message> {
+    with_submenus_within(items, close, f32::INFINITY)
+}
+
+/// [`with_submenus`] with `room` px from the menu's top to the bottom of
+/// the area it opens in: a submenu too long to hang from its row moves up,
+/// and one taller than the room scrolls.
+pub fn with_submenus_within<'a>(
+    items: Vec<Item>,
+    close: Message,
+    room: f32,
+) -> Element<'a, Message> {
     let main_w = width(&items);
     let flyout_w = items
         .iter()
@@ -463,11 +474,20 @@ pub fn with_submenus<'a>(items: Vec<Item>, close: Message) -> Element<'a, Messag
         .style(frame_style);
     let side: Element<'a, Message> = match flyout {
         // The submenu's first item level with its row.
-        Some((at, items)) => column![
-            Space::new().height(Length::Fixed(at - km::MENU_PAD_Y - km::LINE)),
-            view(items)
-        ]
-        .into(),
+        Some((at, items)) => {
+            let tall = height(&items);
+            let top = (at - km::MENU_PAD_Y - km::LINE)
+                .min(room - tall)
+                .max(0.0);
+            let list: Element<'a, Message> = if tall > room {
+                iced::widget::scrollable(view(items))
+                    .height(Length::Fixed(room))
+                    .into()
+            } else {
+                view(items)
+            };
+            column![Space::new().height(Length::Fixed(top)), list].into()
+        }
         None => Space::new().width(Length::Fixed(flyout_w)).into(),
     };
     row![main, side]

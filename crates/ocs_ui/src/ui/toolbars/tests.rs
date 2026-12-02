@@ -497,7 +497,7 @@ mod flyouts {
 }
 
 mod right_click_menu {
-    use super::super::menu::{groups, items, MAX_ROWS};
+    use super::super::menu::{groups, items, MenuState, SUB_TOOLBARS, SUB_WORKSPACES};
     use super::super::{locked, Placement, Side, ToolbarLayout};
     use crate::ui::cui::{main_cui, ButtonSize, CuiFile, Toolbar};
     use crate::ui::kit::menu::{Item, Mark};
@@ -531,19 +531,48 @@ mod right_click_menu {
                 offset: 0.0,
             },
         );
-        let menu = items(
-            groups,
-            &layout,
-            ButtonSize::Large,
-            1,
-            Some("draw".into()),
-            Some(0),
+        let state = MenuState {
+            panels: vec![(
+                "Properties".into(),
+                crate::ui::dock::PanelId::Properties,
+                true,
+            )],
+            workspaces: vec![
+                ("ribbon".into(), "Ribbon".into()),
+                ("classic".into(), "Classic".into()),
+            ],
+            workspace: "classic".into(),
+            menu_bar: true,
+            status_bar: false,
+            size: ButtonSize::Large,
+            lockui: 1,
+        };
+        let menu = items(groups, &layout, &state, Some("draw".into()), Some(SUB_TOOLBARS));
+        let labels: Vec<String> = menu
+            .iter()
+            .filter_map(|item| match item {
+                Item::Action { label, .. } | Item::Submenu { label, .. } => Some(label.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                "Panels",
+                "Toolbars",
+                "Toolbar size",
+                "Workspaces",
+                "Menu Bar",
+                "Status Bar",
+                "Clean Screen",
+                "Customize…"
+            ]
         );
         let Item::Submenu {
             items: rows, open, ..
-        } = &menu[1]
+        } = &menu[SUB_TOOLBARS]
         else {
-            panic!("the first group's submenu");
+            panic!("the Toolbars submenu");
         };
         assert!(open);
         let ticked: Vec<&str> = rows
@@ -557,9 +586,31 @@ mod right_click_menu {
                 _ => None,
             })
             .collect();
-        assert_eq!(ticked, ["Draw"]);
-        // The shipped group has more than MAX_ROWS toolbars: "More…" ends it.
-        assert!(rows.len() <= MAX_ROWS + 2);
+        // Draw, and the docked lock (LOCKUI 1).
+        assert_eq!(ticked, ["Draw", "Docked toolbars"]);
+        // Every toolbar is listed: the partial group under its heading.
+        assert!(rows
+            .iter()
+            .any(|row| matches!(row, Item::Heading(group) if group == "ET")));
+        assert!(rows
+            .iter()
+            .any(|row| matches!(row, Item::Action { label, .. } if label == "Blocks")));
+        let workspace_ticks: Vec<bool> = match &menu[SUB_WORKSPACES] {
+            Item::Submenu { items, .. } => items
+                .iter()
+                .map(|row| matches!(row, Item::Action { mark: Mark::Radio(true), .. }))
+                .collect(),
+            _ => panic!("Workspaces"),
+        };
+        assert_eq!(workspace_ticks, [false, true]);
+        assert!(menu.iter().any(|item| matches!(
+            item,
+            Item::Action { label, mark: Mark::Check(false), .. } if label == "Status Bar"
+        )));
+        assert!(!menu.iter().any(|item| matches!(
+            item,
+            Item::Action { label, .. } if label.contains("Dark")
+        )));
     }
 
     #[test]

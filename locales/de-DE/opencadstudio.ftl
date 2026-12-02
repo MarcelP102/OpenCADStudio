@@ -9693,7 +9693,7 @@ toolbar =
         Werkzeugkästen gesperrt (LOCKUI)
         Zum Entsperren klicken
     .menu-toolbars = Werkzeugkästen
-    .menu-more = Weitere…
+    .menu-panels = Paletten
     .menu-size = Werkzeugkastengröße
     .size-small = Klein
     .size-large = Groß
@@ -9703,6 +9703,10 @@ toolbar =
     .lock-docked = Verankerte Werkzeugkästen
     .lock-floating = Unverankerte Werkzeugkästen
     .menu-customize = Anpassen…
+    .menu-workspaces = Arbeitsbereiche
+    .menu-menu-bar = Menüleiste
+    .menu-status-bar = Statusleiste
+    .menu-clean-screen = Bildschirm bereinigen
     .control-named-view = Benannte Ansichten
     .control-ucs = BKS
     .control-workspace = Arbeitsbereich

@@ -9662,7 +9662,7 @@ toolbar =
         工具栏已锁定 (LOCKUI)
         单击解锁
     .menu-toolbars = 工具栏
-    .menu-more = 更多…
+    .menu-panels = 面板
     .menu-size = 工具栏大小
     .size-small = 小
     .size-large = 大
@@ -9672,6 +9672,10 @@ toolbar =
     .lock-docked = 固定的工具栏
     .lock-floating = 浮动的工具栏
     .menu-customize = 自定义…
+    .menu-workspaces = 工作空间
+    .menu-menu-bar = 菜单栏
+    .menu-status-bar = 状态栏
+    .menu-clean-screen = 全屏显示
     .control-named-view = 命名视图
     .control-ucs = UCS
     .control-workspace = 工作空间

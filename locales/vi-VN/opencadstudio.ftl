@@ -9692,7 +9692,7 @@ toolbar =
         Thanh công cụ đã khóa (LOCKUI)
         Nhấp để mở khóa
     .menu-toolbars = Thanh công cụ
-    .menu-more = Thêm…
+    .menu-panels = Bảng
     .menu-size = Kích thước thanh công cụ
     .size-small = Nhỏ
     .size-large = Lớn
@@ -9702,6 +9702,10 @@ toolbar =
     .lock-docked = Thanh công cụ được neo
     .lock-floating = Thanh công cụ nổi
     .menu-customize = Tùy chỉnh…
+    .menu-workspaces = Không gian làm việc
+    .menu-menu-bar = Thanh menu
+    .menu-status-bar = Thanh trạng thái
+    .menu-clean-screen = Màn hình sạch
     .control-named-view = Khung nhìn có tên
     .control-ucs = UCS
     .control-workspace = Không gian làm việc

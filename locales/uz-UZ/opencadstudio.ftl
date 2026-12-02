@@ -9694,7 +9694,7 @@ toolbar =
         Asboblar panellari qulflangan (LOCKUI)
         Qulfni ochish uchun bosing
     .menu-toolbars = Asboblar panellari
-    .menu-more = Yana…
+    .menu-panels = Panellar
     .menu-size = Panel o'lchami
     .size-small = Kichik
     .size-large = Katta
@@ -9704,6 +9704,10 @@ toolbar =
     .lock-docked = Biriktirilgan panellar
     .lock-floating = Suzuvchi panellar
     .menu-customize = Moslash…
+    .menu-workspaces = Ish maydonlari
+    .menu-menu-bar = Menyu paneli
+    .menu-status-bar = Holat paneli
+    .menu-clean-screen = Toza ekran
     .control-named-view = Nomlangan ko'rinishlar
     .control-ucs = UCS
     .control-workspace = Ish maydoni

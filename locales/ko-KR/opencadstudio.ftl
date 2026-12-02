@@ -9684,7 +9684,7 @@ toolbar =
         도구막대 잠김 (LOCKUI)
         클릭하여 잠금 해제
     .menu-toolbars = 도구막대
-    .menu-more = 더 보기…
+    .menu-panels = 패널
     .menu-size = 도구막대 크기
     .size-small = 작게
     .size-large = 크게
@@ -9694,6 +9694,10 @@ toolbar =
     .lock-docked = 고정된 도구막대
     .lock-floating = 부동 도구막대
     .menu-customize = 사용자화…
+    .menu-workspaces = 작업공간
+    .menu-menu-bar = 메뉴 막대
+    .menu-status-bar = 상태 막대
+    .menu-clean-screen = 화면 정리
     .control-named-view = 명명된 뷰
     .control-ucs = UCS
     .control-workspace = 작업공간

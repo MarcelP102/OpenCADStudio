@@ -9673,7 +9673,7 @@ toolbar =
         ツールバーはロックされています (LOCKUI)
         クリックしてロック解除
     .menu-toolbars = ツールバー
-    .menu-more = その他…
+    .menu-panels = パネル
     .menu-size = ツールバーのサイズ
     .size-small = 小
     .size-large = 大
@@ -9683,6 +9683,10 @@ toolbar =
     .lock-docked = ドッキングされたツールバー
     .lock-floating = フローティング ツールバー
     .menu-customize = カスタマイズ…
+    .menu-workspaces = ワークスペース
+    .menu-menu-bar = メニュー バー
+    .menu-status-bar = ステータス バー
+    .menu-clean-screen = クリーン スクリーン
     .control-named-view = 名前の付いたビュー
     .control-ucs = UCS
     .control-workspace = ワークスペース

@@ -9673,7 +9673,7 @@ toolbar =
         Eszköztárak zárolva (LOCKUI)
         Kattintson a feloldáshoz
     .menu-toolbars = Eszköztárak
-    .menu-more = Továbbiak…
+    .menu-panels = Panelek
     .menu-size = Eszköztár mérete
     .size-small = Kicsi
     .size-large = Nagy
@@ -9683,6 +9683,10 @@ toolbar =
     .lock-docked = Rögzített eszköztárak
     .lock-floating = Lebegő eszköztárak
     .menu-customize = Testreszabás…
+    .menu-workspaces = Munkaterületek
+    .menu-menu-bar = Menüsor
+    .menu-status-bar = Állapotsor
+    .menu-clean-screen = Tiszta képernyő
     .control-named-view = Elnevezett nézetek
     .control-ucs = FKR
     .control-workspace = Munkaterület

@@ -9692,7 +9692,7 @@ toolbar =
         Työkalurivit lukittu (LOCKUI)
         Avaa lukitus napsauttamalla
     .menu-toolbars = Työkalurivit
-    .menu-more = Lisää…
+    .menu-panels = Paneelit
     .menu-size = Työkalurivin koko
     .size-small = Pieni
     .size-large = Suuri
@@ -9702,6 +9702,10 @@ toolbar =
     .lock-docked = Kiinnitetyt työkalurivit
     .lock-floating = Kelluvat työkalurivit
     .menu-customize = Mukauta…
+    .menu-workspaces = Työtilat
+    .menu-menu-bar = Valikkorivi
+    .menu-status-bar = Tilarivi
+    .menu-clean-screen = Puhdas näyttö
     .control-named-view = Nimetyt näkymät
     .control-ucs = KKJ
     .control-workspace = Työtila

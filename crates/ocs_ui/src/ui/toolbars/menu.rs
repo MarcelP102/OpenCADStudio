@@ -1,6 +1,7 @@
-//! The toolbars' right-click menu: the toolbar list (one submenu per
-//! customization group, a tick at each shown toolbar), the toolbar size,
-//! the lock and Customize…, and the widget that opens it.
+//! The toolbars' right-click menu, as BricsCAD's: the palettes, the
+//! toolbars (a tick at each shown, the customization groups as headings),
+//! the toolbar size, the workspaces, the menu bar and status bar, Clean
+//! Screen and Customize…; and the widget that opens it.
 
 use iced::advanced::widget::{self, tree};
 use iced::advanced::{layout, mouse, overlay, renderer, Layout, Shell, Widget};
@@ -10,9 +11,6 @@ use super::{Msg, ToolbarLayout};
 use crate::ui::cui::{ButtonSize, CuiFile};
 use crate::ui::kit::menu::{Item, Mark};
 use crate::ui::message::Message;
-
-/// Past this many toolbars a group's submenu ends in "More…".
-pub const MAX_ROWS: usize = 30;
 
 /// The toolbar groups of the menu: the shipped and user toolbars first,
 /// then one per loaded partial file; each with its listable toolbars
@@ -41,42 +39,79 @@ pub fn groups(cui: &CuiFile, partials: &[String]) -> Vec<(String, Vec<(String, S
     out
 }
 
-/// The menu's items. `sub` is the open submenu (its index among the
-/// submenus: the groups, then Toolbar size, then Lock toolbars).
+/// What the menu shows besides the toolbars, read from the app.
+#[derive(Clone, Debug, Default)]
+pub struct MenuState {
+    /// The palettes: title, id and whether it is open.
+    pub panels: Vec<(String, crate::ui::dock::PanelId, bool)>,
+    /// The workspaces: name and shown title, and the current one's name.
+    pub workspaces: Vec<(String, String)>,
+    pub workspace: String,
+    pub menu_bar: bool,
+    pub status_bar: bool,
+    pub size: ButtonSize,
+    pub lockui: i16,
+}
+
+/// The submenus, in the order the menu lists them (`ToolbarMenu::sub`).
+pub const SUB_PANELS: usize = 0;
+pub const SUB_TOOLBARS: usize = 1;
+pub const SUB_SIZE: usize = 2;
+pub const SUB_WORKSPACES: usize = 3;
+
+/// The menu's items, on `toolbar` (`None`: an empty band); `sub` is the
+/// open submenu (one of the `SUB_` indices).
 pub fn items(
     groups: Vec<(String, Vec<(String, String)>)>,
     layout: &ToolbarLayout,
-    size: ButtonSize,
-    lockui: i16,
+    state: &MenuState,
     toolbar: Option<String>,
     sub: Option<usize>,
 ) -> Vec<Item> {
     let msg = |m: Msg| Message::Toolbars(m);
-    let mut items = vec![Item::Heading(crate::tr!("toolbar", "menu-toolbars"))];
-    let mut index = 0usize;
-    for (group, toolbars) in groups {
-        let more = toolbars.len() > MAX_ROWS;
-        let mut rows: Vec<Item> = toolbars
-            .into_iter()
-            .take(MAX_ROWS)
-            .map(|(alias, title)| {
-                Item::new(title, msg(Msg::ToggleShown(alias.clone())))
-                    .mark(Mark::Check(layout.is_shown(&alias)))
-            })
-            .collect();
-        if more {
-            rows.push(Item::Separator);
-            rows.push(Item::new(
-                crate::tr!("toolbar", "menu-more"),
-                msg(Msg::Customize(None)),
-            ));
+    let submenu = |label: String, index: usize, rows: Vec<Item>| {
+        Item::submenu(label, msg(Msg::MenuSub(Some(index))), rows).open(sub == Some(index))
+    };
+    let panels = state
+        .panels
+        .iter()
+        .map(|(title, id, open)| {
+            Item::new(title.clone(), msg(Msg::TogglePanel(*id))).mark(Mark::Check(*open))
+        })
+        .collect();
+    // The toolbars, a heading per customization group when there are more.
+    let headed = groups.len() > 1;
+    let mut toolbars = Vec::new();
+    for (group, list) in groups {
+        if headed {
+            toolbars.push(Item::Heading(group));
         }
-        items.push(
-            Item::submenu(group, msg(Msg::MenuSub(Some(index))), rows).open(sub == Some(index)),
-        );
-        index += 1;
+        toolbars.extend(list.into_iter().map(|(alias, title)| {
+            Item::new(title, msg(Msg::ToggleShown(alias.clone())))
+                .mark(Mark::Check(layout.is_shown(&alias)))
+        }));
     }
-    items.push(Item::Separator);
+    toolbars.push(Item::Separator);
+    toolbars.push(Item::Heading(crate::tr!("toolbar", "menu-lock")));
+    let on = |bit: i16| state.lockui > 0 && state.lockui & bit != 0;
+    toolbars.push(
+        Item::new(
+            crate::tr!("toolbar", "lock-docked"),
+            msg(Msg::ToggleLock(1)),
+        )
+        .mark(Mark::Check(on(1))),
+    );
+    toolbars.push(
+        Item::new(
+            crate::tr!("toolbar", "lock-floating"),
+            msg(Msg::ToggleLock(4)),
+        )
+        .mark(Mark::Check(on(4))),
+    );
+    toolbars.push(Item::new(
+        crate::tr!("toolbar", "menu-reset"),
+        msg(Msg::Reset),
+    ));
     let sizes = [
         (ButtonSize::Small, crate::tr!("toolbar", "size-small")),
         (ButtonSize::Large, crate::tr!("toolbar", "size-large")),
@@ -87,51 +122,58 @@ pub fn items(
     ]
     .into_iter()
     .map(|(choice, label)| {
-        Item::new(label, msg(Msg::SetButtonSize(choice))).mark(Mark::Radio(choice == size))
+        Item::new(label, msg(Msg::SetButtonSize(choice))).mark(Mark::Radio(choice == state.size))
     })
     .collect();
-    items.push(
-        Item::submenu(
-            crate::tr!("toolbar", "menu-size"),
-            msg(Msg::MenuSub(Some(index))),
-            sizes,
-        )
-        .open(sub == Some(index)),
+    let workspaces = state
+        .workspaces
+        .iter()
+        .map(|(name, title)| {
+            Item::new(
+                title.clone(),
+                msg(Msg::Workspace(name.clone())),
+            )
+            .mark(Mark::Radio(name.eq_ignore_ascii_case(&state.workspace)))
+        })
+        .collect();
+    let mut toolbars_row = submenu(
+        crate::tr!("toolbar", "menu-toolbars"),
+        SUB_TOOLBARS,
+        toolbars,
     );
-    index += 1;
-    let on = |bit: i16| lockui > 0 && lockui & bit != 0;
-    let locks = vec![
-        Item::new(
-            crate::tr!("toolbar", "lock-docked"),
-            msg(Msg::ToggleLock(1)),
-        )
-        .mark(Mark::Check(on(1))),
-        Item::new(
-            crate::tr!("toolbar", "lock-floating"),
-            msg(Msg::ToggleLock(4)),
-        )
-        .mark(Mark::Check(on(4))),
-    ];
-    let mut lock = Item::submenu(
-        crate::tr!("toolbar", "menu-lock"),
-        msg(Msg::MenuSub(Some(index))),
-        locks,
-    )
-    .open(sub == Some(index));
-    if lockui > 0 {
-        lock = lock.icon(crate::icon_assets::LOCK);
+    if state.lockui > 0 {
+        toolbars_row = toolbars_row.icon(crate::icon_assets::LOCK);
     }
-    items.push(lock);
-    items.push(Item::new(
-        crate::tr!("toolbar", "menu-reset"),
-        msg(Msg::Reset),
-    ));
-    items.push(Item::Separator);
-    items.push(Item::new(
-        crate::tr!("toolbar", "menu-customize"),
-        msg(Msg::Customize(toolbar)),
-    ));
-    items
+    vec![
+        submenu(crate::tr!("toolbar", "menu-panels"), SUB_PANELS, panels),
+        toolbars_row,
+        submenu(crate::tr!("toolbar", "menu-size"), SUB_SIZE, sizes),
+        submenu(
+            crate::tr!("toolbar", "menu-workspaces"),
+            SUB_WORKSPACES,
+            workspaces,
+        ),
+        Item::Separator,
+        Item::new(
+            crate::tr!("toolbar", "menu-menu-bar"),
+            msg(Msg::ToggleMenuBar),
+        )
+        .mark(Mark::Check(state.menu_bar)),
+        Item::new(
+            crate::tr!("toolbar", "menu-status-bar"),
+            msg(Msg::ToggleStatusBar),
+        )
+        .mark(Mark::Check(state.status_bar)),
+        Item::Separator,
+        Item::new(
+            crate::tr!("toolbar", "menu-clean-screen"),
+            msg(Msg::Run("CLEANSCREEN".into())),
+        ),
+        Item::new(
+            crate::tr!("toolbar", "menu-customize"),
+            msg(Msg::Customize(toolbar)),
+        ),
+    ]
 }
 
 /// The menu at `at` in a window `area` big, over a layer that closes it.
@@ -154,7 +196,8 @@ pub fn popup<'a>(items: Vec<Item>, at: Point, area: Size) -> Element<'a, Message
     let catcher = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
         .on_press(close.clone())
         .on_right_press(close.clone());
-    let menu = container(crate::ui::kit::menu::with_submenus(items, close))
+    let room = area.height - y;
+    let menu = container(crate::ui::kit::menu::with_submenus_within(items, close, room))
         .width(Length::Fill)
         .height(Length::Fill)
         .padding(iced::Padding::ZERO.top(y).left(x));

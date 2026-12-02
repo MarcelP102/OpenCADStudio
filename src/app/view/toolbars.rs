@@ -121,8 +121,7 @@ impl OpenCADStudio {
             let items = crate::ui::toolbars::menu::items(
                 crate::ui::toolbars::menu::groups(self.cui.resolved(), &partials),
                 &layout,
-                self.toolbar_button_size(),
-                self.prefs.lockui,
+                &self.toolbar_menu_state(),
                 menu.toolbar.clone(),
                 menu.sub,
             );
@@ -232,7 +231,6 @@ impl OpenCADStudio {
         )
         .on_press(Message::Toolbars(Msg::FlyoutClose))
         .on_right_press(Message::Toolbars(Msg::FlyoutClose));
-        let border = crate::ui::style::toolbar_metrics::FLOAT_BORDER;
         Some(
             iced::widget::stack![
                 dismiss,
@@ -467,5 +465,47 @@ mod tests {
         assert_eq!(flyout_strip_at(Side::Right, at, 90.0, 1.0), (10.0, 199.0));
         assert_eq!(flyout_strip_at(Side::Top, at, 90.0, 1.0), (99.0, 222.0));
         assert_eq!(flyout_strip_at(Side::Bottom, at, 90.0, 1.0), (99.0, 110.0));
+    }
+}
+
+impl OpenCADStudio {
+    /// What the toolbars' right-click menu shows besides the toolbars: the
+    /// palettes, the workspaces and the bars.
+    pub(in crate::app) fn toolbar_menu_state(&self) -> crate::ui::toolbars::menu::MenuState {
+        use crate::ui::dock::PanelId;
+        let edit_session = self
+            .tabs
+            .get(self.active_tab)
+            .is_some_and(|tab| tab.active_block_edit_session().is_some());
+        let panels = PanelId::ALL
+            .iter()
+            .filter(|p| {
+                !matches!(**p, PanelId::AuthoringPalettes | PanelId::ParametersManager)
+                    || edit_session
+            })
+            .map(|p| {
+                (
+                    crate::t!(p.title()).into_owned(),
+                    *p,
+                    self.dock_panel_visible(*p),
+                )
+            })
+            .collect();
+        let workspaces = self
+            .cui
+            .resolved()
+            .workspaces
+            .iter()
+            .map(|w| (w.name.clone(), crate::ui::cui::workspace_title(&w.name)))
+            .collect();
+        crate::ui::toolbars::menu::MenuState {
+            panels,
+            workspaces,
+            workspace: self.workspace_name(),
+            menu_bar: self.prefs.show_menu_bar,
+            status_bar: !self.prefs.status_bar_hidden,
+            size: self.toolbar_button_size(),
+            lockui: self.prefs.lockui,
+        }
     }
 }

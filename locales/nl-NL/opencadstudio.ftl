@@ -9693,7 +9693,7 @@ toolbar =
         Werkbalken vergrendeld (LOCKUI)
         Klik om te ontgrendelen
     .menu-toolbars = Werkbalken
-    .menu-more = Meer…
+    .menu-panels = Panelen
     .menu-size = Werkbalkgrootte
     .size-small = Klein
     .size-large = Groot
@@ -9703,6 +9703,10 @@ toolbar =
     .lock-docked = Vastgezette werkbalken
     .lock-floating = Zwevende werkbalken
     .menu-customize = Aanpassen…
+    .menu-workspaces = Werkruimten
+    .menu-menu-bar = Menubalk
+    .menu-status-bar = Statusbalk
+    .menu-clean-screen = Schoon scherm
     .control-named-view = Benoemde aanzichten
     .control-ucs = GCS
     .control-workspace = Werkruimte

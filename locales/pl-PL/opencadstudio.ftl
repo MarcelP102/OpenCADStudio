@@ -9697,7 +9697,7 @@ toolbar =
         Paski narzędzi zablokowane (LOCKUI)
         Kliknij, aby odblokować
     .menu-toolbars = Paski narzędzi
-    .menu-more = Więcej…
+    .menu-panels = Panele
     .menu-size = Rozmiar pasków
     .size-small = Mały
     .size-large = Duży
@@ -9707,6 +9707,10 @@ toolbar =
     .lock-docked = Zadokowane paski
     .lock-floating = Pływające paski
     .menu-customize = Dostosuj…
+    .menu-workspaces = Obszary robocze
+    .menu-menu-bar = Pasek menu
+    .menu-status-bar = Pasek stanu
+    .menu-clean-screen = Czysty ekran
     .control-named-view = Nazwane widoki
     .control-ucs = LUW
     .control-workspace = Obszar roboczy

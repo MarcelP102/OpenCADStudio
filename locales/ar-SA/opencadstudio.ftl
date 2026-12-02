@@ -9698,7 +9698,7 @@ toolbar =
         أشرطة الأدوات مقفلة (LOCKUI)
         انقر لإلغاء القفل
     .menu-toolbars = أشرطة الأدوات
-    .menu-more = المزيد…
+    .menu-panels = اللوحات
     .menu-size = حجم شريط الأدوات
     .size-small = صغير
     .size-large = كبير
@@ -9708,6 +9708,10 @@ toolbar =
     .lock-docked = أشرطة الأدوات المثبتة
     .lock-floating = أشرطة الأدوات العائمة
     .menu-customize = تخصيص…
+    .menu-workspaces = مساحات العمل
+    .menu-menu-bar = شريط القوائم
+    .menu-status-bar = شريط الحالة
+    .menu-clean-screen = شاشة نظيفة
     .control-named-view = العروض المسماة
     .control-ucs = نظام الإحداثيات (UCS)
     .control-workspace = مساحة العمل

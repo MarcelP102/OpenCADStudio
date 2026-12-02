@@ -9695,7 +9695,7 @@ toolbar =
         Barras de herramientas bloqueadas (LOCKUI)
         Haga clic para desbloquear
     .menu-toolbars = Barras de herramientas
-    .menu-more = Más…
+    .menu-panels = Paneles
     .menu-size = Tamaño de barras
     .size-small = Pequeño
     .size-large = Grande
@@ -9705,6 +9705,10 @@ toolbar =
     .lock-docked = Barras ancladas
     .lock-floating = Barras flotantes
     .menu-customize = Personalizar…
+    .menu-workspaces = Espacios de trabajo
+    .menu-menu-bar = Barra de menús
+    .menu-status-bar = Barra de estado
+    .menu-clean-screen = Pantalla limpia
     .control-named-view = Vistas guardadas
     .control-ucs = SCP
     .control-workspace = Espacio de trabajo

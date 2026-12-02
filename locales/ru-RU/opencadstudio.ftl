@@ -9699,7 +9699,7 @@ toolbar =
         Панели инструментов заблокированы (LOCKUI)
         Щёлкните, чтобы разблокировать
     .menu-toolbars = Панели инструментов
-    .menu-more = Ещё…
+    .menu-panels = Панели
     .menu-size = Размер панелей
     .size-small = Мелкий
     .size-large = Крупный
@@ -9709,6 +9709,10 @@ toolbar =
     .lock-docked = Закреплённые панели
     .lock-floating = Плавающие панели
     .menu-customize = Адаптация…
+    .menu-workspaces = Рабочие пространства
+    .menu-menu-bar = Строка меню
+    .menu-status-bar = Строка состояния
+    .menu-clean-screen = Чистый экран
     .control-named-view = Именованные виды
     .control-ucs = ПСК
     .control-workspace = Рабочее пространство

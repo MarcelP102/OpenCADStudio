@@ -78,6 +78,15 @@ pub enum Msg {
     Reset,
     /// Customize…: the customization window, on a toolbar.
     Customize(Option<String>),
+    /// A palette from the menu's list: it opens, or closes when open.
+    TogglePanel(crate::ui::dock::PanelId),
+    /// Show or hide the menu bar, or the status bar.
+    ToggleMenuBar,
+    ToggleStatusBar,
+    /// A workspace from the menu's list becomes current.
+    Workspace(String),
+    /// A command line from the menu (Clean Screen).
+    Run(String),
 }
 
 /// The right-click menu: where it opened, on which toolbar, and the open

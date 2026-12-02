@@ -9695,7 +9695,7 @@ toolbar =
         Οι γραμμές εργαλείων είναι κλειδωμένες (LOCKUI)
         Κάντε κλικ για ξεκλείδωμα
     .menu-toolbars = Γραμμές εργαλείων
-    .menu-more = Περισσότερα…
+    .menu-panels = Πλαίσια
     .menu-size = Μέγεθος γραμμών εργαλείων
     .size-small = Μικρό
     .size-large = Μεγάλο
@@ -9705,6 +9705,10 @@ toolbar =
     .lock-docked = Προσαρτημένες γραμμές
     .lock-floating = Κινητές γραμμές
     .menu-customize = Προσαρμογή…
+    .menu-workspaces = Χώροι εργασίας
+    .menu-menu-bar = Γραμμή μενού
+    .menu-status-bar = Γραμμή κατάστασης
+    .menu-clean-screen = Καθαρή οθόνη
     .control-named-view = Ονομασμένες όψεις
     .control-ucs = ΣΣΧ
     .control-workspace = Χώρος εργασίας
