@@ -266,9 +266,16 @@ impl OpenCADStudio {
     /// Customize…: the customization window, on toolbar `toolbar`.
     pub(crate) fn open_customize(
         &mut self,
-        _toolbar: Option<String>,
+        toolbar: Option<String>,
     ) -> iced::Task<crate::ui::message::Message> {
-        self.update(crate::ui::message::Message::MenuCommand("CUI".to_string()))
+        let mut state = crate::ui::window::cui_editor::State::default();
+        if let Some(alias) = toolbar {
+            state.open.insert(alias.clone());
+            state.toolbar = Some(alias);
+        }
+        self.cui_editor = Some(state);
+        self.active_modal = Some(crate::app::ModalKind::Cui);
+        iced::Task::none()
     }
 }
 

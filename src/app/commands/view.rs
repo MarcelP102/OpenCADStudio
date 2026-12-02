@@ -1122,8 +1122,8 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 });
 
 /// ── CUI — keyboard shortcut / key-binding editor ───────────────
-fn start_cui(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Ribbon(RibbonMsg::CustomizeOpen)));
+fn start_cui(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
+    Some(app.open_customize(None))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {

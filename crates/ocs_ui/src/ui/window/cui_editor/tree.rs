@@ -1,0 +1,110 @@
+//! The window's tree: the top nodes, and under Toolbars every toolbar
+//! with its items.
+
+use iced::widget::column;
+use iced::Element;
+
+use super::{msg, Ctx, Msg, Node};
+use crate::ui::cui::{ControlKind, CuiFile, Toolbar, ToolbarItem};
+use crate::ui::kit::tree_row;
+use crate::ui::message::Message;
+
+/// An item's line in the tree.
+pub fn item_label(cui: &CuiFile, item: &ToolbarItem) -> String {
+    match item {
+        ToolbarItem::Tool(tool) => crate::ui::toolbars::button::title(&tool.title),
+        ToolbarItem::Flyout(flyout) => {
+            let target = cui.toolbar(&flyout.target).map_or_else(
+                || flyout.target.clone(),
+                |t| crate::t!(&t.title).into_owned(),
+            );
+            crate::tr!("cui", "item-flyout", target = target)
+        }
+        ToolbarItem::Separator => "———".to_string(),
+        ToolbarItem::Control(kind) => crate::tr!("cui", "item-control", kind = control_name(*kind)),
+    }
+}
+
+/// A control's name.
+pub fn control_name(kind: ControlKind) -> String {
+    let key = match kind {
+        ControlKind::Layer => "Layer",
+        ControlKind::Color => "Color",
+        ControlKind::Linetype => "Linetype",
+        ControlKind::Lineweight => "Lineweight",
+        ControlKind::PlotStyle => return crate::tr!("toolbar", "control-plot-style"),
+        ControlKind::TextStyle => "Text Style",
+        ControlKind::DimStyle => "Dimension Style",
+        ControlKind::TableStyle => "Table Style",
+        ControlKind::MleaderStyle => "Multileader Style",
+        ControlKind::VisualStyle => return crate::tr!("toolbar", "control-visual-style"),
+        ControlKind::NamedView => return crate::tr!("toolbar", "control-named-view"),
+        ControlKind::Ucs => return crate::tr!("toolbar", "control-ucs"),
+        ControlKind::Workspace => return crate::tr!("toolbar", "control-workspace"),
+        ControlKind::ViewportScale => return crate::tr!("toolbar", "control-viewport-scale"),
+        ControlKind::UndoList => "Undo",
+        ControlKind::RedoList => "Redo",
+        ControlKind::SwitchWindows => return crate::tr!("ribbon-menu", "switch-windows"),
+        ControlKind::UserInterface => return crate::tr!("ribbon-menu", "user-interface"),
+        ControlKind::DimLayer => "Dimension Layer",
+        ControlKind::MleaderLayer => "Multileader Layer",
+        ControlKind::CenterLayer => return crate::tr!("ribbon-menu", "center-layer"),
+    };
+    crate::t!(key).into_owned()
+}
+
+fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'a, Message>>) {
+    let state = ctx.state;
+    let alias = toolbar.alias.clone();
+    let open = state.open.contains(&alias);
+    let picked = state.toolbar.as_deref() == Some(alias.as_str());
+    let edited = ctx
+        .user
+        .toolbar(&alias)
+        .is_some()
+        .then(|| crate::tr!("cui", "edited"));
+    let mut title = crate::ui::toolbars::button::title(&toolbar.title);
+    if let Some(edited) = edited {
+        title = format!("{title}  ({edited})");
+    }
+    out.push(
+        tree_row(title)
+            .depth(1)
+            .fold(open, msg(Msg::Fold(alias.clone())))
+            .muted(toolbar.flyout_only)
+            .selected(picked && state.item.is_none())
+            .on_press(msg(Msg::SelectToolbar(alias.clone())))
+            .view(),
+    );
+    if !open {
+        return;
+    }
+    for (index, item) in toolbar.items.iter().enumerate() {
+        out.push(
+            tree_row(item_label(ctx.cui, item))
+                .depth(2)
+                .caret_room()
+                .selected(picked && state.item == Some(index))
+                .on_press(msg(Msg::SelectItem(alias.clone(), index)))
+                .view(),
+        );
+    }
+}
+
+pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
+    let mut rows: Vec<Element<'a, Message>> = Vec::new();
+    for node in Node::ALL {
+        rows.push(
+            tree_row(node.label())
+                .selected(ctx.state.node == node && ctx.state.toolbar.is_none())
+                .on_press(msg(Msg::Node(node)))
+                .view(),
+        );
+        if node == Node::Toolbars && ctx.state.node == Node::Toolbars {
+            for toolbar in &ctx.cui.toolbars {
+                toolbar_rows(ctx, toolbar, &mut rows);
+            }
+        }
+    }
+    column(rows).into()
+}

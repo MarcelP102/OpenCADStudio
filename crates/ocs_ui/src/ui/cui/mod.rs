@@ -6,6 +6,7 @@
 //! only holds definitions and the *default* placement of each toolbar;
 //! where a toolbar actually sits is kept per workspace in the settings.
 
+pub mod edit;
 pub mod merge;
 pub mod qat;
 pub mod store;
@@ -24,6 +25,8 @@ use crate::ui::ribbon::QatPosition;
 pub enum Msg {
     /// CUILOAD read a partial file: its path and what it held.
     Loaded(String, Result<CuiFile, String>),
+    /// Something in the Customize window.
+    Editor(crate::ui::window::cui_editor::Msg),
 }
 
 /// The shipped customization file's text.

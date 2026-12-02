@@ -660,6 +660,8 @@ pub(super) struct OpenCADStudio {
     pub(crate) cui: crate::ui::cui::merge::Cui,
     /// A toolbar being moved or reshaped.
     pub(crate) toolbars_ui: crate::ui::toolbars::ToolbarsUi,
+    /// The Customize window's state while it is open.
+    pub(crate) cui_editor: Option<crate::ui::window::cui_editor::State>,
     /// The Text Style manager (`TextStyleManager`).
     pub(crate) text_style_manager: Box<TextStyleManager>,
     /// The Table Style dialog's working copy (`TableStyleDialog`).
@@ -3527,6 +3529,7 @@ impl OpenCADStudio {
             },
             cui: crate::ui::cui::merge::Cui::shipped(),
             toolbars_ui: Default::default(),
+            cui_editor: None,
             shortcut_editor: ShortcutEditor {
                 // Keyboard shortcuts
                 shortcut_bindings: rustc_hash::FxHashMap::default(),

@@ -10,6 +10,7 @@ impl OpenCADStudio {
     pub(in crate::app) fn update_cui(&mut self, msg: Msg) -> Task<Message> {
         match msg {
             Msg::Loaded(path, file) => self.finish_partial_load(&path, file),
+            Msg::Editor(msg) => return self.update_cui_editor(msg),
         }
         Task::none()
     }

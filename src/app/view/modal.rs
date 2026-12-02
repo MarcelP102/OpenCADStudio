@@ -60,6 +60,7 @@ impl OpenCADStudio {
             Some(K::LayerTranslator) => crate::t!("Layer Translator").into_owned(),
             Some(K::DrawingUnits) => crate::t!("Drawing Units").into_owned(),
             Some(K::RibbonCustomize) => crate::tr!("ribbon-customize", "window-title"),
+            Some(K::Cui) => crate::tr!("cui", "title"),
             Some(K::BlockDefinition) => crate::t!("Block Definition").into_owned(),
             Some(K::PdfAttach) => match self.pdf_dialogs.pdf_attach.as_ref().map(|s| s.kind) {
                 Some(document::entities::UnderlayType::Dwf) => {
@@ -586,6 +587,18 @@ impl OpenCADStudio {
                 let state = self.layer_manager.layer_translator.as_ref()?;
                 sized_flow(ex, 760, 460, |flow| {
                     crate::ui::window::layer_translator::view_window(state, sources.clone(), flow)
+                })
+            }
+            super::super::ModalKind::Cui => {
+                let state = self.cui_editor.as_ref()?;
+                sized_flow_min(ex, crate::ui::window::cui_editor::WIDTH, 620, |sizing| {
+                    crate::ui::window::cui_editor::view_window(crate::ui::window::cui_editor::Ctx {
+                        state,
+                        cui: self.cui.resolved(),
+                        main: self.cui.main(),
+                        user: self.cui.user(),
+                        sizing,
+                    })
                 })
             }
             super::super::ModalKind::RibbonCustomize => {

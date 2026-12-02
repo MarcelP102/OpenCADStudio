@@ -1,5 +1,6 @@
 pub mod about;
 pub mod alias_editor;
+pub mod cui_editor;
 pub mod anno_scale_prompt;
 pub mod surface_list;
 pub mod surface_dialogs;
