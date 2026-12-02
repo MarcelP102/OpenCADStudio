@@ -9694,6 +9694,8 @@ ribbon-customize =
     .import-failed = Import muvaffaqiyatsiz, panellar o'zgarmadi: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  joriy ish maydoni: { $current }. Ish maydonlari: { $names }
+    .workspace-unknown = WSCURRENT: "{ $name }" nomli ish maydoni yo'q.
     .statusbar-lockui =
         Asboblar panellari qulflangan (LOCKUI)
         Qulfni ochish uchun bosing
@@ -9717,7 +9719,6 @@ toolbar =
     .panel-hint = Lenta panellari asboblar paneli emas: panelni suzuvchi qilish uchun uni lentadan sudrab chiqaring.
     .list = Asboblar panellari (● körsatilgan):
     .not-found = TOOLBAR: "{ $name }" nomli asboblar paneli yöq.
-    .workspace = WSCURRENT  joriy işçi maydon: { $current } [Klassik/Tasma]
 
 tool-palettes =
     .title = Asboblar palitralari

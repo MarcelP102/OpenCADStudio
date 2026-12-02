@@ -319,6 +319,9 @@ pub struct UserSettings {
     /// The toolbars each workspace shows and where, by workspace name. A
     /// workspace with no entry is seeded from the customization file.
     pub toolbar_layouts: std::collections::BTreeMap<String, crate::ui::toolbars::ToolbarLayout>,
+    /// WSCURRENT: the current workspace of the customization file. Empty:
+    /// Ribbon, or Classic while the ribbon is closed (older settings).
+    pub workspace: String,
     /// The tool each flyout shows on its face (the last one picked), by
     /// flyout id.
     pub flyout_last: std::collections::BTreeMap<String, String>,
@@ -966,6 +969,7 @@ impl Default for UserSettings {
             status_bar_hidden: false,
             ribbon_closed: false,
             toolbar_layouts: Default::default(),
+            workspace: String::new(),
             flyout_last: Default::default(),
             toolbar_button_sizes: Default::default(),
             lockui: 0,

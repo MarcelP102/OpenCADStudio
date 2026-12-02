@@ -9693,6 +9693,8 @@ ribbon-customize =
     .import-failed = Import fehlgeschlagen, Gruppen unverändert: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  aktueller Arbeitsbereich: { $current }. Arbeitsbereiche: { $names }
+    .workspace-unknown = WSCURRENT: Es gibt keinen Arbeitsbereich „{ $name }“.
     .statusbar-lockui =
         Werkzeugkästen gesperrt (LOCKUI)
         Zum Entsperren klicken
@@ -9716,7 +9718,6 @@ toolbar =
     .panel-hint = Menüband-Gruppen sind keine Werkzeugkästen: Ziehen Sie eine Gruppe aus dem Menüband, um sie frei schweben zu lassen.
     .list = Werkzeugkästen (● angezeigt):
     .not-found = TOOLBAR: kein Werkzeugkasten namens "{ $name }".
-    .workspace = WSCURRENT  aktueller Arbeitsbereich: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = Werkzeugpaletten

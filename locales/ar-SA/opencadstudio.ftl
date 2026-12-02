@@ -9698,6 +9698,8 @@ ribbon-customize =
     .import-failed = فشل الاستيراد، لم تتغير اللوحات: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  مساحة العمل الحالية: { $current }. مساحات العمل: { $names }
+    .workspace-unknown = WSCURRENT: لا توجد مساحة عمل باسم "{ $name }".
     .statusbar-lockui =
         أشرطة الأدوات مقفلة (LOCKUI)
         انقر لإلغاء القفل
@@ -9721,7 +9723,6 @@ toolbar =
     .panel-hint = لوحات الشريط ليست أشرطة أدوات: اسحب لوحة خارج الشريط لجعلها عائمة.
     .list = أشرطة الأدوات (● ظاهرة):
     .not-found = TOOLBAR: لا يوجد شريط باسم "{ $name }".
-    .workspace = WSCURRENT  مساحة العمل الحالية: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = لوحات الأدوات

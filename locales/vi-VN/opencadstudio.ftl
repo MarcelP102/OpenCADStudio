@@ -9692,6 +9692,8 @@ ribbon-customize =
     .import-failed = Nhập thất bại, các bảng không đổi: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  không gian làm việc hiện tại: { $current }. Các không gian làm việc: { $names }
+    .workspace-unknown = WSCURRENT: không có không gian làm việc nào tên "{ $name }".
     .statusbar-lockui =
         Thanh công cụ đã khóa (LOCKUI)
         Nhấp để mở khóa
@@ -9715,7 +9717,6 @@ toolbar =
     .panel-hint = Bảng trên ribbon không phải là thanh công cụ: kéo một bảng ra khỏi ribbon để làm nó nổi.
     .list = Thanh công cụ (● đang hiện):
     .not-found = TOOLBAR: không có thanh công cụ "{ $name }".
-    .workspace = WSCURRENT  không gian làm việc hiện tại: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = Bảng công cụ

@@ -9692,6 +9692,8 @@ ribbon-customize =
     .import-failed = Tuonti epäonnistui, paneelit ennallaan: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  nykyinen työtila: { $current }. Työtilat: { $names }
+    .workspace-unknown = WSCURRENT: työtilaa ”{ $name }” ei ole.
     .statusbar-lockui =
         Työkalurivit lukittu (LOCKUI)
         Avaa lukitus napsauttamalla
@@ -9715,7 +9717,6 @@ toolbar =
     .panel-hint = Valintanauhan paneelit eivät ole työkalurivejä: vedä paneeli pois valintanauhasta, niin se kelluu.
     .list = Työkalurivit (● näkyvissä):
     .not-found = TOOLBAR: työkaluriviä "{ $name }" ei ole.
-    .workspace = WSCURRENT  nykyinen työtila: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = Työkalupaletit

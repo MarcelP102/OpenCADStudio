@@ -9614,6 +9614,8 @@ ribbon-customize =
     .import-failed = İçe aktarma başarısız, paneller değişmedi: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  geçerli çalışma alanı: { $current }. Çalışma alanları: { $names }
+    .workspace-unknown = WSCURRENT: "{ $name }" adlı çalışma alanı yok.
     .statusbar-lockui =
         Araç çubukları kilitli (LOCKUI)
         Kilidi açmak için tıklayın
@@ -9637,7 +9639,6 @@ toolbar =
     .panel-hint = Şerit panelleri araç çubuğu değildir: bir paneli serbest bırakmak için şeritten dışarı sürükleyin.
     .list = Araç çubukları (● gösteriliyor):
     .not-found = TOOLBAR: "{ $name }" adlı araç çubuğu yok.
-    .workspace = WSCURRENT  geçerli çalışma alanı: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = Araç Paletleri

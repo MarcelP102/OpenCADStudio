@@ -9673,6 +9673,8 @@ ribbon-customize =
     .import-failed = Az importálás sikertelen, a panelek változatlanok: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  aktuális munkaterület: { $current }. Munkaterületek: { $names }
+    .workspace-unknown = WSCURRENT: nincs „{ $name }” nevű munkaterület.
     .statusbar-lockui =
         Eszköztárak zárolva (LOCKUI)
         Kattintson a feloldáshoz
@@ -9696,7 +9698,6 @@ toolbar =
     .panel-hint = A szalag panelei nem eszköztárak: húzzon ki egy panelt a szalagról, hogy lebegjen.
     .list = Eszköztárak (● látható):
     .not-found = TOOLBAR: nincs "{ $name }" nevű eszköztár.
-    .workspace = WSCURRENT  aktuális munkaterület: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = Eszközpaletták

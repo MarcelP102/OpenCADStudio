@@ -9699,6 +9699,8 @@ ribbon-customize =
     .import-failed = Ошибка импорта, панели не изменены: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  текущее рабочее пространство: { $current }. Рабочие пространства: { $names }
+    .workspace-unknown = WSCURRENT: рабочее пространство «{ $name }» не найдено.
     .statusbar-lockui =
         Панели инструментов заблокированы (LOCKUI)
         Щёлкните, чтобы разблокировать
@@ -9722,7 +9724,6 @@ toolbar =
     .panel-hint = Панели ленты не являются панелями инструментов: перетащите панель с ленты, чтобы сделать её плавающей.
     .list = Панели инструментов (● показаны):
     .not-found = TOOLBAR: нет панели «{ $name }».
-    .workspace = WSCURRENT  текущее рабочее пространство: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = Палитры инструментов

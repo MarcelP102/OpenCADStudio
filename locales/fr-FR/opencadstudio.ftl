@@ -9695,6 +9695,8 @@ ribbon-customize =
     .import-failed = Échec de l'importation, groupes inchangés : { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  espace de travail courant : { $current }. Espaces de travail : { $names }
+    .workspace-unknown = WSCURRENT : aucun espace de travail nommé « { $name } ».
     .statusbar-lockui =
         Barres d'outils verrouillées (LOCKUI)
         Cliquez pour déverrouiller
@@ -9718,7 +9720,6 @@ toolbar =
     .panel-hint = Les groupes du ruban ne sont pas des barres d'outils : faites glisser un groupe hors du ruban pour le rendre flottant.
     .list = Barres d'outils (● affichées) :
     .not-found = TOOLBAR : aucune barre d'outils nommée « { $name } ».
-    .workspace = WSCURRENT  espace de travail courant : { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = Palettes d’outils

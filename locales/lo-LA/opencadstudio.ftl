@@ -9686,6 +9686,8 @@ ribbon-customize =
     .import-failed = ການນຳເຂົ້າບໍ່ສຳເລັດ, ແຜງບໍ່ປ່ຽນແປງ: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  ພື້ນທີ່ເຮັດວຽກປັດຈຸບັນ: { $current }. ພື້ນທີ່ເຮັດວຽກ: { $names }
+    .workspace-unknown = WSCURRENT: ບໍ່ມີພື້ນທີ່ເຮັດວຽກຊື່ "{ $name }".
     .statusbar-lockui =
         ແຖບເຄື່ອງມືຖືກລັອກ (LOCKUI)
         ຄລິກເພື່ອປົດລັອກ
@@ -9709,7 +9711,6 @@ toolbar =
     .panel-hint = ແຜງຣິບບອນບໍ່ແມ່ນແຖບເຄື່ອງມື: ລາກແຜງອອກຈາກຣິບບອນເພື່ອໃຫ້ມັນລອຍ.
     .list = ແຖບເຄື່ອງມື (● ສະແດງ):
     .not-found = TOOLBAR: ບໍ່ມີແຖບ "{ $name }".
-    .workspace = WSCURRENT  ພື້ນທີ່ເຮັດວຽກປັດຈຸບັນ: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = ແຖບເຄື່ອງມື

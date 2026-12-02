@@ -9682,6 +9682,8 @@ ribbon-customize =
     .import-failed = 匯入失敗，面板未變更：{ $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  目前工作區：{ $current }。工作區：{ $names }
+    .workspace-unknown = WSCURRENT：沒有名為「{ $name }」的工作區。
     .statusbar-lockui =
         工具列已鎖定 (LOCKUI)
         按一下以解除鎖定
@@ -9705,7 +9707,6 @@ toolbar =
     .panel-hint = 功能區面板不是工具列：將面板從功能區拖出即可使其浮動。
     .list = 工具列（● 已顯示）：
     .not-found = TOOLBAR：沒有名為「{ $name }」的工具列。
-    .workspace = WSCURRENT  目前工作區：{ $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = 工具選項板

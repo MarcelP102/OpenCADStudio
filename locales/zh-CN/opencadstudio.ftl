@@ -9662,6 +9662,8 @@ ribbon-customize =
     .import-failed = 导入失败，面板未更改：{ $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  当前工作空间：{ $current }。工作空间：{ $names }
+    .workspace-unknown = WSCURRENT：没有名为“{ $name }”的工作空间。
     .statusbar-lockui =
         工具栏已锁定 (LOCKUI)
         单击解锁
@@ -9685,7 +9687,6 @@ toolbar =
     .panel-hint = 功能区面板不是工具栏：将面板从功能区拖出即可使其浮动。
     .list = 工具栏（● 已显示）：
     .not-found = TOOLBAR：没有名为“{ $name }”的工具栏。
-    .workspace = WSCURRENT  当前工作空间：{ $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = 工具选项板

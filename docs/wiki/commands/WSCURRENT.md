@@ -1,17 +1,25 @@
 ---
-summary: Switches between the Classic workspace (menu bar and toolbars) and the Ribbon workspace, or shows which one is current.
-related: RIBBON, MENUBAR, TOOLBAR
+summary: Switches to another workspace (Ribbon, Classic, 3D Modeling Classic, Civil Classic or one from a customization file), or lists them.
+related: RIBBON, MENUBAR, TOOLBAR, TOOLBUTTONSIZE, CUILOAD
 ---
 
 ## Usage
-- Type `WSCURRENT` to see the current workspace: `WSCURRENT  current workspace: <name> [Classic/Ribbon]`.
-- Type `WSCURRENT Classic` or `WSCURRENT Ribbon` as one line to switch. Start the line with `>` so that Space does not end the entry (`>WSCURRENT Classic`), or use it in a script.
+- Type `WSCURRENT` to see the current workspace and the ones you can pick.
+- Type `WSCURRENT <name>` as one line to switch, for example `WSCURRENT Classic`. Start the line with `>` so that Space does not end the entry (`>WSCURRENT 3D Modeling Classic`), or use it in a script.
 
-## Options
-| Option | What it does |
+## Workspaces
+| Workspace | What it shows |
 |---|---|
-| **Classic** (`C`) | Hides the ribbon and shows the menu bar. If no toolbar is shown yet, the Draw, Modify, Layers and Properties toolbars appear. |
-| **Ribbon** (`R`) | Shows the ribbon again. |
+| **Ribbon** (`R`) | The ribbon, without toolbars. |
+| **Classic** (`C`) | The menu bar and toolbars: Standard, Styles, Layers and Properties at the top, Draw on the left and Modify on the right. |
+| **3D Modeling Classic** | Standard, Layers and Properties at the top; Modeling and Solid Editing on the left; Surface Creation and Smooth Mesh on the right. |
+| **Civil Classic** | Standard, Layers and Properties at the top; Create Points floating; Civil Ground Data, Alignments & Profiles and Corridors & Sections on the left. |
+
+A partial customization file loaded with [`CUILOAD`](CUILOAD-Command) can add workspaces of its own.
 
 ## Notes
+- The name can be typed in any case, with spaces or dashes: `3D Modeling Classic` and `3d-modeling-classic` both work.
+- Each workspace keeps its own toolbars: where they are, which ones show, and the button size ([`TOOLBUTTONSIZE`](TOOLBUTTONSIZE-Variable)). The first time a workspace is used, its toolbars start where the customization file puts them.
+- Reset toolbars in Interface Settings puts the current workspace's toolbars back where they started.
+- The Ribbon and Toolbar layouts in Interface Settings are the Ribbon and Classic workspaces.
 - The choice is saved with your settings.

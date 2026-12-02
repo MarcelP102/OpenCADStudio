@@ -6,10 +6,10 @@ use iced::Task;
 use crate::app::settings::MenuBarPosition;
 use crate::app::{Message, OpenCADStudio};
 use crate::ui::interface_settings::{InterfaceMsg, Snapshot, INTERFACE_SETTINGS_ID};
-use crate::ui::ribbon::RibbonLayout;
-use crate::ui::window::options::OptionsMsg;
-use crate::ui::ribbon::RibbonMsg;
 use crate::ui::messages::PanelsMsg;
+use crate::ui::ribbon::RibbonLayout;
+use crate::ui::ribbon::RibbonMsg;
+use crate::ui::window::options::OptionsMsg;
 
 /// The theme names the popover offers: every built-in theme, then Custom.
 /// Built once; the list does not change while the app runs.
@@ -89,7 +89,9 @@ impl OpenCADStudio {
             InterfaceMsg::PanelTitles(on) => self.edit_ribbon_layout(|layout| {
                 layout.show_panel_titles = on;
             }),
-            InterfaceMsg::Centered(on) => return self.update(Message::Ribbon(RibbonMsg::CenteredChanged(on))),
+            InterfaceMsg::Centered(on) => {
+                return self.update(Message::Ribbon(RibbonMsg::CenteredChanged(on)))
+            }
             InterfaceMsg::WheelTabs(on) => {
                 return self.update(Message::Ribbon(RibbonMsg::WheelTabsChanged(on)));
             }
@@ -111,6 +113,7 @@ impl OpenCADStudio {
             InterfaceMsg::ResetToolbars => {
                 let origin = self.toolbar_origin();
                 self.ribbon.reset_toolbars(origin);
+                self.reseed_toolbars();
                 self.save_config();
             }
             InterfaceMsg::Options => {
@@ -142,6 +145,8 @@ impl OpenCADStudio {
     /// toolbars, and the first time Toolbar shows the default ones. RIBBON
     /// and RIBBONCLOSE only open or close the ribbon.
     pub(in crate::app) fn set_interface_layout(&mut self, toolbar: bool) {
+        // The Toolbar layout is the Classic workspace, Ribbon the Ribbon one.
+        self.prefs.workspace = if toolbar { "classic" } else { "ribbon" }.to_string();
         self.prefs.ribbon_closed = toolbar;
         self.ribbon.closed = toolbar;
         // Also when the ribbon was already closed (RIBBONCLOSE): the sets
@@ -161,9 +166,10 @@ impl OpenCADStudio {
         let is_start = self.tabs[self.active_tab].is_start;
         let menus_fall_back = self.prefs.menu_bar_position == MenuBarPosition::TitleBar
             && self.draws_title_bar()
-            && !self
-                .ribbon
-                .menus_fit_title_bar(self.prefs.ribbon_closed || self.clean_screen_saved.clean_screen, is_start);
+            && !self.ribbon.menus_fit_title_bar(
+                self.prefs.ribbon_closed || self.clean_screen_saved.clean_screen,
+                is_start,
+            );
         // The panels of the tab picked above them (Home at first).
         let toolbar_tabs = self.ribbon.toolbar_tabs();
         let toolbar_tab = self

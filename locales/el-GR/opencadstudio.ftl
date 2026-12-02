@@ -9695,6 +9695,8 @@ ribbon-customize =
     .import-failed = Η εισαγωγή απέτυχε, οι ομάδες δεν άλλαξαν: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  τρέχων χώρος εργασίας: { $current }. Χώροι εργασίας: { $names }
+    .workspace-unknown = WSCURRENT: δεν υπάρχει χώρος εργασίας με όνομα «{ $name }».
     .statusbar-lockui =
         Οι γραμμές εργαλείων είναι κλειδωμένες (LOCKUI)
         Κάντε κλικ για ξεκλείδωμα
@@ -9718,7 +9720,6 @@ toolbar =
     .panel-hint = Οι πίνακες της κορδέλας δεν είναι γραμμές εργαλείων: σύρετε έναν πίνακα έξω από την κορδέλα για να αιωρείται.
     .list = Γραμμές εργαλείων (● εμφανείς):
     .not-found = TOOLBAR: δεν υπάρχει γραμμή "{ $name }".
-    .workspace = WSCURRENT  τρέχων χώρος εργασίας: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = Παλέτες εργαλείων

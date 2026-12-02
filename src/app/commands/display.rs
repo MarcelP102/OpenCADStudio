@@ -2026,26 +2026,47 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
 /// Properties toolbars when no toolbar is shown yet.
 fn start_wscurrent_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
-    let value = cmd
-        .trim_start_matches("WSCURRENT")
-        .trim()
-        .to_ascii_uppercase();
-    match value.as_str() {
-        // The Toolbar and Ribbon layouts of Interface Settings.
-        "CLASSIC" | "C" => app.set_interface_layout(true),
-        "RIBBON" | "R" => app.set_interface_layout(false),
-        _ => {
-            let current = if app.prefs.ribbon_closed {
-                "Classic"
-            } else {
-                "Ribbon"
-            };
+    let value = cmd.trim_start_matches("WSCURRENT").trim().trim_matches('"');
+    let wanted = match value.to_ascii_uppercase().as_str() {
+        // Short forms of the Classic and Ribbon workspaces.
+        "C" => Some("classic".to_string()),
+        "R" => Some("ribbon".to_string()),
+        "" => None,
+        _ => Some(value.to_string()),
+    };
+    match wanted {
+        None => {
+            let names: Vec<String> = app
+                .cui
+                .resolved()
+                .workspaces
+                .iter()
+                .map(|w| crate::ui::cui::workspace_title(&w.name))
+                .collect();
             app.command_line.push_output(&crate::tr!(
                 "toolbar",
-                "workspace",
-                current = current
+                "workspace-list",
+                current = crate::ui::cui::workspace_title(&app.workspace_name()),
+                names = names.join(", ")
             ));
         }
+        Some(wanted) => match app.find_workspace(&wanted) {
+            Some(name) => {
+                app.set_workspace(&name);
+                // The Ribbon and Classic workspaces are the Interface
+                // Settings layouts too.
+                match name.as_str() {
+                    "classic" => app.set_interface_layout(true),
+                    "ribbon" => app.set_interface_layout(false),
+                    _ => {}
+                }
+            }
+            None => app.command_line.push_error(&crate::tr!(
+                "toolbar",
+                "workspace-unknown",
+                name = wanted
+            )),
+        },
     }
     Some(Task::none())
 }

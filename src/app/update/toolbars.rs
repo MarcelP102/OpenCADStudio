@@ -7,11 +7,58 @@ use crate::ui::toolbars::{Placement, Side, ToolbarLayout};
 impl OpenCADStudio {
     /// The current workspace's name in the customization file.
     pub(crate) fn workspace_name(&self) -> String {
+        if !self.prefs.workspace.is_empty()
+            && self
+                .cui
+                .resolved()
+                .workspace(&self.prefs.workspace)
+                .is_some()
+        {
+            return self.prefs.workspace.clone();
+        }
         if self.prefs.ribbon_closed {
             "classic".to_string()
         } else {
             "ribbon".to_string()
         }
+    }
+
+    /// The workspace `name` (its name or its shown title, any case) of the
+    /// customization file, if there is one.
+    pub(crate) fn find_workspace(&self, name: &str) -> Option<String> {
+        let wanted = workspace_key(name);
+        self.cui
+            .resolved()
+            .workspaces
+            .iter()
+            .find(|w| {
+                workspace_key(&w.name) == wanted
+                    || workspace_key(&crate::ui::cui::workspace_title(&w.name)) == wanted
+            })
+            .map(|w| w.name.clone())
+    }
+
+    /// Make workspace `name` current: its menu bar and ribbon show or hide
+    /// as it says, and its toolbars come back where they were in it (the
+    /// file's defaults the first time).
+    pub(crate) fn set_workspace(&mut self, name: &str) {
+        let Some(workspace) = self.cui.resolved().workspace(name).cloned() else {
+            return;
+        };
+        self.prefs.workspace = workspace.name.clone();
+        self.prefs.ribbon_closed = !workspace.ribbon;
+        self.ribbon.closed = !workspace.ribbon;
+        self.prefs.show_menu_bar = workspace.menubar;
+        self.toolbars_ui.menu = None;
+        self.toolbars_ui.open_list = None;
+        self.save_config();
+    }
+
+    /// Reset toolbars: the current workspace's toolbars go back to the
+    /// customization file's defaults.
+    pub(crate) fn reseed_toolbars(&mut self) {
+        let name = self.workspace_name();
+        self.prefs.toolbar_layouts.remove(&name);
     }
 
     /// The current workspace's toolbar layout; the customization file's
@@ -225,6 +272,14 @@ impl OpenCADStudio {
     }
 }
 
+/// A workspace name compared: lower case, letters and digits only, so
+/// `3D Modeling Classic` finds `3d-modeling-classic`.
+fn workspace_key(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
 /// Floating with its corner at (`x`, `y`); a toolbar with no place of its
 /// own floats near the top left of the drawing.
 pub(crate) fn float_at(x: f32, y: f32) -> Placement {
@@ -670,5 +725,50 @@ mod tests {
         assert!(app.toolbar_layout().is_shown("dimension"));
         let _ = app.update_toolbars(Msg::ToggleShown("dimension".into()));
         assert!(!app.toolbar_layout().is_shown("dimension"));
+    }
+
+    /// WSCURRENT switches workspaces, each keeping its own toolbars, seeded
+    /// from the customization file the first time.
+    #[test]
+    fn each_workspace_keeps_its_own_toolbars() {
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.dispatch_command("WSCURRENT 3D Modeling Classic");
+        assert_eq!(app.workspace_name(), "3d-modeling-classic");
+        assert!(app.prefs.ribbon_closed && app.prefs.show_menu_bar);
+        assert!(app.toolbar_layout().is_shown("smooth-mesh"));
+        app.hide_toolbar("smooth-mesh");
+
+        let _ = app.dispatch_command("WSCURRENT civil-classic");
+        assert!(app.toolbar_layout().is_shown("create-points"));
+        assert!(!app.toolbar_layout().is_shown("smooth-mesh"));
+
+        let _ = app.dispatch_command("WSCURRENT 3d-modeling-classic");
+        assert!(
+            !app.toolbar_layout().is_shown("smooth-mesh"),
+            "the hide is kept"
+        );
+
+        let _ = app.dispatch_command("WSCURRENT R");
+        assert_eq!(app.workspace_name(), "ribbon");
+        assert!(!app.prefs.ribbon_closed);
+
+        let _ = app.dispatch_command("WSCURRENT nowhere");
+        assert!(app.command_line.history_plain_text().contains("nowhere"));
+
+        // Reset toolbars reseeds the current workspace.
+        let _ = app.dispatch_command("WSCURRENT 3d-modeling-classic");
+        app.reseed_toolbars();
+        assert!(app.toolbar_layout().is_shown("smooth-mesh"));
+    }
+
+    /// Older settings with the ribbon closed open in Classic.
+    #[test]
+    fn a_closed_ribbon_in_old_settings_opens_classic() {
+        let mut app = OpenCADStudio::new_for_test();
+        app.prefs.workspace.clear();
+        app.prefs.ribbon_closed = true;
+        assert_eq!(app.workspace_name(), "classic");
+        assert!(app.toolbar_layout().is_shown("draw"));
     }
 }

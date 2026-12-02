@@ -9683,6 +9683,8 @@ ribbon-customize =
     .import-failed = आयात विफल, पैनल अपरिवर्तित: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  वर्तमान कार्यक्षेत्र: { $current }. कार्यक्षेत्र: { $names }
+    .workspace-unknown = WSCURRENT: "{ $name }" नाम का कोई कार्यक्षेत्र नहीं है।
     .statusbar-lockui =
         टूलबार लॉक हैं (LOCKUI)
         अनलॉक करने के लिए क्लिक करें
@@ -9706,7 +9708,6 @@ toolbar =
     .panel-hint = रिबन पैनल टूलबार नहीं हैं: किसी पैनल को रिबन से बाहर खींचकर फ़्लोट करें।
     .list = टूलबार (● दिख रहे):
     .not-found = TOOLBAR: "{ $name }" नाम का कोई टूलबार नहीं।
-    .workspace = WSCURRENT  वर्तमान वर्कस्पेस: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = टूल पैलेट

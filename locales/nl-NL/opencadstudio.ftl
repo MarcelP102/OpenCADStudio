@@ -9693,6 +9693,8 @@ ribbon-customize =
     .import-failed = Importeren mislukt, panelen ongewijzigd: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  huidige werkruimte: { $current }. Werkruimten: { $names }
+    .workspace-unknown = WSCURRENT: er is geen werkruimte met de naam "{ $name }".
     .statusbar-lockui =
         Werkbalken vergrendeld (LOCKUI)
         Klik om te ontgrendelen
@@ -9716,7 +9718,6 @@ toolbar =
     .panel-hint = Lintpanelen zijn geen werkbalken: sleep een paneel uit het lint om het te laten zweven.
     .list = Werkbalken (● getoond):
     .not-found = TOOLBAR: geen werkbalk met de naam "{ $name }".
-    .workspace = WSCURRENT  huidige werkruimte: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = Gereedschapspaletten

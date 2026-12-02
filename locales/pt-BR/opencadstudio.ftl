@@ -9695,6 +9695,8 @@ ribbon-customize =
     .import-failed = Falha ao importar, painéis inalterados: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  espaço de trabalho atual: { $current }. Espaços de trabalho: { $names }
+    .workspace-unknown = WSCURRENT: nenhum espaço de trabalho chamado "{ $name }".
     .statusbar-lockui =
         Barras de ferramentas bloqueadas (LOCKUI)
         Clique para desbloquear
@@ -9718,7 +9720,6 @@ toolbar =
     .panel-hint = Os painéis da faixa de opções não são barras de ferramentas: arraste um painel para fora da faixa para deixá-lo flutuante.
     .list = Barras de ferramentas (● exibidas):
     .not-found = TOOLBAR: nenhuma barra chamada "{ $name }".
-    .workspace = WSCURRENT  espaço de trabalho atual: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = Paletas de ferramentas

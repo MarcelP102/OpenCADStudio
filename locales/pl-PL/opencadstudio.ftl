@@ -9697,6 +9697,8 @@ ribbon-customize =
     .import-failed = Import nie powiódł się, panele bez zmian: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  bieżący obszar roboczy: { $current }. Obszary robocze: { $names }
+    .workspace-unknown = WSCURRENT: brak obszaru roboczego o nazwie „{ $name }”.
     .statusbar-lockui =
         Paski narzędzi zablokowane (LOCKUI)
         Kliknij, aby odblokować
@@ -9720,7 +9722,6 @@ toolbar =
     .panel-hint = Panele wstążki nie są paskami narzędzi: przeciągnij panel poza wstążkę, aby był pływający.
     .list = Paski narzędzi (● widoczne):
     .not-found = TOOLBAR: brak paska "{ $name }".
-    .workspace = WSCURRENT  bieżący obszar roboczy: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = Palety narzędzi

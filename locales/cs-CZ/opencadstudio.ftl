@@ -9701,6 +9701,8 @@ ribbon-customize =
     .import-failed = Import se nezdařil, panely beze změny: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  aktuální pracovní prostor: { $current }. Pracovní prostory: { $names }
+    .workspace-unknown = WSCURRENT: pracovní prostor „{ $name }“ neexistuje.
     .statusbar-lockui =
         Panely nástrojů jsou zamčené (LOCKUI)
         Klepnutím odemknete
@@ -9724,7 +9726,6 @@ toolbar =
     .panel-hint = Panely pásu karet nejsou panely nástrojů: přetažením panelu z pásu karet jej uvolníte.
     .list = Panely nástrojů (● zobrazené):
     .not-found = TOOLBAR: panel "{ $name }" neexistuje.
-    .workspace = WSCURRENT  aktuální pracovní prostor: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = Palety nástrojů

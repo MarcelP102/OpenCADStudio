@@ -9673,6 +9673,8 @@ ribbon-customize =
     .import-failed = インポートに失敗しました (パネルは変更されません): { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  現在のワークスペース: { $current }。ワークスペース: { $names }
+    .workspace-unknown = WSCURRENT: "{ $name }" という名前のワークスペースはありません。
     .statusbar-lockui =
         ツールバーはロックされています (LOCKUI)
         クリックしてロック解除
@@ -9696,7 +9698,6 @@ toolbar =
     .panel-hint = リボン パネルはツールバーではありません。パネルをリボンからドラッグするとフローティングになります。
     .list = ツールバー (● 表示中):
     .not-found = TOOLBAR: 「{ $name }」というツールバーはありません。
-    .workspace = WSCURRENT  現在のワークスペース: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = ツールパレット

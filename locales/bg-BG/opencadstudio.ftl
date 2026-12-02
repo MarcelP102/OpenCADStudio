@@ -9695,6 +9695,8 @@ ribbon-customize =
     .import-failed = Импортът не успя, панелите са непроменени: { $error }
 
 toolbar =
+    .workspace-list = WSCURRENT  текущо работно пространство: { $current }. Работни пространства: { $names }
+    .workspace-unknown = WSCURRENT: няма работно пространство с име „{ $name }“.
     .statusbar-lockui =
         Лентите с инструменти са заключени (LOCKUI)
         Щракнете, за да отключите
@@ -9718,7 +9720,6 @@ toolbar =
     .panel-hint = Панелите на лентата не са ленти с инструменти: изтеглете панел от лентата, за да стане плаващ.
     .list = Ленти с инструменти (● показани):
     .not-found = TOOLBAR: няма лента "{ $name }".
-    .workspace = WSCURRENT  текущо работно пространство: { $current } [Classic/Ribbon]
 
 tool-palettes =
     .title = Палитри с инструменти
