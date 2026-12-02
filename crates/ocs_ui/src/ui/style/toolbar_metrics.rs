@@ -59,3 +59,6 @@ pub const DROP_MARGIN: f32 = 24.0;
 pub const FLYOUT_HOLD_MS: u64 = 350;
 /// The flyout's corner mark.
 pub const FLYOUT_MARK: f32 = 5.0;
+/// The band along a floating toolbar's right and bottom edges that reshapes
+/// it.
+pub const FLOAT_RESIZE: f32 = 4.0;

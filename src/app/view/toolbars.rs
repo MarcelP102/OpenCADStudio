@@ -7,7 +7,7 @@ use iced::{Element, Length};
 use crate::app::OpenCADStudio;
 use crate::ui::message::Message;
 use crate::ui::toolbars::band::{band, Ctx};
-use crate::ui::toolbars::Side;
+use crate::ui::toolbars::{floating, Gesture, Side};
 
 impl OpenCADStudio {
     /// `center` (the palettes and the drawing) with the docked toolbar
@@ -50,5 +50,45 @@ impl OpenCADStudio {
             .width(Length::Fill)
             .height(Length::Fill)
             .into()
+    }
+
+    /// The floating toolbars over the drawing and the palettes; while one is
+    /// moved or reshaped, a layer over all of them that follows the pointer.
+    pub(in crate::app) fn toolbar_float_layer(&self) -> Element<'_, Message> {
+        let empty = || iced::widget::Space::new().width(0).height(0).into();
+        let gesture = self.toolbars_ui.gesture.as_ref().map(|gesture| {
+            floating::gesture_layer(match gesture {
+                Gesture::Drag { .. } => iced::mouse::Interaction::Grabbing,
+                Gesture::Resize {
+                    edge: crate::ui::toolbars::Edge::Right,
+                    ..
+                } => iced::mouse::Interaction::ResizingHorizontally,
+                Gesture::Resize { .. } => iced::mouse::Interaction::ResizingVertically,
+            })
+        });
+        if !self.toolbars_visible() {
+            return empty();
+        }
+        let layout = self.toolbar_layout();
+        let ctx = Ctx {
+            cui: self.cui.resolved(),
+            layout: &layout,
+            size: self.toolbar_button_size(),
+            flyout_last: &self.prefs.flyout_last,
+        };
+        let window = iced::Rectangle::new(
+            iced::Point::ORIGIN,
+            iced::Size::new(self.win_size.0, self.win_size.1),
+        );
+        let frames = floating::layer(&ctx, window);
+        match (frames, gesture) {
+            (None, None) => empty(),
+            (Some(frames), None) => frames,
+            (None, Some(gesture)) => gesture,
+            (Some(frames), Some(gesture)) => iced::widget::stack![frames, gesture]
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into(),
+        }
     }
 }

@@ -1046,6 +1046,13 @@ impl OpenCADStudio {
         if let Some(task) = self.modal_list_arrow(&msg) {
             return task;
         }
+        // Esc while a toolbar is dragged puts it back where it was.
+        if self.toolbars_ui.gesture.is_some()
+            && (matches!(msg, Message::CommandLine(CommandLineMsg::Escape))
+                || matches!(&msg, Message::Shortcut(ShortcutMsg::Pressed(key)) if key.rsplit('+').next() == Some("ESCAPE")))
+        {
+            return self.update_toolbars(crate::ui::toolbars::Msg::Cancel);
+        }
         if self.active_modal.is_some() {
             #[cfg(not(target_arch = "wasm32"))]
             if self.active_modal == Some(super::ModalKind::DocxDrop)

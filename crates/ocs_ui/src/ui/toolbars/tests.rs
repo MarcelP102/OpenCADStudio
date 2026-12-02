@@ -311,3 +311,59 @@ fn a_layout_round_trips_through_json() {
         layout
     );
 }
+
+#[test]
+fn floating_toolbars_snap_edge_to_edge() {
+    let other = Rectangle::new(Point::new(100.0, 100.0), Size::new(200.0, 30.0));
+    let size = Size::new(150.0, 30.0);
+    // Just right of it, a little lower: against its right edge, lined up.
+    assert_eq!(
+        snap_floating(Point::new(305.0, 104.0), size, &[other]),
+        Point::new(300.0, 100.0)
+    );
+    // Just under it: against its bottom, lined up on the left.
+    assert_eq!(
+        snap_floating(Point::new(103.0, 133.0), size, &[other]),
+        Point::new(100.0, 130.0)
+    );
+    // Far away: where it was put.
+    assert_eq!(
+        snap_floating(Point::new(500.0, 400.0), size, &[other]),
+        Point::new(500.0, 400.0)
+    );
+}
+
+#[test]
+fn reshaping_a_floating_toolbar_reflows_its_buttons() {
+    use super::floating::{frame_extra, frame_size, resized_cols};
+    use super::Edge;
+    use crate::ui::cui::ButtonSize;
+    use crate::ui::style::toolbar_metrics as tm;
+    let draw = main_cui().toolbar("draw").expect("draw");
+    let size = ButtonSize::Small;
+    let one_line = frame_size(draw, size, 0);
+    let button = tm::button(size);
+    assert_eq!(one_line.height, button + frame_extra().height);
+    let bounds = Rectangle::new(Point::new(10.0, 10.0), one_line);
+    // Dragging the bottom edge down to about three lines.
+    let cols = resized_cols(
+        draw,
+        size,
+        Edge::Bottom,
+        bounds,
+        Point::new(0.0, 10.0 + 3.0 * button),
+    );
+    let three = frame_size(draw, size, cols);
+    assert_eq!(
+        three.height,
+        3.0 * button + frame_extra().height,
+        "cols {cols}"
+    );
+    // Dragging the right edge to the width of four buttons.
+    let width = 10.0 + frame_extra().width + 4.0 * button + 1.0;
+    let cols = resized_cols(draw, size, Edge::Right, bounds, Point::new(width, 0.0));
+    assert!(frame_size(draw, size, cols).width <= width - 10.0 + 0.5);
+    // A toolbar with a control keeps one line.
+    let layers = main_cui().toolbar("layers").expect("layers");
+    assert_eq!(frame_size(layers, size, 1), frame_size(layers, size, 0));
+}

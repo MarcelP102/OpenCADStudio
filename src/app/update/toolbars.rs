@@ -114,3 +114,180 @@ pub(crate) fn float_at(x: f32, y: f32) -> Placement {
     };
     Placement::Floating { x, y, cols: 0 }
 }
+
+impl OpenCADStudio {
+    pub(in crate::app) fn update_toolbars(
+        &mut self,
+        msg: crate::ui::toolbars::Msg,
+    ) -> iced::Task<crate::ui::message::Message> {
+        use crate::ui::toolbars::{Gesture, Msg};
+        match msg {
+            Msg::Raise(alias) => self.toolbar_layout_mut().raise(&alias),
+            Msg::Close(alias) => {
+                self.hide_toolbar(&alias);
+                self.save_config();
+            }
+            Msg::ResizeStart(alias, edge) => {
+                self.toolbar_layout_mut().raise(&alias);
+                self.toolbars_ui.gesture = Some(Gesture::Resize { alias, edge });
+            }
+            Msg::DragStart(alias) => {
+                let from = self.toolbar_layout().placement(&alias);
+                self.toolbars_ui.gesture = Some(Gesture::Drag {
+                    alias,
+                    grab: None,
+                    from,
+                    at: None,
+                });
+            }
+            Msg::PointerMove(at) => self.toolbar_pointer_move(at),
+            Msg::PointerUp => {
+                if self.toolbars_ui.gesture.take().is_some() {
+                    self.save_config();
+                }
+            }
+            Msg::Cancel => {
+                if let Some(Gesture::Drag {
+                    alias,
+                    from: Some(from),
+                    ..
+                }) = self.toolbars_ui.gesture.take()
+                {
+                    self.toolbar_layout_mut().show(&alias, from);
+                }
+            }
+        }
+        iced::Task::none()
+    }
+
+    fn toolbar_pointer_move(&mut self, at: iced::Point) {
+        use crate::ui::toolbars::band::bounds_id;
+        use crate::ui::toolbars::{floating, Gesture};
+        let size = self.toolbar_button_size();
+        match self.toolbars_ui.gesture.clone() {
+            Some(Gesture::Resize { alias, edge }) => {
+                let Some(bounds) = crate::ui::wrap_bar::recent_bounds(&bounds_id(&alias)) else {
+                    return;
+                };
+                let Some(toolbar) = self.cui.resolved().toolbar(&alias) else {
+                    return;
+                };
+                let cols = floating::resized_cols(toolbar, size, edge, bounds, at);
+                if let Some(Placement::Floating { x, y, .. }) =
+                    self.toolbar_layout().placement(&alias)
+                {
+                    self.toolbar_layout_mut()
+                        .show(&alias, Placement::Floating { x, y, cols });
+                }
+            }
+            Some(Gesture::Drag {
+                alias, grab, from, ..
+            }) => {
+                let grab = grab.unwrap_or_else(|| {
+                    crate::ui::wrap_bar::recent_bounds(&bounds_id(&alias))
+                        .map_or(iced::Vector::new(4.0, 4.0), |bounds| at - bounds.position())
+                });
+                self.toolbars_ui.gesture = Some(Gesture::Drag {
+                    alias: alias.clone(),
+                    grab: Some(grab),
+                    from,
+                    at: Some(at),
+                });
+                let layout = self.toolbar_layout();
+                let cols = match layout.placement(&alias) {
+                    Some(Placement::Floating { cols, .. }) => cols,
+                    _ => 0,
+                };
+                // Edge to edge with the other floating toolbars.
+                let others: Vec<iced::Rectangle> = layout
+                    .z
+                    .iter()
+                    .filter(|other| !other.eq_ignore_ascii_case(&alias))
+                    .filter_map(|other| crate::ui::wrap_bar::recent_bounds(&bounds_id(other)))
+                    .collect();
+                let own = self
+                    .cui
+                    .resolved()
+                    .toolbar(&alias)
+                    .map(|toolbar| floating::frame_size(toolbar, size, cols))
+                    .unwrap_or_default();
+                let corner = crate::ui::toolbars::layout::snap_floating(at - grab, own, &others);
+                self.toolbar_layout_mut().show(
+                    &alias,
+                    Placement::Floating {
+                        x: corner.x,
+                        y: corner.y,
+                        cols,
+                    },
+                );
+            }
+            None => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::OpenCADStudio;
+    use crate::ui::toolbars::{Msg, Placement};
+
+    fn floating_zoom(app: &mut OpenCADStudio) -> Placement {
+        let at = Placement::Floating {
+            x: 300.0,
+            y: 200.0,
+            cols: 0,
+        };
+        app.show_toolbar("zoom", Some(at));
+        at
+    }
+
+    #[test]
+    fn the_close_strip_hides_a_floating_toolbar() {
+        let mut app = OpenCADStudio::new_for_test();
+        floating_zoom(&mut app);
+        assert!(app.toolbar_layout().is_shown("zoom"));
+        let _ = app.update_toolbars(Msg::Close("zoom".into()));
+        assert!(!app.toolbar_layout().is_shown("zoom"));
+        assert!(!app.toolbar_layout().z.iter().any(|a| a == "zoom"));
+    }
+
+    #[test]
+    fn a_drag_moves_it_and_esc_puts_it_back() {
+        let mut app = OpenCADStudio::new_for_test();
+        let from = floating_zoom(&mut app);
+        let _ = app.update_toolbars(Msg::DragStart("zoom".into()));
+        let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(310.0, 210.0)));
+        let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(500.0, 400.0)));
+        let moved = app.toolbar_layout().placement("zoom");
+        assert_ne!(moved, Some(from));
+        let _ = app.update_toolbars(Msg::Cancel);
+        assert_eq!(app.toolbar_layout().placement("zoom"), Some(from));
+        assert!(app.toolbars_ui.gesture.is_none());
+
+        // Let go: it stays.
+        let _ = app.update_toolbars(Msg::DragStart("zoom".into()));
+        let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(310.0, 210.0)));
+        let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(500.0, 400.0)));
+        let _ = app.update_toolbars(Msg::PointerUp);
+        assert_eq!(app.toolbar_layout().placement("zoom"), moved);
+    }
+
+    #[test]
+    fn a_press_brings_a_floating_toolbar_to_the_top() {
+        let mut app = OpenCADStudio::new_for_test();
+        floating_zoom(&mut app);
+        app.show_toolbar(
+            "inquiry",
+            Some(Placement::Floating {
+                x: 10.0,
+                y: 10.0,
+                cols: 0,
+            }),
+        );
+        let _ = app.update_toolbars(Msg::Raise("zoom".into()));
+        assert_eq!(
+            app.toolbar_layout().z.last().map(String::as_str),
+            Some("zoom")
+        );
+    }
+}

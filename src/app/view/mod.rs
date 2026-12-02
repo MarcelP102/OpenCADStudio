@@ -4226,9 +4226,11 @@ bg={bg_ms:.1}ms n={view_count}"
 
         let doc_tab_layouts_layer = self.doc_tab_layouts_layer();
         let doc_tab_menu_layer = self.doc_tab_menu_layer();
+        let toolbar_float_layer = self.toolbar_float_layer();
         let composed = stack![
             main_ui,
             floating_layer,
+            toolbar_float_layer,
             pinned_layer,
             ribbon_popup_layer,
             keytip_bar,

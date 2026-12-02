@@ -230,6 +230,8 @@ pub enum Message {
     Alias(crate::ui::window::alias_editor::AliasMsg),
     /// An edit of the right-click menu in its in-place editor.
     ContextMenuEdit(ContextMenuEditMsg),
+    /// A toolbar moved, reshaped, raised or closed.
+    Toolbars(crate::ui::toolbars::Msg),
     /// A customization file loaded or changed (CUILOAD).
     Cui(crate::ui::cui::Msg),
     /// An edit in Customize User Interface.

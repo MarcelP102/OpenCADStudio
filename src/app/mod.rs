@@ -658,6 +658,8 @@ pub(super) struct OpenCADStudio {
     /// The customization in effect: the shipped file, the partial files
     /// and the user's edits (toolbars, menus, the QAT).
     pub(crate) cui: crate::ui::cui::merge::Cui,
+    /// A toolbar being moved or reshaped.
+    pub(crate) toolbars_ui: crate::ui::toolbars::ToolbarsUi,
     /// The Text Style manager (`TextStyleManager`).
     pub(crate) text_style_manager: Box<TextStyleManager>,
     /// The Table Style dialog's working copy (`TableStyleDialog`).
@@ -3524,6 +3526,7 @@ impl OpenCADStudio {
                 linetype_library_status: String::new(),
             },
             cui: crate::ui::cui::merge::Cui::shipped(),
+            toolbars_ui: Default::default(),
             shortcut_editor: ShortcutEditor {
                 // Keyboard shortcuts
                 shortcut_bindings: rustc_hash::FxHashMap::default(),

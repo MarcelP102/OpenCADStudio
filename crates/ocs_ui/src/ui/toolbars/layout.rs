@@ -456,3 +456,50 @@ pub fn clamp_floating(at: Point, size: Size, window: Rectangle) -> Point {
     };
     Point::new(x, y)
 }
+
+/// A floating toolbar's corner moved onto a nearby edge of another
+/// floating toolbar (within `tm::FLOAT_SNAP` px), so toolbars sit edge to
+/// edge: side by side, or one under the other, lined up.
+pub fn snap_floating(at: Point, size: Size, others: &[Rectangle]) -> Point {
+    let near = |a: f32, b: f32| (a - b).abs() <= tm::FLOAT_SNAP;
+    let mut x = at.x;
+    let mut y = at.y;
+    let mut snapped_x = false;
+    let mut snapped_y = false;
+    for other in others {
+        let overlaps_y = at.y < other.y + other.height && at.y + size.height > other.y;
+        let overlaps_x = at.x < other.x + other.width && at.x + size.width > other.x;
+        let right = other.x + other.width;
+        let bottom = other.y + other.height;
+        if !snapped_x && overlaps_y {
+            if near(at.x, right) {
+                x = right;
+                snapped_x = true;
+            } else if near(at.x + size.width, other.x) {
+                x = other.x - size.width;
+                snapped_x = true;
+            }
+        }
+        if !snapped_y && overlaps_x {
+            if near(at.y, bottom) {
+                y = bottom;
+                snapped_y = true;
+            } else if near(at.y + size.height, other.y) {
+                y = other.y - size.height;
+                snapped_y = true;
+            }
+        }
+    }
+    // Lined up with the one it sits against.
+    for other in others {
+        if snapped_x && !snapped_y && near(y, other.y) {
+            y = other.y;
+            snapped_y = true;
+        }
+        if snapped_y && !snapped_x && near(x, other.x) {
+            x = other.x;
+            snapped_x = true;
+        }
+    }
+    Point::new(x, y)
+}
