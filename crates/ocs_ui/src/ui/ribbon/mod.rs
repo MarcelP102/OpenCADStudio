@@ -69,7 +69,7 @@ pub use layout::{
     RibbonLayout, RibbonMinimize,
 };
 pub use minimize::{MinimizeMsg, Opener};
-pub use qat::{list_source as qat_list_source, QAT_SWITCH_ID};
+pub use qat::{list_source as qat_list_source, toolbar_list_id, QAT_SWITCH_ID};
 pub use qat::{QatMsg, QatOutcome, QAT_PICKER_INPUT};
 pub use ribbon_menu::{MenuTarget, RibbonMenuMsg, Submenu};
 pub use search::{results_scroll_id, SearchMsg, SearchOutcome, SEARCH_INPUT_ID};

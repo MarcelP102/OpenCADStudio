@@ -170,10 +170,37 @@ pub(super) fn list_ids(control: QatBuiltin) -> Option<(&'static str, &'static st
 
 /// The ribbon list the toolbar list `id` opens, if it is one.
 pub fn list_source(id: &str) -> Option<&'static str> {
+    // A toolbar's copy of a list: `<list id>#<toolbar>`.
+    let id = id.split_once('#').map_or(id, |(list, _)| list);
     LISTS
         .iter()
         .find(|list| list.id == id)
         .map(|list| list.source)
+}
+
+/// The id of list `qat_id` on toolbar `toolbar`.
+pub fn toolbar_list_id(qat_id: &str, toolbar: &str) -> String {
+    format!("{qat_id}#{toolbar}")
+}
+
+/// The picture of a list shown as a button (a toolbar docked at a side):
+/// the icon of the command that manages what it lists.
+fn list_icon(control: QatBuiltin) -> Option<&'static [u8]> {
+    let command = match control {
+        QatBuiltin::LayerCombo
+        | QatBuiltin::DimLayer
+        | QatBuiltin::MleaderLayer
+        | QatBuiltin::CenterLayer => "LAYER",
+        QatBuiltin::Color => "COLOR",
+        QatBuiltin::Linetype => "LINETYPE",
+        QatBuiltin::Lineweight => "LWEIGHT",
+        QatBuiltin::TextStyle => "STYLE",
+        QatBuiltin::DimStyle => "DIMSTYLE",
+        QatBuiltin::MleaderStyle => "MLEADERSTYLE",
+        QatBuiltin::TableStyle => "TABLESTYLE",
+        _ => return None,
+    };
+    crate::modules::registry::command_icon(command)
 }
 
 /// The toolbar control copying the ribbon list `ribbon_id`, if the toolbar
@@ -881,6 +908,23 @@ impl Ribbon {
         let Some((id, _)) = list_ids(control) else {
             return Space::new().into();
         };
+        let width = match control {
+            QatBuiltin::Color | QatBuiltin::Linetype | QatBuiltin::Lineweight => {
+                metrics::QAT_PROP_COMBO_W
+            }
+            _ => metrics::QAT_STYLE_COMBO_W,
+        };
+        let anchor = super::keytips::quick_access_anchor(id);
+        super::keytips::anchor_with(
+            move || anchor,
+            container(self.list_face(control, id, width))
+                .padding([0.0, metrics::QAT_COMBO_MARGIN]),
+        )
+    }
+
+    /// A list's face (`control`) reporting its bounds as `id`: its current
+    /// value, with the colour of a colour or layer, opening the list.
+    fn list_face(&self, control: QatBuiltin, id: &str, width: f32) -> Element<'_, Message> {
         let layer = |name: &str| {
             let label = if name.is_empty() {
                 crate::t!("Use Current").into_owned()
@@ -923,12 +967,6 @@ impl Ribbon {
             | QatBuiltin::LayerCombo
             | QatBuiltin::SwitchWindows
             | QatBuiltin::UserInterface => return Space::new().into(),
-        };
-        let width = match control {
-            QatBuiltin::Color | QatBuiltin::Linetype | QatBuiltin::Lineweight => {
-                metrics::QAT_PROP_COMBO_W
-            }
-            _ => metrics::QAT_STYLE_COMBO_W,
         };
         let open = self.open_dropdown.as_deref() == Some(id);
         // A layer list shows its layer's colour, or a blank for Use Current.
@@ -973,11 +1011,52 @@ impl Ribbon {
         .height(metrics::COMBO_H)
         .width(Length::Fixed(width));
         let btn = tipped(btn, list_name(control), open);
-        let anchor = super::keytips::quick_access_anchor(id);
-        super::keytips::anchor_with(
-            move || anchor,
-            container(PosReport::new(id, btn)).padding([0.0, metrics::QAT_COMBO_MARGIN]),
-        )
+        PosReport::owned(id.to_string(), btn).into()
+    }
+
+    /// A list `control` on toolbar `toolbar`: the ribbon list's face, opening
+    /// the same list; `vertical` (a toolbar docked left or right) shows it
+    /// as a button with the list's picture instead.
+    pub fn toolbar_list(
+        &self,
+        control: QatBuiltin,
+        toolbar: &str,
+        width: f32,
+        vertical: bool,
+    ) -> Element<'_, Message> {
+        let Some((qat_id, _)) = list_ids(control) else {
+            return Space::new().into();
+        };
+        let id = toolbar_list_id(qat_id, toolbar);
+        if vertical {
+            let open = self.open_dropdown.as_deref() == Some(id.as_str());
+            let side = crate::ui::style::toolbar_metrics::button(crate::ui::cui::ButtonSize::Small);
+            let face: Element<'_, Message> = match list_icon(control) {
+                Some(bytes) => icons::tool(bytes, SMALL_ICON),
+                None => text(list_name(control).chars().take(2).collect::<String>())
+                    .size(10)
+                    .into(),
+            };
+            let btn = button(container(face).center_x(Fill).center_y(Fill))
+                .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.clone())))
+                .style(move |theme: &Theme, status| combo_btn_style(theme, open, status, 3.0))
+                .padding(0)
+                .width(Length::Fixed(side))
+                .height(Length::Fixed(side));
+            let btn = tipped(btn, list_name(control), open);
+            return PosReport::owned(id, btn).into();
+        }
+        if control == QatBuiltin::LayerCombo {
+            return layer_combo_face(
+                &id,
+                &self.layer_infos,
+                &self.active_layer,
+                self.open_dropdown.as_deref() == Some(id.as_str()),
+                width,
+                false,
+            );
+        }
+        self.list_face(control, &id, width)
     }
 
     /// An icon with a ▾ that opens the menu `id`.

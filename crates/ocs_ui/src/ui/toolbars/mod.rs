@@ -3,6 +3,7 @@
 
 pub mod band;
 pub mod button;
+pub mod controls;
 pub mod floating;
 pub mod layout;
 

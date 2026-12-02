@@ -22,6 +22,8 @@ pub struct Ctx<'a, 'l> {
     pub flyout_last: &'a BTreeMap<String, String>,
     /// The side a dragged toolbar will dock at, tinted like a palette drop.
     pub tint: Option<Side>,
+    /// Draws a toolbar's controls.
+    pub controls: &'l super::controls::ControlView<'a>,
 }
 
 /// The id a toolbar reports its bounds under.
@@ -29,25 +31,24 @@ pub fn bounds_id(alias: &str) -> String {
     format!("toolbar:{alias}")
 }
 
-/// An item's length along a row (`along` the run of a docked or floating
-/// toolbar), or `None` when it is not drawn there.
-pub fn item_len(item: &ToolbarItem, size: ButtonSize) -> Option<f32> {
+/// An item's length along its toolbar's run; `vertical` for a toolbar
+/// docked at the left or right, where a control is a button.
+pub fn item_len(item: &ToolbarItem, size: ButtonSize, vertical: bool) -> f32 {
     match item {
-        ToolbarItem::Tool(_) | ToolbarItem::Flyout(_) => Some(tm::button(size)),
-        ToolbarItem::Separator => Some(tm::SEPARATOR),
-        // Controls come with their own widgets.
-        ToolbarItem::Control(_) => None,
+        ToolbarItem::Tool(_) | ToolbarItem::Flyout(_) => tm::button(size),
+        ToolbarItem::Separator => tm::SEPARATOR,
+        ToolbarItem::Control(kind) => super::controls::control_len(*kind, size, vertical),
     }
 }
 
 /// A docked toolbar's length along its row: grip, room and items.
-pub fn docked_len(toolbar: &Toolbar, size: ButtonSize) -> f32 {
+pub fn docked_len(toolbar: &Toolbar, size: ButtonSize, vertical: bool) -> f32 {
     tm::GRIP
         + 2.0 * tm::DOCK_PAD
         + toolbar
             .items
             .iter()
-            .filter_map(|item| item_len(item, size))
+            .map(|item| item_len(item, size, vertical))
             .sum::<f32>()
 }
 
@@ -118,7 +119,9 @@ pub fn docked_toolbar<'a>(
                 }
             }
             ToolbarItem::Separator => parts.push(separator(side)),
-            ToolbarItem::Control(_) => {}
+            ToolbarItem::Control(kind) => {
+                parts.push((ctx.controls)(*kind, &toolbar.alias, !side.horizontal()))
+            }
         }
     }
     let body: Element<'a, Message> = if side.horizontal() {
@@ -154,9 +157,9 @@ fn separator(side: Side) -> Element<'static, Message> {
 /// the window edge. `None` when no toolbar is docked there.
 pub fn band<'a>(ctx: &Ctx<'a, '_>, side: Side, band_len: f32) -> Option<Element<'a, Message>> {
     let len = |alias: &str| {
-        ctx.cui
-            .toolbar(alias)
-            .map_or(0.0, |toolbar| docked_len(toolbar, ctx.size))
+        ctx.cui.toolbar(alias).map_or(0.0, |toolbar| {
+            docked_len(toolbar, ctx.size, !side.horizontal())
+        })
     };
     let rows = ctx.layout.rows(side, band_len, &len);
     if rows.is_empty() {

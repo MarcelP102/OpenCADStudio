@@ -20,13 +20,11 @@ pub fn cells(toolbar: &Toolbar, size: ButtonSize) -> (Vec<Cell>, Vec<usize>) {
     let mut cells = Vec::new();
     let mut index = Vec::new();
     for (i, item) in toolbar.items.iter().enumerate() {
-        if let Some(len) = item_len(item, size) {
-            cells.push(Cell {
-                len,
-                separator: matches!(item, ToolbarItem::Separator),
-            });
-            index.push(i);
-        }
+        cells.push(Cell {
+            len: item_len(item, size, false),
+            separator: matches!(item, ToolbarItem::Separator),
+        });
+        index.push(i);
     }
     (cells, index)
 }
@@ -97,7 +95,9 @@ fn frame<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, 
                     }
                 }
                 ToolbarItem::Separator => parts.push(vertical_rule(ctx.size)),
-                ToolbarItem::Control(_) => {}
+                ToolbarItem::Control(kind) => {
+                    parts.push((ctx.controls)(*kind, &toolbar.alias, false))
+                }
             }
         }
         lines.push(row(parts).height(tm::button(ctx.size)).into());

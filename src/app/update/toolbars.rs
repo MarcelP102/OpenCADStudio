@@ -141,11 +141,14 @@ impl OpenCADStudio {
             crate::ui::wrap_bar::recent_bounds(crate::ui::toolbars::AREA_ID).unwrap_or(window);
         let target = {
             let cui = self.cui.resolved();
-            let lengths = |other: &str| cui.toolbar(other).map_or(0.0, |t| docked_len(t, size));
+            let lengths = |other: &str| {
+                cui.toolbar(other)
+                    .map_or(0.0, |t| docked_len(t, size, false))
+            };
             let ctx = DropContext {
                 area,
                 thickness: tm::row_thickness(size),
-                len: docked_len(&toolbar, size),
+                len: docked_len(&toolbar, size, false),
                 grab: tm::GRIP / 2.0,
                 lengths: &lengths,
             };
@@ -457,5 +460,19 @@ mod tests {
         let json = serde_json::to_string(&app.prefs).unwrap();
         let back: crate::app::settings::UserSettings = serde_json::from_str(&json).unwrap();
         assert_eq!(back.flyout_last, app.prefs.flyout_last);
+    }
+
+    /// A list on a toolbar opens the ribbon's list under itself.
+    #[test]
+    fn a_toolbar_list_opens_its_dropdown() {
+        use crate::ui::message::Message;
+        use crate::ui::messages::PanelsMsg;
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let id = crate::ui::ribbon::toolbar_list_id("QAT_COLOR", "properties");
+        let _ = app.update(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.clone())));
+        assert_eq!(app.ribbon.open_dropdown.as_deref(), Some(id.as_str()));
+        let _ = app.update(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id)));
+        assert!(app.ribbon.open_dropdown.is_none());
     }
 }

@@ -579,7 +579,7 @@ pub(super) fn split_outline<'a>(content: Element<'a, Message>) -> Element<'a, Me
 /// opens under.
 /// Clicking the colour swatch opens the current layer's colour palette.
 pub(super) fn layer_combo_face<'a>(
-    id: &'static str,
+    id: &str,
     layer_infos: &[LayerInfo],
     active_layer: &str,
     is_open: bool,
@@ -621,10 +621,8 @@ pub(super) fn layer_combo_face<'a>(
     let name_budget = ((name_w / 6.0) as usize).max(4);
     let active_layer_label = crate::ui::text_util::elide(active_layer, name_budget);
     let label: Element<'a, Message> = if keytip_label {
-        super::keytips::label_anchor(
-            || super::keytips::label_id(id),
-            text(active_layer_label).size(ui_text::UI),
-        )
+        let label_id = super::keytips::label_id(id);
+        super::keytips::label_anchor(move || label_id, text(active_layer_label).size(ui_text::UI))
     } else {
         text(active_layer_label).size(ui_text::UI).into()
     };
@@ -646,7 +644,7 @@ pub(super) fn layer_combo_face<'a>(
     .padding([0, 8])
     .height(metrics::COMBO_H)
     .width(Length::Fixed(width));
-    PosReport::new(id, combo_btn).into()
+    PosReport::owned(id.to_string(), combo_btn).into()
 }
 
 #[cfg(test)]

@@ -25,6 +25,7 @@ impl OpenCADStudio {
         if !self.toolbars_visible() || layout.shown.is_empty() {
             return center;
         }
+        let controls = |kind, alias: &str, vertical| self.toolbar_control(kind, alias, vertical);
         let ctx = Ctx {
             cui: self.cui.resolved(),
             layout: &layout,
@@ -35,6 +36,7 @@ impl OpenCADStudio {
                 .gesture
                 .as_ref()
                 .and_then(|g| g.dock_side()),
+            controls: &controls,
         };
         let (width, height) = self.win_size;
         let side_len = crate::ui::wrap_bar::recent_bounds(super::VIEWPORT_CAPTURE_BOUNDS_ID)
@@ -79,6 +81,7 @@ impl OpenCADStudio {
             return empty();
         }
         let layout = self.toolbar_layout();
+        let controls = |kind, alias: &str, vertical| self.toolbar_control(kind, alias, vertical);
         let ctx = Ctx {
             cui: self.cui.resolved(),
             layout: &layout,
@@ -89,6 +92,7 @@ impl OpenCADStudio {
                 .gesture
                 .as_ref()
                 .and_then(|g| g.dock_side()),
+            controls: &controls,
         };
         let window = iced::Rectangle::new(
             iced::Point::ORIGIN,
@@ -159,5 +163,29 @@ impl OpenCADStudio {
             .height(Length::Fill)
             .into(),
         )
+    }
+
+    /// Control `kind` of toolbar `alias`: the ribbon's list, or a button
+    /// opening it when `vertical`.
+    fn toolbar_control(
+        &self,
+        kind: crate::ui::cui::ControlKind,
+        alias: &str,
+        vertical: bool,
+    ) -> Element<'_, Message> {
+        use crate::ui::toolbars::controls::{control_len, ribbon_list};
+        let size = self.toolbar_button_size();
+        match ribbon_list(kind) {
+            Some(list) => {
+                let width = control_len(kind, size, vertical);
+                iced::widget::container(self.ribbon.toolbar_list(list, alias, width, vertical))
+                    .center_y(Length::Fixed(crate::ui::style::toolbar_metrics::button(
+                        size,
+                    )))
+                    .into()
+            }
+            // The other controls come in a later step.
+            None => iced::widget::Space::new().width(0).height(0).into(),
+        }
     }
 }
