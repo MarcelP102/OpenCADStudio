@@ -953,6 +953,7 @@ impl OpenCADStudio {
     pub(in crate::app) fn save_config(&mut self) {
         // A QAT edit on the ribbon goes into the customization file.
         self.sync_qat_into_cui();
+        self.sync_context_menu_into_cui();
         let cur = self.current_config();
         let Some(prev) = self.lifecycle.last_saved_config.as_ref() else {
             cur.save();

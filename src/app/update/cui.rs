@@ -20,6 +20,7 @@ impl OpenCADStudio {
         let loaded = crate::ui::cui::store::load();
         self.cui = loaded.cui;
         self.migrate_qat();
+        self.migrate_context_menu();
         self.cui_changed();
         for problem in loaded.problems {
             self.command_line
@@ -31,6 +32,7 @@ impl OpenCADStudio {
     pub(in crate::app) fn cui_changed(&mut self) {
         crate::ui::menu_bar::set_menus(self.cui.resolved());
         self.apply_cui_qat();
+        self.menus.context_menu_custom = self.cui_context_menu();
     }
 
     /// The QAT the customization file holds, as the ribbon draws it.
@@ -82,6 +84,41 @@ impl OpenCADStudio {
             self.cui.set_user(user);
         }
     }
+
+    /// The right-click menu's edits the customization file holds.
+    fn cui_context_menu(&self) -> crate::ui::popup::context_menu::MenuCustomization {
+        self.cui.resolved().context_menu.clone().unwrap_or_default()
+    }
+
+    /// An edit of the right-click menu (its in-place Customize) goes into the
+    /// user's customization file.
+    pub(in crate::app) fn sync_context_menu_into_cui(&mut self) {
+        let shown = self.menus.context_menu_custom.clone();
+        if shown == self.cui_context_menu() {
+            return;
+        }
+        let mut user = self.cui.user().clone();
+        user.context_menu = Some(shown);
+        if let Err(error) = crate::ui::cui::store::save_user(&user) {
+            self.command_line
+                .push_error(&crate::tr!("cui", "save-failed", error = error));
+        }
+        self.cui.set_user(user);
+    }
+
+    /// Settings from before the right-click menu's edits moved into the
+    /// customization file: they move into the user's file, once.
+    fn migrate_context_menu(&mut self) {
+        let saved = self.menus.context_menu_custom.clone();
+        if self.cui.user().context_menu.is_some() || saved == Default::default() {
+            return;
+        }
+        let mut user = self.cui.user().clone();
+        user.context_menu = Some(saved);
+        if crate::ui::cui::store::save_user(&user).is_ok() {
+            self.cui.set_user(user);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -122,6 +159,33 @@ mod tests {
         app.load_customization();
         assert_eq!(app.ribbon.layout().qat, [QatItem::Command("QSAVE".into())]);
         assert!(app.cui.user().qat.is_some());
+
+        // The right-click menu's edits: migrated the same way, and the menu
+        // is built the same from them.
+        let edits = crate::ui::popup::context_menu::MenuCustomization {
+            hidden: vec!["ERASE".into()],
+            custom: vec![("Hatch".into(), "HATCH".into())],
+        };
+        let mut user = app.cui.user().clone();
+        user.context_menu = None;
+        let _ = crate::ui::cui::store::save_user(&user);
+        app.menus.context_menu_custom = edits.clone();
+        app.load_customization();
+        assert_eq!(app.cui.user().context_menu.as_ref(), Some(&edits));
+        assert_eq!(app.menus.context_menu_custom, edits);
+        // An edit in the menu's Customize goes into the file.
+        app.menus.context_menu_custom.hidden.push("COPY".into());
+        app.save_config();
+        let stored = crate::ui::cui::store::load();
+        assert_eq!(
+            stored
+                .cui
+                .user()
+                .context_menu
+                .as_ref()
+                .map(|c| c.hidden.len()),
+            Some(2)
+        );
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 }

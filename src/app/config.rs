@@ -84,7 +84,10 @@ pub struct AppConfig {
     pub shortcuts: ShortcutConfig,
     /// Model space background, grid, and selection appearance.
     pub model_space: ModelSpaceThemeConfig,
-    /// The user's changes to the right-click menu.
+    /// The user's changes to the right-click menu. Kept in the
+    /// customization file now: read from older settings once, to move them
+    /// there, and no longer written.
+    #[serde(skip_serializing)]
     pub context_menu: crate::ui::popup::context_menu::MenuCustomization,
     /// MCP control is on at start (the MCP button's last state).
     pub mcp_enabled: bool,
