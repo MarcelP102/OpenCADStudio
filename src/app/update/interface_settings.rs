@@ -111,8 +111,7 @@ impl OpenCADStudio {
                 }
             }
             InterfaceMsg::ResetToolbars => {
-                let origin = self.toolbar_origin();
-                self.ribbon.reset_toolbars(origin);
+                self.ribbon.reset_toolbars();
                 self.reseed_toolbars();
                 self.save_config();
             }
@@ -149,10 +148,9 @@ impl OpenCADStudio {
         self.prefs.workspace = if toolbar { "classic" } else { "ribbon" }.to_string();
         self.prefs.ribbon_closed = toolbar;
         self.ribbon.closed = toolbar;
-        // Also when the ribbon was already closed (RIBBONCLOSE): the sets
-        // follow the layout, and Toolbar the first time gets its defaults.
-        let origin = self.toolbar_origin();
-        self.ribbon.switch_toolbar_set(toolbar, origin);
+        // Also when the ribbon was already closed (RIBBONCLOSE): the
+        // floating ribbon panels follow the layout.
+        self.ribbon.switch_toolbar_set(toolbar);
         if toolbar {
             self.prefs.show_menu_bar = true;
         }
@@ -275,20 +273,24 @@ mod tests {
         assert!(!app.interface_settings_open());
     }
 
+    /// The Toolbar layout shows the classic workspace's toolbars, no ribbon
+    /// panels; a panel floated there stays with that layout.
     #[test]
-    fn the_toolbar_layout_seeds_once_and_each_layout_keeps_its_toolbars() {
+    fn the_toolbar_layout_shows_toolbars_and_each_layout_keeps_its_panels() {
         let mut app = app();
         app.ribbon.set_window_size((1600.0, 1000.0));
+        app.automation_op(r#"{"op":"new"}"#);
         let _ = app.update(Message::Interface(M::Layout(true)));
         assert!(app.prefs.ribbon_closed);
         assert!(app.prefs.show_menu_bar);
-        assert_eq!(
-            shown_toolbars(&app),
-            ["Draw", "Modify", "Layers", "Properties"]
-        );
-        assert!(app.ribbon.layout().toolbar_layout_seeded);
+        assert_eq!(app.workspace_name(), "classic");
+        assert!(shown_toolbars(&app).is_empty());
+        assert!(app.toolbar_layout().is_shown("draw"));
 
-        // Move one, go to Ribbon and back: it is where it was left.
+        // A panel floated in the Toolbar layout: gone on Ribbon, back on
+        // Toolbar where it was left.
+        let origin = app.toolbar_origin();
+        assert!(app.ribbon.show_toolbar("draw", "Block", true, origin));
         let mut layout = app.ribbon.layout().clone();
         layout.floating[0].x = 321.0;
         app.ribbon.set_layout(layout);
@@ -298,32 +300,14 @@ mod tests {
         let _ = app.update(Message::Interface(M::Layout(true)));
         assert_eq!(app.ribbon.layout().floating[0].x, 321.0);
 
-        // Closing every toolbar does not bring the defaults back.
-        for title in ["Draw", "Modify", "Layers", "Properties"] {
-            let _ = app.update(Message::Interface(M::Toolbar {
-                module: "draw",
-                title,
-                show: false,
-            }));
-        }
-        let _ = app.update(Message::Interface(M::Layout(false)));
-        let _ = app.update(Message::Interface(M::Layout(true)));
-        assert!(shown_toolbars(&app).is_empty());
-
-        // Reset toolbars does, with their titles at the bottom.
-        let _ = app.update(Message::Interface(M::ToolbarTitleSide(true)));
+        // Reset toolbars: no panel floats, the toolbars are the defaults.
         let _ = app.update(Message::Interface(M::ResetToolbars));
-        assert_eq!(shown_toolbars(&app).len(), 4);
-        assert!(app
-            .ribbon
-            .layout()
-            .floating
-            .iter()
-            .all(|panel| !panel.extras_right));
+        assert!(shown_toolbars(&app).is_empty());
+        assert!(app.toolbar_layout().is_shown("draw"));
     }
 
     #[test]
-    fn toolbar_after_ribbonclose_still_gets_its_defaults_and_keeps_the_sets_apart() {
+    fn ribbonclose_then_classic_keeps_the_ribbon_layouts_panel_apart() {
         let mut app = app();
         app.ribbon.set_window_size((1600.0, 1000.0));
         app.automation_op(r#"{"op":"new"}"#);
@@ -333,17 +317,12 @@ mod tests {
         let _ = app.run_command_line("RIBBONCLOSE");
         assert!(app.prefs.ribbon_closed);
 
-        // Toolbar: its own defaults, the Ribbon layout's panel set aside.
+        // Classic: the Ribbon layout's panel set aside, no panels of its own.
         let _ = app.run_command_line("WSCURRENT CLASSIC");
-        assert_eq!(
-            shown_toolbars(&app),
-            ["Draw", "Modify", "Layers", "Properties"]
-        );
+        assert!(shown_toolbars(&app).is_empty());
         // Ribbon brings the Ribbon layout's panel back.
         let _ = app.update(Message::Interface(M::Layout(false)));
         assert_eq!(shown_toolbars(&app), ["Block"]);
-        let _ = app.update(Message::Interface(M::Layout(true)));
-        assert_eq!(shown_toolbars(&app).len(), 4);
     }
 
     #[test]

@@ -19,8 +19,8 @@ use iced::{
 use super::draw_panel::{self, SlideLook};
 use super::layout::FloatingPanel;
 use super::{extras, floating_id, panel_frame, render_group, Ribbon, Strip};
-use crate::ui::message::Message;
 use crate::modules::RibbonGroup;
+use crate::ui::message::Message;
 use crate::ui::style::{chrome, ribbon_metrics as metrics};
 use crate::ui::wrap_bar::PosReport;
 
@@ -372,8 +372,7 @@ impl Ribbon {
                 toggle,
             ]
         };
-        row.spacing(metrics::FLOAT_HOVER_GAP)
-        .into()
+        row.spacing(metrics::FLOAT_HOVER_GAP).into()
     }
 
     /// The tab above the top-right corner of a floating `panel` whose title
@@ -808,42 +807,25 @@ impl Ribbon {
         self.float_panel(module, title, x, y)
     }
 
-    /// The Home tab's panels the Toolbar layout shows the first time, and
-    /// Reset toolbars brings back.
-    pub const DEFAULT_TOOLBARS: [&'static str; 4] = ["Draw", "Modify", "Layers", "Properties"];
-
-    /// Show the toolbars of the Toolbar layout (`toolbar`) or the Ribbon
-    /// layout: when the floating and docked toolbars shown belong to the
-    /// other one, the two sets swap. Going to Toolbar the first time with
-    /// none to show, the default toolbars line up from `origin`; every
-    /// panel ends up inside the window.
-    pub fn switch_toolbar_set(&mut self, toolbar: bool, origin: Point) {
+    /// Show the ribbon panels floating in the Toolbar layout (`toolbar`)
+    /// or the Ribbon layout: when the floating panels shown belong to the
+    /// other one, the two sets swap. Every panel ends up inside the window.
+    /// The Toolbar layout's toolbars are the customization file's.
+    pub fn switch_toolbar_set(&mut self, toolbar: bool) {
         let layout = &mut self.layout;
         if layout.toolbar_sets_for_toolbar.unwrap_or(false) != toolbar {
             self.float_ui = Default::default();
             std::mem::swap(&mut layout.floating, &mut layout.floating_other_layout);
         }
         layout.toolbar_sets_for_toolbar = Some(toolbar);
-        let first_toolbar = toolbar && !std::mem::replace(&mut layout.toolbar_layout_seeded, true);
-        if first_toolbar && self.layout.floating.is_empty() {
-            self.show_default_toolbars(origin);
-        }
         self.layout
             .clamp_floating((self.win_w, self.win_h), Self::floating_size);
     }
 
-    /// Reset toolbars: only the default toolbars, floating from `origin`
-    /// with their titles at the bottom; none docked.
-    pub fn reset_toolbars(&mut self, origin: Point) {
+    /// Reset toolbars: no ribbon panel floats any more.
+    pub fn reset_toolbars(&mut self) {
         self.float_ui = Default::default();
         self.layout.floating.clear();
-        self.show_default_toolbars(origin);
-    }
-
-    fn show_default_toolbars(&mut self, origin: Point) {
-        for title in Self::DEFAULT_TOOLBARS {
-            self.show_toolbar("draw", title, true, origin);
-        }
     }
 
     /// Put the titles of all floating toolbars at their side (`true`) or at

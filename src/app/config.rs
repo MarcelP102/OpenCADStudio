@@ -601,6 +601,23 @@ mod tests {
         assert_eq!(old.ribbon.layout.toolbar_sets_for_toolbar, None);
         old.migrate();
         assert_eq!(old.ribbon.layout.toolbar_sets_for_toolbar, Some(true));
+
+        // The ribbon panels the Toolbar layout floated as its toolbars go,
+        // once; a panel the user floated stays. Shown, or set aside on Ribbon.
+        let panels = r#"[{"key":"draw/Draw"},{"key":"draw/Layers"},{"key":"draw/Block"}]"#;
+        for (closed, set) in [(true, "floating"), (false, "floating_other_layout")] {
+            let json = format!(
+                r#"{{"settings":{{"ribbon_closed":{closed}}},"ribbon":{{"toolbar_layout_seeded":true,"toolbar_sets_for_toolbar":{closed},"{set}":{panels}}}}}"#
+            );
+            let mut old: AppConfig = serde_json::from_str(&json).expect("old config");
+            old.migrate();
+            let layout = &old.ribbon.layout;
+            let kept = if closed { &layout.floating } else { &layout.floating_other_layout };
+            let keys: Vec<&str> = kept.iter().map(|p| p.key.as_str()).collect();
+            assert_eq!(keys, ["draw/Block"]);
+            let saved = serde_json::to_value(&old).expect("json");
+            assert!(saved["ribbon"].get("toolbar_layout_seeded").is_none());
+        }
     }
 
     #[test]
