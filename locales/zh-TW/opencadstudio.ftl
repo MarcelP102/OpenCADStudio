@@ -9682,6 +9682,13 @@ ribbon-customize =
     .import-failed = 匯入失敗，面板未變更：{ $error }
 
 toolbar =
+    .control-named-view = 具名視圖
+    .control-ucs = UCS
+    .control-workspace = 工作區
+    .control-viewport-scale = 視埠比例
+    .control-visual-style = 視覺型式
+    .control-plot-style = 出圖型式
+    .control-plot-style-by-color = 依顏色
     .panel-hint = 功能區面板不是工具列：將面板從功能區拖出即可使其浮動。
     .list = 工具列（● 已顯示）：
     .not-found = TOOLBAR：沒有名為「{ $name }」的工具列。
@@ -11658,6 +11665,10 @@ named-selection-target =
     .selection-set = 選取集
 
 cui =
+    .workspace-ribbon = 功能區
+    .workspace-classic = 傳統
+    .workspace-3d-modeling-classic = 3D 塑型傳統
+    .workspace-civil-classic = 土木傳統
     .too-large = 檔案大於 1 MB。
     .no-group = 檔案沒有群組名稱。
     .no-groups = 未載入部分自訂檔案。

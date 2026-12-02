@@ -9699,6 +9699,13 @@ ribbon-customize =
     .import-failed = Ошибка импорта, панели не изменены: { $error }
 
 toolbar =
+    .control-named-view = Именованные виды
+    .control-ucs = ПСК
+    .control-workspace = Рабочее пространство
+    .control-viewport-scale = Масштаб видового экрана
+    .control-visual-style = Визуальный стиль
+    .control-plot-style = Стиль печати
+    .control-plot-style-by-color = ПоЦвету
     .panel-hint = Панели ленты не являются панелями инструментов: перетащите панель с ленты, чтобы сделать её плавающей.
     .list = Панели инструментов (● показаны):
     .not-found = TOOLBAR: нет панели «{ $name }».
@@ -11677,6 +11684,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Лента
+    .workspace-classic = Классический
+    .workspace-3d-modeling-classic = 3D-моделирование классический
+    .workspace-civil-classic = Гражданское строительство классический
     .too-large = Файл больше 1 МБ.
     .no-group = У файла нет имени группы.
     .no-groups = Частичные файлы адаптации не загружены.

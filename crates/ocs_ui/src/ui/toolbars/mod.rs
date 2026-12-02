@@ -52,6 +52,12 @@ pub enum Msg {
     FlyoutPick(FlyoutKey, FlyoutFace),
     /// The open flyout closes (a press elsewhere, Esc).
     FlyoutClose,
+    /// A toolbar's own list control opens or closes (its id).
+    ListToggle(String),
+    /// The open list closes.
+    ListClose,
+    /// An option of a list was picked: its command runs.
+    ListPick(String),
 }
 
 /// A flyout button: the toolbar it is on and the flyout's id.
@@ -131,6 +137,8 @@ pub struct ToolbarsUi {
     pub hold: Option<FlyoutHold>,
     /// The flyout whose list is open.
     pub open_flyout: Option<FlyoutKey>,
+    /// The toolbar list control that is open, by id.
+    pub open_list: Option<String>,
 }
 
 impl ToolbarsUi {

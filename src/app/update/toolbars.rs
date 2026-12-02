@@ -258,6 +258,19 @@ impl OpenCADStudio {
                     &face.command,
                 ));
             }
+            Msg::ListToggle(id) => {
+                self.toolbars_ui.open_list =
+                    if self.toolbars_ui.open_list.as_deref() == Some(id.as_str()) {
+                        None
+                    } else {
+                        Some(id)
+                    };
+            }
+            Msg::ListClose => self.toolbars_ui.open_list = None,
+            Msg::ListPick(command) => {
+                self.toolbars_ui.open_list = None;
+                return self.update(crate::ui::toolbars::button::run_message(&command, &command));
+            }
             Msg::FlyoutClose => {
                 self.toolbars_ui.open_flyout = None;
                 self.toolbars_ui.hold = None;
@@ -474,5 +487,39 @@ mod tests {
         assert_eq!(app.ribbon.open_dropdown.as_deref(), Some(id.as_str()));
         let _ = app.update(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id)));
         assert!(app.ribbon.open_dropdown.is_none());
+    }
+
+    /// The toolbar's own lists: the workspace list picks with WSCURRENT, a
+    /// pick closes the list, and the history lists open the QAT's.
+    #[test]
+    fn the_toolbar_lists_offer_their_commands() {
+        use crate::ui::cui::ControlKind;
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let list = app.toolbar_list_control(ControlKind::Workspace, "workspaces");
+        assert!(list
+            .items
+            .iter()
+            .any(|(_, command)| command == "WSCURRENT classic"));
+        let _ = app.update_toolbars(Msg::ListToggle(list.id.clone()));
+        assert_eq!(app.toolbars_ui.open_list.as_deref(), Some(list.id.as_str()));
+        let _ = app.update_toolbars(Msg::ListPick("REGEN".into()));
+        assert!(app.toolbars_ui.open_list.is_none());
+
+        let ucs = app.toolbar_list_control(ControlKind::Ucs, "ucs");
+        assert_eq!(ucs.items[0].1, "UCS WORLD");
+        // Out of a layout the viewport scale is greyed.
+        assert!(
+            !app.toolbar_list_control(ControlKind::ViewportScale, "layouts")
+                .enabled
+        );
+        assert!(
+            !app.toolbar_list_control(ControlKind::PlotStyle, "properties")
+                .enabled
+        );
+        assert_eq!(
+            crate::ui::ribbon::history_base("UNDO_HISTORY#standard"),
+            crate::ui::ribbon::UNDO_HISTORY_ID
+        );
     }
 }

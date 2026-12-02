@@ -9695,6 +9695,13 @@ ribbon-customize =
     .import-failed = Échec de l'importation, groupes inchangés : { $error }
 
 toolbar =
+    .control-named-view = Vues nommées
+    .control-ucs = SCU
+    .control-workspace = Espace de travail
+    .control-viewport-scale = Échelle de la fenêtre
+    .control-visual-style = Style visuel
+    .control-plot-style = Style de tracé
+    .control-plot-style-by-color = DuCouleur
     .panel-hint = Les groupes du ruban ne sont pas des barres d'outils : faites glisser un groupe hors du ruban pour le rendre flottant.
     .list = Barres d'outils (● affichées) :
     .not-found = TOOLBAR : aucune barre d'outils nommée « { $name } ».
@@ -11673,6 +11680,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Ruban
+    .workspace-classic = Classique
+    .workspace-3d-modeling-classic = Modélisation 3D classique
+    .workspace-civil-classic = Génie civil classique
     .too-large = Le fichier dépasse 1 Mo.
     .no-group = Le fichier n'a pas de nom de groupe.
     .no-groups = Aucun fichier de personnalisation partiel n'est chargé.

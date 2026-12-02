@@ -9698,6 +9698,13 @@ ribbon-customize =
     .import-failed = فشل الاستيراد، لم تتغير اللوحات: { $error }
 
 toolbar =
+    .control-named-view = العروض المسماة
+    .control-ucs = نظام الإحداثيات (UCS)
+    .control-workspace = مساحة العمل
+    .control-viewport-scale = مقياس إطار العرض
+    .control-visual-style = النمط المرئي
+    .control-plot-style = نمط الطباعة
+    .control-plot-style-by-color = حسب اللون
     .panel-hint = لوحات الشريط ليست أشرطة أدوات: اسحب لوحة خارج الشريط لجعلها عائمة.
     .list = أشرطة الأدوات (● ظاهرة):
     .not-found = TOOLBAR: لا يوجد شريط باسم "{ $name }".
@@ -11676,6 +11683,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = الشريط
+    .workspace-classic = كلاسيكي
+    .workspace-3d-modeling-classic = نمذجة ثلاثية الأبعاد كلاسيكي
+    .workspace-civil-classic = مدني كلاسيكي
     .too-large = حجم الملف أكبر من 1 ميغابايت.
     .no-group = لا يحتوي الملف على اسم مجموعة.
     .no-groups = لم يتم تحميل أي ملفات تخصيص جزئية.

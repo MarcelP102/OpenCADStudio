@@ -9673,6 +9673,13 @@ ribbon-customize =
     .import-failed = Az importálás sikertelen, a panelek változatlanok: { $error }
 
 toolbar =
+    .control-named-view = Elnevezett nézetek
+    .control-ucs = FKR
+    .control-workspace = Munkaterület
+    .control-viewport-scale = Nézetablak léptéke
+    .control-visual-style = Vizuális stílus
+    .control-plot-style = Nyomtatási stílus
+    .control-plot-style-by-color = SzínSzerint
     .panel-hint = A szalag panelei nem eszköztárak: húzzon ki egy panelt a szalagról, hogy lebegjen.
     .list = Eszköztárak (● látható):
     .not-found = TOOLBAR: nincs "{ $name }" nevű eszköztár.
@@ -11651,6 +11658,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Szalag
+    .workspace-classic = Klasszikus
+    .workspace-3d-modeling-classic = 3D modellezés klasszikus
+    .workspace-civil-classic = Mélyépítés klasszikus
     .too-large = A fájl nagyobb 1 MB-nál.
     .no-group = A fájlnak nincs csoportneve.
     .no-groups = Nincs betöltött részleges testreszabási fájl.

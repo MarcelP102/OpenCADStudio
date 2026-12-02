@@ -9684,6 +9684,13 @@ ribbon-customize =
     .import-failed = 가져오기 실패, 패널은 변경되지 않았습니다: { $error }
 
 toolbar =
+    .control-named-view = 명명된 뷰
+    .control-ucs = UCS
+    .control-workspace = 작업공간
+    .control-viewport-scale = 뷰포트 축척
+    .control-visual-style = 비주얼 스타일
+    .control-plot-style = 플롯 스타일
+    .control-plot-style-by-color = 색상별
     .panel-hint = 리본 패널은 도구막대가 아닙니다. 패널을 리본 밖으로 끌면 떠 있는 패널이 됩니다.
     .list = 도구 막대 (● 표시됨):
     .not-found = TOOLBAR: "{ $name }" 도구 막대가 없습니다.
@@ -11662,6 +11669,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = 리본
+    .workspace-classic = 클래식
+    .workspace-3d-modeling-classic = 3D 모델링 클래식
+    .workspace-civil-classic = 토목 클래식
     .too-large = 파일이 1MB보다 큽니다.
     .no-group = 파일에 그룹 이름이 없습니다.
     .no-groups = 로드된 부분 사용자화 파일이 없습니다.

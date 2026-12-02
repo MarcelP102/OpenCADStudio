@@ -358,6 +358,31 @@ pub struct QatDef {
     pub items: Vec<ToolbarItem>,
 }
 
+/// A workspace's name as shown: a shipped one translated
+/// (`cui-workspace-<name>`), another with its words capitalised.
+pub fn workspace_title(name: &str) -> String {
+    let shipped = match name.to_ascii_lowercase().as_str() {
+        "ribbon" => Some(crate::tr!("cui", "workspace-ribbon")),
+        "classic" => Some(crate::tr!("cui", "workspace-classic")),
+        "3d-modeling-classic" => Some(crate::tr!("cui", "workspace-3d-modeling-classic")),
+        "civil-classic" => Some(crate::tr!("cui", "workspace-civil-classic")),
+        _ => None,
+    };
+    shipped.unwrap_or_else(|| {
+        name.split(['-', '_', ' '])
+            .filter(|word| !word.is_empty())
+            .map(|word| {
+                let mut chars = word.chars();
+                chars
+                    .next()
+                    .map(|first| first.to_uppercase().chain(chars).collect::<String>())
+                    .unwrap_or_default()
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    })
+}
+
 /// The tool button size: 16, 24 or 32 px.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonSize {

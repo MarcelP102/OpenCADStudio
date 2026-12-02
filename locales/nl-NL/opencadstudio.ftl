@@ -9693,6 +9693,13 @@ ribbon-customize =
     .import-failed = Importeren mislukt, panelen ongewijzigd: { $error }
 
 toolbar =
+    .control-named-view = Benoemde aanzichten
+    .control-ucs = GCS
+    .control-workspace = Werkruimte
+    .control-viewport-scale = Viewportschaal
+    .control-visual-style = Visuele stijl
+    .control-plot-style = Plotstijl
+    .control-plot-style-by-color = PerKleur
     .panel-hint = Lintpanelen zijn geen werkbalken: sleep een paneel uit het lint om het te laten zweven.
     .list = Werkbalken (● getoond):
     .not-found = TOOLBAR: geen werkbalk met de naam "{ $name }".
@@ -11671,6 +11678,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Lint
+    .workspace-classic = Klassiek
+    .workspace-3d-modeling-classic = 3D-modelleren klassiek
+    .workspace-civil-classic = Civiel klassiek
     .too-large = Het bestand is groter dan 1 MB.
     .no-group = Het bestand heeft geen groepsnaam.
     .no-groups = Er zijn geen gedeeltelijke aanpassingsbestanden geladen.

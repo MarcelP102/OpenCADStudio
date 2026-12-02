@@ -9694,6 +9694,13 @@ ribbon-customize =
     .import-failed = Importazione non riuscita, gruppi invariati: { $error }
 
 toolbar =
+    .control-named-view = Viste con nome
+    .control-ucs = UCS
+    .control-workspace = Area di lavoro
+    .control-viewport-scale = Scala finestra
+    .control-visual-style = Stile di visualizzazione
+    .control-plot-style = Stile di stampa
+    .control-plot-style-by-color = DaColore
     .panel-hint = I gruppi della barra multifunzione non sono barre degli strumenti: trascina un gruppo fuori dalla barra per renderlo mobile.
     .list = Barre degli strumenti (● visibili):
     .not-found = TOOLBAR: nessuna barra chiamata "{ $name }".
@@ -11672,6 +11679,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Barra multifunzione
+    .workspace-classic = Classico
+    .workspace-3d-modeling-classic = Modellazione 3D classica
+    .workspace-civil-classic = Civile classico
     .too-large = Il file supera 1 MB.
     .no-group = Il file non ha un nome di gruppo.
     .no-groups = Nessun file di personalizzazione parziale caricato.

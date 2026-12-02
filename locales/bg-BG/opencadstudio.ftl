@@ -9695,6 +9695,13 @@ ribbon-customize =
     .import-failed = Импортът не успя, панелите са непроменени: { $error }
 
 toolbar =
+    .control-named-view = Именувани изгледи
+    .control-ucs = ПКС
+    .control-workspace = Работно пространство
+    .control-viewport-scale = Мащаб на прозореца
+    .control-visual-style = Визуален стил
+    .control-plot-style = Стил на печат
+    .control-plot-style-by-color = ПоЦвят
     .panel-hint = Панелите на лентата не са ленти с инструменти: изтеглете панел от лентата, за да стане плаващ.
     .list = Ленти с инструменти (● показани):
     .not-found = TOOLBAR: няма лента "{ $name }".
@@ -11673,6 +11680,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Лента
+    .workspace-classic = Класически
+    .workspace-3d-modeling-classic = 3D моделиране класически
+    .workspace-civil-classic = Гражданско класически
     .too-large = Файлът е по-голям от 1 MB.
     .no-group = Файлът няма име на група.
     .no-groups = Няма заредени частични файлове за персонализиране.

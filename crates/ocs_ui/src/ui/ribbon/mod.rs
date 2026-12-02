@@ -32,7 +32,7 @@ pub use context_tools::{
     UnderlayContext,
 };
 use widgets::{StyleContext, *};
-pub use widgets::{REDO_HISTORY_ID, UNDO_HISTORY_ID};
+pub use widgets::{history_base, REDO_HISTORY_ID, UNDO_HISTORY_ID};
 mod app_menu;
 mod collapse;
 mod floating;
@@ -2180,8 +2180,9 @@ impl Ribbon {
             return Some(draw_panel::overlay(self, open_id, win));
         }
 
-        if open_id == UNDO_HISTORY_ID || open_id == REDO_HISTORY_ID {
-            let is_undo = open_id == UNDO_HISTORY_ID;
+        let history = widgets::history_base(open_id);
+        if history == UNDO_HISTORY_ID || history == REDO_HISTORY_ID {
+            let is_undo = history == UNDO_HISTORY_ID;
             let labels = if is_undo { undo_labels } else { redo_labels };
             if labels.is_empty() {
                 return None;

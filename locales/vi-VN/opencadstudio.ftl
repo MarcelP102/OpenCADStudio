@@ -9692,6 +9692,13 @@ ribbon-customize =
     .import-failed = Nhập thất bại, các bảng không đổi: { $error }
 
 toolbar =
+    .control-named-view = Khung nhìn có tên
+    .control-ucs = UCS
+    .control-workspace = Không gian làm việc
+    .control-viewport-scale = Tỷ lệ khung nhìn
+    .control-visual-style = Kiểu hiển thị
+    .control-plot-style = Kiểu in
+    .control-plot-style-by-color = TheoMàu
     .panel-hint = Bảng trên ribbon không phải là thanh công cụ: kéo một bảng ra khỏi ribbon để làm nó nổi.
     .list = Thanh công cụ (● đang hiện):
     .not-found = TOOLBAR: không có thanh công cụ "{ $name }".
@@ -11670,6 +11677,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Ribbon
+    .workspace-classic = Cổ điển
+    .workspace-3d-modeling-classic = Mô hình 3D cổ điển
+    .workspace-civil-classic = Xây dựng dân dụng cổ điển
     .too-large = Tệp lớn hơn 1 MB.
     .no-group = Tệp không có tên nhóm.
     .no-groups = Không có tệp tùy chỉnh một phần nào được tải.

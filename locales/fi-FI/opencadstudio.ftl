@@ -9692,6 +9692,13 @@ ribbon-customize =
     .import-failed = Tuonti epäonnistui, paneelit ennallaan: { $error }
 
 toolbar =
+    .control-named-view = Nimetyt näkymät
+    .control-ucs = KKJ
+    .control-workspace = Työtila
+    .control-viewport-scale = Näkymäikkunan mittakaava
+    .control-visual-style = Visuaalinen tyyli
+    .control-plot-style = Tulostustyyli
+    .control-plot-style-by-color = VärinMukaan
     .panel-hint = Valintanauhan paneelit eivät ole työkalurivejä: vedä paneeli pois valintanauhasta, niin se kelluu.
     .list = Työkalurivit (● näkyvissä):
     .not-found = TOOLBAR: työkaluriviä "{ $name }" ei ole.
@@ -11670,6 +11677,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Valintanauha
+    .workspace-classic = Klassinen
+    .workspace-3d-modeling-classic = 3D-mallinnus klassinen
+    .workspace-civil-classic = Maa- ja vesirakennus klassinen
     .too-large = Tiedosto on suurempi kuin 1 Mt.
     .no-group = Tiedostolla ei ole ryhmän nimeä.
     .no-groups = Osittaisia mukautustiedostoja ei ole ladattu.

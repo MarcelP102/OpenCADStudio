@@ -9701,6 +9701,13 @@ ribbon-customize =
     .import-failed = Import se nezdařil, panely beze změny: { $error }
 
 toolbar =
+    .control-named-view = Pojmenované pohledy
+    .control-ucs = USS
+    .control-workspace = Pracovní prostor
+    .control-viewport-scale = Měřítko výřezu
+    .control-visual-style = Vizuální styl
+    .control-plot-style = Styl vykreslení
+    .control-plot-style-by-color = DleBarvy
     .panel-hint = Panely pásu karet nejsou panely nástrojů: přetažením panelu z pásu karet jej uvolníte.
     .list = Panely nástrojů (● zobrazené):
     .not-found = TOOLBAR: panel "{ $name }" neexistuje.
@@ -11679,6 +11686,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Pás karet
+    .workspace-classic = Klasický
+    .workspace-3d-modeling-classic = 3D modelování klasický
+    .workspace-civil-classic = Stavební klasický
     .too-large = Soubor je větší než 1 MB.
     .no-group = Soubor nemá název skupiny.
     .no-groups = Nejsou načteny žádné dílčí soubory přizpůsobení.

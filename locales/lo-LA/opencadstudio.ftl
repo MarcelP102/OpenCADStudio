@@ -9686,6 +9686,13 @@ ribbon-customize =
     .import-failed = ການນຳເຂົ້າບໍ່ສຳເລັດ, ແຜງບໍ່ປ່ຽນແປງ: { $error }
 
 toolbar =
+    .control-named-view = ມຸມມອງທີ່ມີຊື່
+    .control-ucs = UCS
+    .control-workspace = ພື້ນທີ່ເຮັດວຽກ
+    .control-viewport-scale = ມາດຕາສ່ວນຊ່ອງມອງ
+    .control-visual-style = ຮູບແບບການສະແດງ
+    .control-plot-style = ຮູບແບບການພິມ
+    .control-plot-style-by-color = ຕາມສີ
     .panel-hint = ແຜງຣິບບອນບໍ່ແມ່ນແຖບເຄື່ອງມື: ລາກແຜງອອກຈາກຣິບບອນເພື່ອໃຫ້ມັນລອຍ.
     .list = ແຖບເຄື່ອງມື (● ສະແດງ):
     .not-found = TOOLBAR: ບໍ່ມີແຖບ "{ $name }".
@@ -11664,6 +11671,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = ຣິບບອນ
+    .workspace-classic = ແບບດັ້ງເດີມ
+    .workspace-3d-modeling-classic = ການສ້າງແບບ 3D ແບບດັ້ງເດີມ
+    .workspace-civil-classic = ວິສະວະກຳໂຍທາ ແບບດັ້ງເດີມ
     .too-large = ໄຟລ໌ໃຫຍ່ກວ່າ 1 MB.
     .no-group = ໄຟລ໌ບໍ່ມີຊື່ກຸ່ມ.
     .no-groups = ບໍ່ມີໄຟລ໌ປັບແຕ່ງບາງສ່ວນທີ່ໂຫຼດໄວ້.

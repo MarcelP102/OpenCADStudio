@@ -34,17 +34,116 @@ pub fn ribbon_list(kind: ControlKind) -> Option<QatBuiltin> {
 
 /// How long a control is along its toolbar: a list across, a button down.
 pub fn control_len(kind: ControlKind, size: ButtonSize, vertical: bool) -> f32 {
-    if ribbon_list(kind).is_none() {
-        // Not drawn yet.
-        return 0.0;
-    }
     if vertical {
-        tm::button(size)
-    } else if kind == ControlKind::Layer {
-        tm::LAYER_CONTROL_W
-    } else {
-        tm::CONTROL_W
+        return tm::button(size);
     }
+    match kind {
+        ControlKind::Layer => tm::LAYER_CONTROL_W,
+        // The history lists are split buttons.
+        ControlKind::UndoList | ControlKind::RedoList => tm::HISTORY_CONTROL_W,
+        // The toolbar's own controls belong to the Quick Access Toolbar.
+        ControlKind::SwitchWindows | ControlKind::UserInterface => 0.0,
+        _ => tm::CONTROL_W,
+    }
+}
+
+/// A list control the toolbar draws itself (named views, UCSs,
+/// workspaces, viewport scales, visual styles, the plot style).
+#[derive(Clone, Debug, Default)]
+pub struct ListControl {
+    /// Its id on its toolbar, `<kind>#<toolbar>`.
+    pub id: String,
+    /// What it shows when closed.
+    pub shown: String,
+    /// Its options: label, and the command line that picks it.
+    pub items: Vec<(String, String)>,
+    pub current: Option<usize>,
+    /// Its picture as a button down a side.
+    pub icon: Option<&'static [u8]>,
+    /// Its name, the tip.
+    pub tip: String,
+    /// Greyed out (the plot style with colour-dependent plot styles).
+    pub enabled: bool,
+}
+
+/// The id of control `kind` on toolbar `toolbar`.
+pub fn control_id(kind: ControlKind, toolbar: &str) -> String {
+    format!("{}#{toolbar}", kind.key())
+}
+
+/// A list control, `width` px across, or a button opening its list when
+/// `vertical`; `open` while its list shows.
+pub fn list_control<'a>(
+    list: ListControl,
+    open: bool,
+    width: f32,
+    vertical: bool,
+    size: ButtonSize,
+) -> Element<'a, Message> {
+    use iced::widget::{button, container, text};
+    use iced::Length;
+
+    use super::Msg;
+    use crate::ui::dropdown_list::DropdownList;
+    let toggle = Message::Toolbars(Msg::ListToggle(list.id.clone()));
+    let close = Message::Toolbars(Msg::ListClose);
+    let head: Element<'a, Message> = if vertical {
+        let side = tm::button(size);
+        let face: Element<'a, Message> = match list.icon {
+            Some(bytes) => crate::ui::icons::tool(bytes, tm::icon(size)),
+            None => text(list.tip.chars().take(2).collect::<String>())
+                .size(10)
+                .into(),
+        };
+        let btn = button(
+            container(face)
+                .center_x(Length::Fill)
+                .center_y(Length::Fill),
+        )
+        .padding(0)
+        .width(Length::Fixed(side))
+        .height(Length::Fixed(side))
+        .style(crate::ui::kit::flat_button_style(open));
+        let btn = if list.enabled {
+            btn.on_press(toggle)
+        } else {
+            btn
+        };
+        crate::ui::kit::tooltip(btn, list.tip.clone(), crate::ui::kit::TipPosition::Right)
+    } else if list.enabled {
+        let head = crate::ui::kit::dropdown_head(list.shown.clone(), false, open, toggle);
+        let head = container(head).width(Length::Fixed(width));
+        crate::ui::kit::tooltip(head, list.tip.clone(), crate::ui::kit::TipPosition::Bottom)
+    } else {
+        // Greyed: the value, no list.
+        let head = crate::ui::kit::dropdown_head(list.shown.clone(), true, false, Message::Noop);
+        let head = container(head).width(Length::Fixed(width));
+        crate::ui::kit::tooltip(head, list.tip.clone(), crate::ui::kit::TipPosition::Bottom)
+    };
+    if !list.enabled || list.items.is_empty() {
+        return head;
+    }
+    let list_w =
+        crate::ui::kit::dropdown_width(list.items.iter().map(|(label, _)| label.as_str()), width);
+    let current = list.current;
+    let rows = list
+        .items
+        .into_iter()
+        .enumerate()
+        .map(|(k, (label, command))| {
+            crate::ui::kit::dropdown_option(
+                label.clone(),
+                label,
+                Message::Toolbars(Msg::ListPick(command)),
+                Some(k) == current,
+            )
+        })
+        .collect();
+    let rows = DropdownList::new(rows)
+        .selected(current)
+        .select_first_by_default(current.is_some())
+        .on_escape(close.clone());
+    crate::ui::kit::dropdown(head, rows, list_w, close, open)
 }
 
 #[cfg(test)]
@@ -55,7 +154,11 @@ mod tests {
     #[test]
     fn every_list_control_is_a_button_down_a_side() {
         for kind in ControlKind::ALL {
-            if ribbon_list(kind).is_none() {
+            if matches!(
+                kind,
+                ControlKind::SwitchWindows | ControlKind::UserInterface
+            ) || control_len(kind, ButtonSize::Large, false) < tm::CONTROL_W
+            {
                 continue;
             }
             assert_eq!(

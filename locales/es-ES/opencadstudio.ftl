@@ -9695,6 +9695,13 @@ ribbon-customize =
     .import-failed = Error al importar, grupos sin cambios: { $error }
 
 toolbar =
+    .control-named-view = Vistas guardadas
+    .control-ucs = SCP
+    .control-workspace = Espacio de trabajo
+    .control-viewport-scale = Escala de ventana
+    .control-visual-style = Estilo visual
+    .control-plot-style = Estilo de trazado
+    .control-plot-style-by-color = PorColor
     .panel-hint = Los paneles de la cinta no son barras de herramientas: arrastre un panel fuera de la cinta para que flote.
     .list = Barras de herramientas (● mostradas):
     .not-found = TOOLBAR: no hay ninguna barra llamada "{ $name }".
@@ -11673,6 +11680,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Cinta
+    .workspace-classic = Clásico
+    .workspace-3d-modeling-classic = Modelado 3D clásico
+    .workspace-civil-classic = Civil clásico
     .too-large = El archivo ocupa más de 1 MB.
     .no-group = El archivo no tiene nombre de grupo.
     .no-groups = No hay archivos de personalización parciales cargados.

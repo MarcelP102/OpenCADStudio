@@ -1014,6 +1014,17 @@ impl Ribbon {
         PosReport::owned(id.to_string(), btn).into()
     }
 
+    /// The Undo (`undo`) or Redo split button on toolbar `toolbar`, its
+    /// list the Quick Access Toolbar's.
+    pub fn toolbar_history(&self, undo: bool, toolbar: &str, count: usize) -> Element<'_, Message> {
+        let (label, base) = if undo {
+            ("Undo", UNDO_HISTORY_ID)
+        } else {
+            ("Redo", REDO_HISTORY_ID)
+        };
+        render_history_control(label, &format!("{base}#{toolbar}"), count, &self.open_dropdown)
+    }
+
     /// A list `control` on toolbar `toolbar`: the ribbon list's face, opening
     /// the same list; `vertical` (a toolbar docked left or right) shows it
     /// as a button with the list's picture instead.

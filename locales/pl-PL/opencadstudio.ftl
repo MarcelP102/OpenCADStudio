@@ -9697,6 +9697,13 @@ ribbon-customize =
     .import-failed = Import nie powiódł się, panele bez zmian: { $error }
 
 toolbar =
+    .control-named-view = Nazwane widoki
+    .control-ucs = LUW
+    .control-workspace = Obszar roboczy
+    .control-viewport-scale = Skala rzutni
+    .control-visual-style = Styl wizualny
+    .control-plot-style = Styl wydruku
+    .control-plot-style-by-color = WgKoloru
     .panel-hint = Panele wstążki nie są paskami narzędzi: przeciągnij panel poza wstążkę, aby był pływający.
     .list = Paski narzędzi (● widoczne):
     .not-found = TOOLBAR: brak paska "{ $name }".
@@ -11675,6 +11682,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Wstążka
+    .workspace-classic = Klasyczny
+    .workspace-3d-modeling-classic = Modelowanie 3D klasyczne
+    .workspace-civil-classic = Inżynieria lądowa klasyczny
     .too-large = Plik jest większy niż 1 MB.
     .no-group = Plik nie ma nazwy grupy.
     .no-groups = Nie wczytano żadnych częściowych plików dostosowania.

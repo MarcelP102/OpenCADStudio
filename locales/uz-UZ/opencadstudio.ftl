@@ -9694,6 +9694,13 @@ ribbon-customize =
     .import-failed = Import muvaffaqiyatsiz, panellar o'zgarmadi: { $error }
 
 toolbar =
+    .control-named-view = Nomlangan ko'rinishlar
+    .control-ucs = UCS
+    .control-workspace = Ish maydoni
+    .control-viewport-scale = Ko'rinish oynasi masshtabi
+    .control-visual-style = Vizual uslub
+    .control-plot-style = Chop etish uslubi
+    .control-plot-style-by-color = RangBo'yicha
     .panel-hint = Lenta panellari asboblar paneli emas: panelni suzuvchi qilish uchun uni lentadan sudrab chiqaring.
     .list = Asboblar panellari (● körsatilgan):
     .not-found = TOOLBAR: "{ $name }" nomli asboblar paneli yöq.
@@ -11672,6 +11679,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Lenta
+    .workspace-classic = Klassik
+    .workspace-3d-modeling-classic = 3D modellash klassik
+    .workspace-civil-classic = Qurilish klassik
     .too-large = Fayl 1 MB dan katta.
     .no-group = Faylda guruh nomi yo'q.
     .no-groups = Qisman moslash fayllari yuklanmagan.

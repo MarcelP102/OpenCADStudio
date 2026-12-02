@@ -4100,13 +4100,14 @@ bg={bg_ms:.1}ms n={view_count}"
         // otherwise an empty slice short-circuits the overlay gate
         // (`dropdown_overlay` returns `None` for empty labels anyway).
         let open_dropdown = self.ribbon.open_dropdown.as_deref();
-        let undo_labels: Vec<String> = if open_dropdown == Some(crate::ui::ribbon::UNDO_HISTORY_ID)
+        let open_history = open_dropdown.map(crate::ui::ribbon::history_base);
+        let undo_labels: Vec<String> = if open_history == Some(crate::ui::ribbon::UNDO_HISTORY_ID)
         {
             history_dropdown_labels(&self.tabs[self.active_tab].history.undo_stack)
         } else {
             Vec::new()
         };
-        let redo_labels: Vec<String> = if open_dropdown == Some(crate::ui::ribbon::REDO_HISTORY_ID)
+        let redo_labels: Vec<String> = if open_history == Some(crate::ui::ribbon::REDO_HISTORY_ID)
         {
             history_dropdown_labels(&self.tabs[self.active_tab].history.redo_stack)
         } else {

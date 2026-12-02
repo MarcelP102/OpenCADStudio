@@ -9683,6 +9683,13 @@ ribbon-customize =
     .import-failed = आयात विफल, पैनल अपरिवर्तित: { $error }
 
 toolbar =
+    .control-named-view = नामित दृश्य
+    .control-ucs = UCS
+    .control-workspace = कार्यक्षेत्र
+    .control-viewport-scale = व्यूपोर्ट स्केल
+    .control-visual-style = दृश्य शैली
+    .control-plot-style = प्लॉट शैली
+    .control-plot-style-by-color = रंग के अनुसार
     .panel-hint = रिबन पैनल टूलबार नहीं हैं: किसी पैनल को रिबन से बाहर खींचकर फ़्लोट करें।
     .list = टूलबार (● दिख रहे):
     .not-found = TOOLBAR: "{ $name }" नाम का कोई टूलबार नहीं।
@@ -11661,6 +11668,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = रिबन
+    .workspace-classic = क्लासिक
+    .workspace-3d-modeling-classic = 3D मॉडलिंग क्लासिक
+    .workspace-civil-classic = सिविल क्लासिक
     .too-large = फ़ाइल 1 MB से बड़ी है।
     .no-group = फ़ाइल में समूह का नाम नहीं है।
     .no-groups = कोई आंशिक अनुकूलन फ़ाइल लोड नहीं है।

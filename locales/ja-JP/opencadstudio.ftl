@@ -9673,6 +9673,13 @@ ribbon-customize =
     .import-failed = インポートに失敗しました (パネルは変更されません): { $error }
 
 toolbar =
+    .control-named-view = 名前の付いたビュー
+    .control-ucs = UCS
+    .control-workspace = ワークスペース
+    .control-viewport-scale = ビューポート尺度
+    .control-visual-style = 表示スタイル
+    .control-plot-style = 印刷スタイル
+    .control-plot-style-by-color = 色別
     .panel-hint = リボン パネルはツールバーではありません。パネルをリボンからドラッグするとフローティングになります。
     .list = ツールバー (● 表示中):
     .not-found = TOOLBAR: 「{ $name }」というツールバーはありません。
@@ -11651,6 +11658,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = リボン
+    .workspace-classic = クラシック
+    .workspace-3d-modeling-classic = 3D モデリング クラシック
+    .workspace-civil-classic = 土木 クラシック
     .too-large = ファイルが 1 MB を超えています。
     .no-group = ファイルにグループ名がありません。
     .no-groups = 部分カスタマイズ ファイルは読み込まれていません。

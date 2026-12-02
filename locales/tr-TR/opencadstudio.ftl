@@ -9614,6 +9614,13 @@ ribbon-customize =
     .import-failed = İçe aktarma başarısız, paneller değişmedi: { $error }
 
 toolbar =
+    .control-named-view = Adlandırılmış görünümler
+    .control-ucs = KKS
+    .control-workspace = Çalışma alanı
+    .control-viewport-scale = Görünüm penceresi ölçeği
+    .control-visual-style = Görsel stil
+    .control-plot-style = Çizim stili
+    .control-plot-style-by-color = RenkYoluyla
     .panel-hint = Şerit panelleri araç çubuğu değildir: bir paneli serbest bırakmak için şeritten dışarı sürükleyin.
     .list = Araç çubukları (● gösteriliyor):
     .not-found = TOOLBAR: "{ $name }" adlı araç çubuğu yok.
@@ -11592,6 +11599,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Şerit
+    .workspace-classic = Klasik
+    .workspace-3d-modeling-classic = 3B Modelleme Klasik
+    .workspace-civil-classic = İnşaat Klasik
     .too-large = Dosya 1 MB'tan büyük.
     .no-group = Dosyanın grup adı yok.
     .no-groups = Yüklü kısmi özelleştirme dosyası yok.

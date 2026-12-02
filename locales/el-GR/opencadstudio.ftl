@@ -9695,6 +9695,13 @@ ribbon-customize =
     .import-failed = Η εισαγωγή απέτυχε, οι ομάδες δεν άλλαξαν: { $error }
 
 toolbar =
+    .control-named-view = Ονομασμένες όψεις
+    .control-ucs = ΣΣΧ
+    .control-workspace = Χώρος εργασίας
+    .control-viewport-scale = Κλίμακα παραθύρου προβολής
+    .control-visual-style = Οπτικό στυλ
+    .control-plot-style = Στυλ σχεδίασης
+    .control-plot-style-by-color = ΑνάΧρώμα
     .panel-hint = Οι πίνακες της κορδέλας δεν είναι γραμμές εργαλείων: σύρετε έναν πίνακα έξω από την κορδέλα για να αιωρείται.
     .list = Γραμμές εργαλείων (● εμφανείς):
     .not-found = TOOLBAR: δεν υπάρχει γραμμή "{ $name }".
@@ -11673,6 +11680,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Κορδέλα
+    .workspace-classic = Κλασικό
+    .workspace-3d-modeling-classic = Κλασική τρισδιάστατη μοντελοποίηση
+    .workspace-civil-classic = Πολιτικός μηχανικός κλασικό
     .too-large = Το αρχείο είναι μεγαλύτερο από 1 MB.
     .no-group = Το αρχείο δεν έχει όνομα ομάδας.
     .no-groups = Δεν έχουν φορτωθεί μερικά αρχεία προσαρμογής.

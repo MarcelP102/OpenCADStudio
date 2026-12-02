@@ -9694,6 +9694,13 @@ ribbon-customize =
     .import-failed = Import failed, panels unchanged: { $error }
 
 toolbar =
+    .control-named-view = Named views
+    .control-ucs = UCS
+    .control-workspace = Workspace
+    .control-viewport-scale = Viewport scale
+    .control-visual-style = Visual style
+    .control-plot-style = Plot style
+    .control-plot-style-by-color = ByColor
     .panel-hint = Ribbon panels are not toolbars: drag a panel off the ribbon to float it.
     .list = Toolbars (● shown):
     .not-found = TOOLBAR: no toolbar named "{ $name }".
@@ -11672,6 +11679,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Ribbon
+    .workspace-classic = Classic
+    .workspace-3d-modeling-classic = 3D Modeling Classic
+    .workspace-civil-classic = Civil Classic
     .too-large = The file is larger than 1 MB.
     .no-group = The file has no group name.
     .no-groups = No partial customization files are loaded.

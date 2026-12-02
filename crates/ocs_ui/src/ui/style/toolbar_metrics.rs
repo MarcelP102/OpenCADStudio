@@ -25,6 +25,8 @@ pub const BUTTON_GAP: f32 = 0.0;
 pub const SEPARATOR: f32 = 7.0;
 /// A control (layer, colour, style list) laid out in a row.
 pub const CONTROL_W: f32 = 150.0;
+/// The Undo and Redo split buttons with their lists.
+pub const HISTORY_CONTROL_W: f32 = 34.0;
 /// The Layer control, which shows the layer's state icons too.
 pub const LAYER_CONTROL_W: f32 = 220.0;
 

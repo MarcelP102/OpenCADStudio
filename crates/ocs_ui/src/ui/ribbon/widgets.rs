@@ -1908,15 +1908,16 @@ pub(super) fn quick_access_btn<'a>(
 
 pub(super) fn render_history_control<'a>(
     label: &'static str,
-    dropdown_id: &'static str,
+    dropdown_id: &str,
     count: usize,
     open_dropdown: &Option<String>,
 ) -> Element<'a, Message> {
     let dd_open = open_dropdown.as_deref() == Some(dropdown_id);
+    let is_undo = history_base(dropdown_id) == UNDO_HISTORY_ID;
     let active = count > 0;
 
     let main_btn = {
-        let glyph = if dropdown_id == UNDO_HISTORY_ID {
+        let glyph = if is_undo {
             icons::chrome_undo(SMALL_ICON, active)
         } else {
             icons::chrome_redo(SMALL_ICON, active)
@@ -1933,7 +1934,7 @@ pub(super) fn render_history_control<'a>(
         .height(TOP_BUTTON_H)
         .padding(0);
         let btn = if active {
-            if dropdown_id == UNDO_HISTORY_ID {
+            if is_undo {
                 btn.on_press(Message::History(HistoryMsg::Undo))
             } else {
                 btn.on_press(Message::History(HistoryMsg::Redo))
@@ -1983,7 +1984,13 @@ pub(super) fn render_history_control<'a>(
     // so it takes no room.
     let parts: Element<'a, Message> = row![main_btn, arrow_btn].spacing(0).into();
     let parts = if active { split_outline(parts) } else { parts };
-    PosReport::new(dropdown_id, parts).into()
+    PosReport::owned(dropdown_id.to_string(), parts).into()
+}
+
+/// The history list an id opens: `UNDO_HISTORY`, `REDO_HISTORY`, or a
+/// toolbar's copy of one (`UNDO_HISTORY#<toolbar>`).
+pub fn history_base(id: &str) -> &str {
+    id.split_once('#').map_or(id, |(base, _)| base)
 }
 
 /// A part of a Quick Access split button: filled on hover, without the

@@ -184,8 +184,172 @@ impl OpenCADStudio {
                     )))
                     .into()
             }
-            // The other controls come in a later step.
-            None => iced::widget::Space::new().width(0).height(0).into(),
+            None => {
+                use crate::ui::cui::ControlKind;
+                let tab = &self.tabs[self.active_tab];
+                let element = match kind {
+                    ControlKind::UndoList => {
+                        self.ribbon
+                            .toolbar_history(true, alias, tab.history.undo_stack.len())
+                    }
+                    ControlKind::RedoList => {
+                        self.ribbon
+                            .toolbar_history(false, alias, tab.history.redo_stack.len())
+                    }
+                    ControlKind::SwitchWindows | ControlKind::UserInterface => {
+                        iced::widget::Space::new().width(0).height(0).into()
+                    }
+                    _ => {
+                        let list = self.toolbar_list_control(kind, alias);
+                        let open = self.toolbars_ui.open_list.as_deref() == Some(list.id.as_str());
+                        crate::ui::toolbars::controls::list_control(
+                            list,
+                            open,
+                            control_len(kind, size, false),
+                            vertical,
+                            size,
+                        )
+                    }
+                };
+                iced::widget::container(element)
+                    .center_y(Length::Fixed(crate::ui::style::toolbar_metrics::button(
+                        size,
+                    )))
+                    .into()
+            }
+        }
+    }
+
+    /// What a toolbar's own list control `kind` shows and offers.
+    pub(in crate::app) fn toolbar_list_control(
+        &self,
+        kind: crate::ui::cui::ControlKind,
+        alias: &str,
+    ) -> crate::ui::toolbars::controls::ListControl {
+        use crate::ui::cui::ControlKind;
+        use crate::ui::toolbars::controls::{control_id, ListControl};
+        let tab = &self.tabs[self.active_tab];
+        let doc = &tab.scene.session.document;
+        let id = control_id(kind, alias);
+        let named = |names: Vec<String>, prefix: &str| -> Vec<(String, String)> {
+            let mut names: Vec<String> = names
+                .into_iter()
+                .filter(|name| !name.is_empty() && !name.contains('|'))
+                .collect();
+            names.sort_by_key(|name| name.to_lowercase());
+            names
+                .into_iter()
+                .map(|name| (name.clone(), format!("{prefix}{name}")))
+                .collect()
+        };
+        match kind {
+            ControlKind::NamedView => ListControl {
+                id,
+                shown: crate::tr!("toolbar", "control-named-view"),
+                items: named(
+                    doc.views.iter().map(|view| view.name.clone()).collect(),
+                    "-VIEW >RESTORE ",
+                ),
+                current: None,
+                icon: crate::modules::registry::command_icon("VIEW"),
+                tip: crate::tr!("toolbar", "control-named-view"),
+                enabled: true,
+            },
+            ControlKind::Ucs => {
+                let mut items = vec![(crate::t!("World").into_owned(), "UCS WORLD".to_string())];
+                items.extend(named(
+                    doc.ucss.iter().map(|ucs| ucs.name.clone()).collect(),
+                    "UCS ",
+                ));
+                ListControl {
+                    id,
+                    shown: crate::tr!("toolbar", "control-ucs"),
+                    items,
+                    current: None,
+                    icon: crate::ui::icons::builtin_icon("ucs_icon"),
+                    tip: crate::tr!("toolbar", "control-ucs"),
+                    enabled: true,
+                }
+            }
+            ControlKind::Workspace => {
+                let current = self.workspace_name();
+                let workspaces = &self.cui.resolved().workspaces;
+                ListControl {
+                    id,
+                    shown: crate::ui::cui::workspace_title(&current),
+                    items: workspaces
+                        .iter()
+                        .map(|w| {
+                            (
+                                crate::ui::cui::workspace_title(&w.name),
+                                format!("WSCURRENT {}", w.name),
+                            )
+                        })
+                        .collect(),
+                    current: workspaces
+                        .iter()
+                        .position(|w| w.name.eq_ignore_ascii_case(&current)),
+                    icon: crate::ui::icons::builtin_icon("ui/layout_toolbar"),
+                    tip: crate::tr!("toolbar", "control-workspace"),
+                    enabled: true,
+                }
+            }
+            ControlKind::ViewportScale => {
+                let in_layout = tab.scene.session.current_layout != "Model"
+                    && tab.scene.session.active_viewport.is_some();
+                ListControl {
+                    id,
+                    shown: crate::tr!("toolbar", "control-viewport-scale"),
+                    items: [1u32, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000]
+                        .iter()
+                        .map(|n| (format!("1:{n}"), format!("ZOOM {}XP", 1.0 / f64::from(*n))))
+                        .chain(
+                            [2u32, 5, 10]
+                                .iter()
+                                .map(|n| (format!("{n}:1"), format!("ZOOM {n}XP"))),
+                        )
+                        .collect(),
+                    current: None,
+                    icon: crate::modules::registry::command_icon("ZOOM WINDOW"),
+                    tip: crate::tr!("toolbar", "control-viewport-scale"),
+                    enabled: in_layout,
+                }
+            }
+            ControlKind::VisualStyle => {
+                use crate::modules::view::visual_style::VISUAL_STYLES;
+                let mode = tab.scene.active_model_tile_render_mode();
+                let current = VISUAL_STYLES.iter().position(|style| style.mode == mode);
+                ListControl {
+                    id,
+                    shown: crate::t!(crate::modules::view::visual_style::label_for(mode))
+                        .into_owned(),
+                    items: VISUAL_STYLES
+                        .iter()
+                        .map(|style| {
+                            (
+                                crate::t!(style.label).into_owned(),
+                                style.command.to_string(),
+                            )
+                        })
+                        .collect(),
+                    current,
+                    icon: current.and_then(|k| match VISUAL_STYLES[k].icon {
+                        crate::modules::IconKind::Svg(bytes) => Some(bytes),
+                        _ => None,
+                    }),
+                    tip: crate::tr!("toolbar", "control-visual-style"),
+                    enabled: true,
+                }
+            }
+            // Plot styles follow the colour (colour-dependent plot style
+            // tables): the control shows that, greyed.
+            _ => ListControl {
+                id,
+                shown: crate::tr!("toolbar", "control-plot-style-by-color"),
+                tip: crate::tr!("toolbar", "control-plot-style"),
+                enabled: false,
+                ..ListControl::default()
+            },
         }
     }
 }

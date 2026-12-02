@@ -9695,6 +9695,13 @@ ribbon-customize =
     .import-failed = Falha ao importar, painéis inalterados: { $error }
 
 toolbar =
+    .control-named-view = Vistas nomeadas
+    .control-ucs = SCU
+    .control-workspace = Espaço de trabalho
+    .control-viewport-scale = Escala da janela
+    .control-visual-style = Estilo visual
+    .control-plot-style = Estilo de plotagem
+    .control-plot-style-by-color = PorCor
     .panel-hint = Os painéis da faixa de opções não são barras de ferramentas: arraste um painel para fora da faixa para deixá-lo flutuante.
     .list = Barras de ferramentas (● exibidas):
     .not-found = TOOLBAR: nenhuma barra chamada "{ $name }".
@@ -11673,6 +11680,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Faixa de opções
+    .workspace-classic = Clássico
+    .workspace-3d-modeling-classic = Modelagem 3D clássica
+    .workspace-civil-classic = Civil clássico
     .too-large = O arquivo tem mais de 1 MB.
     .no-group = O arquivo não tem nome de grupo.
     .no-groups = Nenhum arquivo de personalização parcial está carregado.

@@ -9693,6 +9693,13 @@ ribbon-customize =
     .import-failed = Import fehlgeschlagen, Gruppen unverändert: { $error }
 
 toolbar =
+    .control-named-view = Benannte Ansichten
+    .control-ucs = BKS
+    .control-workspace = Arbeitsbereich
+    .control-viewport-scale = Ansichtsfenstermaßstab
+    .control-visual-style = Visueller Stil
+    .control-plot-style = Plotstil
+    .control-plot-style-by-color = VonFarbe
     .panel-hint = Menüband-Gruppen sind keine Werkzeugkästen: Ziehen Sie eine Gruppe aus dem Menüband, um sie frei schweben zu lassen.
     .list = Werkzeugkästen (● angezeigt):
     .not-found = TOOLBAR: kein Werkzeugkasten namens "{ $name }".
@@ -11671,6 +11678,10 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .workspace-ribbon = Multifunktionsleiste
+    .workspace-classic = Klassisch
+    .workspace-3d-modeling-classic = 3D-Modellierung klassisch
+    .workspace-civil-classic = Tiefbau klassisch
     .too-large = Die Datei ist größer als 1 MB.
     .no-group = Die Datei hat keinen Gruppennamen.
     .no-groups = Es sind keine Teil-Anpassungsdateien geladen.
