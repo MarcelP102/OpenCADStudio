@@ -102,6 +102,89 @@ impl OpenCADStudio {
             offset: 1.0e6,
         }
     }
+
+    /// A dragged toolbar follows the pointer: docked where a drop would dock
+    /// it (its band tinted), floating elsewhere, edge to edge with the other
+    /// floating toolbars. Ctrl keeps it floating.
+    fn toolbar_drag_move(
+        &mut self,
+        alias: String,
+        grab: Option<iced::Vector>,
+        from: Option<Placement>,
+        base: Option<ToolbarLayout>,
+        at: iced::Point,
+    ) {
+        use crate::ui::style::toolbar_metrics as tm;
+        use crate::ui::toolbars::band::{bounds_id, docked_len};
+        use crate::ui::toolbars::layout::{drop_target, snap_floating, DropContext};
+        use crate::ui::toolbars::{floating, DropTarget, Gesture};
+        let size = self.toolbar_button_size();
+        let base = base.unwrap_or_else(|| {
+            let mut layout = self.toolbar_layout();
+            layout.hide(&alias);
+            layout
+        });
+        let Some(toolbar) = self.cui.resolved().toolbar(&alias).cloned() else {
+            return;
+        };
+        let grab = grab.unwrap_or_else(|| {
+            crate::ui::wrap_bar::recent_bounds(&bounds_id(&alias))
+                .map_or(iced::Vector::new(4.0, 4.0), |bounds| at - bounds.position())
+        });
+        let cols = match from {
+            Some(Placement::Floating { cols, .. }) => cols,
+            _ => 0,
+        };
+        let (width, height) = self.win_size;
+        let window = iced::Rectangle::new(iced::Point::ORIGIN, iced::Size::new(width, height));
+        let area =
+            crate::ui::wrap_bar::recent_bounds(crate::ui::toolbars::AREA_ID).unwrap_or(window);
+        let target = {
+            let cui = self.cui.resolved();
+            let lengths = |other: &str| cui.toolbar(other).map_or(0.0, |t| docked_len(t, size));
+            let ctx = DropContext {
+                area,
+                thickness: tm::row_thickness(size),
+                len: docked_len(&toolbar, size),
+                grab: tm::GRIP / 2.0,
+                lengths: &lengths,
+            };
+            drop_target(&base, &alias, &ctx, at, self.keys.ctrl_down)
+        };
+        let target = match target {
+            DropTarget::Float(_) => {
+                let others: Vec<iced::Rectangle> = base
+                    .z
+                    .iter()
+                    .filter_map(|other| crate::ui::wrap_bar::recent_bounds(&bounds_id(other)))
+                    .collect();
+                let own = floating::frame_size(&toolbar, size, cols);
+                DropTarget::Float(snap_floating(at - grab, own, &others))
+            }
+            docked => docked,
+        };
+        let mut layout = base.clone();
+        match target {
+            DropTarget::Float(corner) => layout.show(
+                &alias,
+                Placement::Floating {
+                    x: corner.x,
+                    y: corner.y,
+                    cols,
+                },
+            ),
+            docked => layout.apply_drop(&alias, docked),
+        }
+        *self.toolbar_layout_mut() = layout;
+        self.toolbars_ui.gesture = Some(Gesture::Drag {
+            alias,
+            grab: Some(grab),
+            from,
+            base: Some(base),
+            target: Some(target),
+            at: Some(at),
+        });
+    }
 }
 
 /// Floating with its corner at (`x`, `y`); a toolbar with no place of its
@@ -132,11 +215,16 @@ impl OpenCADStudio {
                 self.toolbars_ui.gesture = Some(Gesture::Resize { alias, edge });
             }
             Msg::DragStart(alias) => {
-                let from = self.toolbar_layout().placement(&alias);
+                let layout = self.toolbar_layout();
+                let from = layout.placement(&alias);
+                let mut base = layout;
+                base.hide(&alias);
                 self.toolbars_ui.gesture = Some(Gesture::Drag {
                     alias,
                     grab: None,
                     from,
+                    base: Some(base),
+                    target: None,
                     at: None,
                 });
             }
@@ -150,9 +238,13 @@ impl OpenCADStudio {
                 if let Some(Gesture::Drag {
                     alias,
                     from: Some(from),
+                    base,
                     ..
                 }) = self.toolbars_ui.gesture.take()
                 {
+                    if let Some(base) = base {
+                        *self.toolbar_layout_mut() = base;
+                    }
                     self.toolbar_layout_mut().show(&alias, from);
                 }
             }
@@ -181,46 +273,12 @@ impl OpenCADStudio {
                 }
             }
             Some(Gesture::Drag {
-                alias, grab, from, ..
-            }) => {
-                let grab = grab.unwrap_or_else(|| {
-                    crate::ui::wrap_bar::recent_bounds(&bounds_id(&alias))
-                        .map_or(iced::Vector::new(4.0, 4.0), |bounds| at - bounds.position())
-                });
-                self.toolbars_ui.gesture = Some(Gesture::Drag {
-                    alias: alias.clone(),
-                    grab: Some(grab),
-                    from,
-                    at: Some(at),
-                });
-                let layout = self.toolbar_layout();
-                let cols = match layout.placement(&alias) {
-                    Some(Placement::Floating { cols, .. }) => cols,
-                    _ => 0,
-                };
-                // Edge to edge with the other floating toolbars.
-                let others: Vec<iced::Rectangle> = layout
-                    .z
-                    .iter()
-                    .filter(|other| !other.eq_ignore_ascii_case(&alias))
-                    .filter_map(|other| crate::ui::wrap_bar::recent_bounds(&bounds_id(other)))
-                    .collect();
-                let own = self
-                    .cui
-                    .resolved()
-                    .toolbar(&alias)
-                    .map(|toolbar| floating::frame_size(toolbar, size, cols))
-                    .unwrap_or_default();
-                let corner = crate::ui::toolbars::layout::snap_floating(at - grab, own, &others);
-                self.toolbar_layout_mut().show(
-                    &alias,
-                    Placement::Floating {
-                        x: corner.x,
-                        y: corner.y,
-                        cols,
-                    },
-                );
-            }
+                alias,
+                grab,
+                from,
+                base,
+                ..
+            }) => self.toolbar_drag_move(alias, grab, from, base, at),
             None => {}
         }
     }
@@ -289,5 +347,54 @@ mod tests {
             app.toolbar_layout().z.last().map(String::as_str),
             Some("zoom")
         );
+    }
+
+    /// Drag sequences: floating → docked left → between two top toolbars →
+    /// with Ctrl it stays floating.
+    #[test]
+    fn a_dragged_toolbar_docks_where_it_is_let_go() {
+        use crate::ui::toolbars::Side;
+        let mut app = OpenCADStudio::new_for_test();
+        app.win_size = (1200.0, 800.0);
+        app.prefs.ribbon_closed = true; // the Classic workspace
+        floating_zoom(&mut app);
+        let drag = |app: &mut OpenCADStudio, to: iced::Point| {
+            let _ = app.update_toolbars(Msg::DragStart("zoom".into()));
+            let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(310.0, 210.0)));
+            let _ = app.update_toolbars(Msg::PointerMove(to));
+            let tinted = app.toolbars_ui.gesture.as_ref().and_then(|g| g.dock_side());
+            let _ = app.update_toolbars(Msg::PointerUp);
+            tinted
+        };
+        // Near the left edge, past Draw's row: a new row there.
+        let tinted = drag(&mut app, iced::Point::new(40.0, 400.0));
+        assert_eq!(tinted, Some(Side::Left));
+        assert!(matches!(
+            app.toolbar_layout().placement("zoom"),
+            Some(Placement::Docked {
+                side: Side::Left,
+                ..
+            })
+        ));
+        // Into the top row 0, right after Standard.
+        let standard = app.toolbar_layout().placement("standard");
+        let _ = drag(&mut app, iced::Point::new(700.0, 5.0));
+        match app.toolbar_layout().placement("zoom") {
+            Some(Placement::Docked {
+                side: Side::Top,
+                row: 0,
+                ..
+            }) => {}
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(app.toolbar_layout().placement("standard"), standard);
+        // With Ctrl it floats wherever it is let go.
+        app.keys.ctrl_down = true;
+        let tinted = drag(&mut app, iced::Point::new(10.0, 5.0));
+        assert_eq!(tinted, None);
+        assert!(matches!(
+            app.toolbar_layout().placement("zoom"),
+            Some(Placement::Floating { .. })
+        ));
     }
 }

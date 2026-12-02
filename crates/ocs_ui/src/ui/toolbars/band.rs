@@ -20,6 +20,8 @@ pub struct Ctx<'a, 'l> {
     pub size: ButtonSize,
     /// The tool on each flyout's face, by flyout id.
     pub flyout_last: &'a BTreeMap<String, String>,
+    /// The side a dragged toolbar will dock at, tinted like a palette drop.
+    pub tint: Option<Side>,
 }
 
 /// The id a toolbar reports its bounds under.
@@ -78,7 +80,7 @@ pub fn dots(horizontal: bool) -> Element<'static, Message> {
 
 /// The dotted grip at a docked toolbar's start: the move cursor over it,
 /// the toolbar's name as its tip.
-fn grip(name: String, side: Side, size: ButtonSize) -> Element<'static, Message> {
+fn grip(alias: String, name: String, side: Side, size: ButtonSize) -> Element<'static, Message> {
     let thickness = tm::button(size);
     let (width, height) = if side.horizontal() {
         (tm::GRIP, thickness)
@@ -88,7 +90,9 @@ fn grip(name: String, side: Side, size: ButtonSize) -> Element<'static, Message>
     let body = container(dots(!side.horizontal()))
         .center_x(Length::Fixed(width))
         .center_y(Length::Fixed(height));
-    let body = mouse_area(body).interaction(iced::mouse::Interaction::Move);
+    let body = mouse_area(body)
+        .on_press(Message::Toolbars(super::Msg::DragStart(alias)))
+        .interaction(iced::mouse::Interaction::Move);
     tooltip(body, name, tip_toward_drawing(side))
 }
 
@@ -99,7 +103,12 @@ pub fn docked_toolbar<'a>(
     side: Side,
 ) -> Element<'a, Message> {
     let tip = tip_toward_drawing(side);
-    let mut parts: Vec<Element<'a, Message>> = vec![grip(title(&toolbar.title), side, ctx.size)];
+    let mut parts: Vec<Element<'a, Message>> = vec![grip(
+        toolbar.alias.clone(),
+        title(&toolbar.title),
+        side,
+        ctx.size,
+    )];
     for item in &toolbar.items {
         match item {
             ToolbarItem::Tool(tool) => parts.push(tool_button(tool, None, ctx.size, tip)),
@@ -188,13 +197,27 @@ pub fn band<'a>(ctx: &Ctx<'a, '_>, side: Side, band_len: f32) -> Option<Element<
     } else {
         row(lines).height(Length::Fill).into()
     };
-    Some(
-        container(stacked)
-            .clip(true)
-            .style(|theme: &Theme| container::Style {
-                background: Some(Background::Color(chrome::bar(theme))),
-                ..Default::default()
-            })
-            .into(),
-    )
+    let band = container(stacked)
+        .clip(true)
+        .style(|theme: &Theme| container::Style {
+            background: Some(Background::Color(chrome::bar(theme))),
+            ..Default::default()
+        });
+    if ctx.tint != Some(side) {
+        return Some(band.into());
+    }
+    // A toolbar is being dropped here: the palette dock's tint over it.
+    let tint = container(Space::new())
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(|theme: &Theme| container::Style {
+            background: Some(Background::Color(crate::ui::dock::drop_tint(theme))),
+            ..Default::default()
+        });
+    let (w, h) = if side.horizontal() {
+        (Length::Fill, Length::Shrink)
+    } else {
+        (Length::Shrink, Length::Fill)
+    };
+    Some(iced::widget::stack![band, tint].width(w).height(h).into())
 }

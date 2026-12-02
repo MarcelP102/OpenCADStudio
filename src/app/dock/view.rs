@@ -1122,9 +1122,7 @@ impl OpenCADStudio {
                 .width(Length::Fixed(w + strip))
                 .height(Fill)
                 .style(|theme: &Theme| container::Style {
-                    background: Some(Background::Color(
-                        crate::ui::style::chrome::lit(theme).scale_alpha(0.35),
-                    )),
+                    background: Some(Background::Color(crate::ui::dock::drop_tint(theme))),
                     ..Default::default()
                 });
             container(band)

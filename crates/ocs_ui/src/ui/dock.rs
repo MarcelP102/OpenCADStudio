@@ -1405,6 +1405,11 @@ pub const DOCK_FLOAT_BAR_W: f32 =
 /// Width of an edge's vertical icon strip: its light part and the 1 px
 /// edge line on the palette side.
 pub const DOCK_STRIP_W: f32 = crate::ui::style::kit_metrics::STRIP_W;
+
+/// The tint over the place a dragged palette or toolbar will dock.
+pub fn drop_tint(theme: &iced::Theme) -> iced::Color {
+    crate::ui::style::chrome::lit(theme).scale_alpha(0.35)
+}
 /// Height of one pallet icon in the strip.
 pub const STRIP_CELL_H: f32 = crate::ui::style::kit_metrics::STRIP_CELL_H;
 /// Size of a pallet icon in the strip.

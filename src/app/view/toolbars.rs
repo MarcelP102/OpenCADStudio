@@ -18,6 +18,10 @@ impl OpenCADStudio {
         center: Element<'a, Message>,
     ) -> Element<'a, Message> {
         let layout = self.toolbar_layout();
+        // The area the bands sit in, for drops: reported even with no band.
+        let center: Element<'a, Message> =
+            crate::ui::wrap_bar::PosReport::owned(crate::ui::toolbars::AREA_ID.to_string(), center)
+                .into();
         if !self.toolbars_visible() || layout.shown.is_empty() {
             return center;
         }
@@ -26,6 +30,11 @@ impl OpenCADStudio {
             layout: &layout,
             size: self.toolbar_button_size(),
             flyout_last: &self.prefs.flyout_last,
+            tint: self
+                .toolbars_ui
+                .gesture
+                .as_ref()
+                .and_then(|g| g.dock_side()),
         };
         let (width, height) = self.win_size;
         let side_len = crate::ui::wrap_bar::recent_bounds(super::VIEWPORT_CAPTURE_BOUNDS_ID)
@@ -75,6 +84,11 @@ impl OpenCADStudio {
             layout: &layout,
             size: self.toolbar_button_size(),
             flyout_last: &self.prefs.flyout_last,
+            tint: self
+                .toolbars_ui
+                .gesture
+                .as_ref()
+                .and_then(|g| g.dock_side()),
         };
         let window = iced::Rectangle::new(
             iced::Point::ORIGIN,
