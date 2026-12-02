@@ -9716,6 +9716,7 @@ toolbar =
     .control-visual-style = Style visuel
     .control-plot-style = Style de tracé
     .control-plot-style-by-color = DuCouleur
+    .control-plot-style-follows-color = Style de tracé : suit la couleur (CTB)
     .panel-hint = Les groupes du ruban ne sont pas des barres d'outils : faites glisser un groupe hors du ruban pour le rendre flottant.
     .list = Barres d'outils (● affichées) :
     .not-found = TOOLBAR : aucune barre d'outils nommée « { $name } ».

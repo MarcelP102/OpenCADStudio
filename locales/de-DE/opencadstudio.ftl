@@ -9714,6 +9714,7 @@ toolbar =
     .control-visual-style = Visueller Stil
     .control-plot-style = Plotstil
     .control-plot-style-by-color = VonFarbe
+    .control-plot-style-follows-color = Plotstil: folgt der Farbe (CTB)
     .panel-hint = Menüband-Gruppen sind keine Werkzeugkästen: Ziehen Sie eine Gruppe aus dem Menüband, um sie frei schweben zu lassen.
     .list = Werkzeugkästen (● angezeigt):
     .not-found = TOOLBAR: kein Werkzeugkasten namens "{ $name }".

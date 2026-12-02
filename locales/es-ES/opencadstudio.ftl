@@ -9716,6 +9716,7 @@ toolbar =
     .control-visual-style = Estilo visual
     .control-plot-style = Estilo de trazado
     .control-plot-style-by-color = PorColor
+    .control-plot-style-follows-color = Estilo de trazado: según el color (CTB)
     .panel-hint = Los paneles de la cinta no son barras de herramientas: arrastre un panel fuera de la cinta para que flote.
     .list = Barras de herramientas (● mostradas):
     .not-found = TOOLBAR: no hay ninguna barra llamada "{ $name }".

@@ -9715,6 +9715,7 @@ toolbar =
     .control-visual-style = Stile di visualizzazione
     .control-plot-style = Stile di stampa
     .control-plot-style-by-color = DaColore
+    .control-plot-style-follows-color = Stile di stampa: segue il colore (CTB)
     .panel-hint = I gruppi della barra multifunzione non sono barre degli strumenti: trascina un gruppo fuori dalla barra per renderlo mobile.
     .list = Barre degli strumenti (● visibili):
     .not-found = TOOLBAR: nessuna barra chiamata "{ $name }".

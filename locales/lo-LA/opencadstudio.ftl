@@ -9707,6 +9707,7 @@ toolbar =
     .control-visual-style = ຮູບແບບການສະແດງ
     .control-plot-style = ຮູບແບບການພິມ
     .control-plot-style-by-color = ຕາມສີ
+    .control-plot-style-follows-color = ຮູບແບບການພິມ: ຕາມສີ (CTB)
     .panel-hint = ແຜງຣິບບອນບໍ່ແມ່ນແຖບເຄື່ອງມື: ລາກແຜງອອກຈາກຣິບບອນເພື່ອໃຫ້ມັນລອຍ.
     .list = ແຖບເຄື່ອງມື (● ສະແດງ):
     .not-found = TOOLBAR: ບໍ່ມີແຖບ "{ $name }".

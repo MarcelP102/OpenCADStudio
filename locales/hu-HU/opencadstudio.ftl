@@ -9694,6 +9694,7 @@ toolbar =
     .control-visual-style = Vizuális stílus
     .control-plot-style = Nyomtatási stílus
     .control-plot-style-by-color = SzínSzerint
+    .control-plot-style-follows-color = Nyomtatási stílus: a színt követi (CTB)
     .panel-hint = A szalag panelei nem eszköztárak: húzzon ki egy panelt a szalagról, hogy lebegjen.
     .list = Eszköztárak (● látható):
     .not-found = TOOLBAR: nincs "{ $name }" nevű eszköztár.

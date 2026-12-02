@@ -9716,6 +9716,7 @@ toolbar =
     .control-visual-style = Визуален стил
     .control-plot-style = Стил на печат
     .control-plot-style-by-color = ПоЦвят
+    .control-plot-style-follows-color = Стил на печат: следва цвета (CTB)
     .panel-hint = Панелите на лентата не са ленти с инструменти: изтеглете панел от лентата, за да стане плаващ.
     .list = Ленти с инструменти (● показани):
     .not-found = TOOLBAR: няма лента "{ $name }".

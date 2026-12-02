@@ -78,6 +78,34 @@ pub fn dropdown_head<'a>(
     mouse_area(head).on_press(toggle).into()
 }
 
+/// A head that cannot open: `shown` in the muted colour on the bar's own
+/// colour, with no caret and nothing lit under the pointer (the plot style
+/// of a drawing whose plot styles follow colour).
+pub fn dropdown_head_greyed<'a>(shown: impl Into<String>) -> Element<'a, Message> {
+    let label = super::one_line(text(shown.into()))
+        .size(ui_text::UI)
+        .line_height(ui_text::line())
+        .width(Length::Fill)
+        .style(|theme: &Theme| text::Style {
+            color: Some(chrome::muted(theme)),
+        });
+    container(label)
+        .style(|theme: &Theme| container::Style {
+            text_color: Some(chrome::muted(theme)),
+            border: iced::Border {
+                color: chrome::border(theme),
+                width: km::LINE,
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .padding([0.0, km::CELL_PAD_X])
+        .height(Length::Fill)
+        .align_y(iced::Center)
+        .width(Length::Fill)
+        .into()
+}
+
 /// One option of the list: `label` on one line; picking it, by a click or
 /// by Enter on the highlighted row, sends `message`. `key` is the text
 /// type-ahead matches.

@@ -9705,6 +9705,7 @@ toolbar =
     .control-visual-style = 비주얼 스타일
     .control-plot-style = 플롯 스타일
     .control-plot-style-by-color = 색상별
+    .control-plot-style-follows-color = 플롯 스타일: 색상에 따름 (CTB)
     .panel-hint = 리본 패널은 도구막대가 아닙니다. 패널을 리본 밖으로 끌면 떠 있는 패널이 됩니다.
     .list = 도구 막대 (● 표시됨):
     .not-found = TOOLBAR: "{ $name }" 도구 막대가 없습니다.

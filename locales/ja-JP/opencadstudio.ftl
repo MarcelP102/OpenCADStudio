@@ -9694,6 +9694,7 @@ toolbar =
     .control-visual-style = 表示スタイル
     .control-plot-style = 印刷スタイル
     .control-plot-style-by-color = 色別
+    .control-plot-style-follows-color = 印刷スタイル: 色に従う (CTB)
     .panel-hint = リボン パネルはツールバーではありません。パネルをリボンからドラッグするとフローティングになります。
     .list = ツールバー (● 表示中):
     .not-found = TOOLBAR: 「{ $name }」というツールバーはありません。

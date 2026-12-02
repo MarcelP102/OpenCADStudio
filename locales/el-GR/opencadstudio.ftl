@@ -9716,6 +9716,7 @@ toolbar =
     .control-visual-style = Οπτικό στυλ
     .control-plot-style = Στυλ σχεδίασης
     .control-plot-style-by-color = ΑνάΧρώμα
+    .control-plot-style-follows-color = Στυλ σχεδίασης: ακολουθεί το χρώμα (CTB)
     .panel-hint = Οι πίνακες της κορδέλας δεν είναι γραμμές εργαλείων: σύρετε έναν πίνακα έξω από την κορδέλα για να αιωρείται.
     .list = Γραμμές εργαλείων (● εμφανείς):
     .not-found = TOOLBAR: δεν υπάρχει γραμμή "{ $name }".

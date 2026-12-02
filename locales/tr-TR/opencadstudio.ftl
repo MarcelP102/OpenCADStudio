@@ -9635,6 +9635,7 @@ toolbar =
     .control-visual-style = Görsel stil
     .control-plot-style = Çizim stili
     .control-plot-style-by-color = RenkYoluyla
+    .control-plot-style-follows-color = Çizim stili: rengi izler (CTB)
     .panel-hint = Şerit panelleri araç çubuğu değildir: bir paneli serbest bırakmak için şeritten dışarı sürükleyin.
     .list = Araç çubukları (● gösteriliyor):
     .not-found = TOOLBAR: "{ $name }" adlı araç çubuğu yok.

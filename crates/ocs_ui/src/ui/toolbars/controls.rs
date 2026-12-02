@@ -114,7 +114,7 @@ pub fn list_control<'a>(
         crate::ui::kit::tooltip(head, list.tip.clone(), crate::ui::kit::TipPosition::Bottom)
     } else {
         // Greyed: the value, no list.
-        let head = crate::ui::kit::dropdown_head(list.shown.clone(), true, false, Message::Noop);
+        let head = crate::ui::kit::dropdown_head_greyed(list.shown.clone());
         let head = container(head).width(Length::Fixed(width));
         crate::ui::kit::tooltip(head, list.tip.clone(), crate::ui::kit::TipPosition::Bottom)
     };

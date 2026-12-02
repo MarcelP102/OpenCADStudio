@@ -9719,6 +9719,7 @@ toolbar =
     .control-visual-style = النمط المرئي
     .control-plot-style = نمط الطباعة
     .control-plot-style-by-color = حسب اللون
+    .control-plot-style-follows-color = نمط الرسم: يتبع اللون (CTB)
     .panel-hint = لوحات الشريط ليست أشرطة أدوات: اسحب لوحة خارج الشريط لجعلها عائمة.
     .list = أشرطة الأدوات (● ظاهرة):
     .not-found = TOOLBAR: لا يوجد شريط باسم "{ $name }".

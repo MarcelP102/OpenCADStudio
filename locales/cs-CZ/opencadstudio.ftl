@@ -9722,6 +9722,7 @@ toolbar =
     .control-visual-style = Vizuální styl
     .control-plot-style = Styl vykreslení
     .control-plot-style-by-color = DleBarvy
+    .control-plot-style-follows-color = Styl vykreslování: podle barvy (CTB)
     .panel-hint = Panely pásu karet nejsou panely nástrojů: přetažením panelu z pásu karet jej uvolníte.
     .list = Panely nástrojů (● zobrazené):
     .not-found = TOOLBAR: panel "{ $name }" neexistuje.

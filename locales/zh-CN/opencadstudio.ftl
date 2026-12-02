@@ -9683,6 +9683,7 @@ toolbar =
     .control-visual-style = 视觉样式
     .control-plot-style = 打印样式
     .control-plot-style-by-color = 随颜色
+    .control-plot-style-follows-color = 打印样式：随颜色 (CTB)
     .panel-hint = 功能区面板不是工具栏：将面板从功能区拖出即可使其浮动。
     .list = 工具栏（● 已显示）：
     .not-found = TOOLBAR：没有名为“{ $name }”的工具栏。

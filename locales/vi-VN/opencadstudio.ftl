@@ -9713,6 +9713,7 @@ toolbar =
     .control-visual-style = Kiểu hiển thị
     .control-plot-style = Kiểu in
     .control-plot-style-by-color = TheoMàu
+    .control-plot-style-follows-color = Kiểu in: theo màu (CTB)
     .panel-hint = Bảng trên ribbon không phải là thanh công cụ: kéo một bảng ra khỏi ribbon để làm nó nổi.
     .list = Thanh công cụ (● đang hiện):
     .not-found = TOOLBAR: không có thanh công cụ "{ $name }".

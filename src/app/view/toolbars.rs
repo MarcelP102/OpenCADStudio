@@ -427,7 +427,7 @@ impl OpenCADStudio {
             _ => ListControl {
                 id,
                 shown: crate::tr!("toolbar", "control-plot-style-by-color"),
-                tip: crate::tr!("toolbar", "control-plot-style"),
+                tip: crate::tr!("toolbar", "control-plot-style-follows-color"),
                 enabled: false,
                 ..ListControl::default()
             },

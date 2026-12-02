@@ -9715,6 +9715,7 @@ toolbar =
     .control-visual-style = Vizual uslub
     .control-plot-style = Chop etish uslubi
     .control-plot-style-by-color = RangBo'yicha
+    .control-plot-style-follows-color = Chop etish uslubi: rangga mos (CTB)
     .panel-hint = Lenta panellari asboblar paneli emas: panelni suzuvchi qilish uchun uni lentadan sudrab chiqaring.
     .list = Asboblar panellari (● körsatilgan):
     .not-found = TOOLBAR: "{ $name }" nomli asboblar paneli yöq.

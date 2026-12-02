@@ -9716,6 +9716,7 @@ toolbar =
     .control-visual-style = Estilo visual
     .control-plot-style = Estilo de plotagem
     .control-plot-style-by-color = PorCor
+    .control-plot-style-follows-color = Estilo de plotagem: segue a cor (CTB)
     .panel-hint = Os painéis da faixa de opções não são barras de ferramentas: arraste um painel para fora da faixa para deixá-lo flutuante.
     .list = Barras de ferramentas (● exibidas):
     .not-found = TOOLBAR: nenhuma barra chamada "{ $name }".

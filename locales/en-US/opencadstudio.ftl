@@ -9715,6 +9715,7 @@ toolbar =
     .control-visual-style = Visual style
     .control-plot-style = Plot style
     .control-plot-style-by-color = ByColor
+    .control-plot-style-follows-color = Plot style: follows colour (CTB)
     .panel-hint = Ribbon panels are not toolbars: drag a panel off the ribbon to float it.
     .list = Toolbars (● shown):
     .not-found = TOOLBAR: no toolbar named "{ $name }".

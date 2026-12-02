@@ -9704,6 +9704,7 @@ toolbar =
     .control-visual-style = दृश्य शैली
     .control-plot-style = प्लॉट शैली
     .control-plot-style-by-color = रंग के अनुसार
+    .control-plot-style-follows-color = प्लॉट स्टाइल: रंग के अनुसार (CTB)
     .panel-hint = रिबन पैनल टूलबार नहीं हैं: किसी पैनल को रिबन से बाहर खींचकर फ़्लोट करें।
     .list = टूलबार (● दिख रहे):
     .not-found = TOOLBAR: "{ $name }" नाम का कोई टूलबार नहीं।

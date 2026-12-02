@@ -9713,6 +9713,7 @@ toolbar =
     .control-visual-style = Visuaalinen tyyli
     .control-plot-style = Tulostustyyli
     .control-plot-style-by-color = VärinMukaan
+    .control-plot-style-follows-color = Tulostustyyli: värin mukaan (CTB)
     .panel-hint = Valintanauhan paneelit eivät ole työkalurivejä: vedä paneeli pois valintanauhasta, niin se kelluu.
     .list = Työkalurivit (● näkyvissä):
     .not-found = TOOLBAR: työkaluriviä "{ $name }" ei ole.

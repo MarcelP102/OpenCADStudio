@@ -9703,6 +9703,7 @@ toolbar =
     .control-visual-style = 視覺型式
     .control-plot-style = 出圖型式
     .control-plot-style-by-color = 依顏色
+    .control-plot-style-follows-color = 出圖型式：隨顏色 (CTB)
     .panel-hint = 功能區面板不是工具列：將面板從功能區拖出即可使其浮動。
     .list = 工具列（● 已顯示）：
     .not-found = TOOLBAR：沒有名為「{ $name }」的工具列。

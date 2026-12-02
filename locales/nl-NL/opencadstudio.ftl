@@ -9714,6 +9714,7 @@ toolbar =
     .control-visual-style = Visuele stijl
     .control-plot-style = Plotstijl
     .control-plot-style-by-color = PerKleur
+    .control-plot-style-follows-color = Plotstijl: volgt de kleur (CTB)
     .panel-hint = Lintpanelen zijn geen werkbalken: sleep een paneel uit het lint om het te laten zweven.
     .list = Werkbalken (● getoond):
     .not-found = TOOLBAR: geen werkbalk met de naam "{ $name }".

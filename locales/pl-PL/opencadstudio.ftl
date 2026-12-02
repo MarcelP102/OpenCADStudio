@@ -9718,6 +9718,7 @@ toolbar =
     .control-visual-style = Styl wizualny
     .control-plot-style = Styl wydruku
     .control-plot-style-by-color = WgKoloru
+    .control-plot-style-follows-color = Styl wydruku: zgodnie z kolorem (CTB)
     .panel-hint = Panele wstążki nie są paskami narzędzi: przeciągnij panel poza wstążkę, aby był pływający.
     .list = Paski narzędzi (● widoczne):
     .not-found = TOOLBAR: brak paska "{ $name }".
