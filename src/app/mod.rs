@@ -3768,7 +3768,11 @@ impl OpenCADStudio {
             }
             app.rebuild_ribbon_modules();
         }
-        app.load_customization();
+        // Tests share one settings folder: each test starts from the
+        // shipped customization, and loads the stored one when it asks.
+        if !cfg!(test) {
+            app.load_customization();
+        }
         crate::sys::startup_times::mark("App::new: done");
         app.lifecycle.last_saved_config = Some(app.current_config());
         app.sync_ribbon_layers();

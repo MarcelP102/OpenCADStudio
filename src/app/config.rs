@@ -534,15 +534,21 @@ mod tests {
             .insert("MEASURE_MENU".into(), "AREA".into());
         let serialized = serde_json::to_string(&original).expect("serialize config");
         let value: serde_json::Value = serde_json::from_str(&serialized).expect("json");
-        assert_eq!(value["ribbon"]["qat"][0]["Command"], "QSAVE");
-        assert_eq!(value["ribbon"]["qat"][1], "Separator");
-        assert_eq!(value["ribbon"]["qat"][2]["Builtin"], "LayerCombo");
-        assert_eq!(value["ribbon"]["qat"][4]["Builtin"], "DimStyle");
+        // The items live in the customization file now: not written here.
+        assert!(value["ribbon"].get("qat").is_none());
         assert_eq!(value["ribbon"]["qat_position"], "BeforeTabs");
         // The setting it replaced is no longer written.
         assert!(value["ribbon"].get("qat_below").is_none());
-        let restored: AppConfig = serde_json::from_str(&serialized).expect("deserialize config");
+        let mut restored: AppConfig =
+            serde_json::from_str(&serialized).expect("deserialize config");
+        assert_eq!(restored.ribbon.layout.qat, crate::ui::ribbon::default_qat());
+        restored.ribbon.layout.qat = original.ribbon.layout.qat.clone();
         assert!(restored.ribbon == original.ribbon);
+        // An older file that has them is still read, to move them.
+        let old: AppConfig =
+            serde_json::from_str(r#"{"ribbon":{"qat":[{"Command":"QSAVE"},"Separator"]}}"#)
+                .expect("old config");
+        assert_eq!(old.ribbon.layout.qat.len(), 2);
     }
 
     #[test]

@@ -951,6 +951,8 @@ impl OpenCADStudio {
     /// Write the config only when it changed since the last write, so a toggle
     /// persists immediately without thrashing native or browser storage.
     pub(in crate::app) fn save_config(&mut self) {
+        // A QAT edit on the ribbon goes into the customization file.
+        self.sync_qat_into_cui();
         let cur = self.current_config();
         let Some(prev) = self.lifecycle.last_saved_config.as_ref() else {
             cur.save();

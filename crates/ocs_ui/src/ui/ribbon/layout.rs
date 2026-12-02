@@ -213,7 +213,9 @@ pub struct RibbonLayout {
     /// The Quick Access Toolbar, left to right. An item this build does not
     /// know (saved by a newer one) is dropped rather than failing the whole
     /// settings file.
-    #[serde(deserialize_with = "lenient_qat")]
+    /// Kept in the customization file now: read from older settings once,
+    /// to move it there, and no longer written.
+    #[serde(deserialize_with = "lenient_qat", skip_serializing)]
     pub qat: Vec<QatItem>,
     /// Where the Quick Access Toolbar shows while the ribbon is open.
     pub qat_position: QatPosition,

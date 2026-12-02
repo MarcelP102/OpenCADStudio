@@ -7,6 +7,7 @@
 //! where a toolbar actually sits is kept per workspace in the settings.
 
 pub mod merge;
+pub mod qat;
 pub mod store;
 pub mod xml;
 

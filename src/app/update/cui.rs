@@ -19,6 +19,7 @@ impl OpenCADStudio {
     pub(in crate::app) fn load_customization(&mut self) {
         let loaded = crate::ui::cui::store::load();
         self.cui = loaded.cui;
+        self.migrate_qat();
         self.cui_changed();
         for problem in loaded.problems {
             self.command_line
@@ -29,5 +30,98 @@ impl OpenCADStudio {
     /// The customization in effect changed: the menu bar follows it.
     pub(in crate::app) fn cui_changed(&mut self) {
         crate::ui::menu_bar::set_menus(self.cui.resolved());
+        self.apply_cui_qat();
+    }
+
+    /// The QAT the customization file holds, as the ribbon draws it.
+    fn cui_qat(&self) -> Vec<crate::ui::ribbon::QatItem> {
+        let resolved = self.cui.resolved();
+        match &resolved.qat {
+            Some(def) => crate::ui::cui::qat::to_ribbon(def, resolved),
+            None => crate::ui::ribbon::default_qat(),
+        }
+    }
+
+    /// The ribbon draws the customization file's QAT.
+    pub(in crate::app) fn apply_cui_qat(&mut self) {
+        let qat = self.cui_qat();
+        if self.ribbon.layout().qat != qat {
+            let mut layout = self.ribbon.layout().clone();
+            layout.qat = qat;
+            self.ribbon.set_layout(layout);
+        }
+    }
+
+    /// The QAT was changed on the ribbon (its ▾ Customize menu, a right-
+    /// click): the change goes into the user's customization file.
+    pub(in crate::app) fn sync_qat_into_cui(&mut self) {
+        let shown = self.ribbon.layout().qat.clone();
+        if shown == self.cui_qat() {
+            return;
+        }
+        let mut user = self.cui.user().clone();
+        user.qat = Some(crate::ui::cui::qat::from_ribbon(&shown));
+        if let Err(error) = crate::ui::cui::store::save_user(&user) {
+            self.command_line
+                .push_error(&crate::tr!("cui", "save-failed", error = error));
+        }
+        self.cui.set_user(user);
+        crate::ui::menu_bar::set_menus(self.cui.resolved());
+    }
+
+    /// Settings from before the QAT moved into the customization file: a
+    /// QAT changed there moves into the user's file, once.
+    fn migrate_qat(&mut self) {
+        let saved = self.ribbon.layout().qat.clone();
+        if self.cui.user().qat.is_some() || saved == crate::ui::ribbon::default_qat() {
+            return;
+        }
+        let mut user = self.cui.user().clone();
+        user.qat = Some(crate::ui::cui::qat::from_ribbon(&saved));
+        if crate::ui::cui::store::save_user(&user).is_ok() {
+            self.cui.set_user(user);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::OpenCADStudio;
+    use crate::ui::ribbon::{default_qat, QatBuiltin, QatItem};
+
+    /// A QAT edit on the ribbon lands in the user's customization file and
+    /// comes back from it after a restart; an older settings file's QAT
+    /// moves there.
+    #[test]
+    fn a_qat_edit_is_kept_in_the_customization_file() {
+        let mut app = OpenCADStudio::new_for_test();
+        let mut layout = app.ribbon.layout().clone();
+        layout.qat.push(QatItem::Command("HATCH".into()));
+        layout.qat.push(QatItem::Builtin(QatBuiltin::Color));
+        app.ribbon.set_layout(layout);
+        app.save_config();
+        let user = crate::ui::cui::store::load();
+        let saved = user.cui.user().qat.clone().expect("the user's QAT");
+        assert_eq!(saved.items.len(), default_qat().len() + 2);
+
+        // Next start: the shipped QAT on the ribbon, then the file's.
+        let mut again = OpenCADStudio::new_for_test();
+        again.load_customization();
+        assert_eq!(
+            again.ribbon.layout().qat.last(),
+            Some(&QatItem::Builtin(QatBuiltin::Color))
+        );
+
+        // A QAT changed in older settings moves into the file, once. (One
+        // test: both use the same test folder.)
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+        let mut app = OpenCADStudio::new_for_test();
+        let mut layout = app.ribbon.layout().clone();
+        layout.qat = vec![QatItem::Command("QSAVE".into())];
+        app.ribbon.set_layout(layout);
+        app.load_customization();
+        assert_eq!(app.ribbon.layout().qat, [QatItem::Command("QSAVE".into())]);
+        assert!(app.cui.user().qat.is_some());
+        let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 }
