@@ -428,7 +428,8 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
             kit::form::button(crate::tr!("cui", "cancel"), msg(Msg::Cancel)),
         ],
     );
-    let body = column![
+    let fill_h = if fill { Length::Fill } else { Length::Shrink };
+    let content = column![
         container(file_menu(state)).padding([0.0, km::FORM_LABEL_X]),
         container(main_file).padding([0.0, km::FORM_LABEL_X]),
         tabs,
@@ -437,15 +438,24 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
             .height(trees_h),
         props,
         error,
-        footer,
     ]
     .spacing(km::FORM_BUTTON_GAP)
+    .height(fill_h);
+    // In the kit's frame: the body inset, the footer across the bottom
+    // under the hairline, as in a popover.
+    let body = column![
+        container(content)
+            .padding(kit::form::body_padding())
+            .height(fill_h),
+        kit::form::hline(),
+        footer,
+    ]
     .width(if ctx.sizing.width == Length::Fill {
         Length::Fill
     } else {
         Length::Fixed(WIDTH)
     })
-    .height(if fill { Length::Fill } else { Length::Shrink });
+    .height(fill_h);
     let body: Element<'a, Message> = if state.dragging.is_some() {
         // Let go anywhere: the drag ends (over a tree row, after the drop).
         iced::widget::mouse_area(body)

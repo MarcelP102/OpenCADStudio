@@ -4292,6 +4292,9 @@ bg={bg_ms:.1}ms n={view_count}"
                     && matches!(self.active_modal, Some(super::ModalKind::PluginManager))
                 {
                     crate::ui::modal::ModalOptions::NOTICE
+                } else if self.active_modal == Some(super::ModalKind::Cui) {
+                    // Customize is a kit window, as its Manage dialog is.
+                    crate::ui::modal::ModalOptions::KIT
                 } else {
                     crate::ui::modal::ModalOptions::STANDARD
                 };

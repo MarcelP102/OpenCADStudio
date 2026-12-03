@@ -21,6 +21,30 @@ pub fn popover<'a>(
     body: impl Into<Element<'a, Message>>,
     footer: Option<Element<'a, Message>>,
 ) -> Element<'a, Message> {
+    let body = container(body).width(Length::Fill).padding(body_padding());
+    // The dark hairline runs round the outside, under the head and over
+    // the footer; nothing else inside is outlined.
+    let mut content = column![head(title, on_close, None), hline(), body];
+    if let Some(footer) = footer {
+        content = content.push(hline()).push(footer);
+    }
+    // Inset by the outline, so the head's and footer's own backgrounds do
+    // not paint over it.
+    let framed = container(content)
+        .width(Length::Fixed(km::FORM_W))
+        .padding(km::line())
+        .style(frame_style);
+    mouse_area(framed).on_press(Message::Noop).into()
+}
+
+/// A window's head: `title` at the left on the darker grey of the
+/// ribbon's panel-title strip, and a close button that sends `on_close`.
+/// A press on the title sends `grab` (a window that moves).
+pub fn head<'a>(
+    title: impl Into<String>,
+    on_close: Message,
+    grab: Option<Message>,
+) -> Element<'a, Message> {
     let close = btn(container(crate::ui::icons::tinted(
         crate::ui::icons::CLOSE,
         km::TITLE_ICON,
@@ -37,69 +61,69 @@ pub fn popover<'a>(
         text_color: chrome::text(theme),
         ..Default::default()
     });
-    let head = container(
-        iced::widget::row![
-            label(title.into())
-                .size(text::UI)
-                .line_height(text::line())
-                .font(super::SEMIBOLD)
-                .wrapping(iced::widget::text::Wrapping::None)
-                .width(Length::Fill),
-            close,
-        ]
-        .align_y(iced::Center),
-    )
-    .height(Length::Fixed(km::TITLE_H))
-    .padding(
-        Padding::ZERO
-            .left(km::FORM_TITLE_X)
-            .right(km::FORM_HEAD_PAD_RIGHT),
-    )
-    .align_y(iced::Center)
-    // Head and footer: the darker grey of the ribbon's panel-title strip.
-    .style(|theme: &Theme| container::Style {
-        background: Some(Background::Color(chrome::title_bar(theme))),
-        text_color: Some(chrome::text(theme)),
-        ..Default::default()
-    });
-    let body = container(body).width(Length::Fill).padding(Padding {
+    let title: Element<'a, Message> = label(title.into())
+        .size(text::UI)
+        .line_height(text::line())
+        .font(super::SEMIBOLD)
+        .wrapping(iced::widget::text::Wrapping::None)
+        .width(Length::Fill)
+        .into();
+    let title: Element<'a, Message> = match grab {
+        Some(grab) => mouse_area(container(title).center_y(Length::Fill).width(Length::Fill))
+            .on_press(grab)
+            .interaction(iced::mouse::Interaction::Grab)
+            .into(),
+        None => title,
+    };
+    container(iced::widget::row![title, close].align_y(iced::Center))
+        .height(Length::Fixed(km::TITLE_H))
+        .padding(
+            Padding::ZERO
+                .left(km::FORM_TITLE_X)
+                .right(km::FORM_HEAD_PAD_RIGHT),
+        )
+        .align_y(iced::Center)
+        // Head and footer: the darker grey of the ribbon's panel-title strip.
+        .style(|theme: &Theme| container::Style {
+            background: Some(Background::Color(chrome::title_bar(theme))),
+            text_color: Some(chrome::text(theme)),
+            ..Default::default()
+        })
+        .into()
+}
+
+/// The room round a window's body, inside its frame.
+pub fn body_padding() -> Padding {
+    Padding {
         top: km::FORM_BODY_PAD_TOP,
         right: km::FORM_BODY_PAD_RIGHT,
         bottom: km::FORM_BODY_PAD_BOTTOM,
         left: km::FORM_BODY_PAD_LEFT,
-    });
-    // The dark hairline runs round the outside, under the head and over
-    // the footer; nothing else inside is outlined.
-    let mut content = column![head, hline(), body];
-    if let Some(footer) = footer {
-        content = content.push(hline()).push(footer);
     }
-    // Inset by the outline, so the head's and footer's own backgrounds do
-    // not paint over it.
-    let framed = container(content)
-        .width(Length::Fixed(km::FORM_W))
-        .padding(km::line())
-        .style(|theme: &Theme| container::Style {
-            background: Some(Background::Color(chrome::surface(theme))),
-            text_color: Some(chrome::text(theme)),
-            // The dark hairline, as under the ribbon.
-            border: Border {
-                color: chrome::edge(theme),
-                width: km::line(),
-                radius: 0.0.into(),
-            },
-            shadow: Shadow {
-                color: Color::BLACK.scale_alpha(km::FORM_SHADOW_ALPHA),
-                offset: Vector::new(0.0, km::FORM_SHADOW_Y),
-                blur_radius: km::FORM_SHADOW_BLUR,
-            },
-            ..Default::default()
-        });
-    mouse_area(framed).on_press(Message::Noop).into()
 }
 
-/// The 1 px line under a popover's head.
-fn hline<'a>() -> Element<'a, Message> {
+/// A window's frame: the surface in the dark hairline, as under the
+/// ribbon, with a drop shadow.
+pub fn frame_style(theme: &Theme) -> container::Style {
+    container::Style {
+        background: Some(Background::Color(chrome::surface(theme))),
+        text_color: Some(chrome::text(theme)),
+        border: Border {
+            color: chrome::edge(theme),
+            width: km::line(),
+            radius: 0.0.into(),
+        },
+        shadow: Shadow {
+            color: Color::BLACK.scale_alpha(km::FORM_SHADOW_ALPHA),
+            offset: Vector::new(0.0, km::FORM_SHADOW_Y),
+            blur_radius: km::FORM_SHADOW_BLUR,
+        },
+        ..Default::default()
+    }
+}
+
+/// The 1 px line under a window's head and over its footer.
+pub fn hline<'a>() -> Element<'a, Message> {
     container(Space::new().width(Length::Fill).height(km::line()))
         .style(|theme: &Theme| container::Style {
             background: Some(Background::Color(chrome::edge(theme))),
