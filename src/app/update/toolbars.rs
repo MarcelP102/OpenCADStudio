@@ -209,12 +209,15 @@ impl OpenCADStudio {
             _ => 0,
         };
         let area = self.toolbar_area();
+        // The others as drawn, so a drop lands in the row it is shown on.
+        let mut settled = base.clone();
         let target = {
             let cui = self.cui.resolved();
             let lengths = |other: &str| {
                 cui.toolbar(other)
                     .map_or(0.0, |t| docked_len(t, size, false))
             };
+            settled.settle(area, &lengths);
             let ctx = DropContext {
                 area,
                 thickness: tm::row_thickness(size),
@@ -226,7 +229,7 @@ impl OpenCADStudio {
             // Ctrl keeps it floating; so does a lock on docked toolbars.
             let float_only =
                 self.keys.ctrl_down || crate::ui::toolbars::locked(self.prefs.lockui, true, false);
-            drop_target(&base, &alias, &ctx, at, float_only)
+            drop_target(&settled, &alias, &ctx, at, float_only)
         };
         let target = match target {
             DropTarget::Float(_) => {
@@ -240,7 +243,10 @@ impl OpenCADStudio {
             }
             docked => docked,
         };
-        let mut layout = base.clone();
+        let mut layout = match target {
+            DropTarget::Float(_) => base.clone(),
+            _ => settled,
+        };
         match target {
             DropTarget::Float(corner) => layout.show(
                 &alias,
@@ -866,6 +872,8 @@ mod tests {
             );
             let _ = ui.snapshot(&iced::Theme::Dark);
         };
+        // Twice: the bands are as long as the area the first pass measured.
+        draw(&app);
         draw(&app);
         let area = crate::ui::wrap_bar::recent_bounds(crate::ui::toolbars::AREA_ID).unwrap();
         let left = crate::ui::wrap_bar::recent_bounds(&bounds_id("draw")).unwrap();
@@ -885,31 +893,24 @@ mod tests {
             other => panic!("still docked left, not {other:?}"),
         }
 
-        // Along the top band, on the row it is in.
+        // Along the top band, on the row it is drawn in.
         draw(&app);
-        let Some(Placement::Docked { side, row, offset: before }) =
-            app.toolbar_layout().placement("styles")
-        else {
-            panic!("Styles is docked");
-        };
-        assert_eq!(side, Side::Top);
+        draw(&app);
         let styles = crate::ui::wrap_bar::recent_bounds(&bounds_id("styles")).unwrap();
         let grip = iced::Point::new(styles.x + 4.0, styles.y + styles.height / 2.0);
         let _ = app.update_toolbars(Msg::DragStart("styles".into()));
         let _ = app.update_toolbars(Msg::PointerMove(grip));
-        let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(grip.x + 150.0, grip.y)));
+        let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(grip.x + 60.0, grip.y)));
         let _ = app.update_toolbars(Msg::PointerUp);
-        match app.toolbar_layout().placement("styles") {
-            Some(Placement::Docked {
-                side: Side::Top,
-                row: moved_row,
-                offset,
-            }) => {
-                assert_eq!(moved_row, row);
-                assert!(offset > before + 100.0, "moved right: {before} -> {offset}");
-            }
-            other => panic!("still docked on top, not {other:?}"),
-        }
+        assert!(matches!(
+            app.toolbar_layout().placement("styles"),
+            Some(Placement::Docked { side: Side::Top, .. })
+        ));
+        draw(&app);
+        draw(&app);
+        let moved = crate::ui::wrap_bar::recent_bounds(&bounds_id("styles")).unwrap();
+        assert_eq!(moved.y, styles.y, "on its row");
+        assert!(moved.x > styles.x + 40.0, "moved right: {styles:?} -> {moved:?}");
     }
 
     /// Older settings with the ribbon closed open in Classic.
@@ -947,3 +948,4 @@ mod tests {
         }
     }
 }
+

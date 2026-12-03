@@ -302,6 +302,36 @@ impl ToolbarLayout {
         rows
     }
 
+    /// Store the docked toolbars as they are drawn in `area`: a row too
+    /// long for its band wraps into rows of its own, so each stored row is
+    /// a drawn row, and each toolbar's offset is where it is drawn. A drop
+    /// is judged on drawn rows, so it lands in the row it is shown on.
+    pub fn settle(&mut self, area: Rectangle, len: &dyn Fn(&str) -> f32) {
+        for side in Side::ALL {
+            let band_len = if side.horizontal() {
+                area.width
+            } else {
+                area.height
+            };
+            let laid = self.rows(side, band_len, len);
+            for (index, row) in laid.iter().enumerate() {
+                for slot in row {
+                    if let Some((_, placement)) = self
+                        .shown
+                        .iter_mut()
+                        .find(|(alias, _)| alias.eq_ignore_ascii_case(&slot.alias))
+                    {
+                        *placement = Placement::Docked {
+                            side,
+                            row: u16::try_from(index).unwrap_or(u16::MAX),
+                            offset: slot.start,
+                        };
+                    }
+                }
+            }
+        }
+    }
+
     /// The band's thickness at `side`: one row thickness per row.
     pub fn band_thickness(
         &self,
