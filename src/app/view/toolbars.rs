@@ -163,7 +163,6 @@ impl OpenCADStudio {
                 iced::Size::new(self.win_size.0, self.win_size.1),
             ));
         }
-        layers.extend(self.toolbar_drop_outline(&layout, window));
         layers.extend(gesture);
         match layers.len() {
             0 => empty(),
@@ -173,47 +172,6 @@ impl OpenCADStudio {
                 .height(Length::Fill)
                 .into(),
         }
-    }
-
-    /// While a toolbar is dragged: an accent dashed outline where it lands,
-    /// its slot in a docked row or its floating frame.
-    fn toolbar_drop_outline(
-        &self,
-        layout: &crate::ui::toolbars::ToolbarLayout,
-        window: iced::Rectangle,
-    ) -> Option<Element<'_, Message>> {
-        use crate::ui::toolbars::{DropTarget, Placement};
-        let Some(Gesture::Drag {
-            alias,
-            target: Some(target),
-            ..
-        }) = &self.toolbars_ui.gesture
-        else {
-            return None;
-        };
-        let spot = match target {
-            DropTarget::Float(corner) => {
-                let toolbar = self.cui.resolved().toolbar(alias)?;
-                let cols = match layout.placement(alias) {
-                    Some(Placement::Floating { cols, .. }) => cols,
-                    _ => 0,
-                };
-                let size = floating::frame_size(toolbar, self.toolbar_button_size(), cols);
-                let at = crate::ui::toolbars::layout::clamp_floating(*corner, size, window);
-                iced::Rectangle::new(at, size)
-            }
-            _ => crate::ui::wrap_bar::recent_bounds(&crate::ui::toolbars::band::bounds_id(
-                alias,
-            ))?,
-        };
-        Some(
-            iced::widget::pin(crate::ui::kit::drop_outline(spot.size()))
-                .x(spot.x)
-                .y(spot.y)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .into(),
-        )
     }
 
     /// The open flyout: its tools as a strip against its button, across
