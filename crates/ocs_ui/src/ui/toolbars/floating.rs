@@ -32,7 +32,7 @@ pub fn cells(toolbar: &Toolbar, size: ButtonSize) -> (Vec<Cell>, Vec<usize>) {
 /// The width of the frame's parts around the buttons.
 pub fn frame_extra() -> Size {
     Size::new(
-        tm::FLOAT_GRIP_W + tm::FLOAT_CLOSE_W + 2.0 * tm::FLOAT_BORDER,
+        tm::FLOAT_GRIP_W + tm::FLOAT_CLOSE_W + 2.0 * tm::FLOAT_LINE + 2.0 * tm::FLOAT_BORDER,
         2.0 * tm::FLOAT_BORDER,
     )
 }
@@ -70,11 +70,24 @@ pub fn resized_cols(
     }
 }
 
+/// The grip and close strips: a floating palette's title-bar colour.
 fn strip_style(theme: &Theme) -> container::Style {
     container::Style {
-        background: Some(Background::Color(chrome::strip(theme))),
+        background: Some(Background::Color(chrome::title_bar(theme))),
+        text_color: Some(chrome::title_text(theme)),
         ..Default::default()
     }
+}
+
+/// The dark line between a strip and the buttons, as between a floating
+/// palette's title bar and its content.
+fn strip_line<'a>() -> Element<'a, Message> {
+    container(Space::new().width(tm::FLOAT_LINE).height(Length::Fill))
+        .style(|theme: &Theme| container::Style {
+            background: Some(Background::Color(chrome::page(theme))),
+            ..Default::default()
+        })
+        .into()
 }
 
 /// One floating toolbar's frame.
@@ -127,15 +140,22 @@ fn frame<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, 
         .height(Length::Fill)
         .style(strip_style);
 
-    let inner = row![grip, body, close].height(Length::Shrink);
+    let inner = row![grip, strip_line(), body, strip_line(), close].height(Length::Shrink);
+    // As a floating palette: its background, and the dark 1 px contour
+    // with its shadow.
     let framed = container(inner)
         .padding(tm::FLOAT_BORDER)
         .style(|theme: &Theme| container::Style {
             background: Some(Background::Color(chrome::panel(theme))),
             border: Border {
-                color: chrome::border(theme),
+                color: chrome::page(theme),
                 width: tm::FLOAT_BORDER,
                 radius: 0.0.into(),
+            },
+            shadow: iced::Shadow {
+                color: iced::Color::BLACK.scale_alpha(tm::FLOAT_SHADOW_ALPHA),
+                offset: iced::Vector::new(0.0, tm::FLOAT_SHADOW_Y),
+                blur_radius: tm::FLOAT_SHADOW_BLUR,
             },
             ..Default::default()
         });

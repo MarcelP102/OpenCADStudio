@@ -50,6 +50,13 @@ pub const FLOAT_CLOSE_W: f32 = 10.0;
 pub const FLOAT_CLOSE_ICON: f32 = 8.0;
 /// The floating frame's border.
 pub const FLOAT_BORDER: f32 = 1.0;
+/// The line between a floating toolbar's grip or close strip and its
+/// buttons, as between a floating palette's title bar and its content.
+pub const FLOAT_LINE: f32 = 1.0;
+/// A floating toolbar's drop shadow, as a floating palette's.
+pub const FLOAT_SHADOW_ALPHA: f32 = 0.35;
+pub const FLOAT_SHADOW_Y: f32 = 4.0;
+pub const FLOAT_SHADOW_BLUR: f32 = 14.0;
 /// How close a floating toolbar's edge comes to another's before it snaps.
 pub const FLOAT_SNAP: f32 = 8.0;
 /// How much of a floating toolbar stays on screen when the window shrinks.
