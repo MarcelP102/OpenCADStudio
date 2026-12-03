@@ -8,7 +8,7 @@ use iced::{Element, Length};
 
 use crate::modules::ModuleEvent;
 use crate::ui::cui::{tool_icon, ButtonSize, CuiFile, Flyout, Image, Tool, ToolbarItem};
-use crate::ui::kit::{flat_button_style, tooltip, TipPosition};
+use crate::ui::kit::{flat_button_style, tooltip_after, TipPosition};
 use crate::ui::message::Message;
 use crate::ui::ribbon::RibbonMsg;
 use crate::ui::style::toolbar_metrics as tm;
@@ -80,6 +80,11 @@ pub fn tool_picture(tool: &Tool, own: Option<&Image>) -> &'static [u8] {
     bytes.unwrap_or_else(placeholder_icon)
 }
 
+/// `button` with `tip`, after a toolbar's longer rest.
+fn tip<'a>(button: impl Into<Element<'a, Message>>, text: String, at: TipPosition) -> Element<'a, Message> {
+    tooltip_after(button, text, at, tm::TIP_DELAY_MS)
+}
+
 /// A tool's picture at `size`.
 fn face(tool: &Tool, own: Option<&Image>, size: ButtonSize) -> Element<'static, Message> {
     crate::ui::icons::tool(tool_picture(tool, own), tm::icon(size))
@@ -103,18 +108,20 @@ pub fn tool_button(
     .height(Length::Fixed(side))
     .on_press(run_message(&tool.id, &tool.command))
     .style(flat_button_style(false));
-    tooltip(btn, title(&tool.title), tip)
+    self::tip(btn, title(&tool.title), tip)
 }
 
 /// A flyout button: its face (the last tool picked, or its own picture)
 /// with the corner mark. A short press runs the face, a long one or a
-/// press on the mark opens the list.
+/// press on the mark opens the list. While it is `busy` (held down, or its
+/// list open) it has no tip, which would cover the list.
 pub fn flyout_button<'a>(
     toolbar: &str,
     flyout: &Flyout,
     face_tool: &Tool,
     size: ButtonSize,
     tip: TipPosition,
+    busy: bool,
 ) -> Element<'a, Message> {
     use iced::widget::{mouse_area, stack, Space};
 
@@ -151,8 +158,11 @@ pub fn flyout_button<'a>(
         .width(Length::Fixed(side))
         .height(Length::Fixed(side));
     let button = crate::ui::wrap_bar::PosReport::owned(key.bounds_id(), button);
+    if busy {
+        return button.into();
+    }
     let name = format!("{} ▸ {}", title(&flyout.title), title(&face_tool.title));
-    tooltip(button, name, tip)
+    self::tip(button, name, tip)
 }
 
 /// The flyout's corner mark: a small right-angled triangle filling the
@@ -223,7 +233,7 @@ pub fn flyout_strip<'a>(
             .height(Length::Fixed(side))
             .on_press(pick)
             .style(flat_button_style(false));
-            tooltip(btn, title(&tool.title), tip)
+            self::tip(btn, title(&tool.title), tip)
         })
         .collect();
     let strip: Element<'a, Message> = if horizontal {

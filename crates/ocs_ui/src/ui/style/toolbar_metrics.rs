@@ -66,6 +66,9 @@ pub const FLOAT_KEEP: f32 = 24.0;
 pub const DROP_MARGIN: f32 = 24.0;
 /// How long a press on a flyout button lasts before its list opens, ms.
 pub const FLYOUT_HOLD_MS: u64 = 350;
+/// How long the pointer rests on a toolbar button before its tip shows,
+/// ms: well past a flyout's hold, so the tip never covers its list.
+pub const TIP_DELAY_MS: u64 = 1000;
 /// The flyout's corner mark: a triangle this many px on a side, the same
 /// at every button size, this far in from the button's corner.
 pub const FLYOUT_MARK: f32 = 5.0;

@@ -45,6 +45,7 @@ impl OpenCADStudio {
                 .gesture
                 .as_ref()
                 .map_or([0; 4], |g| g.held_rows()),
+            busy_flyout: self.busy_flyout(),
         };
         // The bands run along the drawing area, inside the docked pallets.
         let (width, height) = crate::ui::wrap_bar::recent_bounds(crate::ui::toolbars::AREA_ID)
@@ -73,6 +74,12 @@ impl OpenCADStudio {
                 .height(Length::Fill)
                 .into(),
         )
+    }
+
+    /// The flyout button held down, else the one whose list is open.
+    fn busy_flyout(&self) -> Option<&crate::ui::toolbars::FlyoutKey> {
+        let ui = &self.toolbars_ui;
+        ui.hold.as_ref().map(|hold| &hold.key).or(ui.open_flyout.as_ref())
     }
 
     /// The floating toolbars over the drawing and the palettes; while one is
@@ -110,6 +117,7 @@ impl OpenCADStudio {
                 .gesture
                 .as_ref()
                 .map_or([0; 4], |g| g.held_rows()),
+            busy_flyout: self.busy_flyout(),
         };
         let window = iced::Rectangle::new(
             iced::Point::ORIGIN,

@@ -27,6 +27,8 @@ pub struct Ctx<'a, 'l> {
     /// The rows each side keeps while a toolbar is dragged (by
     /// `Side::index`): empty rows fill a band up to that.
     pub held_rows: [usize; 4],
+    /// The flyout button held down or with its list open: no tip.
+    pub busy_flyout: Option<&'l super::FlyoutKey>,
 }
 
 /// The id a toolbar reports its bounds under.
@@ -118,7 +120,16 @@ pub fn docked_toolbar<'a>(
             ToolbarItem::Tool(tool) => parts.push(tool_button(tool, None, ctx.size, tip)),
             ToolbarItem::Flyout(flyout) => {
                 if let Some(face) = flyout_face(ctx.cui, flyout, ctx.flyout_last) {
-                    parts.push(flyout_button(&toolbar.alias, flyout, face, ctx.size, tip));
+                    parts.push(flyout_button(
+                        &toolbar.alias,
+                        flyout,
+                        face,
+                        ctx.size,
+                        tip,
+                        ctx.busy_flyout.is_some_and(|key| {
+                            key.toolbar == toolbar.alias && key.flyout == flyout.id
+                        }),
+                    ));
                 }
             }
             ToolbarItem::Separator => parts.push(separator(side)),

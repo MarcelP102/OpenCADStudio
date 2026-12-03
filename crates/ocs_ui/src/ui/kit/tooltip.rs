@@ -21,6 +21,17 @@ pub fn tooltip<'a>(
     tooltip_gap(content, tip, position, km::TOOL_GAP)
 }
 
+/// [`tooltip`] shown only after the pointer rests `delay_ms` on `content`
+/// (a toolbar's, so a press held to open a flyout is not covered).
+pub fn tooltip_after<'a>(
+    content: impl Into<Element<'a, Message>>,
+    tip: impl Into<String>,
+    position: TipPosition,
+    delay_ms: u64,
+) -> Element<'a, Message> {
+    build(content, tip, position, km::TOOL_GAP, delay_ms)
+}
+
 /// [`tooltip`] `gap` away from its content (the ribbon's tips sit
 /// further from their buttons).
 pub fn tooltip_gap<'a>(
@@ -29,13 +40,23 @@ pub fn tooltip_gap<'a>(
     position: TipPosition,
     gap: f32,
 ) -> Element<'a, Message> {
+    build(content, tip, position, gap, TIP_DELAY_MS)
+}
+
+fn build<'a>(
+    content: impl Into<Element<'a, Message>>,
+    tip: impl Into<String>,
+    position: TipPosition,
+    gap: f32,
+    delay_ms: u64,
+) -> Element<'a, Message> {
     iced_tooltip(
         content,
         container(label(tip.into()).size(text::UI).line_height(text::line())).padding(km::TIP_PAD),
         position,
     )
     .gap(gap)
-    .delay(std::time::Duration::from_millis(TIP_DELAY_MS))
+    .delay(std::time::Duration::from_millis(delay_ms))
     .style(tooltip_style)
     .into()
 }

@@ -104,7 +104,16 @@ fn frame<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, 
                 ToolbarItem::Tool(tool) => parts.push(tool_button(tool, None, ctx.size, tip)),
                 ToolbarItem::Flyout(flyout) => {
                     if let Some(face) = flyout_face(ctx.cui, flyout, ctx.flyout_last) {
-                        parts.push(flyout_button(&toolbar.alias, flyout, face, ctx.size, tip));
+                        parts.push(flyout_button(
+                            &toolbar.alias,
+                            flyout,
+                            face,
+                            ctx.size,
+                            tip,
+                            ctx.busy_flyout.is_some_and(|key| {
+                                key.toolbar == toolbar.alias && key.flyout == flyout.id
+                            }),
+                        ));
                     }
                 }
                 ToolbarItem::Separator => parts.push(vertical_rule(ctx.size)),
