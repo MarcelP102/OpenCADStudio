@@ -4891,6 +4891,7 @@ impl OpenCADStudio {
             aliases: &self.command_line.command_aliases,
             is_start: self.tabs[self.active_tab].is_start,
             shown_toolbars: self.shown_toolbar_aliases(),
+            set: &self.ribbon.menu_set,
         }
     }
 
@@ -4898,8 +4899,8 @@ impl OpenCADStudio {
     pub(in crate::app) fn shown_toolbar_aliases(&self) -> Vec<String> {
         self.toolbar_layout()
             .shown
-            .into_iter()
-            .map(|(alias, _)| alias)
+            .iter()
+            .map(|(alias, _)| alias.clone())
             .collect()
     }
 }

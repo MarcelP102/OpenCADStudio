@@ -364,6 +364,11 @@ pub struct QatDef {
 
 /// A workspace's name as shown: a shipped one translated
 /// (`cui-workspace-<name>`), another with its words capitalised.
+/// The file dialogs' filter name for customization files.
+pub fn file_filter() -> String {
+    crate::tr!("cui", "file-filter")
+}
+
 pub fn workspace_title(name: &str) -> String {
     let shipped = match name.to_ascii_lowercase().as_str() {
         "ribbon" => Some(crate::tr!("cui", "workspace-ribbon")),

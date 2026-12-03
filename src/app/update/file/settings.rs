@@ -189,6 +189,10 @@ impl OpenCADStudio {
     /// Apply restored preferences to live state.
     pub(in crate::app) fn apply_settings(&mut self, s: &crate::app::settings::UserSettings) {
         *self.prefs = s.clone();
+        // A layout saved mid-drag can hold empty rows.
+        for layout in self.prefs.toolbar_layouts.values_mut() {
+            layout.tidy();
+        }
         self.set_dyn_input(s.dyn_input);
         crate::app::view::set_keypad_decimal_point(s.keypad_decimal_point);
         self.prefs.ui_scale_percent = crate::app::settings::clamp_ui_scale(s.ui_scale_percent);
@@ -951,6 +955,8 @@ impl OpenCADStudio {
     /// Write the config only when it changed since the last write, so a toggle
     /// persists immediately without thrashing native or browser storage.
     pub(in crate::app) fn save_config(&mut self) {
+        // Edits the Customize window kept back are written.
+        self.flush_cui();
         // A QAT edit on the ribbon goes into the customization file.
         self.sync_qat_into_cui();
         self.sync_context_menu_into_cui();

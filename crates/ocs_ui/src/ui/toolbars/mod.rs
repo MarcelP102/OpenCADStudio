@@ -45,6 +45,9 @@ pub enum Msg {
     FlyoutPress(FlyoutKey, FlyoutFace),
     /// The pointer was let go over a flyout button.
     FlyoutRelease,
+    /// The pointer left a flyout button: a press on it no longer counts,
+    /// as on any button, so letting go elsewhere opens nothing.
+    FlyoutLeave,
     /// Time passes while a flyout button is held.
     FlyoutTick,
     /// The flyout's corner mark was pressed: its list opens at once.
@@ -228,5 +231,10 @@ impl ToolbarsUi {
     /// The pointer was let go: the face to run, when the press was short.
     pub fn flyout_release(&mut self) -> Option<FlyoutFace> {
         self.hold.take().map(|hold| hold.face)
+    }
+
+    /// The pointer left the held button: the press is dropped.
+    pub fn flyout_leave(&mut self) {
+        self.hold = None;
     }
 }

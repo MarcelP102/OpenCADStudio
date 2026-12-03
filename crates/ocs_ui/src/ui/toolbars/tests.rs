@@ -5,7 +5,7 @@ use crate::ui::cui::{main_cui, ToolbarPos, Workspace, WorkspaceToolbar};
 
 const THICK: f32 = 26.0;
 
-fn len(alias: &str) -> f32 {
+fn len(alias: &str, _side: Side) -> f32 {
     match alias {
         "long" => 700.0,
         _ => 200.0,
@@ -20,11 +20,10 @@ fn area() -> Rectangle {
     Rectangle::new(Point::new(0.0, 100.0), Size::new(1000.0, 600.0))
 }
 
-fn ctx<'a>(lengths: &'a dyn Fn(&str) -> f32) -> DropContext<'a> {
+fn ctx<'a>(lengths: &'a dyn Fn(&str, Side) -> f32) -> DropContext<'a> {
     DropContext {
         area: area(),
         thickness: THICK,
-        len: 200.0,
         grab: 5.0,
         lengths,
         held: [0; 4],
@@ -488,11 +487,19 @@ mod flyouts {
         assert!(ui.open_flyout.is_none());
         assert_eq!(ui.flyout_release(), Some(face.clone()));
 
-        ui.flyout_press(key.clone(), face, start);
+        ui.flyout_press(key.clone(), face.clone(), start);
         ui.flyout_tick(start + Duration::from_millis(400));
-        assert_eq!(ui.open_flyout, Some(key));
+        assert_eq!(ui.open_flyout, Some(key.clone()));
         // Let go after it opened: nothing runs.
         assert_eq!(ui.flyout_release(), None);
+
+        // Pressed, then the pointer moves off: no list opens later.
+        ui.open_flyout = None;
+        ui.flyout_press(key, face, start);
+        ui.flyout_leave();
+        ui.flyout_tick(start + Duration::from_millis(400));
+        assert!(ui.open_flyout.is_none());
+        assert!(ui.hold.is_none());
     }
 }
 
@@ -547,7 +554,13 @@ mod right_click_menu {
             size: ButtonSize::Large,
             lockui: 1,
         };
-        let menu = items(groups, &layout, &state, Some("draw".into()), Some(SUB_TOOLBARS));
+        let menu = items(
+            groups,
+            &layout,
+            &state,
+            Some("draw".into()),
+            Some(SUB_TOOLBARS),
+        );
         let labels: Vec<String> = menu
             .iter()
             .filter_map(|item| match item {
@@ -598,7 +611,15 @@ mod right_click_menu {
         let workspace_ticks: Vec<bool> = match &menu[SUB_WORKSPACES] {
             Item::Submenu { items, .. } => items
                 .iter()
-                .map(|row| matches!(row, Item::Action { mark: Mark::Radio(true), .. }))
+                .map(|row| {
+                    matches!(
+                        row,
+                        Item::Action {
+                            mark: Mark::Radio(true),
+                            ..
+                        }
+                    )
+                })
                 .collect(),
             _ => panic!("Workspaces"),
         };
@@ -669,5 +690,25 @@ fn an_unplaced_floating_toolbar_floats_over_the_drawing() {
             y: 200.0,
             cols: 0
         }
+    );
+}
+
+/// Down a side a control is one button long: the side bands measure each
+/// toolbar as they draw it, so two toolbars of controls share a row there.
+#[test]
+fn a_side_band_measures_toolbars_down_the_side() {
+    // "wide" is 500 px across but only 60 px down a side.
+    let len = |alias: &str, side: Side| match (alias, side.horizontal()) {
+        ("wide" | "wide2", true) => 500.0,
+        ("wide" | "wide2", false) => 60.0,
+        _ => 200.0,
+    };
+    let mut layout = ToolbarLayout::default();
+    layout.show("wide", docked(Side::Left, 0, 0.0));
+    layout.show("wide2", docked(Side::Left, 0, 100.0));
+    // Measured across, 500 + 500 would wrap the 600 px band into two rows.
+    assert_eq!(
+        rows_per_side(&layout, area(), THICK, &len)[Side::Left.index()],
+        1
     );
 }

@@ -81,7 +81,11 @@ pub fn tool_picture(tool: &Tool, own: Option<&Image>) -> &'static [u8] {
 }
 
 /// `button` with `tip`, after a toolbar's longer rest.
-fn tip<'a>(button: impl Into<Element<'a, Message>>, text: String, at: TipPosition) -> Element<'a, Message> {
+fn tip<'a>(
+    button: impl Into<Element<'a, Message>>,
+    text: String,
+    at: TipPosition,
+) -> Element<'a, Message> {
     tooltip_after(button, text, at, tm::TIP_DELAY_MS)
 }
 
@@ -141,6 +145,7 @@ pub fn flyout_button<'a>(
     let body = mouse_area(body)
         .on_press(Message::Toolbars(Msg::FlyoutPress(key.clone(), face_of)))
         .on_release(Message::Toolbars(Msg::FlyoutRelease))
+        .on_exit(Message::Toolbars(Msg::FlyoutLeave))
         .interaction(iced::mouse::Interaction::Pointer);
     // A press on the button's bottom-right corner opens the list at once;
     // the mark drawn there is small and the same at every size.

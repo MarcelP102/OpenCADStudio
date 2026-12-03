@@ -1,4 +1,4 @@
-//! The Customize window (CUI), laid out as BricsCAD's: a File menu, the
+//! The Customize window (CUI): a File menu, the
 //! main customization file and a search box on top; tabs (Menus,
 //! Toolbars, Ribbon, Workspaces); under them the tab's tree on the left
 //! and the available tools on the right, grouped by toolbox, to drag from
@@ -182,6 +182,17 @@ pub struct State {
     pub node: Node,
     /// The user's file when the window opened: Cancel puts it back.
     pub original: Option<CuiFile>,
+    /// An edit not yet written to disk: while the window is open an edit
+    /// (each keystroke in a field) is kept and shown at once, and written
+    /// when the window closes, not keystroke by keystroke.
+    pub unsaved: bool,
+    /// The toolbar layouts and button sizes per workspace when the window
+    /// opened: an edit can change them too (a renamed toolbar, a workspace
+    /// showing or sizing its toolbars), so Cancel puts them back as well.
+    pub original_toolbars: Option<(
+        std::collections::BTreeMap<String, crate::ui::toolbars::ToolbarLayout>,
+        std::collections::BTreeMap<String, u8>,
+    )>,
     /// The right-click menu: its row, and where (inside the window).
     pub tree_menu: Option<TreeTarget>,
     pub menu_at: Option<iced::Point>,
@@ -212,6 +223,12 @@ pub struct State {
     /// The command search, and the match F3 is on.
     pub search: String,
     pub hit: usize,
+    /// The commands the search finds, as tools (titled from the menus),
+    /// found when it changes rather than on every frame.
+    pub matches: Vec<ToolDraft>,
+    /// The right-click menu's rows as shipped (key and label), read when
+    /// the window opens.
+    pub context_rows: Vec<(String, String)>,
     /// A command being dragged from the list into the tree.
     pub dragging: Option<String>,
     /// The picked menu entry (Menus).
@@ -363,10 +380,10 @@ pub struct Ctx<'a> {
     pub partials: Vec<String>,
     /// Where the user's file is kept.
     pub main_file: String,
-    /// The commands the search finds.
-    pub commands: Vec<String>,
+    /// The commands the search finds, as tools.
+    pub commands: &'a [ToolDraft],
     /// The right-click menu's rows as shipped: key and label.
-    pub context_rows: Vec<(String, String)>,
+    pub context_rows: &'a [(String, String)],
     /// The workspace in use.
     pub current_workspace: String,
     pub sizing: crate::ui::modal::ModalSizing,
@@ -405,13 +422,9 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         Tab::ALL.iter().position(|t| *t == tab).unwrap_or(0),
     );
     let tree = well(scrollable(tree::view(&ctx)).height(Length::Fill), trees_h);
-    let available = well(
-        scrollable(tools::view(&ctx)).height(Length::Fill),
-        trees_h,
-    );
+    let available = well(scrollable(tools::view(&ctx)).height(Length::Fill), trees_h);
     let props = well(
-        scrollable(container(props::view(&ctx)).padding(km::FORM_TILE_PAD))
-            .height(Length::Fill),
+        scrollable(container(props::view(&ctx)).padding(km::FORM_TILE_PAD)).height(Length::Fill),
         props_h,
     );
     let error: Element<'a, Message> = match &state.error {

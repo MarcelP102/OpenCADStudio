@@ -1,4 +1,4 @@
-//! The toolbars' right-click menu, as BricsCAD's: the palettes, the
+//! The toolbars' right-click menu: the palettes, the
 //! toolbars (a tick at each shown, the customization groups as headings),
 //! the toolbar size, the workspaces, the menu bar and status bar, Clean
 //! Screen and Customize…; and the widget that opens it.
@@ -129,11 +129,8 @@ pub fn items(
         .workspaces
         .iter()
         .map(|(name, title)| {
-            Item::new(
-                title.clone(),
-                msg(Msg::Workspace(name.clone())),
-            )
-            .mark(Mark::Radio(name.eq_ignore_ascii_case(&state.workspace)))
+            Item::new(title.clone(), msg(Msg::Workspace(name.clone())))
+                .mark(Mark::Radio(name.eq_ignore_ascii_case(&state.workspace)))
         })
         .collect();
     let mut toolbars_row = submenu(
@@ -199,10 +196,12 @@ pub fn popup<'a>(items: Vec<Item>, at: Point, area: Size) -> Element<'a, Message
     let room = area.height - y;
     // Coming onto another row closes the open submenu, not the menu.
     let leave_sub = Message::Toolbars(Msg::MenuSub(None));
-    let menu = container(crate::ui::kit::menu::with_submenus_within(items, leave_sub, room))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(iced::Padding::ZERO.top(y).left(x));
+    let menu = container(crate::ui::kit::menu::with_submenus_within(
+        items, leave_sub, room,
+    ))
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .padding(iced::Padding::ZERO.top(y).left(x));
     stack![catcher, menu].into()
 }
 
@@ -367,7 +366,10 @@ mod tests {
             (400.0, 300.0),
             popup(items, Point::new(20.0, 20.0), Size::new(400.0, 300.0)),
         );
-        let row = Point::new(60.0, 20.0 + km::MENU_PAD_Y + km::LINE + 1.5 * km::MENU_ITEM_H);
+        let row = Point::new(
+            60.0,
+            20.0 + km::MENU_PAD_Y + km::LINE + 1.5 * km::MENU_ITEM_H,
+        );
         ui.point_at(row);
         ui.simulate([iced::Event::Mouse(iced::mouse::Event::CursorMoved {
             position: row,

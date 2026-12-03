@@ -11779,6 +11779,7 @@ cui =
     .no-groups = 部分カスタマイズ ファイルは読み込まれていません。
     .groups = 読み込まれた部分カスタマイズ ファイル: { $groups }
     .save-failed = カスタマイズ ファイルを保存できませんでした: { $error }
+    .file-filter = Customization (*.cui)
     .loaded = CUILOAD: "{ $path }" から "{ $group }" を読み込みました。
     .load-failed = CUILOAD: "{ $path }" を読み取れません: { $error }
     .unload-usage = 使い方: CUIUNLOAD <group> — 部分カスタマイズ ファイルをアンロードします。

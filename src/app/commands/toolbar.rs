@@ -93,10 +93,11 @@ fn start_cuiload(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Opti
         app.list_partial_groups();
         // Desktop reads the picked path; the browser has only the file's
         // bytes.
+        let filter = crate::ui::cui::file_filter();
         return Some(Task::perform(
-            async {
+            async move {
                 let handle = crate::sys::file_dialog()
-                    .add_filter("Customization (*.cui)", &["cui", "xml"])
+                    .add_filter(filter.as_str(), &["cui", "xml"])
                     .pick_file()
                     .await?;
                 let path = crate::sys::handle_path(&handle).display().to_string();

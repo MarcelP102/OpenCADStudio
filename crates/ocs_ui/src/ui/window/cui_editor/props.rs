@@ -1,5 +1,5 @@
 //! The properties pane under the trees: the picked toolbar's, menu's or
-//! item's properties, as BricsCAD's (Title, Tool ID, Help, Command,
+//! item's properties (Title, Tool ID, Help, Command,
 //! Image). What is added or removed is in the tree's right-click menus.
 
 use iced::widget::{row, text, text_input, Space};
@@ -254,7 +254,10 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
 fn group_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
     vec![
         kit::form::section(crate::tr!("cui", "menu-group")),
-        read_only(crate::tr!("cui", "prop-name"), &super::tree::group_name(ctx.main)),
+        read_only(
+            crate::tr!("cui", "prop-name"),
+            &super::tree::group_name(ctx.main),
+        ),
         read_only(crate::tr!("cui", "prop-file"), &ctx.main_file),
     ]
 }
@@ -356,7 +359,7 @@ fn context_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         kit::form::section(crate::tr!("cui", "context-rows")),
         kit::form::hint(crate::tr!("cui", "context-hint"), false),
     ];
-    for (key, label) in &ctx.context_rows {
+    for (key, label) in ctx.context_rows {
         let shown = !edits.hidden.iter().any(|h| h == key);
         out.push(kit::form::check(
             label.clone(),

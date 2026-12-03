@@ -129,6 +129,7 @@ impl OpenCADStudio {
             .open_submenu;
         if let Some(menu) = self.menus.menu_bar_popup.and_then(|index| {
             crate::ui::menu_bar::keyboard_menu(
+                &self.ribbon.menu_set,
                 index,
                 &self.command_aliases,
                 &self.shown_toolbar_aliases(),
@@ -253,7 +254,7 @@ impl OpenCADStudio {
         if !self.prefs.show_menu_bar {
             return None;
         }
-        let (index, x) = crate::ui::menu_bar::menu_for_letter(letter, self.tabs[i].is_start)?;
+        let (index, x) = crate::ui::menu_bar::menu_for_letter(&self.ribbon.menu_set, letter, self.tabs[i].is_start)?;
         self.menus.menu_bar_popup = Some(index);
         self.menus.context_menu_editing = None;
         // The menu opens at the top of the drawing, under its title: the

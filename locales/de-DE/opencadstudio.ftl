@@ -11799,6 +11799,7 @@ cui =
     .no-groups = Es sind keine Teil-Anpassungsdateien geladen.
     .groups = Geladene Teil-Anpassungsdateien: { $groups }
     .save-failed = Die Anpassungsdateien konnten nicht gespeichert werden: { $error }
+    .file-filter = Anpassungsdatei (*.cui)
     .loaded = CUILOAD: „{ $group }“ aus „{ $path }“ geladen.
     .load-failed = CUILOAD: „{ $path }“ kann nicht gelesen werden: { $error }
     .unload-usage = Verwendung: CUIUNLOAD <group> — eine Teil-Anpassungsdatei entladen.

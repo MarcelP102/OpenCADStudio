@@ -11800,6 +11800,7 @@ cui =
     .no-groups = No partial customization files are loaded.
     .groups = Loaded partial customization files: { $groups }
     .save-failed = The customization files could not be saved: { $error }
+    .file-filter = Customization (*.cui)
     .loaded = CUILOAD: loaded "{ $group }" from "{ $path }".
     .load-failed = CUILOAD: cannot read "{ $path }": { $error }
     .unload-usage = Usage: CUIUNLOAD <group> — unload a partial customization file.

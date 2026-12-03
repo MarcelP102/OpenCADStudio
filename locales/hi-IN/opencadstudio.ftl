@@ -11789,6 +11789,7 @@ cui =
     .no-groups = कोई आंशिक अनुकूलन फ़ाइल लोड नहीं है।
     .groups = लोड की गई आंशिक अनुकूलन फ़ाइलें: { $groups }
     .save-failed = अनुकूलन फ़ाइलें सहेजी नहीं जा सकीं: { $error }
+    .file-filter = Customization (*.cui)
     .loaded = CUILOAD: "{ $path }" से "{ $group }" लोड किया गया।
     .load-failed = CUILOAD: "{ $path }" पढ़ा नहीं जा सकता: { $error }
     .unload-usage = उपयोग: CUIUNLOAD <group> — आंशिक अनुकूलन फ़ाइल अनलोड करें।

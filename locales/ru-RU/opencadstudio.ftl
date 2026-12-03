@@ -11805,6 +11805,7 @@ cui =
     .no-groups = Частичные файлы адаптации не загружены.
     .groups = Загруженные частичные файлы адаптации: { $groups }
     .save-failed = Не удалось сохранить файлы адаптации: { $error }
+    .file-filter = Customization (*.cui)
     .loaded = CUILOAD: «{ $group }» загружено из «{ $path }».
     .load-failed = CUILOAD: не удаётся прочитать «{ $path }»: { $error }
     .unload-usage = Использование: CUIUNLOAD <group> — выгрузить частичный файл адаптации.

@@ -11720,6 +11720,7 @@ cui =
     .no-groups = Yüklü kısmi özelleştirme dosyası yok.
     .groups = Yüklü kısmi özelleştirme dosyaları: { $groups }
     .save-failed = Özelleştirme dosyaları kaydedilemedi: { $error }
+    .file-filter = Customization (*.cui)
     .loaded = CUILOAD: "{ $group }", "{ $path }" dosyasından yüklendi.
     .load-failed = CUILOAD: "{ $path }" okunamıyor: { $error }
     .unload-usage = Kullanım: CUIUNLOAD <group> — kısmi özelleştirme dosyasını kaldırır.

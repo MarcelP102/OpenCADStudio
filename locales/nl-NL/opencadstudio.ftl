@@ -11799,6 +11799,7 @@ cui =
     .no-groups = Er zijn geen gedeeltelijke aanpassingsbestanden geladen.
     .groups = Geladen gedeeltelijke aanpassingsbestanden: { $groups }
     .save-failed = De aanpassingsbestanden konden niet worden opgeslagen: { $error }
+    .file-filter = Aanpassingsbestand (*.cui)
     .loaded = CUILOAD: "{ $group }" geladen uit "{ $path }".
     .load-failed = CUILOAD: kan "{ $path }" niet lezen: { $error }
     .unload-usage = Gebruik: CUIUNLOAD <group> — een gedeeltelijk aanpassingsbestand verwijderen.

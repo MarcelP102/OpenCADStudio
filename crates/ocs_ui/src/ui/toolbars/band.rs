@@ -57,6 +57,15 @@ pub fn docked_len(toolbar: &Toolbar, size: ButtonSize, vertical: bool) -> f32 {
             .sum::<f32>()
 }
 
+/// Each toolbar's docked length at a side, as the bands draw it: down a
+/// left or right band a control is one button long.
+pub fn lengths(cui: &CuiFile, size: ButtonSize) -> impl Fn(&str, Side) -> f32 + '_ {
+    move |alias, side| {
+        cui.toolbar(alias)
+            .map_or(0.0, |toolbar| docked_len(toolbar, size, !side.horizontal()))
+    }
+}
+
 fn tip_toward_drawing(side: Side) -> TipPosition {
     match side {
         Side::Top => TipPosition::Bottom,
@@ -171,12 +180,7 @@ fn separator(side: Side) -> Element<'static, Message> {
 /// The band at `side`, `band_len` px long: its rows of toolbars, row 0 at
 /// the window edge. `None` when no toolbar is docked there.
 pub fn band<'a>(ctx: &Ctx<'a, '_>, side: Side, band_len: f32) -> Option<Element<'a, Message>> {
-    let len = |alias: &str| {
-        ctx.cui.toolbar(alias).map_or(0.0, |toolbar| {
-            docked_len(toolbar, ctx.size, !side.horizontal())
-        })
-    };
-    let rows = ctx.layout.rows(side, band_len, &len);
+    let rows = ctx.layout.rows(side, band_len, &lengths(ctx.cui, ctx.size));
     let held = ctx.held_rows[side.index()];
     if rows.is_empty() && held == 0 {
         return None;

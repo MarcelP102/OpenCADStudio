@@ -327,7 +327,7 @@ impl Ribbon {
                 icon: FaceIcon::Tool(icon),
             };
         }
-        if let Some((label, icon)) = crate::ui::menu_bar::entry_for_line(cmd) {
+        if let Some((label, icon)) = crate::ui::menu_bar::entry_for_line(self.menu_set.menus(), cmd) {
             return Face {
                 label: label.trim_end_matches('.').to_string(),
                 icon: icon.map_or(FaceIcon::Text, |icon| FaceIcon::Tool(IconKind::Svg(icon))),

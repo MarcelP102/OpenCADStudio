@@ -11803,6 +11803,7 @@ cui =
     .no-groups = Nie wczytano żadnych częściowych plików dostosowania.
     .groups = Wczytane częściowe pliki dostosowania: { $groups }
     .save-failed = Nie można zapisać plików dostosowania: { $error }
+    .file-filter = Customization (*.cui)
     .loaded = CUILOAD: wczytano „{ $group }” z „{ $path }”.
     .load-failed = CUILOAD: nie można odczytać „{ $path }”: { $error }
     .unload-usage = Użycie: CUIUNLOAD <group> — usuwa częściowy plik dostosowania.

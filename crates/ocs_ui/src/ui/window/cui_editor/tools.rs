@@ -38,15 +38,14 @@ pub fn toolboxes<'a>(cui: &'a CuiFile, search: &str) -> Vec<(String, Vec<&'a Too
                         || tool.command.to_lowercase().contains(&needle)
                 })
                 .collect();
-            (!tools.is_empty())
-                .then(|| (crate::ui::toolbars::button::title(&toolbar.title), tools))
+            (!tools.is_empty()).then(|| (crate::ui::toolbars::button::title(&toolbar.title), tools))
         })
         .collect()
 }
 
 /// A command found by the search, as a tool.
-pub fn command_tool(command: &str) -> ToolDraft {
-    let title = crate::ui::menu_bar::entry_for_line(command)
+pub fn command_tool(menus: &[crate::ui::cui::Menu], command: &str) -> ToolDraft {
+    let title = crate::ui::menu_bar::entry_for_line(menus, command)
         .map(|(label, _)| crate::ui::menu_bar::shown_title(&label))
         .unwrap_or_else(|| command.to_string());
     ToolDraft {
@@ -84,25 +83,26 @@ pub fn rows<'a>(ctx: &Ctx<'a>, mode: Mode<'_>) -> Vec<Element<'a, Message>> {
         .muted(true)
         .view()];
     let mut k = 0usize;
-    let mut tool_row = |draft: ToolDraft, bytes: &'static [u8], out: &mut Vec<Element<'a, Message>>| {
-        let lit = match &mode {
-            Mode::Drag => searching && k == state.hit,
-            Mode::Pick(picked) => picked.is_some_and(|p| *p == draft),
+    let mut tool_row =
+        |draft: ToolDraft, bytes: &'static [u8], out: &mut Vec<Element<'a, Message>>| {
+            let lit = match &mode {
+                Mode::Drag => searching && k == state.hit,
+                Mode::Pick(picked) => picked.is_some_and(|p| *p == draft),
+            };
+            k += 1;
+            let row = tree_row(crate::ui::toolbars::button::title(&draft.title))
+                .depth(2)
+                .caret_room()
+                .icon(crate::ui::icons::tool(bytes, km::ROW_ICON))
+                .selected(lit);
+            let row = match &mode {
+                Mode::Drag => row
+                    .on_press(msg(Msg::DragTool(draft.clone())))
+                    .on_double_click(msg(Msg::AddCommand(draft.command.clone()))),
+                Mode::Pick(_) => row.on_press(msg(Msg::DialogPick(draft))),
+            };
+            out.push(row.view());
         };
-        k += 1;
-        let row = tree_row(crate::ui::toolbars::button::title(&draft.title))
-            .depth(2)
-            .caret_room()
-            .icon(crate::ui::icons::tool(bytes, km::ROW_ICON))
-            .selected(lit);
-        let row = match &mode {
-            Mode::Drag => row
-                .on_press(msg(Msg::DragTool(draft.clone())))
-                .on_double_click(msg(Msg::AddCommand(draft.command.clone()))),
-            Mode::Pick(_) => row.on_press(msg(Msg::DialogPick(draft))),
-        };
-        out.push(row.view());
-    };
     for (title, tools) in toolboxes(ctx.cui, &state.search) {
         let open = searching || state.open_toolboxes.contains(&title);
         out.push(
@@ -130,10 +130,10 @@ pub fn rows<'a>(ctx: &Ctx<'a>, mode: Mode<'_>) -> Vec<Element<'a, Message>> {
                 .fold(true, msg(Msg::FoldToolbox(COMMANDS.to_string())))
                 .view(),
         );
-        for command in &ctx.commands {
-            let bytes = crate::modules::registry::command_icon(command)
+        for tool in ctx.commands {
+            let bytes = crate::modules::registry::command_icon(&tool.command)
                 .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon);
-            tool_row(command_tool(command), bytes, &mut out);
+            tool_row(tool.clone(), bytes, &mut out);
         }
     }
     out

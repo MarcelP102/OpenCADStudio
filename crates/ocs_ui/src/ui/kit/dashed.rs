@@ -2,7 +2,9 @@
 
 use iced::advanced::widget::{self, tree};
 use iced::advanced::{layout, mouse, renderer, Layout, Widget};
-use iced::{Background, Border, Color, Element, Length, Point, Rectangle, Renderer, Shadow, Size, Theme};
+use iced::{
+    Background, Border, Color, Element, Length, Point, Rectangle, Renderer, Shadow, Size, Theme,
+};
 
 use crate::ui::style::{chrome, kit_metrics as km};
 

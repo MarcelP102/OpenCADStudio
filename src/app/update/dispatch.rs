@@ -6824,6 +6824,10 @@ impl OpenCADStudio {
                 ))
             }
             Message::CloseModal => {
+                // Customize closed by Esc or ✕ keeps its edits: written now.
+                if self.active_modal == Some(super::super::ModalKind::Cui) {
+                    self.flush_cui();
+                }
                 // Cancel or ✕ in the multiple-material window of a 3D Studio
                 // import stops the import at the asked mesh; the meshes
                 // before it are converted off the UI thread.

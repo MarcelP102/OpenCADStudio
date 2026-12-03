@@ -34,8 +34,10 @@ pub enum MenuBarPosition {
 }
 
 /// The menus in effect and the toolbars the generated Toolbars submenu
-/// lists, set by the app when the customization changes.
-struct MenuSet {
+/// lists. The app keeps it (in the ribbon) and makes a new one when the
+/// customization changes.
+#[derive(Clone, Debug)]
+pub struct MenuSet {
     menus: Vec<cui::Menu>,
     /// Alias and title of each listable toolbar.
     toolbars: Vec<(String, String)>,
@@ -43,17 +45,33 @@ struct MenuSet {
     generation: u64,
 }
 
-fn menu_set() -> &'static std::sync::RwLock<std::sync::Arc<MenuSet>> {
-    static SET: std::sync::OnceLock<std::sync::RwLock<std::sync::Arc<MenuSet>>> =
-        std::sync::OnceLock::new();
-    SET.get_or_init(|| {
-        let main = cui::main_cui();
-        std::sync::RwLock::new(std::sync::Arc::new(MenuSet {
-            menus: main.menus.clone(),
-            toolbars: listable_toolbars(main),
-            generation: 0,
-        }))
-    })
+impl Default for MenuSet {
+    /// The shipped customization's menus.
+    fn default() -> Self {
+        Self::new(cui::main_cui(), 0)
+    }
+}
+
+impl MenuSet {
+    /// The menus of `file` (the customization in effect); `generation`
+    /// counts the sets made, so each new one is told apart.
+    pub fn new(file: &cui::CuiFile, generation: u64) -> Self {
+        Self {
+            menus: file.menus.clone(),
+            toolbars: listable_toolbars(file),
+            generation,
+        }
+    }
+
+    /// The menus of `file`, replacing this set.
+    pub fn next(&self, file: &cui::CuiFile) -> Self {
+        Self::new(file, self.generation + 1)
+    }
+
+    /// The pull-down menus, in menu-bar order.
+    pub fn menus(&self) -> &[cui::Menu] {
+        &self.menus
+    }
 }
 
 fn listable_toolbars(file: &cui::CuiFile) -> Vec<(String, String)> {
@@ -62,26 +80,6 @@ fn listable_toolbars(file: &cui::CuiFile) -> Vec<(String, String)> {
         .filter(|toolbar| !toolbar.flyout_only)
         .map(|toolbar| (toolbar.alias.clone(), toolbar.title.clone()))
         .collect()
-}
-
-/// The menu bar shows the menus of `file` (the customization in effect).
-pub fn set_menus(file: &cui::CuiFile) {
-    let mut set = menu_set()
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let generation = set.generation + 1;
-    *set = std::sync::Arc::new(MenuSet {
-        menus: file.menus.clone(),
-        toolbars: listable_toolbars(file),
-        generation,
-    });
-}
-
-fn current() -> std::sync::Arc<MenuSet> {
-    menu_set()
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone()
 }
 
 /// A menu's or item's title as shown: a shipped one translated, without the
@@ -124,6 +122,8 @@ pub struct MenuContext<'a> {
     pub is_start: bool,
     /// The toolbars on show (aliases): ticked in the Toolbars submenu.
     pub shown_toolbars: Vec<String>,
+    /// The menus in effect.
+    pub set: &'a MenuSet,
 }
 
 /// The menu bar, one pull-down per menu, as a row across the window.
@@ -138,8 +138,8 @@ pub fn view_inline<'a>(context: MenuContext<'_>) -> Element<'a, Message> {
 }
 
 fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Message> {
-    let set = current();
-    let menus = menu_rows(context.aliases, &context.shown_toolbars);
+    let set = context.set;
+    let menus = menu_rows(set, context.aliases, &context.shown_toolbars);
     let roots = set
         .menus
         .iter()
@@ -209,9 +209,8 @@ fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Messa
 pub const MENUS_ID: &str = "menu_bar_menus";
 
 /// The width the menu titles take side by side (as the bar draws them).
-pub fn menus_width(is_start: bool) -> f32 {
-    current()
-        .menus
+pub fn menus_width(set: &MenuSet, is_start: bool) -> f32 {
+    set.menus
         .iter()
         .filter(|menu| !is_start || start_menu(menu))
         .map(|menu| title_width(&shown_title(&menu.title)))
@@ -225,10 +224,10 @@ fn title_width(label: &str) -> f32 {
 
 /// The menu whose (translated) title starts with `letter`, for Alt+letter,
 /// and where its title sits along the bar.
-pub fn menu_for_letter(letter: char, is_start: bool) -> Option<(usize, f32)> {
+pub fn menu_for_letter(set: &MenuSet, letter: char, is_start: bool) -> Option<(usize, f32)> {
     let letter = letter.to_uppercase().next()?;
     let mut x = 0.0;
-    for (index, menu) in current().menus.iter().enumerate() {
+    for (index, menu) in set.menus.iter().enumerate() {
         if is_start && !start_menu(menu) {
             continue;
         }
@@ -253,13 +252,14 @@ pub fn menu_for_letter(letter: char, is_start: bool) -> Option<(usize, f32)> {
 /// Menu `index` as a keyboard-driven shortcut menu: its commands, its
 /// submenus (deeper levels flattened into them), every row with a letter.
 pub fn keyboard_menu(
+    set: &MenuSet,
     index: usize,
     aliases: &rustc_hash::FxHashMap<String, String>,
     shown_toolbars: &[String],
     open: Option<crate::ui::popup::context_menu::SubmenuId>,
 ) -> Option<crate::ui::popup::context_menu::ContextMenu> {
     use crate::ui::popup::context_menu::{menu_line_item, ContextMenu, MenuRow, SubmenuId};
-    let menus = menu_rows(aliases, shown_toolbars);
+    let menus = menu_rows(set, aliases, shown_toolbars);
     let rows = menus.get(index)?;
     fn item(row: &Row) -> Option<crate::ui::popup::context_menu::MenuItem> {
         let Row::Cmd {
@@ -312,6 +312,7 @@ pub fn keyboard_menu(
 /// language, the alias → command table or the toolbars on show change,
 /// since the bar is built every frame.
 fn menu_rows(
+    set: &MenuSet,
     aliases: &rustc_hash::FxHashMap<String, String>,
     shown_toolbars: &[String],
 ) -> std::rc::Rc<Vec<Vec<Row>>> {
@@ -332,7 +333,6 @@ fn menu_rows(
         shown_toolbars.hash(&mut hasher);
         hasher.finish()
     };
-    let set = current();
     let key = (
         crate::i18n::language_generation(),
         fingerprint ^ set.generation.rotate_left(32) ^ shown_print.rotate_left(16),
@@ -398,7 +398,10 @@ pub struct SearchEntry {
 
 /// The label and icon of the first menu item that runs the command line
 /// `line` (ignoring case), whether OCS has the command or not.
-pub fn entry_for_line(line: &str) -> Option<(String, Option<&'static [u8]>)> {
+pub fn entry_for_line(
+    menus: &[cui::Menu],
+    line: &str,
+) -> Option<(String, Option<&'static [u8]>)> {
     fn walk(items: &[cui::MenuItem], line: &str) -> Option<(String, Option<&'static [u8]>)> {
         items.iter().find_map(|item| match item {
             cui::MenuItem::Item(tool) if tool.command.eq_ignore_ascii_case(line) => {
@@ -408,14 +411,11 @@ pub fn entry_for_line(line: &str) -> Option<(String, Option<&'static [u8]>)> {
             _ => None,
         })
     }
-    current()
-        .menus
-        .iter()
-        .find_map(|menu| walk(&menu.items, line.trim()))
+    menus.iter().find_map(|menu| walk(&menu.items, line.trim()))
 }
 
 /// Every menu item that runs a command, in menu order.
-pub fn search_entries() -> Vec<SearchEntry> {
+pub fn search_entries(menus: &[cui::Menu]) -> Vec<SearchEntry> {
     fn walk(items: &[cui::MenuItem], path: &str, out: &mut Vec<SearchEntry>) {
         for item in items {
             match item {
@@ -439,7 +439,7 @@ pub fn search_entries() -> Vec<SearchEntry> {
         }
     }
     let mut out = Vec::new();
-    for menu in &current().menus {
+    for menu in menus {
         walk(&menu.items, &shown_title(&menu.title), &mut out);
     }
     out
@@ -824,11 +824,13 @@ mod tests {
     fn the_title_bar_menus_leave_the_rest_of_the_row_free() {
         use iced::Length;
         let aliases = rustc_hash::FxHashMap::default();
+        let set = super::MenuSet::default();
         let context = || super::MenuContext {
             drawings: Vec::new(),
             aliases: &aliases,
             is_start: false,
             shown_toolbars: Vec::new(),
+            set: &set,
         };
         // In the title bar the menus take their own width, so the rest of
         // the row still moves the window; the row of its own spans it.
@@ -867,7 +869,7 @@ mod tests {
 
     #[test]
     fn the_edit_menu_has_cut_with_base_point() {
-        let rows = super::menu_rows(&Default::default(), &[]);
+        let rows = super::menu_rows(&super::MenuSet::default(), &Default::default(), &[]);
         let main = crate::ui::cui::main_cui();
         let edit = main
             .menus
@@ -882,7 +884,7 @@ mod tests {
 
     #[test]
     fn the_toolbars_submenu_lists_the_toolbars() {
-        let rows = super::menu_rows(&Default::default(), &["draw".to_string()]);
+        let rows = super::menu_rows(&super::MenuSet::default(), &Default::default(), &["draw".to_string()]);
         let toolbars = rows
             .iter()
             .flatten()
@@ -910,7 +912,7 @@ mod tests {
     #[test]
     fn a_mnemonic_letter_opens_its_menu() {
         // Without one, the first letter.
-        assert_eq!(super::menu_for_letter('f', false).map(|(i, _)| i), Some(0));
+        assert_eq!(super::menu_for_letter(&super::MenuSet::default(), 'f', false).map(|(i, _)| i), Some(0));
         assert_eq!(super::shown_title("E&xport"), "Export");
         assert_eq!(super::shown_title("Save && Close"), "Save & Close");
     }

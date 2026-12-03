@@ -278,7 +278,7 @@ impl Ribbon {
             });
         }
         let menu_bar = crate::tr!("ribbon-menu", "menu-bar");
-        for entry in crate::ui::menu_bar::search_entries() {
+        for entry in crate::ui::menu_bar::search_entries(self.menu_set.menus()) {
             hits.push(Hit {
                 group: Group::MenuBar,
                 label: entry.label,

@@ -63,11 +63,11 @@ impl OpenCADStudio {
 
     /// The current workspace's toolbar layout; the customization file's
     /// defaults when it has none yet.
-    pub(crate) fn toolbar_layout(&self) -> ToolbarLayout {
+    pub(crate) fn toolbar_layout(&self) -> std::borrow::Cow<'_, ToolbarLayout> {
         let name = self.workspace_name();
         match self.prefs.toolbar_layouts.get(&name) {
-            Some(layout) => layout.clone(),
-            None => self.seeded_layout(&name),
+            Some(layout) => std::borrow::Cow::Borrowed(layout),
+            None => std::borrow::Cow::Owned(self.seeded_layout(&name)),
         }
     }
 
@@ -188,12 +188,21 @@ impl OpenCADStudio {
         at: iced::Point,
     ) {
         use crate::ui::style::toolbar_metrics as tm;
-        use crate::ui::toolbars::band::{bounds_id, docked_len};
+        use crate::ui::toolbars::band::{bounds_id, lengths};
         use crate::ui::toolbars::layout::{drop_target, snap_floating, DropContext};
         use crate::ui::toolbars::{floating, DropTarget, Gesture};
         let size = self.toolbar_button_size();
-        let base = base.unwrap_or_else(|| self.toolbar_drag_base(&alias));
-        let Some(toolbar) = self.cui.resolved().toolbar(&alias).cloned() else {
+        let base = base.unwrap_or_else(|| self.toolbar_drag_base(&alias, held_rows));
+        let Some(toolbar) = self.cui.resolved().toolbar(&alias) else {
+            self.toolbars_ui.gesture = Some(Gesture::Drag {
+                alias,
+                grab,
+                from,
+                base: Some(base),
+                target: None,
+                at: None,
+                held_rows,
+            });
             return;
         };
         let grab = grab.unwrap_or_else(|| {
@@ -205,19 +214,11 @@ impl OpenCADStudio {
             _ => 0,
         };
         let area = self.toolbar_area();
-        // The others as drawn, so a drop lands in the row it is shown on.
-        let mut settled = base.clone();
         let target = {
-            let cui = self.cui.resolved();
-            let lengths = |other: &str| {
-                cui.toolbar(other)
-                    .map_or(0.0, |t| docked_len(t, size, false))
-            };
-            settled.settle(area, tm::row_thickness(size), held_rows, &lengths);
+            let lengths = lengths(self.cui.resolved(), size);
             let ctx = DropContext {
                 area,
                 thickness: tm::row_thickness(size),
-                len: docked_len(&toolbar, size, false),
                 grab: tm::GRIP / 2.0,
                 lengths: &lengths,
                 held: held_rows,
@@ -225,7 +226,7 @@ impl OpenCADStudio {
             // Ctrl keeps it floating; so does a lock on docked toolbars.
             let float_only =
                 self.keys.ctrl_down || crate::ui::toolbars::locked(self.prefs.lockui, true, false);
-            drop_target(&settled, &alias, &ctx, at, float_only)
+            drop_target(&base, &alias, &ctx, at, float_only)
         };
         let target = match target {
             DropTarget::Float(_) => {
@@ -247,15 +248,12 @@ impl OpenCADStudio {
                             }),
                     )
                     .collect();
-                let own = floating::frame_size(&toolbar, size, cols);
+                let own = floating::frame_size(toolbar, size, cols);
                 DropTarget::Float(snap_floating(at - grab, own, &others))
             }
             docked => docked,
         };
-        let mut layout = match target {
-            DropTarget::Float(_) => base.clone(),
-            _ => settled,
-        };
+        let mut layout = base.clone();
         match target {
             DropTarget::Float(corner) => layout.place(
                 &alias,
@@ -288,16 +286,17 @@ impl OpenCADStudio {
     }
 
     /// The layout a drag of `alias` starts from: the others as drawn, in
-    /// the rows they are shown in, so taking it out moves none of them.
-    fn toolbar_drag_base(&self, alias: &str) -> crate::ui::toolbars::ToolbarLayout {
-        use crate::ui::toolbars::band::docked_len;
+    /// the rows they are shown in, so taking it out moves none of them,
+    /// and each band at least its `held` rows deep (by `Side::index`). A
+    /// drop is judged on it, so it lands in the row it is shown on.
+    fn toolbar_drag_base(
+        &self,
+        alias: &str,
+        held: [usize; 4],
+    ) -> crate::ui::toolbars::ToolbarLayout {
         let size = self.toolbar_button_size();
-        let cui = self.cui.resolved();
-        let lengths = |other: &str| {
-            cui.toolbar(other)
-                .map_or(0.0, |t| docked_len(t, size, false))
-        };
-        let mut layout = self.toolbar_layout();
+        let lengths = crate::ui::toolbars::band::lengths(self.cui.resolved(), size);
+        let mut layout = self.toolbar_layout().into_owned();
         layout.settle(
             self.toolbar_area(),
             crate::ui::style::toolbar_metrics::row_thickness(size),
@@ -305,18 +304,19 @@ impl OpenCADStudio {
             &lengths,
         );
         layout.lift(alias);
+        layout.settle(
+            self.toolbar_area(),
+            crate::ui::style::toolbar_metrics::row_thickness(size),
+            held,
+            &lengths,
+        );
         layout
     }
 
     /// The rows on each side of the current layout, as the bands show them.
     fn toolbar_rows_per_side(&self) -> [usize; 4] {
-        use crate::ui::toolbars::band::docked_len;
         let size = self.toolbar_button_size();
-        let cui = self.cui.resolved();
-        let lengths = |alias: &str| {
-            cui.toolbar(alias)
-                .map_or(0.0, |t| docked_len(t, size, false))
-        };
+        let lengths = crate::ui::toolbars::band::lengths(self.cui.resolved(), size);
         crate::ui::toolbars::layout::rows_per_side(
             &self.toolbar_layout(),
             self.toolbar_area(),
@@ -332,6 +332,11 @@ impl OpenCADStudio {
     ) -> iced::Task<crate::ui::message::Message> {
         let mut state = crate::ui::window::cui_editor::State {
             original: Some(self.cui.user().clone()),
+            original_toolbars: Some((
+                self.prefs.toolbar_layouts.clone(),
+                self.prefs.toolbar_button_sizes.clone(),
+            )),
+            context_rows: self.cui_context_rows(),
             ..Default::default()
         };
         if let Some(alias) = toolbar {
@@ -389,7 +394,7 @@ impl OpenCADStudio {
                 let layout = self.toolbar_layout();
                 let from = layout.placement(&alias);
                 let held_rows = self.toolbar_rows_per_side();
-                let base = self.toolbar_drag_base(&alias);
+                let base = self.toolbar_drag_base(&alias, held_rows);
                 self.toolbars_ui.gesture = Some(Gesture::Drag {
                     alias,
                     grab: None,
@@ -406,6 +411,7 @@ impl OpenCADStudio {
                     .flyout_press(key, face, iced::time::Instant::now());
             }
             Msg::FlyoutTick => self.toolbars_ui.flyout_tick(iced::time::Instant::now()),
+            Msg::FlyoutLeave => self.toolbars_ui.flyout_leave(),
             Msg::FlyoutRelease => {
                 if let Some(face) = self.toolbars_ui.flyout_release() {
                     return self.update(crate::ui::toolbars::button::run_message(
@@ -453,6 +459,56 @@ impl OpenCADStudio {
                 }
             }
             Msg::MenuClose => self.toolbars_ui.menu = None,
+            msg @ (Msg::ToggleShown(_)
+            | Msg::SetButtonSize(_)
+            | Msg::ToggleLock(_)
+            | Msg::Reset
+            | Msg::Unlock
+            | Msg::Customize(_)
+            | Msg::TogglePanel(_)
+            | Msg::ToggleMenuBar
+            | Msg::ToggleStatusBar
+            | Msg::Workspace(_)
+            | Msg::Run(_)) => return self.update_toolbar_menu(msg),
+            Msg::FlyoutClose => {
+                self.toolbars_ui.open_flyout = None;
+                self.toolbars_ui.hold = None;
+            }
+            Msg::PointerUp => {
+                if let Some(gesture) = self.toolbars_ui.gesture.take() {
+                    // The rows a drag left empty close up.
+                    if matches!(gesture, crate::ui::toolbars::Gesture::Drag { .. }) {
+                        self.toolbar_layout_mut().tidy();
+                    }
+                    self.save_config();
+                }
+            }
+            Msg::Cancel => {
+                if let Some(Gesture::Drag {
+                    alias,
+                    from: Some(from),
+                    base,
+                    ..
+                }) = self.toolbars_ui.gesture.take()
+                {
+                    if let Some(base) = base {
+                        *self.toolbar_layout_mut() = base;
+                    }
+                    self.toolbar_layout_mut().show(&alias, from);
+                }
+            }
+        }
+        iced::Task::none()
+    }
+
+    /// The right-click menu's rows: each closes the menu and does its
+    /// part.
+    fn update_toolbar_menu(
+        &mut self,
+        msg: crate::ui::toolbars::Msg,
+    ) -> iced::Task<crate::ui::message::Message> {
+        use crate::ui::toolbars::Msg;
+        match msg {
             Msg::ToggleShown(alias) => {
                 self.toolbars_ui.menu = None;
                 if !self.hide_toolbar(&alias) {
@@ -507,33 +563,7 @@ impl OpenCADStudio {
                 self.toolbars_ui.menu = None;
                 return self.run_command_line(&line);
             }
-            Msg::FlyoutClose => {
-                self.toolbars_ui.open_flyout = None;
-                self.toolbars_ui.hold = None;
-            }
-            Msg::PointerUp => {
-                if let Some(gesture) = self.toolbars_ui.gesture.take() {
-                    // The rows a drag left empty close up.
-                    if matches!(gesture, crate::ui::toolbars::Gesture::Drag { .. }) {
-                        self.toolbar_layout_mut().tidy();
-                    }
-                    self.save_config();
-                }
-            }
-            Msg::Cancel => {
-                if let Some(Gesture::Drag {
-                    alias,
-                    from: Some(from),
-                    base,
-                    ..
-                }) = self.toolbars_ui.gesture.take()
-                {
-                    if let Some(base) = base {
-                        *self.toolbar_layout_mut() = base;
-                    }
-                    self.toolbar_layout_mut().show(&alias, from);
-                }
-            }
+            _ => {}
         }
         iced::Task::none()
     }
@@ -542,8 +572,9 @@ impl OpenCADStudio {
         use crate::ui::toolbars::band::bounds_id;
         use crate::ui::toolbars::{floating, Gesture};
         let size = self.toolbar_button_size();
-        match self.toolbars_ui.gesture.clone() {
+        match &self.toolbars_ui.gesture {
             Some(Gesture::Resize { alias, edge }) => {
+                let (alias, edge) = (alias.clone(), *edge);
                 let Some(bounds) = crate::ui::wrap_bar::recent_bounds(&bounds_id(&alias)) else {
                     return;
                 };
@@ -558,14 +589,20 @@ impl OpenCADStudio {
                         .show(&alias, Placement::Floating { x, y, cols });
                 }
             }
-            Some(Gesture::Drag {
-                alias,
-                grab,
-                from,
-                base,
-                held_rows,
-                ..
-            }) => self.toolbar_drag_move(alias, grab, from, base, held_rows, at),
+            // Taken out, not cloned: the move puts it back.
+            Some(Gesture::Drag { .. }) => {
+                if let Some(Gesture::Drag {
+                    alias,
+                    grab,
+                    from,
+                    base,
+                    held_rows,
+                    ..
+                }) = self.toolbars_ui.gesture.take()
+                {
+                    self.toolbar_drag_move(alias, grab, from, base, held_rows, at);
+                }
+            }
             None => {}
         }
     }
@@ -737,7 +774,15 @@ mod tests {
         use crate::ui::cui::ControlKind;
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
-        let list = app.toolbar_list_control(ControlKind::Workspace, "workspaces");
+        let list = |kind, alias: &str, open| {
+            let id = crate::ui::toolbars::controls::control_id(kind, alias);
+            app.toolbar_list_control(kind, id, open)
+        };
+        // A closed list builds no items.
+        assert!(list(ControlKind::Workspace, "workspaces", false)
+            .items
+            .is_empty());
+        let list = list(ControlKind::Workspace, "workspaces", true);
         assert!(list
             .items
             .iter()
@@ -747,17 +792,15 @@ mod tests {
         let _ = app.update_toolbars(Msg::ListPick("REGEN".into()));
         assert!(app.toolbars_ui.open_list.is_none());
 
-        let ucs = app.toolbar_list_control(ControlKind::Ucs, "ucs");
+        let control = |kind, alias: &str| {
+            let id = crate::ui::toolbars::controls::control_id(kind, alias);
+            app.toolbar_list_control(kind, id, true)
+        };
+        let ucs = control(ControlKind::Ucs, "ucs");
         assert_eq!(ucs.items[0].1, "UCS WORLD");
         // Out of a layout the viewport scale is greyed.
-        assert!(
-            !app.toolbar_list_control(ControlKind::ViewportScale, "layouts")
-                .enabled
-        );
-        assert!(
-            !app.toolbar_list_control(ControlKind::PlotStyle, "properties")
-                .enabled
-        );
+        assert!(!control(ControlKind::ViewportScale, "layouts").enabled);
+        assert!(!control(ControlKind::PlotStyle, "properties").enabled);
         assert_eq!(
             crate::ui::ribbon::history_base("UNDO_HISTORY#standard"),
             crate::ui::ribbon::UNDO_HISTORY_ID
@@ -881,7 +924,10 @@ mod tests {
         assert!(app.prefs.status_bar_hidden);
         let state = app.toolbar_menu_state();
         assert!(!state.menu_bar && !state.status_bar);
-        assert!(state.panels.iter().any(|(_, id, _)| *id == crate::ui::dock::PanelId::Properties));
+        assert!(state
+            .panels
+            .iter()
+            .any(|(_, id, _)| *id == crate::ui::dock::PanelId::Properties));
         let _ = app.update_toolbars(Msg::Workspace("classic".into()));
         assert_eq!(app.workspace_name(), "classic");
         assert_eq!(app.toolbar_menu_state().workspace, "classic");
@@ -911,7 +957,10 @@ mod tests {
         draw(&app);
         let area = crate::ui::wrap_bar::recent_bounds(crate::ui::toolbars::AREA_ID).unwrap();
         let left = crate::ui::wrap_bar::recent_bounds(&bounds_id("draw")).unwrap();
-        assert!(area.x <= left.x && area.y <= left.y, "{area:?} holds {left:?}");
+        assert!(
+            area.x <= left.x && area.y <= left.y,
+            "{area:?} holds {left:?}"
+        );
 
         // Down the left band.
         let grip = iced::Point::new(left.x + 4.0, left.y + 4.0);
@@ -938,13 +987,19 @@ mod tests {
         let _ = app.update_toolbars(Msg::PointerUp);
         assert!(matches!(
             app.toolbar_layout().placement("styles"),
-            Some(Placement::Docked { side: Side::Top, .. })
+            Some(Placement::Docked {
+                side: Side::Top,
+                ..
+            })
         ));
         draw(&app);
         draw(&app);
         let moved = crate::ui::wrap_bar::recent_bounds(&bounds_id("styles")).unwrap();
         assert_eq!(moved.y, styles.y, "on its row");
-        assert!(moved.x > styles.x + 40.0, "moved right: {styles:?} -> {moved:?}");
+        assert!(
+            moved.x > styles.x + 40.0,
+            "moved right: {styles:?} -> {moved:?}"
+        );
     }
 
     /// A docked toolbar dragged along its band keeps its grip under the
@@ -968,7 +1023,10 @@ mod tests {
         };
         let bounds = |alias: &str| crate::ui::wrap_bar::recent_bounds(&bounds_id(alias)).unwrap();
         draw(&app);
-        for (alias, step) in [("draw", iced::Vector::new(0.0, 150.0)), ("styles", iced::Vector::new(70.0, 0.0))] {
+        for (alias, step) in [
+            ("draw", iced::Vector::new(0.0, 150.0)),
+            ("styles", iced::Vector::new(70.0, 0.0)),
+        ] {
             let was = bounds(alias);
             let grip = iced::Point::new(was.x + 4.0, was.y + 4.0);
             let _ = app.update_toolbars(Msg::DragStart(alias.into()));
@@ -987,6 +1045,75 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A floating toolbar is drawn the size `frame_size` reckons with, so
+    /// it is kept on screen and snapped by its real edges.
+    #[test]
+    fn a_floating_toolbar_is_drawn_its_reckoned_size() {
+        use crate::ui::toolbars::{band::bounds_id, floating::frame_size, Placement};
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        app.win_size = (1400.0, 900.0);
+        app.set_workspace("classic");
+        let aliases = ["zoom", "inquiry", "draw"];
+        for (i, alias) in aliases.iter().enumerate() {
+            let y = 200.0 + 120.0 * i as f32;
+            app.show_toolbar(
+                alias,
+                Some(Placement::Floating {
+                    x: 600.0,
+                    y,
+                    cols: 0,
+                }),
+            );
+        }
+        for _ in 0..2 {
+            let mut ui = iced_test::Simulator::with_size(
+                iced::Settings::default(),
+                iced::Size::new(1400.0, 900.0),
+                app.view_main(),
+            );
+            let _ = ui.snapshot(&iced::Theme::Dark);
+        }
+        let cui = app.cui.resolved();
+        for alias in aliases {
+            let toolbar = cui.toolbar(alias).unwrap();
+            let want = frame_size(toolbar, app.toolbar_button_size(), 0);
+            let drawn = crate::ui::wrap_bar::recent_bounds(&bounds_id(alias)).unwrap();
+            assert!(
+                (drawn.width - want.width).abs() < 0.5 && (drawn.height - want.height).abs() < 0.5,
+                "{alias}: drawn {:?}, reckoned {want:?}",
+                drawn.size()
+            );
+        }
+    }
+
+    /// A layout saved with an empty row (mid-drag) loads closed up.
+    #[test]
+    fn a_saved_layout_loads_without_empty_rows() {
+        use crate::ui::toolbars::{Placement, Side};
+        let mut app = OpenCADStudio::new_for_test();
+        let mut settings = (*app.prefs).clone();
+        let mut layout = crate::ui::toolbars::ToolbarLayout::default();
+        layout.shown.push((
+            "draw".into(),
+            Placement::Docked {
+                side: Side::Left,
+                row: 2,
+                offset: 0.0,
+            },
+        ));
+        settings.toolbar_layouts.insert("classic".into(), layout);
+        app.apply_settings(&settings);
+        assert_eq!(
+            app.prefs.toolbar_layouts["classic"].placement("draw"),
+            Some(Placement::Docked {
+                side: Side::Left,
+                row: 0,
+                offset: 0.0
+            })
+        );
     }
 
     /// Older settings with the ribbon closed open in Classic.
@@ -1024,4 +1151,3 @@ mod tests {
         }
     }
 }
-

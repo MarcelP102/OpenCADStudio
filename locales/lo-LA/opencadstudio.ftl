@@ -11792,6 +11792,7 @@ cui =
     .no-groups = ບໍ່ມີໄຟລ໌ປັບແຕ່ງບາງສ່ວນທີ່ໂຫຼດໄວ້.
     .groups = ໄຟລ໌ປັບແຕ່ງບາງສ່ວນທີ່ໂຫຼດແລ້ວ: { $groups }
     .save-failed = ບໍ່ສາມາດບັນທຶກໄຟລ໌ປັບແຕ່ງໄດ້: { $error }
+    .file-filter = Customization (*.cui)
     .loaded = CUILOAD: ໂຫຼດ "{ $group }" ຈາກ "{ $path }" ແລ້ວ.
     .load-failed = CUILOAD: ບໍ່ສາມາດອ່ານ "{ $path }": { $error }
     .unload-usage = ວິທີໃຊ້: CUIUNLOAD <group> — ຖອນໄຟລ໌ປັບແຕ່ງບາງສ່ວນ.

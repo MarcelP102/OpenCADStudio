@@ -11801,6 +11801,7 @@ cui =
     .no-groups = Nenhum arquivo de personalização parcial está carregado.
     .groups = Arquivos de personalização parciais carregados: { $groups }
     .save-failed = Não foi possível salvar os arquivos de personalização: { $error }
+    .file-filter = Customization (*.cui)
     .loaded = CUILOAD: "{ $group }" carregado de "{ $path }".
     .load-failed = CUILOAD: não é possível ler "{ $path }": { $error }
     .unload-usage = Uso: CUIUNLOAD <group> — descarrega um arquivo de personalização parcial.

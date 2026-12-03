@@ -280,9 +280,14 @@ impl ToolbarLayout {
     }
 
     /// The rows of `side` laid out along a band `band_len` px long, each
-    /// toolbar `len(alias)` px long. Overlaps are pushed along; a row too
+    /// toolbar `len(alias, side)` px long. Overlaps are pushed along; a row too
     /// long wraps its last toolbars into new rows after it.
-    pub fn rows(&self, side: Side, band_len: f32, len: &dyn Fn(&str) -> f32) -> Vec<Vec<Slot>> {
+    pub fn rows(
+        &self,
+        side: Side,
+        band_len: f32,
+        len: &dyn Fn(&str, Side) -> f32,
+    ) -> Vec<Vec<Slot>> {
         let mut by_row: Vec<(u16, f32, &str)> = self
             .shown
             .iter()
@@ -307,7 +312,7 @@ impl ToolbarLayout {
                 rows.push(Vec::new());
                 current_row = Some(row);
             }
-            let length = len(alias);
+            let length = len(alias, side);
             let last = rows.len() - 1;
             let end = rows[last]
                 .last()
@@ -341,7 +346,7 @@ impl ToolbarLayout {
         area: Rectangle,
         thickness: f32,
         held: [usize; 4],
-        len: &dyn Fn(&str) -> f32,
+        len: &dyn Fn(&str, Side) -> f32,
     ) {
         let spans = self.band_spans(area, thickness, held, len);
         for side in Side::ALL {
@@ -374,10 +379,13 @@ impl ToolbarLayout {
         area: Rectangle,
         thickness: f32,
         held: [usize; 4],
-        len: &dyn Fn(&str) -> f32,
+        len: &dyn Fn(&str, Side) -> f32,
     ) -> [(f32, f32); 4] {
         let depth = |side: Side| {
-            self.rows(side, area.width, len).len().max(held[side.index()]) as f32 * thickness
+            self.rows(side, area.width, len)
+                .len()
+                .max(held[side.index()]) as f32
+                * thickness
         };
         let (top, bottom) = (depth(Side::Top), depth(Side::Bottom));
         let mut out = [(0.0, 0.0); 4];
@@ -397,7 +405,7 @@ impl ToolbarLayout {
         side: Side,
         band_len: f32,
         thickness: f32,
-        len: &dyn Fn(&str) -> f32,
+        len: &dyn Fn(&str, Side) -> f32,
     ) -> f32 {
         self.rows(side, band_len, len).len() as f32 * thickness
     }
@@ -410,12 +418,11 @@ pub struct DropContext<'a> {
     pub area: Rectangle,
     /// A docked row's thickness.
     pub thickness: f32,
-    /// The dragged toolbar's length along a row.
-    pub len: f32,
     /// Where on the dragged toolbar the pointer holds it, from its start.
     pub grab: f32,
-    /// The other toolbars' lengths.
-    pub lengths: &'a dyn Fn(&str) -> f32,
+    /// Each toolbar's length along a row at a side (down a left or right
+    /// band a control is one button long), the dragged one's too.
+    pub lengths: &'a dyn Fn(&str, Side) -> f32,
     /// The rows each side had when the drag started (by `Side::index`):
     /// the bands keep that depth while the toolbar is away, so the place
     /// it came from still takes it back.
@@ -427,7 +434,7 @@ pub fn rows_per_side(
     layout: &ToolbarLayout,
     area: Rectangle,
     thickness: f32,
-    lengths: &dyn Fn(&str) -> f32,
+    lengths: &dyn Fn(&str, Side) -> f32,
 ) -> [usize; 4] {
     let spans = layout.band_spans(area, thickness, [0; 4], lengths);
     let mut out = [0; 4];
@@ -475,7 +482,8 @@ pub fn drop_target(
         }
         let row = (inward / ctx.thickness).floor().max(0.0) as usize;
         let slots = laid.get(row).map(Vec::as_slice).unwrap_or_default();
-        let offset = snap_offset((along - ctx.grab).max(0.0), ctx.len, slots);
+        let len = (ctx.lengths)(alias, side);
+        let offset = snap_offset((along - ctx.grab).max(0.0), len, slots);
         return if row < rows {
             DropTarget::Row {
                 side,
@@ -501,9 +509,7 @@ pub fn snap_offset(offset: f32, len: f32, slots: &[Slot]) -> f32 {
     let mut best: Option<(f32, f32)> = None;
     let mut consider = |to: f32| {
         let distance = (offset - to).abs();
-        if to >= 0.0
-            && distance <= tm::FLOAT_SNAP
-            && best.is_none_or(|(_, known)| distance < known)
+        if to >= 0.0 && distance <= tm::FLOAT_SNAP && best.is_none_or(|(_, known)| distance < known)
         {
             best = Some((to, distance));
         }

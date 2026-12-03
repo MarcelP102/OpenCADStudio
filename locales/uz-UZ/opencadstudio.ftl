@@ -11800,6 +11800,7 @@ cui =
     .no-groups = Qisman moslash fayllari yuklanmagan.
     .groups = Yuklangan qisman moslash fayllari: { $groups }
     .save-failed = Moslash fayllarini saqlab bo'lmadi: { $error }
+    .file-filter = Customization (*.cui)
     .loaded = CUILOAD: "{ $group }" "{ $path }" dan yuklandi.
     .load-failed = CUILOAD: "{ $path }" ni o'qib bo'lmadi: { $error }
     .unload-usage = Foydalanish: CUIUNLOAD <group> — qisman moslash faylini olib tashlash.

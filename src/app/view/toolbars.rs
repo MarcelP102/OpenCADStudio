@@ -21,12 +21,32 @@ impl OpenCADStudio {
         // The area the bands sit in, bands included, for drops: a drop is
         // measured from the window's edge, so a pointer over a band lands
         // in it. Reported even with no band.
-        let area = |inner: Element<'a, Message>| -> Element<'a, Message> {
-            crate::ui::wrap_bar::PosReport::owned(crate::ui::toolbars::AREA_ID.to_string(), inner)
+        // One shape with or without bands (an empty space where a band is
+        // not), so the drawing area keeps its place in the widget tree and
+        // its state (the command line's focus) when a band comes or goes.
+        let none = || -> Element<'a, Message> { iced::widget::Space::new().into() };
+        let framed = |[top, left, right, bottom]: [Option<Element<'a, Message>>; 4],
+                      center: Element<'a, Message>|
+         -> Element<'a, Message> {
+            let middle = row![
+                left.unwrap_or_else(none),
+                center,
+                right.unwrap_or_else(none)
+            ]
+            .width(Length::Fill)
+            .height(Length::Fill);
+            let stack = column![
+                top.unwrap_or_else(none),
+                middle,
+                bottom.unwrap_or_else(none)
+            ]
+            .width(Length::Fill)
+            .height(Length::Fill);
+            crate::ui::wrap_bar::PosReport::owned(crate::ui::toolbars::AREA_ID.to_string(), stack)
                 .into()
         };
         if !self.toolbars_visible() || layout.shown.is_empty() {
-            return area(center);
+            return framed([None, None, None, None], center);
         }
         let controls = |kind, alias: &str, vertical| self.toolbar_control(kind, alias, vertical);
         let ctx = Ctx {
@@ -57,11 +77,7 @@ impl OpenCADStudio {
             ),
         );
         let width = room.width;
-        let lengths = |alias: &str| {
-            ctx.cui.toolbar(alias).map_or(0.0, |toolbar| {
-                crate::ui::toolbars::band::docked_len(toolbar, ctx.size, false)
-            })
-        };
+        let lengths = crate::ui::toolbars::band::lengths(ctx.cui, ctx.size);
         let spans = layout.band_spans(
             room,
             crate::ui::style::toolbar_metrics::row_thickness(ctx.size),
@@ -69,34 +85,24 @@ impl OpenCADStudio {
             &lengths,
         );
         let side_len = spans[Side::Left.index()].1;
-        let mut middle: Vec<Element<'a, Message>> = Vec::new();
-        if let Some(left) = band(&ctx, Side::Left, side_len) {
-            middle.push(left);
-        }
-        middle.push(center);
-        if let Some(right) = band(&ctx, Side::Right, side_len) {
-            middle.push(right);
-        }
-        let mut stack: Vec<Element<'a, Message>> = Vec::new();
-        if let Some(top) = band(&ctx, Side::Top, width) {
-            stack.push(top);
-        }
-        stack.push(row(middle).width(Length::Fill).height(Length::Fill).into());
-        if let Some(bottom) = band(&ctx, Side::Bottom, width) {
-            stack.push(bottom);
-        }
-        area(
-            column(stack)
-                .width(Length::Fill)
-                .height(Length::Fill)
-                .into(),
+        framed(
+            [
+                band(&ctx, Side::Top, width),
+                band(&ctx, Side::Left, side_len),
+                band(&ctx, Side::Right, side_len),
+                band(&ctx, Side::Bottom, width),
+            ],
+            center,
         )
     }
 
     /// The flyout button held down, else the one whose list is open.
     fn busy_flyout(&self) -> Option<&crate::ui::toolbars::FlyoutKey> {
         let ui = &self.toolbars_ui;
-        ui.hold.as_ref().map(|hold| &hold.key).or(ui.open_flyout.as_ref())
+        ui.hold
+            .as_ref()
+            .map(|hold| &hold.key)
+            .or(ui.open_flyout.as_ref())
     }
 
     /// The floating toolbars over the drawing and the palettes; while one is
@@ -271,8 +277,9 @@ impl OpenCADStudio {
                         iced::widget::Space::new().width(0).height(0).into()
                     }
                     _ => {
-                        let list = self.toolbar_list_control(kind, alias);
-                        let open = self.toolbars_ui.open_list.as_deref() == Some(list.id.as_str());
+                        let id = crate::ui::toolbars::controls::control_id(kind, alias);
+                        let open = self.toolbars_ui.open_list.as_deref() == Some(id.as_str());
+                        let list = self.toolbar_list_control(kind, id, open);
                         crate::ui::toolbars::controls::list_control(
                             list,
                             open,
@@ -291,17 +298,26 @@ impl OpenCADStudio {
         }
     }
 
-    /// What a toolbar's own list control `kind` shows and offers.
+    /// What a toolbar's own list control `kind` (id `id`) shows, and while
+    /// `open`, what it offers.
     pub(in crate::app) fn toolbar_list_control(
         &self,
         kind: crate::ui::cui::ControlKind,
-        alias: &str,
+        id: String,
+        open: bool,
     ) -> crate::ui::toolbars::controls::ListControl {
         use crate::ui::cui::ControlKind;
-        use crate::ui::toolbars::controls::{control_id, ListControl};
+        use crate::ui::toolbars::controls::ListControl;
         let tab = &self.tabs[self.active_tab];
         let doc = &tab.scene.session.document;
-        let id = control_id(kind, alias);
+        // Only an open list reads its items.
+        let offer = |items: &dyn Fn() -> Vec<(String, String)>| {
+            if open {
+                items()
+            } else {
+                Vec::new()
+            }
+        };
         let named = |names: Vec<String>, prefix: &str| -> Vec<(String, String)> {
             let mut names: Vec<String> = names
                 .into_iter()
@@ -317,21 +333,27 @@ impl OpenCADStudio {
             ControlKind::NamedView => ListControl {
                 id,
                 shown: crate::tr!("toolbar", "control-named-view"),
-                items: named(
-                    doc.views.iter().map(|view| view.name.clone()).collect(),
-                    "-VIEW >RESTORE ",
-                ),
+                items: offer(&|| {
+                    named(
+                        doc.views.iter().map(|view| view.name.clone()).collect(),
+                        "-VIEW >RESTORE ",
+                    )
+                }),
                 current: None,
                 icon: crate::modules::registry::command_icon("VIEW"),
                 tip: crate::tr!("toolbar", "control-named-view"),
                 enabled: true,
             },
             ControlKind::Ucs => {
-                let mut items = vec![(crate::t!("World").into_owned(), "UCS WORLD".to_string())];
-                items.extend(named(
-                    doc.ucss.iter().map(|ucs| ucs.name.clone()).collect(),
-                    "UCS ",
-                ));
+                let items = offer(&|| {
+                    let mut items =
+                        vec![(crate::t!("World").into_owned(), "UCS WORLD".to_string())];
+                    items.extend(named(
+                        doc.ucss.iter().map(|ucs| ucs.name.clone()).collect(),
+                        "UCS ",
+                    ));
+                    items
+                });
                 ListControl {
                     id,
                     shown: crate::tr!("toolbar", "control-ucs"),
@@ -348,15 +370,17 @@ impl OpenCADStudio {
                 ListControl {
                     id,
                     shown: crate::ui::cui::workspace_title(&current),
-                    items: workspaces
-                        .iter()
-                        .map(|w| {
-                            (
-                                crate::ui::cui::workspace_title(&w.name),
-                                format!("WSCURRENT {}", w.name),
-                            )
-                        })
-                        .collect(),
+                    items: offer(&|| {
+                        workspaces
+                            .iter()
+                            .map(|w| {
+                                (
+                                    crate::ui::cui::workspace_title(&w.name),
+                                    format!("WSCURRENT {}", w.name),
+                                )
+                            })
+                            .collect()
+                    }),
                     current: workspaces
                         .iter()
                         .position(|w| w.name.eq_ignore_ascii_case(&current)),
@@ -371,15 +395,7 @@ impl OpenCADStudio {
                 ListControl {
                     id,
                     shown: crate::tr!("toolbar", "control-viewport-scale"),
-                    items: [1u32, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000]
-                        .iter()
-                        .map(|n| (format!("1:{n}"), format!("ZOOM {}XP", 1.0 / f64::from(*n))))
-                        .chain(
-                            [2u32, 5, 10]
-                                .iter()
-                                .map(|n| (format!("{n}:1"), format!("ZOOM {n}XP"))),
-                        )
-                        .collect(),
+                    items: offer(&viewport_scales),
                     current: None,
                     icon: crate::modules::registry::command_icon("ZOOM WINDOW"),
                     tip: crate::tr!("toolbar", "control-viewport-scale"),
@@ -394,15 +410,17 @@ impl OpenCADStudio {
                     id,
                     shown: crate::t!(crate::modules::view::visual_style::label_for(mode))
                         .into_owned(),
-                    items: VISUAL_STYLES
-                        .iter()
-                        .map(|style| {
-                            (
-                                crate::t!(style.label).into_owned(),
-                                style.command.to_string(),
-                            )
-                        })
-                        .collect(),
+                    items: offer(&|| {
+                        VISUAL_STYLES
+                            .iter()
+                            .map(|style| {
+                                (
+                                    crate::t!(style.label).into_owned(),
+                                    style.command.to_string(),
+                                )
+                            })
+                            .collect()
+                    }),
                     current,
                     icon: current.and_then(|k| match VISUAL_STYLES[k].icon {
                         crate::modules::IconKind::Svg(bytes) => Some(bytes),
@@ -423,6 +441,20 @@ impl OpenCADStudio {
             },
         }
     }
+}
+
+/// The viewport scales a toolbar's list offers, each with the zoom that
+/// sets it.
+fn viewport_scales() -> Vec<(String, String)> {
+    [1u32, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000]
+        .iter()
+        .map(|n| (format!("1:{n}"), format!("ZOOM {}XP", 1.0 / f64::from(*n))))
+        .chain(
+            [2u32, 5, 10]
+                .iter()
+                .map(|n| (format!("{n}:1"), format!("ZOOM {n}XP"))),
+        )
+        .collect()
 }
 
 /// Where an open flyout's strip (`run` px long) goes against its button at

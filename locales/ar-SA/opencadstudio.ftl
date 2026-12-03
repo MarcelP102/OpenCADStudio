@@ -11804,6 +11804,7 @@ cui =
     .no-groups = لم يتم تحميل أي ملفات تخصيص جزئية.
     .groups = ملفات التخصيص الجزئية المحمّلة: { $groups }
     .save-failed = تعذّر حفظ ملفات التخصيص: { $error }
+    .file-filter = Customization (*.cui)
     .loaded = CUILOAD: تم تحميل "{ $group }" من "{ $path }".
     .load-failed = CUILOAD: تعذّرت قراءة "{ $path }": { $error }
     .unload-usage = الاستخدام: CUIUNLOAD <group> — إلغاء تحميل ملف تخصيص جزئي.

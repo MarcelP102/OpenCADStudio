@@ -11798,6 +11798,7 @@ cui =
     .no-groups = Osittaisia mukautustiedostoja ei ole ladattu.
     .groups = Ladatut osittaiset mukautustiedostot: { $groups }
     .save-failed = Mukautustiedostoja ei voitu tallentaa: { $error }
+    .file-filter = Customization (*.cui)
     .loaded = CUILOAD: ladattiin ”{ $group }” tiedostosta ”{ $path }”.
     .load-failed = CUILOAD: tiedostoa ”{ $path }” ei voi lukea: { $error }
     .unload-usage = Käyttö: CUIUNLOAD <group> — poistaa osittaisen mukautustiedoston.

@@ -591,31 +591,27 @@ impl OpenCADStudio {
             }
             super::super::ModalKind::Cui => {
                 let state = self.cui_editor.as_ref()?;
-                let mut commands = crate::ui::command_line::ranked_matches(
-                    &state.search,
-                    &self.command_line.dynamic_commands,
-                    &self.command_aliases,
-                );
-                commands.truncate(crate::ui::window::cui_editor::commands::MAX_ROWS);
-                let context_rows = self.cui_context_rows();
+                let partials: Vec<String> = self
+                    .cui
+                    .partials()
+                    .iter()
+                    .map(|partial| partial.group.clone())
+                    .collect();
+                let main_file = crate::ui::cui::store::user_file()
+                    .map(|file| file.display().to_string())
+                    .unwrap_or_default();
+                let current_workspace = self.workspace_name();
                 sized_flow_min(ex, crate::ui::window::cui_editor::WIDTH, 620, |sizing| {
                     crate::ui::window::cui_editor::view_window(crate::ui::window::cui_editor::Ctx {
                         state,
                         cui: self.cui.resolved(),
                         main: self.cui.main(),
                         user: self.cui.user(),
-                        partials: self
-                            .cui
-                            .partials()
-                            .iter()
-                            .map(|partial| partial.group.clone())
-                            .collect(),
-                        main_file: crate::ui::cui::store::user_file()
-                            .map(|file| file.display().to_string())
-                            .unwrap_or_default(),
-                        commands: commands.clone(),
-                        context_rows: context_rows.clone(),
-                        current_workspace: self.workspace_name(),
+                        partials: partials.clone(),
+                        main_file: main_file.clone(),
+                        commands: &state.matches,
+                        context_rows: &state.context_rows,
+                        current_workspace: current_workspace.clone(),
                         sizing,
                     })
                 })

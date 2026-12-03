@@ -31,7 +31,7 @@ impl OpenCADStudio {
 
     /// The customization in effect changed: the menu bar follows it.
     pub(in crate::app) fn cui_changed(&mut self) {
-        crate::ui::menu_bar::set_menus(self.cui.resolved());
+        self.ribbon.menu_set = self.ribbon.menu_set.next(self.cui.resolved());
         self.apply_cui_qat();
         self.menus.context_menu_custom = self.cui_context_menu();
     }
@@ -69,7 +69,7 @@ impl OpenCADStudio {
                 .push_error(&crate::tr!("cui", "save-failed", error = error));
         }
         self.cui.set_user(user);
-        crate::ui::menu_bar::set_menus(self.cui.resolved());
+        self.ribbon.menu_set = self.ribbon.menu_set.next(self.cui.resolved());
     }
 
     /// Settings from before the QAT moved into the customization file: a

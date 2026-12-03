@@ -11801,6 +11801,7 @@ cui =
     .no-groups = Няма заредени частични файлове за персонализиране.
     .groups = Заредени частични файлове за персонализиране: { $groups }
     .save-failed = Файловете за персонализиране не можаха да бъдат записани: { $error }
+    .file-filter = Customization (*.cui)
     .loaded = CUILOAD: заредено „{ $group }“ от „{ $path }“.
     .load-failed = CUILOAD: „{ $path }“ не може да бъде прочетен: { $error }
     .unload-usage = Употреба: CUIUNLOAD <group> — разтоварва частичен файл за персонализиране.

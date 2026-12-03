@@ -11801,6 +11801,7 @@ cui =
     .no-groups = Δεν έχουν φορτωθεί μερικά αρχεία προσαρμογής.
     .groups = Φορτωμένα μερικά αρχεία προσαρμογής: { $groups }
     .save-failed = Δεν ήταν δυνατή η αποθήκευση των αρχείων προσαρμογής: { $error }
+    .file-filter = Customization (*.cui)
     .loaded = CUILOAD: φορτώθηκε το «{ $group }» από «{ $path }».
     .load-failed = CUILOAD: δεν είναι δυνατή η ανάγνωση του «{ $path }»: { $error }
     .unload-usage = Χρήση: CUIUNLOAD <group> — αποφόρτωση μερικού αρχείου προσαρμογής.

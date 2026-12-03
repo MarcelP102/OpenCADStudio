@@ -162,8 +162,12 @@ fn frame<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, 
     // over it in a layer the row's size, so they run its full width.
     let border = Length::Fixed(tm::FLOAT_BORDER);
     let sides = container(
-        row![line(border, Length::Fill), inner, line(border, Length::Fill)]
-            .height(Length::Shrink),
+        row![
+            line(border, Length::Fill),
+            inner,
+            line(border, Length::Fill)
+        ]
+        .height(Length::Shrink),
     )
     .padding(Padding::ZERO.top(tm::FLOAT_BORDER).bottom(tm::FLOAT_BORDER));
     let ends = column![
@@ -172,16 +176,15 @@ fn frame<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, 
         line(Length::Fill, border),
     ];
     let contoured = stack![sides, ends];
-    let framed = container(contoured)
-        .style(|theme: &Theme| container::Style {
-            background: Some(Background::Color(chrome::panel(theme))),
-            shadow: iced::Shadow {
-                color: iced::Color::BLACK.scale_alpha(tm::FLOAT_SHADOW_ALPHA),
-                offset: iced::Vector::new(0.0, tm::FLOAT_SHADOW_Y),
-                blur_radius: tm::FLOAT_SHADOW_BLUR,
-            },
-            ..Default::default()
-        });
+    let framed = container(contoured).style(|theme: &Theme| container::Style {
+        background: Some(Background::Color(chrome::panel(theme))),
+        shadow: iced::Shadow {
+            color: iced::Color::BLACK.scale_alpha(tm::FLOAT_SHADOW_ALPHA),
+            offset: iced::Vector::new(0.0, tm::FLOAT_SHADOW_Y),
+            blur_radius: tm::FLOAT_SHADOW_BLUR,
+        },
+        ..Default::default()
+    });
     let framed = crate::ui::wrap_bar::PosReport::owned(bounds_id(&toolbar.alias), framed);
 
     // The right and bottom edges reshape the toolbar; a press anywhere

@@ -96,11 +96,12 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
                 ]);
                 !draft.command.trim().is_empty()
             } else {
-                parts.push(kit::search_field(
-                    &crate::tr!("cui", "search"),
-                    &ctx.state.search,
-                    |s| msg(Msg::Search(s)),
-                ).into());
+                parts.push(
+                    kit::search_field(&crate::tr!("cui", "search"), &ctx.state.search, |s| {
+                        msg(Msg::Search(s))
+                    })
+                    .into(),
+                );
                 let rows = super::tools::rows(ctx, super::tools::Mode::Pick(picked.as_ref()));
                 parts.push(
                     container(scrollable(column(rows)).height(Length::Fill))
@@ -155,7 +156,7 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
         }
     };
     // Over the window, which a press outside the dialog does not reach.
-    let catcher = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-        .on_press(Message::Noop);
+    let catcher =
+        mouse_area(Space::new().width(Length::Fill).height(Length::Fill)).on_press(Message::Noop);
     iced::widget::stack![catcher, container(popover).center(Length::Fill)].into()
 }

@@ -364,6 +364,8 @@ fn panel_height(titles: bool) -> f32 {
 
 pub struct Ribbon {
     modules: Vec<Box<dyn CadModule>>,
+    /// The menu bar's menus, from the customization in effect.
+    pub menu_set: crate::ui::menu_bar::MenuSet,
     active: usize,
     active_tool: Option<String>,
     pub wireframe: bool,
@@ -628,6 +630,7 @@ impl Ribbon {
     pub fn with_modules(modules: Vec<Box<dyn CadModule>>) -> Self {
         Self {
             modules,
+            menu_set: Default::default(),
             active: 0,
             active_tool: None,
             wireframe: false,
@@ -1906,7 +1909,7 @@ impl Ribbon {
             0.0
         };
         let start =
-            app_menu::COMPACT_W + TAB_ROW_GAP + qat + crate::ui::menu_bar::menus_width(is_start);
+            app_menu::COMPACT_W + TAB_ROW_GAP + qat + crate::ui::menu_bar::menus_width(&self.menu_set, is_start);
         crate::ui::title_bar::name_room(self.win_w, start, search::MAGNIFIER_W)
             >= metrics::TITLE_NAME_MIN
     }

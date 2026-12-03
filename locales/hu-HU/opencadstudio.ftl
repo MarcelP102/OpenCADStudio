@@ -11779,6 +11779,7 @@ cui =
     .no-groups = Nincs betöltött részleges testreszabási fájl.
     .groups = Betöltött részleges testreszabási fájlok: { $groups }
     .save-failed = A testreszabási fájlokat nem sikerült menteni: { $error }
+    .file-filter = Customization (*.cui)
     .loaded = CUILOAD: „{ $group }” betöltve innen: „{ $path }”.
     .load-failed = CUILOAD: „{ $path }” nem olvasható: { $error }
     .unload-usage = Használat: CUIUNLOAD <group> — részleges testreszabási fájl eltávolítása.

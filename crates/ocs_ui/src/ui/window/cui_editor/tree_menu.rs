@@ -1,4 +1,4 @@
-//! The tree's right-click menus, as BricsCAD's: on the group, load or
+//! The tree's right-click menus: on the group, load or
 //! start a partial file and add a toolbar or menu; on a toolbar or a menu,
 //! add what goes in it; on an item, add after it, move it, delete it.
 

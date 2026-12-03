@@ -55,7 +55,8 @@ pub struct ListControl {
     pub id: String,
     /// What it shows when closed.
     pub shown: String,
-    /// Its options: label, and the command line that picks it.
+    /// Its options: label, and the command line that picks it. Left empty
+    /// while the list is closed: nothing but an open list reads them.
     pub items: Vec<(String, String)>,
     pub current: Option<usize>,
     /// Its picture as a button down a side.
@@ -89,9 +90,7 @@ pub fn list_control<'a>(
     let close = Message::Toolbars(Msg::ListClose);
     let head: Element<'a, Message> = if vertical {
         let side = tm::button(size);
-        let bytes = list
-            .icon
-            .unwrap_or_else(super::button::placeholder_icon);
+        let bytes = list.icon.unwrap_or_else(super::button::placeholder_icon);
         let face: Element<'a, Message> = crate::ui::icons::tool(bytes, tm::icon(size));
         let btn = button(
             container(face)
@@ -118,9 +117,11 @@ pub fn list_control<'a>(
         let head = container(head).width(Length::Fixed(width));
         crate::ui::kit::tooltip(head, list.tip.clone(), crate::ui::kit::TipPosition::Bottom)
     };
-    if !list.enabled || list.items.is_empty() {
+    if !list.enabled {
         return head;
     }
+    // The items are only built while the list is open (see `ListControl`).
+    let open = open && !list.items.is_empty();
     let list_w =
         crate::ui::kit::dropdown_width(list.items.iter().map(|(label, _)| label.as_str()), width);
     let current = list.current;
