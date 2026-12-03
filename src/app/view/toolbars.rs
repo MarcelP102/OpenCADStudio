@@ -47,11 +47,28 @@ impl OpenCADStudio {
                 .map_or([0; 4], |g| g.held_rows()),
             busy_flyout: self.busy_flyout(),
         };
-        // The bands run along the drawing area, inside the docked pallets.
-        let (width, height) = crate::ui::wrap_bar::recent_bounds(crate::ui::toolbars::AREA_ID)
-            .map_or(self.win_size, |area| (area.width, area.height));
-        let side_len = crate::ui::wrap_bar::recent_bounds(super::VIEWPORT_CAPTURE_BOUNDS_ID)
-            .map_or(height, |bounds| bounds.height);
+        // The bands run along the drawing area, inside the docked pallets;
+        // the side bands between the top and bottom ones, as a drop
+        // measures them.
+        let room = crate::ui::wrap_bar::recent_bounds(crate::ui::toolbars::AREA_ID).unwrap_or(
+            iced::Rectangle::new(
+                iced::Point::ORIGIN,
+                iced::Size::new(self.win_size.0, self.win_size.1),
+            ),
+        );
+        let width = room.width;
+        let lengths = |alias: &str| {
+            ctx.cui.toolbar(alias).map_or(0.0, |toolbar| {
+                crate::ui::toolbars::band::docked_len(toolbar, ctx.size, false)
+            })
+        };
+        let spans = layout.band_spans(
+            room,
+            crate::ui::style::toolbar_metrics::row_thickness(ctx.size),
+            ctx.held_rows,
+            &lengths,
+        );
+        let side_len = spans[Side::Left.index()].1;
         let mut middle: Vec<Element<'a, Message>> = Vec::new();
         if let Some(left) = band(&ctx, Side::Left, side_len) {
             middle.push(left);

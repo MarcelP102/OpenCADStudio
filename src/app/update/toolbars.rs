@@ -192,11 +192,7 @@ impl OpenCADStudio {
         use crate::ui::toolbars::layout::{drop_target, snap_floating, DropContext};
         use crate::ui::toolbars::{floating, DropTarget, Gesture};
         let size = self.toolbar_button_size();
-        let base = base.unwrap_or_else(|| {
-            let mut layout = self.toolbar_layout();
-            layout.hide(&alias);
-            layout
-        });
+        let base = base.unwrap_or_else(|| self.toolbar_drag_base(&alias));
         let Some(toolbar) = self.cui.resolved().toolbar(&alias).cloned() else {
             return;
         };
@@ -217,7 +213,7 @@ impl OpenCADStudio {
                 cui.toolbar(other)
                     .map_or(0.0, |t| docked_len(t, size, false))
             };
-            settled.settle(area, &lengths);
+            settled.settle(area, tm::row_thickness(size), held_rows, &lengths);
             let ctx = DropContext {
                 area,
                 thickness: tm::row_thickness(size),
@@ -261,7 +257,7 @@ impl OpenCADStudio {
             _ => settled,
         };
         match target {
-            DropTarget::Float(corner) => layout.show(
+            DropTarget::Float(corner) => layout.place(
                 &alias,
                 Placement::Floating {
                     x: corner.x,
@@ -269,7 +265,7 @@ impl OpenCADStudio {
                     cols,
                 },
             ),
-            docked => layout.apply_drop(&alias, docked),
+            docked => layout.apply_drop_held(&alias, docked),
         }
         *self.toolbar_layout_mut() = layout;
         self.toolbars_ui.gesture = Some(Gesture::Drag {
@@ -291,6 +287,27 @@ impl OpenCADStudio {
         crate::ui::wrap_bar::recent_bounds(crate::ui::toolbars::AREA_ID).unwrap_or(window)
     }
 
+    /// The layout a drag of `alias` starts from: the others as drawn, in
+    /// the rows they are shown in, so taking it out moves none of them.
+    fn toolbar_drag_base(&self, alias: &str) -> crate::ui::toolbars::ToolbarLayout {
+        use crate::ui::toolbars::band::docked_len;
+        let size = self.toolbar_button_size();
+        let cui = self.cui.resolved();
+        let lengths = |other: &str| {
+            cui.toolbar(other)
+                .map_or(0.0, |t| docked_len(t, size, false))
+        };
+        let mut layout = self.toolbar_layout();
+        layout.settle(
+            self.toolbar_area(),
+            crate::ui::style::toolbar_metrics::row_thickness(size),
+            [0; 4],
+            &lengths,
+        );
+        layout.lift(alias);
+        layout
+    }
+
     /// The rows on each side of the current layout, as the bands show them.
     fn toolbar_rows_per_side(&self) -> [usize; 4] {
         use crate::ui::toolbars::band::docked_len;
@@ -303,6 +320,7 @@ impl OpenCADStudio {
         crate::ui::toolbars::layout::rows_per_side(
             &self.toolbar_layout(),
             self.toolbar_area(),
+            crate::ui::style::toolbar_metrics::row_thickness(size),
             &lengths,
         )
     }
@@ -371,8 +389,7 @@ impl OpenCADStudio {
                 let layout = self.toolbar_layout();
                 let from = layout.placement(&alias);
                 let held_rows = self.toolbar_rows_per_side();
-                let mut base = layout;
-                base.hide(&alias);
+                let base = self.toolbar_drag_base(&alias);
                 self.toolbars_ui.gesture = Some(Gesture::Drag {
                     alias,
                     grab: None,
@@ -495,7 +512,11 @@ impl OpenCADStudio {
                 self.toolbars_ui.hold = None;
             }
             Msg::PointerUp => {
-                if self.toolbars_ui.gesture.take().is_some() {
+                if let Some(gesture) = self.toolbars_ui.gesture.take() {
+                    // The rows a drag left empty close up.
+                    if matches!(gesture, crate::ui::toolbars::Gesture::Drag { .. }) {
+                        self.toolbar_layout_mut().tidy();
+                    }
                     self.save_config();
                 }
             }
@@ -924,6 +945,48 @@ mod tests {
         let moved = crate::ui::wrap_bar::recent_bounds(&bounds_id("styles")).unwrap();
         assert_eq!(moved.y, styles.y, "on its row");
         assert!(moved.x > styles.x + 40.0, "moved right: {styles:?} -> {moved:?}");
+    }
+
+    /// A docked toolbar dragged along its band keeps its grip under the
+    /// pointer: down the left band and along the top band.
+    #[test]
+    fn a_docked_toolbar_follows_the_pointer() {
+        use crate::ui::toolbars::band::bounds_id;
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        app.win_size = (1400.0, 900.0);
+        app.set_workspace("classic");
+        let draw = |app: &OpenCADStudio| {
+            for _ in 0..2 {
+                let mut ui = iced_test::Simulator::with_size(
+                    iced::Settings::default(),
+                    iced::Size::new(1400.0, 900.0),
+                    app.view_main(),
+                );
+                let _ = ui.snapshot(&iced::Theme::Dark);
+            }
+        };
+        let bounds = |alias: &str| crate::ui::wrap_bar::recent_bounds(&bounds_id(alias)).unwrap();
+        draw(&app);
+        for (alias, step) in [("draw", iced::Vector::new(0.0, 150.0)), ("styles", iced::Vector::new(70.0, 0.0))] {
+            let was = bounds(alias);
+            let grip = iced::Point::new(was.x + 4.0, was.y + 4.0);
+            let _ = app.update_toolbars(Msg::DragStart(alias.into()));
+            let _ = app.update_toolbars(Msg::PointerMove(grip));
+            let _ = app.update_toolbars(Msg::PointerMove(grip + step));
+            draw(&app);
+            let now = bounds(alias);
+            let _ = app.update_toolbars(Msg::PointerUp);
+            draw(&app);
+            let kept = bounds(alias);
+            for at in [now, kept] {
+                let moved = iced::Vector::new(at.x - was.x, at.y - was.y);
+                assert!(
+                    (moved.x - step.x).abs() <= 2.0 && (moved.y - step.y).abs() <= 2.0,
+                    "{alias}: moved {moved:?}, the pointer {step:?} ({was:?} -> {at:?})"
+                );
+            }
+        }
     }
 
     /// Older settings with the ribbon closed open in Classic.

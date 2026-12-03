@@ -197,7 +197,7 @@ fn a_band_keeps_its_rows_while_a_toolbar_is_dragged_away() {
     let mut layout = ToolbarLayout::default();
     layout.show("a", docked(Side::Left, 0, 0.0));
     layout.show("b", docked(Side::Left, 1, 0.0));
-    let held = rows_per_side(&layout, area(), &len);
+    let held = rows_per_side(&layout, area(), THICK, &len);
     assert_eq!(held[Side::Left.index()], 2);
     let mut ctx = ctx(&len);
     // In b's row, which collapses once b is taken out.

@@ -159,6 +159,13 @@ impl ToolbarLayout {
 
     /// Show `alias` at `placement`, or move it there.
     pub fn show(&mut self, alias: &str, placement: Placement) {
+        self.place(alias, placement);
+        self.compact();
+    }
+
+    /// [`show`](Self::show), leaving the rows as they are numbered: while a
+    /// toolbar is dragged, a row it left stays in its band, empty.
+    pub fn place(&mut self, alias: &str, placement: Placement) {
         match self
             .shown
             .iter_mut()
@@ -171,7 +178,6 @@ impl ToolbarLayout {
         if matches!(placement, Placement::Floating { .. }) {
             self.z.push(alias.to_string());
         }
-        self.compact();
     }
 
     /// Hide `alias`. Answers whether it was shown.
@@ -184,6 +190,19 @@ impl ToolbarLayout {
         before != self.shown.len()
     }
 
+    /// Take `alias` out to drag it: the others keep their rows, the one it
+    /// was alone in staying, empty, until [`tidy`](Self::tidy).
+    pub fn lift(&mut self, alias: &str) {
+        self.shown
+            .retain(|(known, _)| !known.eq_ignore_ascii_case(alias));
+        self.z.retain(|known| !known.eq_ignore_ascii_case(alias));
+    }
+
+    /// Close up the empty rows a drag left.
+    pub fn tidy(&mut self) {
+        self.compact();
+    }
+
     /// Bring a floating toolbar to the top.
     pub fn raise(&mut self, alias: &str) {
         if let Some(index) = self.z.iter().position(|k| k.eq_ignore_ascii_case(alias)) {
@@ -194,6 +213,13 @@ impl ToolbarLayout {
 
     /// Put a toolbar where a drop lands.
     pub fn apply_drop(&mut self, alias: &str, target: DropTarget) {
+        self.apply_drop_held(alias, target);
+        self.compact();
+    }
+
+    /// [`apply_drop`](Self::apply_drop) while the drag goes on: the rows
+    /// keep their numbers, an empty one included.
+    pub fn apply_drop_held(&mut self, alias: &str, target: DropTarget) {
         let placement = match target {
             DropTarget::Row { side, row, offset } => Placement::Docked { side, row, offset },
             DropTarget::NewRow { side, row, offset } => {
@@ -226,7 +252,7 @@ impl ToolbarLayout {
                 }
             }
         };
-        self.show(alias, placement);
+        self.place(alias, placement);
     }
 
     /// Number the rows of every side 0, 1, 2… with no empty ones between.
@@ -274,6 +300,10 @@ impl ToolbarLayout {
         let mut current_row = None;
         for (row, offset, alias) in by_row {
             if current_row != Some(row) {
+                // A row left empty by a drag keeps its place.
+                while rows.len() < usize::from(row) {
+                    rows.push(Vec::new());
+                }
                 rows.push(Vec::new());
                 current_row = Some(row);
             }
@@ -306,13 +336,16 @@ impl ToolbarLayout {
     /// long for its band wraps into rows of its own, so each stored row is
     /// a drawn row, and each toolbar's offset is where it is drawn. A drop
     /// is judged on drawn rows, so it lands in the row it is shown on.
-    pub fn settle(&mut self, area: Rectangle, len: &dyn Fn(&str) -> f32) {
+    pub fn settle(
+        &mut self,
+        area: Rectangle,
+        thickness: f32,
+        held: [usize; 4],
+        len: &dyn Fn(&str) -> f32,
+    ) {
+        let spans = self.band_spans(area, thickness, held, len);
         for side in Side::ALL {
-            let band_len = if side.horizontal() {
-                area.width
-            } else {
-                area.height
-            };
+            let (_, band_len) = spans[side.index()];
             let laid = self.rows(side, band_len, len);
             for (index, row) in laid.iter().enumerate() {
                 for slot in row {
@@ -330,6 +363,32 @@ impl ToolbarLayout {
                 }
             }
         }
+    }
+
+    /// Where each side's band runs in `area` (by `Side::index`): its start
+    /// along the band (x for the top and bottom, y for the sides) and its
+    /// length. The top and bottom bands run the area's full width; the side
+    /// bands run between them. A band keeps at least its `held` rows.
+    pub fn band_spans(
+        &self,
+        area: Rectangle,
+        thickness: f32,
+        held: [usize; 4],
+        len: &dyn Fn(&str) -> f32,
+    ) -> [(f32, f32); 4] {
+        let depth = |side: Side| {
+            self.rows(side, area.width, len).len().max(held[side.index()]) as f32 * thickness
+        };
+        let (top, bottom) = (depth(Side::Top), depth(Side::Bottom));
+        let mut out = [(0.0, 0.0); 4];
+        for side in Side::ALL {
+            out[side.index()] = if side.horizontal() {
+                (area.x, area.width)
+            } else {
+                (area.y + top, (area.height - top - bottom).max(0.0))
+            };
+        }
+        out
     }
 
     /// The band's thickness at `side`: one row thickness per row.
@@ -367,15 +426,13 @@ pub struct DropContext<'a> {
 pub fn rows_per_side(
     layout: &ToolbarLayout,
     area: Rectangle,
+    thickness: f32,
     lengths: &dyn Fn(&str) -> f32,
 ) -> [usize; 4] {
+    let spans = layout.band_spans(area, thickness, [0; 4], lengths);
     let mut out = [0; 4];
     for side in Side::ALL {
-        let band_len = if side.horizontal() {
-            area.width
-        } else {
-            area.height
-        };
+        let (_, band_len) = spans[side.index()];
         out[side.index()] = layout.rows(side, band_len, lengths).len();
     }
     out
@@ -398,27 +455,21 @@ pub fn drop_target(
     let mut others = layout.clone();
     others.hide(alias);
     let area = ctx.area;
+    let spans = others.band_spans(area, ctx.thickness, ctx.held, ctx.lengths);
     for side in Side::ALL {
-        let band_len = if side.horizontal() {
-            area.width
-        } else {
-            area.height
-        };
+        let (start, band_len) = spans[side.index()];
         let laid = others.rows(side, band_len, ctx.lengths);
         let rows = laid.len();
         let depth = rows.max(ctx.held[side.index()]) as f32 * ctx.thickness;
-        // Distance from the window edge inwards, and along the row.
+        // Distance from the area's edge inwards, and along the band from
+        // where it starts (the side bands start under the top band).
         let (inward, along) = match side {
-            Side::Top => (point.y - area.y, point.x - area.x),
-            Side::Bottom => (area.y + area.height - point.y, point.x - area.x),
-            Side::Left => (point.x - area.x, point.y - area.y),
-            Side::Right => (area.x + area.width - point.x, point.y - area.y),
+            Side::Top => (point.y - area.y, point.x - start),
+            Side::Bottom => (area.y + area.height - point.y, point.x - start),
+            Side::Left => (point.x - area.x, point.y - start),
+            Side::Right => (area.x + area.width - point.x, point.y - start),
         };
-        let across_ok = if side.horizontal() {
-            point.x >= area.x && point.x <= area.x + area.width
-        } else {
-            point.y >= area.y && point.y <= area.y + area.height
-        };
+        let across_ok = (0.0..=band_len).contains(&along);
         if !across_ok || inward < 0.0 || inward > depth + tm::DROP_MARGIN {
             continue;
         }
