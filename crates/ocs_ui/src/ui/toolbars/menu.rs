@@ -197,7 +197,9 @@ pub fn popup<'a>(items: Vec<Item>, at: Point, area: Size) -> Element<'a, Message
         .on_press(close.clone())
         .on_right_press(close.clone());
     let room = area.height - y;
-    let menu = container(crate::ui::kit::menu::with_submenus_within(items, close, room))
+    // Coming onto another row closes the open submenu, not the menu.
+    let leave_sub = Message::Toolbars(Msg::MenuSub(None));
+    let menu = container(crate::ui::kit::menu::with_submenus_within(items, leave_sub, room))
         .width(Length::Fill)
         .height(Length::Fill)
         .padding(iced::Padding::ZERO.top(y).left(x));
@@ -344,5 +346,38 @@ impl<'a> Widget<Message, Theme, Renderer> for RightPress<'a> {
 impl<'a> From<RightPress<'a>> for Element<'a, Message> {
     fn from(w: RightPress<'a>) -> Self {
         Element::new(w)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::style::kit_metrics as km;
+
+    /// Coming onto a row of the menu closes an open submenu, never the
+    /// menu itself (it did, once the pointer left the toolbars).
+    #[test]
+    fn hovering_a_row_keeps_the_menu_open() {
+        let items = vec![
+            Item::new("Lock", Message::Noop),
+            Item::new("Customize", Message::Noop),
+        ];
+        let mut ui = iced_test::simulator::Simulator::with_size(
+            iced::Settings::default(),
+            (400.0, 300.0),
+            popup(items, Point::new(20.0, 20.0), Size::new(400.0, 300.0)),
+        );
+        let row = Point::new(60.0, 20.0 + km::MENU_PAD_Y + km::LINE + 1.5 * km::MENU_ITEM_H);
+        ui.point_at(row);
+        ui.simulate([iced::Event::Mouse(iced::mouse::Event::CursorMoved {
+            position: row,
+        })]);
+        let sent: Vec<Message> = ui.into_messages().collect();
+        assert!(sent
+            .iter()
+            .any(|m| matches!(m, Message::Toolbars(Msg::MenuSub(None)))));
+        assert!(!sent
+            .iter()
+            .any(|m| matches!(m, Message::Toolbars(Msg::MenuClose))));
     }
 }
