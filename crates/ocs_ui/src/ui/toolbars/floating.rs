@@ -4,7 +4,7 @@
 //! between. Dragging the right or bottom edge reflows the lines.
 
 use iced::widget::{column, container, mouse_area, pin, row, stack, Space};
-use iced::{Background, Border, Element, Length, Point, Rectangle, Size, Theme};
+use iced::{Background, Element, Length, Padding, Point, Rectangle, Size, Theme};
 
 use super::band::{bounds_id, dots, item_len, Ctx};
 use super::button::{flyout_button, flyout_face, title, tool_button};
@@ -82,7 +82,14 @@ fn strip_style(theme: &Theme) -> container::Style {
 /// The dark line between a strip and the buttons, as between a floating
 /// palette's title bar and its content.
 fn strip_line<'a>() -> Element<'a, Message> {
-    container(Space::new().width(tm::FLOAT_LINE).height(Length::Fill))
+    line(Length::Fixed(tm::FLOAT_LINE), Length::Fill)
+}
+
+/// A dark line `width` by `height`: the strip lines and the contour, each
+/// drawn as a plain 1 px fill so it stays one crisp pixel (a border's
+/// soft inner edge drew a second, lighter one).
+fn line<'a>(width: Length, height: Length) -> Element<'a, Message> {
+    container(Space::new().width(width).height(height))
         .style(|theme: &Theme| container::Style {
             background: Some(Background::Color(chrome::page(theme))),
             ..Default::default()
@@ -151,16 +158,23 @@ fn frame<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, 
 
     let inner = row![grip, strip_line(), body, strip_line(), close].height(Length::Shrink);
     // As a floating palette: its background, and the dark 1 px contour
-    // with its shadow.
-    let framed = container(inner)
-        .padding(tm::FLOAT_BORDER)
+    // with its shadow. The sides frame the row; the top and bottom lie
+    // over it in a layer the row's size, so they run its full width.
+    let border = Length::Fixed(tm::FLOAT_BORDER);
+    let sides = container(
+        row![line(border, Length::Fill), inner, line(border, Length::Fill)]
+            .height(Length::Shrink),
+    )
+    .padding(Padding::ZERO.top(tm::FLOAT_BORDER).bottom(tm::FLOAT_BORDER));
+    let ends = column![
+        line(Length::Fill, border),
+        Space::new().height(Length::Fill),
+        line(Length::Fill, border),
+    ];
+    let contoured = stack![sides, ends];
+    let framed = container(contoured)
         .style(|theme: &Theme| container::Style {
             background: Some(Background::Color(chrome::panel(theme))),
-            border: Border {
-                color: chrome::page(theme),
-                width: tm::FLOAT_BORDER,
-                radius: 0.0.into(),
-            },
             shadow: iced::Shadow {
                 color: iced::Color::BLACK.scale_alpha(tm::FLOAT_SHADOW_ALPHA),
                 offset: iced::Vector::new(0.0, tm::FLOAT_SHADOW_Y),
