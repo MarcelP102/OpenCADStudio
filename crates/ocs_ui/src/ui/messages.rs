@@ -2143,8 +2143,9 @@ pub enum HistoryMsg {
 pub enum ToolWindowFrameMsg {
     /// A tool dialog's title bar was pressed: start moving it.
     Grab(ModalKind),
-    /// A tool dialog's resize grip was pressed.
-    ResizeGrab(ModalKind),
+    /// A tool dialog's resize grip, or an edge or corner of its frame, was
+    /// pressed: the side that follows the pointer.
+    ResizeGrab(ModalKind, iced::window::Direction),
     DragMove(iced::Point),
     DragRelease,
     /// A press on a tool dialog's frame: bring it to the front.

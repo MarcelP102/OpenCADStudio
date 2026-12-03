@@ -11728,6 +11728,7 @@ cui =
     .new-partial = Utwórz częściowy plik dostosowań…
     .select-tool = Wybierz dostępne narzędzie
     .create-tool = Utwórz nowe narzędzie
+    .prop-toolbox = Toolbox
     .prop-image = Obraz
     .prop-tool-id = ID narzędzia
     .prop-name = Nazwa

@@ -5,7 +5,7 @@
 use iced::widget::column;
 use iced::Element;
 
-use super::{msg, Ctx, Msg, Node, TreeTarget};
+use super::{msg, Ctx, Drag, Msg, Node, TreeTarget};
 use crate::ui::cui::{ControlKind, CuiFile, Toolbar, ToolbarItem};
 use crate::ui::kit::tree_row;
 use crate::ui::message::Message;
@@ -78,8 +78,7 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
             .on_press(msg(Msg::SelectToolbar(alias.clone())))
             .on_right_press(msg(Msg::TreeMenu(TreeTarget::Toolbar(alias.clone()))))
             .view(),
-        &alias,
-        None,
+        TreeTarget::Toolbar(alias.clone()),
     ));
     if !open {
         return;
@@ -98,26 +97,30 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
                     index,
                 ))))
                 .view(),
-            &alias,
-            Some(index),
+            TreeTarget::ToolbarItem(alias.clone(), index),
         ));
     }
 }
 
-/// While a command is dragged, a row takes it when it is let go there.
+/// While a tool or a row is dragged, a row takes it when it is let go
+/// there. Always wrapped, so the row keeps its state as a drag starts.
 fn drop_target<'a>(
     ctx: &Ctx<'a>,
     row: Element<'a, Message>,
-    alias: &str,
-    index: Option<usize>,
+    target: TreeTarget,
 ) -> Element<'a, Message> {
-    if ctx.state.dragging.is_none() {
-        return row;
+    let area = iced::widget::mouse_area(row);
+    let Some(drag) = &ctx.state.drag else {
+        return area.into();
+    };
+    // The row a drag was taken from shows the plain pointer.
+    let own = matches!(drag, Drag::Row(from) if *from == target);
+    let area = area.on_release(msg(Msg::DropOn(target)));
+    if own {
+        area.into()
+    } else {
+        area.interaction(iced::mouse::Interaction::Grabbing).into()
     }
-    iced::widget::mouse_area(row)
-        .on_release(msg(Msg::DropOn(alias.to_string(), index)))
-        .interaction(iced::mouse::Interaction::Grabbing)
-        .into()
 }
 
 /// An item's picture in the tree: a tool's icon, else a blank.
@@ -179,7 +182,8 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     .map(|q| q.items.as_slice())
                     .unwrap_or_default();
                 for (index, item) in items.iter().enumerate() {
-                    rows.push(
+                    rows.push(drop_target(
+                        ctx,
                         tree_row(item_label(ctx.cui, item))
                             .depth(2)
                             .caret_room()
@@ -188,7 +192,8 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                             .on_press(msg(Msg::SelectQat(index)))
                             .on_right_press(msg(Msg::TreeMenu(TreeTarget::QatItem(index))))
                             .view(),
-                    );
+                        TreeTarget::QatItem(index),
+                    ));
                 }
             }
             Node::Workspaces => {
@@ -241,7 +246,8 @@ fn menu_rows<'a>(
     if path.is_empty() && ctx.user.menu(top).is_some() {
         title = format!("{title}  ({})", crate::tr!("cui", "edited"));
     }
-    out.push(
+    out.push(drop_target(
+        ctx,
         tree_row(title)
             .depth(depth)
             .fold(open, msg(Msg::FoldMenu(key)))
@@ -253,7 +259,8 @@ fn menu_rows<'a>(
                 path.clone(),
             )))))
             .view(),
-    );
+        TreeTarget::Menu((top.to_string(), path.clone())),
+    ));
     if !open {
         return;
     }
@@ -262,7 +269,8 @@ fn menu_rows<'a>(
         child.push(index);
         match entry {
             MenuItem::Sub(sub) => menu_rows(ctx, top, sub, child, depth + 1, out),
-            MenuItem::Item(tool) => out.push(
+            MenuItem::Item(tool) => out.push(drop_target(
+                ctx,
                 tree_row(crate::ui::menu_bar::shown_title(&tool.title))
                     .depth(depth + 1)
                     .caret_room()
@@ -280,10 +288,12 @@ fn menu_rows<'a>(
                             .as_ref()
                             .is_some_and(|(t, p)| t == top && *p == child),
                     )
-                    .on_press(msg(Msg::SelectMenu((top.to_string(), child))))
+                    .on_press(msg(Msg::SelectMenu((top.to_string(), child.clone()))))
                     .view(),
-            ),
-            MenuItem::Separator => out.push(
+                TreeTarget::Menu((top.to_string(), child)),
+            )),
+            MenuItem::Separator => out.push(drop_target(
+                ctx,
                 tree_row("———")
                     .depth(depth + 1)
                     .caret_room()
@@ -297,9 +307,10 @@ fn menu_rows<'a>(
                             .as_ref()
                             .is_some_and(|(t, p)| t == top && *p == child),
                     )
-                    .on_press(msg(Msg::SelectMenu((top.to_string(), child))))
+                    .on_press(msg(Msg::SelectMenu((top.to_string(), child.clone()))))
                     .view(),
-            ),
+                TreeTarget::Menu((top.to_string(), child)),
+            )),
         }
     }
 }

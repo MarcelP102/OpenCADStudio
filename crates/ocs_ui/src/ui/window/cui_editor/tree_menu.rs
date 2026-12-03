@@ -9,6 +9,7 @@ fn add_tool() -> Msg {
     Msg::Dialog(Some(Dialog::Tool {
         create: false,
         picked: None,
+        toolbox: String::new(),
         draft: ToolDraft::default(),
     }))
 }

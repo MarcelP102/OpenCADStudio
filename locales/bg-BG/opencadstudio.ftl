@@ -11726,6 +11726,7 @@ cui =
     .new-partial = Създаване на частичен файл за персонализиране…
     .select-tool = Избор на наличен инструмент
     .create-tool = Създаване на нов инструмент
+    .prop-toolbox = Toolbox
     .prop-image = Изображение
     .prop-tool-id = ID на инструмента
     .prop-name = Име

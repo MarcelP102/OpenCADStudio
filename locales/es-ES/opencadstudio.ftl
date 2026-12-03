@@ -11726,6 +11726,7 @@ cui =
     .new-partial = Crear un archivo de personalización parcial…
     .select-tool = Seleccionar herramienta disponible
     .create-tool = Crear herramienta nueva
+    .prop-toolbox = Toolbox
     .prop-image = Imagen
     .prop-tool-id = ID de herramienta
     .prop-name = Nombre

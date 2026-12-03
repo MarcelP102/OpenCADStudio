@@ -11730,6 +11730,7 @@ cui =
     .new-partial = Создать частичный файл адаптации…
     .select-tool = Выбрать доступный инструмент
     .create-tool = Создать новый инструмент
+    .prop-toolbox = Toolbox
     .prop-image = Изображение
     .prop-tool-id = ID инструмента
     .prop-name = Имя

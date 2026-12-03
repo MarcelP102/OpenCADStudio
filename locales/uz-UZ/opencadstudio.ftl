@@ -11725,6 +11725,7 @@ cui =
     .new-partial = Yangi qisman moslash faylini yaratish…
     .select-tool = Mavjud asbobni tanlash
     .create-tool = Yangi asbob yaratish
+    .prop-toolbox = Toolbox
     .prop-image = Rasm
     .prop-tool-id = Asbob ID
     .prop-name = Nomi

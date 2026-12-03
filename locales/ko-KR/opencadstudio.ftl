@@ -11715,6 +11715,7 @@ cui =
     .new-partial = 새 부분 사용자화 파일 만들기…
     .select-tool = 사용 가능한 도구 선택
     .create-tool = 새 도구 만들기
+    .prop-toolbox = Toolbox
     .prop-image = 이미지
     .prop-tool-id = 도구 ID
     .prop-name = 이름

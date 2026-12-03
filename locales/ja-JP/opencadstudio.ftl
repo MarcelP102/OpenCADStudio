@@ -11704,6 +11704,7 @@ cui =
     .new-partial = 部分カスタマイズ ファイルを新規作成…
     .select-tool = 使用可能なツールを選択
     .create-tool = 新しいツールを作成
+    .prop-toolbox = Toolbox
     .prop-image = イメージ
     .prop-tool-id = ツール ID
     .prop-name = 名前

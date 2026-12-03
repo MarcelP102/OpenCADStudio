@@ -398,6 +398,35 @@ fn kit_frame<'a>(
         .into()
 }
 
+/// A tool dialog in the kit's frame, as [`kit_frame`]: the head (which
+/// moves it) and its hairline overlay a spacer as tall, so the content
+/// alone sets the size; every edge and corner resizes it, as a window's.
+fn kit_tool_frame<'a>(
+    title: impl iced::widget::text::IntoFragment<'a>,
+    content: impl Into<Element<'a, Message>>,
+    close: Message,
+    grab: Message,
+    resize: Box<dyn Fn(iced::window::Direction) -> Message>,
+    measured: Box<dyn Fn(Size) -> Message>,
+) -> Element<'a, Message> {
+    use crate::ui::kit::form;
+    use crate::ui::style::kit_metrics as km;
+    let head_h = km::TITLE_H + km::line();
+    let measured_content = sensor(content).on_resize(measured);
+    let body_base = column![Space::new().height(Length::Fixed(head_h)), measured_content];
+    let head = column![
+        form::head(title.into_fragment().into_owned(), close, Some(grab)),
+        form::hline()
+    ]
+    .width(Length::Fill)
+    .height(Length::Fixed(head_h));
+    // Inset by the hairline, so the head's background does not cover it.
+    let framed = container(stack![body_base, head])
+        .padding(km::line())
+        .style(form::frame_style);
+    crate::ui::title_bar::with_resize_edges_by(framed.into(), true, resize)
+}
+
 /// A dialog in the app's standard frame: its name centred, the red ✕.
 fn standard_frame<'a>(
     title: impl iced::widget::text::IntoFragment<'a>,
@@ -525,7 +554,8 @@ pub const DETACH_BUTTON_ID: &str = "detach-palette";
 pub struct ToolFrameMessages {
     pub close: Message,
     pub grab: Message,
-    pub resize: Message,
+    /// A press on the grip, or an edge or corner, by the side it moves.
+    pub resize: Box<dyn Fn(iced::window::Direction) -> Message>,
     pub raise: Message,
     /// The content's measured size.
     pub measured: Box<dyn Fn(Size) -> Message>,
@@ -534,11 +564,14 @@ pub struct ToolFrameMessages {
 /// A tool dialog: framed like [`modal`], but with no backdrop, so the drawing
 /// and everything else stay usable around it. `offset` shifts it from the
 /// centre of the area it is drawn over; only the frame takes the pointer.
+/// With `kit` it is in the kit's frame (as [`ModalOptions::KIT`]), its
+/// content bringing its own padding and footer.
 pub fn tool_frame<'a>(
     title: impl iced::widget::text::IntoFragment<'a>,
     content: impl Into<Element<'a, Message>>,
     offset: Vector,
     messages: ToolFrameMessages,
+    kit: bool,
 ) -> Element<'a, Message> {
     let ToolFrameMessages {
         close,
@@ -547,6 +580,10 @@ pub fn tool_frame<'a>(
         raise,
         measured,
     } = messages;
+    if kit {
+        let framed = kit_tool_frame(title, content, close, grab, resize, measured);
+        return place_tool_frame(framed, raise, offset);
+    }
     let close = button(crate::ui::icons::themed_danger(
         crate::ui::icons::CLOSE,
         13.0,
@@ -594,7 +631,7 @@ pub fn tool_frame<'a>(
         ))
         .padding([0, 2]),
     )
-    .on_press(resize)
+    .on_press(resize(iced::window::Direction::SouthEast))
     .interaction(iced::mouse::Interaction::ResizingDiagonallyDown);
     let body = stack![
         body_base,
@@ -621,7 +658,16 @@ pub fn tool_frame<'a>(
             },
             ..Default::default()
         });
-    // The frame is opaque to the pointer; around it the drawing takes it.
+    place_tool_frame(framed, raise, offset)
+}
+
+/// A tool dialog's frame `offset` from the centre: opaque to the pointer
+/// (a press sends `raise`); around it the drawing takes it.
+fn place_tool_frame<'a>(
+    framed: impl Into<Element<'a, Message>>,
+    raise: Message,
+    offset: Vector,
+) -> Element<'a, Message> {
     let framed = opaque(mouse_area(framed).on_press(raise));
     let pad = Padding {
         top: offset.y.max(0.0) * 2.0,

@@ -11724,6 +11724,7 @@ cui =
     .new-partial = Neue Teil-Anpassungsdatei erstellen…
     .select-tool = Verfügbares Werkzeug wählen
     .create-tool = Neues Werkzeug erstellen
+    .prop-toolbox = Werkzeugkasten
     .prop-image = Bild
     .prop-tool-id = Werkzeug-ID
     .prop-name = Name

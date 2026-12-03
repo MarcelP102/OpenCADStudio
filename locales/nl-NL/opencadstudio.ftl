@@ -11724,6 +11724,7 @@ cui =
     .new-partial = Nieuw gedeeltelijk aanpassingsbestand maken…
     .select-tool = Beschikbaar gereedschap kiezen
     .create-tool = Nieuw gereedschap maken
+    .prop-toolbox = Gereedschapskist
     .prop-image = Afbeelding
     .prop-tool-id = Gereedschap-ID
     .prop-name = Naam

@@ -21,17 +21,30 @@ pub fn popover<'a>(
     body: impl Into<Element<'a, Message>>,
     footer: Option<Element<'a, Message>>,
 ) -> Element<'a, Message> {
+    popover_w(title, on_close, body, footer, km::FORM_W, None)
+}
+
+/// A [`popover`] `width` px wide, for a form with more to show; a press on
+/// its head sends `grab` (a popover that moves).
+pub fn popover_w<'a>(
+    title: impl Into<String>,
+    on_close: Message,
+    body: impl Into<Element<'a, Message>>,
+    footer: Option<Element<'a, Message>>,
+    width: f32,
+    grab: Option<Message>,
+) -> Element<'a, Message> {
     let body = container(body).width(Length::Fill).padding(body_padding());
     // The dark hairline runs round the outside, under the head and over
     // the footer; nothing else inside is outlined.
-    let mut content = column![head(title, on_close, None), hline(), body];
+    let mut content = column![head(title, on_close, grab), hline(), body];
     if let Some(footer) = footer {
         content = content.push(hline()).push(footer);
     }
     // Inset by the outline, so the head's and footer's own backgrounds do
     // not paint over it.
     let framed = container(content)
-        .width(Length::Fixed(km::FORM_W))
+        .width(Length::Fixed(width))
         .padding(km::line())
         .style(frame_style);
     mouse_area(framed).on_press(Message::Noop).into()
@@ -282,10 +295,49 @@ pub fn check<'a>(
     .into()
 }
 
-/// A choice of several: [`check`] that shows `selected`, and sends
-/// `on_select` when pressed while not.
+/// A choice of several: a round button, filled with a dot while
+/// `selected`; a press on it or its name sends `on_select`. Laid out as a
+/// [`check`] row.
 pub fn radio<'a>(name: impl Into<String>, selected: bool, on_select: Message) -> Element<'a, Message> {
-    check(name, selected, (!selected).then_some(on_select).or(Some(Message::Noop)))
+    let dot = iced::widget::radio("", (), selected.then_some(()), {
+        let on_select = on_select.clone();
+        move |_| on_select.clone()
+    })
+    .size(km::FORM_CHECK)
+    .spacing(0)
+    .style(radio_style);
+    let name = mouse_area(container(row_label(name.into(), true)).width(Length::Fill)).on_press(on_select);
+    container(iced::widget::row![dot, name].spacing(km::FORM_CHECK_GAP).align_y(iced::Center))
+        .width(Length::Fill)
+        .height(Length::Fixed(km::FORM_ROW_H))
+        .padding(Padding::ZERO.left(km::FORM_LABEL_X))
+        .align_y(iced::Center)
+        .into()
+}
+
+/// A radio button in the check box's colours: the accent ring and dot
+/// when picked, the field's edge when not.
+fn radio_style(theme: &Theme, status: iced::widget::radio::Status) -> iced::widget::radio::Style {
+    use iced::widget::radio::Status;
+    let (selected, hovered) = match status {
+        Status::Active { is_selected } => (is_selected, false),
+        Status::Hovered { is_selected } => (is_selected, true),
+    };
+    iced::widget::radio::Style {
+        background: Background::Color(if hovered && !selected {
+            chrome::hover(theme)
+        } else {
+            chrome::surface(theme)
+        }),
+        dot_color: chrome::accent(theme),
+        border_width: km::line(),
+        border_color: if selected || hovered {
+            chrome::accent(theme)
+        } else {
+            chrome::muted(theme)
+        },
+        text_color: None,
+    }
 }
 
 /// A three-state check box (no label): checked, cleared, or mixed

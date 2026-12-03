@@ -11726,6 +11726,7 @@ cui =
     .new-partial = Δημιουργία μερικού αρχείου προσαρμογής…
     .select-tool = Επιλογή διαθέσιμου εργαλείου
     .create-tool = Δημιουργία νέου εργαλείου
+    .prop-toolbox = Toolbox
     .prop-image = Εικόνα
     .prop-tool-id = ID εργαλείου
     .prop-name = Όνομα

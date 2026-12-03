@@ -11717,6 +11717,7 @@ cui =
     .new-partial = ສ້າງໄຟລ໌ປັບແຕ່ງບາງສ່ວນໃໝ່…
     .select-tool = ເລືອກເຄື່ອງມືທີ່ມີ
     .create-tool = ສ້າງເຄື່ອງມືໃໝ່
+    .prop-toolbox = Toolbox
     .prop-image = ຮູບພາບ
     .prop-tool-id = ID ເຄື່ອງມື
     .prop-name = ຊື່

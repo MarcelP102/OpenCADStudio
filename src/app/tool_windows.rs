@@ -67,11 +67,23 @@ impl ToolWindow {
     }
 }
 
+/// The sides that `side` moves: east, west, south, north.
+fn resize_sides(side: iced::window::Direction) -> (bool, bool, bool, bool) {
+    use iced::window::Direction as D;
+    (
+        matches!(side, D::East | D::NorthEast | D::SouthEast),
+        matches!(side, D::West | D::NorthWest | D::SouthWest),
+        matches!(side, D::South | D::SouthEast | D::SouthWest),
+        matches!(side, D::North | D::NorthEast | D::NorthWest),
+    )
+}
+
 /// A tool frame being dragged or resized.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ToolDrag {
     pub kind: ModalKind,
-    pub resizing: bool,
+    /// The side being dragged; none while the frame is moved.
+    pub resizing: Option<iced::window::Direction>,
     pub last: Option<Point>,
 }
 
@@ -378,9 +390,10 @@ impl OpenCADStudio {
                 } else {
                     geometry.0
                 };
-                // Desktop: a dialog opens in a window of its own.
+                // Desktop: a dialog opens in a window of its own; Customize
+                // stays in the main window, in the kit's frame.
                 #[cfg(not(target_arch = "wasm32"))]
-                let wants_window = self.windows.main_window.is_some();
+                let wants_window = self.windows.main_window.is_some() && kind != ModalKind::Cui;
                 #[cfg(not(target_arch = "wasm32"))]
                 let opener = self.dialog_opener();
                 // A dialog that just opened has the keyboard, as a modal had.
@@ -608,7 +621,11 @@ impl OpenCADStudio {
         }
     }
 
-    pub(crate) fn on_tool_grab(&mut self, kind: ModalKind, resizing: bool) -> Task<Message> {
+    pub(crate) fn on_tool_grab(
+        &mut self,
+        kind: ModalKind,
+        resizing: Option<iced::window::Direction>,
+    ) -> Task<Message> {
         if self
             .active_modal
             .is_some_and(|active| !self.tool_open(active))
@@ -641,13 +658,16 @@ impl OpenCADStudio {
         let Some(tool) = self.tool_ui.tool_windows.iter_mut().find(|tool| tool.kind == kind) else {
             return Task::none();
         };
-        if resizing {
-            // Same rule as a modal's grip: the natural size is the floor, and
-            // the centre moves half the growth so the top-left corner stays.
-            let nx = (tool.resize.x + dx).max(0.0);
-            let ny = (tool.resize.y + dy).max(0.0);
-            tool.offset.x += (nx - tool.resize.x) * 0.5;
-            tool.offset.y += (ny - tool.resize.y) * 0.5;
+        if let Some(side) = resizing {
+            // The natural size is the floor, and the centre moves half the
+            // growth, toward the side dragged, so the opposite side stays.
+            let (east, west, south, north) = resize_sides(side);
+            let sx = if east { 1.0 } else if west { -1.0 } else { 0.0 };
+            let sy = if south { 1.0 } else if north { -1.0 } else { 0.0 };
+            let nx = (tool.resize.x + sx * dx).max(0.0);
+            let ny = (tool.resize.y + sy * dy).max(0.0);
+            tool.offset.x += sx * (nx - tool.resize.x) * 0.5;
+            tool.offset.y += sy * (ny - tool.resize.y) * 0.5;
             tool.resize = Vector::new(nx, ny);
         } else {
             tool.offset.x += dx;
@@ -687,12 +707,16 @@ impl OpenCADStudio {
                 crate::ui::modal::ToolFrameMessages {
                     close: Message::ToolWindow(kind, Box::new(Message::CloseModal)),
                     grab: Message::ToolWindowFrame(ToolWindowFrameMsg::Grab(kind)),
-                    resize: Message::ToolWindowFrame(ToolWindowFrameMsg::ResizeGrab(kind)),
+                    resize: Box::new(move |side| {
+                        Message::ToolWindowFrame(ToolWindowFrameMsg::ResizeGrab(kind, side))
+                    }),
                     raise: Message::ToolWindowFrame(ToolWindowFrameMsg::Raise(kind)),
                     measured: Box::new(move |size| {
                         Message::ToolWindow(kind, Box::new(Message::Modal(ModalMsg::ContentResized(size))))
                     }),
                 },
+                // Customize is a kit window, as its Manage dialog is.
+                kind == ModalKind::Cui,
             ));
         }
         // A dialog bound for a window of its own is laid out once off screen,
@@ -725,10 +749,18 @@ impl OpenCADStudio {
                 mouse_area(Space::new().width(Fill).height(Fill))
                     .on_move(|v0| Message::ToolWindowFrame(ToolWindowFrameMsg::DragMove(v0)))
                     .on_release(Message::ToolWindowFrame(ToolWindowFrameMsg::DragRelease))
-                    .interaction(if drag.resizing {
-                        iced::mouse::Interaction::ResizingDiagonallyDown
-                    } else {
-                        iced::mouse::Interaction::Grabbing
+                    .interaction(match drag.resizing.map(resize_sides) {
+                        None => iced::mouse::Interaction::Grabbing,
+                        Some((true, _, true, _) | (_, true, _, true)) => {
+                            iced::mouse::Interaction::ResizingDiagonallyDown
+                        }
+                        Some((true, _, _, true) | (_, true, true, _)) => {
+                            iced::mouse::Interaction::ResizingDiagonallyUp
+                        }
+                        Some((true, _, _, _) | (_, true, _, _)) => {
+                            iced::mouse::Interaction::ResizingHorizontally
+                        }
+                        Some(_) => iced::mouse::Interaction::ResizingVertically,
                     })
                     .into(),
             );
@@ -1296,7 +1328,8 @@ impl OpenCADStudio {
                 } else {
                     0.0
                 };
-                let content = crate::ui::title_bar::window_outline(content, line);
+                let active = self.windows.focused_window == Some(id);
+                let content = crate::ui::title_bar::window_outline(content, line, active);
                 // Without a system frame the window's edges are the app's;
                 // folded down to its title bar it is not resized.
                 let content = crate::ui::title_bar::with_resize_edges_by(
@@ -2668,5 +2701,39 @@ pub(in crate::app) mod tests {
         app.active_tab = 0;
         let _ = app.update_root(Message::Noop);
         assert!(!app.tool_open(ModalKind::DraftingSettings));
+    }
+}
+
+#[cfg(test)]
+mod resize_tests {
+    use super::*;
+
+    /// Each edge of a tool dialog moves only its own side: the opposite
+    /// side stays where it was, and the natural size is the floor.
+    #[test]
+    fn a_tool_dialog_resizes_from_the_side_dragged() {
+        use iced::window::Direction;
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.open_customize(None);
+        let _ = app.settle_tool_windows();
+        let drag = |app: &mut OpenCADStudio, side: Option<Direction>, from: (f32, f32), to: (f32, f32)| {
+            let _ = app.on_tool_grab(ModalKind::Cui, side);
+            let _ = app.on_tool_drag_move(Point::new(from.0, from.1));
+            let _ = app.on_tool_drag_move(Point::new(to.0, to.1));
+            let _ = app.on_tool_drag_release();
+            let tool = app.tool_ui.tool_windows.iter().find(|tool| tool.kind == ModalKind::Cui).unwrap();
+            (tool.resize, tool.offset)
+        };
+        // The left edge 40 px out: 40 wider, the centre 20 to the left.
+        let (resize, offset) = drag(&mut app, Some(Direction::West), (100.0, 100.0), (60.0, 100.0));
+        assert_eq!((resize, offset), (Vector::new(40.0, 0.0), Vector::new(-20.0, 0.0)));
+        // The bottom-right corner 10 down and right.
+        let (resize, offset) = drag(&mut app, Some(Direction::SouthEast), (0.0, 0.0), (10.0, 10.0));
+        assert_eq!((resize, offset), (Vector::new(50.0, 10.0), Vector::new(-15.0, 5.0)));
+        // The top edge pulled far down: no smaller than its natural size.
+        let (resize, _) = drag(&mut app, Some(Direction::North), (0.0, 0.0), (0.0, 500.0));
+        assert_eq!(resize, Vector::new(50.0, 0.0));
     }
 }

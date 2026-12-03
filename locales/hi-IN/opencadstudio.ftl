@@ -11714,6 +11714,7 @@ cui =
     .new-partial = नई आंशिक अनुकूलन फ़ाइल बनाएँ…
     .select-tool = उपलब्ध टूल चुनें
     .create-tool = नया टूल बनाएँ
+    .prop-toolbox = Toolbox
     .prop-image = छवि
     .prop-tool-id = टूल ID
     .prop-name = नाम

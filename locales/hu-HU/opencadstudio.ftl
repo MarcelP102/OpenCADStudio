@@ -11704,6 +11704,7 @@ cui =
     .new-partial = Új részleges testreszabási fájl…
     .select-tool = Elérhető eszköz kiválasztása
     .create-tool = Új eszköz létrehozása
+    .prop-toolbox = Toolbox
     .prop-image = Kép
     .prop-tool-id = Eszközazonosító
     .prop-name = Név

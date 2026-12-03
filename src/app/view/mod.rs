@@ -4388,6 +4388,11 @@ bg={bg_ms:.1}ms n={view_count}"
         );
         // Without a system frame and not maximized, the window's outline.
         let outlined = crate::ui::title_bar::frameless() && !self.windows.main_maximized;
+        #[cfg(not(target_arch = "wasm32"))]
+        let active = self.windows.focused_window.is_some()
+            && self.windows.focused_window == self.windows.main_window;
+        #[cfg(target_arch = "wasm32")]
+        let active = false;
         let framed = crate::ui::title_bar::window_outline(
             iced::widget::stack![top, controls],
             if outlined {
@@ -4395,6 +4400,7 @@ bg={bg_ms:.1}ms n={view_count}"
             } else {
                 0.0
             },
+            active,
         );
         crate::ui::title_bar::with_resize_edges(
             framed,

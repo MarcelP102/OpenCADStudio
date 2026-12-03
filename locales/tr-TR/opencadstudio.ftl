@@ -11645,6 +11645,7 @@ cui =
     .new-partial = Yeni kısmi özelleştirme dosyası oluştur…
     .select-tool = Kullanılabilir aracı seç
     .create-tool = Yeni araç oluştur
+    .prop-toolbox = Toolbox
     .prop-image = Görüntü
     .prop-tool-id = Araç kimliği
     .prop-name = Ad

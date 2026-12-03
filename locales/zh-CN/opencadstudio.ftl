@@ -11695,6 +11695,7 @@ cui =
     .new-partial = 新建局部自定义文件…
     .select-tool = 选择可用工具
     .create-tool = 新建工具
+    .prop-toolbox = Toolbox
     .prop-image = 图像
     .prop-tool-id = 工具 ID
     .prop-name = 名称

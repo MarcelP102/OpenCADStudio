@@ -11732,6 +11732,7 @@ cui =
     .new-partial = Vytvořit dílčí soubor přizpůsobení…
     .select-tool = Vybrat dostupný nástroj
     .create-tool = Vytvořit nový nástroj
+    .prop-toolbox = Toolbox
     .prop-image = Obrázek
     .prop-tool-id = ID nástroje
     .prop-name = Název

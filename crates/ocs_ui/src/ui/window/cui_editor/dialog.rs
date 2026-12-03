@@ -15,6 +15,36 @@ use crate::ui::style::text as ui_text;
 
 /// The pick list's height in the "Add tool" dialog.
 const PICK_H: f32 = 220.0;
+/// The "Add tool" dialog's width: room for a tool's help and command.
+const TOOL_W: f32 = 520.0;
+
+/// A field of the "Add tool" dialog: typed into for `field`, else the
+/// picked tool's value, greyed.
+fn tool_input<'a>(value: &str, field: Option<ToolField>) -> Element<'a, Message> {
+    let input = text_input("", value)
+        .size(ui_text::UI)
+        .padding([2, 6])
+        .style(tool_field_style);
+    match field {
+        Some(field) => input
+            .on_input(move |s| msg(Msg::DialogField(field, s)))
+            .on_submit(msg(Msg::DialogOk))
+            .into(),
+        None => input.into(),
+    }
+}
+
+/// The form's field, its text greyed while it only shows a value.
+fn tool_field_style(
+    theme: &iced::Theme,
+    status: iced::widget::text_input::Status,
+) -> iced::widget::text_input::Style {
+    let mut style = field_style(theme, status);
+    if matches!(status, iced::widget::text_input::Status::Disabled) {
+        style.value = crate::ui::style::chrome::muted(theme);
+    }
+    style
+}
 
 fn field<'a>(value: &str, on_input: impl Fn(String) -> Msg + 'a) -> Element<'a, Message> {
     text_input("", value)
@@ -47,7 +77,7 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
                 TitleFor::Menu => crate::tr!("cui", "append-menu"),
                 TitleFor::Submenu => crate::tr!("cui", "append-submenu"),
             };
-            kit::form::popover(
+            popover(
                 heading,
                 close.clone(),
                 kit::form::rows(vec![kit::form::row(
@@ -60,9 +90,11 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
         Dialog::Tool {
             create,
             picked,
+            toolbox,
             draft,
         } => {
-            let mut parts = vec![
+            // Which: an available tool, or a new one, in a framed group.
+            let choice = container(column![
                 kit::form::radio(
                     crate::tr!("cui", "select-tool"),
                     !create,
@@ -73,51 +105,81 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
                     *create,
                     msg(Msg::DialogCreate(true)),
                 ),
+            ])
+            .width(Length::Fill)
+            .padding(km::line())
+            .style(super::well_style);
+            // The fields show the picked tool, greyed; for a new tool they
+            // are typed into.
+            let empty = super::ToolDraft::default();
+            let shown = if *create {
+                draft
+            } else {
+                picked.as_ref().unwrap_or(&empty)
+            };
+            let tool_field = |name: String, value: &str, field: ToolField| {
+                kit::form::row(name, tool_input(value, create.then_some(field)))
+            };
+            let mut parts = vec![
+                choice.into(),
+                kit::form::row(
+                    crate::tr!("cui", "prop-toolbox"),
+                    tool_input(if *create { "" } else { toolbox }, None),
+                ),
+                tool_field(
+                    crate::tr!("cui", "prop-title"),
+                    &shown.title,
+                    ToolField::Title,
+                ),
+                tool_field(crate::tr!("cui", "prop-help"), &shown.help, ToolField::Help),
+                tool_field(
+                    crate::tr!("cui", "prop-command"),
+                    &shown.command,
+                    ToolField::Command,
+                ),
+                tool_field(
+                    crate::tr!("cui", "prop-image"),
+                    &shown.image,
+                    ToolField::Image,
+                ),
             ];
+            if *create {
+                parts.push(kit::form::hint(crate::tr!("cui", "image-hint"), false));
+            }
+            // The tools to pick from, still while a new one is made.
+            parts.push(
+                kit::search_field(&crate::tr!("cui", "search"), &ctx.state.search, |s| {
+                    msg(Msg::Search(s))
+                })
+                .into(),
+            );
+            let rows = super::tools::rows(
+                ctx,
+                super::tools::Mode::Pick {
+                    picked: picked.as_ref(),
+                    enabled: !create,
+                },
+            );
+            parts.push(
+                container(scrollable(column(rows)).height(Length::Fill))
+                    .height(Length::Fixed(PICK_H))
+                    .width(Length::Fill)
+                    .padding(km::line())
+                    .style(super::well_style)
+                    .into(),
+            );
             let ok = if *create {
-                parts.extend([
-                    kit::form::row(
-                        crate::tr!("cui", "prop-title"),
-                        field(&draft.title, |s| Msg::DialogField(ToolField::Title, s)),
-                    ),
-                    kit::form::row(
-                        crate::tr!("cui", "prop-help"),
-                        field(&draft.help, |s| Msg::DialogField(ToolField::Help, s)),
-                    ),
-                    kit::form::row(
-                        crate::tr!("cui", "prop-command"),
-                        field(&draft.command, |s| Msg::DialogField(ToolField::Command, s)),
-                    ),
-                    kit::form::row(
-                        crate::tr!("cui", "prop-image"),
-                        field(&draft.image, |s| Msg::DialogField(ToolField::Image, s)),
-                    ),
-                    kit::form::hint(crate::tr!("cui", "image-hint"), false),
-                ]);
                 !draft.command.trim().is_empty()
             } else {
-                parts.push(
-                    kit::search_field(&crate::tr!("cui", "search"), &ctx.state.search, |s| {
-                        msg(Msg::Search(s))
-                    })
-                    .into(),
-                );
-                let rows = super::tools::rows(ctx, super::tools::Mode::Pick(picked.as_ref()));
-                parts.push(
-                    container(scrollable(column(rows)).height(Length::Fill))
-                        .height(Length::Fixed(PICK_H))
-                        .width(Length::Fill)
-                        .padding(km::line())
-                        .style(super::well_style)
-                        .into(),
-                );
                 picked.is_some()
             };
-            kit::form::popover(
+            kit::form::popover_w(
                 crate::tr!("cui", "append-tool"),
                 close.clone(),
                 kit::form::rows(parts),
                 Some(ok_cancel(ok)),
+                TOOL_W,
+                Some(msg(Msg::DialogGrab)),
             )
         }
         Dialog::Manage => {
@@ -144,7 +206,7 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
                 crate::tr!("cui", "reset-all"),
                 msg(Msg::ResetAll),
             ));
-            kit::form::popover(
+            popover(
                 crate::tr!("cui", "manage"),
                 close.clone(),
                 kit::form::rows(parts),
@@ -158,5 +220,41 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
     // Over the window, which a press outside the dialog does not reach.
     let catcher =
         mouse_area(Space::new().width(Length::Fill).height(Length::Fill)).on_press(Message::Noop);
-    iced::widget::stack![catcher, container(popover).center(Length::Fill)].into()
+    // In the middle, moved as far as its head was dragged.
+    let at = ctx.state.dialog_at;
+    let placed = container(popover)
+        .center(Length::Fill)
+        .padding(iced::Padding {
+            top: (2.0 * at.y).max(0.0),
+            bottom: (-2.0 * at.y).max(0.0),
+            left: (2.0 * at.x).max(0.0),
+            right: (-2.0 * at.x).max(0.0),
+        });
+    // Always the same shape: while the head is held, the pointer's moves
+    // and its release anywhere over the window move and drop the dialog.
+    let mut layer = mouse_area(iced::widget::stack![catcher, placed]);
+    if ctx.state.dialog_grab.is_some() {
+        layer = layer
+            .on_move(|at| msg(Msg::DialogMove(at)))
+            .on_release(msg(Msg::DialogDrop))
+            .interaction(iced::mouse::Interaction::Grabbing);
+    }
+    layer.into()
+}
+
+/// A popover of the window, moved by its head.
+fn popover<'a>(
+    title: String,
+    on_close: Message,
+    body: impl Into<Element<'a, Message>>,
+    footer: Option<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    kit::form::popover_w(
+        title,
+        on_close,
+        body,
+        footer,
+        km::FORM_W,
+        Some(msg(Msg::DialogGrab)),
+    )
 }

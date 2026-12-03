@@ -11723,6 +11723,7 @@ cui =
     .new-partial = Tạo tệp tùy chỉnh một phần…
     .select-tool = Chọn công cụ có sẵn
     .create-tool = Tạo công cụ mới
+    .prop-toolbox = Toolbox
     .prop-image = Hình ảnh
     .prop-tool-id = ID công cụ
     .prop-name = Tên

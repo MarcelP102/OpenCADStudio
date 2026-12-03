@@ -11725,6 +11725,7 @@ cui =
     .new-partial = Create new partial customization file…
     .select-tool = Select available tool
     .create-tool = Create new tool
+    .prop-toolbox = Toolbox
     .prop-image = Image
     .prop-tool-id = Tool ID
     .prop-name = Name

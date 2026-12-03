@@ -199,6 +199,32 @@ pub fn move_item(
     Ok(to)
 }
 
+/// Move item `from` of toolbar `from_alias` to toolbar `to_alias`: into
+/// the place of its item `to` (it lands after that item when it comes from
+/// above it in the same toolbar, else before), or at its end with no `to`.
+/// Its new index.
+pub fn move_item_to(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    from_alias: &str,
+    from: usize,
+    to_alias: &str,
+    to: Option<usize>,
+) -> Result<usize, EditError> {
+    let same = from_alias.eq_ignore_ascii_case(to_alias);
+    if same && to == Some(from) {
+        return Err(EditError::Missing);
+    }
+    let item = delete_item(user, resolved, from_alias, from)?;
+    let target = own(user, resolved, to_alias)?;
+    let at = to.map_or(target.items.len(), |to| to.min(target.items.len()));
+    target.items.insert(at, item);
+    if target.has_control() {
+        target.rows = 1;
+    }
+    Ok(at)
+}
+
 /// Replace item `index` of toolbar `alias` (a property edit).
 pub fn set_item(
     user: &mut CuiFile,
@@ -431,6 +457,65 @@ pub fn move_menu_entry(
     Ok((path.0.clone(), new_path))
 }
 
+/// Move the entry at `from` to `to`: into a submenu or top menu `to`
+/// names (at its end), else into the place of the entry at `to` (after it
+/// when it comes from above it among the same siblings, else before). A
+/// submenu never goes into itself. Its new path.
+pub fn move_menu_entry_to(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    from: &MenuPath,
+    to: &MenuPath,
+) -> Result<MenuPath, EditError> {
+    let same_menu = from.0.eq_ignore_ascii_case(&to.0);
+    if from.1.is_empty() || (same_menu && to.1.starts_with(&from.1)) {
+        return Err(EditError::Missing);
+    }
+    let into = to.1.is_empty() || matches!(menu_entry(resolved, to), Some(super::MenuItem::Sub(_)));
+    let entry = menu_entry(resolved, from).cloned().ok_or(EditError::Missing)?;
+    delete_menu_entry(user, resolved, from)?;
+    // The target's path once `from` is out: an index after it among the
+    // same siblings, at any depth along `to`, is one less.
+    let mut target = to.1.clone();
+    if same_menu {
+        let depth = from.1.len() - 1;
+        if target.len() > depth
+            && target[..depth] == from.1[..depth]
+            && target[depth] > from.1[depth]
+        {
+            target[depth] -= 1;
+        }
+    }
+    let menu = own_menu(user, resolved, &to.0)?;
+    let mut new_path = target.clone();
+    if into {
+        let items = if target.is_empty() {
+            &mut menu.items
+        } else {
+            let (items, index) = menu_slot(menu, &target)?;
+            match items.get_mut(index) {
+                Some(super::MenuItem::Sub(sub)) => &mut sub.items,
+                _ => return Err(EditError::Missing),
+            }
+        };
+        new_path.push(items.len());
+        items.push(entry);
+    } else {
+        let (items, index) = menu_slot(menu, &target)?;
+        // Taking the target's place: after it when it moved up a place.
+        let moved_down = same_menu
+            && target.len() == from.1.len()
+            && target[..target.len() - 1] == from.1[..from.1.len() - 1]
+            && to.1[to.1.len() - 1] > from.1[from.1.len() - 1];
+        let at = if moved_down { index + 1 } else { index }.min(items.len());
+        items.insert(at, entry);
+        if let Some(last) = new_path.last_mut() {
+            *last = at;
+        }
+    }
+    Ok((to.0.clone(), new_path))
+}
+
 /// Replace the entry at `path` (a property edit); with an empty path, the
 /// top menu's title.
 pub fn set_menu_entry(
@@ -515,6 +600,22 @@ pub fn move_qat(
         return Err(EditError::Missing);
     };
     items.swap(index, to);
+    Ok(to)
+}
+
+/// Move QAT item `from` into the place of item `to`: its new index.
+pub fn move_qat_to(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    from: usize,
+    to: usize,
+) -> Result<usize, EditError> {
+    let items = own_qat(user, resolved);
+    if from >= items.len() || to >= items.len() || from == to {
+        return Err(EditError::Missing);
+    }
+    let item = items.remove(from);
+    items.insert(to, item);
     Ok(to)
 }
 
@@ -788,5 +889,77 @@ mod tests {
 
         edit_workspace(&mut user, &r, "classic", |w| w.ribbon = true).unwrap();
         assert!(resolved(&user).workspace("classic").unwrap().ribbon);
+    }
+
+    /// A tree row dragged onto another takes its place: down a toolbar
+    /// after it, up before it, onto a toolbar at its end; in the menus the
+    /// same, and into a submenu at its end, never into itself; in the QAT
+    /// the same.
+    #[test]
+    fn a_dragged_row_takes_the_place_it_is_dropped_on() {
+        use super::super::MenuItem;
+        let mut user = CuiFile::default();
+        let r = resolved(&user);
+        let ids = |user: &CuiFile, alias: &str| -> Vec<String> {
+            resolved(user)
+                .toolbar(alias)
+                .unwrap()
+                .items
+                .iter()
+                .map(|item| format!("{item:?}"))
+                .collect()
+        };
+        let before = ids(&user, "draw");
+        assert_eq!(move_item_to(&mut user, &r, "draw", 0, "draw", Some(2)), Ok(2));
+        let after = ids(&user, "draw");
+        assert_eq!(after[2], before[0]);
+        assert_eq!(after[1], before[2]);
+        let r = resolved(&user);
+        assert_eq!(move_item_to(&mut user, &r, "draw", 2, "draw", Some(0)), Ok(0));
+        assert_eq!(ids(&user, "draw"), before);
+        let r = resolved(&user);
+        let modify = r.toolbar("modify").unwrap().items.len();
+        assert_eq!(move_item_to(&mut user, &r, "draw", 0, "modify", None), Ok(modify));
+        assert_eq!(ids(&user, "modify").last(), Some(&before[0]));
+        let r = resolved(&user);
+        assert!(move_item_to(&mut user, &r, "draw", 1, "draw", Some(1)).is_err());
+
+        // Menus: down among siblings, then into a submenu.
+        let r = resolved(&user);
+        let title = |r: &CuiFile, path: &MenuPath| match menu_entry(r, path) {
+            Some(MenuItem::Item(t)) => t.title.clone(),
+            Some(MenuItem::Sub(s)) => s.title.clone(),
+            _ => String::new(),
+        };
+        let first = title(&r, &("file".into(), vec![0]));
+        let to = move_menu_entry_to(&mut user, &r, &("file".into(), vec![0]), &("file".into(), vec![2]))
+            .unwrap();
+        assert_eq!(to.1, [2]);
+        assert_eq!(title(&resolved(&user), &to), first);
+        let r = resolved(&user);
+        let sub = insert_menu_entry(
+            &mut user,
+            &r,
+            &("file".into(), vec![]),
+            MenuItem::Sub(super::super::Menu { title: "Sub".into(), ..Default::default() }),
+        )
+        .unwrap();
+        let r = resolved(&user);
+        let inside = move_menu_entry_to(&mut user, &r, &to, &sub).unwrap();
+        assert_eq!(inside.1, [sub.1[0] - 1, 0]);
+        assert_eq!(title(&resolved(&user), &inside), first);
+        // A submenu does not go into itself.
+        let r = resolved(&user);
+        let sub_now = ("file".to_string(), vec![sub.1[0] - 1]);
+        assert!(move_menu_entry_to(&mut user, &r, &sub_now, &inside).is_err());
+
+        // The QAT.
+        let r = resolved(&user);
+        let qat: Vec<String> = r.qat.as_ref().unwrap().items.iter().map(|i| format!("{i:?}")).collect();
+        assert_eq!(move_qat_to(&mut user, &r, 0, 1), Ok(1));
+        let now: Vec<String> =
+            resolved(&user).qat.unwrap().items.iter().map(|i| format!("{i:?}")).collect();
+        assert_eq!(now[1], qat[0]);
+        assert_eq!(now[0], qat[1]);
     }
 }

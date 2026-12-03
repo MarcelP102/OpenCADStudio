@@ -71,8 +71,12 @@ pub fn match_count(cui: &CuiFile, commands: usize, search: &str) -> usize {
 pub enum Mode<'b> {
     /// The window's own list: drag, double-click to add.
     Drag,
-    /// The dialog's: a press picks the tool (`picked` is lit).
-    Pick(Option<&'b ToolDraft>),
+    /// The dialog's: a press picks the tool (`picked` is lit); greyed and
+    /// still while the dialog makes a new tool (`enabled` off).
+    Pick {
+        picked: Option<&'b ToolDraft>,
+        enabled: bool,
+    },
 }
 
 /// The tree's rows.
@@ -83,33 +87,38 @@ pub fn rows<'a>(ctx: &Ctx<'a>, mode: Mode<'_>) -> Vec<Element<'a, Message>> {
         .muted(true)
         .view()];
     let mut k = 0usize;
-    let mut tool_row =
-        |draft: ToolDraft, bytes: &'static [u8], out: &mut Vec<Element<'a, Message>>| {
-            let lit = match &mode {
-                Mode::Drag => searching && k == state.hit,
-                Mode::Pick(picked) => picked.is_some_and(|p| *p == draft),
-            };
-            k += 1;
-            let row = tree_row(crate::ui::toolbars::button::title(&draft.title))
-                .depth(2)
-                .caret_room()
-                .icon(crate::ui::icons::tool(bytes, km::ROW_ICON))
-                .selected(lit);
-            let row = match &mode {
-                Mode::Drag => row
-                    .on_press(msg(Msg::DragTool(draft.clone())))
-                    .on_double_click(msg(Msg::AddCommand(draft.command.clone()))),
-                Mode::Pick(_) => row.on_press(msg(Msg::DialogPick(draft))),
-            };
-            out.push(row.view());
+    let mut tool_row = |draft: ToolDraft,
+                        toolbox: &str,
+                        bytes: &'static [u8],
+                        out: &mut Vec<Element<'a, Message>>| {
+        let lit = match &mode {
+            Mode::Drag => searching && k == state.hit,
+            Mode::Pick { picked, .. } => picked.is_some_and(|p| *p == draft),
         };
+        k += 1;
+        let row = tree_row(crate::ui::toolbars::button::title(&draft.title))
+            .depth(2)
+            .caret_room()
+            .icon(crate::ui::icons::tool(bytes, km::ROW_ICON))
+            .selected(lit);
+        let row = match &mode {
+            Mode::Drag => row
+                .on_press(msg(Msg::DragTool(draft.clone())))
+                .on_double_click(msg(Msg::AddTool(draft.clone()))),
+            Mode::Pick { enabled: true, .. } => {
+                row.on_press(msg(Msg::DialogPick(draft, toolbox.to_string())))
+            }
+            Mode::Pick { enabled: false, .. } => row.muted(true),
+        };
+        out.push(row.view());
+    };
     for (title, tools) in toolboxes(ctx.cui, &state.search) {
         let open = searching || state.open_toolboxes.contains(&title);
         out.push(
             tree_row(title.clone())
                 .depth(1)
                 .fold(open, msg(Msg::FoldToolbox(title.clone())))
-                .on_press(msg(Msg::FoldToolbox(title)))
+                .on_press(msg(Msg::FoldToolbox(title.clone())))
                 .view(),
         );
         if !open {
@@ -118,12 +127,14 @@ pub fn rows<'a>(ctx: &Ctx<'a>, mode: Mode<'_>) -> Vec<Element<'a, Message>> {
         for tool in tools {
             tool_row(
                 ToolDraft::of(tool),
+                &title,
                 crate::ui::toolbars::button::tool_picture(tool, None),
                 &mut out,
             );
         }
     }
     if searching && !ctx.commands.is_empty() {
+        let all = crate::tr!("cui", "all-commands");
         out.push(
             tree_row(crate::tr!("cui", "all-commands"))
                 .depth(1)
@@ -133,7 +144,7 @@ pub fn rows<'a>(ctx: &Ctx<'a>, mode: Mode<'_>) -> Vec<Element<'a, Message>> {
         for tool in ctx.commands {
             let bytes = crate::modules::registry::command_icon(&tool.command)
                 .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon);
-            tool_row(tool.clone(), bytes, &mut out);
+            tool_row(tool.clone(), &all, bytes, &mut out);
         }
     }
     out

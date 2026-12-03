@@ -142,6 +142,15 @@ impl ToolDraft {
     }
 }
 
+/// What is being dragged in the window.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Drag {
+    /// An available tool, into the tree.
+    Tool(ToolDraft),
+    /// A row of the tree, to another place in it.
+    Row(TreeTarget),
+}
+
 /// What a title dialog names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TitleFor {
@@ -155,11 +164,13 @@ pub enum TitleFor {
 pub enum Dialog {
     /// "Add toolbar", "Add menu", "Add submenu": a title.
     Title(TitleFor, String),
-    /// "Add tool" / "Add item": an available tool (`create` off) or a new
-    /// one.
+    /// "Add tool" / "Add item": an available tool (`create` off), shown
+    /// greyed in the fields with the `toolbox` it comes from, or a new one
+    /// typed into them.
     Tool {
         create: bool,
         picked: Option<ToolDraft>,
+        toolbox: String,
         draft: ToolDraft,
     },
     /// "Manage your customizations…": the partial files, and the user's
@@ -200,10 +211,12 @@ pub struct State {
     pub area: iced::Size,
     /// The open dialog.
     pub dialog: Option<Dialog>,
+    /// How far the dialog was moved from the middle by its head, and while
+    /// it is moved, where the pointer last was (none before it moves).
+    pub dialog_at: iced::Vector,
+    pub dialog_grab: Option<Option<iced::Point>>,
     /// Toolboxes folded open in the available tools.
     pub open_toolboxes: BTreeSet<String>,
-    /// The available tool being dragged, with its title, help and image.
-    pub drag_tool: Option<ToolDraft>,
     /// The picked toolbar (alias).
     pub toolbar: Option<String>,
     /// The picked item of that toolbar.
@@ -229,8 +242,8 @@ pub struct State {
     /// The right-click menu's rows as shipped (key and label), read when
     /// the window opens.
     pub context_rows: Vec<(String, String)>,
-    /// A command being dragged from the list into the tree.
-    pub dragging: Option<String>,
+    /// What is being dragged: an available tool, or a tree row.
+    pub drag: Option<Drag>,
     /// The picked menu entry (Menus).
     pub menu: Option<crate::ui::cui::edit::MenuPath>,
     /// Menus and submenus folded open, by their alias.
@@ -257,7 +270,13 @@ pub enum Msg {
     Dialog(Option<Dialog>),
     DialogTitle(String),
     DialogCreate(bool),
-    DialogPick(ToolDraft),
+    /// An available tool picked in the "Add tool" dialog, and its toolbox.
+    DialogPick(ToolDraft, String),
+    /// A press on the dialog's head, the pointer moving and let go: the
+    /// dialog moves with it.
+    DialogGrab,
+    DialogMove(iced::Point),
+    DialogDrop,
     DialogField(ToolField, String),
     DialogOk,
     /// File ▸ Create new partial customization file…
@@ -271,6 +290,8 @@ pub enum Msg {
     FoldToolbox(String),
     /// An available tool was pressed: it may be dragged into the tree.
     DragTool(ToolDraft),
+    /// An available tool was double-clicked: it goes after the picked row.
+    AddTool(ToolDraft),
     /// OK: keep the changes; Cancel: take them back.
     Ok,
     Cancel,
@@ -322,13 +343,12 @@ pub enum Msg {
     Search(String),
     /// F3 (forward) or Shift+F3: the next or previous match.
     FindNext(bool),
-    /// A command row was pressed: it may be dragged into the tree.
-    DragCommand(String),
-    /// Let go over the command row it was taken from: a click, which adds
-    /// it after the picked item.
+    /// A command goes after the picked row.
     AddCommand(String),
-    /// Let go over a toolbar (`None`: at its end) or an item of one.
-    DropOn(String, Option<usize>),
+    /// Let go over a tree row: a dragged tool goes there (after an item, at
+    /// the end of a toolbar or into a submenu), a dragged row takes its
+    /// place.
+    DropOn(TreeTarget),
     /// Let go anywhere else.
     DragEnd,
     // Menus.
@@ -442,10 +462,12 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         ],
     );
     let fill_h = if fill { Length::Fill } else { Length::Shrink };
-    let content = column![
+    let head = column![
         container(file_menu(state)).padding([0.0, km::FORM_LABEL_X]),
         container(main_file).padding([0.0, km::FORM_LABEL_X]),
-        tabs,
+    ]
+    .spacing(km::FORM_BUTTON_GAP);
+    let content = column![
         row![tree, available]
             .spacing(km::FORM_BUTTON_GAP)
             .height(trees_h),
@@ -454,11 +476,20 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
     ]
     .spacing(km::FORM_BUTTON_GAP)
     .height(fill_h);
-    // In the kit's frame: the body inset, the footer across the bottom
-    // under the hairline, as in a popover.
+    // In the kit's frame: the body inset, the tabs and the footer (under
+    // the hairline) running edge to edge, as in a popover.
+    let pad = kit::form::body_padding();
     let body = column![
+        container(head).padding(iced::Padding {
+            bottom: km::FORM_BUTTON_GAP,
+            ..pad
+        }),
+        tabs,
         container(content)
-            .padding(kit::form::body_padding())
+            .padding(iced::Padding {
+                top: km::FORM_BUTTON_GAP,
+                ..pad
+            })
             .height(fill_h),
         kit::form::hline(),
         footer,
@@ -469,33 +500,32 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         Length::Fixed(WIDTH)
     })
     .height(fill_h);
-    let body: Element<'a, Message> = if state.dragging.is_some() {
+    // Always the same shape (a drag catcher round the body, then the menu
+    // and the dialog layers, empty when closed), so the trees keep their
+    // scroll and a double-click its first click while these come and go.
+    let mut catcher = iced::widget::mouse_area(body);
+    if state.drag.is_some() {
         // Let go anywhere: the drag ends (over a tree row, after the drop).
-        iced::widget::mouse_area(body)
+        catcher = catcher
             .on_release(msg(Msg::DragEnd))
-            .interaction(iced::mouse::Interaction::Grabbing)
-            .into()
-    } else {
-        body.into()
-    };
-    let body = kit::right_press_at(body, |at, size| msg(Msg::RightAt(at, size)));
-    let mut layers = vec![body];
-    if let (Some(target), Some(at)) = (&state.tree_menu, state.menu_at) {
-        layers.push(kit::menu::popup_at(
+            .interaction(iced::mouse::Interaction::Grabbing);
+    }
+    let body = kit::right_press_at(catcher, |at, size| msg(Msg::RightAt(at, size)));
+    let none = || -> Element<'a, Message> { Space::new().width(0).height(0).into() };
+    let menu = match (&state.tree_menu, state.menu_at) {
+        (Some(target), Some(at)) => kit::menu::popup_at(
             tree_menu::items(&ctx, target),
             at,
             state.area,
             msg(Msg::MenuClose),
-        ));
-    }
-    if let Some(dialog) = &state.dialog {
-        layers.push(dialog::view(&ctx, dialog));
-    }
-    if layers.len() == 1 {
-        layers.remove(0)
-    } else {
-        iced::widget::stack(layers).into()
-    }
+        ),
+        _ => none(),
+    };
+    let dialog = match &state.dialog {
+        Some(dialog) => dialog::view(&ctx, dialog),
+        None => none(),
+    };
+    iced::widget::stack![body, menu, dialog].into()
 }
 
 /// A framed, inset area `height` high.

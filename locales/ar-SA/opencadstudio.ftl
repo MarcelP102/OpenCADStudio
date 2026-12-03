@@ -11729,6 +11729,7 @@ cui =
     .new-partial = إنشاء ملف تخصيص جزئي جديد…
     .select-tool = اختيار أداة متاحة
     .create-tool = إنشاء أداة جديدة
+    .prop-toolbox = Toolbox
     .prop-image = الصورة
     .prop-tool-id = معرّف الأداة
     .prop-name = الاسم

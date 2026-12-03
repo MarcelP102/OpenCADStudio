@@ -11723,6 +11723,7 @@ cui =
     .new-partial = Luo osittainen mukautustiedosto…
     .select-tool = Valitse käytettävissä oleva työkalu
     .create-tool = Luo uusi työkalu
+    .prop-toolbox = Toolbox
     .prop-image = Kuva
     .prop-tool-id = Työkalun tunnus
     .prop-name = Nimi
