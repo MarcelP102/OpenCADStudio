@@ -10,9 +10,9 @@ use crate::ui::toolbars::band::{band, Ctx};
 use crate::ui::toolbars::{floating, Gesture, Side};
 
 impl OpenCADStudio {
-    /// `center` (the palettes and the drawing) with the docked toolbar
-    /// bands around it: the top and bottom bands run the full width, the
-    /// side bands between them.
+    /// `center` (the drawing, with its tabs and the command line) with the
+    /// docked toolbar bands round it, inside the docked pallets: the top
+    /// and bottom bands run its full width, the side bands between them.
     pub(in crate::app) fn with_toolbar_bands<'a>(
         &'a self,
         center: Element<'a, Message>,
@@ -46,7 +46,9 @@ impl OpenCADStudio {
                 .as_ref()
                 .map_or([0; 4], |g| g.held_rows()),
         };
-        let (width, height) = self.win_size;
+        // The bands run along the drawing area, inside the docked pallets.
+        let (width, height) = crate::ui::wrap_bar::recent_bounds(crate::ui::toolbars::AREA_ID)
+            .map_or(self.win_size, |area| (area.width, area.height));
         let side_len = crate::ui::wrap_bar::recent_bounds(super::VIEWPORT_CAPTURE_BOUNDS_ID)
             .map_or(height, |bounds| bounds.height);
         let mut middle: Vec<Element<'a, Message>> = Vec::new();

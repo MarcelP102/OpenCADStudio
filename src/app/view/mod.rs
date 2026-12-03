@@ -3824,13 +3824,13 @@ bg={bg_ms:.1}ms n={view_count}"
                 .height(Fill)
                 .into()
         };
-        parts.push(center);
+        // The docked toolbars have bands of their own round the drawing
+        // area, inside the docked pallets.
+        parts.push(self.with_toolbar_bands(center));
         if let Some(e) = right_edge {
             parts.push(e);
         }
         let center_stack: Element<'_, Message> = row(parts).width(Fill).height(Fill).into();
-        // The docked toolbars have bands of their own outside the pallets.
-        let center_stack = self.with_toolbar_bands(center_stack);
         // Floating pallets draw over the command line, so the bottom rows of
         // a tall one (Layer Manager with many layers) are not hidden by it.
         let center_stack = self.dock_overlay(center_stack, tab);
