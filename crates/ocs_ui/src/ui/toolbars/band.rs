@@ -213,10 +213,11 @@ pub fn band<'a>(ctx: &Ctx<'a, '_>, side: Side, band_len: f32) -> Option<Element<
     } else {
         row(lines).height(Length::Fill).into()
     };
+    // The ribbon's background, as the toolbars stand in for it.
     let band = container(super::menu::RightPress::new(None, stacked))
         .clip(true)
         .style(|theme: &Theme| container::Style {
-            background: Some(Background::Color(chrome::bar(theme))),
+            background: Some(Background::Color(chrome::panel(theme))),
             ..Default::default()
         });
     if ctx.tint != Some(side) {
