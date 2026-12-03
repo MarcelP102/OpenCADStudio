@@ -18,12 +18,15 @@ impl OpenCADStudio {
         center: Element<'a, Message>,
     ) -> Element<'a, Message> {
         let layout = self.toolbar_layout();
-        // The area the bands sit in, for drops: reported even with no band.
-        let center: Element<'a, Message> =
-            crate::ui::wrap_bar::PosReport::owned(crate::ui::toolbars::AREA_ID.to_string(), center)
-                .into();
+        // The area the bands sit in, bands included, for drops: a drop is
+        // measured from the window's edge, so a pointer over a band lands
+        // in it. Reported even with no band.
+        let area = |inner: Element<'a, Message>| -> Element<'a, Message> {
+            crate::ui::wrap_bar::PosReport::owned(crate::ui::toolbars::AREA_ID.to_string(), inner)
+                .into()
+        };
         if !self.toolbars_visible() || layout.shown.is_empty() {
-            return center;
+            return area(center);
         }
         let controls = |kind, alias: &str, vertical| self.toolbar_control(kind, alias, vertical);
         let ctx = Ctx {
@@ -62,10 +65,12 @@ impl OpenCADStudio {
         if let Some(bottom) = band(&ctx, Side::Bottom, width) {
             stack.push(bottom);
         }
-        column(stack)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .into()
+        area(
+            column(stack)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .into(),
+        )
     }
 
     /// The floating toolbars over the drawing and the palettes; while one is

@@ -847,6 +847,71 @@ mod tests {
         assert_eq!(app.toolbar_menu_state().workspace, "classic");
     }
 
+    /// A docked toolbar dragged along its own band stays in it: down the
+    /// left band, and along the top band. The drop area is measured with
+    /// the bands in it, as drawn.
+    #[test]
+    fn a_docked_toolbar_moves_along_its_band() {
+        use crate::ui::toolbars::band::bounds_id;
+        use crate::ui::toolbars::Side;
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        app.win_size = (1400.0, 900.0);
+        app.set_workspace("classic");
+        let draw = |app: &OpenCADStudio| {
+            let mut ui = iced_test::Simulator::with_size(
+                iced::Settings::default(),
+                iced::Size::new(1400.0, 900.0),
+                app.view_main(),
+            );
+            let _ = ui.snapshot(&iced::Theme::Dark);
+        };
+        draw(&app);
+        let area = crate::ui::wrap_bar::recent_bounds(crate::ui::toolbars::AREA_ID).unwrap();
+        let left = crate::ui::wrap_bar::recent_bounds(&bounds_id("draw")).unwrap();
+        assert!(area.x <= left.x && area.y <= left.y, "{area:?} holds {left:?}");
+
+        // Down the left band.
+        let grip = iced::Point::new(left.x + 4.0, left.y + 4.0);
+        let _ = app.update_toolbars(Msg::DragStart("draw".into()));
+        let _ = app.update_toolbars(Msg::PointerMove(grip));
+        let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(grip.x, grip.y + 120.0)));
+        let _ = app.update_toolbars(Msg::PointerUp);
+        match app.toolbar_layout().placement("draw") {
+            Some(Placement::Docked { side, offset, .. }) => {
+                assert_eq!(side, Side::Left);
+                assert!(offset > 60.0, "moved down: {offset}");
+            }
+            other => panic!("still docked left, not {other:?}"),
+        }
+
+        // Along the top band, on the row it is in.
+        draw(&app);
+        let Some(Placement::Docked { side, row, offset: before }) =
+            app.toolbar_layout().placement("styles")
+        else {
+            panic!("Styles is docked");
+        };
+        assert_eq!(side, Side::Top);
+        let styles = crate::ui::wrap_bar::recent_bounds(&bounds_id("styles")).unwrap();
+        let grip = iced::Point::new(styles.x + 4.0, styles.y + styles.height / 2.0);
+        let _ = app.update_toolbars(Msg::DragStart("styles".into()));
+        let _ = app.update_toolbars(Msg::PointerMove(grip));
+        let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(grip.x + 150.0, grip.y)));
+        let _ = app.update_toolbars(Msg::PointerUp);
+        match app.toolbar_layout().placement("styles") {
+            Some(Placement::Docked {
+                side: Side::Top,
+                row: moved_row,
+                offset,
+            }) => {
+                assert_eq!(moved_row, row);
+                assert!(offset > before + 100.0, "moved right: {before} -> {offset}");
+            }
+            other => panic!("still docked on top, not {other:?}"),
+        }
+    }
+
     /// Older settings with the ribbon closed open in Classic.
     #[test]
     fn a_closed_ribbon_in_old_settings_opens_classic() {
