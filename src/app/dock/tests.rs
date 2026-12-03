@@ -4167,3 +4167,37 @@ fn open_in_its_own_window_moves_a_floating_pallet_out() {
         .iter()
         .any(|w| w.content == crate::app::tool_windows::Detached::Panel(id)));
 }
+
+#[test]
+fn a_floating_pallet_snaps_to_the_others() {
+    use crate::app::config::DockSide;
+    use crate::ui::dock::{DropTarget, FloatPanel, PanelId, DOCK_FLOAT_BAR_W};
+    let mut app = dock_app();
+    app.open_blocks_palette(None);
+    app.dock_ui.dock.float(FloatPanel::new(
+        PanelId::BlockPalette,
+        100.0,
+        100.0,
+        260.0,
+        300.0,
+    ));
+    assert!(app.dock_panel_visible(PanelId::BlockPalette));
+    let right = 100.0 + 260.0 + DOCK_FLOAT_BAR_W;
+    let at = |app: &OpenCADStudio, x: f32, y: f32| {
+        match app.dock_float_target(
+            PanelId::Layers,
+            iced::Point::new(x, y),
+            iced::Vector::ZERO,
+            DockSide::Left,
+        ) {
+            DropTarget::Float { x, y, .. } => (x, y),
+            other => panic!("not floating: {other:?}"),
+        }
+    };
+    // 5 px right of the Blocks pallet and 3 px lower: side by side, the
+    // contours overlapping, tops level.
+    let hair = crate::ui::icons::hairline();
+    assert_eq!(at(&app, right + 5.0, 103.0), (right - hair, 100.0));
+    // Well away from it, it stays where it was put.
+    assert_eq!(at(&app, right + 40.0, 140.0), (right + 40.0, 140.0));
+}

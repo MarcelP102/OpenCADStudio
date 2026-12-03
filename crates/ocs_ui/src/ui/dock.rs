@@ -476,6 +476,11 @@ where
     Ok(groups)
 }
 
+/// The id a floating panel reports its frame's bounds under.
+pub fn float_bounds_id(id: PanelId) -> String {
+    format!("dock-float:{id:?}")
+}
+
 /// A panel floating over the workspace, in workspace-local pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(try_from = "FloatRepr")]

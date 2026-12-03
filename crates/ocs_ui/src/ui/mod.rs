@@ -30,6 +30,7 @@ pub mod ribbon;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod screen_scale;
 pub mod side_toolbar;
+pub mod snap;
 pub mod statusbar;
 pub mod style;
 pub mod text_util;

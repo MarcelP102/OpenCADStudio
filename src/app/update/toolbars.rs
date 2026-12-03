@@ -237,6 +237,19 @@ impl OpenCADStudio {
                     .z
                     .iter()
                     .filter_map(|other| crate::ui::wrap_bar::recent_bounds(&bounds_id(other)))
+                    // And edge to edge with the floating pallets.
+                    .chain(
+                        self.dock_ui
+                            .dock
+                            .floating
+                            .iter()
+                            .filter(|f| self.dock_panel_visible(f.id))
+                            .filter_map(|f| {
+                                crate::ui::wrap_bar::recent_bounds(
+                                    &crate::ui::dock::float_bounds_id(f.id),
+                                )
+                            }),
+                    )
                     .collect();
                 let own = floating::frame_size(&toolbar, size, cols);
                 DropTarget::Float(snap_floating(at - grab, own, &others))

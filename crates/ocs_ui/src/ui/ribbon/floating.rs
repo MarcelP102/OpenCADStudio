@@ -22,6 +22,7 @@ use super::{extras, floating_id, panel_frame, render_group, Ribbon, Strip};
 use crate::modules::RibbonGroup;
 use crate::ui::message::Message;
 use crate::ui::style::{chrome, ribbon_metrics as metrics};
+use crate::ui::snap::snap;
 use crate::ui::wrap_bar::PosReport;
 
 impl Ribbon {
@@ -864,58 +865,6 @@ pub(super) struct FloatUi {
     pub tab_hover: Option<String>,
     /// A panel was raised since the layout was last saved.
     pub unsaved: bool,
-}
-
-/// Where a floating panel moved to `moving` lands: each axis snaps on its
-/// own to the nearest edge within `threshold` px. A panel snaps side by
-/// side to another (their borders overlapping 1 px) or level with it
-/// (top/top, bottom/bottom, left/left, right/right) when the two are near
-/// across that axis; and to the edges of the `window` and the bottom of
-/// the ribbon. `others` are the other panels' full extents, extra tools
-/// included, as `moving`'s is.
-pub(super) fn snap(
-    moving: Rectangle,
-    others: &[Rectangle],
-    window: Rectangle,
-    ribbon_bottom: Option<f32>,
-    threshold: f32,
-) -> Point {
-    let hair = crate::ui::icons::hairline();
-    let (w, h) = (moving.width, moving.height);
-    // Whether `a..a_len` and `b..b_len` come within `threshold`.
-    let near = |a: f32, a_len: f32, b: f32, b_len: f32| {
-        a <= b + b_len + threshold && b <= a + a_len + threshold
-    };
-    let mut xs: Vec<f32> = vec![window.x, window.x + window.width - w];
-    let mut ys: Vec<f32> = vec![window.y, window.y + window.height - h];
-    ys.extend(ribbon_bottom);
-    for other in others {
-        if near(moving.y, h, other.y, other.height) {
-            xs.extend([
-                other.x - w + hair,
-                other.x + other.width - hair,
-                other.x,
-                other.x + other.width - w,
-            ]);
-        }
-        if near(moving.x, w, other.x, other.width) {
-            ys.extend([
-                other.y - h + hair,
-                other.y + other.height - hair,
-                other.y,
-                other.y + other.height - h,
-            ]);
-        }
-    }
-    let nearest = |at: f32, candidates: &[f32]| {
-        candidates
-            .iter()
-            .copied()
-            .filter(|c| (c - at).abs() <= threshold)
-            .min_by(|a, b| (a - at).abs().total_cmp(&(b - at).abs()))
-            .unwrap_or(at)
-    };
-    Point::new(nearest(moving.x, &xs), nearest(moving.y, &ys))
 }
 
 /// The room to put before the centred title of a panel `width` wide (its

@@ -199,11 +199,15 @@ impl OpenCADStudio {
         }
         // Named, so a pallet window's drag can find where the workspace is
         // in the main window (`workspace_origin`).
-        container(capture)
-            .id(iced::widget::Id::new(super::DOCK_WORKSPACE_ID))
-            .width(Fill)
-            .height(Fill)
-            .into()
+        // Reported too, so a pallet snaps to floating toolbars.
+        crate::ui::wrap_bar::PosReport::new(
+            super::DOCK_WORKSPACE_ID,
+            container(capture)
+                .id(iced::widget::Id::new(super::DOCK_WORKSPACE_ID))
+                .width(Fill)
+                .height(Fill),
+        )
+        .into()
     }
 
     /// The edge (+) pallet menu rows for one edge: built-ins first in their
@@ -950,7 +954,18 @@ impl OpenCADStudio {
             Message::Dock(DockMsg::Hover(f.id)),
             Message::Dock(DockMsg::HoverExit),
         );
-        place_at(panel, x, y)
+        // Reported, so floating toolbars snap to it.
+        let panel = crate::ui::wrap_bar::PosReport::owned(crate::ui::dock::float_bounds_id(f.id), panel);
+        place_at(panel.into(), x, y)
+    }
+
+    /// The frame floating panel `f` draws in, in workspace pixels.
+    pub(super) fn dock_float_bounds(&self, f: crate::ui::dock::FloatPanel) -> iced::Rectangle {
+        let frame = self.dock_float_frame(f);
+        iced::Rectangle::new(
+            iced::Point::new(frame.x, frame.y),
+            iced::Size::new(frame.width(f), f.h),
+        )
     }
 
     /// Where floating panel `f` draws.
