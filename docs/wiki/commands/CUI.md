@@ -6,9 +6,9 @@ web: Available in the web app.
 ---
 
 ## Usage
-Start the command, or right-click a toolbar and choose **Customize…** to open the window on that toolbar. **Customize…** at the bottom of the right-click menu in the drawing opens it on the right-click menu, and **Customize…** in Interface Settings opens it on the ribbon or the toolbars, as the layout shows.
+Start the command, or right-click a toolbar and choose **Customize…** to open the window on that toolbar. **Customize…** at the bottom of the right-click menu in the drawing opens it on the right-click menu, and **Customize…** in Interface Settings opens it on the ribbon or the toolbars, as the layout shows. **Customize…** in the ribbon's right-click menu opens it on your ribbon panels, with the panel of your tab on show picked.
 
-The tree on the left lists what you can customize: **Toolbars**, **Menus**, the **Quick Access Toolbar**, the **Right-click menu**, your own **Ribbon panels** (My Tools) and the **Workspaces**. The right side shows the buttons to add and remove, and the properties of what is picked.
+The tree on the left lists what you can customize: **Toolbars**, **Menus**, the **Quick Access Toolbar**, the **Right-click menu**, your own ribbon **Tabs** and **Panels**, and the **Workspaces**. The right side shows the buttons to add and remove, and the properties of what is picked.
 
 Changes show in the window first. **Apply** puts them in effect and keeps them in your own customization file; **OK** does the same and closes the window. If you close the window with **Cancel**, ✕ or Esc while changes are not applied, it asks whether to apply them, close without them, or go back.
 
@@ -43,8 +43,30 @@ Add a tool, a control or a separator after the picked item, move or delete it, o
 ## Right-click menu
 The menu shown with no command running, edited as a menu: add a command or a separator after the picked row, move a row up or down or drag it to another place, or delete it. Your own commands have a title and a command; the rows that come with OCS keep their title and show only when they apply (the editing rows only with a selection, for example). **Revert to default** puts the menu back as it comes with OCS. The menus for a running command or a grip cannot be changed.
 
+## Ribbon
+The ribbon's own tabs and panels stay as they come with OCS. On the **Ribbon** tab you build your own:
+
+- **Panels**: right-click **Panels** and choose **New Panel**. A panel has its **Panel Dialog Box Launcher**, **Row 1** and the **‹SLIDEOUT›** line. Drag commands from the right into a row; right-click for **New Row**, **New Sub-Panel** (rows stacked beside the other items of a row), a flyout or a control, **Copy**, **Paste**, **Move up**, **Move down** and **Delete**. Drag an item to move it, also into a sub-panel. Rows below the ‹SLIDEOUT› line show only when the panel is opened from its title; move a row down past the line to put it there.
+- **Tabs**: right-click **Tabs** and choose **New Tab**, then drag a panel onto it, or **Copy** a panel and **Paste** it on the tab. **My Tools** comes with OCS. A tab without panels does not show; a new tab is added to the workspace in use.
+- **Panels that come with OCS** are listed greyed under Panels: **Duplicate** or **Copy** one to start a panel of your own from it.
+
+The picked panel shows in **Panel Preview** as the ribbon draws it, its slideout open.
+
+| Element | Properties |
+|---|---|
+| Panel | Title, KeyTip (shown on its folded button) |
+| Panel Dialog Box Launcher | The command the ↘ in the panel title runs |
+| Button | Button Style, Title, Command, Help, Small and Large image |
+| Flyout | Button Style, Title, Show label, Follow last used, and its tools: drag tools onto it to add them |
+| Control | Layer, Color, Linetype, Lineweight and the styles show their lists; the others are a button running their command |
+| Tab | Title, KeyTip |
+
+**Button Style**: *Large with text (vertical)*, *Large with text (horizontal)*, *Small with text*, *Small without text* or *Large without text*. When the ribbon gets narrow, large buttons draw small, then the panel folds to one button that opens it.
+
+Right-click a ribbon button and choose **Add to My Tools** to put its command on the last panel of My Tools (a panel is made when there is none); choose it again to take it off your panels.
+
 ## Workspaces
-Pick a workspace to choose whether it shows the menu bar and the ribbon, the size of its toolbar buttons, and which toolbars it shows. Changes to the workspace in use show once applied. Switch workspaces with [`WSCURRENT`](WSCURRENT-Command).
+Pick a workspace to choose whether it shows the menu bar and the ribbon, the size of its toolbar buttons, which toolbars it shows and which of your ribbon tabs (**Ribbon tabs**). Changes to the workspace in use show once applied. Switch workspaces with [`WSCURRENT`](WSCURRENT-Command).
 
 ## File menu
 - **Load partial customization file…** does what [`CUILOAD`](CUILOAD-Command) does.

@@ -39,7 +39,7 @@ WALL,   *MLINE
 
 ## The ribbon and menus
 
-<img src="images/icons/user_interface.svg" width="24" alt=""> `CUI` opens **Customize User Interface**, where you build **panels** of your own, shown on a **My Tools** ribbon tab. Give a panel a title and add commands or aliases to it; changes show at once. Its **Keyboard Shortcuts…** button opens the shortcut editor.
+<img src="images/icons/user_interface.svg" width="24" alt=""> `CUI` opens **Customize User Interface**. On its **Ribbon** tab you build ribbon **panels** of your own, with rows, sub-panels, buttons in five styles, flyouts, lists and a slideout, see them in **Panel Preview**, and put them on **My Tools** or on tabs of your own. Workspaces choose which of your tabs show. Right-click a ribbon button and choose **Add to My Tools** to add its command to your panels.
 
 Elsewhere:
 

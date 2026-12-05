@@ -17,3 +17,4 @@ You can also give the path directly: `CUIIMPORT C:\path\shortcuts.txt`.
 - Each line adds or replaces the shortcut for that key. Shortcuts not in the file stay as they are.
 - The new shortcuts are saved with your settings, and the command line reports how many were loaded.
 - A file written by [`CUIEXPORT`](CUIEXPORT-Command) can be loaded back with this command.
+- A ribbon panels file (`.json`) exported by an earlier version is read too: its panels are added to the **My Tools** tab, each as one row of large buttons. Edit them in [`CUI`](CUI-Command).
