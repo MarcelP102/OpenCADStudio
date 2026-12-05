@@ -14,6 +14,7 @@ mod dialog;
 mod props;
 pub mod tools;
 mod tree;
+pub use tree::control_name;
 mod tree_menu;
 
 use std::collections::BTreeSet;

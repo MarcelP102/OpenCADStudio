@@ -137,6 +137,14 @@ impl OpenCADStudio {
             RibbonMsg::LinetypeChanged(lt) => self.on_ribbon_linetype_changed(lt),
             RibbonMsg::LineweightChanged(lw) => self.on_ribbon_lineweight_changed(lw),
             RibbonMsg::StyleChanged { key, name } => self.on_ribbon_style_changed(key, name),
+            RibbonMsg::UserFlyoutPick {
+                flyout,
+                tool,
+                command,
+            } => {
+                self.ribbon.pick_user_flyout(&flyout, &tool);
+                self.update(crate::ui::toolbars::button::run_message(&command, &command))
+            }
             RibbonMsg::CustomizeOpen => {
                 let selected = (!self.ribbon.custom_panels().is_empty()).then_some(0);
                 self.menus.ribbon_customize = Some(crate::ui::window::ribbon_customize::State {

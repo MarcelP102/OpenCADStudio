@@ -22,6 +22,9 @@ use crate::modules::{CadModule, IconKind, RibbonGroup, RibbonItem, ToolDef};
 use crate::ui::properties::{linetype_display_name, lw_options, LinetypeItem};
 
 mod draw_panel;
+mod user_panel;
+mod user_tabs;
+pub use user_panel::{command_verb, from_group, tab_module_id, tool_label};
 pub mod widgets;
 pub use crate::modules::panel_extras as extras;
 mod color_dropdown;
@@ -409,6 +412,17 @@ pub struct Ribbon {
     /// Title of the collapsed or minimized panel whose peek is open, if any.
     pub collapsed_open: Option<String>,
     last_cmd: HashMap<&'static str, &'static str>,
+    /// The user's own panels in effect, from the customization file.
+    user_panels: Vec<crate::ui::cui::ribbon::RibbonPanelDef>,
+    /// The user's own tabs on the ribbon, each holding at least one panel.
+    user_tabs: Vec<crate::ui::cui::ribbon::RibbonTabDef>,
+    /// The tool last picked from each of the user's flyouts, by flyout id.
+    user_last: HashMap<String, String>,
+    /// Changes with every new set of user panels: their measured widths
+    /// are kept until it does.
+    user_generation: u64,
+    /// The tab titles and ids handed out as `'static`, each once.
+    user_names: std::collections::HashMap<String, &'static str>,
     /// Layer displayed for the selection, or the creation default when empty.
     pub active_layer: String,
     /// Drawing creation default; selection changes must not move its tick.
@@ -655,6 +669,11 @@ impl Ribbon {
             open_dropdown: None,
             collapsed_open: None,
             last_cmd: HashMap::default(),
+            user_panels: Vec::new(),
+            user_tabs: Vec::new(),
+            user_last: HashMap::default(),
+            user_generation: 0,
+            user_names: std::collections::HashMap::new(),
             // Empty until a document is open — populated by sync_ribbon_layers.
             active_layer: String::new(),
             current_layer: String::new(),
@@ -1991,7 +2010,11 @@ impl Ribbon {
         } else {
             self.active
         };
-        let tool_area: Element<'_, Message> = if self.modules.get(effective_active).is_some() {
+        let tool_area: Element<'_, Message> = if let Some(area) =
+            self.user_tool_area(effective_active, mode)
+        {
+            area
+        } else if self.modules.get(effective_active).is_some() {
             let groups: Vec<_> = self.groups_for(effective_active).collect();
             let style_ctx = self.style_context();
 
@@ -2181,6 +2204,12 @@ impl Ribbon {
 
         if draw_panel::owns_dropdown(open_id) {
             return Some(draw_panel::overlay(self, open_id, win));
+        }
+        if [user_panel::SLIDE, user_panel::FLY, user_panel::FOLD]
+            .iter()
+            .any(|prefix| open_id.starts_with(prefix))
+        {
+            return self.user_overlay(open_id, win);
         }
 
         let history = widgets::history_base(open_id);
@@ -3281,6 +3310,13 @@ pub enum RibbonMsg {
     ToolClick {
         tool_id: String,
         event: crate::modules::ModuleEvent,
+    },
+    /// A tool was picked from the list of one of the user's flyouts: the
+    /// flyout's face follows it and the tool runs.
+    UserFlyoutPick {
+        flyout: String,
+        tool: String,
+        command: String,
     },
     /// Restore a saved layer state picked in the ribbon's layer dropdown.
     LayerStateRestore(String),
