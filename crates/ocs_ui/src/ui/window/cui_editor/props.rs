@@ -2,7 +2,7 @@
 //! item's properties (Title, Tool ID, Help, Command,
 //! Image). What is added or removed is in the tree's right-click menus.
 
-use iced::widget::{row, text, text_input, Space};
+use iced::widget::{text, text_input, Space};
 use iced::{Element, Length};
 
 use super::{msg, Ctx, Msg, Node};

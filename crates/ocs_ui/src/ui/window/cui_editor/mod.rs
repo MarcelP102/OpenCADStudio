@@ -438,6 +438,8 @@ pub struct Ctx<'a> {
     /// The working copy differs from what is in effect: Apply is lit.
     pub changed: bool,
     pub sizing: crate::ui::modal::ModalSizing,
+    /// Whether the window is the active one (its footer is lit as its head).
+    pub active: bool,
 }
 
 pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
@@ -482,7 +484,7 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         Some(error) => kit::form::hint(error.clone(), true),
         None => Space::new().height(0).into(),
     };
-    let footer = kit::form::footer_split(
+    let footer = kit::form::footer_split_active(
         vec![kit::form::button(
             crate::tr!("cui", "manage"),
             msg(Msg::Dialog(Some(Dialog::Manage))),
@@ -492,6 +494,7 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
             kit::form::button_enabled(crate::tr!("cui", "apply"), msg(Msg::Apply), ctx.changed),
             kit::form::button(crate::tr!("cui", "cancel"), msg(Msg::Cancel)),
         ],
+        ctx.active,
     );
     let fill_h = if fill { Length::Fill } else { Length::Shrink };
     let head = column![
@@ -554,12 +557,15 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         ),
         _ => none(),
     };
-    let dialog = match &state.dialog {
-        Some(dialog) => dialog::view(&ctx, dialog),
-        None => none(),
-    };
     let preview = drag_preview(state).unwrap_or_else(none);
-    iced::widget::stack![body, preview, menu, dialog].into()
+    iced::widget::stack![body, preview, menu].into()
+}
+
+/// The open dialog (Add tool, a title, Manage) over the whole main window,
+/// not only over this one: it can be moved past this window's edges.
+pub fn dialog_view<'a>(ctx: Ctx<'a>) -> Option<Element<'a, Message>> {
+    let dialog = ctx.state.dialog.as_ref()?;
+    Some(dialog::view(&ctx, dialog))
 }
 
 /// A dragged tool, its picture and title, floating by the pointer once

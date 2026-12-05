@@ -16,6 +16,7 @@ pub struct TreeRow<'a> {
     icon: Option<Element<'a, Message>>,
     trailing: Option<Element<'a, Message>>,
     selected: bool,
+    active: bool,
     muted: bool,
     on_press: Option<Message>,
     on_double_click: Option<Message>,
@@ -32,6 +33,7 @@ pub fn tree_row<'a>(label: impl Into<String>) -> TreeRow<'a> {
         icon: None,
         trailing: None,
         selected: false,
+        active: true,
         muted: false,
         on_press: None,
         on_double_click: None,
@@ -74,6 +76,13 @@ impl<'a> TreeRow<'a> {
     /// Paint the row as the selected one.
     pub fn selected(mut self, selected: bool) -> Self {
         self.selected = selected;
+        self
+    }
+
+    /// Whether the row's window is the active one: in one that is not, a
+    /// selected row's accent is toned down.
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
         self
     }
 
@@ -145,8 +154,17 @@ impl<'a> TreeRow<'a> {
             cells = cells.push(trailing);
         }
         let selected = self.selected;
+        let active = self.active;
         let interactive = self.on_press.is_some();
-        let body = |hovered: bool| row_style(selected, hovered && interactive);
+        let body = move |hovered: bool| {
+            move |theme: &Theme| {
+                let mut style = row_style(selected, hovered && interactive)(theme);
+                if selected && !active {
+                    style.background = Some(Background::Color(chrome::row_selected_inactive(theme)));
+                }
+                style
+            }
+        };
         let row_box = container(cells)
             .width(Length::Fill)
             .height(Length::Fixed(km::ROW_H))

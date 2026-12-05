@@ -179,6 +179,12 @@ pub fn row_selected(theme: &Theme) -> Color {
     mix(surface(theme), accent(theme), 0.38)
 }
 
+/// A selected row in a window that is not the active one: the accent
+/// toned down, as the desktop shows an inactive window's selection.
+pub fn row_selected_inactive(theme: &Theme) -> Color {
+    mix(surface(theme), accent(theme), 0.16)
+}
+
 /// Inactive drawing tab.
 pub fn tab_inactive(theme: &Theme) -> Color {
     title_bar(theme)

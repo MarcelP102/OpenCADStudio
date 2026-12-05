@@ -1960,6 +1960,39 @@ mod tests {
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
+    /// Esc closes Customize's own dialog first, and the window only on the
+    /// next press.
+    #[test]
+    fn esc_closes_the_dialog_before_the_window() {
+        use crate::ui::command_line::CommandLineMsg;
+        use crate::ui::message::Message;
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.open_customize(None);
+        let _ = app.update_root(Message::Noop);
+        let _ = app.update_root(Message::ToolWindow(
+            crate::app::ModalKind::Cui,
+            Box::new(Message::Cui(crate::ui::cui::Msg::Editor(Msg::Dialog(
+                Some(Dialog::Manage),
+            )))),
+        ));
+        let _ = app.update_root(Message::CommandLine(CommandLineMsg::Escape));
+        assert!(app
+            .cui_editor
+            .as_ref()
+            .is_some_and(|state| state.dialog.is_none()));
+        assert!(
+            app.tool_open(crate::app::ModalKind::Cui),
+            "the window stays open"
+        );
+        let _ = app.update_root(Message::CommandLine(CommandLineMsg::Escape));
+        assert!(
+            !app.tool_open(crate::app::ModalKind::Cui),
+            "the next Esc closes it"
+        );
+    }
+
     /// A row of the tree dragged onto another takes its place: a toolbar's
     /// item, a menu entry (and a tool dropped on a menu entry goes after
     /// it), a QAT item. Let go on itself, it is only picked.

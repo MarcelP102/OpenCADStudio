@@ -240,6 +240,37 @@ impl OpenCADStudio {
         self.modal_content_for(self.active_modal?, self.modal_frame.modal_resize)
     }
 
+    /// What the Customize window reads, laid out to `sizing`.
+    pub(crate) fn cui_ctx(
+        &self,
+        sizing: crate::ui::modal::ModalSizing,
+    ) -> Option<crate::ui::window::cui_editor::Ctx<'_>> {
+        let state = self.cui_editor.as_ref()?;
+        // The window shows its working copy.
+        let cui = state.draft.as_ref().map_or(&self.cui, |draft| &draft.cui);
+        Some(crate::ui::window::cui_editor::Ctx {
+            state,
+            cui: cui.resolved(),
+            main: cui.main(),
+            user: cui.user(),
+            toolboxes: crate::ui::window::cui_editor::tools::sources(cui),
+            partials: cui
+                .partials()
+                .iter()
+                .map(|partial| partial.group.clone())
+                .collect(),
+            main_file: crate::ui::cui::store::user_file()
+                .map(|file| file.display().to_string())
+                .unwrap_or_default(),
+            commands: &state.matches,
+            context_rows: &state.context_rows,
+            current_workspace: self.workspace_name(),
+            changed: self.cui_draft_changed(),
+            sizing,
+            active: self.tool_active(super::super::ModalKind::Cui),
+        })
+    }
+
     /// Dialog `kind`'s content, `ex` past its natural size: the active modal,
     /// an open tool's frame, or a window of its own.
     pub(crate) fn modal_content_for<'s>(
@@ -590,34 +621,11 @@ impl OpenCADStudio {
                 })
             }
             super::super::ModalKind::Cui => {
-                let state = self.cui_editor.as_ref()?;
-                // The window shows its working copy.
-                let cui = state.draft.as_ref().map_or(&self.cui, |draft| &draft.cui);
-                let changed = self.cui_draft_changed();
-                let partials: Vec<String> = cui
-                    .partials()
-                    .iter()
-                    .map(|partial| partial.group.clone())
-                    .collect();
-                let main_file = crate::ui::cui::store::user_file()
-                    .map(|file| file.display().to_string())
-                    .unwrap_or_default();
-                let current_workspace = self.workspace_name();
+                self.cui_editor.as_ref()?;
                 sized_flow_min(ex, crate::ui::window::cui_editor::WIDTH, 620, |sizing| {
-                    crate::ui::window::cui_editor::view_window(crate::ui::window::cui_editor::Ctx {
-                        state,
-                        cui: cui.resolved(),
-                        main: cui.main(),
-                        user: cui.user(),
-                        toolboxes: crate::ui::window::cui_editor::tools::sources(cui),
-                        partials: partials.clone(),
-                        main_file: main_file.clone(),
-                        commands: &state.matches,
-                        context_rows: &state.context_rows,
-                        current_workspace: current_workspace.clone(),
-                        changed,
-                        sizing,
-                    })
+                    self.cui_ctx(sizing)
+                        .map(crate::ui::window::cui_editor::view_window)
+                        .unwrap_or_else(|| Space::new().into())
                 })
             }
             super::super::ModalKind::RibbonCustomize => {
