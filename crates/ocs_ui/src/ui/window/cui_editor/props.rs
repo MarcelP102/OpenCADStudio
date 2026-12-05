@@ -2,7 +2,7 @@
 //! item's properties (Title, Tool ID, Help, Command,
 //! Image). What is added or removed is in the tree's right-click menus.
 
-use iced::widget::{text, text_input, Space};
+use iced::widget::{text_input, Space};
 use iced::{Element, Length};
 
 use super::{msg, Ctx, Msg, Node};
@@ -10,7 +10,6 @@ use crate::ui::cui::{ControlKind, Image, Toolbar, ToolbarItem, ToolbarPos};
 use crate::ui::dropdown_list::DropdownList;
 use crate::ui::kit;
 use crate::ui::message::Message;
-use crate::ui::style::common::muted_style;
 use crate::ui::style::form::field_style;
 use crate::ui::style::kit_metrics as km;
 use crate::ui::style::text as ui_text;
@@ -272,30 +271,6 @@ fn read_only<'a>(name: String, value: &str) -> Element<'a, Message> {
             .style(field_style)
             .into(),
     )
-}
-
-fn plain_button<'a>(label: String, message: Msg, enabled: bool) -> Element<'a, Message> {
-    if enabled {
-        kit::form::button(label, msg(message))
-    } else {
-        text(label).size(12).style(muted_style).into()
-    }
-}
-
-fn draft_field<'a>(
-    placeholder: String,
-    value: &str,
-    on_input: impl Fn(String) -> Msg + 'a,
-    on_submit: Msg,
-) -> Element<'a, Message> {
-    text_input(&placeholder, value)
-        .on_input(move |s| msg(on_input(s)))
-        .on_submit(msg(on_submit))
-        .size(12)
-        .padding([2, 6])
-        .style(field_style)
-        .width(Length::Fixed(200.0))
-        .into()
 }
 
 fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
