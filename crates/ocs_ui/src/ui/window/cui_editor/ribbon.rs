@@ -1,0 +1,567 @@
+//! The Ribbon tab of the Customize window: the user's tabs and panels in
+//! the tree, their right-click menus, their properties and the panel
+//! preview. The panels that come with OCS are listed greyed: they can be
+//! duplicated or copied, not changed.
+
+use iced::widget::{column, container, text_input, Space};
+use iced::Element;
+
+use super::{msg, Ctx, Msg, Node, TreeTarget};
+use crate::ui::cui::ribbon::{
+    row_at, ButtonStyle, Part, PanelItem, PanelRow, RibbonPanelDef, MY_TOOLS,
+};
+use crate::ui::cui::{ControlKind, Image};
+use crate::ui::dropdown_list::DropdownList;
+use crate::ui::kit;
+use crate::ui::kit::menu::Item;
+use crate::ui::kit::tree_row;
+use crate::ui::message::Message;
+use crate::ui::style::form::field_style;
+
+/// An edit on the Ribbon tab.
+#[derive(Clone, Debug)]
+pub enum RibbonEdit {
+    /// A row of the tree was pressed: it is picked, and may be dragged.
+    Select(TreeTarget),
+    /// Fold a tab, a panel or the shipped panels open or shut.
+    Fold(String),
+    NewPanel,
+    NewTab,
+    NewRow,
+    NewSubPanel,
+    AddFlyout,
+    AddControl,
+    Delete,
+    Duplicate,
+    Copy,
+    Paste,
+    /// Move the picked part up (`true`) or down.
+    Move(bool),
+    // Panel and tab.
+    Title(String),
+    KeyTip(String),
+    Launcher(String),
+    // Button, flyout, control.
+    Style(ButtonStyle),
+    ToolTitle(String),
+    Command(String),
+    Help(String),
+    SmallImage(String),
+    LargeImage(String),
+    ShowLabel(bool),
+    FollowLast(bool),
+    Control(ControlKind),
+    /// Take the `usize`th tool off the picked flyout.
+    RemoveFlyoutTool(usize),
+}
+
+/// What Copy put aside, for Paste.
+#[derive(Clone, Debug, PartialEq)]
+pub enum RibbonClip {
+    Panel(RibbonPanelDef),
+    Item(PanelItem),
+}
+
+fn edit(e: RibbonEdit) -> Message {
+    msg(Msg::Ribbon(e))
+}
+
+/// The fold key of panel `alias`.
+pub fn panel_key(alias: &str) -> String {
+    format!("p:{alias}")
+}
+
+/// The fold key of tab `alias`.
+pub fn tab_key(alias: &str) -> String {
+    format!("t:{alias}")
+}
+
+/// The fold key of the shipped panels.
+pub const SHIPPED_KEY: &str = "shipped";
+
+/// A style's name.
+pub fn style_name(style: ButtonStyle) -> String {
+    match style {
+        ButtonStyle::LargeVertical => crate::tr!("cui", "style-large-vertical"),
+        ButtonStyle::LargeHorizontal => crate::tr!("cui", "style-large-horizontal"),
+        ButtonStyle::SmallWithText => crate::tr!("cui", "style-small-text"),
+        ButtonStyle::SmallWithoutText => crate::tr!("cui", "style-small"),
+        ButtonStyle::LargeWithoutText => crate::tr!("cui", "style-large"),
+    }
+}
+
+/// A panel item's line in the tree.
+fn item_label(item: &PanelItem) -> String {
+    match item {
+        PanelItem::Button { tool, .. } => crate::ui::ribbon::tool_label(tool),
+        PanelItem::Flyout(flyout) => {
+            let title = if flyout.title.trim().is_empty() {
+                flyout
+                    .tools
+                    .first()
+                    .map(crate::ui::ribbon::tool_label)
+                    .unwrap_or_default()
+            } else {
+                crate::ui::toolbars::button::title(&flyout.title)
+            };
+            crate::tr!("cui", "item-flyout", target = title)
+        }
+        PanelItem::Control(kind) => {
+            crate::tr!("cui", "item-control", kind = super::tree::control_name(*kind))
+        }
+        PanelItem::SubPanel(_) => crate::tr!("cui", "sub-panel"),
+    }
+}
+
+fn item_icon<'a>(item: &PanelItem) -> Element<'a, Message> {
+    let size = crate::ui::style::kit_metrics::ROW_ICON;
+    let tool = match item {
+        PanelItem::Button { tool, .. } => Some(tool),
+        PanelItem::Flyout(flyout) => flyout.tools.first(),
+        _ => None,
+    };
+    match tool {
+        Some(tool) => crate::ui::icons::tool(crate::ui::toolbars::button::tool_picture(tool, None), size),
+        None => Space::new().width(size).height(size).into(),
+    }
+}
+
+/// The panels the user can change: those in effect that come from no
+/// other file than the user's or a partial one.
+fn own_panels<'a>(ctx: &Ctx<'a>) -> impl Iterator<Item = &'a RibbonPanelDef> {
+    ctx.cui.ribbon_panels.iter()
+}
+
+fn row_line<'a>(
+    ctx: &Ctx<'a>,
+    label: String,
+    depth: u16,
+    target: TreeTarget,
+) -> crate::ui::kit::TreeRow<'a> {
+    tree_row(label)
+        .depth(depth)
+        .caret_room()
+        .selected(ctx.state.ribbon_pick.as_ref() == Some(&target))
+        .active(ctx.active)
+        .on_press(edit(RibbonEdit::Select(target.clone())))
+        .on_right_press(msg(Msg::TreeMenu(target)))
+}
+
+/// The rows `rows` of panel `alias` (numbered from `first`), their items
+/// and sub-panels, `depth` deep.
+fn panel_rows<'a>(
+    ctx: &Ctx<'a>,
+    alias: &str,
+    rows: &'a [PanelRow],
+    prefix: &[usize],
+    first: usize,
+    depth: u16,
+    out: &mut Vec<Element<'a, Message>>,
+) {
+    for (offset, row) in rows.iter().enumerate() {
+        let mut path = prefix.to_vec();
+        path.push(first + offset);
+        let target = TreeTarget::PanelPart(alias.to_string(), Part::Row(path.clone()));
+        let label = {
+            let n = first + offset + 1;
+            crate::tr!("cui", "row", n = n)
+        };
+        out.push(super::tree::drop_target(
+            ctx,
+            row_line(ctx, label, depth, target.clone()).view(),
+            target,
+        ));
+        for (index, item) in row.items.iter().enumerate() {
+            let target = TreeTarget::PanelPart(alias.to_string(), Part::Item(path.clone(), index));
+            out.push(super::tree::drop_target(
+                ctx,
+                row_line(ctx, item_label(item), depth + 1, target.clone())
+                    .icon(item_icon(item))
+                    .view(),
+                target,
+            ));
+            if let PanelItem::SubPanel(sub) = item {
+                let mut inner = path.clone();
+                inner.push(index);
+                panel_rows(ctx, alias, sub, &inner, 0, depth + 2, out);
+            }
+        }
+    }
+}
+
+/// The tree's rows under Tabs or Panels.
+pub fn tree_rows<'a>(ctx: &Ctx<'a>, node: Node, out: &mut Vec<Element<'a, Message>>) {
+    let state = ctx.state;
+    match node {
+        Node::RibbonTabs => {
+            for tab in &ctx.cui.ribbon_tabs {
+                let key = tab_key(&tab.alias);
+                let open = state.open_ribbon.contains(&key);
+                let target = TreeTarget::RibbonTab(tab.alias.clone());
+                let title = if tab.title.trim().is_empty() {
+                    tab.alias.clone()
+                } else {
+                    crate::ui::toolbars::button::title(&tab.title)
+                };
+                out.push(super::tree::drop_target(
+                    ctx,
+                    row_line(ctx, title, 2, target.clone())
+                        .fold(open, edit(RibbonEdit::Fold(key)))
+                        .view(),
+                    target,
+                ));
+                if !open {
+                    continue;
+                }
+                for (index, alias) in tab.panels.iter().enumerate() {
+                    let label = ctx
+                        .cui
+                        .ribbon_panel(alias)
+                        .map_or_else(|| alias.clone(), |p| crate::ui::toolbars::button::title(&p.title));
+                    let target = TreeTarget::RibbonTabPanel(tab.alias.clone(), index);
+                    out.push(super::tree::drop_target(
+                        ctx,
+                        row_line(ctx, label, 3, target.clone()).view(),
+                        target,
+                    ));
+                }
+            }
+        }
+        Node::RibbonPanels => {
+            for panel in own_panels(ctx) {
+                let key = panel_key(&panel.alias);
+                let open = state.open_ribbon.contains(&key);
+                let target = TreeTarget::RibbonPanel(panel.alias.clone());
+                out.push(super::tree::drop_target(
+                    ctx,
+                    row_line(ctx, crate::ui::toolbars::button::title(&panel.title), 2, target.clone())
+                        .fold(open, edit(RibbonEdit::Fold(key)))
+                        .view(),
+                    target,
+                ));
+                if !open {
+                    continue;
+                }
+                let alias = panel.alias.as_str();
+                let launcher = TreeTarget::PanelPart(alias.to_string(), Part::Launcher);
+                out.push(
+                    row_line(ctx, crate::tr!("cui", "launcher"), 3, launcher)
+                        .muted(panel.launcher.is_none())
+                        .view(),
+                );
+                let main = panel.main_rows().len();
+                panel_rows(ctx, alias, &panel.rows[..main], &[], 0, 3, out);
+                let slide = TreeTarget::PanelPart(alias.to_string(), Part::Slideout);
+                out.push(super::tree::drop_target(
+                    ctx,
+                    row_line(ctx, crate::tr!("cui", "slideout"), 3, slide.clone())
+                        .muted(panel.slideout_from.is_none())
+                        .view(),
+                    slide,
+                ));
+                panel_rows(ctx, alias, &panel.rows[main..], &[], main, 3, out);
+            }
+            let Some(ribbon) = ctx.ribbon else {
+                return;
+            };
+            let open = state.open_ribbon.contains(SHIPPED_KEY);
+            out.push(
+                tree_row(crate::tr!("cui", "shipped-panels"))
+                    .depth(2)
+                    .muted(true)
+                    .fold(open, edit(RibbonEdit::Fold(SHIPPED_KEY.to_string())))
+                    .view(),
+            );
+            if open {
+                for (module, tab, title) in ribbon.shipped_panels() {
+                    let target = TreeTarget::ShippedPanel(module.to_string(), title.to_string());
+                    out.push(
+                        row_line(
+                            ctx,
+                            format!("{} › {}", crate::t!(tab), crate::t!(title)),
+                            3,
+                            target,
+                        )
+                        .muted(true)
+                        .view(),
+                    );
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+macro_rules! item {
+    ($key:literal, $e:expr) => {
+        Item::new(crate::tr!("cui", $key), edit($e))
+    };
+}
+
+/// The right-click menu of a ribbon row; `None` when `target` is none.
+pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
+    let paste_panel = matches!(ctx.state.ribbon_clip, Some(RibbonClip::Panel(_)));
+    let paste_item = matches!(ctx.state.ribbon_clip, Some(RibbonClip::Item(_)));
+    Some(match target {
+        TreeTarget::Group if ctx.state.node == Node::RibbonPanels => vec![
+            item!("new-panel", RibbonEdit::NewPanel),
+            item!("paste", RibbonEdit::Paste).enabled(paste_panel),
+        ],
+        TreeTarget::Group if ctx.state.node == Node::RibbonTabs => {
+            vec![item!("new-tab", RibbonEdit::NewTab)]
+        }
+        TreeTarget::RibbonTab(alias) => vec![
+            item!("paste", RibbonEdit::Paste).enabled(paste_panel),
+            Item::Separator,
+            item!("delete", RibbonEdit::Delete).enabled(!alias.eq_ignore_ascii_case(MY_TOOLS)),
+        ],
+        TreeTarget::RibbonTabPanel(..) => vec![
+            item!("move-up", RibbonEdit::Move(true)),
+            item!("move-down", RibbonEdit::Move(false)),
+            item!("delete", RibbonEdit::Delete),
+        ],
+        TreeTarget::RibbonPanel(_) => vec![
+            item!("new-panel", RibbonEdit::NewPanel),
+            item!("new-row", RibbonEdit::NewRow),
+            Item::Separator,
+            item!("duplicate", RibbonEdit::Duplicate),
+            item!("copy", RibbonEdit::Copy),
+            item!("paste", RibbonEdit::Paste).enabled(paste_panel || paste_item),
+            Item::Separator,
+            item!("delete", RibbonEdit::Delete),
+        ],
+        TreeTarget::ShippedPanel(..) => vec![
+            item!("duplicate", RibbonEdit::Duplicate),
+            item!("copy", RibbonEdit::Copy),
+        ],
+        TreeTarget::PanelPart(_, part) => {
+            let mut out = vec![
+                item!("new-row", RibbonEdit::NewRow),
+                item!("new-sub-panel", RibbonEdit::NewSubPanel),
+                item!("append-flyout", RibbonEdit::AddFlyout),
+                item!("append-control", RibbonEdit::AddControl),
+                item!("paste", RibbonEdit::Paste).enabled(paste_item),
+            ];
+            match part {
+                Part::Item(..) => {
+                    out.insert(4, item!("copy", RibbonEdit::Copy));
+                    out.push(Item::Separator);
+                    out.push(item!("move-up", RibbonEdit::Move(true)));
+                    out.push(item!("move-down", RibbonEdit::Move(false)));
+                    out.push(item!("delete", RibbonEdit::Delete));
+                }
+                Part::Row(_) => {
+                    out.push(Item::Separator);
+                    out.push(item!("move-up", RibbonEdit::Move(true)));
+                    out.push(item!("move-down", RibbonEdit::Move(false)));
+                    out.push(item!("delete", RibbonEdit::Delete));
+                }
+                Part::Launcher | Part::Slideout => {
+                    out.push(Item::Separator);
+                    out.push(item!("delete", RibbonEdit::Delete));
+                }
+            }
+            out
+        }
+        _ => return None,
+    })
+}
+
+fn field<'a>(value: &str, on_input: impl Fn(String) -> RibbonEdit + 'a) -> Element<'a, Message> {
+    text_input("", value)
+        .on_input(move |s| edit(on_input(s)))
+        .size(12)
+        .padding([2, 6])
+        .style(field_style)
+        .into()
+}
+
+fn image_text(image: &Option<Image>) -> String {
+    image.as_ref().map(Image::to_attr).unwrap_or_default()
+}
+
+/// A list of `options`; picking sends `pick(value)`.
+fn select<'a, T: Copy + PartialEq + 'a>(
+    ctx: &Ctx<'a>,
+    id: &'static str,
+    current: T,
+    options: Vec<(T, String)>,
+    pick: impl Fn(T) -> RibbonEdit,
+) -> Element<'a, Message> {
+    let open = ctx.state.list == Some(id);
+    let shown = options
+        .iter()
+        .find(|(value, _)| *value == current)
+        .map(|(_, label)| label.clone())
+        .unwrap_or_default();
+    let width = kit::dropdown_width(options.iter().map(|(_, l)| l.as_str()), 200.0);
+    let rows = options
+        .into_iter()
+        .map(|(value, label)| kit::dropdown_option(label.clone(), label, edit(pick(value)), value == current))
+        .collect();
+    kit::form::select(
+        shown,
+        open,
+        msg(Msg::List((!open).then_some(id))),
+        DropdownList::new(rows).on_escape(msg(Msg::List(None))),
+        width,
+        false,
+    )
+}
+
+fn style_select<'a>(ctx: &Ctx<'a>, current: ButtonStyle) -> Element<'a, Message> {
+    let styles = ButtonStyle::ALL
+        .into_iter()
+        .map(|style| (style, style_name(style)))
+        .collect();
+    kit::form::row(
+        crate::tr!("cui", "button-style"),
+        select(ctx, "button-style", current, styles, RibbonEdit::Style),
+    )
+}
+
+fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message>> {
+    match item {
+        PanelItem::Button { tool, style } => vec![
+            kit::form::section(crate::tr!("cui", "tool-props")),
+            style_select(ctx, *style),
+            kit::form::row(crate::tr!("cui", "prop-title"), field(&tool.title, RibbonEdit::ToolTitle)),
+            kit::form::row(crate::tr!("cui", "prop-command"), field(&tool.command, RibbonEdit::Command)),
+            kit::form::row(crate::tr!("cui", "prop-help"), field(&tool.help, RibbonEdit::Help)),
+            kit::form::row(
+                crate::tr!("cui", "prop-image-small"),
+                field(&image_text(&tool.small), RibbonEdit::SmallImage),
+            ),
+            kit::form::row(
+                crate::tr!("cui", "prop-image-large"),
+                field(&image_text(&tool.large), RibbonEdit::LargeImage),
+            ),
+            kit::form::hint(crate::tr!("cui", "image-hint"), false),
+        ],
+        PanelItem::Flyout(flyout) => {
+            let mut out = vec![
+                kit::form::section(crate::tr!("cui", "flyout-props")),
+                style_select(ctx, flyout.style),
+                kit::form::row(crate::tr!("cui", "prop-title"), field(&flyout.title, RibbonEdit::ToolTitle)),
+                kit::form::check(
+                    crate::tr!("cui", "show-label"),
+                    flyout.show_label,
+                    Some(edit(RibbonEdit::ShowLabel(!flyout.show_label))),
+                ),
+                kit::form::check(
+                    crate::tr!("cui", "follow-last"),
+                    flyout.follow_last,
+                    Some(edit(RibbonEdit::FollowLast(!flyout.follow_last))),
+                ),
+            ];
+            for (index, tool) in flyout.tools.iter().enumerate() {
+                out.push(kit::form::row(
+                    crate::ui::ribbon::tool_label(tool),
+                    kit::form::button("✕", edit(RibbonEdit::RemoveFlyoutTool(index))),
+                ));
+            }
+            out.push(kit::form::hint(crate::tr!("cui", "flyout-tools-hint"), false));
+            out
+        }
+        PanelItem::Control(kind) => {
+            let kinds = ControlKind::ALL
+                .into_iter()
+                .filter(|k| !matches!(k, ControlKind::SwitchWindows | ControlKind::UserInterface))
+                .map(|k| (k, super::tree::control_name(k)))
+                .collect();
+            vec![
+                kit::form::section(crate::tr!("cui", "control-props")),
+                kit::form::row(
+                    crate::tr!("cui", "prop-control"),
+                    select(ctx, "ribbon-control", *kind, kinds, RibbonEdit::Control),
+                ),
+            ]
+        }
+        PanelItem::SubPanel(_) => vec![kit::form::hint(crate::tr!("cui", "sub-panel-hint"), false)],
+    }
+}
+
+/// The panel `alias` the picked row belongs to.
+fn picked_panel<'a>(ctx: &Ctx<'a>) -> Option<&'a RibbonPanelDef> {
+    match ctx.state.ribbon_pick.as_ref()? {
+        TreeTarget::RibbonPanel(alias) | TreeTarget::PanelPart(alias, _) => ctx.cui.ribbon_panel(alias),
+        TreeTarget::RibbonTabPanel(tab, index) => ctx
+            .cui
+            .ribbon_tab(tab)
+            .and_then(|tab| tab.panels.get(*index))
+            .and_then(|alias| ctx.cui.ribbon_panel(alias)),
+        _ => None,
+    }
+}
+
+/// The preview of the picked panel, as the ribbon draws it.
+pub fn preview<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
+    let panel = picked_panel(ctx)?;
+    let ribbon = ctx.ribbon?;
+    Some(
+        column![
+            kit::form::section(crate::tr!("cui", "panel-preview")),
+            container(ribbon.user_panel_preview(panel)).padding(4),
+        ]
+        .spacing(4)
+        .into(),
+    )
+}
+
+/// The properties of the picked row on the Ribbon tab.
+pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
+    let mut out = Vec::new();
+    if let Some(preview) = preview(ctx) {
+        out.push(preview);
+    }
+    let Some(picked) = ctx.state.ribbon_pick.as_ref() else {
+        out.push(kit::form::hint(crate::tr!("cui", "pick-ribbon"), false));
+        return out;
+    };
+    match picked {
+        TreeTarget::RibbonTab(alias) => {
+            if let Some(tab) = ctx.cui.ribbon_tab(alias) {
+                out.push(kit::form::section(crate::tr!("cui", "tab-props")));
+                out.push(kit::form::row(crate::tr!("cui", "prop-title"), field(&tab.title, RibbonEdit::Title)));
+                out.push(kit::form::row(crate::tr!("cui", "keytip"), field(&tab.keytip, RibbonEdit::KeyTip)));
+                out.push(kit::form::hint(crate::tr!("cui", "tab-hint"), false));
+            }
+        }
+        TreeTarget::RibbonTabPanel(..) => {
+            out.push(kit::form::hint(crate::tr!("cui", "tab-panel-hint"), false));
+        }
+        TreeTarget::ShippedPanel(..) => {
+            out.push(kit::form::hint(crate::tr!("cui", "shipped-panel-hint"), false));
+        }
+        TreeTarget::RibbonPanel(alias) => {
+            if let Some(panel) = ctx.cui.ribbon_panel(alias) {
+                out.push(kit::form::section(crate::tr!("cui", "panel-props")));
+                out.push(kit::form::row(crate::tr!("cui", "prop-title"), field(&panel.title, RibbonEdit::Title)));
+                out.push(kit::form::row(crate::tr!("cui", "keytip"), field(&panel.keytip, RibbonEdit::KeyTip)));
+            }
+        }
+        TreeTarget::PanelPart(alias, part) => {
+            let Some(panel) = ctx.cui.ribbon_panel(alias) else {
+                return out;
+            };
+            match part {
+                Part::Launcher => {
+                    out.push(kit::form::section(crate::tr!("cui", "launcher")));
+                    out.push(kit::form::row(
+                        crate::tr!("cui", "launcher-command"),
+                        field(panel.launcher.as_deref().unwrap_or(""), RibbonEdit::Launcher),
+                    ));
+                }
+                Part::Slideout => out.push(kit::form::hint(crate::tr!("cui", "slideout-hint"), false)),
+                Part::Row(_) => out.push(kit::form::hint(crate::tr!("cui", "row-hint"), false)),
+                Part::Item(path, index) => {
+                    if let Some(item) = row_at(&panel.rows, path).and_then(|row| row.items.get(*index)) {
+                        out.extend(item_props(ctx, item));
+                    }
+                }
+            }
+        }
+        _ => out.push(kit::form::hint(crate::tr!("cui", "pick-ribbon"), false)),
+    }
+    out
+}

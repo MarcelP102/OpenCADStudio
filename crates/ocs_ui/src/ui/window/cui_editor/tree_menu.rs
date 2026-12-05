@@ -40,6 +40,9 @@ fn edits(out: &mut Vec<Item>, can_move: bool) {
 }
 
 pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
+    if let Some(items) = super::ribbon::menu_items(ctx, target) {
+        return items;
+    }
     match target {
         TreeTarget::Group => {
             let mut out = vec![
@@ -124,5 +127,10 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
             }
             out
         }
+        TreeTarget::RibbonTab(_)
+        | TreeTarget::RibbonTabPanel(..)
+        | TreeTarget::RibbonPanel(_)
+        | TreeTarget::ShippedPanel(..)
+        | TreeTarget::PanelPart(..) => Vec::new(),
     }
 }

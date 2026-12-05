@@ -174,3 +174,50 @@ pub struct RibbonTabDef {
 /// Where a row sits in a panel: the panel row, then for each sub-panel on
 /// the way the item index of the sub-panel and the row inside it.
 pub type RowPath = Vec<usize>;
+
+/// A part of a panel the Customize window can pick.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// The dialog box launcher.
+    Launcher,
+    /// The `<SLIDEOUT>` line.
+    Slideout,
+    /// A row.
+    Row(RowPath),
+    /// Item `usize` of a row.
+    Item(RowPath, usize),
+}
+
+/// The row at `path` in `rows`.
+pub fn row_at<'r>(rows: &'r [PanelRow], path: &[usize]) -> Option<&'r PanelRow> {
+    let (&first, rest) = path.split_first()?;
+    let row = rows.get(first)?;
+    match rest {
+        [] => Some(row),
+        [item, sub @ ..] => match row.items.get(*item)? {
+            PanelItem::SubPanel(rows) => row_at(rows, sub),
+            _ => None,
+        },
+    }
+}
+
+/// The rows the row at `path` is one of, and its index there.
+pub fn rows_of_mut<'r>(
+    rows: &'r mut Vec<PanelRow>,
+    path: &[usize],
+) -> Option<(&'r mut Vec<PanelRow>, usize)> {
+    match path {
+        [] => None,
+        [index] => Some((rows, *index)),
+        [first, item, rest @ ..] => match rows.get_mut(*first)?.items.get_mut(*item)? {
+            PanelItem::SubPanel(sub) => rows_of_mut(sub, rest),
+            _ => None,
+        },
+    }
+}
+
+/// The row at `path`, to change.
+pub fn row_at_mut<'r>(rows: &'r mut Vec<PanelRow>, path: &[usize]) -> Option<&'r mut PanelRow> {
+    let (rows, index) = rows_of_mut(rows, path)?;
+    rows.get_mut(index)
+}

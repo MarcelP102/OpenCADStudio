@@ -106,7 +106,7 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
 
 /// While a tool or a row is dragged, a row takes it when it is let go
 /// there. Always wrapped, so the row keeps its state as a drag starts.
-fn drop_target<'a>(
+pub(super) fn drop_target<'a>(
     ctx: &Ctx<'a>,
     row: Element<'a, Message>,
     target: TreeTarget,
@@ -156,14 +156,17 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 .selected(
                     ctx.state.node == node
                         && ctx.state.toolbar.is_none()
-                        && ctx.state.menu.is_none(),
+                        && ctx.state.menu.is_none()
+                        && ctx.state.ribbon_pick.is_none(),
                 )
                 .active(ctx.active)
                 .on_press(msg(Msg::Node(node)))
                 .on_right_press(msg(Msg::TreeMenu(TreeTarget::Group)))
                 .view(),
         );
-        if ctx.state.node != node {
+        // The Ribbon tab shows its tabs and its panels at once: a panel is
+        // dragged onto a tab.
+        if ctx.state.node != node && node.tab() != super::Tab::Ribbon {
             continue;
         }
         match node {
@@ -234,7 +237,9 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     ));
                 }
             }
-            Node::RibbonPanels => {}
+            Node::RibbonTabs | Node::RibbonPanels => {
+                super::ribbon::tree_rows(ctx, node, &mut rows);
+            }
         }
     }
     column(rows).into()

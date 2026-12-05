@@ -26,7 +26,7 @@ impl OpenCADStudio {
     /// (in the window's working copy while it is open, see
     /// [`Self::with_cui_draft`]; else in effect and written), else say why
     /// in the window.
-    fn edit_cui<T>(
+    pub(super) fn edit_cui<T>(
         &mut self,
         change: impl FnOnce(&mut CuiFile, &CuiFile) -> Result<T, EditError>,
     ) -> Option<T> {
@@ -273,13 +273,6 @@ impl OpenCADStudio {
                 }
                 task
             }
-            // The ribbon's own panels have a window of their own: this one
-            // closes, its edits applied.
-            Msg::RibbonPanels => {
-                self.apply_cui_draft();
-                self.cui_editor = None;
-                self.update(Message::Ribbon(crate::ui::ribbon::RibbonMsg::CustomizeOpen))
-            }
             msg => self.with_cui_draft(|app| app.update_cui_draft(msg)),
         }
     }
@@ -296,6 +289,18 @@ impl OpenCADStudio {
             Msg::SelectMenu(path) if !path.1.is_empty() => Some(TreeTarget::Menu(path.clone())),
             Msg::SelectQat(index) => Some(TreeTarget::QatItem(*index)),
             Msg::SelectContext(index) => Some(TreeTarget::ContextItem(*index)),
+            // On the Ribbon tab: panels, a tab's panels and panel items.
+            Msg::Ribbon(crate::ui::window::cui_editor::ribbon::RibbonEdit::Select(target))
+                if matches!(
+                    target,
+                    TreeTarget::RibbonPanel(_)
+                        | TreeTarget::ShippedPanel(..)
+                        | TreeTarget::RibbonTabPanel(..)
+                        | TreeTarget::PanelPart(_, crate::ui::cui::ribbon::Part::Item(..))
+                ) =>
+            {
+                Some(target.clone())
+            }
             _ => None,
         };
         let task = self.update_cui_node(msg);
@@ -358,6 +363,7 @@ impl OpenCADStudio {
             TreeTarget::QatItem(index) => state.qat_item = Some(index),
             TreeTarget::ContextItem(index) => state.context_item = Some(index),
             TreeTarget::Group => return Task::none(),
+            target => return self.ribbon_drop_tool(tool, target),
         }
         self.add_tool_draft(tool)
     }
@@ -366,6 +372,10 @@ impl OpenCADStudio {
     /// `edit::move_item_to` and its siblings), and stays picked.
     fn move_row(&mut self, from: TreeTarget, to: TreeTarget) {
         if from == to {
+            return;
+        }
+        if super::cui_ribbon::is_ribbon_target(&from) {
+            self.ribbon_move_row(from, to);
             return;
         }
         match (from, to) {
@@ -450,6 +460,9 @@ impl OpenCADStudio {
                     TreeTarget::Menu(path) => Some(Msg::SelectMenu(path.clone())),
                     TreeTarget::QatItem(index) => Some(Msg::SelectQat(*index)),
                     TreeTarget::ContextItem(index) => Some(Msg::SelectContext(*index)),
+                    target => Some(Msg::Ribbon(
+                        crate::ui::window::cui_editor::ribbon::RibbonEdit::Select(target.clone()),
+                    )),
                 };
                 state.list = None;
                 state.tree_menu = Some(target);
@@ -660,7 +673,11 @@ impl OpenCADStudio {
                 Ok(task) => return task,
                 Err(msg) => msg,
             },
-            Node::Toolbars | Node::RibbonPanels => msg,
+            Node::RibbonTabs | Node::RibbonPanels => match self.update_cui_ribbon(msg) {
+                Ok(task) => return task,
+                Err(msg) => msg,
+            },
+            Node::Toolbars => msg,
         };
         let task = match self
             .update_cui_toolbar_edits(msg)
@@ -981,7 +998,7 @@ impl OpenCADStudio {
             | Msg::Cancel
             | Msg::Close
             | Msg::CloseAnswer(_)
-            | Msg::RibbonPanels => {}
+            | Msg::Ribbon(_) => {}
             Msg::AddCommand(command) => {
                 state.drag = None;
                 state.command_draft = command;

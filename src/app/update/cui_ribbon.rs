@@ -1,0 +1,642 @@
+//! The Customize window's Ribbon tab: the user's own tabs and panels,
+//! edited on the window's working copy like the rest of the window.
+
+use iced::Task;
+
+use crate::app::OpenCADStudio;
+use crate::ui::cui::edit::alias_for;
+use crate::ui::cui::edit_ribbon as er;
+use crate::ui::cui::ribbon::{ButtonStyle, FlyoutDef, Part, PanelItem, PanelRow};
+use crate::ui::cui::{ControlKind, CuiFile, Image, Tool};
+use crate::ui::message::Message;
+use crate::ui::window::cui_editor::ribbon::{panel_key, tab_key, RibbonClip, RibbonEdit};
+use crate::ui::window::cui_editor::{Msg, Node, ToolDraft, TreeTarget};
+
+/// Whether `target` is a row of the Ribbon tab.
+pub(super) fn is_ribbon_target(target: &TreeTarget) -> bool {
+    matches!(
+        target,
+        TreeTarget::RibbonTab(_)
+            | TreeTarget::RibbonTabPanel(..)
+            | TreeTarget::RibbonPanel(_)
+            | TreeTarget::ShippedPanel(..)
+            | TreeTarget::PanelPart(..)
+    )
+}
+
+/// The panel and part the picked row is in.
+fn picked_part(target: Option<&TreeTarget>) -> Option<(String, Option<Part>)> {
+    match target? {
+        TreeTarget::RibbonPanel(alias) => Some((alias.clone(), None)),
+        TreeTarget::PanelPart(alias, part) => Some((alias.clone(), Some(part.clone()))),
+        _ => None,
+    }
+}
+
+impl OpenCADStudio {
+    fn ribbon_pick(&self) -> Option<TreeTarget> {
+        self.cui_editor.as_ref()?.ribbon_pick.clone()
+    }
+
+    /// Pick `target`, folding its panel or tab open, and show its node.
+    fn set_ribbon_pick(&mut self, target: Option<TreeTarget>) {
+        let Some(state) = self.cui_editor.as_mut() else {
+            return;
+        };
+        match &target {
+            Some(TreeTarget::RibbonTab(alias) | TreeTarget::RibbonTabPanel(alias, _)) => {
+                state.node = Node::RibbonTabs;
+                state.open_ribbon.insert(tab_key(alias));
+            }
+            Some(TreeTarget::RibbonPanel(alias) | TreeTarget::PanelPart(alias, _)) => {
+                state.node = Node::RibbonPanels;
+                state.open_ribbon.insert(panel_key(alias));
+            }
+            Some(TreeTarget::ShippedPanel(..)) => state.node = Node::RibbonPanels,
+            _ => {}
+        }
+        state.ribbon_pick = target;
+        state.list = None;
+    }
+
+    /// The files other than the user's: their panels and tabs stay.
+    fn other_cui_files(&self) -> Vec<CuiFile> {
+        let mut out = vec![self.cui.main().clone()];
+        out.extend(self.cui.partials().iter().cloned());
+        out
+    }
+
+    /// The panel `module` › `title` that comes with OCS as a panel of the
+    /// user's.
+    fn shipped_copy(&self, module: &str, title: &str) -> Option<crate::ui::cui::ribbon::RibbonPanelDef> {
+        self.ribbon
+            .shipped_panel_copy(module, title, &alias_for(title))
+    }
+
+    /// A tool for `draft` in panel `alias`.
+    fn panel_tool(&self, alias: &str, draft: &ToolDraft) -> Tool {
+        Tool {
+            id: er::fresh_tool_id(self.cui.resolved(), alias, &draft.command),
+            title: draft.title.clone(),
+            help: draft.help.clone(),
+            command: draft.command.trim().to_string(),
+            small: Image::from_attr(&draft.image),
+            large: Image::from_attr(&draft.image),
+            ..Tool::default()
+        }
+    }
+
+    /// Put `draft` into the picked panel or onto `target`: after an item,
+    /// at the end of a row, into a flyout's list.
+    pub(super) fn ribbon_drop_tool(&mut self, draft: ToolDraft, target: TreeTarget) -> Task<Message> {
+        let Some((alias, part)) = picked_part(Some(&target)) else {
+            return Task::none();
+        };
+        if draft.command.trim().is_empty() {
+            return Task::none();
+        }
+        let tool = self.panel_tool(&alias, &draft);
+        // Onto a flyout: into its list.
+        if let Some(Part::Item(path, index)) = &part {
+            let flyout = self
+                .cui
+                .resolved()
+                .ribbon_panel(&alias)
+                .and_then(|p| crate::ui::cui::ribbon::row_at(&p.rows, path))
+                .and_then(|row| row.items.get(*index))
+                .is_some_and(|item| matches!(item, PanelItem::Flyout(_)));
+            if flyout {
+                let (path, index) = (path.clone(), *index);
+                self.edit_cui(|user, resolved| {
+                    er::set_item(user, resolved, &alias, &path, index, |item| {
+                        if let PanelItem::Flyout(flyout) = item {
+                            flyout.tools.push(tool);
+                        }
+                    })
+                });
+                self.set_ribbon_pick(Some(target));
+                return Task::none();
+            }
+        }
+        let style = match &part {
+            Some(Part::Item(path, _) | Part::Row(path)) if path.len() > 1 => ButtonStyle::SmallWithText,
+            _ => ButtonStyle::LargeVertical,
+        };
+        let item = PanelItem::Button { tool, style };
+        if let Some(new) = self.edit_cui(|user, resolved| {
+            er::insert_item(user, resolved, &alias, part.as_ref(), item)
+        }) {
+            self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
+        }
+        Task::none()
+    }
+
+    /// A tree row on the Ribbon tab dragged onto another: an item takes the
+    /// place of another, a panel goes onto a tab, a tab's panel moves.
+    pub(super) fn ribbon_move_row(&mut self, from: TreeTarget, to: TreeTarget) {
+        match (from, to) {
+            (TreeTarget::PanelPart(from_alias, from_part), TreeTarget::PanelPart(to_alias, to_part))
+                if from_alias == to_alias =>
+            {
+                if let Some(at) = self.edit_cui(|user, resolved| {
+                    er::move_item_to(user, resolved, &from_alias, &from_part, &to_part)
+                }) {
+                    self.set_ribbon_pick(Some(TreeTarget::PanelPart(to_alias, at)));
+                }
+            }
+            (TreeTarget::PanelPart(from_alias, Part::Item(path, index)), to) => {
+                // To another panel: a copy goes there, and leaves here.
+                let Some((to_alias, to_part)) = picked_part(Some(&to)) else {
+                    return;
+                };
+                let Some(item) = self
+                    .cui
+                    .resolved()
+                    .ribbon_panel(&from_alias)
+                    .and_then(|p| crate::ui::cui::ribbon::row_at(&p.rows, &path))
+                    .and_then(|row| row.items.get(index))
+                    .cloned()
+                else {
+                    return;
+                };
+                let placed = self.edit_cui(|user, resolved| {
+                    let at = er::insert_item(user, resolved, &to_alias, to_part.as_ref(), item)?;
+                    er::delete_part(user, resolved, &from_alias, &Part::Item(path, index))?;
+                    Ok(at)
+                });
+                if let Some(at) = placed {
+                    self.set_ribbon_pick(Some(TreeTarget::PanelPart(to_alias, at)));
+                }
+            }
+            (
+                from @ (TreeTarget::RibbonPanel(_) | TreeTarget::ShippedPanel(..)),
+                TreeTarget::RibbonTab(tab) | TreeTarget::RibbonTabPanel(tab, _),
+            ) => {
+                let panel = match from {
+                    TreeTarget::RibbonPanel(alias) => alias,
+                    TreeTarget::ShippedPanel(module, title) => {
+                        let Some(copy) = self.shipped_copy(&module, &title) else {
+                            return;
+                        };
+                        match self.edit_cui(|user, resolved| Ok(er::add_panel_copy(user, resolved, &copy))) {
+                            Some(alias) => alias,
+                            None => return,
+                        }
+                    }
+                    _ => return,
+                };
+                if let Some(index) =
+                    self.edit_cui(|user, resolved| er::tab_add_panel(user, resolved, &tab, &panel, None))
+                {
+                    self.set_ribbon_pick(Some(TreeTarget::RibbonTabPanel(tab, index)));
+                }
+            }
+            (TreeTarget::RibbonTabPanel(from_tab, from), TreeTarget::RibbonTabPanel(to_tab, to)) => {
+                if from_tab == to_tab {
+                    if let Some(at) = self.edit_cui(|user, resolved| {
+                        er::tab_move_panel(user, resolved, &from_tab, from, to)
+                    }) {
+                        self.set_ribbon_pick(Some(TreeTarget::RibbonTabPanel(to_tab, at)));
+                    }
+                    return;
+                }
+                let Some(panel) = self
+                    .cui
+                    .resolved()
+                    .ribbon_tab(&from_tab)
+                    .and_then(|t| t.panels.get(from))
+                    .cloned()
+                else {
+                    return;
+                };
+                if let Some(at) = self.edit_cui(|user, resolved| {
+                    let at = er::tab_add_panel(user, resolved, &to_tab, &panel, Some(to))?;
+                    er::tab_remove_panel(user, resolved, &from_tab, from)?;
+                    Ok(at)
+                }) {
+                    self.set_ribbon_pick(Some(TreeTarget::RibbonTabPanel(to_tab, at)));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A message for the Ribbon tab's nodes: `Err` gives back one that is
+    /// not theirs.
+    pub(super) fn update_cui_ribbon(&mut self, msg: Msg) -> Result<Task<Message>, Msg> {
+        match msg {
+            Msg::Ribbon(edit) => Ok(self.ribbon_edit(edit)),
+            Msg::Node(node) => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.ribbon_pick = None;
+                }
+                Err(Msg::Node(node))
+            }
+            Msg::AppendTool | Msg::AddCommand(_) => {
+                let command = match msg {
+                    Msg::AddCommand(command) => command,
+                    _ => self
+                        .cui_editor
+                        .as_ref()
+                        .map(|s| s.command_draft.clone())
+                        .unwrap_or_default(),
+                };
+                let Some(target) = self.ribbon_pick() else {
+                    return Ok(Task::none());
+                };
+                let draft = ToolDraft {
+                    command,
+                    ..ToolDraft::default()
+                };
+                Ok(self.ribbon_drop_tool(draft, target))
+            }
+            // A tool added by a double-click is dressed through these.
+            Msg::ToolTitle(text) => Ok(self.ribbon_edit(RibbonEdit::ToolTitle(text))),
+            Msg::Help(text) => Ok(self.ribbon_edit(RibbonEdit::Help(text))),
+            Msg::SmallImage(text) => Ok(self.ribbon_edit(RibbonEdit::SmallImage(text))),
+            Msg::LargeImage(text) => Ok(self.ribbon_edit(RibbonEdit::LargeImage(text))),
+            Msg::Delete => Ok(self.ribbon_edit(RibbonEdit::Delete)),
+            Msg::Move(up) => Ok(self.ribbon_edit(RibbonEdit::Move(up))),
+            msg => Err(msg),
+        }
+    }
+
+    /// Change the picked item of a panel.
+    fn edit_picked_panel_item(&mut self, change: impl FnOnce(&mut PanelItem)) {
+        let Some(TreeTarget::PanelPart(alias, Part::Item(path, index))) = self.ribbon_pick() else {
+            return;
+        };
+        self.edit_cui(|user, resolved| er::set_item(user, resolved, &alias, &path, index, change));
+    }
+
+    /// Change the picked button's or flyout's tool (a flyout: its title).
+    fn edit_picked_tool(&mut self, change: impl FnOnce(&mut Tool), flyout_title: Option<String>) {
+        self.edit_picked_panel_item(|item| match item {
+            PanelItem::Button { tool, .. } => change(tool),
+            PanelItem::Flyout(flyout) => {
+                if let Some(title) = flyout_title {
+                    flyout.title = title;
+                }
+            }
+            _ => {}
+        });
+    }
+
+    fn ribbon_edit(&mut self, edit: RibbonEdit) -> Task<Message> {
+        let picked = self.ribbon_pick();
+        let close_menu = |app: &mut Self| {
+            if let Some(state) = app.cui_editor.as_mut() {
+                state.tree_menu = None;
+                state.list = None;
+            }
+        };
+        let keytip = matches!(edit, RibbonEdit::KeyTip(_));
+        match edit {
+            RibbonEdit::Select(target) => self.set_ribbon_pick(Some(target)),
+            RibbonEdit::Fold(key) => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    if !state.open_ribbon.remove(&key) {
+                        state.open_ribbon.insert(key);
+                    }
+                }
+            }
+            RibbonEdit::NewPanel => {
+                close_menu(self);
+                let n = self.cui.resolved().ribbon_panels.len() + 1;
+                let title = crate::tr!("cui", "new-panel-title", n = n);
+                if let Some(alias) = self.edit_cui(|user, resolved| Ok(er::new_panel(user, resolved, &title))) {
+                    self.set_ribbon_pick(Some(TreeTarget::RibbonPanel(alias)));
+                }
+            }
+            RibbonEdit::NewTab => {
+                close_menu(self);
+                let n = self.cui.resolved().ribbon_tabs.len() + 1;
+                let title = crate::tr!("cui", "new-tab-title", n = n);
+                let workspace = self.workspace_name();
+                if let Some(alias) = self.edit_cui(|user, resolved| Ok(er::new_tab(user, resolved, &title))) {
+                    // The workspace in use shows it, when it lists its tabs.
+                    let lists = self
+                        .cui
+                        .resolved()
+                        .workspace(&workspace)
+                        .is_some_and(|w| w.ribbon_tabs.is_some());
+                    if lists {
+                        let tab = alias.clone();
+                        self.edit_cui(|user, resolved| {
+                            crate::ui::cui::edit::edit_workspace(user, resolved, &workspace, |w| {
+                                w.ribbon_tabs.get_or_insert_with(Vec::new).push(tab);
+                            })
+                        });
+                    }
+                    self.set_ribbon_pick(Some(TreeTarget::RibbonTab(alias)));
+                }
+            }
+            RibbonEdit::NewRow => {
+                close_menu(self);
+                if let Some((alias, part)) = picked_part(picked.as_ref()) {
+                    if let Some(new) = self.edit_cui(|user, resolved| er::new_row(user, resolved, &alias, part.as_ref())) {
+                        self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
+                    }
+                }
+            }
+            RibbonEdit::NewSubPanel | RibbonEdit::AddFlyout | RibbonEdit::AddControl => {
+                close_menu(self);
+                let Some((alias, part)) = picked_part(picked.as_ref()) else {
+                    return Task::none();
+                };
+                let item = match edit {
+                    RibbonEdit::NewSubPanel => PanelItem::SubPanel(vec![PanelRow::default()]),
+                    RibbonEdit::AddFlyout => PanelItem::Flyout(FlyoutDef {
+                        id: er::fresh_tool_id(self.cui.resolved(), &alias, "flyout"),
+                        style: ButtonStyle::SmallWithText,
+                        follow_last: true,
+                        ..FlyoutDef::default()
+                    }),
+                    _ => PanelItem::Control(ControlKind::Layer),
+                };
+                if let Some(new) =
+                    self.edit_cui(|user, resolved| er::insert_item(user, resolved, &alias, part.as_ref(), item))
+                {
+                    self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
+                }
+            }
+            RibbonEdit::Delete => {
+                close_menu(self);
+                let others = self.other_cui_files();
+                let others: Vec<&CuiFile> = others.iter().collect();
+                let done = match picked.clone() {
+                    Some(TreeTarget::RibbonPanel(alias)) => self
+                        .edit_cui(|user, resolved| er::delete_panel(user, resolved, &others, &alias))
+                        .is_some(),
+                    Some(TreeTarget::RibbonTab(alias)) => self
+                        .edit_cui(|user, _| er::delete_tab(user, &others, &alias))
+                        .is_some(),
+                    Some(TreeTarget::RibbonTabPanel(tab, index)) => self
+                        .edit_cui(|user, resolved| er::tab_remove_panel(user, resolved, &tab, index))
+                        .is_some(),
+                    Some(TreeTarget::PanelPart(alias, part)) => self
+                        .edit_cui(|user, resolved| er::delete_part(user, resolved, &alias, &part))
+                        .is_some(),
+                    _ => false,
+                };
+                if done {
+                    self.set_ribbon_pick(None);
+                }
+            }
+            RibbonEdit::Duplicate => {
+                close_menu(self);
+                let panel = match picked {
+                    Some(TreeTarget::RibbonPanel(alias)) => self.cui.resolved().ribbon_panel(&alias).cloned(),
+                    Some(TreeTarget::ShippedPanel(module, title)) => self.shipped_copy(&module, &title),
+                    _ => None,
+                };
+                if let Some(panel) = panel {
+                    if let Some(alias) =
+                        self.edit_cui(|user, resolved| Ok(er::add_panel_copy(user, resolved, &panel)))
+                    {
+                        self.set_ribbon_pick(Some(TreeTarget::RibbonPanel(alias)));
+                    }
+                }
+            }
+            RibbonEdit::Copy => {
+                close_menu(self);
+                let clip = match picked {
+                    Some(TreeTarget::RibbonPanel(alias)) => {
+                        self.cui.resolved().ribbon_panel(&alias).cloned().map(RibbonClip::Panel)
+                    }
+                    Some(TreeTarget::ShippedPanel(module, title)) => {
+                        self.shipped_copy(&module, &title).map(RibbonClip::Panel)
+                    }
+                    Some(TreeTarget::PanelPart(alias, Part::Item(path, index))) => self
+                        .cui
+                        .resolved()
+                        .ribbon_panel(&alias)
+                        .and_then(|p| crate::ui::cui::ribbon::row_at(&p.rows, &path))
+                        .and_then(|row| row.items.get(index))
+                        .cloned()
+                        .map(RibbonClip::Item),
+                    _ => None,
+                };
+                if let (Some(clip), Some(state)) = (clip, self.cui_editor.as_mut()) {
+                    state.ribbon_clip = Some(clip);
+                }
+            }
+            RibbonEdit::Paste => {
+                close_menu(self);
+                let clip = self.cui_editor.as_ref().and_then(|s| s.ribbon_clip.clone());
+                match (clip, picked) {
+                    (Some(RibbonClip::Panel(panel)), Some(TreeTarget::RibbonTab(tab))) => {
+                        // A panel of the user's goes on the tab; a copied
+                        // shipped one is made first.
+                        let alias = if self.cui.resolved().ribbon_panel(&panel.alias).is_some() {
+                            Some(panel.alias.clone())
+                        } else {
+                            self.edit_cui(|user, resolved| Ok(er::add_panel_copy(user, resolved, &panel)))
+                        };
+                        if let Some(alias) = alias {
+                            if let Some(index) =
+                                self.edit_cui(|user, resolved| er::tab_add_panel(user, resolved, &tab, &alias, None))
+                            {
+                                self.set_ribbon_pick(Some(TreeTarget::RibbonTabPanel(tab, index)));
+                            }
+                        }
+                    }
+                    (Some(RibbonClip::Panel(panel)), _) => {
+                        if let Some(alias) =
+                            self.edit_cui(|user, resolved| Ok(er::add_panel_copy(user, resolved, &panel)))
+                        {
+                            self.set_ribbon_pick(Some(TreeTarget::RibbonPanel(alias)));
+                        }
+                    }
+                    (Some(RibbonClip::Item(item)), picked) => {
+                        if let Some((alias, part)) = picked_part(picked.as_ref()) {
+                            if let Some(new) = self
+                                .edit_cui(|user, resolved| er::insert_item(user, resolved, &alias, part.as_ref(), item))
+                            {
+                                self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
+                            }
+                        }
+                    }
+                    (None, _) => {}
+                }
+            }
+            RibbonEdit::Move(up) => {
+                close_menu(self);
+                match picked {
+                    Some(TreeTarget::RibbonTabPanel(tab, index)) => {
+                        let to = if up { index.checked_sub(1) } else { Some(index + 1) };
+                        if let Some(to) = to {
+                            if let Some(at) =
+                                self.edit_cui(|user, resolved| er::tab_move_panel(user, resolved, &tab, index, to))
+                            {
+                                self.set_ribbon_pick(Some(TreeTarget::RibbonTabPanel(tab, at)));
+                            }
+                        }
+                    }
+                    Some(TreeTarget::PanelPart(alias, part)) => {
+                        if let Some(at) =
+                            self.edit_cui(|user, resolved| er::move_part(user, resolved, &alias, &part, up))
+                        {
+                            self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, at)));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            RibbonEdit::Title(text) | RibbonEdit::KeyTip(text) => {
+                match picked {
+                    Some(TreeTarget::RibbonTab(alias)) => {
+                        self.edit_cui(|user, resolved| {
+                            er::set_tab(user, resolved, &alias, |tab| {
+                                if keytip {
+                                    tab.keytip = text;
+                                } else {
+                                    tab.title = text;
+                                }
+                            })
+                        });
+                    }
+                    Some(TreeTarget::RibbonPanel(alias)) => {
+                        self.edit_cui(|user, resolved| {
+                            er::set_panel(user, resolved, &alias, |panel| {
+                                if keytip {
+                                    panel.keytip = text;
+                                } else {
+                                    panel.title = text;
+                                }
+                            })
+                        });
+                    }
+                    _ => {}
+                }
+            }
+            RibbonEdit::Launcher(command) => {
+                if let Some((alias, _)) = picked_part(picked.as_ref()) {
+                    self.edit_cui(|user, resolved| {
+                        er::set_panel(user, resolved, &alias, |panel| {
+                            panel.launcher = Some(command).filter(|c| !c.trim().is_empty());
+                        })
+                    });
+                }
+            }
+            RibbonEdit::Style(style) => {
+                self.edit_picked_panel_item(|item| match item {
+                    PanelItem::Button { style: s, .. } => *s = style,
+                    PanelItem::Flyout(flyout) => flyout.style = style,
+                    _ => {}
+                });
+                close_menu(self);
+            }
+            RibbonEdit::ToolTitle(text) => self.edit_picked_tool(|tool| tool.title = text.clone(), Some(text.clone())),
+            RibbonEdit::Command(text) => self.edit_picked_tool(|tool| tool.command = text, None),
+            RibbonEdit::Help(text) => self.edit_picked_tool(|tool| tool.help = text, None),
+            RibbonEdit::SmallImage(text) => self.edit_picked_tool(|tool| tool.small = Image::from_attr(&text), None),
+            RibbonEdit::LargeImage(text) => self.edit_picked_tool(|tool| tool.large = Image::from_attr(&text), None),
+            RibbonEdit::ShowLabel(on) => self.edit_picked_panel_item(|item| {
+                if let PanelItem::Flyout(flyout) = item {
+                    flyout.show_label = on;
+                }
+            }),
+            RibbonEdit::FollowLast(on) => self.edit_picked_panel_item(|item| {
+                if let PanelItem::Flyout(flyout) = item {
+                    flyout.follow_last = on;
+                }
+            }),
+            RibbonEdit::Control(kind) => {
+                self.edit_picked_panel_item(|item| {
+                    if let PanelItem::Control(k) = item {
+                        *k = kind;
+                    }
+                });
+                close_menu(self);
+            }
+            RibbonEdit::RemoveFlyoutTool(index) => self.edit_picked_panel_item(|item| {
+                if let PanelItem::Flyout(flyout) = item {
+                    if index < flyout.tools.len() {
+                        flyout.tools.remove(index);
+                    }
+                }
+            }),
+        }
+        Task::none()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::OpenCADStudio;
+    use crate::ui::cui::ribbon::{ButtonStyle, Part, PanelItem, MY_TOOLS};
+    use crate::ui::window::cui_editor::ribbon::RibbonEdit;
+    use crate::ui::window::cui_editor::{Drag, Msg, Node, ToolDraft, TreeTarget};
+
+    fn send(app: &mut OpenCADStudio, msg: Msg) {
+        let _ = app.update_cui_editor(msg);
+    }
+
+    fn ribbon(app: &mut OpenCADStudio, edit: RibbonEdit) {
+        send(app, Msg::Ribbon(edit));
+    }
+
+    fn pick(app: &OpenCADStudio) -> Option<TreeTarget> {
+        app.cui_editor.as_ref().and_then(|s| s.ribbon_pick.clone())
+    }
+
+    /// A panel is made, a dragged command goes in, its style changes, it is
+    /// put on a new tab; Cancel drops it all, Apply keeps it.
+    #[test]
+    fn a_panel_is_built_in_the_tree_and_kept_on_apply() {
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.open_customize(None);
+        send(&mut app, Msg::Node(Node::RibbonPanels));
+        ribbon(&mut app, RibbonEdit::NewPanel);
+        let Some(TreeTarget::RibbonPanel(alias)) = pick(&app) else {
+            panic!("the new panel is picked");
+        };
+        // CIRCLE dragged from the available tools onto the panel.
+        if let Some(state) = app.cui_editor.as_mut() {
+            state.drag = Some(Drag::Tool(ToolDraft {
+                title: "Circle".into(),
+                command: "CIRCLE".into(),
+                ..ToolDraft::default()
+            }));
+        }
+        send(&mut app, Msg::DropOn(TreeTarget::RibbonPanel(alias.clone())));
+        assert_eq!(
+            pick(&app),
+            Some(TreeTarget::PanelPart(alias.clone(), Part::Item(vec![0], 0)))
+        );
+        ribbon(&mut app, RibbonEdit::Style(ButtonStyle::SmallWithText));
+        // The panel dragged onto My Tools.
+        send(&mut app, Msg::Ribbon(RibbonEdit::Select(TreeTarget::RibbonPanel(alias.clone()))));
+        send(&mut app, Msg::DropOn(TreeTarget::RibbonTab(MY_TOOLS.into())));
+        assert_eq!(pick(&app), Some(TreeTarget::RibbonTabPanel(MY_TOOLS.into(), 0)));
+        // Not in effect yet.
+        assert!(app.cui.resolved().ribbon_panel(&alias).is_none());
+        send(&mut app, Msg::Apply);
+        let panel = app.cui.resolved().ribbon_panel(&alias).expect("applied").clone();
+        assert!(matches!(
+            &panel.rows[0].items[0],
+            PanelItem::Button { tool, style: ButtonStyle::SmallWithText } if tool.command == "CIRCLE"
+        ));
+        assert_eq!(
+            app.cui.resolved().ribbon_tab(MY_TOOLS).map(|t| t.panels.clone()),
+            Some(vec![alias.clone()])
+        );
+        // Duplicate a shipped panel; then close without applying.
+        let (module, _, title) = app.ribbon.shipped_panels()[0];
+        ribbon(
+            &mut app,
+            RibbonEdit::Select(TreeTarget::ShippedPanel(module.into(), title.into())),
+        );
+        ribbon(&mut app, RibbonEdit::Duplicate);
+        let Some(TreeTarget::RibbonPanel(copy)) = pick(&app) else {
+            panic!("the copy is picked");
+        };
+        send(&mut app, Msg::CloseAnswer(Some(false)));
+        assert!(app.cui.resolved().ribbon_panel(&copy).is_none());
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+    }
+}

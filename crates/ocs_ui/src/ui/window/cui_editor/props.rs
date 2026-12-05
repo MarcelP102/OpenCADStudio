@@ -214,16 +214,7 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 }
             }
         }
-        Node::RibbonPanels => {
-            parts.push(kit::form::hint(
-                crate::tr!("cui", "ribbon-panels-hint"),
-                false,
-            ));
-            parts.push(kit::form::button(
-                crate::tr!("cui", "open-ribbon-panels"),
-                msg(Msg::RibbonPanels),
-            ));
-        }
+        Node::RibbonTabs | Node::RibbonPanels => parts.extend(super::ribbon::props(ctx)),
         Node::Menus => {
             if state.menu.is_none() {
                 parts.extend(group_props(ctx));

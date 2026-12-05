@@ -268,6 +268,7 @@ impl OpenCADStudio {
             changed: self.cui_draft_changed(),
             sizing,
             active: self.tool_active(super::super::ModalKind::Cui),
+            ribbon: Some(&self.ribbon),
         })
     }
 

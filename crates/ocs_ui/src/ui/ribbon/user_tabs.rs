@@ -93,6 +93,29 @@ impl Ribbon {
         }
     }
 
+    /// The panels that come with OCS, as (tab's module id, tab title,
+    /// panel title), tab by tab.
+    pub fn shipped_panels(&self) -> Vec<(&'static str, &'static str, &'static str)> {
+        self.modules
+            .iter()
+            .filter(|module| !is_user_tab(module.id()) && module.id() != "layout")
+            .flat_map(|module| {
+                module
+                    .ribbon_groups()
+                    .iter()
+                    .map(move |group| (module.id(), module.title(), group.title))
+            })
+            .collect()
+    }
+
+    /// Shipped panel `title` of tab `module` as a panel of the user's,
+    /// aliased `alias`.
+    pub fn shipped_panel_copy(&self, module: &str, title: &str, alias: &str) -> Option<RibbonPanelDef> {
+        let module = self.modules.iter().find(|m| m.id() == module)?;
+        let group = module.ribbon_groups().iter().find(|g| g.title == title)?;
+        Some(super::user_panel::from_group(group, alias))
+    }
+
     /// The user's panels the ribbon has, in their order.
     pub fn user_panels(&self) -> &[RibbonPanelDef] {
         &self.user_panels

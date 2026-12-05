@@ -13,6 +13,7 @@ pub mod commands;
 mod dialog;
 mod props;
 pub mod tools;
+pub mod ribbon;
 mod tree;
 pub use tree::control_name;
 mod tree_menu;
@@ -37,16 +38,18 @@ pub enum Node {
     Menus,
     Qat,
     ContextMenu,
+    RibbonTabs,
     RibbonPanels,
     Workspaces,
 }
 
 impl Node {
-    pub const ALL: [Node; 6] = [
+    pub const ALL: [Node; 7] = [
         Node::Toolbars,
         Node::Menus,
         Node::Qat,
         Node::ContextMenu,
+        Node::RibbonTabs,
         Node::RibbonPanels,
         Node::Workspaces,
     ];
@@ -57,6 +60,7 @@ impl Node {
             Node::Menus => crate::tr!("cui", "node-menus"),
             Node::Qat => crate::tr!("cui", "node-qat"),
             Node::ContextMenu => crate::tr!("cui", "node-context-menu"),
+            Node::RibbonTabs => crate::tr!("cui", "node-ribbon-tabs"),
             Node::RibbonPanels => crate::tr!("cui", "node-ribbon-panels"),
             Node::Workspaces => crate::tr!("cui", "node-workspaces"),
         }
@@ -69,7 +73,7 @@ impl Node {
         match self {
             Node::Menus | Node::ContextMenu => Tab::Menus,
             Node::Toolbars | Node::Qat => Tab::Toolbars,
-            Node::RibbonPanels => Tab::Ribbon,
+            Node::RibbonTabs | Node::RibbonPanels => Tab::Ribbon,
             Node::Workspaces => Tab::Workspaces,
         }
     }
@@ -102,7 +106,7 @@ impl Tab {
         match self {
             Tab::Menus => &[Node::Menus, Node::ContextMenu],
             Tab::Toolbars => &[Node::Toolbars, Node::Qat],
-            Tab::Ribbon => &[Node::RibbonPanels],
+            Tab::Ribbon => &[Node::RibbonTabs, Node::RibbonPanels],
             Tab::Workspaces => &[Node::Workspaces],
         }
     }
@@ -119,6 +123,16 @@ pub enum TreeTarget {
     QatItem(usize),
     /// An entry of the right-click menu.
     ContextItem(usize),
+    /// A ribbon tab of the user's.
+    RibbonTab(String),
+    /// The `usize`th panel on a tab.
+    RibbonTabPanel(String, usize),
+    /// A panel of the user's.
+    RibbonPanel(String),
+    /// A panel that comes with OCS: its tab's module id and its title.
+    ShippedPanel(String, String),
+    /// A part of a panel of the user's.
+    PanelPart(String, crate::ui::cui::ribbon::Part),
 }
 
 /// A tool as the "Add tool" dialog and a drag from the available tools
@@ -270,6 +284,12 @@ pub struct State {
     pub workspace: Option<String>,
     /// The title a new menu or submenu gets, as typed.
     pub menu_draft: String,
+    /// The picked row on the Ribbon tab.
+    pub ribbon_pick: Option<TreeTarget>,
+    /// Ribbon tabs and panels folded open (see `ribbon::panel_key`).
+    pub open_ribbon: BTreeSet<String>,
+    /// What Copy put aside on the Ribbon tab.
+    pub ribbon_clip: Option<ribbon::RibbonClip>,
 }
 
 /// What happens in the window.
@@ -360,8 +380,8 @@ pub enum Msg {
     LoadPartial,
     /// File ▸ Save main customization file as… (export).
     SaveMainAs,
-    /// The ribbon's own panels (My Tools).
-    RibbonPanels,
+    /// An edit on the Ribbon tab.
+    Ribbon(ribbon::RibbonEdit),
     /// The command search, as typed.
     Search(String),
     /// F3 (forward) or Shift+F3: the next or previous match.
@@ -441,6 +461,9 @@ pub struct Ctx<'a> {
     pub sizing: crate::ui::modal::ModalSizing,
     /// Whether the window is the active one (its footer is lit as its head).
     pub active: bool,
+    /// The ribbon, which draws the panel preview and lists the panels that
+    /// come with OCS.
+    pub ribbon: Option<&'a crate::ui::ribbon::Ribbon>,
 }
 
 pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
