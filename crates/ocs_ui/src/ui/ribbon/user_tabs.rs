@@ -112,7 +112,7 @@ impl Ribbon {
                 else {
                     continue;
                 };
-                let panel = self.build_user_panel(def, "ribbon");
+                let panel = self.build_user_panel(def, "ribbon", id);
                 groups.push(panel.group.clone());
                 built.push((id, panel));
             }
@@ -356,5 +356,42 @@ mod tests {
         ribbon.active = index;
         assert!(ribbon.ribbon_dropdown(circle).is_some(), "its list is found");
         let _ = ribbon.tool_area(false, false, false, None, CollapseMode::Full);
+    }
+
+    /// A slide-out of the user's opens, closes once the pointer leaves it
+    /// and its panel, pins, and collapses from its footer, as a shipped
+    /// one does.
+    #[test]
+    fn the_users_slide_out_pins_and_closes_as_a_shipped_one() {
+        use super::super::draw_panel::{SlideLook, SlideOutMsg};
+        use crate::ui::cui::ribbon::{ButtonStyle, PanelItem, PanelRow};
+        let mut def = panel("a");
+        def.rows.push(PanelRow {
+            items: vec![PanelItem::Button {
+                tool: crate::ui::cui::Tool {
+                    command: "ARC".into(),
+                    ..crate::ui::cui::Tool::default()
+                },
+                style: ButtonStyle::SmallWithText,
+            }],
+        });
+        let mut ribbon = Ribbon::new();
+        ribbon.set_user_ribbon(&[tab("MyTools", &["a"])], &[def], |_| true);
+        let (_, built) = ribbon.user_built[0].clone();
+        let slide = built.slide_id.expect("a slide-out");
+        let key = built.key;
+        let now = iced::time::Instant::now();
+        ribbon.toggle_dropdown(slide);
+        assert_eq!(ribbon.user_slide_look(&built), SlideLook::Open);
+        // The pointer leaves the panel: it closes after a moment.
+        ribbon.on_slide_out(SlideOutMsg::EnterPanel(key), now);
+        ribbon.on_slide_out(SlideOutMsg::LeavePanel(key), now);
+        assert!(ribbon.slide.closing.is_some());
+        // Pinned, it stays without the dropdown slot.
+        assert!(ribbon.on_slide_out(SlideOutMsg::TogglePin(key), now));
+        assert_eq!(ribbon.user_slide_look(&built), SlideLook::Pinned);
+        assert!(ribbon.open_dropdown.is_none());
+        assert!(ribbon.on_slide_out(SlideOutMsg::Collapse(key), now));
+        assert_eq!(ribbon.user_slide_look(&built), SlideLook::Closed);
     }
 }

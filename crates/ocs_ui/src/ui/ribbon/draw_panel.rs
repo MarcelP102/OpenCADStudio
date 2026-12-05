@@ -152,7 +152,7 @@ pub(super) struct SlideState {
     over_slide: bool,
     over_submenu: bool,
     /// The slide-out whose footer the pointer is over: its pin shows.
-    footer: Option<&'static str>,
+    pub(super) footer: Option<&'static str>,
     /// When the open slide-out closes.
     pub(super) closing: Option<Instant>,
 }
@@ -184,10 +184,19 @@ impl Ribbon {
         }
     }
 
-    /// The open slide-out that is not pinned, if any.
-    fn open_slide_out(&self) -> Option<&'static PanelExtras> {
-        let panel = self.open_dropdown.as_deref().and_then(panel_for_dropdown)?;
-        (!self.layout.pinned_slideouts.contains(panel.key)).then_some(panel)
+    /// The panel key of the slide-out the open dropdown is, or belongs to:
+    /// a shipped panel's, or one of the user's.
+    fn open_slide_key(&self) -> Option<&'static str> {
+        let open = self.open_dropdown.as_deref()?;
+        panel_for_dropdown(open)
+            .map(|panel| panel.key)
+            .or_else(|| self.user_slide_key(open))
+    }
+
+    /// The panel key of the open slide-out that is not pinned, if any.
+    fn open_slide_out(&self) -> Option<&'static str> {
+        self.open_slide_key()
+            .filter(|key| !self.layout.pinned_slideouts.contains(*key))
     }
 
     /// Apply a slide-out message. Returns whether the pins changed and
@@ -217,12 +226,7 @@ impl Ribbon {
             }
             SlideOutMsg::Collapse(key) => {
                 changed = self.layout.pinned_slideouts.remove(key);
-                if self
-                    .open_dropdown
-                    .as_deref()
-                    .and_then(panel_for_dropdown)
-                    .is_some_and(|panel| panel.key == key)
-                {
+                if self.open_slide_key() == Some(key) {
                     self.close_dropdown();
                 }
                 self.slide.over_slide = false;
@@ -232,8 +236,8 @@ impl Ribbon {
         // An unpinned slide-out closes once the pointer is off it and its
         // panel.
         self.slide.closing = match self.open_slide_out() {
-            Some(panel)
-                if self.slide.over_panel != Some(panel.key)
+            Some(key)
+                if self.slide.over_panel != Some(key)
                     && !self.slide.over_slide
                     && !self.slide.over_submenu =>
             {
@@ -272,6 +276,10 @@ impl Ribbon {
                 let key = extras::panel_key(module.id(), group.title);
                 if !self.layout.pinned_slideouts.contains(&key) {
                     return None;
+                }
+                // One of the user's panels.
+                if let Some(built) = self.user_layout(module.id(), group.title) {
+                    return self.user_pinned_slide(built, win);
                 }
                 let panel = panel_for_group(&key)?;
                 // Only under a panel the row shows at full or compact size.
@@ -435,7 +443,9 @@ pub(super) fn user_group_title<'a>(
     TitleRow {
         row: strip_row(PosReport::new(slide, content), side, height),
         launcher,
-        press: Some(Message::Panels(PanelsMsg::ToggleRibbonDropdown(slide.to_string()))),
+        // A pinned slide-out closes from its footer only.
+        press: (look != SlideLook::Pinned)
+            .then(|| Message::Panels(PanelsMsg::ToggleRibbonDropdown(slide.to_string()))),
     }
 }
 

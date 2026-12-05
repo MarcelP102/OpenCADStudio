@@ -111,6 +111,8 @@ pub(super) enum Part {
 #[derive(Clone)]
 pub(super) struct Built {
     pub alias: String,
+    /// Its panel key on its tab, which pins and the slide-out state use.
+    pub key: &'static str,
     /// Its items, for what looks a panel's items up (dropdown lists, key
     /// tips, search, the tab a running tool is on).
     pub group: RibbonGroup,
@@ -242,7 +244,7 @@ impl Ribbon {
 
     /// Panel `def` ready for the ribbon; `scope` keeps the ids of the
     /// Customize window's preview apart from the ribbon's.
-    pub(super) fn build_user_panel(&self, def: &RibbonPanelDef, scope: &str) -> Built {
+    pub(super) fn build_user_panel(&self, def: &RibbonPanelDef, scope: &str, module: &str) -> Built {
         let main = self.parts(scope, &def.alias, def.main_rows());
         let slide = self.parts(scope, &def.alias, def.slideout_rows());
         fn collect(rows: &[Vec<Part>], out: &mut Vec<RibbonItem>) {
@@ -264,6 +266,7 @@ impl Ribbon {
         };
         Built {
             alias: def.alias.clone(),
+            key: self.name(&super::extras::panel_key(module, title)),
             group: RibbonGroup {
                 title: self.name(title),
                 tools,
@@ -295,10 +298,22 @@ impl Ribbon {
         let Some(slide) = built.slide_id else {
             return SlideLook::Closed;
         };
+        if self.layout.pinned_slideouts.contains(built.key) {
+            return SlideLook::Pinned;
+        }
         match self.open_dropdown.as_deref() {
             Some(open) if open == slide || slide_holds(built, open) => SlideLook::Open,
             _ => SlideLook::Closed,
         }
+    }
+
+    /// The panel key of the user's slide-out `open` is, or that a list
+    /// opened from it belongs to.
+    pub(super) fn user_slide_key(&self, open: &str) -> Option<&'static str> {
+        self.user_built
+            .iter()
+            .find(|(_, built)| built.slide_id == Some(open) || slide_holds(built, open))
+            .map(|(_, built)| built.key)
     }
 
     /// `rows` laid out: rows above one another, each item drawn by the
@@ -434,6 +449,11 @@ impl Ribbon {
                 .then(|| iced::Background::Color(chrome::open_panel(theme))),
             ..Default::default()
         });
+        // Where the pointer is closes an unpinned slide-out, as a shipped
+        // panel's.
+        let panel = iced::widget::mouse_area(panel)
+            .on_enter(Message::RibbonSlideOut(draw_panel::SlideOutMsg::EnterPanel(built.key)))
+            .on_exit(Message::RibbonSlideOut(draw_panel::SlideOutMsg::LeavePanel(built.key)));
         PosReport::owned(draw_panel::panel_box_id(key), panel).into()
     }
 
@@ -519,18 +539,23 @@ impl Ribbon {
 
     /// A user panel's slide-out `built` (key `key`) `width` wide: its rows
     /// and the footer with the title and launcher, in the shipped frame.
-    fn user_slide_frame<'a>(&'a self, built: &Built, key: &str, width: f32, preview: bool) -> Element<'a, Message> {
+    fn user_slide_frame<'a>(&'a self, built: &Built, width: f32, preview: bool, pinned: bool) -> Element<'a, Message> {
         let style_ctx = self.style_context();
         let ctx = self.render_ctx(self.toggle_state(false), &style_ctx, false);
         let tools = container(self.user_rows(&built.slide, &ctx, false))
             .padding(metrics::CONTENT_PAD_SIDE)
             .width(iced::Fill);
         let slide = built.slide_id.unwrap_or_default();
+        let toggle = if preview {
+            Message::Panels(PanelsMsg::ToggleRibbonDropdown(slide.to_string()))
+        } else {
+            Message::RibbonSlideOut(draw_panel::SlideOutMsg::Collapse(built.key))
+        };
         let footer = draw_panel::footer_row(
             FooterParts {
-                key: self.name(key),
+                key: built.key,
                 title: crate::ui::toolbars::button::title(built.group.title),
-                toggle: Message::Panels(PanelsMsg::ToggleRibbonDropdown(slide.to_string())),
+                toggle,
                 launcher: built.launcher.map(|(command, anchor)| {
                     draw_panel::launcher_button(
                         command,
@@ -540,10 +565,31 @@ impl Ribbon {
                     )
                 }),
             },
-            false,
-            preview,
+            !preview && self.slide.footer == Some(built.key),
+            pinned,
         );
-        draw_panel::slide_frame(tools.into(), footer, width, false)
+        draw_panel::slide_frame(tools.into(), footer, width, pinned)
+    }
+
+    /// Where the slide-out of `built` shows: under its panel's body, over
+    /// its title strip, one hairline wider; `None` while the panel is not
+    /// on the row at full or compact size.
+    fn user_slide_place(&self, built: &Built) -> Option<(f32, f32, f32)> {
+        let body = recent_bounds(&draw_panel::panel_box_id(built.key))?;
+        let strip = if self.layout.show_panel_titles {
+            metrics::SLIDE_OUT_TOP
+        } else {
+            metrics::SLIDE_OUT_TOP_THIN
+        };
+        Some((body.x, body.y + body.height - strip, body.width + crate::ui::icons::hairline()))
+    }
+
+    /// The pinned slide-out of `built`, under its panel.
+    pub(super) fn user_pinned_slide<'a>(&'a self, built: &Built, win: (f32, f32)) -> Option<Element<'a, Message>> {
+        built.slide_id?;
+        let (left, top, width) = self.user_slide_place(built)?;
+        let frame = self.user_slide_frame(built, width, false, true);
+        Some(position_ribbon_dropdown(frame, false, left.min(win.0 - width).max(0.0), top))
     }
 
     /// The open slide-out `open_id` of one of the user's panels, or a list
@@ -553,22 +599,18 @@ impl Ribbon {
         let (_, built) = self.user_built.iter().find(|(id, built)| {
             *id == module && (built.slide_id == Some(open_id) || slide_holds(built, open_id))
         })?;
-        let key = super::extras::panel_key(module, built.group.title);
-        let body = recent_bounds(&draw_panel::panel_box_id(&key))?;
-        let strip = if self.layout.show_panel_titles {
-            metrics::SLIDE_OUT_TOP
-        } else {
-            metrics::SLIDE_OUT_TOP_THIN
-        };
-        let width = body.width + crate::ui::icons::hairline();
-        let frame = iced::widget::opaque(self.user_slide_frame(built, &key, width, false));
-        let left = body.x.min(win.0 - width).max(0.0);
-        let mut layers = vec![dropdown_backdrop(position_ribbon_dropdown(
-            frame,
-            false,
-            left,
-            body.y + body.height - strip,
-        ))];
+        let mut layers = Vec::new();
+        // A pinned slide-out shows on its own layer.
+        if !self.layout.pinned_slideouts.contains(built.key) {
+            let (left, top, width) = self.user_slide_place(built)?;
+            let frame = self.user_slide_frame(built, width, false, false);
+            layers.push(dropdown_backdrop(position_ribbon_dropdown(
+                frame,
+                false,
+                left.min(win.0 - width).max(0.0),
+                top,
+            )));
+        }
         if built.slide_id != Some(open_id) {
             layers.extend(self.tool_dropdown_list(open_id, win));
         }
@@ -578,7 +620,7 @@ impl Ribbon {
     /// Panel `def` as the Customize window previews it, drawn as the ribbon
     /// draws it, its slide-out open; nothing in it runs.
     pub fn user_panel_preview<'a>(&'a self, def: &RibbonPanelDef) -> Element<'a, Message> {
-        let built = self.build_user_panel(def, "preview");
+        let built = self.build_user_panel(def, "preview", "preview");
         let style_ctx = self.style_context();
         let ctx = self.render_ctx(self.toggle_state(false), &style_ctx, false);
         let key = format!("preview/{}", def.alias);
@@ -593,7 +635,7 @@ impl Ribbon {
                     anchor,
                     self.user_group(&built, &key, false, Strip::Bare, SlideLook::Open, &ctx)
                 ),
-                self.user_slide_frame(&built, &key, width, true),
+                self.user_slide_frame(&built, width, true, false),
             ]
             .into()
         };
