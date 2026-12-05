@@ -58,6 +58,17 @@ pub fn head<'a>(
     on_close: Message,
     grab: Option<Message>,
 ) -> Element<'a, Message> {
+    head_active(title, on_close, grab, true)
+}
+
+/// [`head`] of a window that is `active` or not: an inactive window's head
+/// is the main title bar's darker grey.
+pub fn head_active<'a>(
+    title: impl Into<String>,
+    on_close: Message,
+    grab: Option<Message>,
+    active: bool,
+) -> Element<'a, Message> {
     let close = btn(container(crate::ui::icons::tinted(
         crate::ui::icons::CLOSE,
         km::TITLE_ICON,
@@ -97,12 +108,22 @@ pub fn head<'a>(
         )
         .align_y(iced::Center)
         // Head and footer: the darker grey of the ribbon's panel-title strip.
-        .style(|theme: &Theme| container::Style {
-            background: Some(Background::Color(chrome::title_bar(theme))),
+        .style(move |theme: &Theme| container::Style {
+            background: Some(Background::Color(chrome_band(theme, active))),
             text_color: Some(chrome::text(theme)),
             ..Default::default()
         })
         .into()
+}
+
+/// The head's and footer's grey: the ribbon's panel-title strip while the
+/// window is active, the main title bar's darker grey while it is not.
+pub fn chrome_band(theme: &Theme, active: bool) -> Color {
+    if active {
+        chrome::title_bar(theme)
+    } else {
+        chrome::bar(theme)
+    }
 }
 
 /// The room round a window's body, inside its frame.
@@ -132,6 +153,26 @@ pub fn frame_style(theme: &Theme) -> container::Style {
             blur_radius: km::FORM_SHADOW_BLUR,
         },
         ..Default::default()
+    }
+}
+
+/// [`frame_style`] of a dialog over the drawing that is `active` or not:
+/// the active one stands higher, its shadow deeper; the others lie flatter.
+pub fn tool_frame_style(active: bool) -> impl Fn(&Theme) -> container::Style {
+    move |theme| {
+        let (y, blur, alpha) = if active {
+            (km::TOOL_SHADOW_Y, km::TOOL_SHADOW_BLUR, km::TOOL_SHADOW_ALPHA)
+        } else {
+            (km::FORM_SHADOW_Y, km::FORM_SHADOW_BLUR, km::FORM_SHADOW_ALPHA)
+        };
+        container::Style {
+            shadow: Shadow {
+                color: Color::BLACK.scale_alpha(alpha),
+                offset: Vector::new(0.0, y),
+                blur_radius: blur,
+            },
+            ..frame_style(theme)
+        }
     }
 }
 
@@ -542,6 +583,16 @@ pub fn footer_split<'a>(
     left: Vec<Element<'a, Message>>,
     right: Vec<Element<'a, Message>>,
 ) -> Element<'a, Message> {
+    footer_split_active(left, right, true)
+}
+
+/// [`footer_split`] of a window that is `active` or not (see
+/// [`head_active`]).
+pub fn footer_split_active<'a>(
+    left: Vec<Element<'a, Message>>,
+    right: Vec<Element<'a, Message>>,
+    active: bool,
+) -> Element<'a, Message> {
     let mut content = iced::widget::row(left)
         .spacing(km::FORM_TILE_GAP)
         .align_y(iced::Center)
@@ -557,8 +608,8 @@ pub fn footer_split<'a>(
             right: km::FORM_FOOTER_PAD_RIGHT,
             left: km::FORM_FOOTER_PAD_LEFT,
         })
-        .style(|theme: &Theme| container::Style {
-            background: Some(Background::Color(chrome::title_bar(theme))),
+        .style(move |theme: &Theme| container::Style {
+            background: Some(Background::Color(chrome_band(theme, active))),
             text_color: Some(chrome::text(theme)),
             ..Default::default()
         })

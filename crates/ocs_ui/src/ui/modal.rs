@@ -408,6 +408,7 @@ fn kit_tool_frame<'a>(
     grab: Message,
     resize: Box<dyn Fn(iced::window::Direction) -> Message>,
     measured: Box<dyn Fn(Size) -> Message>,
+    active: bool,
 ) -> Element<'a, Message> {
     use crate::ui::kit::form;
     use crate::ui::style::kit_metrics as km;
@@ -415,7 +416,7 @@ fn kit_tool_frame<'a>(
     let measured_content = sensor(content).on_resize(measured);
     let body_base = column![Space::new().height(Length::Fixed(head_h)), measured_content];
     let head = column![
-        form::head(title.into_fragment().into_owned(), close, Some(grab)),
+        form::head_active(title.into_fragment().into_owned(), close, Some(grab), active),
         form::hline()
     ]
     .width(Length::Fill)
@@ -423,7 +424,7 @@ fn kit_tool_frame<'a>(
     // Inset by the hairline, so the head's background does not cover it.
     let framed = container(stack![body_base, head])
         .padding(km::line())
-        .style(form::frame_style);
+        .style(form::tool_frame_style(active));
     crate::ui::title_bar::with_resize_edges_by(framed.into(), true, resize)
 }
 
@@ -572,6 +573,7 @@ pub fn tool_frame<'a>(
     offset: Vector,
     messages: ToolFrameMessages,
     kit: bool,
+    active: bool,
 ) -> Element<'a, Message> {
     let ToolFrameMessages {
         close,
@@ -581,7 +583,7 @@ pub fn tool_frame<'a>(
         measured,
     } = messages;
     if kit {
-        let framed = kit_tool_frame(title, content, close, grab, resize, measured);
+        let framed = kit_tool_frame(title, content, close, grab, resize, measured, active);
         return place_tool_frame(framed, raise, offset);
     }
     let close = button(crate::ui::icons::themed_danger(

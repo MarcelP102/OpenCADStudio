@@ -201,6 +201,10 @@ pub const FORM_BODY_PAD_LEFT: f32 = 8.0;
 pub const FORM_SHADOW_Y: f32 = 3.0;
 pub const FORM_SHADOW_BLUR: f32 = 10.0;
 pub const FORM_SHADOW_ALPHA: f32 = 0.35;
+/// The deeper drop shadow of the active dialog over the drawing.
+pub const TOOL_SHADOW_Y: f32 = 8.0;
+pub const TOOL_SHADOW_BLUR: f32 = 24.0;
+pub const TOOL_SHADOW_ALPHA: f32 = 0.55;
 /// Text inset in a choice field, and the size of its caret.
 pub const FORM_SELECT_TEXT_X: f32 = 2.0;
 pub const FORM_CARET: f32 = 9.0;

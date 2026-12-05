@@ -621,6 +621,20 @@ impl OpenCADStudio {
         }
     }
 
+    /// Whether dialog `kind` over the drawing is the active window: it has
+    /// the keyboard, and (desktop) the main window has the focus.
+    pub(crate) fn tool_active(&self, kind: ModalKind) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        let main_focused = self.windows.focused_window.is_some()
+            && self.windows.focused_window == self.windows.main_window;
+        #[cfg(target_arch = "wasm32")]
+        let main_focused = true;
+        // Customize with a dialog of its own open: that dialog is active.
+        let covered = kind == ModalKind::Cui
+            && self.cui_editor.as_ref().is_some_and(|state| state.dialog.is_some());
+        main_focused && self.windows.keyboard_tool == Some(kind) && !covered
+    }
+
     pub(crate) fn on_tool_grab(
         &mut self,
         kind: ModalKind,
@@ -717,7 +731,17 @@ impl OpenCADStudio {
                 },
                 // Customize is a kit window, as its Manage dialog is.
                 kind == ModalKind::Cui,
+                self.tool_active(kind),
             ));
+        }
+        // Customize's own dialog over the whole window, past its edges.
+        if self.tool_ui.tool_windows.iter().any(|tool| tool.kind == ModalKind::Cui && tool.in_canvas()) {
+            if let Some(dialog) = self
+                .cui_ctx(crate::ui::modal::ModalSizing::FILL)
+                .and_then(crate::ui::window::cui_editor::dialog_view)
+            {
+                layers.push(dialog.map(|msg| Message::ToolWindow(ModalKind::Cui, Box::new(msg))));
+            }
         }
         // A dialog bound for a window of its own is laid out once off screen,
         // so its window opens at the size it needs.
@@ -2707,6 +2731,29 @@ pub(in crate::app) mod tests {
 #[cfg(test)]
 mod resize_tests {
     use super::*;
+
+    /// The dialog over the drawing that has the keyboard, in the focused
+    /// main window, is the active one; a press on the drawing makes it
+    /// inactive, a press on its frame active again.
+    #[test]
+    fn the_dialog_with_the_keyboard_is_the_active_one() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let main = iced::window::Id::unique();
+        app.windows.main_window = Some(main);
+        app.windows.focused_window = Some(main);
+        let _ = app.open_customize(None);
+        let _ = app.update_root(Message::Noop);
+        assert!(app.tool_active(ModalKind::Cui));
+        let _ = app.update_root(Message::Viewport(ViewportMsg::LeftPress));
+        assert!(!app.tool_active(ModalKind::Cui));
+        let _ = app.update_root(Message::ToolWindowFrame(ToolWindowFrameMsg::Raise(ModalKind::Cui)));
+        assert!(app.tool_active(ModalKind::Cui));
+        // Another window of the app has the focus.
+        app.windows.focused_window = Some(iced::window::Id::unique());
+        assert!(!app.tool_active(ModalKind::Cui));
+    }
 
     /// Each edge of a tool dialog moves only its own side: the opposite
     /// side stays where it was, and the natural size is the floor.

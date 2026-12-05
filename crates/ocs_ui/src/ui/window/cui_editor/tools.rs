@@ -100,7 +100,8 @@ pub fn rows<'a>(ctx: &Ctx<'a>, mode: Mode<'_>) -> Vec<Element<'a, Message>> {
             .depth(2)
             .caret_room()
             .icon(crate::ui::icons::tool(bytes, km::ROW_ICON))
-            .selected(lit);
+            .selected(lit)
+            .active(matches!(mode, Mode::Pick { .. }) || ctx.active);
         let row = match &mode {
             Mode::Drag => row
                 .on_press(msg(Msg::DragTool(draft.clone())))

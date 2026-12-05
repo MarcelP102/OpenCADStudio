@@ -905,6 +905,7 @@ impl OpenCADStudio {
                 // Double-click docks it against the edge its title bar faces.
                 double_click: Message::Dock(DockMsg::DockTo(f.id, side)),
             },
+            true,
         );
         let content: Element<'_, Message> = if hidden {
             bar
@@ -1052,6 +1053,17 @@ impl OpenCADStudio {
     /// into the main window to dock or float there), a double-click floats
     /// the pallet in the main window and a right-click opens its menu.
     #[cfg(not(target_arch = "wasm32"))]
+    /// Whether pallet window `window` has the focus.
+    fn pallet_window_active(&self, window: iced::window::Id) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.windows.focused_window == Some(window);
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = window;
+            true
+        }
+    }
+
     pub(in crate::app) fn pallet_window_bar(
         &self,
         window: iced::window::Id,
@@ -1068,6 +1080,7 @@ impl OpenCADStudio {
                 menu: Message::Dock(DockMsg::WindowMenu(Some(window))),
                 double_click: Message::Dock(DockMsg::WindowBarDoubleClick(window)),
             },
+            self.pallet_window_active(window),
         );
         container(bar)
             .id(iced::widget::Id::new(super::PALLET_WINDOW_BAR_ID))
@@ -1416,6 +1429,7 @@ fn floating_title_bar(
     on_left: bool,
     hovered: bool,
     actions: BarActions,
+    active: bool,
 ) -> Element<'static, Message> {
     use crate::ui::dock::DockMsg;
     use crate::ui::style::{chrome, kit_metrics as km};
@@ -1463,10 +1477,11 @@ fn floating_title_bar(
         .align_x(iced::Center)
         .width(Length::Fixed(km::FLOAT_BAR_W))
         .height(Fill);
-    // In the ribbon's title-strip colour, with a 1 px dark line against
-    // the panel.
-    let bar = container(bar).style(|theme: &Theme| container::Style {
-        background: Some(Background::Color(chrome::title_bar(theme))),
+    // In the ribbon's title-strip colour (the main title bar's darker grey
+    // while its window is not active), with a 1 px dark line against the
+    // panel.
+    let bar = container(bar).style(move |theme: &Theme| container::Style {
+        background: Some(Background::Color(crate::ui::kit::form::chrome_band(theme, active))),
         ..Default::default()
     });
     let line = container(Space::new().width(km::line()).height(Fill)).style(|theme: &Theme| {

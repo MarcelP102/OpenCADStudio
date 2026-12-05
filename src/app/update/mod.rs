@@ -1117,6 +1117,22 @@ impl OpenCADStudio {
                 if self.active_modal == Some(super::ModalKind::Aliases) && self.alias_editor.alias_pending_add {
                     return self.update(Message::Alias(AliasMsg::EditorDraftCancel));
                 }
+                // Customize: Esc closes its open dialog or menu first; the
+                // next Esc closes the window.
+                if self.active_modal == Some(super::ModalKind::Cui) {
+                    if let Some(state) = self.cui_editor.as_ref() {
+                        let close = if state.dialog.is_some() {
+                            Some(crate::ui::window::cui_editor::Msg::Dialog(None))
+                        } else if state.tree_menu.is_some() {
+                            Some(crate::ui::window::cui_editor::Msg::MenuClose)
+                        } else {
+                            None
+                        };
+                        if let Some(close) = close {
+                            return self.update_cui_editor(close);
+                        }
+                    }
+                }
                 if self.active_modal == Some(super::ModalKind::BlockDefinition) {
                     if let Some(ref mut state) = self.block_dialogs.block_definition {
                         if state.confirm_redefine.is_some() {

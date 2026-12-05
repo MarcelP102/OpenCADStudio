@@ -75,6 +75,7 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
             .fold(open, msg(Msg::Fold(alias.clone())))
             .muted(toolbar.flyout_only)
             .selected(picked && state.item.is_none())
+            .active(ctx.active)
             .on_press(msg(Msg::SelectToolbar(alias.clone())))
             .on_right_press(msg(Msg::TreeMenu(TreeTarget::Toolbar(alias.clone()))))
             .view(),
@@ -91,6 +92,7 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
                 .caret_room()
                 .icon(item_icon(item))
                 .selected(picked && state.item == Some(index))
+                .active(ctx.active)
                 .on_press(msg(Msg::SelectItem(alias.clone(), index)))
                 .on_right_press(msg(Msg::TreeMenu(TreeTarget::ToolbarItem(
                     alias.clone(),
@@ -156,6 +158,7 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                         && ctx.state.toolbar.is_none()
                         && ctx.state.menu.is_none(),
                 )
+                .active(ctx.active)
                 .on_press(msg(Msg::Node(node)))
                 .on_right_press(msg(Msg::TreeMenu(TreeTarget::Group)))
                 .view(),
@@ -189,6 +192,7 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                             .caret_room()
                             .icon(item_icon(item))
                             .selected(ctx.state.qat_item == Some(index))
+                            .active(ctx.active)
                             .on_press(msg(Msg::SelectQat(index)))
                             .on_right_press(msg(Msg::TreeMenu(TreeTarget::QatItem(index))))
                             .view(),
@@ -208,6 +212,7 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                             .selected(
                                 ctx.state.workspace.as_deref() == Some(workspace.name.as_str()),
                             )
+                            .active(ctx.active)
                             .on_press(msg(Msg::SelectWorkspace(workspace.name.clone())))
                             .view(),
                     );
@@ -253,6 +258,7 @@ fn menu_rows<'a>(
             .fold(open, msg(Msg::FoldMenu(key)))
             .muted(!menu.generated.is_empty())
             .selected(picked)
+            .active(ctx.active)
             .on_press(msg(Msg::SelectMenu((top.to_string(), path.clone()))))
             .on_right_press(msg(Msg::TreeMenu(TreeTarget::Menu((
                 top.to_string(),
@@ -288,6 +294,7 @@ fn menu_rows<'a>(
                             .as_ref()
                             .is_some_and(|(t, p)| t == top && *p == child),
                     )
+                    .active(ctx.active)
                     .on_press(msg(Msg::SelectMenu((top.to_string(), child.clone()))))
                     .view(),
                 TreeTarget::Menu((top.to_string(), child)),
@@ -307,6 +314,7 @@ fn menu_rows<'a>(
                             .as_ref()
                             .is_some_and(|(t, p)| t == top && *p == child),
                     )
+                    .active(ctx.active)
                     .on_press(msg(Msg::SelectMenu((top.to_string(), child.clone()))))
                     .view(),
                 TreeTarget::Menu((top.to_string(), child)),
