@@ -10,7 +10,7 @@ Start the command, or right-click a toolbar and choose **Customize…** to open 
 
 The tree on the left lists what you can customize: **Toolbars**, **Menus**, the **Quick Access Toolbar**, the **Right-click menu**, your own **Ribbon panels** (My Tools) and the **Workspaces**. The right side shows the buttons to add and remove, and the properties of what is picked.
 
-Changes show in the window first. **Apply** puts them in effect and keeps them in your own customization file; **OK** does the same and closes the window; **Cancel** drops them. If you close the window with ✕ or Esc while changes are not applied, it asks whether to apply them, close without them, or go back.
+Changes show in the window first. **Apply** puts them in effect and keeps them in your own customization file; **OK** does the same and closes the window. If you close the window with **Cancel**, ✕ or Esc while changes are not applied, it asks whether to apply them, close without them, or go back.
 
 The available tools on the right are the tools of the toolbars that come with OCS and of the loaded partial files. Drag one into the tree, or double-click it to add it after the picked row. A tool you add to a toolbar is not added to its toolbox.
 

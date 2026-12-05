@@ -6,8 +6,8 @@
 //! customizations…", OK, Apply and Cancel at the foot. A right-click in the
 //! tree offers what can be added or removed there. Changes are made on a
 //! working copy shown in the window: Apply (and OK) put them in effect and
-//! keep them in the user's customization file; Cancel drops them; closing
-//! with changes not applied asks first.
+//! keep them in the user's customization file; Cancel, ✕ or Esc with
+//! changes not applied asks whether to apply them first.
 
 pub mod commands;
 mod dialog;
@@ -177,8 +177,8 @@ pub enum Dialog {
     /// "Manage your customizations…": the partial files, and the user's
     /// own changes.
     Manage,
-    /// The window closed (✕ or Esc) with edits not applied: apply them,
-    /// drop them, or go back to the window.
+    /// The window closed (Cancel, ✕ or Esc) with edits not applied: apply
+    /// them, drop them, or go back to the window.
     ConfirmClose,
 }
 
@@ -206,7 +206,7 @@ pub struct Draft {
 pub struct State {
     pub node: Node,
     /// The window's working copy. Its edits show in the window only; Apply
-    /// and OK put them in effect, Cancel drops them. Taken out while an
+    /// and OK put them in effect; closed without, they are dropped. Taken out while an
     /// edit runs on it (see `drafting`).
     pub draft: Option<Draft>,
     /// An edit is running on the working copy, swapped in for the
@@ -303,13 +303,12 @@ pub enum Msg {
     DragTool(ToolDraft),
     /// An available tool was double-clicked: it goes after the picked row.
     AddTool(ToolDraft),
-    /// OK: apply the changes and close; Apply: apply them and stay;
-    /// Cancel: drop them and close.
+    /// OK: apply the changes and close; Apply: apply them and stay.
     Ok,
     Apply,
+    /// Cancel, and the window's ✕ or Esc: close it, asking first when
+    /// there are edits not applied.
     Cancel,
-    /// The window's ✕ or Esc: closes it, asking first when there are
-    /// edits not applied.
     Close,
     /// The answer to "Apply the changes?": apply them and close (`Some(true)`),
     /// drop them and close (`Some(false)`), or go back to the window (`None`).

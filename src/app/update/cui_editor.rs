@@ -231,8 +231,9 @@ impl OpenCADStudio {
                 self.apply_cui_draft();
                 Task::none()
             }
-            Msg::Cancel => self.close_cui_editor(),
-            Msg::Close => {
+            // Cancel, ✕ and Esc close the window, asking first when there
+            // are changes not applied.
+            Msg::Cancel | Msg::Close => {
                 let Some(state) = self.cui_editor.as_mut() else {
                     return Task::none();
                 };
@@ -1605,6 +1606,7 @@ mod tests {
         send(&mut app, Msg::AliasCommit);
         assert!(app.toolbar_layout().is_shown("draw"));
         send(&mut app, Msg::Cancel);
+        send(&mut app, Msg::CloseAnswer(Some(false)));
         assert!(app.toolbar_layout().is_shown("draw"));
         assert!(!app.toolbar_layout().is_shown("draw-renamed"));
         assert!(app.cui.resolved().toolbar("draw").is_some());
@@ -1867,8 +1869,14 @@ mod tests {
         assert!(matches!(&draw.items[1], ToolbarItem::Tool(t) if t.title == "My Line"));
         assert!(app.cui_editor.as_ref().unwrap().drag.is_none());
 
-        // Cancel: the user's file is as it was when the window opened.
+        // Cancel asks first; not applied, the user's file is as it was
+        // when the window opened.
         send(&mut app, Msg::Cancel);
+        assert_eq!(
+            app.cui_editor.as_ref().unwrap().dialog,
+            Some(Dialog::ConfirmClose)
+        );
+        send(&mut app, Msg::CloseAnswer(Some(false)));
         assert!(app.cui_editor.is_none());
         assert_eq!(*app.cui.user(), crate::ui::cui::CuiFile::default());
         assert!(!app
