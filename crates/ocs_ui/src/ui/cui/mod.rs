@@ -8,6 +8,7 @@
 
 pub mod edit;
 pub mod edit_ribbon;
+pub mod legacy_panels;
 pub mod merge;
 pub mod qat;
 pub mod ribbon;
@@ -29,6 +30,9 @@ pub enum Msg {
     Loaded(String, Result<CuiFile, String>),
     /// Something in the Customize window.
     Editor(crate::ui::window::cui_editor::Msg),
+    /// CUIIMPORT read an exported ribbon panels file (`.json`): its path
+    /// and its panels.
+    PanelsRead(String, Result<Vec<crate::ui::ribbon::CustomPanel>, String>),
 }
 
 /// The shipped customization file's text.

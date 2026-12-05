@@ -403,5 +403,21 @@ fn workspace_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
             Some(msg(Msg::WorkspaceToolbar(toolbar.alias.clone(), !shown))),
         ));
     }
+    if !ctx.cui.ribbon_tabs.is_empty() {
+        out.push(kit::form::section(crate::tr!("cui", "workspace-ribbon-tabs")));
+        for tab in &ctx.cui.ribbon_tabs {
+            let shown = workspace.shows_ribbon_tab(&tab.alias);
+            let title = if tab.title.trim().is_empty() {
+                tab.alias.clone()
+            } else {
+                crate::ui::toolbars::button::title(&tab.title)
+            };
+            out.push(kit::form::check(
+                title,
+                shown,
+                Some(msg(Msg::WorkspaceRibbonTab(tab.alias.clone(), !shown))),
+            ));
+        }
+    }
     out
 }

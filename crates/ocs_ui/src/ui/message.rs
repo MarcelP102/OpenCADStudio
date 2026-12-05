@@ -231,8 +231,6 @@ pub enum Message {
     Toolbars(crate::ui::toolbars::Msg),
     /// A customization file loaded or changed (CUILOAD).
     Cui(crate::ui::cui::Msg),
-    /// An edit in Customize User Interface.
-    RibbonCustomize(crate::ui::window::ribbon_customize::Msg),
     /// An edit in the Hatch panel shown while HATCH runs.
     HatchPanel(crate::ui::window::hatch_panel::HatchPanelMsg),
     /// The named parameters palette.

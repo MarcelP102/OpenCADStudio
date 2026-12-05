@@ -1019,7 +1019,8 @@ impl OpenCADStudio {
             | Msg::WorkspaceMenubar(_)
             | Msg::WorkspaceRibbon(_)
             | Msg::WorkspaceSize(_)
-            | Msg::WorkspaceToolbar(..) => {}
+            | Msg::WorkspaceToolbar(..)
+            | Msg::WorkspaceRibbonTab(..) => {}
             // Taken by `update_cui_toolbar_edits` and `_props` before.
             _ => {}
         }
@@ -1523,6 +1524,28 @@ impl OpenCADStudio {
                         self.hide_toolbar(&alias);
                     }
                 }
+            }
+            Msg::WorkspaceRibbonTab(alias, show) => {
+                let Some(name) = picked.clone() else {
+                    return Ok(Task::none());
+                };
+                // The first change lists every tab, then this one changes.
+                let all: Vec<String> = self
+                    .cui
+                    .resolved()
+                    .ribbon_tabs
+                    .iter()
+                    .map(|t| t.alias.clone())
+                    .collect();
+                self.edit_cui(|user, resolved| {
+                    edit::edit_workspace(user, resolved, &name, |w| {
+                        let tabs = w.ribbon_tabs.get_or_insert(all);
+                        tabs.retain(|t| !t.eq_ignore_ascii_case(&alias));
+                        if show {
+                            tabs.push(alias);
+                        }
+                    })
+                });
             }
             other => return Err(other),
         }

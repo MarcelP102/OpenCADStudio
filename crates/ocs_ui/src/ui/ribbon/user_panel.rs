@@ -54,6 +54,16 @@ fn fold_id(alias: &str) -> String {
     format!("ufoldbtn:{alias}")
 }
 
+/// Where the key tip of panel `alias`'s folded button shows.
+pub(super) fn fold_anchor(alias: &str) -> String {
+    fold_id(alias)
+}
+
+/// Where the key tip of tool `id` of panel `alias` shows.
+pub(super) fn tool_anchor(alias: &str, id: &str) -> String {
+    format!("utool:{alias}/{id}")
+}
+
 /// A tool's picture at `size`: its own, else its command's ribbon icon,
 /// else a plain one.
 fn icon_of(tool: &Tool, large: bool) -> IconKind {
@@ -303,7 +313,11 @@ impl Ribbon {
     fn user_item<'a>(&'a self, panel: &str, item: &PanelItem, look: Look) -> Element<'a, Message> {
         match item {
             PanelItem::Button { tool, style } => {
-                tool_button(tool, look.style(*style), tool_label(tool), look)
+                let anchor = tool_anchor(panel, &tool.id);
+                super::keytips::anchor_with(
+                    move || anchor,
+                    tool_button(tool, look.style(*style), tool_label(tool), look),
+                )
             }
             PanelItem::Flyout(flyout) => self.user_flyout(panel, flyout, look),
             PanelItem::Control(kind) => self.user_control(panel, *kind, look),

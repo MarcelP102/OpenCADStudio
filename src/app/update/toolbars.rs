@@ -51,6 +51,7 @@ impl OpenCADStudio {
         self.prefs.show_menu_bar = workspace.menubar;
         self.toolbars_ui.menu = None;
         self.toolbars_ui.open_list = None;
+        self.show_user_ribbon();
         self.save_config();
     }
 

@@ -639,4 +639,72 @@ mod tests {
         assert!(app.cui.resolved().ribbon_panel(&copy).is_none());
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
     }
+
+    /// After Apply the ribbon has the tab, with the panel; a workspace that
+    /// leaves the tab out hides it; Add to My Tools from a ribbon button
+    /// changes the customization file.
+    #[test]
+    fn the_ribbon_shows_the_users_tabs_by_workspace() {
+        use crate::ui::message::Message;
+        use crate::ui::ribbon::RibbonMsg;
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.update(Message::Ribbon(RibbonMsg::MyToolsToggle("CIRCLE".into())));
+        assert!(app.ribbon.my_tools_has("circle"));
+        assert!(app.ribbon.user_panels().len() == 1);
+        let has_tab = |app: &OpenCADStudio| {
+            app.ribbon
+                .tab_titles()
+                .iter()
+                .any(|title| title == "My Tools")
+        };
+        assert!(has_tab(&app), "My Tools shows once it has a panel");
+        // A workspace listing no tabs of the user's hides it.
+        let workspace = app.workspace_name();
+        let _ = app.open_customize(None);
+        send(&mut app, Msg::Node(Node::Workspaces));
+        send(&mut app, Msg::SelectWorkspace(workspace.clone()));
+        send(&mut app, Msg::WorkspaceRibbonTab(MY_TOOLS.into(), false));
+        send(&mut app, Msg::Apply);
+        assert!(!has_tab(&app));
+        send(&mut app, Msg::WorkspaceRibbonTab(MY_TOOLS.into(), true));
+        send(&mut app, Msg::Apply);
+        assert!(has_tab(&app));
+        // Customize on the ribbon opens the window on its panels, the panel
+        // of the tab on show picked.
+        send(&mut app, Msg::CloseAnswer(Some(false)));
+        let index = app.ribbon.user_tab_index(MY_TOOLS).expect("tab");
+        let _ = app.update(Message::Ribbon(RibbonMsg::SelectTab(index)));
+        let _ = app.update(Message::Ribbon(RibbonMsg::CustomizeOpen));
+        assert!(matches!(pick(&app), Some(TreeTarget::RibbonPanel(_))));
+        let _ = app.update(Message::Ribbon(RibbonMsg::MyToolsToggle("CIRCLE".into())));
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+    }
+
+    /// The panels an older settings file kept move to My Tools once.
+    #[test]
+    fn old_panels_move_into_the_customization_file_once() {
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        let mut layout = app.ribbon.layout().clone();
+        layout.custom_panels = vec![crate::ui::ribbon::CustomPanel {
+            title: "Mine".into(),
+            commands: vec!["LINE".into(), "CIRCLE".into()],
+        }];
+        app.ribbon.set_layout(layout);
+        app.load_customization();
+        assert!(app.ribbon.layout().custom_panels.is_empty());
+        let tab = app.cui.resolved().ribbon_tab(MY_TOOLS).expect("tab").clone();
+        assert_eq!(tab.panels.len(), 1);
+        let panel = app.cui.resolved().ribbon_panel(&tab.panels[0]).expect("panel");
+        assert_eq!(panel.title, "Mine");
+        assert_eq!(panel.tools().len(), 2);
+        // Read again: nothing more comes over.
+        app.load_customization();
+        assert_eq!(app.cui.resolved().ribbon_tab(MY_TOOLS).map(|t| t.panels.len()), Some(1));
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+    }
 }

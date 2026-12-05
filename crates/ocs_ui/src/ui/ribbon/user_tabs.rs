@@ -64,7 +64,6 @@ impl Ribbon {
         shown: impl Fn(&str) -> bool,
     ) {
         let active_id = self.modules.get(self.active).map(|module| module.id());
-        self.modules.retain(|module| !is_user_tab(module.id()));
         self.user_panels = panels.to_vec();
         self.user_tabs = tabs
             .iter()
@@ -76,13 +75,7 @@ impl Ribbon {
             })
             .cloned()
             .collect();
-        for index in 0..self.user_tabs.len() {
-            let alias = self.user_tabs[index].alias.clone();
-            let title = self.user_tabs[index].title.clone();
-            let id = self.user_name(&tab_module_id(&alias));
-            let title = self.user_name(if title.trim().is_empty() { &alias } else { &title });
-            self.modules.push(Box::new(UserTabModule { id, title }));
-        }
+        self.push_user_modules();
         self.user_generation = self.user_generation.wrapping_add(1);
         match active_id.and_then(|id| self.modules.iter().position(|m| m.id() == id)) {
             Some(index) => self.active = index,
@@ -114,6 +107,139 @@ impl Ribbon {
         let module = self.modules.iter().find(|m| m.id() == module)?;
         let group = module.ribbon_groups().iter().find(|g| g.title == title)?;
         Some(super::user_panel::from_group(group, alias))
+    }
+
+    /// The user's tabs as modules after the shipped ones, again: after the
+    /// module list was set anew (a plugin enabled), or the tabs changed.
+    pub(super) fn push_user_modules(&mut self) {
+        self.modules.retain(|module| !is_user_tab(module.id()));
+        for index in 0..self.user_tabs.len() {
+            let alias = self.user_tabs[index].alias.clone();
+            let title = self.user_tabs[index].title.clone();
+            let id = self.user_name(&tab_module_id(&alias));
+            let title = self.user_name(if title.trim().is_empty() { &alias } else { &title });
+            self.modules.push(Box::new(UserTabModule { id, title }));
+        }
+        if self.active >= self.modules.len() {
+            self.active = self.modules.len().saturating_sub(1);
+        }
+    }
+
+    /// Whether a panel of the user's has a button running `command`.
+    pub fn my_tools_has(&self, command: &str) -> bool {
+        let command = command.trim();
+        self.user_panels.iter().any(|panel| {
+            panel
+                .tools()
+                .iter()
+                .any(|tool| tool.command.trim().eq_ignore_ascii_case(command))
+        })
+    }
+
+    /// The panels kept in the settings before the customization file held
+    /// them, taken out: they move there once.
+    pub fn take_legacy_panels(&mut self) -> Vec<super::CustomPanel> {
+        std::mem::take(&mut self.layout.custom_panels)
+    }
+
+    /// The first panel of the tab on show, when it is one of the user's.
+    pub fn active_user_panel(&self) -> Option<String> {
+        self.user_tab_panels(self.active)
+            .first()
+            .map(|panel| panel.alias.clone())
+    }
+
+    /// The index of the user's tab `alias` among the ribbon's tabs.
+    pub fn user_tab_index(&self, alias: &str) -> Option<usize> {
+        let id = tab_module_id(alias);
+        self.modules.iter().position(|module| module.id() == id)
+    }
+
+    /// The KeyTip the user gave tab module `id`, if any.
+    pub(super) fn user_tab_keytip(&self, id: &str) -> Option<String> {
+        self.user_tabs
+            .iter()
+            .find(|tab| tab_module_id(&tab.alias) == id)
+            .map(|tab| tab.keytip.trim().to_uppercase())
+            .filter(|code| !code.is_empty())
+    }
+
+    /// The key tips of the user's tab `index`: each panel's buttons and
+    /// flyouts, its launcher, and its folded button. A panel's KeyTip goes
+    /// on its folded button; the rest are made from the titles.
+    pub(super) fn user_module_tips(&self, index: usize) -> Vec<super::keytips::Tip> {
+        use crate::ui::cui::ribbon::{PanelItem, PanelRow};
+        use crate::ui::messages::PanelsMsg;
+        let mut tips = Vec::new();
+        let mut taken: Vec<String> = Vec::new();
+        let code = |preferred: &str, title: &str, taken: &mut Vec<String>| {
+            let preferred = preferred.trim().to_uppercase();
+            let code = if !preferred.is_empty() && !taken.contains(&preferred) {
+                preferred
+            } else {
+                super::keytips::made_code(title, taken)
+            };
+            taken.push(code.clone());
+            code
+        };
+        fn walk<'r>(rows: &'r [PanelRow], out: &mut Vec<&'r PanelItem>) {
+            for item in rows.iter().flat_map(|r| r.items.iter()) {
+                match item {
+                    PanelItem::SubPanel(rows) => walk(rows, out),
+                    item => out.push(item),
+                }
+            }
+        }
+        for panel in self.user_tab_panels(index) {
+            let mut items = Vec::new();
+            walk(&panel.rows, &mut items);
+            for item in items {
+                match item {
+                    PanelItem::Button { tool, .. } => {
+                        let title = super::user_panel::tool_label(tool);
+                        tips.push(super::keytips::Tip::run(
+                            super::user_panel::tool_anchor(&panel.alias, &tool.id),
+                            tool.id.clone(),
+                            code("", &title, &mut taken),
+                            crate::ui::toolbars::button::run_message(&tool.command, &tool.command),
+                        ));
+                    }
+                    PanelItem::Flyout(flyout) => {
+                        let id = format!("{}{}/{}", super::user_panel::FLY, panel.alias, flyout.id);
+                        let title = flyout
+                            .tools
+                            .first()
+                            .map(super::user_panel::tool_label)
+                            .unwrap_or_else(|| flyout.title.clone());
+                        tips.push(super::keytips::Tip::open(
+                            id.clone(),
+                            flyout.id.clone(),
+                            code("", &title, &mut taken),
+                            Message::Panels(PanelsMsg::ToggleRibbonDropdown(id)),
+                        ));
+                    }
+                    PanelItem::Control(_) | PanelItem::SubPanel(_) => {}
+                }
+            }
+            let folded = format!("{}{}", super::user_panel::FOLD, panel.alias);
+            tips.push(super::keytips::Tip::open(
+                super::user_panel::fold_anchor(&panel.alias),
+                panel.alias.clone(),
+                code(&panel.keytip, &panel.title, &mut taken),
+                Message::Panels(PanelsMsg::ToggleRibbonDropdown(folded)),
+            ));
+        }
+        tips
+    }
+
+    /// The titles of the tabs on the tab row, in order.
+    pub fn tab_titles(&self) -> Vec<String> {
+        self.modules
+            .iter()
+            .enumerate()
+            .filter(|(index, module)| self.tab_shows(*index, module.id()))
+            .map(|(_, module)| crate::t!(module.title()).into_owned())
+            .collect()
     }
 
     /// The user's panels the ribbon has, in their order.
@@ -235,6 +361,20 @@ mod tests {
         ribbon.active = index;
         let _ = ribbon.user_tool_area(index, CollapseMode::Full);
         let _ = ribbon.user_panel_preview(&panels[0]);
+        // Key tips: the tab gets one from its title, the button and the
+        // folded panel one each, all different.
+        let tab = super::super::keytips::made_code("MyTools", &[]);
+        assert_eq!(tab, "M");
+        let tips = ribbon.user_module_tips(index);
+        assert_eq!(tips.len(), 2);
+        let codes: Vec<_> = tips.iter().filter_map(|t| t.code.clone()).collect();
+        assert_eq!(codes.len(), 2);
+        assert_ne!(codes[0], codes[1]);
+        assert_eq!(
+            super::super::keytips::made_code("Circle", &["C".into()]),
+            "I",
+            "the first letter taken: the next"
+        );
         ribbon.set_user_ribbon(&[], &[], |_| true);
         assert_eq!(ribbon.modules.len(), shipped);
         assert!(ribbon.active < ribbon.modules.len());

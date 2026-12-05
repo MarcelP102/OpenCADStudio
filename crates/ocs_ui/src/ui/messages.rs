@@ -179,8 +179,6 @@ pub enum ModalKind {
     LayerStateManager,
     LayerTranslator,
     DrawingUnits,
-    /// Customize User Interface (CUI): the user's ribbon panels.
-    RibbonCustomize,
     /// The Customize window (CUI): toolbars, menus, the QAT.
     Cui,
     BlockDefinition,

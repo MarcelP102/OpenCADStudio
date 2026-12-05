@@ -77,6 +77,28 @@ pub struct Tip {
     action: Action,
 }
 
+impl Tip {
+    /// A code that runs `message`.
+    pub(super) fn run(anchor: String, target: String, code: String, message: Message) -> Tip {
+        Tip {
+            anchor,
+            target: target.into(),
+            code: Some(code),
+            action: Action::Run(message),
+        }
+    }
+
+    /// A code that opens a list or a panel with `message`.
+    pub(super) fn open(anchor: String, target: String, code: String, message: Message) -> Tip {
+        Tip {
+            anchor,
+            target: target.into(),
+            code: Some(code),
+            action: Action::Open(message),
+        }
+    }
+}
+
 /// Open key tips.
 pub(super) struct State {
     /// Showing the tab codes rather than the open tab's buttons.
@@ -276,6 +298,34 @@ pub fn pointer_pressed() {
 }
 
 /// Codes of the ribbon tabs, by module id.
+/// A code made from `title` that clashes with none of `taken` (neither is
+/// the start of the other): its first letter, another of its letters, its
+/// first two, or its first letter and a digit.
+pub(super) fn made_code(title: &str, taken: &[String]) -> String {
+    let letters: Vec<char> = title
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_uppercase)
+        .collect();
+    let first = letters.first().copied().unwrap_or('U');
+    let mut candidates = vec![first.to_string()];
+    candidates.extend(letters.iter().skip(1).map(char::to_string));
+    if let Some(second) = letters.get(1) {
+        candidates.push(format!("{first}{second}"));
+    }
+    candidates.extend((1..=9).map(|n| format!("{first}{n}")));
+    candidates.extend((1..).take(99).map(|n| format!("U{n}")));
+    let free = |code: &String| {
+        !taken
+            .iter()
+            .any(|t| t.eq_ignore_ascii_case(code) || t.starts_with(code.as_str()) || code.starts_with(t.as_str()))
+    };
+    candidates
+        .into_iter()
+        .find(free)
+        .unwrap_or_else(|| format!("{first}0"))
+}
+
 fn tab_code(module: &str) -> Option<&'static str> {
     Some(match module {
         "draw" => "H",
@@ -900,10 +950,31 @@ impl Ribbon {
             .map(|(index, module)| Tip {
                 anchor: format!("tab:{}", module.id()),
                 target: module.id().into(),
-                code: tab_code(module.id()).map(str::to_string),
+                code: tab_code(module.id())
+                    .map(str::to_string)
+                    .or_else(|| self.user_tab_keytip(module.id())),
                 action: Action::Tab(index),
             })
             .collect();
+        // The user's tabs without a KeyTip of their own get one made from
+        // their title.
+        let mut taken: Vec<String> = tips.iter().filter_map(|t| t.code.clone()).collect();
+        for (tip, (_, module)) in tips.iter_mut().zip(
+            self.modules
+                .iter()
+                .enumerate()
+                .filter(|(index, module)| {
+                    module.id() != "layout"
+                        && !self.contextual_off(module.id())
+                        && !self.tab_hidden(*index)
+                }),
+        ) {
+            if tip.code.is_none() && super::user_tabs::is_user_tab(module.id()) {
+                let code = made_code(&crate::t!(module.title()), &taken);
+                taken.push(code.clone());
+                tip.code = Some(code);
+            }
+        }
         tips.extend(self.qat_tips());
         tips
     }
@@ -978,6 +1049,9 @@ impl Ribbon {
         let Some(module) = self.modules.get(index) else {
             return Vec::new();
         };
+        if super::user_tabs::is_user_tab(module.id()) {
+            return self.user_module_tips(index);
+        }
         let scope = module.id();
         let mut tips = Vec::new();
         for group in self.groups_for(index) {

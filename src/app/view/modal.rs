@@ -59,7 +59,6 @@ impl OpenCADStudio {
             Some(K::LayerStateManager) => crate::tr!("modal", "layer-state-manager"),
             Some(K::LayerTranslator) => crate::t!("Layer Translator").into_owned(),
             Some(K::DrawingUnits) => crate::t!("Drawing Units").into_owned(),
-            Some(K::RibbonCustomize) => crate::tr!("ribbon-customize", "window-title"),
             Some(K::Cui) => crate::tr!("cui", "title"),
             Some(K::BlockDefinition) => crate::t!("Block Definition").into_owned(),
             Some(K::PdfAttach) => match self.pdf_dialogs.pdf_attach.as_ref().map(|s| s.kind) {
@@ -627,24 +626,6 @@ impl OpenCADStudio {
                     self.cui_ctx(sizing)
                         .map(crate::ui::window::cui_editor::view_window)
                         .unwrap_or_else(|| Space::new().into())
-                })
-            }
-            super::super::ModalKind::RibbonCustomize => {
-                let state = self.menus.ribbon_customize.as_ref()?;
-                let panels = self.ribbon.custom_panels();
-                let suggestions = crate::ui::window::ribbon_customize::suggestions(
-                    &state.draft,
-                    &self.command_line.dynamic_commands,
-                    &self.command_aliases,
-                );
-                let width = crate::ui::window::ribbon_customize::DIALOG_WIDTH;
-                sized_flow_min(ex, width, 440, |flow| {
-                    crate::ui::window::ribbon_customize::view_window(
-                        state,
-                        &suggestions,
-                        panels,
-                        flow,
-                    )
                 })
             }
             super::super::ModalKind::DrawingUnits => {

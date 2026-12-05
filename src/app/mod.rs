@@ -831,8 +831,6 @@ pub(crate) struct ExtractionState {
 pub(crate) struct MenuEditing {
     /// The user's changes to the right-click menu.
     context_menu_custom: crate::ui::popup::context_menu::MenuCustomization,
-    /// Customize User Interface while it is open.
-    ribbon_customize: Option<crate::ui::window::ribbon_customize::State>,
     /// The menu-bar menu Alt+letter opened as a keyboard-driven shortcut
     /// menu; the shortcut menu shows it instead of its own rows.
     pub(super) menu_bar_popup: Option<usize>,
@@ -2849,7 +2847,6 @@ impl OpenCADStudio {
             },
             menus: MenuEditing {
                 context_menu_custom: Default::default(),
-                ribbon_customize: None,
                 menu_bar_popup: None,
             },
             interaction_index: InteractionIndexState {

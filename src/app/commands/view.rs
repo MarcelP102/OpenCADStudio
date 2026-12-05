@@ -67,6 +67,18 @@ impl OpenCADStudio {
         let path = path.to_string();
         let worker_path = path.clone();
         self.command_line.push_info(&format!("Reading {path}…"));
+        // An exported ribbon panels file: its panels go on My Tools.
+        if path.to_ascii_lowercase().ends_with(".json") {
+            return crate::app::update::background_task(
+                "CUIIMPORT",
+                move || {
+                    std::fs::read_to_string(&worker_path)
+                        .map_err(|e| e.to_string())
+                        .and_then(|text| crate::ui::cui::legacy_panels::panels_from_str(&text))
+                },
+                move |panels| Message::Cui(crate::ui::cui::Msg::PanelsRead(path, panels)),
+            );
+        }
         crate::app::update::background_task(
             "CUIIMPORT",
             move || reader(&worker_path),

@@ -790,76 +790,10 @@ impl Ribbon {
     /// consolidated app config (`save_config`).
     pub fn set_layout(&mut self, layout: RibbonLayout) {
         self.layout = layout;
-        self.refresh_user_tab();
         self.layout.dedupe_qat();
         self.layout
             .clamp_floating((self.win_w, self.win_h), Self::floating_size);
         self.show_a_visible_tab();
-    }
-
-    /// The user's own panels.
-    pub fn custom_panels(&self) -> &[CustomPanel] {
-        &self.layout.custom_panels
-    }
-
-    /// Change the user's panels and rebuild their tab.
-    pub fn set_custom_panels(&mut self, panels: Vec<CustomPanel>) {
-        self.layout.custom_panels = panels;
-        self.refresh_user_tab();
-    }
-
-    /// Whether a panel of the user's has `command`.
-    pub fn my_tools_has(&self, command: &str) -> bool {
-        let command = command.trim();
-        self.layout
-            .custom_panels
-            .iter()
-            .any(|panel| panel.commands.iter().any(|c| c.trim().eq_ignore_ascii_case(command)))
-    }
-
-    /// Take `command` off the user's panels, or add it to the last one (a
-    /// first panel is made for it).
-    pub fn my_tools_toggle(&mut self, command: &str) {
-        if self.my_tools_has(command) {
-            let command = command.trim();
-            for panel in &mut self.layout.custom_panels {
-                panel
-                    .commands
-                    .retain(|c| !c.trim().eq_ignore_ascii_case(command));
-            }
-        } else {
-            if self.layout.custom_panels.is_empty() {
-                self.layout.custom_panels.push(CustomPanel {
-                    title: crate::tr!("ribbon-customize", "default-title", n = 1),
-                    commands: Vec::new(),
-                });
-            }
-            if let Some(panel) = self.layout.custom_panels.last_mut() {
-                panel.commands.push(command.trim().to_string());
-            }
-        }
-        self.refresh_user_tab();
-    }
-
-    /// The My Tools tab, rebuilt from the user's panels; gone without any.
-    fn refresh_user_tab(&mut self) {
-        let active_id = self.modules.get(self.active).map(|module| module.id());
-        self.modules.retain(|module| module.id() != USER_TAB_ID);
-        let panels: Vec<_> = self
-            .layout
-            .custom_panels
-            .iter()
-            .filter(|panel| !panel.commands.is_empty())
-            .collect();
-        if !panels.is_empty() {
-            self.modules.push(Box::new(UserModule::new(&panels)));
-        }
-        if let Some(index) = active_id.and_then(|id| self.modules.iter().position(|m| m.id() == id))
-        {
-            self.active = index;
-        } else if self.active >= self.modules.len() {
-            self.active = self.modules.len().saturating_sub(1);
-        }
     }
 
     /// The current layout (for saving into the app config).
@@ -1234,7 +1168,7 @@ impl Ribbon {
     /// Plugin Manager). Clamps the active tab so it stays in range.
     pub fn set_modules(&mut self, modules: Vec<Box<dyn CadModule>>) {
         self.modules = modules;
-        self.refresh_user_tab();
+        self.push_user_modules();
         self.forget_qat_looks();
         if self.active >= self.modules.len() {
             self.active = self.modules.len().saturating_sub(1);
@@ -3318,6 +3252,9 @@ pub enum RibbonMsg {
         tool: String,
         command: String,
     },
+    /// Put this command on the My Tools tab, or take it off the user's
+    /// panels (handled by the app: the customization file changes).
+    MyToolsToggle(String),
     /// Restore a saved layer state picked in the ribbon's layer dropdown.
     LayerStateRestore(String),
     // ── Ribbon ────────────────────────────────────────────────────────────
@@ -3881,67 +3818,3 @@ mod tests {
     }
 }
 
-/// Module id of the tab holding the user's own panels.
-pub const USER_TAB_ID: &str = "user";
-
-/// The My Tools tab: one ribbon panel per panel of the user's, a labelled
-/// button per command, with the command's ribbon icon and name when the
-/// ribbon has it.
-struct UserModule {
-    groups: Vec<RibbonGroup>,
-}
-
-impl UserModule {
-    fn new(panels: &[&CustomPanel]) -> Self {
-        use crate::modules::{IconKind, ModuleEvent, RibbonItem, ToolDef};
-        // ponytail: labels are leaked to the 'static the ribbon types want;
-        // a few bytes per edit of the user's panels.
-        let leak = |text: &str| -> &'static str { Box::leak(text.to_string().into_boxed_str()) };
-        let known = crate::modules::registry::ribbon_commands();
-        let groups = panels
-            .iter()
-            .map(|panel| RibbonGroup {
-                title: leak(&panel.title),
-                tools: panel
-                    .commands
-                    .iter()
-                    .map(|command| {
-                        let verb = command
-                            .split_whitespace()
-                            .next()
-                            .unwrap_or("")
-                            .to_ascii_uppercase();
-                        let (label, icon) = known
-                            .get(&command.to_ascii_uppercase())
-                            .or_else(|| known.get(&verb))
-                            .copied()
-                            .unwrap_or_else(|| {
-                                (leak(command), IconKind::Svg(crate::ui::icons::LIST))
-                            });
-                        RibbonItem::LargeTool(ToolDef {
-                            id: leak(command),
-                            label,
-                            icon,
-                            event: ModuleEvent::Command(command.clone()),
-                        })
-                    })
-                    .collect(),
-            })
-            .collect();
-        Self { groups }
-    }
-}
-
-impl CadModule for UserModule {
-    fn id(&self) -> &'static str {
-        USER_TAB_ID
-    }
-
-    fn title(&self) -> &'static str {
-        "My Tools"
-    }
-
-    fn ribbon_groups(&self) -> &[RibbonGroup] {
-        &self.groups
-    }
-}

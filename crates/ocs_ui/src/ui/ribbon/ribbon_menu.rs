@@ -88,6 +88,8 @@ pub enum RibbonMenuMsg {
     QatHide(bool),
     /// Put this command on the My Tools tab, or take it off.
     MyToolsToggle(String),
+    /// Open the Customize window on the ribbon's panels.
+    Customize,
 }
 
 #[derive(Clone, Debug)]
@@ -170,10 +172,10 @@ impl Ribbon {
                 self.layout.qat_hidden = hidden;
                 true
             }
-            RibbonMenuMsg::MyToolsToggle(command) => {
+            // Handled by the app: the customization file changes.
+            RibbonMenuMsg::MyToolsToggle(_) | RibbonMenuMsg::Customize => {
                 self.menu = None;
-                self.my_tools_toggle(&command);
-                true
+                false
             }
             RibbonMenuMsg::Close => {
                 self.menu = None;
@@ -421,6 +423,17 @@ impl Ribbon {
                     enabled: true,
                     reason: None,
                     action: RibbonMenuMsg::ShowRibbon(ribbon_closed),
+                },
+                None,
+            )),
+            None,
+            Some((
+                Row {
+                    label: crate::tr!("ribbon-menu", "customize"),
+                    checked: false,
+                    enabled: true,
+                    reason: None,
+                    action: RibbonMenuMsg::Customize,
                 },
                 None,
             )),

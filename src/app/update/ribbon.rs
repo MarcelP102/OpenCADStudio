@@ -145,13 +145,25 @@ impl OpenCADStudio {
                 self.ribbon.pick_user_flyout(&flyout, &tool);
                 self.update(crate::ui::toolbars::button::run_message(&command, &command))
             }
+            // The Customize window on the ribbon's panels, the user's panel
+            // on show picked.
             RibbonMsg::CustomizeOpen => {
-                let selected = (!self.ribbon.custom_panels().is_empty()).then_some(0);
-                self.menus.ribbon_customize = Some(crate::ui::window::ribbon_customize::State {
-                    selected,
-                    ..Default::default()
+                let panel = self.ribbon.active_user_panel();
+                let task = self.open_customize_at(crate::ui::window::cui_editor::Node::RibbonPanels);
+                if let Some(alias) = panel {
+                    let _ = self.update_cui_editor(crate::ui::window::cui_editor::Msg::Ribbon(
+                        crate::ui::window::cui_editor::ribbon::RibbonEdit::Select(
+                            crate::ui::window::cui_editor::TreeTarget::RibbonPanel(alias),
+                        ),
+                    ));
+                }
+                task
+            }
+            RibbonMsg::MyToolsToggle(command) => {
+                let title = crate::tr!("cui", "new-panel-title", n = 1);
+                self.edit_cui(|user, resolved| {
+                    crate::ui::cui::edit_ribbon::toggle_my_tools(user, resolved, &command, &title)
                 });
-                self.active_modal = Some(crate::app::ModalKind::RibbonCustomize);
                 Task::none()
             }
             RibbonMsg::VisibleChanged(shown) => {

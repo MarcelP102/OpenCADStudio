@@ -415,6 +415,9 @@ pub enum Msg {
     WorkspaceRibbon(bool),
     WorkspaceSize(crate::ui::cui::ButtonSize),
     WorkspaceToolbar(String, bool),
+    /// Show (`true`) or hide one of the user's ribbon tabs in the picked
+    /// workspace.
+    WorkspaceRibbonTab(String, bool),
 }
 
 fn msg(m: Msg) -> Message {

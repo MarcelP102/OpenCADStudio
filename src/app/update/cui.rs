@@ -23,6 +23,21 @@ impl OpenCADStudio {
                 }
             }
             Msg::Editor(msg) => return self.update_cui_editor(msg),
+            Msg::PanelsRead(path, panels) => match panels {
+                Ok(panels) => {
+                    let count = self.edit_cui(|user, resolved| {
+                        Ok(crate::ui::cui::legacy_panels::add_to_my_tools(user, resolved, &panels))
+                    });
+                    self.command_line.push_output(&format!(
+                        "CUIIMPORT: {}",
+                        crate::tr!("ribbon-customize", "imported", count = count.unwrap_or(0))
+                    ));
+                }
+                Err(error) => self.command_line.push_error(&format!(
+                    "CUIIMPORT: \"{path}\": {}",
+                    crate::tr!("ribbon-customize", "import-failed", error = error)
+                )),
+            },
         }
         Task::none()
     }
@@ -34,6 +49,7 @@ impl OpenCADStudio {
         self.cui = loaded.cui;
         self.migrate_qat();
         self.migrate_context_menu();
+        self.migrate_ribbon_panels();
         self.cui_changed();
         for problem in loaded.problems {
             self.command_line
@@ -50,6 +66,39 @@ impl OpenCADStudio {
         self.ribbon.menu_set = self.ribbon.menu_set.next(self.cui.resolved());
         self.apply_cui_qat();
         self.menus.context_menu_custom = self.cui_context_menu();
+        self.show_user_ribbon();
+    }
+
+    /// The ribbon shows the user's own tabs and panels the customization
+    /// holds, those the current workspace lets through.
+    pub(in crate::app) fn show_user_ribbon(&mut self) {
+        let resolved = self.cui.resolved();
+        let workspace = resolved.workspace(&self.workspace_name()).cloned();
+        let tabs = resolved.ribbon_tabs.clone();
+        let panels = resolved.ribbon_panels.clone();
+        self.ribbon.set_user_ribbon(&tabs, &panels, |alias| {
+            workspace.as_ref().is_none_or(|w| w.shows_ribbon_tab(alias))
+        });
+    }
+
+    /// The ribbon panels an older settings file kept move into the user's
+    /// customization file, on the My Tools tab, once.
+    fn migrate_ribbon_panels(&mut self) {
+        let old = self.ribbon.take_legacy_panels();
+        if old.is_empty() {
+            return;
+        }
+        let mut user = self.cui.user().clone();
+        let moved = crate::ui::cui::legacy_panels::add_to_my_tools(&mut user, self.cui.resolved(), &old);
+        if moved > 0 && crate::ui::cui::store::save_user(&user).is_err() {
+            // Kept in the settings for the next start.
+            let mut layout = self.ribbon.layout().clone();
+            layout.custom_panels = old;
+            self.ribbon.set_layout(layout);
+            return;
+        }
+        self.cui.set_user(user);
+        self.save_config();
     }
 
     /// The QAT the customization file holds, as the ribbon draws it.

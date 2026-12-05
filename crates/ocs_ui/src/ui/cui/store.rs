@@ -62,6 +62,8 @@ pub fn save_user(user: &CuiFile) -> Result<(), String> {
         && user.qat.is_none()
         && user.context_menu.is_none()
         && user.workspaces.is_empty()
+        && user.ribbon_panels.is_empty()
+        && user.ribbon_tabs.is_empty()
         && user.extra.is_empty();
     let text = (!empty).then(|| xml::write(user));
     write_user_text(text.as_deref())

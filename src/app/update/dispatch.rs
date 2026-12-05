@@ -2001,6 +2001,10 @@ impl OpenCADStudio {
                 let follow = match &msg {
                     RibbonMenuMsg::ShowMenuBar(shown) => Some(Message::Options(OptionsMsg::MenuBarChanged(*shown))),
                     RibbonMenuMsg::ShowRibbon(shown) => Some(Message::Ribbon(RibbonMsg::VisibleChanged(*shown))),
+                    RibbonMenuMsg::MyToolsToggle(command) => {
+                        Some(Message::Ribbon(RibbonMsg::MyToolsToggle(command.clone())))
+                    }
+                    RibbonMenuMsg::Customize => Some(Message::Ribbon(RibbonMsg::CustomizeOpen)),
                     _ => None,
                 };
                 if self.ribbon.on_menu(msg) {
@@ -6266,7 +6270,6 @@ impl OpenCADStudio {
             // ── Command Alias Editor (ALIASEDIT) ──────────────────────────────
             Message::Alias(msg) => self.update_alias(msg),
             Message::HatchPanel(msg) => self.on_hatch_panel(msg),
-            Message::RibbonCustomize(msg) => self.on_ribbon_customize(msg),
             Message::Cui(msg) => self.update_cui(msg),
             Message::Toolbars(msg) => self.update_toolbars(msg),
             Message::ShortcutsPanel(ShortcutsPanelMsg::KeyListExport(aliases)) => {
