@@ -129,10 +129,114 @@ fn sample() -> CuiFile {
             ],
             qat_position: QatPosition::BelowRibbon,
             button_size: ButtonSize::Large,
+            ribbon_tabs: Some(vec!["MyTools".into(), "mine".into()]),
+            extra: Vec::new(),
+        }],
+        ribbon_panels: vec![ribbon_sample()],
+        ribbon_tabs: vec![ribbon::RibbonTabDef {
+            alias: "mine".into(),
+            title: "Mine".into(),
+            keytip: "M".into(),
+            panels: vec!["my-draw".into()],
             extra: Vec::new(),
         }],
         extra: Vec::new(),
     }
+}
+
+/// A panel with every part: buttons of each style, a sub-panel, a flyout,
+/// a control, a launcher and a slideout.
+fn ribbon_sample() -> ribbon::RibbonPanelDef {
+    use ribbon::{ButtonStyle, FlyoutDef, PanelItem, PanelRow, RibbonPanelDef};
+    let button = |style| PanelItem::Button {
+        tool: tool("p.circle", "Circle", "CIRCLE"),
+        style,
+    };
+    RibbonPanelDef {
+        alias: "my-draw".into(),
+        title: "My \"Draw\"".into(),
+        launcher: Some("DSETTINGS".into()),
+        keytip: "D".into(),
+        rows: vec![
+            PanelRow {
+                items: vec![
+                    button(ButtonStyle::LargeVertical),
+                    PanelItem::SubPanel(vec![
+                        PanelRow {
+                            items: ButtonStyle::ALL.into_iter().map(button).collect(),
+                        },
+                        PanelRow::default(),
+                    ]),
+                    PanelItem::Flyout(FlyoutDef {
+                        id: "f.line".into(),
+                        title: "Line".into(),
+                        tools: vec![tool("f.l", "Line", "LINE"), tool("f.p", "Pline", "PLINE")],
+                        style: ButtonStyle::SmallWithText,
+                        show_label: true,
+                        follow_last: false,
+                    }),
+                    PanelItem::Control(ControlKind::Layer),
+                ],
+            },
+            PanelRow {
+                items: vec![button(ButtonStyle::SmallWithoutText)],
+            },
+        ],
+        slideout_from: Some(1),
+        extra: Vec::new(),
+    }
+}
+
+#[test]
+fn a_slideout_after_the_last_row_survives_a_round_trip() {
+    let mut file = CuiFile::default();
+    let mut panel = ribbon_sample();
+    panel.slideout_from = Some(panel.rows.len());
+    file.ribbon_panels.push(panel);
+    let back = read(&write(&file)).expect("reads back");
+    assert_eq!(back, file);
+    assert!(back.ribbon_panels[0].slideout_rows().is_empty());
+}
+
+#[test]
+fn a_workspace_without_a_tab_list_shows_every_tab_and_an_empty_one_none() {
+    let all = read(r#"<CustomizationGroup name="x"><Workspace name="w"/></CustomizationGroup>"#)
+        .expect("reads");
+    assert_eq!(all.workspaces[0].ribbon_tabs, None);
+    assert!(all.workspaces[0].shows_ribbon_tab("anything"));
+    let mut none = all.clone();
+    none.workspaces[0].ribbon_tabs = Some(Vec::new());
+    let back = read(&write(&none)).expect("reads back");
+    assert_eq!(back.workspaces[0].ribbon_tabs, Some(Vec::new()));
+    assert!(!back.workspaces[0].shows_ribbon_tab("MyTools"));
+}
+
+#[test]
+fn a_partials_panels_and_tabs_get_its_group_and_the_user_replaces_by_alias() {
+    let mut partial = CuiFile {
+        group: "ET".into(),
+        ..CuiFile::default()
+    };
+    partial.ribbon_panels.push(ribbon_sample());
+    partial.ribbon_tabs.push(ribbon::RibbonTabDef {
+        alias: "et-tab".into(),
+        panels: vec!["my-draw".into(), "elsewhere".into()],
+        ..ribbon::RibbonTabDef::default()
+    });
+    let mut user = CuiFile::default();
+    let mut mine = ribbon_sample();
+    mine.title = "Replaced".into();
+    mine.alias = "ET:my-draw".into();
+    user.ribbon_panels.push(mine);
+    let cui = merge::Cui::new(main_cui().clone(), vec![partial], user);
+    let resolved = cui.resolved();
+    let tab = resolved.ribbon_tab("ET:et-tab").expect("prefixed tab");
+    assert_eq!(tab.panels, vec!["ET:my-draw".to_string(), "elsewhere".to_string()]);
+    assert_eq!(
+        resolved.ribbon_panel("ET:my-draw").map(|p| p.title.as_str()),
+        Some("Replaced")
+    );
+    assert!(resolved.ribbon_tab(ribbon::MY_TOOLS).is_some(), "shipped My Tools tab");
 }
 
 #[test]

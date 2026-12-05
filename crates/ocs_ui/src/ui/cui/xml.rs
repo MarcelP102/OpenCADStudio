@@ -15,8 +15,11 @@
 //!   </Menu>
 //!   <Qat>…toolbar items…</Qat>
 //!   <ContextMenu><Hide key="ERASE"/><Add title="Hatch" command="HATCH"/></ContextMenu>
+//!   <RibbonPanel alias="mine" title="Mine">…see `ribbon.rs`…</RibbonPanel>
+//!   <RibbonTab alias="MyTools" title="My Tools"><Panel alias="mine"/></RibbonTab>
 //!   <Workspace name="classic" menubar="true" ribbon="false">
 //!     <Toolbar alias="draw" position="left" row="0" offset="0"/>
+//!     <RibbonTab alias="MyTools"/>
 //!   </Workspace>
 //! </CustomizationGroup>
 //! ```
@@ -30,6 +33,7 @@ use super::{
     qat_position_from_key, qat_position_key, ButtonSize, ControlKind, CuiFile, Flyout, Image, Menu,
     MenuItem, QatDef, Tool, Toolbar, ToolbarItem, ToolbarPos, Workspace, WorkspaceToolbar,
 };
+use super::ribbon::{ButtonStyle, FlyoutDef, PanelItem, PanelRow, RibbonPanelDef, RibbonTabDef};
 use crate::ui::popup::context_menu::MenuCustomization;
 
 /// The format version this code writes.
@@ -163,6 +167,8 @@ impl<'a, 'input> Reader<'a, 'input> {
                 }
                 "ContextMenu" => file.context_menu = Some(self.context_menu(node)?),
                 "Workspace" => file.workspaces.push(self.workspace(node)?),
+                "RibbonPanel" => file.ribbon_panels.push(self.ribbon_panel(node)?),
+                "RibbonTab" => file.ribbon_tabs.push(self.ribbon_tab(node)?),
                 _ => file.extra.push(self.raw(node)),
             }
         }
@@ -301,11 +307,119 @@ impl<'a, 'input> Reader<'a, 'input> {
                     x: self.num_attr(child, "x", 0.0f32)?,
                     y: self.num_attr(child, "y", 0.0f32)?,
                 });
+            } else if child.has_tag_name("RibbonTab") {
+                workspace
+                    .ribbon_tabs
+                    .get_or_insert_with(Vec::new)
+                    .push(self.required(child, "alias")?);
+            } else if child.has_tag_name("RibbonTabs") {
+                // An empty list: the workspace shows none of the user's tabs.
+                workspace.ribbon_tabs.get_or_insert_with(Vec::new);
             } else {
                 workspace.extra.push(self.raw(child));
             }
         }
         Ok(workspace)
+    }
+
+    fn ribbon_panel(&self, node: Node<'a, 'input>) -> Result<RibbonPanelDef, CuiError> {
+        let mut panel = RibbonPanelDef {
+            alias: self.required(node, "alias")?,
+            title: node.attribute("title").unwrap_or_default().to_string(),
+            launcher: node
+                .attribute("launcher")
+                .map(str::trim)
+                .filter(|command| !command.is_empty())
+                .map(str::to_string),
+            keytip: node.attribute("keytip").unwrap_or_default().to_string(),
+            ..RibbonPanelDef::default()
+        };
+        for child in node.children().filter(Node::is_element) {
+            match child.tag_name().name() {
+                "Row" => panel.rows.push(self.panel_row(child)?),
+                "Slideout" => {
+                    if panel.slideout_from.is_none() {
+                        panel.slideout_from = Some(panel.rows.len());
+                    }
+                }
+                _ => panel.extra.push(self.raw(child)),
+            }
+        }
+        Ok(panel)
+    }
+
+    fn panel_row(&self, node: Node<'a, 'input>) -> Result<PanelRow, CuiError> {
+        let mut row = PanelRow::default();
+        for child in node.children().filter(Node::is_element) {
+            match child.tag_name().name() {
+                "Button" => {
+                    let style = self.style_attr(child)?;
+                    let Some(tool) = child.children().find(|c| c.has_tag_name("Tool")) else {
+                        return Err(self.error(child, "<Button> needs a <Tool>"));
+                    };
+                    row.items.push(PanelItem::Button {
+                        tool: self.tool(tool)?,
+                        style,
+                    });
+                }
+                "Flyout" => {
+                    let mut flyout = FlyoutDef {
+                        id: child.attribute("id").unwrap_or_default().to_string(),
+                        title: child.attribute("title").unwrap_or_default().to_string(),
+                        style: self.style_attr(child)?,
+                        show_label: self.bool_attr(child, "showLabel", false)?,
+                        follow_last: self.bool_attr(child, "followLast", true)?,
+                        ..FlyoutDef::default()
+                    };
+                    for tool in child.children().filter(|c| c.has_tag_name("Tool")) {
+                        flyout.tools.push(self.tool(tool)?);
+                    }
+                    row.items.push(PanelItem::Flyout(flyout));
+                }
+                "Control" => {
+                    let kind = self.required(child, "kind")?;
+                    let kind = ControlKind::from_key(&kind)
+                        .ok_or_else(|| self.error(child, format!("unknown control: {kind}")))?;
+                    row.items.push(PanelItem::Control(kind));
+                }
+                "SubPanel" => {
+                    let mut rows = Vec::new();
+                    for sub in child.children().filter(|c| c.has_tag_name("Row")) {
+                        rows.push(self.panel_row(sub)?);
+                    }
+                    row.items.push(PanelItem::SubPanel(rows));
+                }
+                // Unknown parts of a row are dropped: a row has no place
+                // to keep them.
+                _ => {}
+            }
+        }
+        Ok(row)
+    }
+
+    fn style_attr(&self, node: Node<'a, 'input>) -> Result<ButtonStyle, CuiError> {
+        match node.attribute("style") {
+            None => Ok(ButtonStyle::default()),
+            Some(text) => ButtonStyle::from_key(text)
+                .ok_or_else(|| self.error(node, format!("unknown button style: {text}"))),
+        }
+    }
+
+    fn ribbon_tab(&self, node: Node<'a, 'input>) -> Result<RibbonTabDef, CuiError> {
+        let mut tab = RibbonTabDef {
+            alias: self.required(node, "alias")?,
+            title: node.attribute("title").unwrap_or_default().to_string(),
+            keytip: node.attribute("keytip").unwrap_or_default().to_string(),
+            ..RibbonTabDef::default()
+        };
+        for child in node.children().filter(Node::is_element) {
+            if child.has_tag_name("Panel") {
+                tab.panels.push(self.required(child, "alias")?);
+            } else {
+                tab.extra.push(self.raw(child));
+            }
+        }
+        Ok(tab)
     }
 }
 
@@ -364,6 +478,12 @@ pub fn write(file: &CuiFile) -> String {
             }
             close(&mut out, 1, "ContextMenu");
         }
+    }
+    for panel in &file.ribbon_panels {
+        write_ribbon_panel(&mut out, panel, 1);
+    }
+    for tab in &file.ribbon_tabs {
+        write_ribbon_tab(&mut out, tab, 1);
     }
     for workspace in &file.workspaces {
         write_workspace(&mut out, workspace, 1);
@@ -479,7 +599,9 @@ fn write_workspace(out: &mut String, workspace: &Workspace, depth: usize) {
         ),
         ("buttonSize", workspace.button_size.key().to_string()),
     ];
-    let empty = workspace.toolbars.is_empty() && workspace.extra.is_empty();
+    let empty = workspace.toolbars.is_empty()
+        && workspace.extra.is_empty()
+        && workspace.ribbon_tabs.is_none();
     open(out, depth, "Workspace", &attrs, empty);
     if empty {
         return;
@@ -498,8 +620,109 @@ fn write_workspace(out: &mut String, workspace: &Workspace, depth: usize) {
         }
         open(out, depth + 1, "Toolbar", &attrs, true);
     }
+    match &workspace.ribbon_tabs {
+        Some(tabs) if tabs.is_empty() => open(out, depth + 1, "RibbonTabs", &[], true),
+        Some(tabs) => {
+            for alias in tabs {
+                open(out, depth + 1, "RibbonTab", &[("alias", alias.clone())], true);
+            }
+        }
+        None => {}
+    }
     write_extra(out, &workspace.extra, depth + 1);
     close(out, depth, "Workspace");
+}
+
+fn write_ribbon_panel(out: &mut String, panel: &RibbonPanelDef, depth: usize) {
+    let mut attrs = vec![("alias", panel.alias.clone()), ("title", panel.title.clone())];
+    if let Some(command) = &panel.launcher {
+        attrs.push(("launcher", command.clone()));
+    }
+    if !panel.keytip.is_empty() {
+        attrs.push(("keytip", panel.keytip.clone()));
+    }
+    let empty = panel.rows.is_empty() && panel.slideout_from.is_none() && panel.extra.is_empty();
+    open(out, depth, "RibbonPanel", &attrs, empty);
+    if empty {
+        return;
+    }
+    for (index, row) in panel.rows.iter().enumerate() {
+        if panel.slideout_from == Some(index) {
+            open(out, depth + 1, "Slideout", &[], true);
+        }
+        write_panel_row(out, row, depth + 1);
+    }
+    if panel.slideout_from.is_some_and(|from| from >= panel.rows.len()) {
+        open(out, depth + 1, "Slideout", &[], true);
+    }
+    write_extra(out, &panel.extra, depth + 1);
+    close(out, depth, "RibbonPanel");
+}
+
+fn write_panel_row(out: &mut String, row: &PanelRow, depth: usize) {
+    open(out, depth, "Row", &[], row.items.is_empty());
+    if row.items.is_empty() {
+        return;
+    }
+    for item in &row.items {
+        match item {
+            PanelItem::Button { tool, style } => {
+                open(out, depth + 1, "Button", &[("style", style.key().to_string())], false);
+                write_tool(out, "Tool", tool, depth + 2);
+                close(out, depth + 1, "Button");
+            }
+            PanelItem::Flyout(flyout) => {
+                let attrs = [
+                    ("id", flyout.id.clone()),
+                    ("title", flyout.title.clone()),
+                    ("style", flyout.style.key().to_string()),
+                    ("showLabel", flyout.show_label.to_string()),
+                    ("followLast", flyout.follow_last.to_string()),
+                ];
+                open(out, depth + 1, "Flyout", &attrs, flyout.tools.is_empty());
+                if !flyout.tools.is_empty() {
+                    for tool in &flyout.tools {
+                        write_tool(out, "Tool", tool, depth + 2);
+                    }
+                    close(out, depth + 1, "Flyout");
+                }
+            }
+            PanelItem::Control(kind) => open(
+                out,
+                depth + 1,
+                "Control",
+                &[("kind", kind.key().to_string())],
+                true,
+            ),
+            PanelItem::SubPanel(rows) => {
+                open(out, depth + 1, "SubPanel", &[], rows.is_empty());
+                if !rows.is_empty() {
+                    for sub in rows {
+                        write_panel_row(out, sub, depth + 2);
+                    }
+                    close(out, depth + 1, "SubPanel");
+                }
+            }
+        }
+    }
+    close(out, depth, "Row");
+}
+
+fn write_ribbon_tab(out: &mut String, tab: &RibbonTabDef, depth: usize) {
+    let mut attrs = vec![("alias", tab.alias.clone()), ("title", tab.title.clone())];
+    if !tab.keytip.is_empty() {
+        attrs.push(("keytip", tab.keytip.clone()));
+    }
+    let empty = tab.panels.is_empty() && tab.extra.is_empty();
+    open(out, depth, "RibbonTab", &attrs, empty);
+    if empty {
+        return;
+    }
+    for alias in &tab.panels {
+        open(out, depth + 1, "Panel", &[("alias", alias.clone())], true);
+    }
+    write_extra(out, &tab.extra, depth + 1);
+    close(out, depth, "RibbonTab");
 }
 
 fn write_extra(out: &mut String, extra: &[String], depth: usize) {

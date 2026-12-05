@@ -112,6 +112,12 @@ impl Cui {
             for workspace in partial.workspaces {
                 put(&mut out.workspaces, workspace, |w| &w.name);
             }
+            for panel in partial.ribbon_panels {
+                put(&mut out.ribbon_panels, panel, |p| &p.alias);
+            }
+            for tab in partial.ribbon_tabs {
+                put(&mut out.ribbon_tabs, tab, |t| &t.alias);
+            }
         }
         let user = self.user.clone();
         for toolbar in user.toolbars {
@@ -122,6 +128,12 @@ impl Cui {
         }
         for workspace in user.workspaces {
             put(&mut out.workspaces, workspace, |w| &w.name);
+        }
+        for panel in user.ribbon_panels {
+            put(&mut out.ribbon_panels, panel, |p| &p.alias);
+        }
+        for tab in user.ribbon_tabs {
+            put(&mut out.ribbon_tabs, tab, |t| &t.alias);
         }
         if user.qat.is_some() {
             out.qat = user.qat;
@@ -192,10 +204,38 @@ fn prefixed(partial: &CuiFile) -> CuiFile {
     for menu in &mut out.menus {
         menu_aliases(menu, group);
     }
+    let own_panel = |alias: &str| {
+        partial
+            .ribbon_panels
+            .iter()
+            .any(|panel| panel.alias.eq_ignore_ascii_case(alias))
+    };
+    let own_tab = |alias: &str| {
+        partial
+            .ribbon_tabs
+            .iter()
+            .any(|tab| tab.alias.eq_ignore_ascii_case(alias))
+    };
     for workspace in &mut out.workspaces {
         for shown in &mut workspace.toolbars {
             if own(&shown.alias) {
                 shown.alias = group_alias(group, &shown.alias);
+            }
+        }
+        for tab in workspace.ribbon_tabs.iter_mut().flatten() {
+            if own_tab(tab) {
+                *tab = group_alias(group, tab);
+            }
+        }
+    }
+    for panel in &mut out.ribbon_panels {
+        panel.alias = group_alias(group, &panel.alias);
+    }
+    for tab in &mut out.ribbon_tabs {
+        tab.alias = group_alias(group, &tab.alias);
+        for panel in &mut tab.panels {
+            if own_panel(panel) {
+                *panel = group_alias(group, panel);
             }
         }
     }

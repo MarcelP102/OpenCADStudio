@@ -9,6 +9,7 @@
 pub mod edit;
 pub mod merge;
 pub mod qat;
+pub mod ribbon;
 pub mod store;
 pub mod xml;
 
@@ -70,6 +71,10 @@ pub struct CuiFile {
     /// The hidden rows and added commands of the drawing's shortcut menu.
     pub context_menu: Option<MenuCustomization>,
     pub workspaces: Vec<Workspace>,
+    /// The user's own ribbon panels.
+    pub ribbon_panels: Vec<ribbon::RibbonPanelDef>,
+    /// The user's own ribbon tabs, in tab-row order.
+    pub ribbon_tabs: Vec<ribbon::RibbonTabDef>,
     /// Elements this version does not know, kept as their source text so a
     /// file from a later version survives a save.
     pub extra: Vec<String>,
@@ -86,6 +91,18 @@ impl CuiFile {
         self.menus
             .iter()
             .find(|m| m.alias.eq_ignore_ascii_case(alias))
+    }
+
+    pub fn ribbon_panel(&self, alias: &str) -> Option<&ribbon::RibbonPanelDef> {
+        self.ribbon_panels
+            .iter()
+            .find(|p| p.alias.eq_ignore_ascii_case(alias))
+    }
+
+    pub fn ribbon_tab(&self, alias: &str) -> Option<&ribbon::RibbonTabDef> {
+        self.ribbon_tabs
+            .iter()
+            .find(|t| t.alias.eq_ignore_ascii_case(alias))
     }
 
     pub fn workspace(&self, name: &str) -> Option<&Workspace> {
@@ -461,7 +478,19 @@ pub struct Workspace {
     pub toolbars: Vec<WorkspaceToolbar>,
     pub qat_position: QatPosition,
     pub button_size: ButtonSize,
+    /// The ribbon tabs of the user's it shows, by alias; `None` shows them
+    /// all.
+    pub ribbon_tabs: Option<Vec<String>>,
     pub extra: Vec<String>,
+}
+
+impl Workspace {
+    /// Whether the workspace shows the user's ribbon tab `alias`.
+    pub fn shows_ribbon_tab(&self, alias: &str) -> bool {
+        self.ribbon_tabs
+            .as_ref()
+            .is_none_or(|tabs| tabs.iter().any(|t| t.eq_ignore_ascii_case(alias)))
+    }
 }
 
 /// A toolbar a workspace shows, and where.

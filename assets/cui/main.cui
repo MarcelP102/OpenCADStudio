@@ -1237,6 +1237,7 @@
     <Control kind="undo-list"/>
     <Control kind="redo-list"/>
   </Qat>
+  <RibbonTab alias="MyTools" title="My Tools"/>
   <Workspace name="ribbon" menubar="true" ribbon="true" qatPosition="title-bar" buttonSize="small"/>
   <Workspace name="classic" menubar="true" ribbon="false" qatPosition="title-bar" buttonSize="small">
     <Toolbar alias="standard" position="top" row="0" offset="0"/>

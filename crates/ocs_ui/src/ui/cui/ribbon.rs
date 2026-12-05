@@ -1,0 +1,176 @@
+//! The user's own ribbon panels and tabs, as the customization file holds
+//! them. The panels and tabs that come with OCS are built in code and are
+//! not described here.
+//!
+//! ```xml
+//! <RibbonPanel alias="my-draw" title="My Draw" launcher="DSETTINGS" keytip="M">
+//!   <Row>
+//!     <Button style="large-text"><Tool id="p1" title="Circle" command="CIRCLE"/></Button>
+//!     <SubPanel>
+//!       <Row><Button style="small-text"><Tool …/></Button></Row>
+//!     </SubPanel>
+//!     <Flyout id="f1" title="Line" style="small-text" showLabel="true" followLast="true">
+//!       <Tool …/><Tool …/>
+//!     </Flyout>
+//!     <Control kind="layer"/>
+//!   </Row>
+//!   <Slideout/>
+//!   <Row>…</Row>
+//! </RibbonPanel>
+//! <RibbonTab alias="MyTools" title="My Tools" keytip="Y">
+//!   <Panel alias="my-draw"/>
+//! </RibbonTab>
+//! ```
+
+use super::{ControlKind, Tool};
+
+/// The alias of the tab that comes with OCS for the user's own panels.
+pub const MY_TOOLS: &str = "MyTools";
+
+/// How a panel button shows: its size, and whether and where its text is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ButtonStyle {
+    /// Full ribbon height, the text below the picture.
+    #[default]
+    LargeVertical,
+    /// One row high with a large picture, the text beside it.
+    LargeHorizontal,
+    SmallWithText,
+    SmallWithoutText,
+    /// Full ribbon height, the picture alone.
+    LargeWithoutText,
+}
+
+impl ButtonStyle {
+    pub const ALL: [ButtonStyle; 5] = [
+        ButtonStyle::LargeVertical,
+        ButtonStyle::LargeHorizontal,
+        ButtonStyle::SmallWithText,
+        ButtonStyle::SmallWithoutText,
+        ButtonStyle::LargeWithoutText,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            ButtonStyle::LargeVertical => "large-text",
+            ButtonStyle::LargeHorizontal => "large-text-horizontal",
+            ButtonStyle::SmallWithText => "small-text",
+            ButtonStyle::SmallWithoutText => "small",
+            ButtonStyle::LargeWithoutText => "large",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<ButtonStyle> {
+        Self::ALL
+            .into_iter()
+            .find(|style| style.key().eq_ignore_ascii_case(key.trim()))
+    }
+
+    /// Whether the button takes the panel's full height.
+    pub fn is_large(self) -> bool {
+        matches!(
+            self,
+            ButtonStyle::LargeVertical | ButtonStyle::LargeWithoutText
+        )
+    }
+
+    /// Whether the button shows its text.
+    pub fn has_text(self) -> bool {
+        !matches!(
+            self,
+            ButtonStyle::SmallWithoutText | ButtonStyle::LargeWithoutText
+        )
+    }
+}
+
+/// A split button: its face runs a command, its arrow lists the others.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FlyoutDef {
+    /// Stable across edits: the key of the last tool picked from it.
+    pub id: String,
+    pub title: String,
+    pub tools: Vec<Tool>,
+    pub style: ButtonStyle,
+    /// The face shows the flyout's title rather than its tool's.
+    pub show_label: bool,
+    /// The face runs the tool picked last, else always the first.
+    pub follow_last: bool,
+}
+
+/// One thing in a panel row.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PanelItem {
+    Button { tool: Tool, style: ButtonStyle },
+    Flyout(FlyoutDef),
+    Control(ControlKind),
+    /// Rows stacked inside the row.
+    SubPanel(Vec<PanelRow>),
+}
+
+/// A row of a panel or of a sub-panel.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PanelRow {
+    pub items: Vec<PanelItem>,
+}
+
+/// A panel of the user's.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RibbonPanelDef {
+    pub alias: String,
+    pub title: String,
+    /// The command the ↘ in the title strip runs.
+    pub launcher: Option<String>,
+    pub keytip: String,
+    pub rows: Vec<PanelRow>,
+    /// The first row in the slideout, shown only when the panel is open;
+    /// `None` when every row is always shown.
+    pub slideout_from: Option<usize>,
+    pub extra: Vec<String>,
+}
+
+impl RibbonPanelDef {
+    /// The rows always shown.
+    pub fn main_rows(&self) -> &[PanelRow] {
+        let end = self.slideout_from.unwrap_or(self.rows.len()).min(self.rows.len());
+        &self.rows[..end]
+    }
+
+    /// The rows of the slideout.
+    pub fn slideout_rows(&self) -> &[PanelRow] {
+        let start = self.slideout_from.unwrap_or(self.rows.len()).min(self.rows.len());
+        &self.rows[start..]
+    }
+
+    /// Every button's and flyout's tool, depth first.
+    pub fn tools(&self) -> Vec<&Tool> {
+        fn walk<'a>(rows: &'a [PanelRow], out: &mut Vec<&'a Tool>) {
+            for row in rows {
+                for item in &row.items {
+                    match item {
+                        PanelItem::Button { tool, .. } => out.push(tool),
+                        PanelItem::Flyout(flyout) => out.extend(flyout.tools.iter()),
+                        PanelItem::SubPanel(rows) => walk(rows, out),
+                        PanelItem::Control(_) => {}
+                    }
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.rows, &mut out);
+        out
+    }
+}
+
+/// A ribbon tab of the user's: the panels it shows, by alias.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RibbonTabDef {
+    pub alias: String,
+    pub title: String,
+    pub keytip: String,
+    pub panels: Vec<String>,
+    pub extra: Vec<String>,
+}
+
+/// Where a row sits in a panel: the panel row, then for each sub-panel on
+/// the way the item index of the sub-panel and the row inside it.
+pub type RowPath = Vec<usize>;
