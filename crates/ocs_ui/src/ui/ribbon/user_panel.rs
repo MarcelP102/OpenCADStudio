@@ -473,7 +473,8 @@ impl Ribbon {
         let panel: Element<'a, Message> = if slide.is_empty() {
             body
         } else {
-            column![body, slide_box(self.user_rows(&def.alias, slide, look))].into()
+            // As wide as the panel above it.
+            column![body, slide_box(self.user_rows(&def.alias, slide, look), Length::Shrink)].into()
         };
         container(panel)
             .style(|theme: &Theme| container::Style {
@@ -493,7 +494,7 @@ impl Ribbon {
         if let Some(alias) = id.strip_prefix(SLIDE) {
             let def = self.user_panels.iter().find(|p| p.alias == alias)?;
             let body = recent_bounds(&body_id(alias))?;
-            let content = slide_box(self.user_rows(alias, def.slideout_rows(), look));
+            let content = slide_box(self.user_rows(alias, def.slideout_rows(), look), Fill);
             let content = container(content).width(Length::Fixed(body.width.max(120.0)));
             let left = body.x.min(win.0 - body.width).max(0.0);
             let placed = position_ribbon_dropdown(content.into(), false, left, body.y + body.height);
@@ -507,7 +508,7 @@ impl Ribbon {
                 if def.slideout_rows().is_empty() {
                     Element::from(Space::new().width(0).height(0))
                 } else {
-                    slide_box(self.user_rows(alias, def.slideout_rows(), look))
+                    slide_box(self.user_rows(alias, def.slideout_rows(), look), Fill)
                 }
             ])
             .style(|theme: &Theme| container::Style {
@@ -576,10 +577,10 @@ fn find_flyout<'d>(rows: &'d [PanelRow], id: &str) -> Option<&'d FlyoutDef> {
     })
 }
 
-/// A slideout's rows, padded, on the open panel colour.
-fn slide_box<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
+/// A slideout's rows, padded, on the open panel colour, `width` wide.
+fn slide_box<'a>(content: Element<'a, Message>, width: Length) -> Element<'a, Message> {
     container(container(content).padding(metrics::CONTENT_PAD_SIDE))
-        .width(Fill)
+        .width(width)
         .style(|theme: &Theme| container::Style {
             background: Some(iced::Background::Color(chrome::open_panel(theme))),
             border: iced::Border {

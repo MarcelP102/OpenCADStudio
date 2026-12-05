@@ -190,6 +190,7 @@ pub(super) const NAMES: &[&str] = &[
     "pc_colormap",
     "pc_section",
     "ribbon_tab",
+    "customize_ribbon",
     "ribbon_dropdown",
     "plugin_install",
     "plugin_search",
@@ -2373,6 +2374,13 @@ impl OpenCADStudio {
                 };
                 state.selected = pages;
                 return Ok(Task::none());
+            }
+            // The Customize window on the ribbon's panels, the panel of the
+            // user's tab on show picked (as Customize… on the ribbon).
+            "customize_ribbon" => {
+                return Ok(self.update(Message::Ribbon(
+                    crate::ui::ribbon::RibbonMsg::CustomizeOpen,
+                )));
             }
             // Bring a ribbon tab forward by module id.
             "ribbon_tab" => {
