@@ -398,7 +398,90 @@ impl Ribbon {
                     .then(|| look.press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(slide_id))))
                     .flatten(),
             );
+        // While its slideout is open the panel is lit like it, as a
+        // shipped panel is.
+        let frame = container(frame).style(move |theme: &Theme| container::Style {
+            background: open.then(|| iced::Background::Color(chrome::open_panel(theme))),
+            ..Default::default()
+        });
+        if look.preview {
+            return frame.into();
+        }
         PosReport::owned(body_id(&def.alias), frame).into()
+    }
+
+    /// A slideout as the ribbon draws one under its panel: the extra rows,
+    /// then a footer with the panel's title and ▴ (which closes it) and its
+    /// launcher, `width` wide.
+    fn user_slideout<'a>(
+        &'a self,
+        def: &'a RibbonPanelDef,
+        look: Look,
+        width: Length,
+    ) -> Element<'a, Message> {
+        const SIDE: f32 = 20.0;
+        let rows = container(self.user_rows(&def.alias, def.slideout_rows(), look))
+            .padding(metrics::CONTENT_PAD_SIDE)
+            .width(Fill);
+        let slide_id = format!("{SLIDE}{}", def.alias);
+        let title = button(
+            row![
+                text(crate::ui::toolbars::button::title(&def.title)).size(PANEL_TITLE_SIZE),
+                crate::ui::icons::dropup_arrow()
+            ]
+            .spacing(4)
+            .align_y(iced::Center),
+        )
+        .on_press_maybe(look.press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(slide_id))))
+        .style(|theme: &Theme, status| button::Style {
+            text_color: chrome::strong(theme),
+            ..tool_btn_style(theme, false, status)
+        })
+        .padding([0, 4]);
+        let corner: Element<'a, Message> = match &def.launcher {
+            Some(command) => launcher(command, super::draw_panel::FOOTER_H, look),
+            None => Space::new().width(SIDE).into(),
+        };
+        let footer = container(
+            row![
+                Space::new().width(SIDE),
+                Space::new().width(Fill),
+                title,
+                Space::new().width(Fill),
+                corner
+            ]
+            .align_y(iced::Center)
+            .padding([0, 3]),
+        )
+        .center_y(super::draw_panel::FOOTER_H)
+        .width(Fill)
+        .style(|theme: &Theme| container::Style {
+            background: Some(iced::Background::Color(chrome::hover(theme))),
+            ..Default::default()
+        });
+        // Outlined on the sides and the bottom: at the top it continues the
+        // panel.
+        let line = crate::ui::icons::hairline();
+        container(
+            container(column![rows, footer])
+                .width(Fill)
+                .style(|theme: &Theme| container::Style {
+                    background: Some(iced::Background::Color(chrome::open_panel(theme))),
+                    ..Default::default()
+                }),
+        )
+        .width(width)
+        .padding(Padding {
+            top: 0.0,
+            right: line,
+            bottom: line,
+            left: line,
+        })
+        .style(|theme: &Theme| container::Style {
+            background: Some(iced::Background::Color(chrome::page(theme))),
+            ..Default::default()
+        })
+        .into()
     }
 
     /// The folded panel: its first tool's picture, its title and ▾, which
@@ -468,13 +551,29 @@ impl Ribbon {
             compact: false,
             preview: true,
         };
-        let body = self.user_body(def, look);
-        let slide = def.slideout_rows();
-        let panel: Element<'a, Message> = if slide.is_empty() {
-            body
+        let panel: Element<'a, Message> = if def.slideout_rows().is_empty() {
+            self.user_body(def, look)
         } else {
-            // As wide as the panel above it.
-            column![body, slide_box(self.user_rows(&def.alias, slide, look), Length::Shrink)].into()
+            // Open, as on the ribbon: the tools, then the slideout over the
+            // title strip, with the title in its footer. As wide as the
+            // panel on the ribbon when it is there.
+            let width = recent_bounds(&body_id(&def.alias))
+                .map_or(Length::Shrink, |b| Length::Fixed(b.width + crate::ui::icons::hairline()));
+            let tools = container(self.user_rows(&def.alias, def.main_rows(), look))
+                .padding(Padding {
+                    top: metrics::CONTENT_PAD_TOP,
+                    right: metrics::CONTENT_PAD_SIDE,
+                    bottom: metrics::CONTENT_PAD_BOTTOM,
+                    left: metrics::CONTENT_PAD_SIDE,
+                })
+                .height(metrics::CONTENT_H)
+                .style(|theme: &Theme| container::Style {
+                    background: Some(iced::Background::Color(chrome::open_panel(theme))),
+                    ..Default::default()
+                });
+            column![tools, self.user_slideout(def, look, width)]
+                .width(width)
+                .into()
         };
         container(panel)
             .style(|theme: &Theme| container::Style {
@@ -494,10 +593,18 @@ impl Ribbon {
         if let Some(alias) = id.strip_prefix(SLIDE) {
             let def = self.user_panels.iter().find(|p| p.alias == alias)?;
             let body = recent_bounds(&body_id(alias))?;
-            let content = slide_box(self.user_rows(alias, def.slideout_rows(), look), Fill);
-            let content = container(content).width(Length::Fixed(body.width.max(120.0)));
-            let left = body.x.min(win.0 - body.width).max(0.0);
-            let placed = position_ribbon_dropdown(content.into(), false, left, body.y + body.height);
+            // Over the panel's title strip, one hairline wider than the
+            // panel, as a shipped panel's slideout.
+            let strip = if self.layout.show_panel_titles {
+                metrics::SLIDE_OUT_TOP
+            } else {
+                metrics::SLIDE_OUT_TOP_THIN
+            };
+            let width = body.width + crate::ui::icons::hairline();
+            let content = iced::widget::opaque(self.user_slideout(def, look, Length::Fixed(width)));
+            let left = body.x.min(win.0 - width).max(0.0);
+            let placed =
+                position_ribbon_dropdown(content, false, left, body.y + body.height - strip);
             return Some(dropdown_backdrop(placed));
         }
         if let Some(alias) = id.strip_prefix(FOLD) {
@@ -638,8 +745,14 @@ fn control_command(kind: ControlKind) -> &'static str {
 /// A panel of the user's made from a shipped panel: its parts as close as
 /// the user's panels allow. Buttons keep their command, title and size;
 /// dropdowns become flyouts; the combo groups become controls with their
-/// buttons in a sub-panel.
-pub fn from_group(group: &crate::modules::RibbonGroup, alias: &str) -> RibbonPanelDef {
+/// buttons in a sub-panel. The panel's extra tools (`extras`) become its
+/// slideout, a row per group, a tool with a submenu a flyout; its dialog
+/// launcher comes along.
+pub fn from_group(
+    group: &crate::modules::RibbonGroup,
+    alias: &str,
+    extras: Option<&super::extras::PanelExtras>,
+) -> RibbonPanelDef {
     use crate::modules::{ModuleEvent, RibbonItem, StyleKey, ToolDef};
     let tool = |def: &ToolDef| -> Tool {
         let command = match &def.event {
@@ -769,10 +882,53 @@ pub fn from_group(group: &crate::modules::RibbonGroup, alias: &str) -> RibbonPan
         }
     }
     flush(&mut stack, &mut items);
+    let mut rows = vec![PanelRow { items }];
+    let mut slideout_from = None;
+    let mut launcher = None;
+    if let Some(extras) = extras {
+        launcher = extras.dialog.map(str::to_string);
+        let slide: Vec<PanelRow> = extras
+            .more
+            .iter()
+            .map(|more| PanelRow {
+                items: more
+                    .tools
+                    .iter()
+                    .map(|extra| {
+                        if extra.options.is_empty() {
+                            return button(&extra.tool, ButtonStyle::SmallWithoutText);
+                        }
+                        let mut tools = vec![tool(&extra.tool)];
+                        tools.extend(extra.options.iter().map(|(command, label)| Tool {
+                            id: format!("{alias}.{command}"),
+                            title: crate::t!(label).replace('\n', " "),
+                            command: command.to_string(),
+                            ..Tool::default()
+                        }));
+                        PanelItem::Flyout(FlyoutDef {
+                            id: format!("{alias}.{}.more", extra.tool.id),
+                            title: crate::t!(extra.tool.label).replace('\n', " "),
+                            tools,
+                            style: ButtonStyle::SmallWithoutText,
+                            show_label: false,
+                            follow_last: true,
+                        })
+                    })
+                    .collect(),
+            })
+            .filter(|row| !row.items.is_empty())
+            .collect();
+        if !slide.is_empty() {
+            slideout_from = Some(rows.len());
+            rows.extend(slide);
+        }
+    }
     RibbonPanelDef {
         alias: alias.to_string(),
         title: crate::t!(group.title).into_owned(),
-        rows: vec![PanelRow { items }],
+        launcher,
+        rows,
+        slideout_from,
         ..RibbonPanelDef::default()
     }
 }
@@ -795,9 +951,20 @@ mod tests {
     /// over as at least one part, and the copy's tools all have a command.
     #[test]
     fn every_shipped_panel_duplicates_into_a_panel_of_the_users() {
+        let mut with_slideout = 0;
         for module in crate::modules::registry::all_modules() {
             for group in module.ribbon_groups() {
-                let def = from_group(group, "copy");
+                let extras = super::super::extras::for_panel(&super::super::extras::panel_key(
+                    module.id(),
+                    group.title,
+                ));
+                let def = from_group(group, "copy", extras);
+                let shipped_more = extras.map_or(0, |e| e.tools().count());
+                if shipped_more > 0 {
+                    with_slideout += 1;
+                    let slid: usize = def.slideout_rows().iter().map(|r| r.items.len()).sum();
+                    assert_eq!(slid, shipped_more, "{} › {}: its extra tools", module.id(), group.title);
+                }
                 assert!(
                     count(&def.rows) >= group.tools.len().min(1),
                     "{} › {}",
@@ -809,6 +976,7 @@ mod tests {
                 }
             }
         }
+        assert!(with_slideout > 0, "Draw › Draw has extra tools");
     }
 
     #[test]

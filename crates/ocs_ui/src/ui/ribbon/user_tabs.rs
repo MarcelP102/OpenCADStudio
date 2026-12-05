@@ -106,7 +106,8 @@ impl Ribbon {
     pub fn shipped_panel_copy(&self, module: &str, title: &str, alias: &str) -> Option<RibbonPanelDef> {
         let module = self.modules.iter().find(|m| m.id() == module)?;
         let group = module.ribbon_groups().iter().find(|g| g.title == title)?;
-        Some(super::user_panel::from_group(group, alias))
+        let extras = super::extras::for_panel(&super::extras::panel_key(module.id(), title));
+        Some(super::user_panel::from_group(group, alias, extras))
     }
 
     /// The user's tabs as modules after the shipped ones, again: after the
