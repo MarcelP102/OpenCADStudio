@@ -567,6 +567,15 @@ pub fn footer_split<'a>(
 
 /// A text button with a border: transparent, lit under the pointer.
 pub fn button<'a>(caption: impl Into<String>, on_press: Message) -> Element<'a, Message> {
+    button_enabled(caption, on_press, true)
+}
+
+/// [`button`], greyed and still when `enabled` is off.
+pub fn button_enabled<'a>(
+    caption: impl Into<String>,
+    on_press: Message,
+    enabled: bool,
+) -> Element<'a, Message> {
     iced::widget::button(
         container(
             label(caption.into())
@@ -575,18 +584,22 @@ pub fn button<'a>(caption: impl Into<String>, on_press: Message) -> Element<'a, 
         )
         .center_y(Length::Fill),
     )
-    .on_press(on_press)
+    .on_press_maybe(enabled.then_some(on_press))
     .height(Length::Fixed(km::FORM_BUTTON_H))
     .padding(
         Padding::ZERO
             .left(km::FORM_BUTTON_PAD_X)
             .right(km::FORM_BUTTON_PAD_X),
     )
-    .style(|theme: &Theme, status| {
+    .style(move |theme: &Theme, status| {
         let hovered = matches!(status, btn::Status::Hovered | btn::Status::Pressed);
         btn::Style {
             background: hovered.then(|| Background::Color(chrome::hover(theme))),
-            text_color: chrome::text(theme),
+            text_color: if enabled {
+                chrome::text(theme)
+            } else {
+                chrome::muted(theme)
+            },
             border: Border {
                 color: chrome::border(theme),
                 width: km::line(),

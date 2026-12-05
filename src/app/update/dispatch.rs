@@ -6823,11 +6823,15 @@ impl OpenCADStudio {
                     crate::app::layer_import::LayerImportMsg::Close,
                 ))
             }
+            // Customize closed by Esc or ✕: asks first when it has edits
+            // not applied.
+            Message::CloseModal
+                if self.active_modal == Some(super::super::ModalKind::Cui)
+                    && self.cui_editor.is_some() =>
+            {
+                self.update_cui_editor(crate::ui::window::cui_editor::Msg::Close)
+            }
             Message::CloseModal => {
-                // Customize closed by Esc or ✕ keeps its edits: written now.
-                if self.active_modal == Some(super::super::ModalKind::Cui) {
-                    self.flush_cui();
-                }
                 // Cancel or ✕ in the multiple-material window of a 3D Studio
                 // import stops the import at the asked mesh; the meshes
                 // before it are converted off the UI thread.

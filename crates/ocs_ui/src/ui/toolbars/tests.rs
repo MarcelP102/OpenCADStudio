@@ -712,3 +712,90 @@ fn a_side_band_measures_toolbars_down_the_side() {
         1
     );
 }
+
+/// Dragged along its row, a toolbar pushes the one it runs into, to the
+/// end and to the start alike, and passes it once its middle is past.
+#[test]
+fn a_dragged_toolbar_pushes_its_neighbours_either_way() {
+    let gap = crate::ui::style::toolbar_metrics::DOCK_GAP;
+    let row = |a: f32, b: f32| {
+        let mut layout = ToolbarLayout::default();
+        layout.show("a", docked(Side::Top, 0, a));
+        layout.show("b", docked(Side::Top, 0, b));
+        layout
+    };
+    let drag = |mut layout: ToolbarLayout, alias: &str, to: f32| {
+        layout.place(alias, docked(Side::Top, 0, to));
+        layout.make_way(alias, 1000.0, &len);
+        (layout.placement("a"), layout.placement("b"))
+    };
+    // a to the right into b: b moves on.
+    assert_eq!(
+        drag(row(100.0, 400.0), "a", 300.0),
+        (
+            Some(docked(Side::Top, 0, 300.0)),
+            Some(docked(Side::Top, 0, 500.0 + gap))
+        )
+    );
+    // b to the left into a: a moves back.
+    assert_eq!(
+        drag(row(100.0, 400.0), "b", 250.0),
+        (
+            Some(docked(Side::Top, 0, 50.0 - gap)),
+            Some(docked(Side::Top, 0, 250.0))
+        )
+    );
+    // a pushed to the row's start stops b.
+    assert_eq!(
+        drag(row(100.0, 400.0), "b", 150.0).1,
+        Some(docked(Side::Top, 0, 200.0 + gap))
+    );
+    // b's middle past a's: a goes after it.
+    assert_eq!(
+        drag(row(100.0, 400.0), "b", 50.0),
+        (
+            Some(docked(Side::Top, 0, 250.0 + gap)),
+            Some(docked(Side::Top, 0, 50.0))
+        )
+    );
+    // b pushed to the row's end stops a.
+    assert_eq!(
+        drag(row(100.0, 800.0), "a", 700.0).0,
+        Some(docked(Side::Top, 0, 600.0 - gap))
+    );
+}
+
+/// The top of the left band, within the top band's drop margin, still
+/// takes a toolbar into the left band.
+#[test]
+fn the_top_of_a_side_band_is_not_taken_by_the_top_band() {
+    let mut layout = ToolbarLayout::default();
+    layout.show("t", docked(Side::Top, 0, 0.0));
+    layout.show("v", docked(Side::Left, 0, 0.0));
+    let mut ctx = ctx(&len);
+    ctx.held = rows_per_side(&layout, area(), THICK, &len);
+    // The left band starts under the top row, at y 126.
+    let target = drop_target(
+        &layout,
+        "v",
+        &ctx,
+        Point::new(10.0, 100.0 + THICK + 4.0),
+        false,
+    );
+    assert!(
+        matches!(
+            target,
+            DropTarget::Row { side: Side::Left, row: 0, offset }
+                | DropTarget::NewRow { side: Side::Left, row: 0, offset } if offset == 0.0
+        ),
+        "{target:?}"
+    );
+    // Over the top band itself it is the top band's.
+    assert!(matches!(
+        drop_target(&layout, "v", &ctx, Point::new(10.0, 110.0), false),
+        DropTarget::Row {
+            side: Side::Top,
+            ..
+        }
+    ));
+}

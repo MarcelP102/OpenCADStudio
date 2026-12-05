@@ -591,8 +591,10 @@ impl OpenCADStudio {
             }
             super::super::ModalKind::Cui => {
                 let state = self.cui_editor.as_ref()?;
-                let partials: Vec<String> = self
-                    .cui
+                // The window shows its working copy.
+                let cui = state.draft.as_ref().map_or(&self.cui, |draft| &draft.cui);
+                let changed = self.cui_draft_changed();
+                let partials: Vec<String> = cui
                     .partials()
                     .iter()
                     .map(|partial| partial.group.clone())
@@ -604,14 +606,16 @@ impl OpenCADStudio {
                 sized_flow_min(ex, crate::ui::window::cui_editor::WIDTH, 620, |sizing| {
                     crate::ui::window::cui_editor::view_window(crate::ui::window::cui_editor::Ctx {
                         state,
-                        cui: self.cui.resolved(),
-                        main: self.cui.main(),
-                        user: self.cui.user(),
+                        cui: cui.resolved(),
+                        main: cui.main(),
+                        user: cui.user(),
+                        toolboxes: crate::ui::window::cui_editor::tools::sources(cui),
                         partials: partials.clone(),
                         main_file: main_file.clone(),
                         commands: &state.matches,
                         context_rows: &state.context_rows,
                         current_workspace: current_workspace.clone(),
+                        changed,
                         sizing,
                     })
                 })

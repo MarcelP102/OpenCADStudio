@@ -9,7 +9,19 @@ use crate::ui::message::Message;
 impl OpenCADStudio {
     pub(in crate::app) fn update_cui(&mut self, msg: Msg) -> Task<Message> {
         match msg {
-            Msg::Loaded(path, file) => self.finish_partial_load(&path, file),
+            Msg::Loaded(path, file) => {
+                // Loaded at once, in the Customize window's working copy too.
+                let loaded = file.as_ref().ok().cloned();
+                self.finish_partial_load(&path, file);
+                if let (Some(file), Some(draft)) = (
+                    loaded,
+                    self.cui_editor
+                        .as_mut()
+                        .and_then(|state| state.draft.as_mut()),
+                ) {
+                    draft.cui.load_partial(file);
+                }
+            }
             Msg::Editor(msg) => return self.update_cui_editor(msg),
         }
         Task::none()
@@ -29,8 +41,12 @@ impl OpenCADStudio {
         }
     }
 
-    /// The customization in effect changed: the menu bar follows it.
+    /// The customization in effect changed: the menu bar follows it (not
+    /// while the Customize window edits its working copy).
     pub(in crate::app) fn cui_changed(&mut self) {
+        if self.cui_drafting() {
+            return;
+        }
         self.ribbon.menu_set = self.ribbon.menu_set.next(self.cui.resolved());
         self.apply_cui_qat();
         self.menus.context_menu_custom = self.cui_context_menu();

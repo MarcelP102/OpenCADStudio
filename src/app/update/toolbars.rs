@@ -263,7 +263,16 @@ impl OpenCADStudio {
                     cols,
                 },
             ),
-            docked => layout.apply_drop_held(&alias, docked),
+            docked => {
+                layout.apply_drop_held(&alias, docked);
+                // Along a row its neighbours make way, either way it goes.
+                if let DropTarget::Row { side, .. } = docked {
+                    let lengths = lengths(self.cui.resolved(), size);
+                    let spans =
+                        layout.band_spans(area, tm::row_thickness(size), held_rows, &lengths);
+                    layout.make_way(&alias, spans[side.index()].1, &lengths);
+                }
+            }
         }
         *self.toolbar_layout_mut() = layout;
         self.toolbars_ui.gesture = Some(Gesture::Drag {
@@ -331,11 +340,11 @@ impl OpenCADStudio {
         toolbar: Option<String>,
     ) -> iced::Task<crate::ui::message::Message> {
         let mut state = crate::ui::window::cui_editor::State {
-            original: Some(self.cui.user().clone()),
-            original_toolbars: Some((
-                self.prefs.toolbar_layouts.clone(),
-                self.prefs.toolbar_button_sizes.clone(),
-            )),
+            draft: Some(crate::ui::window::cui_editor::Draft {
+                cui: self.cui.clone(),
+                layouts: self.prefs.toolbar_layouts.clone(),
+                sizes: self.prefs.toolbar_button_sizes.clone(),
+            }),
             context_rows: self.cui_context_rows(),
             ..Default::default()
         };

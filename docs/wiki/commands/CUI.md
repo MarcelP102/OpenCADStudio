@@ -10,7 +10,9 @@ Start the command, or right-click a toolbar and choose **Customize…** to open 
 
 The tree on the left lists what you can customize: **Toolbars**, **Menus**, the **Quick Access Toolbar**, the **Right-click menu**, your own **Ribbon panels** (My Tools) and the **Workspaces**. The right side shows the buttons to add and remove, and the properties of what is picked.
 
-Every change shows at once and is kept in your own customization file.
+Changes show in the window first. **Apply** puts them in effect and keeps them in your own customization file; **OK** does the same and closes the window; **Cancel** drops them. If you close the window with ✕ or Esc while changes are not applied, it asks whether to apply them, close without them, or go back.
+
+The available tools on the right are the tools of the toolbars that come with OCS and of the loaded partial files. Drag one into the tree, or double-click it to add it after the picked row. A tool you add to a toolbar is not added to its toolbox.
 
 ## Toolbars
 - **Add toolbar**: type a name and press Enter. The new toolbar floats and shows.
@@ -42,7 +44,7 @@ Add a tool, a control or a separator after the picked item, move or delete it, o
 The rows of the menu shown with no command running. Clear a box to hide that row. Commands you add show after Recent Input; delete them from the list. Rows for a running command or a selection cannot be changed.
 
 ## Workspaces
-Pick a workspace to choose whether it shows the menu bar and the ribbon, the size of its toolbar buttons, and which toolbars it shows. Changes to the workspace in use show at once. Switch workspaces with [`WSCURRENT`](WSCURRENT-Command).
+Pick a workspace to choose whether it shows the menu bar and the ribbon, the size of its toolbar buttons, and which toolbars it shows. Changes to the workspace in use show once applied. Switch workspaces with [`WSCURRENT`](WSCURRENT-Command).
 
 ## File menu
 - **Load partial customization file…** does what [`CUILOAD`](CUILOAD-Command) does.

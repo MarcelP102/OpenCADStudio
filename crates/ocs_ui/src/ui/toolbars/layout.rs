@@ -255,6 +255,60 @@ impl ToolbarLayout {
         self.place(alias, placement);
     }
 
+    /// While `alias` is dragged along a row, the toolbars it runs into make
+    /// way, whichever way it goes: those whose middle is before its middle
+    /// are pushed towards the row's start, the others towards its end. Once
+    /// they are tight against the start or the end it stops; once its
+    /// middle passes a neighbour's, that neighbour goes to its other side.
+    pub fn make_way(&mut self, alias: &str, band_len: f32, len: &dyn Fn(&str, Side) -> f32) {
+        let Some(Placement::Docked { side, row, offset }) = self.placement(alias) else {
+            return;
+        };
+        let mut others = self.clone();
+        others.lift(alias);
+        let laid = others.rows(side, band_len, len);
+        let Some(slots) = laid.get(usize::from(row)) else {
+            return;
+        };
+        let length = len(alias, side);
+        let middle = offset + length / 2.0;
+        let (before, after): (Vec<&Slot>, Vec<&Slot>) = slots
+            .iter()
+            .partition(|slot| slot.start + slot.len / 2.0 < middle);
+        let room_before: f32 = before.iter().map(|slot| slot.len + tm::DOCK_GAP).sum();
+        let room_after: f32 = after.iter().map(|slot| tm::DOCK_GAP + slot.len).sum();
+        let start = offset
+            .min(band_len - length - room_after)
+            .max(room_before)
+            .max(0.0);
+        let mut moved = vec![(alias.to_string(), start)];
+        let mut edge = start - tm::DOCK_GAP;
+        for slot in before.iter().rev() {
+            let at = slot.start.min(edge - slot.len);
+            moved.push((slot.alias.clone(), at));
+            edge = at - tm::DOCK_GAP;
+        }
+        let mut edge = start + length + tm::DOCK_GAP;
+        for slot in &after {
+            let at = slot.start.max(edge);
+            moved.push((slot.alias.clone(), at));
+            edge = at + slot.len + tm::DOCK_GAP;
+        }
+        for (name, at) in moved {
+            if let Some((_, placement)) = self
+                .shown
+                .iter_mut()
+                .find(|(known, _)| known.eq_ignore_ascii_case(&name))
+            {
+                *placement = Placement::Docked {
+                    side,
+                    row,
+                    offset: at,
+                };
+            }
+        }
+    }
+
     /// Number the rows of every side 0, 1, 2… with no empty ones between.
     fn compact(&mut self) {
         for side in Side::ALL {
@@ -463,6 +517,27 @@ pub fn drop_target(
     others.hide(alias);
     let area = ctx.area;
     let spans = others.band_spans(area, ctx.thickness, ctx.held, ctx.lengths);
+    // A band's own rows first, then its drop margin: the top band's margin
+    // reaches over the top of the side bands, and a toolbar let go there
+    // goes into the side band it is over.
+    for margin in [0.0, tm::DROP_MARGIN] {
+        if let Some(target) = band_drop(&others, alias, ctx, &spans, point, margin) {
+            return target;
+        }
+    }
+    float
+}
+
+/// The docked drop at `point` in the band within `margin` px of its rows.
+fn band_drop(
+    others: &ToolbarLayout,
+    alias: &str,
+    ctx: &DropContext<'_>,
+    spans: &[(f32, f32); 4],
+    point: Point,
+    margin: f32,
+) -> Option<DropTarget> {
+    let area = ctx.area;
     for side in Side::ALL {
         let (start, band_len) = spans[side.index()];
         let laid = others.rows(side, band_len, ctx.lengths);
@@ -477,14 +552,14 @@ pub fn drop_target(
             Side::Right => (area.x + area.width - point.x, point.y - start),
         };
         let across_ok = (0.0..=band_len).contains(&along);
-        if !across_ok || inward < 0.0 || inward > depth + tm::DROP_MARGIN {
+        if !across_ok || inward < 0.0 || inward > depth + margin {
             continue;
         }
         let row = (inward / ctx.thickness).floor().max(0.0) as usize;
         let slots = laid.get(row).map(Vec::as_slice).unwrap_or_default();
         let len = (ctx.lengths)(alias, side);
         let offset = snap_offset((along - ctx.grab).max(0.0), len, slots);
-        return if row < rows {
+        return Some(if row < rows {
             DropTarget::Row {
                 side,
                 row: u16::try_from(row).unwrap_or(u16::MAX),
@@ -496,9 +571,9 @@ pub fn drop_target(
                 row: u16::try_from(rows).unwrap_or(u16::MAX),
                 offset,
             }
-        };
+        });
     }
-    float
+    None
 }
 
 /// A docked drop's offset moved tight against the row's start or a

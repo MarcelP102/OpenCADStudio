@@ -1,7 +1,7 @@
 //! The window's small dialogs: "Add toolbar" (and menu, submenu) asks a
 //! title; "Add tool" picks an available tool or makes a new one; "Manage
 //! your customizations" lists the partial files and drops the user's own
-//! changes.
+//! changes; closing with edits not applied asks whether to apply them.
 
 use iced::widget::{column, container, mouse_area, scrollable, text_input, Space};
 use iced::{Element, Length};
@@ -214,6 +214,28 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
                     crate::tr!("cui", "close"),
                     close.clone(),
                 )])),
+            )
+        }
+        Dialog::ConfirmClose => {
+            let back = msg(Msg::CloseAnswer(None));
+            popover(
+                crate::tr!("cui", "confirm-close"),
+                back.clone(),
+                kit::form::rows(vec![kit::form::hint(
+                    crate::tr!("cui", "confirm-close-text"),
+                    false,
+                )]),
+                Some(kit::form::footer(vec![
+                    kit::form::button(
+                        crate::tr!("cui", "apply"),
+                        msg(Msg::CloseAnswer(Some(true))),
+                    ),
+                    kit::form::button(
+                        crate::tr!("cui", "discard"),
+                        msg(Msg::CloseAnswer(Some(false))),
+                    ),
+                    kit::form::button(crate::tr!("cui", "cancel"), back),
+                ])),
             )
         }
     };

@@ -3,10 +3,11 @@
 //! Toolbars, Ribbon, Workspaces); under them the tab's tree on the left
 //! and the available tools on the right, grouped by toolbox, to drag from
 //! right to left; the picked element's properties below; "Manage your
-//! customizations…", OK and Cancel at the foot. A right-click in the tree
-//! offers what can be added or removed there. Every change shows at once
-//! and is kept in the user's customization file; Cancel takes the
-//! window's changes back.
+//! customizations…", OK, Apply and Cancel at the foot. A right-click in the
+//! tree offers what can be added or removed there. Changes are made on a
+//! working copy shown in the window: Apply (and OK) put them in effect and
+//! keep them in the user's customization file; Cancel drops them; closing
+//! with changes not applied asks first.
 
 pub mod commands;
 mod dialog;
@@ -176,6 +177,9 @@ pub enum Dialog {
     /// "Manage your customizations…": the partial files, and the user's
     /// own changes.
     Manage,
+    /// The window closed (✕ or Esc) with edits not applied: apply them,
+    /// drop them, or go back to the window.
+    ConfirmClose,
 }
 
 /// A field of the "Add tool" dialog.
@@ -187,23 +191,27 @@ pub enum ToolField {
     Image,
 }
 
+/// The working copy the window edits: the customization, and the toolbar
+/// layouts and button sizes per workspace (an edit can change them too: a
+/// renamed toolbar, a workspace showing or sizing its toolbars).
+#[derive(Clone, Debug, Default)]
+pub struct Draft {
+    pub cui: crate::ui::cui::merge::Cui,
+    pub layouts: std::collections::BTreeMap<String, crate::ui::toolbars::ToolbarLayout>,
+    pub sizes: std::collections::BTreeMap<String, u8>,
+}
+
 /// The window's own state.
 #[derive(Clone, Debug, Default)]
 pub struct State {
     pub node: Node,
-    /// The user's file when the window opened: Cancel puts it back.
-    pub original: Option<CuiFile>,
-    /// An edit not yet written to disk: while the window is open an edit
-    /// (each keystroke in a field) is kept and shown at once, and written
-    /// when the window closes, not keystroke by keystroke.
-    pub unsaved: bool,
-    /// The toolbar layouts and button sizes per workspace when the window
-    /// opened: an edit can change them too (a renamed toolbar, a workspace
-    /// showing or sizing its toolbars), so Cancel puts them back as well.
-    pub original_toolbars: Option<(
-        std::collections::BTreeMap<String, crate::ui::toolbars::ToolbarLayout>,
-        std::collections::BTreeMap<String, u8>,
-    )>,
+    /// The window's working copy. Its edits show in the window only; Apply
+    /// and OK put them in effect, Cancel drops them. Taken out while an
+    /// edit runs on it (see `drafting`).
+    pub draft: Option<Draft>,
+    /// An edit is running on the working copy, swapped in for the
+    /// customization in effect: nothing is shown or written meanwhile.
+    pub drafting: bool,
     /// The right-click menu: its row, and where (inside the window).
     pub tree_menu: Option<TreeTarget>,
     pub menu_at: Option<iced::Point>,
@@ -244,6 +252,9 @@ pub struct State {
     pub context_rows: Vec<(String, String)>,
     /// What is being dragged: an available tool, or a tree row.
     pub drag: Option<Drag>,
+    /// Where the pointer first moved in the drag, and where it is now
+    /// (inside the window): a dragged tool's preview follows it.
+    pub drag_at: Option<(iced::Point, iced::Point)>,
     /// The picked menu entry (Menus).
     pub menu: Option<crate::ui::cui::edit::MenuPath>,
     /// Menus and submenus folded open, by their alias.
@@ -292,9 +303,17 @@ pub enum Msg {
     DragTool(ToolDraft),
     /// An available tool was double-clicked: it goes after the picked row.
     AddTool(ToolDraft),
-    /// OK: keep the changes; Cancel: take them back.
+    /// OK: apply the changes and close; Apply: apply them and stay;
+    /// Cancel: drop them and close.
     Ok,
+    Apply,
     Cancel,
+    /// The window's ✕ or Esc: closes it, asking first when there are
+    /// edits not applied.
+    Close,
+    /// The answer to "Apply the changes?": apply them and close (`Some(true)`),
+    /// drop them and close (`Some(false)`), or go back to the window (`None`).
+    CloseAnswer(Option<bool>),
     SelectToolbar(String),
     SelectItem(String, usize),
     Fold(String),
@@ -351,6 +370,8 @@ pub enum Msg {
     DropOn(TreeTarget),
     /// Let go anywhere else.
     DragEnd,
+    /// The pointer moved while something is dragged.
+    DragMove(iced::Point),
     // Menus.
     SelectMenu(crate::ui::cui::edit::MenuPath),
     FoldMenu(String),
@@ -379,6 +400,10 @@ fn msg(m: Msg) -> Message {
 
 /// The window's width.
 pub const WIDTH: f32 = 760.0;
+/// How far the pointer moves before a dragged tool's preview shows, and
+/// how far from the pointer it is drawn.
+const DRAG_SLOP: f32 = 4.0;
+const PREVIEW_OFFSET: f32 = 12.0;
 /// The trees' and the properties' heights before the window is resized.
 const TREES_H: f32 = 300.0;
 const PROPS_H: f32 = 190.0;
@@ -396,6 +421,8 @@ pub struct Ctx<'a> {
     pub main: &'a CuiFile,
     /// The user's file: what was changed.
     pub user: &'a CuiFile,
+    /// The files the available tools come from (see `tools::sources`).
+    pub toolboxes: Vec<&'a CuiFile>,
     /// The loaded partial files' groups.
     pub partials: Vec<String>,
     /// Where the user's file is kept.
@@ -406,6 +433,8 @@ pub struct Ctx<'a> {
     pub context_rows: &'a [(String, String)],
     /// The workspace in use.
     pub current_workspace: String,
+    /// The working copy differs from what is in effect: Apply is lit.
+    pub changed: bool,
     pub sizing: crate::ui::modal::ModalSizing,
 }
 
@@ -458,6 +487,7 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         )],
         vec![
             kit::form::button(crate::tr!("cui", "ok"), msg(Msg::Ok)),
+            kit::form::button_enabled(crate::tr!("cui", "apply"), msg(Msg::Apply), ctx.changed),
             kit::form::button(crate::tr!("cui", "cancel"), msg(Msg::Cancel)),
         ],
     );
@@ -507,6 +537,7 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
     if state.drag.is_some() {
         // Let go anywhere: the drag ends (over a tree row, after the drop).
         catcher = catcher
+            .on_move(|at| msg(Msg::DragMove(at)))
             .on_release(msg(Msg::DragEnd))
             .interaction(iced::mouse::Interaction::Grabbing);
     }
@@ -525,7 +556,60 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         Some(dialog) => dialog::view(&ctx, dialog),
         None => none(),
     };
-    iced::widget::stack![body, menu, dialog].into()
+    let preview = drag_preview(state).unwrap_or_else(none);
+    iced::widget::stack![body, preview, menu, dialog].into()
+}
+
+/// A dragged tool, its picture and title, floating by the pointer once
+/// it has moved.
+fn drag_preview<'a>(state: &State) -> Option<Element<'a, Message>> {
+    let (Some(Drag::Tool(tool)), Some((from, at))) = (&state.drag, state.drag_at) else {
+        return None;
+    };
+    if from.distance(at) < DRAG_SLOP {
+        return None;
+    }
+    let chip = container(
+        row![
+            crate::ui::icons::tool(tools::draft_picture(tool), km::ROW_ICON),
+            text(crate::ui::toolbars::button::title(&tool.title)).size(ui_text::UI),
+        ]
+        .spacing(km::FORM_BUTTON_GAP)
+        .align_y(iced::Center),
+    )
+    .padding([km::line() * 2.0, km::CELL_PAD_X])
+    .style(preview_style);
+    Some(
+        container(chip)
+            .padding(iced::Padding {
+                top: at.y + PREVIEW_OFFSET,
+                left: at.x + PREVIEW_OFFSET,
+                ..iced::Padding::ZERO
+            })
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into(),
+    )
+}
+
+/// The dragged tool's chip: raised, framed.
+fn preview_style(theme: &iced::Theme) -> container::Style {
+    use crate::ui::style::chrome;
+    container::Style {
+        background: Some(iced::Background::Color(chrome::surface_raised(theme))),
+        text_color: Some(chrome::text(theme)),
+        border: iced::Border {
+            color: chrome::border(theme),
+            width: km::line(),
+            radius: km::FORM_BUTTON_RADIUS.into(),
+        },
+        shadow: iced::Shadow {
+            color: iced::Color::from_rgba(0.0, 0.0, 0.0, 0.3),
+            offset: iced::Vector::new(0.0, 2.0),
+            blur_radius: 6.0,
+        },
+        ..Default::default()
+    }
 }
 
 /// A framed, inset area `height` high.
