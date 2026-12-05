@@ -844,12 +844,49 @@ pub(super) fn render_small<'a>(
     )
 }
 
+/// A small item at its natural width: a button with a name as wide as its
+/// name, an icon button one cell wide. The user's own panels lay their rows
+/// out with it.
+pub(super) fn render_natural_item<'a>(
+    item: &RibbonItem,
+    active_tool: &Option<String>,
+    open_dd: &Option<String>,
+    last_cmd: &HashMap<&'static str, &'static str>,
+    state: ToggleState,
+) -> Element<'a, Message> {
+    let element = super::ribbon_menu::tool_target(
+        super::ribbon_menu::item_qat(item),
+        small_button_sized(item, active_tool, open_dd, last_cmd, state, Length::Shrink),
+    );
+    match item {
+        RibbonItem::Tool(_) | RibbonItem::LargeTool(_) => {
+            container(element).width(Length::Fixed(SMALL_W)).into()
+        }
+        RibbonItem::Dropdown { .. } | RibbonItem::LargeDropdown { .. } => container(element)
+            .width(Length::Fixed(SMALL_W + ARROW_W))
+            .into(),
+        _ => element,
+    }
+}
+
 fn small_button<'a>(
     item: &RibbonItem,
     active_tool: &Option<String>,
     open_dd: &Option<String>,
     last_cmd: &HashMap<&'static str, &'static str>,
     state: ToggleState,
+) -> Element<'a, Message> {
+    small_button_sized(item, active_tool, open_dd, last_cmd, state, Fill)
+}
+
+/// [`small_button`], a button with a name `labeled` wide.
+fn small_button_sized<'a>(
+    item: &RibbonItem,
+    active_tool: &Option<String>,
+    open_dd: &Option<String>,
+    last_cmd: &HashMap<&'static str, &'static str>,
+    state: ToggleState,
+    labeled: Length,
 ) -> Element<'a, Message> {
     match item {
         // Large variants render small too, so the ribbon can shrink a panel of
@@ -876,7 +913,7 @@ fn small_button<'a>(
             )
         }
 
-        RibbonItem::LabeledTool(t) => labeled_tool(t, active_tool, state, Fill),
+        RibbonItem::LabeledTool(t) => labeled_tool(t, active_tool, state, labeled),
 
         RibbonItem::Dropdown {
             id,
@@ -1031,11 +1068,11 @@ fn small_button<'a>(
                     })
                 })
                 .style(move |theme: &Theme, status| split_part_style(theme, active, status))
-                .width(Fill)
+                .width(labeled)
                 .height(ROW_H)
                 .padding(Padding {
                     top: 0.0,
-                    right: 0.0,
+                    right: if labeled == Fill { 0.0 } else { metrics::LABEL_PAD_RIGHT },
                     bottom: 0.0,
                     left: SMALL_PAD,
                 });
@@ -1068,7 +1105,7 @@ fn small_button<'a>(
                 ),
             ]
             .spacing(0)
-            .width(Fill)
+            .width(labeled)
             .height(ROW_H);
             PosReport::new(id, split_outline(parts.into())).into()
         }

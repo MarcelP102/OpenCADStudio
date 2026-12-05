@@ -222,6 +222,10 @@ impl OpenCADStudio {
     pub(in crate::app) fn update_cui_editor(&mut self, msg: Msg) -> Task<Message> {
         // Applying, closing and the partial files act on what is in effect;
         // every other message edits the working copy.
+        // A Ribbon tab property typed and not entered counts as entered.
+        if matches!(msg, Msg::Ok | Msg::Apply | Msg::Cancel | Msg::Close | Msg::Tab(_)) {
+            self.with_cui_draft(|app| app.commit_ribbon_draft());
+        }
         match msg {
             Msg::Ok => {
                 self.apply_cui_draft();

@@ -147,7 +147,7 @@ fn sample() -> CuiFile {
 /// A panel with every part: buttons of each style, a sub-panel, a flyout,
 /// a control, a launcher and a slideout.
 fn ribbon_sample() -> ribbon::RibbonPanelDef {
-    use ribbon::{ButtonStyle, FlyoutDef, PanelItem, PanelRow, RibbonPanelDef};
+    use ribbon::{ButtonStyle, SplitDef, PanelItem, PanelRow, RibbonPanelDef};
     let button = |style| PanelItem::Button {
         tool: tool("p.circle", "Circle", "CIRCLE"),
         style,
@@ -167,14 +167,15 @@ fn ribbon_sample() -> ribbon::RibbonPanelDef {
                         },
                         PanelRow::default(),
                     ]),
-                    PanelItem::Flyout(FlyoutDef {
+                    PanelItem::Split(SplitDef {
                         id: "f.line".into(),
                         title: "Line".into(),
                         tools: vec![tool("f.l", "Line", "LINE"), tool("f.p", "Pline", "PLINE")],
+                        breaks: vec![1],
                         style: ButtonStyle::SmallWithText,
-                        show_label: true,
-                        follow_last: false,
+                        behavior: ribbon::SplitBehavior::NoFollow,
                     }),
+                    PanelItem::Separator,
                     PanelItem::Control(ControlKind::Layer),
                 ],
             },
@@ -489,4 +490,26 @@ mod merging {
         store::save_partials(&[]).expect("clears");
         assert!(store::load().cui.partials().is_empty());
     }
+}
+
+/// A split button written by an earlier version of this branch reads as
+/// one with the matching behaviour.
+#[test]
+fn an_older_flyout_reads_as_a_split_button() {
+    let text = r#"<CustomizationGroup name="x"><RibbonPanel alias="p" title="P"><Row>
+        <Flyout id="f" title="Circle" style="large-text" showLabel="true" followLast="true"><Tool id="a" command="CIRCLE"/></Flyout>
+        <Button><Tool id="b" command="LINE"/></Button>
+    </Row></RibbonPanel></CustomizationGroup>"#;
+    let file = read(text).expect("reads");
+    let items = &file.ribbon_panels[0].rows[0].items;
+    assert!(matches!(
+        &items[0],
+        ribbon::PanelItem::Split(split)
+            if split.behavior == ribbon::SplitBehavior::FollowStaticText
+                && split.style == ribbon::ButtonStyle::LargeVertical
+    ));
+    assert!(matches!(
+        &items[1],
+        ribbon::PanelItem::Button { style: ribbon::ButtonStyle::SmallWithoutText, .. }
+    ));
 }

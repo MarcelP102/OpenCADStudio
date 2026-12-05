@@ -48,11 +48,44 @@ pub enum RibbonEdit {
     Help(String),
     SmallImage(String),
     LargeImage(String),
-    ShowLabel(bool),
-    FollowLast(bool),
+    Behavior(crate::ui::cui::ribbon::SplitBehavior),
+    AddSeparator,
     Control(ControlKind),
     /// Take the `usize`th tool off the picked flyout.
     RemoveFlyoutTool(usize),
+    /// Text typed into a property, waiting for Enter.
+    Draft(Field, String),
+    /// Enter in a property: the draft takes effect.
+    Commit,
+}
+
+/// A text property of the Ribbon tab.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    Title,
+    KeyTip,
+    Launcher,
+    ToolTitle,
+    Command,
+    Help,
+    SmallImage,
+    LargeImage,
+}
+
+impl Field {
+    /// The edit that puts `text` in this property.
+    pub fn edit(self, text: String) -> RibbonEdit {
+        match self {
+            Field::Title => RibbonEdit::Title(text),
+            Field::KeyTip => RibbonEdit::KeyTip(text),
+            Field::Launcher => RibbonEdit::Launcher(text),
+            Field::ToolTitle => RibbonEdit::ToolTitle(text),
+            Field::Command => RibbonEdit::Command(text),
+            Field::Help => RibbonEdit::Help(text),
+            Field::SmallImage => RibbonEdit::SmallImage(text),
+            Field::LargeImage => RibbonEdit::LargeImage(text),
+        }
+    }
 }
 
 /// What Copy put aside, for Paste.
@@ -90,11 +123,21 @@ pub fn style_name(style: ButtonStyle) -> String {
     }
 }
 
+/// A split button behaviour's name.
+pub fn behavior_name(behavior: crate::ui::cui::ribbon::SplitBehavior) -> String {
+    use crate::ui::cui::ribbon::SplitBehavior;
+    match behavior {
+        SplitBehavior::Follow => crate::tr!("cui", "split-follow"),
+        SplitBehavior::FollowStaticText => crate::tr!("cui", "split-follow-static"),
+        SplitBehavior::NoFollow => crate::tr!("cui", "split-no-follow"),
+    }
+}
+
 /// A panel item's line in the tree.
 fn item_label(item: &PanelItem) -> String {
     match item {
         PanelItem::Button { tool, .. } => crate::ui::ribbon::tool_label(tool),
-        PanelItem::Flyout(flyout) => {
+        PanelItem::Split(flyout) => {
             let title = if flyout.title.trim().is_empty() {
                 flyout
                     .tools
@@ -104,12 +147,13 @@ fn item_label(item: &PanelItem) -> String {
             } else {
                 crate::ui::toolbars::button::title(&flyout.title)
             };
-            crate::tr!("cui", "item-flyout", target = title)
+            crate::tr!("cui", "item-split", target = title)
         }
         PanelItem::Control(kind) => {
             crate::tr!("cui", "item-control", kind = super::tree::control_name(*kind))
         }
         PanelItem::SubPanel(_) => crate::tr!("cui", "sub-panel"),
+        PanelItem::Separator => "———".to_string(),
     }
 }
 
@@ -117,7 +161,7 @@ fn item_icon<'a>(item: &PanelItem) -> Element<'a, Message> {
     let size = crate::ui::style::kit_metrics::ROW_ICON;
     let tool = match item {
         PanelItem::Button { tool, .. } => Some(tool),
-        PanelItem::Flyout(flyout) => flyout.tools.first(),
+        PanelItem::Split(flyout) => flyout.tools.first(),
         _ => None,
     };
     match tool {
@@ -338,8 +382,9 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
             let mut out = vec![
                 item!("new-row", RibbonEdit::NewRow),
                 item!("new-sub-panel", RibbonEdit::NewSubPanel),
-                item!("append-flyout", RibbonEdit::AddFlyout),
+                item!("append-split", RibbonEdit::AddFlyout),
                 item!("append-control", RibbonEdit::AddControl),
+                item!("append-separator", RibbonEdit::AddSeparator),
                 item!("paste", RibbonEdit::Paste).enabled(paste_item),
             ];
             match part {
@@ -367,9 +412,16 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
     })
 }
 
-fn field<'a>(value: &str, on_input: impl Fn(String) -> RibbonEdit + 'a) -> Element<'a, Message> {
-    text_input("", value)
-        .on_input(move |s| edit(on_input(s)))
+/// A text field of the properties. What is typed waits as a draft and
+/// takes effect on Enter (or when another row is picked, or on Apply).
+fn field<'a>(ctx: &Ctx<'a>, which: Field, value: &str) -> Element<'a, Message> {
+    let shown = match &ctx.state.ribbon_draft {
+        Some((field, text)) if *field == which => text.as_str(),
+        _ => value,
+    };
+    text_input("", shown)
+        .on_input(move |s| edit(RibbonEdit::Draft(which, s)))
+        .on_submit(edit(RibbonEdit::Commit))
         .size(12)
         .padding([2, 6])
         .style(field_style)
@@ -425,33 +477,36 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
         PanelItem::Button { tool, style } => vec![
             kit::form::section(crate::tr!("cui", "tool-props")),
             style_select(ctx, *style),
-            kit::form::row(crate::tr!("cui", "prop-title"), field(&tool.title, RibbonEdit::ToolTitle)),
-            kit::form::row(crate::tr!("cui", "prop-command"), field(&tool.command, RibbonEdit::Command)),
-            kit::form::row(crate::tr!("cui", "prop-help"), field(&tool.help, RibbonEdit::Help)),
+            kit::form::row(crate::tr!("cui", "prop-title"), field(ctx, Field::ToolTitle, &tool.title)),
+            kit::form::row(crate::tr!("cui", "prop-command"), field(ctx, Field::Command, &tool.command)),
+            kit::form::row(crate::tr!("cui", "prop-help"), field(ctx, Field::Help, &tool.help)),
             kit::form::row(
                 crate::tr!("cui", "prop-image-small"),
-                field(&image_text(&tool.small), RibbonEdit::SmallImage),
+                field(ctx, Field::SmallImage, &image_text(&tool.small)),
             ),
             kit::form::row(
                 crate::tr!("cui", "prop-image-large"),
-                field(&image_text(&tool.large), RibbonEdit::LargeImage),
+                field(ctx, Field::LargeImage, &image_text(&tool.large)),
             ),
             kit::form::hint(crate::tr!("cui", "image-hint"), false),
         ],
-        PanelItem::Flyout(flyout) => {
+        PanelItem::Split(flyout) => {
             let mut out = vec![
                 kit::form::section(crate::tr!("cui", "flyout-props")),
                 style_select(ctx, flyout.style),
-                kit::form::row(crate::tr!("cui", "prop-title"), field(&flyout.title, RibbonEdit::ToolTitle)),
-                kit::form::check(
-                    crate::tr!("cui", "show-label"),
-                    flyout.show_label,
-                    Some(edit(RibbonEdit::ShowLabel(!flyout.show_label))),
-                ),
-                kit::form::check(
-                    crate::tr!("cui", "follow-last"),
-                    flyout.follow_last,
-                    Some(edit(RibbonEdit::FollowLast(!flyout.follow_last))),
+                kit::form::row(crate::tr!("cui", "prop-title"), field(ctx, Field::ToolTitle, &flyout.title)),
+                kit::form::row(
+                    crate::tr!("cui", "split-behavior"),
+                    select(
+                        ctx,
+                        "split-behavior",
+                        flyout.behavior,
+                        crate::ui::cui::ribbon::SplitBehavior::ALL
+                            .into_iter()
+                            .map(|b| (b, behavior_name(b)))
+                            .collect(),
+                        RibbonEdit::Behavior,
+                    ),
                 ),
             ];
             for (index, tool) in flyout.tools.iter().enumerate() {
@@ -478,6 +533,7 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
             ]
         }
         PanelItem::SubPanel(_) => vec![kit::form::hint(crate::tr!("cui", "sub-panel-hint"), false)],
+        PanelItem::Separator => vec![kit::form::hint(crate::tr!("cui", "separator-hint"), false)],
     }
 }
 
@@ -522,8 +578,8 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         TreeTarget::RibbonTab(alias) => {
             if let Some(tab) = ctx.cui.ribbon_tab(alias) {
                 out.push(kit::form::section(crate::tr!("cui", "tab-props")));
-                out.push(kit::form::row(crate::tr!("cui", "prop-title"), field(&tab.title, RibbonEdit::Title)));
-                out.push(kit::form::row(crate::tr!("cui", "keytip"), field(&tab.keytip, RibbonEdit::KeyTip)));
+                out.push(kit::form::row(crate::tr!("cui", "prop-title"), field(ctx, Field::Title, &tab.title)));
+                out.push(kit::form::row(crate::tr!("cui", "keytip"), field(ctx, Field::KeyTip, &tab.keytip)));
                 out.push(kit::form::hint(crate::tr!("cui", "tab-hint"), false));
             }
         }
@@ -536,8 +592,8 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         TreeTarget::RibbonPanel(alias) => {
             if let Some(panel) = ctx.cui.ribbon_panel(alias) {
                 out.push(kit::form::section(crate::tr!("cui", "panel-props")));
-                out.push(kit::form::row(crate::tr!("cui", "prop-title"), field(&panel.title, RibbonEdit::Title)));
-                out.push(kit::form::row(crate::tr!("cui", "keytip"), field(&panel.keytip, RibbonEdit::KeyTip)));
+                out.push(kit::form::row(crate::tr!("cui", "prop-title"), field(ctx, Field::Title, &panel.title)));
+                out.push(kit::form::row(crate::tr!("cui", "keytip"), field(ctx, Field::KeyTip, &panel.keytip)));
             }
         }
         TreeTarget::PanelPart(alias, part) => {
@@ -549,7 +605,7 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
                     out.push(kit::form::section(crate::tr!("cui", "launcher")));
                     out.push(kit::form::row(
                         crate::tr!("cui", "launcher-command"),
-                        field(panel.launcher.as_deref().unwrap_or(""), RibbonEdit::Launcher),
+                        field(ctx, Field::Launcher, panel.launcher.as_deref().unwrap_or("")),
                     ));
                 }
                 Part::Slideout => out.push(kit::form::hint(crate::tr!("cui", "slideout-hint"), false)),

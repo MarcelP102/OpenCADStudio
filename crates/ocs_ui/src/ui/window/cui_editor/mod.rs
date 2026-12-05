@@ -290,6 +290,8 @@ pub struct State {
     pub open_ribbon: BTreeSet<String>,
     /// What Copy put aside on the Ribbon tab.
     pub ribbon_clip: Option<ribbon::RibbonClip>,
+    /// A Ribbon tab property as typed, before Enter.
+    pub ribbon_draft: Option<(ribbon::Field, String)>,
 }
 
 /// What happens in the window.

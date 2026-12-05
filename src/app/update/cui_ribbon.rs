@@ -6,7 +6,7 @@ use iced::Task;
 use crate::app::OpenCADStudio;
 use crate::ui::cui::edit::alias_for;
 use crate::ui::cui::edit_ribbon as er;
-use crate::ui::cui::ribbon::{ButtonStyle, FlyoutDef, Part, PanelItem, PanelRow};
+use crate::ui::cui::ribbon::{ButtonStyle, SplitDef, Part, PanelItem, PanelRow};
 use crate::ui::cui::{ControlKind, CuiFile, Image, Tool};
 use crate::ui::message::Message;
 use crate::ui::window::cui_editor::ribbon::{panel_key, tab_key, RibbonClip, RibbonEdit};
@@ -104,12 +104,12 @@ impl OpenCADStudio {
                 .ribbon_panel(&alias)
                 .and_then(|p| crate::ui::cui::ribbon::row_at(&p.rows, path))
                 .and_then(|row| row.items.get(*index))
-                .is_some_and(|item| matches!(item, PanelItem::Flyout(_)));
+                .is_some_and(|item| matches!(item, PanelItem::Split(_)));
             if flyout {
                 let (path, index) = (path.clone(), *index);
                 self.edit_cui(|user, resolved| {
                     er::set_item(user, resolved, &alias, &path, index, |item| {
-                        if let PanelItem::Flyout(flyout) = item {
+                        if let PanelItem::Split(flyout) = item {
                             flyout.tools.push(tool);
                         }
                     })
@@ -273,7 +273,7 @@ impl OpenCADStudio {
     fn edit_picked_tool(&mut self, change: impl FnOnce(&mut Tool), flyout_title: Option<String>) {
         self.edit_picked_panel_item(|item| match item {
             PanelItem::Button { tool, .. } => change(tool),
-            PanelItem::Flyout(flyout) => {
+            PanelItem::Split(flyout) => {
                 if let Some(title) = flyout_title {
                     flyout.title = title;
                 }
@@ -282,7 +282,41 @@ impl OpenCADStudio {
         });
     }
 
+    /// A property typed and not yet entered takes effect.
+    pub(super) fn commit_ribbon_draft(&mut self) {
+        let draft = self
+            .cui_editor
+            .as_mut()
+            .and_then(|state| state.ribbon_draft.take());
+        if let Some((field, text)) = draft {
+            let _ = self.ribbon_edit(field.edit(text));
+        }
+    }
+
     fn ribbon_edit(&mut self, edit: RibbonEdit) -> Task<Message> {
+        match edit {
+            RibbonEdit::Draft(field, text) => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.ribbon_draft = Some((field, text));
+                }
+                return Task::none();
+            }
+            RibbonEdit::Commit => {
+                self.commit_ribbon_draft();
+                return Task::none();
+            }
+            // Any other edit takes the draft in first, to the row it was
+            // typed for.
+            RibbonEdit::Title(_)
+            | RibbonEdit::KeyTip(_)
+            | RibbonEdit::Launcher(_)
+            | RibbonEdit::ToolTitle(_)
+            | RibbonEdit::Command(_)
+            | RibbonEdit::Help(_)
+            | RibbonEdit::SmallImage(_)
+            | RibbonEdit::LargeImage(_) => {}
+            _ => self.commit_ribbon_draft(),
+        }
         let picked = self.ribbon_pick();
         let close_menu = |app: &mut Self| {
             if let Some(state) = app.cui_editor.as_mut() {
@@ -339,19 +373,22 @@ impl OpenCADStudio {
                     }
                 }
             }
-            RibbonEdit::NewSubPanel | RibbonEdit::AddFlyout | RibbonEdit::AddControl => {
+            RibbonEdit::NewSubPanel
+            | RibbonEdit::AddFlyout
+            | RibbonEdit::AddControl
+            | RibbonEdit::AddSeparator => {
                 close_menu(self);
                 let Some((alias, part)) = picked_part(picked.as_ref()) else {
                     return Task::none();
                 };
                 let item = match edit {
                     RibbonEdit::NewSubPanel => PanelItem::SubPanel(vec![PanelRow::default()]),
-                    RibbonEdit::AddFlyout => PanelItem::Flyout(FlyoutDef {
-                        id: er::fresh_tool_id(self.cui.resolved(), &alias, "flyout"),
-                        style: ButtonStyle::SmallWithText,
-                        follow_last: true,
-                        ..FlyoutDef::default()
+                    RibbonEdit::AddFlyout => PanelItem::Split(SplitDef {
+                        id: er::fresh_tool_id(self.cui.resolved(), &alias, "split"),
+                        style: ButtonStyle::LargeVertical,
+                        ..SplitDef::default()
                     }),
+                    RibbonEdit::AddSeparator => PanelItem::Separator,
                     _ => PanelItem::Control(ControlKind::Layer),
                 };
                 if let Some(new) =
@@ -522,7 +559,7 @@ impl OpenCADStudio {
             RibbonEdit::Style(style) => {
                 self.edit_picked_panel_item(|item| match item {
                     PanelItem::Button { style: s, .. } => *s = style,
-                    PanelItem::Flyout(flyout) => flyout.style = style,
+                    PanelItem::Split(flyout) => flyout.style = style,
                     _ => {}
                 });
                 close_menu(self);
@@ -532,16 +569,14 @@ impl OpenCADStudio {
             RibbonEdit::Help(text) => self.edit_picked_tool(|tool| tool.help = text, None),
             RibbonEdit::SmallImage(text) => self.edit_picked_tool(|tool| tool.small = Image::from_attr(&text), None),
             RibbonEdit::LargeImage(text) => self.edit_picked_tool(|tool| tool.large = Image::from_attr(&text), None),
-            RibbonEdit::ShowLabel(on) => self.edit_picked_panel_item(|item| {
-                if let PanelItem::Flyout(flyout) = item {
-                    flyout.show_label = on;
-                }
-            }),
-            RibbonEdit::FollowLast(on) => self.edit_picked_panel_item(|item| {
-                if let PanelItem::Flyout(flyout) = item {
-                    flyout.follow_last = on;
-                }
-            }),
+            RibbonEdit::Behavior(behavior) => {
+                self.edit_picked_panel_item(|item| {
+                    if let PanelItem::Split(split) = item {
+                        split.behavior = behavior;
+                    }
+                });
+                close_menu(self);
+            }
             RibbonEdit::Control(kind) => {
                 self.edit_picked_panel_item(|item| {
                     if let PanelItem::Control(k) = item {
@@ -550,8 +585,9 @@ impl OpenCADStudio {
                 });
                 close_menu(self);
             }
+            RibbonEdit::Draft(..) | RibbonEdit::Commit => {}
             RibbonEdit::RemoveFlyoutTool(index) => self.edit_picked_panel_item(|item| {
-                if let PanelItem::Flyout(flyout) = item {
+                if let PanelItem::Split(flyout) = item {
                     if index < flyout.tools.len() {
                         flyout.tools.remove(index);
                     }
@@ -706,5 +742,44 @@ mod tests {
         app.load_customization();
         assert_eq!(app.cui.resolved().ribbon_tab(MY_TOOLS).map(|t| t.panels.len()), Some(1));
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+    }
+
+    /// A property waits for Enter: typing changes nothing yet, Enter puts
+    /// it in, and picking another row puts a pending one in too.
+    #[test]
+    fn a_property_takes_effect_on_enter() {
+        use crate::ui::window::cui_editor::ribbon::Field;
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.open_customize(None);
+        send(&mut app, Msg::Node(Node::RibbonPanels));
+        ribbon(&mut app, RibbonEdit::NewPanel);
+        let Some(TreeTarget::RibbonPanel(alias)) = pick(&app) else {
+            panic!("the new panel is picked");
+        };
+        let title = |app: &OpenCADStudio| {
+            app.cui_editor
+                .as_ref()
+                .and_then(|s| s.draft.as_ref())
+                .and_then(|d| d.cui.resolved().ribbon_panel(&alias).map(|p| p.title.clone()))
+                .unwrap_or_default()
+        };
+        let before = title(&app);
+        ribbon(&mut app, RibbonEdit::Draft(Field::Title, "Mi".into()));
+        ribbon(&mut app, RibbonEdit::Draft(Field::Title, "Mine".into()));
+        assert_eq!(title(&app), before, "typing waits");
+        ribbon(&mut app, RibbonEdit::Commit);
+        assert_eq!(title(&app), "Mine");
+        ribbon(&mut app, RibbonEdit::Draft(Field::KeyTip, "Q".into()));
+        ribbon(&mut app, RibbonEdit::Select(TreeTarget::RibbonTab(MY_TOOLS.into())));
+        let keytip = app
+            .cui_editor
+            .as_ref()
+            .and_then(|s| s.draft.as_ref())
+            .and_then(|d| d.cui.resolved().ribbon_panel(&alias).map(|p| p.keytip.clone()));
+        assert_eq!(keytip.as_deref(), Some("Q"), "picking another row puts it in");
+        send(&mut app, Msg::CloseAnswer(Some(false)));
     }
 }

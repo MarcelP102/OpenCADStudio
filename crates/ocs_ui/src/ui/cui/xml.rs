@@ -33,7 +33,9 @@ use super::{
     qat_position_from_key, qat_position_key, ButtonSize, ControlKind, CuiFile, Flyout, Image, Menu,
     MenuItem, QatDef, Tool, Toolbar, ToolbarItem, ToolbarPos, Workspace, WorkspaceToolbar,
 };
-use super::ribbon::{ButtonStyle, FlyoutDef, PanelItem, PanelRow, RibbonPanelDef, RibbonTabDef};
+use super::ribbon::{
+    ButtonStyle, PanelItem, PanelRow, RibbonPanelDef, RibbonTabDef, SplitBehavior, SplitDef,
+};
 use crate::ui::popup::context_menu::MenuCustomization;
 
 /// The format version this code writes.
@@ -362,20 +364,37 @@ impl<'a, 'input> Reader<'a, 'input> {
                         style,
                     });
                 }
-                "Flyout" => {
-                    let mut flyout = FlyoutDef {
+                // `Flyout` is what an earlier version of this branch wrote.
+                "SplitButton" | "Flyout" => {
+                    let behavior = match child.attribute("behavior") {
+                        Some(text) => SplitBehavior::from_key(text).ok_or_else(|| {
+                            self.error(child, format!("unknown split behavior: {text}"))
+                        })?,
+                        None if !self.bool_attr(child, "followLast", true)? => {
+                            SplitBehavior::NoFollow
+                        }
+                        None if self.bool_attr(child, "showLabel", true)? => {
+                            SplitBehavior::FollowStaticText
+                        }
+                        None => SplitBehavior::Follow,
+                    };
+                    let mut split = SplitDef {
                         id: child.attribute("id").unwrap_or_default().to_string(),
                         title: child.attribute("title").unwrap_or_default().to_string(),
                         style: self.style_attr(child)?,
-                        show_label: self.bool_attr(child, "showLabel", false)?,
-                        follow_last: self.bool_attr(child, "followLast", true)?,
-                        ..FlyoutDef::default()
+                        behavior,
+                        ..SplitDef::default()
                     };
-                    for tool in child.children().filter(|c| c.has_tag_name("Tool")) {
-                        flyout.tools.push(self.tool(tool)?);
+                    for entry in child.children().filter(Node::is_element) {
+                        match entry.tag_name().name() {
+                            "Tool" => split.tools.push(self.tool(entry)?),
+                            "Separator" => split.breaks.push(split.tools.len()),
+                            _ => {}
+                        }
                     }
-                    row.items.push(PanelItem::Flyout(flyout));
+                    row.items.push(PanelItem::Split(split));
                 }
+                "Separator" => row.items.push(PanelItem::Separator),
                 "Control" => {
                     let kind = self.required(child, "kind")?;
                     let kind = ControlKind::from_key(&kind)
@@ -399,7 +418,8 @@ impl<'a, 'input> Reader<'a, 'input> {
 
     fn style_attr(&self, node: Node<'a, 'input>) -> Result<ButtonStyle, CuiError> {
         match node.attribute("style") {
-            None => Ok(ButtonStyle::default()),
+            // Without a style a button is small, without text.
+            None => Ok(ButtonStyle::SmallWithoutText),
             Some(text) => ButtonStyle::from_key(text)
                 .ok_or_else(|| self.error(node, format!("unknown button style: {text}"))),
         }
@@ -671,22 +691,25 @@ fn write_panel_row(out: &mut String, row: &PanelRow, depth: usize) {
                 write_tool(out, "Tool", tool, depth + 2);
                 close(out, depth + 1, "Button");
             }
-            PanelItem::Flyout(flyout) => {
+            PanelItem::Split(split) => {
                 let attrs = [
-                    ("id", flyout.id.clone()),
-                    ("title", flyout.title.clone()),
-                    ("style", flyout.style.key().to_string()),
-                    ("showLabel", flyout.show_label.to_string()),
-                    ("followLast", flyout.follow_last.to_string()),
+                    ("id", split.id.clone()),
+                    ("title", split.title.clone()),
+                    ("style", split.style.key().to_string()),
+                    ("behavior", split.behavior.key().to_string()),
                 ];
-                open(out, depth + 1, "Flyout", &attrs, flyout.tools.is_empty());
-                if !flyout.tools.is_empty() {
-                    for tool in &flyout.tools {
+                open(out, depth + 1, "SplitButton", &attrs, split.tools.is_empty());
+                if !split.tools.is_empty() {
+                    for (index, tool) in split.tools.iter().enumerate() {
+                        if split.breaks.contains(&index) {
+                            open(out, depth + 2, "Separator", &[], true);
+                        }
                         write_tool(out, "Tool", tool, depth + 2);
                     }
-                    close(out, depth + 1, "Flyout");
+                    close(out, depth + 1, "SplitButton");
                 }
             }
+            PanelItem::Separator => open(out, depth + 1, "Separator", &[], true),
             PanelItem::Control(kind) => open(
                 out,
                 depth + 1,

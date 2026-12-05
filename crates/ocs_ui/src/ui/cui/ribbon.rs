@@ -50,20 +50,35 @@ impl ButtonStyle {
         ButtonStyle::LargeWithoutText,
     ];
 
+    /// The name the customization files (ours, AutoCAD's and BricsCAD's)
+    /// give the style.
     pub fn key(self) -> &'static str {
         match self {
-            ButtonStyle::LargeVertical => "large-text",
-            ButtonStyle::LargeHorizontal => "large-text-horizontal",
-            ButtonStyle::SmallWithText => "small-text",
-            ButtonStyle::SmallWithoutText => "small",
-            ButtonStyle::LargeWithoutText => "large",
+            ButtonStyle::LargeVertical => "LargeWithText",
+            ButtonStyle::LargeHorizontal => "LargeWithHorizontalText",
+            ButtonStyle::SmallWithText => "SmallWithText",
+            ButtonStyle::SmallWithoutText => "SmallWithoutText",
+            ButtonStyle::LargeWithoutText => "LargeWithoutText",
         }
     }
 
+    /// The style named `key`; the names an earlier version of this branch
+    /// wrote are read too.
     pub fn from_key(key: &str) -> Option<ButtonStyle> {
-        Self::ALL
-            .into_iter()
-            .find(|style| style.key().eq_ignore_ascii_case(key.trim()))
+        let key = key.trim();
+        let old = match key {
+            "large-text" => Some(ButtonStyle::LargeVertical),
+            "large-text-horizontal" => Some(ButtonStyle::LargeHorizontal),
+            "small-text" => Some(ButtonStyle::SmallWithText),
+            "small" => Some(ButtonStyle::SmallWithoutText),
+            "large" => Some(ButtonStyle::LargeWithoutText),
+            _ => None,
+        };
+        old.or_else(|| {
+            Self::ALL
+                .into_iter()
+                .find(|style| style.key().eq_ignore_ascii_case(key))
+        })
     }
 
     /// Whether the button takes the panel's full height.
@@ -83,28 +98,66 @@ impl ButtonStyle {
     }
 }
 
+/// What a split button's face does after a tool is picked from its list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SplitBehavior {
+    /// The face becomes the tool picked: its picture and its name.
+    Follow,
+    /// The face runs and shows the tool picked, keeping the split button's
+    /// own text (Circle ▾).
+    #[default]
+    FollowStaticText,
+    /// The face stays the first tool.
+    NoFollow,
+}
+
+impl SplitBehavior {
+    pub const ALL: [SplitBehavior; 3] = [
+        SplitBehavior::Follow,
+        SplitBehavior::FollowStaticText,
+        SplitBehavior::NoFollow,
+    ];
+
+    /// The name the customization files give the behaviour.
+    pub fn key(self) -> &'static str {
+        match self {
+            SplitBehavior::Follow => "SplitFollow",
+            SplitBehavior::FollowStaticText => "SplitFollowStaticText",
+            SplitBehavior::NoFollow => "SplitNoFollow",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<SplitBehavior> {
+        Self::ALL
+            .into_iter()
+            .find(|behavior| behavior.key().eq_ignore_ascii_case(key.trim()))
+    }
+}
+
 /// A split button: its face runs a command, its arrow lists the others.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct FlyoutDef {
+pub struct SplitDef {
     /// Stable across edits: the key of the last tool picked from it.
     pub id: String,
+    /// Its own text, which the face shows with `FollowStaticText`.
     pub title: String,
     pub tools: Vec<Tool>,
+    /// The tools a separator line goes before, by index.
+    pub breaks: Vec<usize>,
     pub style: ButtonStyle,
-    /// The face shows the flyout's title rather than its tool's.
-    pub show_label: bool,
-    /// The face runs the tool picked last, else always the first.
-    pub follow_last: bool,
+    pub behavior: SplitBehavior,
 }
 
 /// One thing in a panel row.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PanelItem {
     Button { tool: Tool, style: ButtonStyle },
-    Flyout(FlyoutDef),
+    Split(SplitDef),
     Control(ControlKind),
     /// Rows stacked inside the row.
     SubPanel(Vec<PanelRow>),
+    /// A line between the items of a row.
+    Separator,
 }
 
 /// A row of a panel or of a sub-panel.
@@ -148,9 +201,9 @@ impl RibbonPanelDef {
                 for item in &row.items {
                     match item {
                         PanelItem::Button { tool, .. } => out.push(tool),
-                        PanelItem::Flyout(flyout) => out.extend(flyout.tools.iter()),
+                        PanelItem::Split(flyout) => out.extend(flyout.tools.iter()),
                         PanelItem::SubPanel(rows) => walk(rows, out),
-                        PanelItem::Control(_) => {}
+                        PanelItem::Control(_) | PanelItem::Separator => {}
                     }
                 }
             }

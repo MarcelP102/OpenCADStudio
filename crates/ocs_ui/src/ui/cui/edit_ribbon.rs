@@ -66,12 +66,12 @@ fn ids(resolved: &CuiFile) -> Vec<String> {
         for item in rows.iter().flat_map(|r| r.items.iter()) {
             match item {
                 PanelItem::Button { tool, .. } => out.push(tool.id.clone()),
-                PanelItem::Flyout(flyout) => {
+                PanelItem::Split(flyout) => {
                     out.push(flyout.id.clone());
                     out.extend(flyout.tools.iter().map(|t| t.id.clone()));
                 }
                 PanelItem::SubPanel(rows) => walk(rows, out),
-                PanelItem::Control(_) => {}
+                PanelItem::Control(_) | PanelItem::Separator => {}
             }
         }
     }
@@ -122,13 +122,13 @@ pub fn add_panel_copy(user: &mut CuiFile, resolved: &CuiFile, panel: &RibbonPane
         for item in rows.iter_mut().flat_map(|r| r.items.iter_mut()) {
             match item {
                 PanelItem::Button { tool, .. } => fresh(tool, alias, taken),
-                PanelItem::Flyout(flyout) => {
+                PanelItem::Split(flyout) => {
                     for tool in &mut flyout.tools {
                         fresh(tool, alias, taken);
                     }
                 }
                 PanelItem::SubPanel(rows) => renumber(rows, alias, taken),
-                PanelItem::Control(_) => {}
+                PanelItem::Control(_) | PanelItem::Separator => {}
             }
         }
     }

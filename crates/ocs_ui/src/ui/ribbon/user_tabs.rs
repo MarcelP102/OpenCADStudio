@@ -1,27 +1,18 @@
-//! The user's own ribbon tabs: each is a module of the ribbon without
-//! panels of its own, whose tool area shows the user's panels instead.
-//!
-//! The module trait wants `'static` names; a tab's id and title are handed
-//! out once per distinct text (`Ribbon::user_names`), so renaming a tab and
-//! applying it costs a few bytes, and nothing is leaked per edit or frame.
+//! The user's own ribbon tabs: each is a module of the ribbon whose groups
+//! are the user's panels, made into the ribbon's own items (see
+//! `user_panel`), so a tab of the user's works as a shipped one does.
 
-use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
-
-use iced::Element;
-
-use super::collapse::{CollapseMode, CollapsePanels, Panel};
 use super::user_panel::tab_module_id;
-use super::{Ribbon, TOOL_AREA_ID};
-use crate::modules::{CadModule, RibbonGroup};
+use super::Ribbon;
+use crate::modules::{CadModule, RibbonGroup, RibbonItem};
 use crate::ui::cui::ribbon::{RibbonPanelDef, RibbonTabDef};
 use crate::ui::message::Message;
-use crate::ui::wrap_bar::PosReport;
 
 /// The module of one of the user's tabs.
 struct UserTabModule {
     id: &'static str,
     title: &'static str,
+    groups: Vec<RibbonGroup>,
 }
 
 impl CadModule for UserTabModule {
@@ -34,7 +25,7 @@ impl CadModule for UserTabModule {
     }
 
     fn ribbon_groups(&self) -> &[RibbonGroup] {
-        &[]
+        &self.groups
     }
 }
 
@@ -44,16 +35,6 @@ pub(super) fn is_user_tab(id: &str) -> bool {
 }
 
 impl Ribbon {
-    /// `text` as `'static`, handed out once per distinct text.
-    fn user_name(&mut self, text: &str) -> &'static str {
-        if let Some(name) = self.user_names.get(text) {
-            return name;
-        }
-        let name: &'static str = Box::leak(text.to_string().into_boxed_str());
-        self.user_names.insert(text.to_string(), name);
-        name
-    }
-
     /// Put the user's tabs and panels on the ribbon: the tabs `shown` lets
     /// through that hold at least one of `panels`, after the shipped tabs.
     /// The tab on show stays when it still exists.
@@ -114,13 +95,30 @@ impl Ribbon {
     /// module list was set anew (a plugin enabled), or the tabs changed.
     pub(super) fn push_user_modules(&mut self) {
         self.modules.retain(|module| !is_user_tab(module.id()));
-        for index in 0..self.user_tabs.len() {
-            let alias = self.user_tabs[index].alias.clone();
-            let title = self.user_tabs[index].title.clone();
-            let id = self.user_name(&tab_module_id(&alias));
-            let title = self.user_name(if title.trim().is_empty() { &alias } else { &title });
-            self.modules.push(Box::new(UserTabModule { id, title }));
+        let mut built = Vec::new();
+        for tab in &self.user_tabs {
+            let id = self.name(&tab_module_id(&tab.alias));
+            let title = self.name(if tab.title.trim().is_empty() {
+                &tab.alias
+            } else {
+                &tab.title
+            });
+            let mut groups = Vec::new();
+            for alias in &tab.panels {
+                let Some(def) = self
+                    .user_panels
+                    .iter()
+                    .find(|panel| panel.alias.eq_ignore_ascii_case(alias))
+                else {
+                    continue;
+                };
+                let panel = self.build_user_panel(def, "ribbon");
+                groups.push(panel.group.clone());
+                built.push((id, panel));
+            }
+            self.modules.push(Box::new(UserTabModule { id, title, groups }));
         }
+        self.user_built = built;
         if self.active >= self.modules.len() {
             self.active = self.modules.len().saturating_sub(1);
         }
@@ -145,9 +143,11 @@ impl Ribbon {
 
     /// The first panel of the tab on show, when it is one of the user's.
     pub fn active_user_panel(&self) -> Option<String> {
-        self.user_tab_panels(self.active)
-            .first()
-            .map(|panel| panel.alias.clone())
+        let id = self.modules.get(self.active)?.id();
+        self.user_built
+            .iter()
+            .find(|(module, _)| *module == id)
+            .map(|(_, built)| built.alias.clone())
     }
 
     /// The index of the user's tab `alias` among the ribbon's tabs.
@@ -166,11 +166,13 @@ impl Ribbon {
     }
 
     /// The key tips of the user's tab `index`: each panel's buttons and
-    /// flyouts, its launcher, and its folded button. A panel's KeyTip goes
-    /// on its folded button; the rest are made from the titles.
+    /// split buttons, at the anchors the ribbon's widgets give them, made
+    /// from their titles; a panel's own KeyTip goes on its folded button.
     pub(super) fn user_module_tips(&self, index: usize) -> Vec<super::keytips::Tip> {
-        use crate::ui::cui::ribbon::{PanelItem, PanelRow};
         use crate::ui::messages::PanelsMsg;
+        let Some(module) = self.modules.get(index) else {
+            return Vec::new();
+        };
         let mut tips = Vec::new();
         let mut taken: Vec<String> = Vec::new();
         let code = |preferred: &str, title: &str, taken: &mut Vec<String>| {
@@ -183,51 +185,48 @@ impl Ribbon {
             taken.push(code.clone());
             code
         };
-        fn walk<'r>(rows: &'r [PanelRow], out: &mut Vec<&'r PanelItem>) {
-            for item in rows.iter().flat_map(|r| r.items.iter()) {
+        for group in module.ribbon_groups() {
+            for item in &group.tools {
                 match item {
-                    PanelItem::SubPanel(rows) => walk(rows, out),
-                    item => out.push(item),
-                }
-            }
-        }
-        for panel in self.user_tab_panels(index) {
-            let mut items = Vec::new();
-            walk(&panel.rows, &mut items);
-            for item in items {
-                match item {
-                    PanelItem::Button { tool, .. } => {
-                        let title = super::user_panel::tool_label(tool);
+                    RibbonItem::Tool(tool) | RibbonItem::LabeledTool(tool) | RibbonItem::LargeTool(tool) => {
+                        let title = crate::t!(if tool.label.is_empty() { tool.id } else { tool.label });
                         tips.push(super::keytips::Tip::run(
-                            super::user_panel::tool_anchor(&panel.alias, &tool.id),
-                            tool.id.clone(),
+                            tool.id.to_string(),
+                            tool.id.to_string(),
                             code("", &title, &mut taken),
-                            crate::ui::toolbars::button::run_message(&tool.command, &tool.command),
+                            Message::Ribbon(super::RibbonMsg::ToolClick {
+                                tool_id: tool.id.to_string(),
+                                event: tool.event.clone(),
+                            }),
                         ));
                     }
-                    PanelItem::Flyout(flyout) => {
-                        let id = format!("{}{}/{}", super::user_panel::FLY, panel.alias, flyout.id);
-                        let title = flyout
-                            .tools
-                            .first()
-                            .map(super::user_panel::tool_label)
-                            .unwrap_or_else(|| flyout.title.clone());
+                    RibbonItem::Dropdown { id, items, .. }
+                    | RibbonItem::LabeledDropdown { id, items, .. }
+                    | RibbonItem::LargeDropdown { id, items, .. } => {
+                        let title = items.first().map_or(String::new(), |(_, label, _)| crate::t!(label).into_owned());
                         tips.push(super::keytips::Tip::open(
-                            id.clone(),
-                            flyout.id.clone(),
+                            id.to_string(),
+                            id.to_string(),
                             code("", &title, &mut taken),
-                            Message::Panels(PanelsMsg::ToggleRibbonDropdown(id)),
+                            Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())),
                         ));
                     }
-                    PanelItem::Control(_) | PanelItem::SubPanel(_) => {}
+                    _ => {}
                 }
             }
-            let folded = format!("{}{}", super::user_panel::FOLD, panel.alias);
+            let keytip = self
+                .user_panels
+                .iter()
+                .find(|panel| panel.title == group.title || panel.alias == group.title)
+                .map(|panel| panel.keytip.clone())
+                .unwrap_or_default();
             tips.push(super::keytips::Tip::open(
-                super::user_panel::fold_anchor(&panel.alias),
-                panel.alias.clone(),
-                code(&panel.keytip, &panel.title, &mut taken),
-                Message::Panels(PanelsMsg::ToggleRibbonDropdown(folded)),
+                super::keytips::collapsed_anchor(group.title),
+                group.title.to_string(),
+                code(&keytip, group.title, &mut taken),
+                Message::RibbonMinimize(super::minimize::MinimizeMsg::Click(
+                    super::minimize::Opener::Panel(group.title),
+                )),
             ));
         }
         tips
@@ -248,65 +247,13 @@ impl Ribbon {
         &self.user_panels
     }
 
-    /// The panels of module `index` when it is one of the user's tabs.
-    pub(super) fn user_tab_panels(&self, index: usize) -> Vec<&RibbonPanelDef> {
-        let Some(id) = self.modules.get(index).map(|module| module.id()) else {
-            return Vec::new();
-        };
-        if !is_user_tab(id) {
-            return Vec::new();
-        }
-        let Some(tab) = self
-            .user_tabs
-            .iter()
-            .find(|tab| tab_module_id(&tab.alias) == id)
-        else {
-            return Vec::new();
-        };
-        tab.panels
-            .iter()
-            .filter_map(|alias| {
-                self.user_panels
-                    .iter()
-                    .find(|panel| panel.alias.eq_ignore_ascii_case(alias))
-            })
-            .collect()
-    }
 
-    /// The tool area of module `index` when it is one of the user's tabs.
-    pub(super) fn user_tool_area(
-        &self,
-        index: usize,
-        mode: CollapseMode,
-    ) -> Option<Element<'_, Message>> {
-        let user = self.user_tab_panels(index);
-        if user.is_empty() {
-            return None;
-        }
-        let mut hasher = DefaultHasher::new();
-        self.user_generation.hash(&mut hasher);
-        self.layout.show_panel_titles.hash(&mut hasher);
-        let mut last: Vec<_> = self.user_last.iter().collect();
-        last.sort();
-        last.hash(&mut hasher);
-        let panels: Vec<Panel<'_>> = user.into_iter().map(|def| self.user_panel(def)).collect();
-        let collapse = CollapsePanels::new(panels, self.panel_h())
-            .measure_key(if mode == CollapseMode::Auto {
-                hasher.finish()
-            } else {
-                0
-            })
-            .report_height(self.tool_bar_h.clone())
-            .report_tight(self.collapse_tight.clone())
-            .mode(mode)
-            .centered(self.layout.centered);
-        Some(PosReport::new(TOOL_AREA_ID, collapse).into())
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::ribbon::CollapseMode;
     use crate::ui::cui::ribbon::{ButtonStyle, PanelItem, PanelRow};
     use crate::ui::cui::Tool;
 
@@ -350,24 +297,32 @@ mod tests {
             tab("hidden", &["a"]),
         ];
         let panels = [panel("a")];
+        ribbon.set_user_ribbon(&tabs, &panels, |alias| alias != "hidden");
+        let names = ribbon.user_names.borrow().len();
         for _ in 0..3 {
             ribbon.set_user_ribbon(&tabs, &panels, |alias| alias != "hidden");
         }
+        assert_eq!(ribbon.user_names.borrow().len(), names, "applying again keeps nothing new");
         assert_eq!(ribbon.modules.len(), shipped + 1);
         let index = shipped;
         assert_eq!(ribbon.modules[index].id(), "user:MyTools");
-        assert_eq!(ribbon.user_tab_panels(index).len(), 1);
-        assert_eq!(ribbon.user_names.len(), 2, "one id and one title");
-        // The panel draws at every width and in the preview.
+        assert_eq!(ribbon.modules[index].ribbon_groups().len(), 1);
+        assert!(matches!(
+            ribbon.modules[index].ribbon_groups()[0].tools[0],
+            RibbonItem::LargeTool(_)
+        ));
+        // The panel draws at every width, and in the preview.
         ribbon.active = index;
-        let _ = ribbon.user_tool_area(index, CollapseMode::Full);
+        for mode in [CollapseMode::Full, CollapseMode::Compact, CollapseMode::Collapsed] {
+            let _ = ribbon.tool_area(false, false, false, None, mode);
+        }
         let _ = ribbon.user_panel_preview(&panels[0]);
         // Key tips: the tab gets one from its title, the button and the
         // folded panel one each, all different.
         let tab = super::super::keytips::made_code("MyTools", &[]);
         assert_eq!(tab, "M");
         let tips = ribbon.user_module_tips(index);
-        assert_eq!(tips.len(), 2);
+        assert_eq!(tips.len(), 2, "the button and the folded panel");
         let codes: Vec<_> = tips.iter().filter_map(|t| t.code.clone()).collect();
         assert_eq!(codes.len(), 2);
         assert_ne!(codes[0], codes[1]);
@@ -379,5 +334,27 @@ mod tests {
         ribbon.set_user_ribbon(&[], &[], |_| true);
         assert_eq!(ribbon.modules.len(), shipped);
         assert!(ribbon.active < ribbon.modules.len());
+    }
+
+    /// A duplicated Draw panel draws its Circle as the shipped one: a large
+    /// dropdown that keeps its own label, whose list the ribbon finds.
+    #[test]
+    fn a_duplicated_circle_is_the_ribbons_own_dropdown() {
+        let mut ribbon = Ribbon::new();
+        let copy = ribbon.shipped_panel_copy("draw", "Draw", "mine").expect("Draw › Draw");
+        ribbon.set_user_ribbon(&[tab("MyTools", &["mine"])], &[copy], |_| true);
+        let index = ribbon.user_tab_index("MyTools").expect("tab");
+        let group = &ribbon.modules[index].ribbon_groups()[0];
+        let circle = group
+            .tools
+            .iter()
+            .find_map(|item| match item {
+                RibbonItem::LargeDropdown { id, label, .. } if *label == "Circle" => Some(*id),
+                _ => None,
+            })
+            .expect("Circle stays a large dropdown labelled Circle");
+        ribbon.active = index;
+        assert!(ribbon.ribbon_dropdown(circle).is_some(), "its list is found");
+        let _ = ribbon.tool_area(false, false, false, None, CollapseMode::Full);
     }
 }

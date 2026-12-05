@@ -376,6 +376,69 @@ pub(super) fn group_title<'a>(
     }
 }
 
+/// The title row of one of the user's panels: as [`group_title`], from the
+/// panel's own slide-out id and launcher (command, tooltip label).
+pub(super) fn user_group_title<'a>(
+    title: &'static str,
+    slide: Option<&'static str>,
+    dialog: Option<(&'static str, &'static str)>,
+    look: SlideLook,
+    thin: bool,
+) -> TitleRow<'a> {
+    let height = if thin {
+        metrics::THIN_STRIP_H
+    } else {
+        PANEL_TITLE_H
+    };
+    let launcher = dialog.map(|(command, anchor)| {
+        launcher_button(
+            command,
+            &crate::ui::ribbon::command_verb(command).to_ascii_uppercase(),
+            anchor,
+            if thin {
+                metrics::THIN_LAUNCHER_H
+            } else {
+                LAUNCHER_H
+            },
+        )
+    });
+    let side = if launcher.is_some() {
+        LAUNCHER_W + 2.0
+    } else {
+        4.0
+    };
+    let label = text(crate::ui::toolbars::button::title(title))
+        .size(PANEL_TITLE_SIZE)
+        .wrapping(iced::widget::text::Wrapping::None);
+    let Some(slide) = slide else {
+        let label: Element<'a, Message> = if thin {
+            Space::new().into()
+        } else {
+            label.into()
+        };
+        return TitleRow {
+            row: strip_row(label, side, height),
+            launcher,
+            press: None,
+        };
+    };
+    let chevron = if look == SlideLook::Closed {
+        icons::dropdown_arrow()
+    } else {
+        icons::dropup_arrow()
+    };
+    let content: Element<'a, Message> = if thin {
+        chevron
+    } else {
+        row![label, chevron].spacing(4).align_y(iced::Center).into()
+    };
+    TitleRow {
+        row: strip_row(PosReport::new(slide, content), side, height),
+        launcher,
+        press: Some(Message::Panels(PanelsMsg::ToggleRibbonDropdown(slide.to_string()))),
+    }
+}
+
 /// `content` centred in a title strip `height` high. The panel frame draws
 /// it in the strip's text colour.
 fn strip_row<'a>(
@@ -397,7 +460,22 @@ pub(super) fn launcher<'a>(panel: &PanelExtras) -> Option<Element<'a, Message>> 
 
 /// [`launcher`] `height` high, as a thin strip has it.
 fn launcher_of_height<'a>(panel: &PanelExtras, height: f32) -> Option<Element<'a, Message>> {
-    let dialog = panel.dialog?;
+    Some(launcher_button(
+        panel.dialog?,
+        &t!(panel.dialog_label),
+        panel.launcher,
+        height,
+    ))
+}
+
+/// The corner arrow that runs `dialog`, its tooltip naming `label`, its key
+/// tip at `anchor`, `height` high.
+pub(super) fn launcher_button<'a>(
+    dialog: &'static str,
+    label: &str,
+    anchor: &'static str,
+    height: f32,
+) -> Element<'a, Message> {
     // The corner arrow runs the panel's dialog command.
     let launcher = crate::ui::kit::tooltip(
         // A right arrow turned to point into the corner.
@@ -419,10 +497,10 @@ fn launcher_of_height<'a>(panel: &PanelExtras, height: f32) -> Option<Element<'a
         .width(LAUNCHER_W)
         .height(height)
         .padding(0),
-        super::widgets::tool_tip_text(&t!(panel.dialog_label), dialog),
+        super::widgets::tool_tip_text(label, dialog),
         tooltip::Position::Bottom,
     );
-    Some(keytips::anchor(panel.launcher, launcher))
+    keytips::anchor(anchor, launcher)
 }
 
 /// Where the slide-out of `panel` shows, as (left, top, width): under the
@@ -475,10 +553,22 @@ fn slide_out<'a>(
     width: f32,
     pinned: bool,
 ) -> Element<'a, Message> {
-    let body = column![
+    slide_frame(
         extra_tools(ribbon, panel, width),
         footer(ribbon.slide.footer == Some(panel.key), panel, pinned),
-    ];
+        width,
+        pinned,
+    )
+}
+
+/// A slide-out's frame round `tools` and `footer`, `width` wide.
+pub(super) fn slide_frame<'a>(
+    tools: Element<'a, Message>,
+    footer: Element<'a, Message>,
+    width: f32,
+    pinned: bool,
+) -> Element<'a, Message> {
+    let body = column![tools, footer];
     // Outlined in the colour of the lines between panels, on the sides and
     // the bottom: at the top it continues the panel.
     let body =
@@ -810,9 +900,38 @@ fn footer_bar<'a>(
     pinned: bool,
     peek: bool,
 ) -> Element<'a, Message> {
+    let toggle = if peek {
+        Message::Panels(PanelsMsg::ToggleRibbonDropdown(panel.id.to_string()))
+    } else {
+        Message::RibbonSlideOut(SlideOutMsg::Collapse(panel.key))
+    };
+    footer_row(
+        FooterParts {
+            key: panel.key,
+            title: t!(panel.title()).into_owned(),
+            toggle,
+            launcher: launcher(panel),
+        },
+        hovered && !peek,
+        pinned,
+    )
+}
+
+/// What a slide-out's footer shows: the panel `key`'s title (a click sends
+/// `toggle`) and its launcher.
+pub(super) struct FooterParts<'a> {
+    pub key: &'static str,
+    pub title: String,
+    pub toggle: Message,
+    pub launcher: Option<Element<'a, Message>>,
+}
+
+/// A slide-out's footer: the pin while `show_pin`, the title with ▴ in the
+/// middle, the launcher at the right end.
+pub(super) fn footer_row<'a>(parts: FooterParts<'a>, show_pin: bool, pinned: bool) -> Element<'a, Message> {
     const SIDE: f32 = 20.0;
-    let key = panel.key;
-    let pin: Element<'a, Message> = if hovered && !peek {
+    let key = parts.key;
+    let pin: Element<'a, Message> = if show_pin {
         button(icons::chrome(
             if pinned {
                 icons::PIN
@@ -832,17 +951,13 @@ fn footer_bar<'a>(
     // The title and its chevron in the footer's text colour.
     let title = button(
         row![
-            text(t!(panel.title())).size(crate::ui::style::text::UI),
+            text(parts.title).size(crate::ui::style::text::UI),
             icons::dropup_arrow()
         ]
         .spacing(4)
         .align_y(iced::Center),
     )
-    .on_press(if peek {
-        Message::Panels(PanelsMsg::ToggleRibbonDropdown(panel.id.to_string()))
-    } else {
-        Message::RibbonSlideOut(SlideOutMsg::Collapse(key))
-    })
+    .on_press(parts.toggle)
     .style(move |theme: &Theme, status| button::Style {
         text_color: if pinned {
             chrome::title_text(theme)
@@ -852,7 +967,7 @@ fn footer_bar<'a>(
         ..tool_btn_style(theme, false, status)
     })
     .padding([0, 4]);
-    let launcher = launcher(panel).unwrap_or_else(|| Space::new().width(SIDE).into());
+    let launcher = parts.launcher.unwrap_or_else(|| Space::new().width(SIDE).into());
     let bar = container(
         row![
             pin,

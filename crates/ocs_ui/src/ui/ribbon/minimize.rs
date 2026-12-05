@@ -629,6 +629,8 @@ impl Ribbon {
         let more = self.min.more && extras.is_some();
         let body = if module.id() == "block_editor" && group.title == "Visibility" {
             visibility_panel::panel(visibility, false, true).full()
+        } else if let Some(built) = self.user_layout(module.id(), group.title) {
+            self.user_peek(module.id(), built, self.toggle_state(show_block_palette))
         } else {
             let style_ctx = self.style_context();
             render_group(

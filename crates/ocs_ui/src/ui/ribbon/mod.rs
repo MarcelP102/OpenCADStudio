@@ -421,8 +421,13 @@ pub struct Ribbon {
     /// Changes with every new set of user panels: their measured widths
     /// are kept until it does.
     user_generation: u64,
-    /// The tab titles and ids handed out as `'static`, each once.
-    user_names: std::collections::HashMap<String, &'static str>,
+    /// The texts of the user's panels handed out as `'static`, each once
+    /// for the whole run (see `user_panel`).
+    user_names: std::cell::RefCell<std::collections::HashMap<String, &'static str>>,
+    /// The user's split buttons whose face stays their first tool.
+    no_follow: std::cell::RefCell<std::collections::HashSet<&'static str>>,
+    /// The user's panels as the ribbon draws them, with their tab's id.
+    user_built: Vec<(&'static str, user_panel::Built)>,
     /// Layer displayed for the selection, or the creation default when empty.
     pub active_layer: String,
     /// Drawing creation default; selection changes must not move its tick.
@@ -673,7 +678,9 @@ impl Ribbon {
             user_tabs: Vec::new(),
             user_last: HashMap::default(),
             user_generation: 0,
-            user_names: std::collections::HashMap::new(),
+            user_names: Default::default(),
+            no_follow: Default::default(),
+            user_built: Vec::new(),
             // Empty until a document is open — populated by sync_ribbon_layers.
             active_layer: String::new(),
             current_layer: String::new(),
@@ -1261,6 +1268,9 @@ impl Ribbon {
         ts: widgets::ToggleState,
         style_ctx: StyleContext<'a>,
     ) -> Panel<'a> {
+        if let Some(built) = self.user_layout(module_id, g.title) {
+            return self.user_ribbon_panel(module_id, built, ts, style_ctx);
+        }
         let key = extras::panel_key(module_id, g.title);
         let button_key = key.clone();
         let strip = if self.layout.show_panel_titles {
@@ -1447,7 +1457,10 @@ impl Ribbon {
     }
 
     pub fn select_dropdown_item(&mut self, dropdown_id: &'static str, cmd: &'static str) {
-        self.last_cmd.insert(dropdown_id, cmd);
+        // A split button of the user's that does not follow keeps its face.
+        if !self.no_follow.borrow().contains(dropdown_id) {
+            self.last_cmd.insert(dropdown_id, cmd);
+        }
         self.close_dropdown();
     }
 
@@ -1944,11 +1957,7 @@ impl Ribbon {
         } else {
             self.active
         };
-        let tool_area: Element<'_, Message> = if let Some(area) =
-            self.user_tool_area(effective_active, mode)
-        {
-            area
-        } else if self.modules.get(effective_active).is_some() {
+        let tool_area: Element<'_, Message> = if self.modules.get(effective_active).is_some() {
             let groups: Vec<_> = self.groups_for(effective_active).collect();
             let style_ctx = self.style_context();
 
@@ -2139,11 +2148,8 @@ impl Ribbon {
         if draw_panel::owns_dropdown(open_id) {
             return Some(draw_panel::overlay(self, open_id, win));
         }
-        if [user_panel::SLIDE, user_panel::FLY, user_panel::FOLD]
-            .iter()
-            .any(|prefix| open_id.starts_with(prefix))
-        {
-            return self.user_overlay(open_id, win);
+        if let Some(overlay) = self.user_slide_overlay(open_id, win) {
+            return Some(overlay);
         }
 
         let history = widgets::history_base(open_id);
@@ -2253,6 +2259,12 @@ impl Ribbon {
             return Some(ov);
         }
 
+        self.tool_dropdown_list(open_id, win)
+    }
+
+    /// The list of the tool dropdown `open_id` of the tab on show or of a
+    /// floating panel, under it.
+    pub(super) fn tool_dropdown_list(&self, open_id: &str, win: (f32, f32)) -> Option<Element<'_, Message>> {
         // The tab's panels, and the floating ones, whose dropdowns open from
         // any tab.
         let floating = self.floating_groups();
@@ -3244,13 +3256,6 @@ pub enum RibbonMsg {
     ToolClick {
         tool_id: String,
         event: crate::modules::ModuleEvent,
-    },
-    /// A tool was picked from the list of one of the user's flyouts: the
-    /// flyout's face follows it and the tool runs.
-    UserFlyoutPick {
-        flyout: String,
-        tool: String,
-        command: String,
     },
     /// Put this command on the My Tools tab, or take it off the user's
     /// panels (handled by the app: the customization file changes).
