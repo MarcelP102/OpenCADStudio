@@ -16,9 +16,9 @@
 use crate::command::CmdOption;
 use crate::scene::parametric_constraints::ConstraintId;
 use crate::scene::pick::grip::GripEditMode;
+pub use crate::scene::pick::selection_state::SubmenuId;
 use crate::snap::SnapType;
 use crate::t;
-pub use crate::scene::pick::selection_state::SubmenuId;
 
 /// Fixed row height used by the renderer, so `ContextMenu::default_row_y`
 /// (which anchors the default row under the cursor) agrees with the layout.
@@ -459,6 +459,7 @@ pub fn build_context_menu(ctx: &MenuContext, open_submenu: Option<SubmenuId>) ->
             props_open,
             saved_filters,
         } => idle_rows(
+            false,
             *has_selection,
             *single_hatch,
             *single_mleader,
@@ -672,7 +673,11 @@ fn navigation_rows(transparent: bool) -> Vec<MenuRow> {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// The idle menu's rows; `all`: every row it can show, whatever the
+/// state (the catalog the Customize window arranges).
+#[allow(clippy::too_many_arguments)]
 fn idle_rows(
+    all: bool,
     has_selection: bool,
     single_hatch: bool,
     single_mleader: bool,
@@ -761,16 +766,16 @@ fn idle_rows(
     rows.push(MenuRow::Separator);
 
     // ── Selection edit block (the "Edit" shortcut menu of commercial solutions) ──
-    if has_selection {
+    if has_selection || all {
         // An object-specific edit leads the block, as commercial solutions
         // list "Hatch Edit..." first for a selected hatch.
-        if single_hatch {
+        if single_hatch || all {
             rows.push(MenuRow::Item(cmd(
                 t!("Edit Hatch").into_owned(),
                 "HATCHEDIT",
             )));
         }
-        if single_mleader {
+        if single_mleader || all {
             rows.push(MenuRow::Item(cmd(
                 t!("Add Leader").into_owned(),
                 "AIMLEADEREDITADD",
@@ -780,11 +785,8 @@ fn idle_rows(
                 "AIMLEADEREDITREMOVE",
             )));
         }
-        if let Some(dynamic) = single_block {
-            rows.push(MenuRow::Item(cmd(
-                t!("Block Editor").into_owned(),
-                "BEDIT",
-            )));
+        if let Some(dynamic) = single_block.or(all.then_some(true)) {
+            rows.push(MenuRow::Item(cmd(t!("Block Editor").into_owned(), "BEDIT")));
             rows.push(MenuRow::Item(cmd(
                 t!("Edit Block In-place").into_owned(),
                 "REFEDIT",
@@ -827,7 +829,11 @@ fn idle_rows(
             open: open_submenu == Some(SubmenuId::DrawOrder),
         });
         rows.push(MenuRow::Separator);
-    } else if let Some(id) = selected_constraint {
+    }
+    if let Some(id) = selected_constraint
+        .filter(|_| !has_selection)
+        .or(all.then_some(0))
+    {
         // A selected constraint-glyph pill gets a minimal edit block — none
         // of the entity actions above apply to it.
         rows.push(MenuRow::Item(MenuItem::new(
@@ -856,7 +862,7 @@ fn idle_rows(
     rows.extend(navigation_rows(false));
     // The edit menu is long already; Zoom Extents stays on the idle menu
     // (and on the middle button's double-click), as in commercial solutions.
-    if !has_selection {
+    if !has_selection || all {
         rows.push(MenuRow::Item(cmd(
             t!("Zoom Extents").into_owned(),
             "ZOOM EXTENTS",
@@ -865,7 +871,7 @@ fn idle_rows(
     rows.push(MenuRow::Separator);
 
     // ── Selection tools ────────────────────────────────────────────────
-    if has_selection {
+    if has_selection || all {
         rows.push(MenuRow::Item(MenuItem::new(
             t!("Select Similar").into_owned(),
             MenuAction::SelectSimilar,
@@ -879,7 +885,7 @@ fn idle_rows(
             MenuAction::DeselectAll,
         )));
     }
-    if !has_selection {
+    if !has_selection || all {
         rows.push(MenuRow::Item(cmd(
             t!("Select All").into_owned(),
             "SELECTALL",
@@ -892,7 +898,7 @@ fn idle_rows(
     rows.push(MenuRow::Item(cmd(t!("Filter...").into_owned(), "FILTER")));
     // The drawing's saved filters open below the row, in the menu (#2611):
     // one click applies one, no dialog.
-    if !saved_filters.is_empty() {
+    if !saved_filters.is_empty() || all {
         rows.push(MenuRow::Submenu {
             id: SubmenuId::SavedFilters,
             label: t!("Apply saved filter").into_owned(),
@@ -905,11 +911,15 @@ fn idle_rows(
         });
     }
     // Count the selected objects, or start a count.
-    rows.push(MenuRow::Item(if has_selection {
-        cmd(t!("Count Selection").into_owned(), "COUNT _C")
-    } else {
-        cmd(t!("Count").into_owned(), "COUNT")
-    }));
+    if has_selection || all {
+        rows.push(MenuRow::Item(cmd(
+            t!("Count Selection").into_owned(),
+            "COUNT _C",
+        )));
+    }
+    if !has_selection || all {
+        rows.push(MenuRow::Item(cmd(t!("Count").into_owned(), "COUNT")));
+    }
     rows.push(MenuRow::Separator);
 
     // ── Panels ─────────────────────────────────────────────────────────
@@ -1360,8 +1370,120 @@ mod tests {
 pub struct MenuCustomization {
     /// Keys of the rows taken out (see `row_key`).
     pub hidden: Vec<String>,
-    /// Commands added, as (label, command line), shown after Recent Input.
+    /// Commands added, as (label, command line), shown after Recent Input
+    /// (before the rows were arranged in `order`).
     pub custom: Vec<(String, String)>,
+    /// The menu's rows in the user's order, once arranged in the Customize
+    /// window: the rows that come with OCS (each shown when it applies), the
+    /// user's own commands and separator lines. A row neither listed nor
+    /// hidden (one a later version adds) shows at the end.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<Vec<ContextEntry>>,
+}
+
+/// One row of the idle menu as the user arranged it.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum ContextEntry {
+    /// A row that comes with OCS, by its key (see `row_key`).
+    Row(String),
+    /// A command of the user's own: its title and command line.
+    Command(String, String),
+    Separator,
+}
+
+/// Every row the idle menu can show, in its order, whatever the state:
+/// what the Customize window arranges.
+pub fn catalog() -> Vec<MenuRow> {
+    idle_rows(
+        true,
+        false,
+        false,
+        false,
+        None,
+        None,
+        false,
+        &["LINE".to_string()],
+        true,
+        None,
+        None,
+        false,
+        &[String::new()],
+        None,
+    )
+}
+
+/// The catalog's rows as entries (the default row, Repeat, always leads
+/// and is left out).
+pub fn catalog_entries() -> Vec<ContextEntry> {
+    catalog()
+        .iter()
+        .filter_map(|row| match row {
+            MenuRow::Separator => Some(ContextEntry::Separator),
+            MenuRow::Item(item) if item.default => None,
+            row => row_key(row).map(ContextEntry::Row),
+        })
+        .collect()
+}
+
+/// The catalog's rows by key, with their labels.
+pub fn catalog_labels() -> Vec<(String, String)> {
+    catalog()
+        .iter()
+        .filter_map(|row| {
+            let label = match row {
+                MenuRow::Item(item) if !item.default => item.label.clone(),
+                MenuRow::Submenu { label, .. } => label.clone(),
+                _ => return None,
+            };
+            Some((row_key(row)?, label))
+        })
+        .collect()
+}
+
+/// The menu's entries as the user has them: their arrangement, else the
+/// catalog `base` without the hidden rows and with their own commands
+/// after the first separator.
+pub fn arranged(base: &[ContextEntry], custom: &MenuCustomization) -> Vec<ContextEntry> {
+    if let Some(order) = &custom.order {
+        return order.clone();
+    }
+    let own = || {
+        custom.custom.iter().map(|(title, command)| {
+            if command == MENU_SEPARATOR {
+                ContextEntry::Separator
+            } else {
+                ContextEntry::Command(title.clone(), command.clone())
+            }
+        })
+    };
+    let mut out = Vec::new();
+    let mut inserted = custom.custom.is_empty();
+    for entry in base {
+        match entry {
+            ContextEntry::Row(key) if custom.hidden.contains(key) => continue,
+            ContextEntry::Separator => {
+                out.push(ContextEntry::Separator);
+                if !inserted {
+                    inserted = true;
+                    out.extend(own());
+                    out.push(ContextEntry::Separator);
+                }
+            }
+            entry => out.push(entry.clone()),
+        }
+    }
+    if !inserted {
+        out.extend(own());
+    }
+    out
+}
+
+/// A user's command as a row.
+fn own_row(title: &str, command: &str) -> MenuRow {
+    MenuRow::Item(
+        MenuItem::new(title.to_string(), MenuAction::Command(command.to_string()))
+            .command_icon(command.split_whitespace().next().unwrap_or("")),
+    )
 }
 
 /// A stable name for a row, whatever the language: its command, else its
@@ -1370,6 +1492,8 @@ pub fn row_key(row: &MenuRow) -> Option<String> {
     match row {
         MenuRow::Item(item) => Some(match &item.action {
             MenuAction::Command(command) => command.to_uppercase(),
+            // The same row whatever constraint is picked.
+            MenuAction::ConstraintDelete(_) => "ConstraintDelete".to_string(),
             action => format!("{action:?}"),
         }),
         MenuRow::Submenu { id, .. } => Some(format!("{id:?}")),
@@ -1389,29 +1513,52 @@ pub const MENU_SEPARATOR: &str = "--";
 /// The commands the user added, as rows: shown in the idle menu and alone
 /// by POPMENU.
 pub fn user_rows(custom: &MenuCustomization) -> Vec<MenuRow> {
-    custom
-        .custom
-        .iter()
-        .map(|(label, command)| {
-            if command == MENU_SEPARATOR {
-                return MenuRow::Separator;
-            }
-            MenuRow::Item(
-                MenuItem::new(label.clone(), MenuAction::Command(command.clone()))
-                    .command_icon(command.split_whitespace().next().unwrap_or("")),
-            )
+    let rows: Vec<MenuRow> = arranged(&[], custom)
+        .into_iter()
+        .filter_map(|entry| match entry {
+            ContextEntry::Command(title, command) => Some(own_row(&title, &command)),
+            ContextEntry::Separator => Some(MenuRow::Separator),
+            ContextEntry::Row(_) => None,
         })
-        .collect()
+        .collect();
+    tidy_separators(rows)
 }
 
+/// No separator leads, ends or doubles up.
+fn tidy_separators(rows: Vec<MenuRow>) -> Vec<MenuRow> {
+    let mut tidy: Vec<MenuRow> = Vec::with_capacity(rows.len());
+    for row in rows {
+        let separator = matches!(row, MenuRow::Separator);
+        if separator
+            && tidy
+                .last()
+                .is_none_or(|last| matches!(last, MenuRow::Separator))
+        {
+            continue;
+        }
+        tidy.push(row);
+    }
+    if matches!(tidy.last(), Some(MenuRow::Separator)) {
+        tidy.pop();
+    }
+    tidy
+}
+
+/// The idle menu as the user arranged it: the default row (Repeat) first,
+/// then their entries (each row that comes with OCS where it applies now),
+/// rows neither placed nor hidden at the end, and Customize last.
 pub fn customize_rows(rows: Vec<MenuRow>, custom: &MenuCustomization) -> Vec<MenuRow> {
-    // The default row (Repeat) always stays.
     let hidden = |key: &str| custom.hidden.iter().any(|h| h == key);
     let mut out: Vec<MenuRow> = Vec::new();
-    let mut inserted = custom.custom.is_empty();
+    // The rows as built now, by key; a submenu without its hidden entries.
+    let mut built: Vec<(String, MenuRow)> = Vec::new();
     for row in rows {
         let row = match row {
-            MenuRow::Item(item) if !item.default && hidden(&item_key(&item)) => continue,
+            MenuRow::Separator => continue,
+            MenuRow::Item(item) if item.default => {
+                out.push(MenuRow::Item(item));
+                continue;
+            }
             MenuRow::Submenu {
                 id,
                 label,
@@ -1419,9 +1566,6 @@ pub fn customize_rows(rows: Vec<MenuRow>, custom: &MenuCustomization) -> Vec<Men
                 items,
                 open,
             } => {
-                if hidden(&format!("{id:?}")) {
-                    continue;
-                }
                 let items: Vec<MenuItem> = if id == SubmenuId::RecentInput {
                     items
                 } else {
@@ -1440,14 +1584,30 @@ pub fn customize_rows(rows: Vec<MenuRow>, custom: &MenuCustomization) -> Vec<Men
             }
             row => row,
         };
-        let separator = matches!(row, MenuRow::Separator);
-        out.push(row);
-        if separator && !inserted {
-            inserted = true;
-            out.extend(user_rows(custom));
-            out.push(MenuRow::Separator);
+        if let Some(key) = row_key(&row) {
+            built.push((key, row));
         }
     }
+    for entry in arranged(&catalog_entries(), custom) {
+        match entry {
+            ContextEntry::Row(key) => {
+                if let Some(at) = built.iter().position(|(known, _)| *known == key) {
+                    out.push(built.remove(at).1);
+                }
+            }
+            ContextEntry::Command(title, command) => out.push(own_row(&title, &command)),
+            ContextEntry::Separator => out.push(MenuRow::Separator),
+        }
+    }
+    // A row the arrangement does not know (a later version's) shows at the
+    // end, unless it is hidden.
+    out.push(MenuRow::Separator);
+    out.extend(
+        built
+            .into_iter()
+            .filter(|(key, _)| !hidden(key))
+            .map(|(_, row)| row),
+    );
     out.push(MenuRow::Separator);
     out.push(MenuRow::Item(
         MenuItem::new(
@@ -1456,20 +1616,7 @@ pub fn customize_rows(rows: Vec<MenuRow>, custom: &MenuCustomization) -> Vec<Men
         )
         .icon(MenuIcon::Chrome(crate::ui::icons::GEAR)),
     ));
-    // No separator leads, ends or doubles up once rows are gone.
-    let mut tidy: Vec<MenuRow> = Vec::with_capacity(out.len());
-    for row in out {
-        let separator = matches!(row, MenuRow::Separator);
-        if separator
-            && tidy
-                .last()
-                .is_none_or(|last| matches!(last, MenuRow::Separator))
-        {
-            continue;
-        }
-        tidy.push(row);
-    }
-    tidy
+    tidy_separators(out)
 }
 
 #[cfg(test)]
@@ -1511,6 +1658,7 @@ mod customization_tests {
         let custom = MenuCustomization {
             hidden: vec!["Undo".into(), "COPYCLIP".into()],
             custom: vec![("Offset".into(), "OFFSET".into())],
+            ..Default::default()
         };
         let rows = customize_rows(rows, &custom);
         let shown = keys(&rows);
@@ -1539,6 +1687,7 @@ mod customization_tests {
                 ("──────".into(), MENU_SEPARATOR.into()),
                 ("Trim".into(), "TRIM".into()),
             ],
+            ..Default::default()
         };
         let rows = customize_rows(rows, &custom);
         let at = rows
@@ -1549,5 +1698,79 @@ mod customization_tests {
         assert!(
             matches!(&rows[at + 2], MenuRow::Item(item) if item.action == MenuAction::Command("TRIM".into()))
         );
+    }
+
+    /// Arranged in the Customize window, the menu follows the user's order:
+    /// a row moved shows where they put it, a deleted row is gone, their
+    /// commands and separators sit between, and rows that do not apply now
+    /// are left out.
+    #[test]
+    fn an_arranged_menu_follows_the_users_order() {
+        let rows = build_context_menu(&idle(), None).rows;
+        let custom = MenuCustomization {
+            hidden: vec!["Undo".into()],
+            order: Some(vec![
+                ContextEntry::Row("Redo".into()),
+                ContextEntry::Command("Offset".into(), "OFFSET".into()),
+                ContextEntry::Separator,
+                ContextEntry::Row("SELECTALL".into()),
+                ContextEntry::Row("Clipboard".into()),
+            ]),
+            ..Default::default()
+        };
+        let rows = customize_rows(rows, &custom);
+        let shown = keys(&rows);
+        // Repeat leads; Select All does not apply with a selection.
+        assert_eq!(&shown[..3], ["LINE", "Redo", "OFFSET"]);
+        assert!(matches!(rows[3], MenuRow::Separator));
+        assert_eq!(shown[3], "Clipboard");
+        assert!(!shown.contains(&"Undo".to_string()));
+        assert!(!shown.contains(&"SELECTALL".to_string()));
+        // Rows the arrangement does not list (nor hide) follow it.
+        assert!(shown.contains(&"MOVE".to_string()));
+        assert!(
+            matches!(rows.last(), Some(MenuRow::Item(item)) if item.action == MenuAction::Customize)
+        );
+    }
+
+    /// The catalog holds every row the idle menu can show, each once.
+    #[test]
+    fn the_catalog_holds_every_idle_row_once() {
+        let catalog = catalog_entries();
+        let keys: Vec<&String> = catalog
+            .iter()
+            .filter_map(|entry| match entry {
+                ContextEntry::Row(key) => Some(key),
+                _ => None,
+            })
+            .collect();
+        let mut unique = keys.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), keys.len());
+        for has_selection in [false, true] {
+            let ctx = MenuContext::Idle {
+                has_selection,
+                single_hatch: true,
+                single_mleader: true,
+                single_block: Some(true),
+                selected_constraint: (!has_selection).then_some(3),
+                isolation_active: true,
+                recent_cmds: vec!["LINE".into()],
+                clipboard_nonempty: true,
+                undo_label: None,
+                redo_label: None,
+                props_open: false,
+                saved_filters: vec!["Walls".into()],
+            };
+            for row in build_context_menu(&ctx, None).rows {
+                if let (Some(key), false) = (
+                    row_key(&row),
+                    matches!(&row, MenuRow::Item(item) if item.default),
+                ) {
+                    assert!(keys.contains(&&key), "{key} is not in the catalog");
+                }
+            }
+        }
     }
 }

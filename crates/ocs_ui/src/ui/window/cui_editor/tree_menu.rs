@@ -61,6 +61,13 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
                     out.push(item!("append-control", Msg::AppendControl));
                     out.push(item!("append-separator", Msg::AppendSeparator));
                 }
+                Node::ContextMenu => {
+                    out.push(Item::Separator);
+                    out.push(item!(dialog "append-item", add_tool()));
+                    out.push(item!("append-separator", Msg::AppendSeparator));
+                    out.push(Item::Separator);
+                    out.push(item!("revert", Msg::Revert).enabled(ctx.user.context_menu.is_some()));
+                }
                 _ => {}
             }
             out
@@ -90,6 +97,14 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
             if matches!(target, TreeTarget::ToolbarItem(..)) {
                 out.insert(1, item!("append-flyout", Msg::AppendFlyout));
             }
+            edits(&mut out, true);
+            out
+        }
+        TreeTarget::ContextItem(_) => {
+            let mut out = vec![
+                item!(dialog "append-item", add_tool()),
+                item!("append-separator", Msg::AppendSeparator),
+            ];
             edits(&mut out, true);
             out
         }

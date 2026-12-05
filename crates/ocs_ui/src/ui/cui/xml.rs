@@ -252,6 +252,22 @@ impl<'a, 'input> Reader<'a, 'input> {
                     child.attribute("title").unwrap_or_default().to_string(),
                     self.required(child, "command")?,
                 )),
+                "Order" => {
+                    use crate::ui::popup::context_menu::ContextEntry;
+                    let mut order = Vec::new();
+                    for entry in child.children().filter(Node::is_element) {
+                        order.push(match entry.tag_name().name() {
+                            "Row" => ContextEntry::Row(self.required(entry, "key")?),
+                            "Item" => ContextEntry::Command(
+                                entry.attribute("title").unwrap_or_default().to_string(),
+                                self.required(entry, "command")?,
+                            ),
+                            "Separator" => ContextEntry::Separator,
+                            _ => continue,
+                        });
+                    }
+                    edits.order = Some(order);
+                }
                 // A shortcut-menu edit this version cannot apply is dropped:
                 // the shortcut menu itself is built in code.
                 _ => {}
@@ -316,7 +332,7 @@ pub fn write(file: &CuiFile) -> String {
         }
     }
     if let Some(edits) = &file.context_menu {
-        let empty = edits.hidden.is_empty() && edits.custom.is_empty();
+        let empty = edits.hidden.is_empty() && edits.custom.is_empty() && edits.order.is_none();
         open(&mut out, 1, "ContextMenu", &[], empty);
         if !empty {
             for key in &edits.hidden {
@@ -325,6 +341,26 @@ pub fn write(file: &CuiFile) -> String {
             for (title, command) in &edits.custom {
                 let attrs = [("title", title.clone()), ("command", command.clone())];
                 open(&mut out, 2, "Add", &attrs, true);
+            }
+            if let Some(order) = &edits.order {
+                use crate::ui::popup::context_menu::ContextEntry;
+                open(&mut out, 2, "Order", &[], order.is_empty());
+                if !order.is_empty() {
+                    for entry in order {
+                        match entry {
+                            ContextEntry::Row(key) => {
+                                open(&mut out, 3, "Row", &[("key", key.clone())], true)
+                            }
+                            ContextEntry::Command(title, command) => {
+                                let attrs =
+                                    [("title", title.clone()), ("command", command.clone())];
+                                open(&mut out, 3, "Item", &attrs, true);
+                            }
+                            ContextEntry::Separator => open(&mut out, 3, "Separator", &[], true),
+                        }
+                    }
+                    close(&mut out, 2, "Order");
+                }
             }
             close(&mut out, 1, "ContextMenu");
         }

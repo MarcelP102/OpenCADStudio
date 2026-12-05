@@ -3559,25 +3559,14 @@ bg={bg_ms:.1}ms n={view_count}"
                     )
                 };
                 if let Some(p) = ctx_pos {
-                    if let Some(draft) = &self.menus.context_menu_editing {
-                        let raw = self.uncustomized_context_menu();
-                        viewport_stack = viewport_stack.push(overlay::context_menu_editor_overlay(
-                            p,
-                            command_line_inset,
-                            &raw.rows,
-                            &self.menus.context_menu_custom,
-                            draft,
-                        ));
-                    } else {
-                        let menu = self.current_context_menu();
-                        viewport_stack = viewport_stack.push(viewport_context_menu_overlay(
-                            p,
-                            command_line_inset,
-                            &menu,
-                            highlighted,
-                            placed,
-                        ));
-                    }
+                    let menu = self.current_context_menu();
+                    viewport_stack = viewport_stack.push(viewport_context_menu_overlay(
+                        p,
+                        command_line_inset,
+                        &menu,
+                        highlighted,
+                        placed,
+                    ));
                 }
             }
 

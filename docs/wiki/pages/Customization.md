@@ -44,7 +44,7 @@ WALL,   *MLINE
 Elsewhere:
 
 - **Quick Access Toolbar**: the arrow at its end adds or removes commands.
-- **Right-click menus**: **Customize…** at the bottom of a right-click menu hides rows you do not use and adds your own commands under **My commands**.
+- **Right-click menus**: **Customize…** at the bottom of the right-click menu opens [`CUI`](CUI-Command) on the right-click menu, where you arrange its rows, delete those you do not use and add your own commands.
 
 <img src="images/icons/cui_export.svg" width="24" alt=""> `CUIEXPORT` saves your keyboard shortcuts to a file and <img src="images/icons/cui_import.svg" width="24" alt=""> `CUIIMPORT` loads them, for example on another computer.
 

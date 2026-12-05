@@ -191,6 +191,7 @@ mod tests {
         let edits = crate::ui::popup::context_menu::MenuCustomization {
             hidden: vec!["ERASE".into()],
             custom: vec![("Hatch".into(), "HATCH".into())],
+            ..Default::default()
         };
         let mut user = app.cui.user().clone();
         user.context_menu = None;

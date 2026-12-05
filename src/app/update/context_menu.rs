@@ -159,94 +159,6 @@ impl OpenCADStudio {
         menu
     }
 
-    /// The idle menu's rows the user can hide, as (key, label), for the
-    /// Customize window. The default row always stays, so it is left out.
-    pub(in crate::app) fn cui_context_rows(&self) -> Vec<(String, String)> {
-        use crate::ui::popup::context_menu::{row_key, MenuRow};
-        self.uncustomized_context_menu()
-            .rows
-            .iter()
-            .filter_map(|row| {
-                let label = match row {
-                    MenuRow::Item(item) if !item.default => item.label.clone(),
-                    MenuRow::Submenu { label, .. } => label.clone(),
-                    _ => return None,
-                };
-                Some((row_key(row)?, label))
-            })
-            .collect()
-    }
-
-    /// The rows the editor lists: the idle menu as built, before the user's
-    /// changes.
-    pub(in crate::app) fn uncustomized_context_menu(&self) -> ContextMenu {
-        build_context_menu(&self.context_menu_context(), None)
-    }
-
-    pub(in crate::app) fn on_context_menu_edit(
-        &mut self,
-        msg: crate::app::ContextMenuEditMsg,
-    ) -> Task<Message> {
-        use crate::app::ContextMenuEditMsg as M;
-        // A typed command is named as the ribbon names it.
-        let typed = self
-            .menus.context_menu_editing
-            .clone()
-            .unwrap_or_default()
-            .trim()
-            .to_uppercase();
-        let resolved = self.resolve_alias(&typed).unwrap_or_else(|| typed.clone());
-        let label = crate::modules::registry::ribbon_commands()
-            .get(&resolved)
-            .map(|(label, _)| crate::t!(*label).into_owned())
-            .unwrap_or_else(|| typed.clone());
-        let custom = &mut self.menus.context_menu_custom;
-        match msg {
-            M::Toggle(key) => {
-                if let Some(at) = custom.hidden.iter().position(|hidden| *hidden == key) {
-                    custom.hidden.remove(at);
-                } else {
-                    custom.hidden.push(key);
-                }
-            }
-            M::Draft(text) => {
-                self.menus.context_menu_editing = Some(text);
-                return Task::none();
-            }
-            M::Add => {
-                // "--" adds a separator line between the user's commands.
-                if typed == crate::ui::popup::context_menu::MENU_SEPARATOR {
-                    custom.custom.push(("──────".into(), typed));
-                } else if !typed.is_empty() {
-                    custom.custom.push((label, typed));
-                }
-                self.menus.context_menu_editing = Some(String::new());
-            }
-            M::Remove(index) => {
-                if index < custom.custom.len() {
-                    custom.custom.remove(index);
-                }
-            }
-            M::Move(index, up) => {
-                let other = if up {
-                    index.checked_sub(1)
-                } else {
-                    Some(index + 1)
-                };
-                if let Some(other) = other.filter(|other| *other < custom.custom.len()) {
-                    custom.custom.swap(index, other);
-                }
-            }
-            M::Done => {
-                self.menus.context_menu_editing = None;
-                self.save_config();
-                return self.close_context_menu();
-            }
-        }
-        self.save_config();
-        Task::none()
-    }
-
     /// Alt+letter with the menu bar shown: that menu opens under its title
     /// as a shortcut menu, driven by arrows, Enter and the row letters.
     pub(in crate::app) fn open_menu_bar_menu(&mut self, letter: char) -> Option<Task<Message>> {
@@ -256,7 +168,6 @@ impl OpenCADStudio {
         }
         let (index, x) = crate::ui::menu_bar::menu_for_letter(&self.ribbon.menu_set, letter, self.tabs[i].is_start)?;
         self.menus.menu_bar_popup = Some(index);
-        self.menus.context_menu_editing = None;
         // The menu opens at the top of the drawing, under its title: the
         // menus may start after the logo, in the title bar or a row of their
         // own, and the drawing after a pallet docked on the left.
@@ -283,7 +194,6 @@ impl OpenCADStudio {
         sel.menu.close();
         drop(sel);
         self.menus.menu_bar_popup = None;
-        self.menus.context_menu_editing = None;
         self.focus_cmd_input()
     }
 
@@ -318,10 +228,10 @@ impl OpenCADStudio {
         if let MenuAction::ToggleSubmenu(id) = action {
             return self.on_context_menu_submenu_toggle(id);
         }
-        // The menu stays open, turned into its editor.
+        // Customize: the menu closes and the Customize window opens on it.
         if action == MenuAction::Customize {
-            self.menus.context_menu_editing = Some(String::new());
-            return Task::none();
+            let _ = self.close_context_menu();
+            return self.open_customize_at(crate::ui::window::cui_editor::Node::ContextMenu);
         }
         let i = self.active_tab;
         {
@@ -485,7 +395,6 @@ impl OpenCADStudio {
             return None;
         }
         self.menus.menu_bar_popup = None;
-        self.menus.context_menu_editing = None;
         let first = {
             let mut sel = self.tabs[i].scene.selection.borrow_mut();
             // Beside the cursor; before the pointer has moved, the corner.
@@ -1540,19 +1449,21 @@ mod tests {
             .collect()
     }
 
+    /// Customize on the right-click menu closes it and opens the Customize
+    /// window on the right-click menu.
     #[test]
-    fn a_menu_closed_while_customizing_reopens_as_the_menu() {
+    fn customize_opens_the_customize_window_on_the_menu() {
         with_stack(|| {
             let mut app = app();
             right_click(&mut app);
             assert!(menu_open(&app));
             let _ = app.on_context_menu_pick(MenuAction::Customize);
-            assert!(app.menus.context_menu_editing.is_some());
-            // A click elsewhere closes the menu without leaving the editor.
-            app.tabs[0].scene.selection.borrow_mut().menu.close();
-            right_click(&mut app);
-            assert!(menu_open(&app));
-            assert!(app.menus.context_menu_editing.is_none(), "#2619");
+            assert!(!menu_open(&app));
+            assert_eq!(app.active_modal, Some(crate::app::ModalKind::Cui));
+            assert_eq!(
+                app.cui_editor.as_ref().unwrap().node,
+                crate::ui::window::cui_editor::Node::ContextMenu
+            );
         });
     }
 

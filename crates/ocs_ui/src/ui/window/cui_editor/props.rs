@@ -354,52 +354,34 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
 }
 
 fn context_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
-    let edits = ctx.cui.context_menu.clone().unwrap_or_default();
-    let mut out = vec![
-        kit::form::section(crate::tr!("cui", "context-rows")),
-        kit::form::hint(crate::tr!("cui", "context-hint"), false),
-    ];
-    for (key, label) in ctx.context_rows {
-        let shown = !edits.hidden.iter().any(|h| h == key);
-        out.push(kit::form::check(
-            label.clone(),
-            shown,
-            Some(msg(Msg::ContextToggle(key.clone()))),
-        ));
-    }
-    out.push(kit::form::section(crate::tr!("cui", "context-added")));
-    for (index, (title, command)) in edits.custom.iter().enumerate() {
-        out.push(
-            row![
-                text(format!("{title}  ({command})"))
-                    .size(12)
-                    .width(Length::Fill),
-                kit::form::button(crate::tr!("cui", "delete"), msg(Msg::ContextDelete(index))),
-            ]
-            .spacing(6)
-            .align_y(iced::Center)
-            .into(),
-        );
-    }
-    out.push(
-        row![
-            draft_field(
-                crate::tr!("cui", "new-tool-command"),
-                &ctx.state.command_draft,
-                Msg::CommandDraft,
-                Msg::AppendTool
+    use crate::ui::popup::context_menu::ContextEntry;
+    let entries = crate::ui::cui::edit::context_entries(ctx.cui);
+    match ctx.state.context_item.and_then(|index| entries.get(index)) {
+        Some(ContextEntry::Command(title, command)) => vec![
+            kit::form::section(crate::tr!("cui", "menu-item-props")),
+            kit::form::row(
+                crate::tr!("cui", "prop-title"),
+                field(title, Msg::ToolTitle),
             ),
-            plain_button(
-                crate::tr!("cui", "append-item"),
-                Msg::AppendTool,
-                !ctx.state.command_draft.trim().is_empty()
+            kit::form::row(
+                crate::tr!("cui", "prop-command"),
+                field(command, Msg::Command),
             ),
-        ]
-        .spacing(6)
-        .align_y(iced::Center)
-        .into(),
-    );
-    out
+            kit::form::hint(crate::tr!("cui", "mnemonic-hint"), false),
+        ],
+        Some(ContextEntry::Row(key)) => vec![
+            kit::form::section(crate::tr!("cui", "menu-item-props")),
+            read_only(
+                crate::tr!("cui", "prop-title"),
+                &crate::ui::menu_bar::shown_title(super::tree::context_label(ctx, key)),
+            ),
+            kit::form::hint(crate::tr!("cui", "context-row-hint"), false),
+        ],
+        Some(ContextEntry::Separator) => {
+            vec![kit::form::hint(crate::tr!("cui", "separator-hint"), false)]
+        }
+        None => vec![kit::form::hint(crate::tr!("cui", "pick-context"), false)],
+    }
 }
 
 fn workspace_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {

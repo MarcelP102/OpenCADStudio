@@ -3704,9 +3704,6 @@ impl OpenCADStudio {
                 }
                 sel.input.right_click_entered = false;
                 self.menus.menu_bar_popup = None;
-                // A menu closed by a click elsewhere left its editor behind:
-                // a new right-click opens the menu itself (#2619).
-                self.menus.context_menu_editing = None;
                 sel.menu.open(click_pos);
                 drop(sel);
                 // Take the keyboard away from the command-line field so keys
@@ -6272,7 +6269,6 @@ impl OpenCADStudio {
             Message::RibbonCustomize(msg) => self.on_ribbon_customize(msg),
             Message::Cui(msg) => self.update_cui(msg),
             Message::Toolbars(msg) => self.update_toolbars(msg),
-            Message::ContextMenuEdit(msg) => self.on_context_menu_edit(msg),
             Message::ShortcutsPanel(ShortcutsPanelMsg::KeyListExport(aliases)) => {
                 let (header, rows, name) = if aliases {
                     (

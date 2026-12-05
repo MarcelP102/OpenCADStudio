@@ -12,11 +12,11 @@
 use iced::widget::Column;
 use iced::Element;
 
-use crate::ui::message::Message;
 use crate::ui::dropdown_list::DropdownList;
 use crate::ui::kit;
 use crate::ui::kit::form;
 use crate::ui::menu_bar::MenuBarPosition;
+use crate::ui::message::Message;
 use crate::ui::ribbon::{MinimizePref, QatPosition};
 use crate::ui::style::kit_metrics as km;
 
@@ -61,8 +61,9 @@ pub enum InterfaceMsg {
     PanelTitles(bool),
     Centered(bool),
     WheelTabs(bool),
-    /// Close the popover and open Options on its Display tab.
-    Options,
+    /// Close the popover and open the Customize window, on the ribbon or
+    /// the toolbars as the layout shows.
+    Customize,
 }
 
 /// The popover's own state: which of its lists is open.
@@ -354,10 +355,10 @@ pub fn view<'a>(state: &State, snap: &Snapshot) -> Element<'a, Message> {
             Some(msg(InterfaceMsg::WheelTabs(!snap.wheel_tabs))),
         ));
     }
-    // Options… ends the popover as a button at the right of its footer.
+    // Customize… ends the popover as a button at the right of its footer.
     let footer = form::footer(vec![form::button(
-        crate::tr!("interface-settings", "options"),
-        msg(InterfaceMsg::Options),
+        crate::tr!("interface-settings", "customize"),
+        msg(InterfaceMsg::Customize),
     )]);
     form::popover(
         crate::tr!("interface-settings", "title"),

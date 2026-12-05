@@ -3,7 +3,6 @@
 
 use document::types::Color as AcadColor;
 use iced::time::Instant;
-use crate::ui::messages::ContextMenuEditMsg;
 use crate::ui::messages::ContextMenuNav;
 use crate::ui::messages::ModalKind;
 use crate::ui::messages::PasteFocus;
@@ -228,8 +227,6 @@ pub enum Message {
     Shortcut(crate::ui::window::shortcuts::ShortcutMsg),
     /// The command alias editor.
     Alias(crate::ui::window::alias_editor::AliasMsg),
-    /// An edit of the right-click menu in its in-place editor.
-    ContextMenuEdit(ContextMenuEditMsg),
     /// A toolbar moved, reshaped, raised or closed.
     Toolbars(crate::ui::toolbars::Msg),
     /// A customization file loaded or changed (CUILOAD).

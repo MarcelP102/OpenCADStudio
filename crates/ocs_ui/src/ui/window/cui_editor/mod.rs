@@ -116,6 +116,8 @@ pub enum TreeTarget {
     ToolbarItem(String, usize),
     Menu(crate::ui::cui::edit::MenuPath),
     QatItem(usize),
+    /// An entry of the right-click menu.
+    ContextItem(usize),
 }
 
 /// A tool as the "Add tool" dialog and a drag from the available tools
@@ -247,8 +249,8 @@ pub struct State {
     /// The commands the search finds, as tools (titled from the menus),
     /// found when it changes rather than on every frame.
     pub matches: Vec<ToolDraft>,
-    /// The right-click menu's rows as shipped (key and label), read when
-    /// the window opens.
+    /// The labels of the right-click menu's rows that come with OCS, by
+    /// key, read when the window opens.
     pub context_rows: Vec<(String, String)>,
     /// What is being dragged: an available tool, or a tree row.
     pub drag: Option<Drag>,
@@ -261,6 +263,8 @@ pub struct State {
     pub open_menus: BTreeSet<String>,
     /// The picked QAT item.
     pub qat_item: Option<usize>,
+    /// The picked entry of the right-click menu.
+    pub context_item: Option<usize>,
     /// The picked workspace.
     pub workspace: Option<String>,
     /// The title a new menu or submenu gets, as typed.
@@ -383,8 +387,7 @@ pub enum Msg {
     // Quick Access Toolbar.
     SelectQat(usize),
     // Right-click menu.
-    ContextToggle(String),
-    ContextDelete(usize),
+    SelectContext(usize),
     // Workspaces.
     SelectWorkspace(String),
     WorkspaceMenubar(bool),
@@ -428,7 +431,7 @@ pub struct Ctx<'a> {
     pub main_file: String,
     /// The commands the search finds, as tools.
     pub commands: &'a [ToolDraft],
-    /// The right-click menu's rows as shipped: key and label.
+    /// The labels of the right-click menu's rows that come with OCS, by key.
     pub context_rows: &'a [(String, String)],
     /// The workspace in use.
     pub current_workspace: String,

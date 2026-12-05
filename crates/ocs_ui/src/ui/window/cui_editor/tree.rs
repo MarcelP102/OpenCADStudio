@@ -213,10 +213,63 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     );
                 }
             }
-            Node::ContextMenu | Node::RibbonPanels => {}
+            Node::ContextMenu => {
+                let entries = crate::ui::cui::edit::context_entries(ctx.cui);
+                for (index, entry) in entries.iter().enumerate() {
+                    rows.push(drop_target(
+                        ctx,
+                        context_row(ctx, entry)
+                            .depth(2)
+                            .caret_room()
+                            .selected(ctx.state.context_item == Some(index))
+                            .on_press(msg(Msg::SelectContext(index)))
+                            .on_right_press(msg(Msg::TreeMenu(TreeTarget::ContextItem(index))))
+                            .view(),
+                        TreeTarget::ContextItem(index),
+                    ));
+                }
+            }
+            Node::RibbonPanels => {}
         }
     }
     column(rows).into()
+}
+
+/// The label of a right-click menu row that comes with OCS.
+pub fn context_label<'b>(ctx: &'b Ctx<'_>, key: &'b str) -> &'b str {
+    ctx.context_rows
+        .iter()
+        .find(|(known, _)| known == key)
+        .map_or(key, |(_, label)| label.as_str())
+}
+
+/// A right-click menu entry's row: its title and picture.
+fn context_row<'a>(
+    ctx: &Ctx<'a>,
+    entry: &crate::ui::popup::context_menu::ContextEntry,
+) -> crate::ui::kit::TreeRow<'a> {
+    use crate::ui::popup::context_menu::ContextEntry;
+    let picture = |command: &str| {
+        crate::modules::registry::command_icon(command.split_whitespace().next().unwrap_or(""))
+    };
+    match entry {
+        ContextEntry::Separator => tree_row("———"),
+        ContextEntry::Row(key) => {
+            let row = tree_row(crate::ui::menu_bar::shown_title(context_label(ctx, key)));
+            match picture(key) {
+                Some(bytes) => row.icon(crate::ui::icons::tool(
+                    bytes,
+                    crate::ui::style::kit_metrics::ROW_ICON,
+                )),
+                None => row,
+            }
+        }
+        ContextEntry::Command(title, command) => tree_row(crate::ui::menu_bar::shown_title(title))
+            .icon(crate::ui::icons::tool(
+                picture(command).unwrap_or_else(crate::ui::toolbars::button::placeholder_icon),
+                crate::ui::style::kit_metrics::ROW_ICON,
+            )),
+    }
 }
 
 /// A menu's (or submenu's) row and, folded open, its entries.

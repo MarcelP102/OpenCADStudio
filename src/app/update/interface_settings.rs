@@ -94,10 +94,16 @@ impl OpenCADStudio {
             InterfaceMsg::WheelTabs(on) => {
                 return self.update(Message::Ribbon(RibbonMsg::WheelTabsChanged(on)));
             }
-            InterfaceMsg::Options => {
+            // Customize…: the Customize window, on the ribbon's panels or
+            // the toolbars, as the layout shows.
+            InterfaceMsg::Customize => {
                 self.ribbon.close_dropdown();
-                self.prefs.options_tab = crate::ui::window::options::OptionsTab::Display;
-                return self.update(Message::Options(OptionsMsg::Open));
+                let node = if self.prefs.ribbon_closed {
+                    crate::ui::window::cui_editor::Node::Toolbars
+                } else {
+                    crate::ui::window::cui_editor::Node::RibbonPanels
+                };
+                return self.open_customize_at(node);
             }
         }
         Task::none()

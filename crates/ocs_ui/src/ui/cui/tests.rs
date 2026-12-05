@@ -98,6 +98,14 @@ fn sample() -> CuiFile {
         context_menu: Some(MenuCustomization {
             hidden: vec!["ERASE".into()],
             custom: vec![("Hatch".into(), "HATCH".into())],
+            order: Some(vec![
+                crate::ui::popup::context_menu::ContextEntry::Row("Redo".into()),
+                crate::ui::popup::context_menu::ContextEntry::Command(
+                    "Hatch".into(),
+                    "HATCH".into(),
+                ),
+                crate::ui::popup::context_menu::ContextEntry::Separator,
+            ]),
         }),
         workspaces: vec![Workspace {
             name: "classic".into(),

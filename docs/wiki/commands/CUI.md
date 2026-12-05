@@ -6,7 +6,7 @@ web: Available in the web app.
 ---
 
 ## Usage
-Start the command, or right-click a toolbar and choose **Customize…** to open the window on that toolbar.
+Start the command, or right-click a toolbar and choose **Customize…** to open the window on that toolbar. **Customize…** at the bottom of the right-click menu in the drawing opens it on the right-click menu, and **Customize…** in Interface Settings opens it on the ribbon or the toolbars, as the layout shows.
 
 The tree on the left lists what you can customize: **Toolbars**, **Menus**, the **Quick Access Toolbar**, the **Right-click menu**, your own **Ribbon panels** (My Tools) and the **Workspaces**. The right side shows the buttons to add and remove, and the properties of what is picked.
 
@@ -41,7 +41,7 @@ An image is the name of a built-in icon (`draw/line`), or `file:` and the path o
 Add a tool, a control or a separator after the picked item, move or delete it, or **Revert to default**. Tools and controls have the same properties as on a toolbar. The same changes made from the ribbon are kept here too.
 
 ## Right-click menu
-The rows of the menu shown with no command running. Clear a box to hide that row. Commands you add show after Recent Input; delete them from the list. Rows for a running command or a selection cannot be changed.
+The menu shown with no command running, edited as a menu: add a command or a separator after the picked row, move a row up or down or drag it to another place, or delete it. Your own commands have a title and a command; the rows that come with OCS keep their title and show only when they apply (the editing rows only with a selection, for example). **Revert to default** puts the menu back as it comes with OCS. The menus for a running command or a grip cannot be changed.
 
 ## Workspaces
 Pick a workspace to choose whether it shows the menu bar and the ribbon, the size of its toolbar buttons, and which toolbars it shows. Changes to the workspace in use show once applied. Switch workspaces with [`WSCURRENT`](WSCURRENT-Command).

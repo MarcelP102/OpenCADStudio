@@ -4,7 +4,7 @@ pub use crate::ui::messages::{
 pub(crate) use crate::ui::window::find_replace::{FindMatchKey, FindPart, FindReplaceState, FindResult};
 pub use crate::ui::window::open_progress::OpenProgress;
 pub use crate::ui::messages::{
-    ContextMenuEditMsg, ContextMenuNav, ModalKind, PasteFocus, RecentView, StartSection,
+    ContextMenuNav, ModalKind, PasteFocus, RecentView, StartSection,
     SystemClipboardText,
 };
 #[cfg(not(target_arch = "wasm32"))]
@@ -833,9 +833,6 @@ pub(crate) struct MenuEditing {
     context_menu_custom: crate::ui::popup::context_menu::MenuCustomization,
     /// Customize User Interface while it is open.
     ribbon_customize: Option<crate::ui::window::ribbon_customize::State>,
-    /// The right-click menu is being edited in place; the command typed
-    /// to add.
-    context_menu_editing: Option<String>,
     /// The menu-bar menu Alt+letter opened as a keyboard-driven shortcut
     /// menu; the shortcut menu shows it instead of its own rows.
     pub(super) menu_bar_popup: Option<usize>,
@@ -2853,7 +2850,6 @@ impl OpenCADStudio {
             menus: MenuEditing {
                 context_menu_custom: Default::default(),
                 ribbon_customize: None,
-                context_menu_editing: None,
                 menu_bar_popup: None,
             },
             interaction_index: InteractionIndexState {

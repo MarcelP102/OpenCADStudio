@@ -345,7 +345,7 @@ impl OpenCADStudio {
                 layouts: self.prefs.toolbar_layouts.clone(),
                 sizes: self.prefs.toolbar_button_sizes.clone(),
             }),
-            context_rows: self.cui_context_rows(),
+            context_rows: crate::ui::popup::context_menu::catalog_labels(),
             ..Default::default()
         };
         if let Some(alias) = toolbar {
@@ -355,6 +355,18 @@ impl OpenCADStudio {
         self.cui_editor = Some(state);
         self.active_modal = Some(crate::app::ModalKind::Cui);
         iced::Task::none()
+    }
+
+    /// Customize…, on the tree's `node` (its tab picked).
+    pub(crate) fn open_customize_at(
+        &mut self,
+        node: crate::ui::window::cui_editor::Node,
+    ) -> iced::Task<crate::ui::message::Message> {
+        let task = self.open_customize(None);
+        if let Some(state) = self.cui_editor.as_mut() {
+            state.node = node;
+        }
+        task
     }
 }
 

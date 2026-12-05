@@ -148,21 +148,6 @@ pub enum LayerImportMsg {
     Close,
 }
 
-/// The right-click menu editor's actions.
-#[derive(Debug, Clone)]
-pub enum ContextMenuEditMsg {
-    /// Show or hide the row with this key.
-    Toggle(String),
-    Draft(String),
-    /// Add the typed command.
-    Add,
-    Remove(usize),
-    /// Move a user command up (`true`) or down.
-    Move(usize, bool),
-    /// Leave the editor.
-    Done,
-}
-
 /// Keyboard navigation inside the open right-click context menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContextMenuNav {

@@ -472,7 +472,9 @@ pub fn move_menu_entry_to(
         return Err(EditError::Missing);
     }
     let into = to.1.is_empty() || matches!(menu_entry(resolved, to), Some(super::MenuItem::Sub(_)));
-    let entry = menu_entry(resolved, from).cloned().ok_or(EditError::Missing)?;
+    let entry = menu_entry(resolved, from)
+        .cloned()
+        .ok_or(EditError::Missing)?;
     delete_menu_entry(user, resolved, from)?;
     // The target's path once `from` is out: an index after it among the
     // same siblings, at any depth along `to`, is one less.
@@ -626,6 +628,8 @@ pub fn revert_qat(user: &mut CuiFile) -> bool {
 
 // ── Right-click menu ─────────────────────────────────────────────────────
 
+use crate::ui::popup::context_menu::{self, ContextEntry};
+
 fn own_context<'u>(
     user: &'u mut CuiFile,
     resolved: &CuiFile,
@@ -636,35 +640,131 @@ fn own_context<'u>(
     user.context_menu.get_or_insert_with(Default::default)
 }
 
-/// Show or hide the right-click menu's row `key`.
-pub fn toggle_context_row(user: &mut CuiFile, resolved: &CuiFile, key: &str) {
+/// The right-click menu's entries as the user has them, arranged by
+/// `change` and kept as their arrangement. A row that comes with OCS taken
+/// out is kept hidden, so it does not come back at the end.
+fn arrange_context<T>(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    change: impl FnOnce(&mut Vec<ContextEntry>) -> Result<T, EditError>,
+) -> Result<T, EditError> {
     let edits = own_context(user, resolved);
-    if let Some(index) = edits.hidden.iter().position(|k| k == key) {
-        edits.hidden.remove(index);
-    } else {
-        edits.hidden.push(key.to_string());
+    let mut entries = context_menu::arranged(&context_menu::catalog_entries(), edits);
+    let before = entries.clone();
+    let out = change(&mut entries)?;
+    for gone in before.iter().filter(|entry| !entries.contains(entry)) {
+        if let ContextEntry::Row(key) = gone {
+            if !edits.hidden.contains(key) {
+                edits.hidden.push(key.clone());
+            }
+        }
     }
+    for entry in &entries {
+        if let ContextEntry::Row(key) = entry {
+            edits.hidden.retain(|hidden| hidden != key);
+        }
+    }
+    edits.order = Some(entries);
+    edits.custom.clear();
+    Ok(out)
 }
 
-/// Add command `command`, titled `title`, to the right-click menu.
-pub fn add_context_command(user: &mut CuiFile, resolved: &CuiFile, title: &str, command: &str) {
-    own_context(user, resolved)
-        .custom
-        .push((title.to_string(), command.to_string()));
+/// The right-click menu's entries as the user has them.
+pub fn context_entries(resolved: &CuiFile) -> Vec<ContextEntry> {
+    context_menu::arranged(
+        &context_menu::catalog_entries(),
+        &resolved.context_menu.clone().unwrap_or_default(),
+    )
 }
 
-/// Take the right-click menu's added command `index` out.
-pub fn delete_context_command(
+/// Put `entry` into the right-click menu after `after` (at the end
+/// without one): its index.
+pub fn insert_context(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    after: Option<usize>,
+    entry: ContextEntry,
+) -> usize {
+    arrange_context(user, resolved, |entries| {
+        let at = after.map_or(entries.len(), |i| (i + 1).min(entries.len()));
+        entries.insert(at, entry);
+        Ok(at)
+    })
+    .unwrap_or_default()
+}
+
+/// Take right-click menu entry `index` out.
+pub fn delete_context(
     user: &mut CuiFile,
     resolved: &CuiFile,
     index: usize,
 ) -> Result<(), EditError> {
-    let edits = own_context(user, resolved);
-    if index >= edits.custom.len() {
-        return Err(EditError::Missing);
-    }
-    edits.custom.remove(index);
-    Ok(())
+    arrange_context(user, resolved, |entries| {
+        if index >= entries.len() {
+            return Err(EditError::Missing);
+        }
+        entries.remove(index);
+        Ok(())
+    })
+}
+
+/// Move right-click menu entry `index` up or down: its new index.
+pub fn move_context(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    index: usize,
+    up: bool,
+) -> Result<usize, EditError> {
+    arrange_context(user, resolved, |entries| {
+        let to = if up {
+            index.checked_sub(1).ok_or(EditError::Missing)?
+        } else if index + 1 < entries.len() {
+            index + 1
+        } else {
+            return Err(EditError::Missing);
+        };
+        entries.swap(index, to);
+        Ok(to)
+    })
+}
+
+/// Move right-click menu entry `from` into the place of entry `to`: its
+/// new index.
+pub fn move_context_to(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    from: usize,
+    to: usize,
+) -> Result<usize, EditError> {
+    arrange_context(user, resolved, |entries| {
+        if from >= entries.len() || to >= entries.len() || from == to {
+            return Err(EditError::Missing);
+        }
+        let entry = entries.remove(from);
+        entries.insert(to, entry);
+        Ok(to)
+    })
+}
+
+/// Change the title or command of the user's command at entry `index`.
+pub fn set_context_command(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    index: usize,
+    change: impl FnOnce(&mut String, &mut String),
+) -> Result<(), EditError> {
+    arrange_context(user, resolved, |entries| match entries.get_mut(index) {
+        Some(ContextEntry::Command(title, command)) => {
+            change(title, command);
+            Ok(())
+        }
+        _ => Err(EditError::Missing),
+    })
+}
+
+/// The right-click menu as shipped again.
+pub fn revert_context(user: &mut CuiFile) -> bool {
+    user.context_menu.take().is_some()
 }
 
 // ── Workspaces ───────────────────────────────────────────────────────────
@@ -880,12 +980,37 @@ mod tests {
         assert_eq!(user.qat.as_ref().unwrap().items.len(), shipped);
         assert!(revert_qat(&mut user));
 
-        toggle_context_row(&mut user, &r, "ERASE");
-        add_context_command(&mut user, &r, "Hatch", "HATCH");
-        assert_eq!(user.context_menu.as_ref().unwrap().hidden, ["ERASE"]);
-        toggle_context_row(&mut user, &r, "ERASE");
-        assert!(user.context_menu.as_ref().unwrap().hidden.is_empty());
-        delete_context_command(&mut user, &r, 0).unwrap();
+        // The right-click menu: arranged as a list, a row taken out kept
+        // hidden, put back no more.
+        let entries = context_entries(&r);
+        let erase = entries
+            .iter()
+            .position(|e| *e == ContextEntry::Row("DeleteSelected".into()))
+            .unwrap();
+        delete_context(&mut user, &r, erase).unwrap();
+        let edits = user.context_menu.clone().unwrap();
+        assert_eq!(edits.hidden, ["DeleteSelected"]);
+        assert_eq!(edits.order.as_ref().unwrap().len(), entries.len() - 1);
+        let r = resolved(&user);
+        let at = insert_context(
+            &mut user,
+            &r,
+            Some(0),
+            ContextEntry::Command("Hatch".into(), "HATCH".into()),
+        );
+        assert_eq!(at, 1);
+        let r = resolved(&user);
+        set_context_command(&mut user, &r, 1, |title, _| *title = "Fill".into()).unwrap();
+        let r = resolved(&user);
+        assert_eq!(move_context(&mut user, &r, 1, true), Ok(0));
+        let r = resolved(&user);
+        assert_eq!(
+            context_entries(&r)[0],
+            ContextEntry::Command("Fill".into(), "HATCH".into())
+        );
+        assert_eq!(move_context_to(&mut user, &r, 0, 2), Ok(2));
+        assert!(revert_context(&mut user));
+        let r = resolved(&user);
 
         edit_workspace(&mut user, &r, "classic", |w| w.ribbon = true).unwrap();
         assert!(resolved(&user).workspace("classic").unwrap().ribbon);
@@ -910,16 +1035,25 @@ mod tests {
                 .collect()
         };
         let before = ids(&user, "draw");
-        assert_eq!(move_item_to(&mut user, &r, "draw", 0, "draw", Some(2)), Ok(2));
+        assert_eq!(
+            move_item_to(&mut user, &r, "draw", 0, "draw", Some(2)),
+            Ok(2)
+        );
         let after = ids(&user, "draw");
         assert_eq!(after[2], before[0]);
         assert_eq!(after[1], before[2]);
         let r = resolved(&user);
-        assert_eq!(move_item_to(&mut user, &r, "draw", 2, "draw", Some(0)), Ok(0));
+        assert_eq!(
+            move_item_to(&mut user, &r, "draw", 2, "draw", Some(0)),
+            Ok(0)
+        );
         assert_eq!(ids(&user, "draw"), before);
         let r = resolved(&user);
         let modify = r.toolbar("modify").unwrap().items.len();
-        assert_eq!(move_item_to(&mut user, &r, "draw", 0, "modify", None), Ok(modify));
+        assert_eq!(
+            move_item_to(&mut user, &r, "draw", 0, "modify", None),
+            Ok(modify)
+        );
         assert_eq!(ids(&user, "modify").last(), Some(&before[0]));
         let r = resolved(&user);
         assert!(move_item_to(&mut user, &r, "draw", 1, "draw", Some(1)).is_err());
@@ -932,8 +1066,13 @@ mod tests {
             _ => String::new(),
         };
         let first = title(&r, &("file".into(), vec![0]));
-        let to = move_menu_entry_to(&mut user, &r, &("file".into(), vec![0]), &("file".into(), vec![2]))
-            .unwrap();
+        let to = move_menu_entry_to(
+            &mut user,
+            &r,
+            &("file".into(), vec![0]),
+            &("file".into(), vec![2]),
+        )
+        .unwrap();
         assert_eq!(to.1, [2]);
         assert_eq!(title(&resolved(&user), &to), first);
         let r = resolved(&user);
@@ -941,7 +1080,10 @@ mod tests {
             &mut user,
             &r,
             &("file".into(), vec![]),
-            MenuItem::Sub(super::super::Menu { title: "Sub".into(), ..Default::default() }),
+            MenuItem::Sub(super::super::Menu {
+                title: "Sub".into(),
+                ..Default::default()
+            }),
         )
         .unwrap();
         let r = resolved(&user);
@@ -955,10 +1097,22 @@ mod tests {
 
         // The QAT.
         let r = resolved(&user);
-        let qat: Vec<String> = r.qat.as_ref().unwrap().items.iter().map(|i| format!("{i:?}")).collect();
+        let qat: Vec<String> = r
+            .qat
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .map(|i| format!("{i:?}"))
+            .collect();
         assert_eq!(move_qat_to(&mut user, &r, 0, 1), Ok(1));
-        let now: Vec<String> =
-            resolved(&user).qat.unwrap().items.iter().map(|i| format!("{i:?}")).collect();
+        let now: Vec<String> = resolved(&user)
+            .qat
+            .unwrap()
+            .items
+            .iter()
+            .map(|i| format!("{i:?}"))
+            .collect();
         assert_eq!(now[1], qat[0]);
         assert_eq!(now[0], qat[1]);
     }
