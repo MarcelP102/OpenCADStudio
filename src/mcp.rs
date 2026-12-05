@@ -88,7 +88,7 @@ const MODERN_PROTOCOL_VERSION: &str = "2026-07-28";
 /// `compare_captures` joined `ocs_read` for stateless visual diffing of cached captures (with optional `include_diff_image`).
 /// `takeoff` gained optional `output_path` and `format` for direct CSV/JSON file export.
 #[cfg(test)]
-const TOOL_SCHEMA_DIGEST: &str = "d8fa41833639fc5dd42b3c0321d6594920b3fbb32fdef023ff6d6ea9f8db6320";
+const TOOL_SCHEMA_DIGEST: &str = "b4378d13967cc8a67c5c63976d2c99e1447115ef37a1b06b596dcad90150af94";
 const MAX_REQUEST: usize = 1_048_576;
 const MAX_RESPONSE: u64 = 16 * 1024 * 1024;
 const CACHE_TTL_MS: u64 = 3_600_000;
