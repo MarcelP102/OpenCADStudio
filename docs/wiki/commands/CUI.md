@@ -46,7 +46,7 @@ The menu shown with no command running, edited as a menu: add a command or a sep
 ## Ribbon
 The ribbon's own tabs and panels stay as they come with OCS. On the **Ribbon** tab you build your own:
 
-- **Panels**: right-click **Panels** and choose **New Panel**. A panel has its **Panel Dialog Box Launcher**, **Row 1** and the **‹SLIDEOUT›** line. Drag commands from the right into a row; right-click for **New Row**, **New Sub-Panel** (rows stacked beside the other items of a row), a flyout or a control, **Copy**, **Paste**, **Move up**, **Move down** and **Delete**. Drag an item to move it, also into a sub-panel. Rows below the ‹SLIDEOUT› line show only when the panel is opened from its title; move a row down past the line to put it there.
+- **Panels**: right-click **Panels** and choose **New Panel**. A panel has its **Panel Dialog Box Launcher**, **Row 1** and the **‹SLIDEOUT›** line. Drag commands from the right into a row; right-click for **New Row**, **New Sub-Panel** (rows stacked beside the other items of a row), a split button, a control or a separator, **Copy**, **Paste**, **Move up**, **Move down** and **Delete**. Drag an item to move it, also into a sub-panel. Rows below the ‹SLIDEOUT› line show only when the panel is opened from its title; move a row down past the line to put it there.
 - **Tabs**: right-click **Tabs** and choose **New Tab**, then drag a panel onto it, or **Copy** a panel and **Paste** it on the tab. **My Tools** comes with OCS. A tab without panels does not show; a new tab is added to the workspace in use.
 - **Panels that come with OCS** are listed greyed under Panels: **Duplicate** or **Copy** one to start a panel of your own from it.
 
@@ -57,11 +57,15 @@ The picked panel shows in **Panel Preview** as the ribbon draws it, its slideout
 | Panel | Title, KeyTip (shown on its folded button) |
 | Panel Dialog Box Launcher | The command the ↘ in the panel title runs |
 | Button | Button Style, Title, Command, Help, Small and Large image |
-| Flyout | Button Style, Title, Show label, Follow last used, and its tools: drag tools onto it to add them |
+| Split button | Button Style, Title, Behavior. Its tools and separators are listed under it in the tree: drag tools onto it or between them, drag them to reorder, right-click to add a separator, move or delete one; pick one for its own properties |
 | Control | Layer, Color, Linetype, Lineweight and the styles show their lists; the others are a button running their command |
 | Tab | Title, KeyTip |
 
 **Button Style**: *Large with text (vertical)*, *Large with text (horizontal)*, *Small with text*, *Small without text* or *Large without text*. When the ribbon gets narrow, large buttons draw small, then the panel folds to one button that opens it.
+
+**Behavior** of a split button, what its face does after a tool is picked from its list: *Follow the last pick* (the face becomes that tool), *Follow, keep its text* (it runs and shows that tool but keeps its own title, like **Circle ▾**), or *Keep the first tool*. A large split button lists its tools with large icons.
+
+Your panels are drawn like the ribbon's own: the same buttons and lists, a slide-out that opens over the title, closes when the pointer leaves, and can be pinned from its footer. Text you type in a property takes effect when you press Enter, pick another row, or press Apply or OK.
 
 Right-click a ribbon button and choose **Add to My Tools** to put its command on the last panel of My Tools (a panel is made when there is none); choose it again to take it off your panels.
 

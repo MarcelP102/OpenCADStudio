@@ -355,6 +355,15 @@ mod tests {
             .expect("Circle stays a large dropdown labelled Circle");
         ribbon.active = index;
         assert!(ribbon.ribbon_dropdown(circle).is_some(), "its list is found");
+        // Its key tip opens its list, at the anchor the dropdown reports;
+        // every code of the tab differs.
+        let tips = ribbon.user_module_tips(index);
+        assert!(tips.iter().any(|tip| tip.anchor == circle && tip.code.is_some()));
+        let mut codes: Vec<_> = tips.iter().filter_map(|tip| tip.code.clone()).collect();
+        let all = codes.len();
+        codes.sort();
+        codes.dedup();
+        assert_eq!(codes.len(), all, "no two key tips alike");
         let _ = ribbon.tool_area(false, false, false, None, CollapseMode::Full);
     }
 
