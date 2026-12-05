@@ -148,6 +148,54 @@ pub struct SplitDef {
     pub behavior: SplitBehavior,
 }
 
+/// A line of a split button's list: a tool, or a separator.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SplitEntry {
+    Tool(Tool),
+    Separator,
+}
+
+impl SplitDef {
+    /// Its list in order: the tools, with the separators between them.
+    pub fn entries(&self) -> Vec<SplitEntry> {
+        let mut out = Vec::new();
+        for (index, tool) in self.tools.iter().enumerate() {
+            if self.breaks.contains(&index) {
+                out.push(SplitEntry::Separator);
+            }
+            out.push(SplitEntry::Tool(tool.clone()));
+        }
+        if self.breaks.contains(&self.tools.len()) {
+            out.push(SplitEntry::Separator);
+        }
+        out
+    }
+
+    /// Set its list from `entries`.
+    pub fn set_entries(&mut self, entries: Vec<SplitEntry>) {
+        self.tools.clear();
+        self.breaks.clear();
+        for entry in entries {
+            match entry {
+                SplitEntry::Tool(tool) => self.tools.push(tool),
+                SplitEntry::Separator => {
+                    if !self.breaks.contains(&self.tools.len()) {
+                        self.breaks.push(self.tools.len());
+                    }
+                }
+            }
+        }
+    }
+
+    /// Change its list with `change`; what `change` answers.
+    pub fn with_entries<T>(&mut self, change: impl FnOnce(&mut Vec<SplitEntry>) -> T) -> T {
+        let mut entries = self.entries();
+        let out = change(&mut entries);
+        self.set_entries(entries);
+        out
+    }
+}
+
 /// One thing in a panel row.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PanelItem {
@@ -239,6 +287,9 @@ pub enum Part {
     Row(RowPath),
     /// Item `usize` of a row.
     Item(RowPath, usize),
+    /// Entry `.2` (a tool or a separator, see [`SplitDef::entries`]) of the
+    /// split button that is item `.1` of the row.
+    Entry(RowPath, usize, usize),
 }
 
 /// The row at `path` in `rows`.

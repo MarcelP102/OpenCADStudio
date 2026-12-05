@@ -301,6 +301,7 @@ impl OpenCADStudio {
                         | TreeTarget::ShippedPanel(..)
                         | TreeTarget::RibbonTabPanel(..)
                         | TreeTarget::PanelPart(_, crate::ui::cui::ribbon::Part::Item(..))
+                        | TreeTarget::PanelPart(_, crate::ui::cui::ribbon::Part::Entry(..))
                 ) =>
             {
                 Some(target.clone())

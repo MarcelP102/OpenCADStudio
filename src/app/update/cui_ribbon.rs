@@ -6,7 +6,7 @@ use iced::Task;
 use crate::app::OpenCADStudio;
 use crate::ui::cui::edit::alias_for;
 use crate::ui::cui::edit_ribbon as er;
-use crate::ui::cui::ribbon::{ButtonStyle, SplitDef, Part, PanelItem, PanelRow};
+use crate::ui::cui::ribbon::{ButtonStyle, Part, PanelItem, PanelRow, SplitDef, SplitEntry};
 use crate::ui::cui::{ControlKind, CuiFile, Image, Tool};
 use crate::ui::message::Message;
 use crate::ui::window::cui_editor::ribbon::{panel_key, tab_key, RibbonClip, RibbonEdit};
@@ -96,7 +96,17 @@ impl OpenCADStudio {
             return Task::none();
         }
         let tool = self.panel_tool(&alias, &draft);
-        // Onto a flyout: into its list.
+        // Onto an entry of a split button's list: after it.
+        if let Some(Part::Entry(path, index, entry)) = &part {
+            let (path, index, entry) = (path.clone(), *index, *entry);
+            if let Some(new) = self.edit_cui(|user, resolved| {
+                er::insert_entry(user, resolved, &alias, &path, index, Some(entry), SplitEntry::Tool(tool))
+            }) {
+                self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
+            }
+            return Task::none();
+        }
+        // Onto a split button: at the end of its list.
         if let Some(Part::Item(path, index)) = &part {
             let flyout = self
                 .cui
@@ -107,14 +117,11 @@ impl OpenCADStudio {
                 .is_some_and(|item| matches!(item, PanelItem::Split(_)));
             if flyout {
                 let (path, index) = (path.clone(), *index);
-                self.edit_cui(|user, resolved| {
-                    er::set_item(user, resolved, &alias, &path, index, |item| {
-                        if let PanelItem::Split(flyout) = item {
-                            flyout.tools.push(tool);
-                        }
-                    })
-                });
-                self.set_ribbon_pick(Some(target));
+                if let Some(new) = self.edit_cui(|user, resolved| {
+                    er::insert_entry(user, resolved, &alias, &path, index, None, SplitEntry::Tool(tool))
+                }) {
+                    self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
+                }
                 return Task::none();
             }
         }
@@ -135,6 +142,17 @@ impl OpenCADStudio {
     /// place of another, a panel goes onto a tab, a tab's panel moves.
     pub(super) fn ribbon_move_row(&mut self, from: TreeTarget, to: TreeTarget) {
         match (from, to) {
+            (
+                TreeTarget::PanelPart(from_alias, Part::Entry(from_path, from_index, from)),
+                TreeTarget::PanelPart(to_alias, Part::Entry(to_path, to_index, to)),
+            ) if from_alias == to_alias && from_path == to_path && from_index == to_index => {
+                if let Some(at) = self.edit_cui(|user, resolved| {
+                    er::move_entry_to(user, resolved, &from_alias, &from_path, from_index, from, to)
+                }) {
+                    self.set_ribbon_pick(Some(TreeTarget::PanelPart(to_alias, at)));
+                }
+            }
+            (TreeTarget::PanelPart(_, Part::Entry(..)), _) => {}
             (TreeTarget::PanelPart(from_alias, from_part), TreeTarget::PanelPart(to_alias, to_part))
                 if from_alias == to_alias =>
             {
@@ -271,6 +289,13 @@ impl OpenCADStudio {
 
     /// Change the picked button's or flyout's tool (a flyout: its title).
     fn edit_picked_tool(&mut self, change: impl FnOnce(&mut Tool), flyout_title: Option<String>) {
+        // A tool of a split button's list.
+        if let Some(TreeTarget::PanelPart(alias, Part::Entry(path, index, entry))) = self.ribbon_pick() {
+            self.edit_cui(|user, resolved| {
+                er::set_entry_tool(user, resolved, &alias, &path, index, entry, change)
+            });
+            return;
+        }
         self.edit_picked_panel_item(|item| match item {
             PanelItem::Button { tool, .. } => change(tool),
             PanelItem::Split(flyout) => {
@@ -369,6 +394,19 @@ impl OpenCADStudio {
                 close_menu(self);
                 if let Some((alias, part)) = picked_part(picked.as_ref()) {
                     if let Some(new) = self.edit_cui(|user, resolved| er::new_row(user, resolved, &alias, part.as_ref())) {
+                        self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
+                    }
+                }
+            }
+            // A separator in a split button's list goes after the entry.
+            RibbonEdit::AddSeparator
+                if matches!(picked, Some(TreeTarget::PanelPart(_, Part::Entry(..)))) =>
+            {
+                close_menu(self);
+                if let Some(TreeTarget::PanelPart(alias, Part::Entry(path, index, entry))) = picked {
+                    if let Some(new) = self.edit_cui(|user, resolved| {
+                        er::insert_entry(user, resolved, &alias, &path, index, Some(entry), SplitEntry::Separator)
+                    }) {
                         self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
                     }
                 }
@@ -586,13 +624,6 @@ impl OpenCADStudio {
                 close_menu(self);
             }
             RibbonEdit::Draft(..) | RibbonEdit::Commit => {}
-            RibbonEdit::RemoveFlyoutTool(index) => self.edit_picked_panel_item(|item| {
-                if let PanelItem::Split(flyout) = item {
-                    if index < flyout.tools.len() {
-                        flyout.tools.remove(index);
-                    }
-                }
-            }),
         }
         Task::none()
     }

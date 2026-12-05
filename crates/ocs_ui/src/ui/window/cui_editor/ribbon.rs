@@ -8,7 +8,7 @@ use iced::Element;
 
 use super::{msg, Ctx, Msg, Node, TreeTarget};
 use crate::ui::cui::ribbon::{
-    row_at, ButtonStyle, Part, PanelItem, PanelRow, RibbonPanelDef, MY_TOOLS,
+    row_at, ButtonStyle, Part, PanelItem, PanelRow, RibbonPanelDef, SplitEntry, MY_TOOLS,
 };
 use crate::ui::cui::{ControlKind, Image};
 use crate::ui::dropdown_list::DropdownList;
@@ -51,8 +51,6 @@ pub enum RibbonEdit {
     Behavior(crate::ui::cui::ribbon::SplitBehavior),
     AddSeparator,
     Control(ControlKind),
-    /// Take the `usize`th tool off the picked flyout.
-    RemoveFlyoutTool(usize),
     /// Text typed into a property, waiting for Enter.
     Draft(Field, String),
     /// Enter in a property: the draft takes effect.
@@ -228,6 +226,31 @@ fn panel_rows<'a>(
                 let mut inner = path.clone();
                 inner.push(index);
                 panel_rows(ctx, alias, sub, &inner, 0, depth + 2, out);
+            }
+            // A split button's list under it: its tools and separators.
+            if let PanelItem::Split(split) = item {
+                for (entry_index, entry) in split.entries().iter().enumerate() {
+                    let target = TreeTarget::PanelPart(
+                        alias.to_string(),
+                        Part::Entry(path.clone(), index, entry_index),
+                    );
+                    let line = match entry {
+                        SplitEntry::Tool(tool) => row_line(
+                            ctx,
+                            crate::ui::ribbon::tool_label(tool),
+                            depth + 2,
+                            target.clone(),
+                        )
+                        .icon(crate::ui::icons::tool(
+                            crate::ui::toolbars::button::tool_picture(tool, None),
+                            crate::ui::style::kit_metrics::ROW_ICON,
+                        )),
+                        SplitEntry::Separator => {
+                            row_line(ctx, "———".to_string(), depth + 2, target.clone())
+                        }
+                    };
+                    out.push(super::tree::drop_target(ctx, line.view(), target));
+                }
             }
         }
     }
@@ -405,6 +428,15 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
                     out.push(Item::Separator);
                     out.push(item!("delete", RibbonEdit::Delete));
                 }
+                Part::Entry(..) => {
+                    return Some(vec![
+                        item!("append-separator", RibbonEdit::AddSeparator),
+                        Item::Separator,
+                        item!("move-up", RibbonEdit::Move(true)),
+                        item!("move-down", RibbonEdit::Move(false)),
+                        item!("delete", RibbonEdit::Delete),
+                    ]);
+                }
             }
             out
         }
@@ -472,6 +504,25 @@ fn style_select<'a>(ctx: &Ctx<'a>, current: ButtonStyle) -> Element<'a, Message>
     )
 }
 
+/// The properties of a tool of a split button's list.
+fn tool_props<'a>(ctx: &Ctx<'a>, tool: &crate::ui::cui::Tool) -> Vec<Element<'a, Message>> {
+    vec![
+        kit::form::section(crate::tr!("cui", "tool-props")),
+        kit::form::row(crate::tr!("cui", "prop-title"), field(ctx, Field::ToolTitle, &tool.title)),
+        kit::form::row(crate::tr!("cui", "prop-command"), field(ctx, Field::Command, &tool.command)),
+        kit::form::row(crate::tr!("cui", "prop-help"), field(ctx, Field::Help, &tool.help)),
+        kit::form::row(
+            crate::tr!("cui", "prop-image-small"),
+            field(ctx, Field::SmallImage, &image_text(&tool.small)),
+        ),
+        kit::form::row(
+            crate::tr!("cui", "prop-image-large"),
+            field(ctx, Field::LargeImage, &image_text(&tool.large)),
+        ),
+        kit::form::hint(crate::tr!("cui", "image-hint"), false),
+    ]
+}
+
 fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message>> {
     match item {
         PanelItem::Button { tool, style } => vec![
@@ -509,12 +560,6 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
                     ),
                 ),
             ];
-            for (index, tool) in flyout.tools.iter().enumerate() {
-                out.push(kit::form::row(
-                    crate::ui::ribbon::tool_label(tool),
-                    kit::form::button("✕", edit(RibbonEdit::RemoveFlyoutTool(index))),
-                ));
-            }
             out.push(kit::form::hint(crate::tr!("cui", "flyout-tools-hint"), false));
             out
         }
@@ -613,6 +658,19 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
                 Part::Item(path, index) => {
                     if let Some(item) = row_at(&panel.rows, path).and_then(|row| row.items.get(*index)) {
                         out.extend(item_props(ctx, item));
+                    }
+                }
+                Part::Entry(path, index, entry) => {
+                    let entry = match row_at(&panel.rows, path).and_then(|row| row.items.get(*index)) {
+                        Some(PanelItem::Split(split)) => split.entries().get(*entry).cloned(),
+                        _ => None,
+                    };
+                    match entry {
+                        Some(SplitEntry::Tool(tool)) => out.extend(tool_props(ctx, &tool)),
+                        Some(SplitEntry::Separator) => {
+                            out.push(kit::form::hint(crate::tr!("cui", "separator-hint"), false))
+                        }
+                        None => {}
                     }
                 }
             }

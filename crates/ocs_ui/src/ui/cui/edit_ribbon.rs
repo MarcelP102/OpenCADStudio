@@ -6,7 +6,7 @@
 use super::edit::{alias_for, unique, EditError};
 use super::ribbon::{
     row_at, row_at_mut, rows_of_mut, ButtonStyle, Part, PanelItem, PanelRow, RibbonPanelDef,
-    RibbonTabDef, RowPath, MY_TOOLS,
+    RibbonTabDef, RowPath, SplitDef, SplitEntry, MY_TOOLS,
 };
 use super::{CuiFile, Tool};
 
@@ -280,7 +280,9 @@ pub fn set_tab(
 /// slideout's first for the slideout line), made when missing.
 fn place_for(panel: &mut RibbonPanelDef, part: Option<&Part>) -> (RowPath, usize) {
     match part {
-        Some(Part::Item(path, index)) if row_at(&panel.rows, path).is_some() => {
+        Some(Part::Item(path, index) | Part::Entry(path, index, _))
+            if row_at(&panel.rows, path).is_some() =>
+        {
             (path.clone(), index + 1)
         }
         Some(Part::Row(path)) => {
@@ -355,7 +357,7 @@ pub fn new_row(
 ) -> Result<Part, EditError> {
     let panel = own_panel(user, resolved, alias)?;
     let path = match part {
-        Some(Part::Row(path) | Part::Item(path, _)) => path.clone(),
+        Some(Part::Row(path) | Part::Item(path, _) | Part::Entry(path, _, _)) => path.clone(),
         Some(Part::Slideout) => {
             let at = panel.slideout_from.unwrap_or(panel.rows.len()).min(panel.rows.len());
             panel.rows.insert(at, PanelRow::default());
@@ -407,6 +409,16 @@ pub fn delete_part(
                 return Err(EditError::Missing);
             }
             row.items.remove(*index);
+        }
+        Part::Entry(path, index, entry) => {
+            split_mut(panel, path, *index)?.with_entries(|entries| {
+                if *entry < entries.len() {
+                    entries.remove(*entry);
+                    Ok(())
+                } else {
+                    Err(EditError::Missing)
+                }
+            })?;
         }
         Part::Row(path) => {
             let top = path.len() == 1;
@@ -490,8 +502,98 @@ pub fn move_part(
             }
             Ok(Part::Row(new_path))
         }
+        Part::Entry(path, index, entry) => {
+            let to = split_mut(panel, path, *index)?.with_entries(|entries| {
+                let to = if up {
+                    entry.checked_sub(1)
+                } else {
+                    Some(entry + 1).filter(|to| *to < entries.len())
+                }?;
+                entries.swap(*entry, to);
+                Some(to)
+            });
+            let to = to.ok_or(EditError::Missing)?;
+            Ok(Part::Entry(path.clone(), *index, to))
+        }
         Part::Launcher | Part::Slideout => Err(EditError::Missing),
     }
+}
+
+/// The split button that is item `index` of row `path` of `panel`.
+fn split_mut<'p>(
+    panel: &'p mut RibbonPanelDef,
+    path: &[usize],
+    index: usize,
+) -> Result<&'p mut SplitDef, EditError> {
+    match row_at_mut(&mut panel.rows, path).and_then(|row| row.items.get_mut(index)) {
+        Some(PanelItem::Split(split)) => Ok(split),
+        _ => Err(EditError::Missing),
+    }
+}
+
+/// Put `entry` into the list of the split button that is item `index` of
+/// row `path`: after entry `after`, at the end without one. Its part.
+pub fn insert_entry(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    alias: &str,
+    path: &[usize],
+    index: usize,
+    after: Option<usize>,
+    entry: SplitEntry,
+) -> Result<Part, EditError> {
+    let panel = own_panel(user, resolved, alias)?;
+    let at = split_mut(panel, path, index)?.with_entries(|entries| {
+        let at = after.map_or(entries.len(), |after| (after + 1).min(entries.len()));
+        entries.insert(at, entry);
+        at
+    });
+    Ok(Part::Entry(path.to_vec(), index, at))
+}
+
+/// Entry `from` of a split button dragged onto entry `to` of the same
+/// list: it takes its place. Where it lands.
+pub fn move_entry_to(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    alias: &str,
+    path: &[usize],
+    index: usize,
+    from: usize,
+    to: usize,
+) -> Result<Part, EditError> {
+    let panel = own_panel(user, resolved, alias)?;
+    let at = split_mut(panel, path, index)?.with_entries(|entries| {
+        if from >= entries.len() {
+            return None;
+        }
+        let entry = entries.remove(from);
+        let at = to.min(entries.len());
+        entries.insert(at, entry);
+        Some(at)
+    });
+    let at = at.ok_or(EditError::Missing)?;
+    Ok(Part::Entry(path.to_vec(), index, at))
+}
+
+/// Change the tool that is entry `entry` of a split button's list.
+pub fn set_entry_tool(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    alias: &str,
+    path: &[usize],
+    index: usize,
+    entry: usize,
+    change: impl FnOnce(&mut Tool),
+) -> Result<(), EditError> {
+    let panel = own_panel(user, resolved, alias)?;
+    split_mut(panel, path, index)?.with_entries(|entries| match entries.get_mut(entry) {
+        Some(SplitEntry::Tool(tool)) => {
+            change(tool);
+            Ok(())
+        }
+        _ => Err(EditError::Missing),
+    })
 }
 
 /// Item `from` of panel `alias` dragged onto `to` (an item: it takes its
@@ -835,5 +937,71 @@ mod tests {
         assert_ne!(copy, alias);
         let copied = cui.resolved().ribbon_panel(&copy).expect("copy");
         assert_ne!(copied.tools()[0].id, panel.tools()[0].id);
+    }
+
+    /// A split button's list is edited entry by entry: a tool after another,
+    /// a separator, moved by drag and up, deleted.
+    #[test]
+    fn a_split_buttons_list_is_edited_entry_by_entry() {
+        use crate::ui::cui::ribbon::{SplitDef, SplitEntry};
+        let mut cui = cui();
+        let alias = edit(&mut cui, |user, resolved| new_panel(user, resolved, "P"));
+        let split = PanelItem::Split(SplitDef {
+            id: "s".into(),
+            title: "Circle".into(),
+            ..SplitDef::default()
+        });
+        let Part::Item(path, index) = edit(&mut cui, |user, resolved| {
+            insert_item(user, resolved, &alias, None, split).expect("in")
+        }) else {
+            panic!("an item");
+        };
+        let tool = |command: &str| {
+            SplitEntry::Tool(Tool {
+                command: command.into(),
+                ..Tool::default()
+            })
+        };
+        for command in ["A", "B"] {
+            edit(&mut cui, |user, resolved| {
+                insert_entry(user, resolved, &alias, &path, index, None, tool(command)).expect("in")
+            });
+        }
+        edit(&mut cui, |user, resolved| {
+            insert_entry(user, resolved, &alias, &path, index, Some(0), SplitEntry::Separator)
+        })
+        .expect("separator");
+        edit(&mut cui, |user, resolved| {
+            insert_entry(user, resolved, &alias, &path, index, Some(0), tool("C"))
+        })
+        .expect("after A");
+        let commands = |cui: &Cui| -> Vec<String> {
+            match &cui.resolved().ribbon_panel(&alias).expect("panel").rows[0].items[index] {
+                PanelItem::Split(split) => split
+                    .entries()
+                    .iter()
+                    .map(|entry| match entry {
+                        SplitEntry::Tool(tool) => tool.command.clone(),
+                        SplitEntry::Separator => "|".into(),
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            }
+        };
+        assert_eq!(commands(&cui), ["A", "C", "|", "B"]);
+        // B dragged onto A's place, then the separator up, then deleted.
+        edit(&mut cui, |user, resolved| move_entry_to(user, resolved, &alias, &path, index, 3, 0))
+            .expect("moved");
+        assert_eq!(commands(&cui), ["B", "A", "C", "|"]);
+        edit(&mut cui, |user, resolved| {
+            move_part(user, resolved, &alias, &Part::Entry(path.clone(), index, 3), true)
+        })
+        .expect("up");
+        assert_eq!(commands(&cui), ["B", "A", "|", "C"]);
+        edit(&mut cui, |user, resolved| {
+            delete_part(user, resolved, &alias, &Part::Entry(path.clone(), index, 2))
+        })
+        .expect("deleted");
+        assert_eq!(commands(&cui), ["B", "A", "C"]);
     }
 }
