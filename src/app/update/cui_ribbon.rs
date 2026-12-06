@@ -34,7 +34,7 @@ fn picked_part(target: Option<&TreeTarget>) -> Option<(String, Option<Part>)> {
 }
 
 impl OpenCADStudio {
-    fn ribbon_pick(&self) -> Option<TreeTarget> {
+    pub(super) fn ribbon_pick(&self) -> Option<TreeTarget> {
         self.cui_editor.as_ref()?.ribbon_pick.clone()
     }
 
@@ -288,7 +288,7 @@ impl OpenCADStudio {
     }
 
     /// Change the picked button's or flyout's tool (a flyout: its title).
-    fn edit_picked_tool(&mut self, change: impl FnOnce(&mut Tool), flyout_title: Option<String>) {
+    pub(super) fn edit_picked_tool(&mut self, change: impl FnOnce(&mut Tool), flyout_title: Option<String>) {
         // A tool of a split button's list.
         if let Some(TreeTarget::PanelPart(alias, Part::Entry(path, index, entry))) = self.ribbon_pick() {
             self.edit_cui(|user, resolved| {
@@ -336,6 +336,7 @@ impl OpenCADStudio {
             | RibbonEdit::KeyTip(_)
             | RibbonEdit::Launcher(_)
             | RibbonEdit::ToolTitle(_)
+            | RibbonEdit::Name(_)
             | RibbonEdit::Command(_)
             | RibbonEdit::Help(_)
             | RibbonEdit::SmallImage(_)
@@ -602,11 +603,14 @@ impl OpenCADStudio {
                 });
                 close_menu(self);
             }
-            RibbonEdit::ToolTitle(text) => self.edit_picked_tool(|tool| tool.title = text.clone(), Some(text.clone())),
-            RibbonEdit::Command(text) => self.edit_picked_tool(|tool| tool.command = text, None),
-            RibbonEdit::Help(text) => self.edit_picked_tool(|tool| tool.help = text, None),
-            RibbonEdit::SmallImage(text) => self.edit_picked_tool(|tool| tool.small = Image::from_attr(&text), None),
-            RibbonEdit::LargeImage(text) => self.edit_picked_tool(|tool| tool.large = Image::from_attr(&text), None),
+            // A button's own label (a split button's text); its command's
+            // name, macro, help and pictures for every place that uses it.
+            RibbonEdit::ToolTitle(text) => self.edit_picked_tool(|tool| tool.label = text.clone(), Some(text.clone())),
+            RibbonEdit::Name(text) => self.edit_picked_command(|command| command.name = text),
+            RibbonEdit::Command(text) => self.edit_picked_command(|command| command.macro_ = text),
+            RibbonEdit::Help(text) => self.edit_picked_command(|command| command.help = text),
+            RibbonEdit::SmallImage(text) => self.edit_picked_command(|command| command.small = Image::from_attr(&text)),
+            RibbonEdit::LargeImage(text) => self.edit_picked_command(|command| command.large = Image::from_attr(&text)),
             RibbonEdit::Behavior(behavior) => {
                 self.edit_picked_panel_item(|item| {
                     if let PanelItem::Split(split) = item {

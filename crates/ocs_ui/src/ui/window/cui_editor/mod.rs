@@ -198,6 +198,9 @@ pub enum Dialog {
     /// The window closed (Cancel, ✕ or Esc) with edits not applied: apply
     /// them, drop them, or go back to the window.
     ConfirmClose,
+    /// Delete a command of the user's: it names the places that use it,
+    /// which go too.
+    ConfirmDelete(String),
 }
 
 /// A field of the "Add tool" dialog.
@@ -217,6 +220,18 @@ pub struct Draft {
     pub cui: crate::ui::cui::merge::Cui,
     pub layouts: std::collections::BTreeMap<String, crate::ui::toolbars::ToolbarLayout>,
     pub sizes: std::collections::BTreeMap<String, u8>,
+}
+
+/// What the Command List lists.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum CommandFilter {
+    /// The commands of the customization files.
+    #[default]
+    Cui,
+    /// Every command OCS knows.
+    All,
+    /// The tools of one toolbar (by its shown title).
+    Toolbox(String),
 }
 
 /// The window's own state.
@@ -243,6 +258,14 @@ pub struct State {
     pub dialog_grab: Option<Option<iced::Point>>,
     /// Toolboxes folded open in the available tools.
     pub open_toolboxes: BTreeSet<String>,
+    /// The command picked in the Command List; its properties show until
+    /// a row of the tree is picked.
+    pub command_pick: Option<String>,
+    /// What the Command List lists.
+    pub command_filter: CommandFilter,
+    /// Said once, at the top of the window: the tools of a file read that
+    /// got a command of their own.
+    pub note: Option<String>,
     /// The picked toolbar (alias).
     pub toolbar: Option<String>,
     /// The picked item of that toolbar.
@@ -367,6 +390,22 @@ pub enum Msg {
     Rows(String),
     X(String),
     Y(String),
+    // A command's properties (its name, macro, help and pictures: the
+    // messages below) and a place's own.
+    /// A menu item's own label.
+    Label(String),
+    /// Pick a command of the Command List (none: the tree's pick again).
+    PickCommand(Option<String>),
+    /// What the Command List lists.
+    CommandFilter(CommandFilter),
+    /// A new command of the user's, picked.
+    NewCommand,
+    /// Put the shipped command back.
+    RevertCommand(String),
+    /// Ask to delete the user's command.
+    DeleteCommand(String),
+    /// The answer: delete it and its places, or not.
+    DeleteCommandAnswer(bool),
     // Tool, flyout and control properties.
     ToolTitle(String),
     Help(String),
@@ -471,6 +510,9 @@ pub struct Ctx<'a> {
     pub ribbon: Option<&'a crate::ui::ribbon::Ribbon>,
     /// What the toolbar preview is drawn with, as the toolbars on screen.
     pub toolbar_look: Option<ToolbarLook<'a>>,
+    /// The commands of the shipped and partial files: a command among them
+    /// is reverted, not deleted.
+    pub base: Vec<crate::ui::cui::command::CommandDef>,
 }
 
 /// The toolbars' button size, flyout faces and controls, for the toolbar

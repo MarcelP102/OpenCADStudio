@@ -15,6 +15,7 @@ fn tool(id: &str, title: &str, command: &str) -> Tool {
 fn sample() -> CuiFile {
     CuiFile {
         group: "OCS".into(),
+        commands: Vec::new(),
         toolbars: vec![
             Toolbar {
                 alias: "draw".into(),
@@ -42,6 +43,7 @@ fn sample() -> CuiFile {
                         shortcut: String::new(),
                         small: Some(Image::File("/home/me/my icon.svg".into())),
                         large: Some(Image::File("C:\\icons\\big.png".into())),
+                        ..Tool::default()
                     }),
                 ],
                 extra: Vec::new(),
@@ -466,7 +468,18 @@ mod merging {
         store::save_partials(&[partial()]).expect("saves partials");
         let loaded = store::load();
         assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
-        assert_eq!(loaded.cui.user().toolbars, user.toolbars);
+        // Its tool now refers to the command it was written out as.
+        let mine = loaded.cui.resolved().toolbar("mine").expect("mine");
+        match (&mine.items[..], &user.toolbars[0].items[..]) {
+            ([ToolbarItem::Tool(read)], [ToolbarItem::Tool(saved)]) => {
+                assert!(!read.cmd.is_empty());
+                assert_eq!(
+                    (&read.title, &read.command, &read.small),
+                    (&saved.title, &saved.command, &saved.small)
+                );
+            }
+            other => panic!("{other:?}"),
+        }
         assert_eq!(loaded.cui.partials().len(), 1);
         assert!(loaded.cui.resolved().toolbar("ET:Blocks").is_some());
 
@@ -527,4 +540,165 @@ fn a_flyouts_toolbar_is_an_ordinary_toolbar() {
     assert!(!write(&file).contains("flyoutOnly"));
     let groups = crate::ui::toolbars::menu::groups(&file, &[]);
     assert!(groups[0].1.iter().any(|(alias, _)| alias == "fly-x"));
+}
+
+
+mod commands {
+    use super::super::command::{adopt, id_for, places_of, plain_name, CommandDef};
+    use super::super::merge::Cui;
+    use super::super::xml::{read, write};
+    use super::super::*;
+
+    fn whole(id: &str, title: &str, command: &str) -> Tool {
+        Tool {
+            id: id.into(),
+            title: title.into(),
+            command: command.into(),
+            ..Tool::default()
+        }
+    }
+
+    fn bar(alias: &str, tools: Vec<Tool>) -> Toolbar {
+        Toolbar {
+            alias: alias.into(),
+            title: alias.into(),
+            items: tools.into_iter().map(ToolbarItem::Tool).collect(),
+            ..Toolbar::default()
+        }
+    }
+
+    #[test]
+    fn ids_come_from_the_macro_and_stay_unique() {
+        assert_eq!(id_for("^C^C_ZOOM _E", |_| false), "zoom-e");
+        assert_eq!(id_for("LINE", |id| id == "line"), "line-2");
+        assert_eq!(id_for("  ", |_| false), "command");
+        assert_eq!(plain_name("&File && Edit"), "File & Edit");
+    }
+
+    /// Identical copies become one command; a differing title stays the
+    /// place's label; a picture one copy lacks is no difference.
+    #[test]
+    fn copies_of_a_command_become_one() {
+        let mut file = CuiFile {
+            toolbars: vec![bar(
+                "draw",
+                vec![
+                    whole("a", "Open", "OPEN"),
+                    Tool {
+                        small: Some(Image::Builtin("plot".into())),
+                        ..whole("b", "Plot", "PLOT")
+                    },
+                ],
+            )],
+            menus: vec![Menu {
+                alias: "file".into(),
+                items: vec![
+                    MenuItem::Item(whole("c", "&Open...", "OPEN")),
+                    MenuItem::Item(whole("d", "Plot", "plot")),
+                ],
+                ..Menu::default()
+            }],
+            ..CuiFile::default()
+        };
+        let kept = adopt(&mut file, &[]);
+        assert!(kept.is_empty());
+        assert_eq!(file.commands.len(), 2);
+        let MenuItem::Item(open) = &file.menus[0].items[0] else {
+            panic!("an item")
+        };
+        assert_eq!((open.cmd.as_str(), open.label.as_str()), ("open", "&Open..."));
+        let MenuItem::Item(plot) = &file.menus[0].items[1] else {
+            panic!("an item")
+        };
+        assert_eq!(plot.cmd, "plot");
+        assert!(plot.label.is_empty());
+        // The menu item shows the picture its command has.
+        assert_eq!(plot.small, Some(Image::Builtin("plot".into())));
+    }
+
+    /// A copy whose picture differs gets a command of its own, and is
+    /// reported.
+    #[test]
+    fn a_copy_with_another_picture_is_kept_apart() {
+        let mut file = CuiFile {
+            toolbars: vec![bar(
+                "draw",
+                vec![
+                    Tool {
+                        small: Some(Image::Builtin("a".into())),
+                        ..whole("a", "Line", "LINE")
+                    },
+                    Tool {
+                        small: Some(Image::Builtin("b".into())),
+                        ..whole("b", "Line", "LINE")
+                    },
+                ],
+            )],
+            ..CuiFile::default()
+        };
+        let kept = adopt(&mut file, &[]);
+        assert_eq!(file.commands.len(), 2);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].id, "line-2");
+    }
+
+    /// An older user file reads, refers to the shipped commands where they
+    /// agree, and is written as references.
+    #[test]
+    fn an_older_user_file_refers_to_the_shipped_commands() {
+        let user = read(
+            r#"<CustomizationGroup name="OCS" version="1">
+  <Toolbar alias="mine" title="Mine" position="floating" display="true">
+    <Tool id="mine.line" title="Line" command="LINE"/>
+    <Tool id="mine.z" title="Zoom E" command="ZOOM E" help="Zooms."/>
+  </Toolbar>
+</CustomizationGroup>"#,
+        )
+        .expect("reads");
+        let cui = Cui::new(main_cui().clone(), Vec::new(), user);
+        let mine = cui.resolved().toolbar("mine").expect("mine");
+        let ToolbarItem::Tool(line) = &mine.items[0] else {
+            panic!("a tool")
+        };
+        assert_eq!(line.cmd, "line");
+        let shipped = main_cui().command("line").expect("LINE is shipped");
+        assert_eq!(line.small, shipped.small);
+        assert_eq!(line.title, shipped.name);
+        assert!(cui.user().commands.iter().all(|c| c.id != "line"));
+        let text = write(cui.user());
+        assert!(text.contains(r#"<Tool id="mine.line" cmd="line"/>"#), "{text}");
+        assert!(!text.contains("command=\""), "{text}");
+        // ZOOM E's help differs from the shipped command's: it got its own,
+        // and that is reported once.
+        let kept: Vec<&str> = cui.kept_apart().iter().map(|(_, k)| k.macro_.as_str()).collect();
+        assert_eq!(kept, ["ZOOM E"]);
+    }
+
+    /// An override of a shipped command in the user's file changes every
+    /// place that uses it.
+    #[test]
+    fn an_overridden_command_shows_everywhere() {
+        let user = CuiFile {
+            commands: vec![CommandDef {
+                id: "open".into(),
+                name: "Open drawing".into(),
+                macro_: "OPEN".into(),
+                small: Some(Image::Builtin("mine".into())),
+                ..CommandDef::default()
+            }],
+            ..CuiFile::default()
+        };
+        let cui = Cui::new(main_cui().clone(), Vec::new(), user);
+        let resolved = cui.resolved();
+        let ToolbarItem::Tool(button) = resolved
+            .toolbar("standard")
+            .and_then(|t| t.items.iter().find(|i| matches!(i, ToolbarItem::Tool(t) if t.cmd == "open")))
+            .expect("Standard has Open")
+        else {
+            panic!("a tool")
+        };
+        assert_eq!(button.title, "Open drawing");
+        assert_eq!(button.small, Some(Image::Builtin("mine".into())));
+        assert!(places_of(resolved, "open").len() >= 3);
+    }
 }

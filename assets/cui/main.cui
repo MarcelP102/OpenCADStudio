@@ -1,51 +1,679 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- The shipped customization file: read-only. Edits go to the user's file. -->
 <CustomizationGroup name="OCS" version="1">
+  <Command id="qnew" name="New" macro="QNEW"/>
+  <Command id="open" name="Open" macro="OPEN"/>
+  <Command id="qsave" name="Save" macro="QSAVE"/>
+  <Command id="plot" name="Plot" macro="PLOT" small="plot"/>
+  <Command id="preview" name="Plot Preview" macro="PREVIEW" small="ui/preview"/>
+  <Command id="publish" name="Publish" macro="PUBLISH"/>
+  <Command id="cutclip" name="Cut" macro="CUTCLIP"/>
+  <Command id="copyclip" name="Copy" macro="COPYCLIP"/>
+  <Command id="matchprop" name="Match Properties" macro="MATCHPROP"/>
+  <Command id="bedit" name="Block Editor" macro="BEDIT"/>
+  <Command id="pan" name="Pan" macro="PAN"/>
+  <Command id="zoom" name="Zoom Realtime" macro="ZOOM"/>
+  <Command id="zoom-p" name="Zoom Previous" macro="ZOOM P"/>
+  <Command id="properties" name="Properties" macro="PROPERTIES"/>
+  <Command id="adcenter" name="Design Center" macro="ADCENTER"/>
+  <Command id="toolpalettes" name="Tool Palettes" macro="TOOLPALETTES"/>
+  <Command id="ssmtoggle" name="Sheet Set Manager" macro="_SSMTOGGLE"/>
+  <Command id="quickcalc" name="QuickCalc" macro="QUICKCALC"/>
+  <Command id="help" name="Help" macro="HELP"/>
+  <Command id="style" name="Text Style" macro="STYLE"/>
+  <Command id="dimstyle" name="Dimension Style" macro="DIMSTYLE"/>
+  <Command id="tablestyle" name="Table Style" macro="TABLESTYLE"/>
+  <Command id="mleaderstyle" name="Multileader Style" macro="MLEADERSTYLE"/>
+  <Command id="layer" name="Layer Properties Manager" macro="LAYER"/>
+  <Command id="laymcur" name="Make Object's Layer Current" macro="LAYMCUR"/>
+  <Command id="layerp" name="Layer Previous" macro="LAYERP"/>
+  <Command id="line" name="Line" macro="LINE"/>
+  <Command id="xline" name="Construction Line" macro="XLINE"/>
+  <Command id="pline" name="Polyline" macro="PLINE"/>
+  <Command id="mline" name="Multiline" macro="MLINE"/>
+  <Command id="spline" name="Spline" macro="SPLINE"/>
+  <Command id="donut" name="Donut" macro="DONUT"/>
+  <Command id="wipeout" name="Wipeout" macro="WIPEOUT"/>
+  <Command id="insert" name="Insert Block" macro="INSERT"/>
+  <Command id="block" name="Make Block" macro="BLOCK"/>
+  <Command id="point" name="Point" macro="POINT"/>
+  <Command id="region" name="Region" macro="REGION"/>
+  <Command id="table" name="Table" macro="TABLE"/>
+  <Command id="mtext" name="Multiline Text" macro="MTEXT"/>
+  <Command id="addselected" name="Add Selected" macro="ADDSELECTED"/>
+  <Command id="erase" name="Erase" macro="ERASE"/>
+  <Command id="copy" name="Copy" macro="COPY"/>
+  <Command id="mirror" name="Mirror" macro="MIRROR"/>
+  <Command id="offset" name="Offset" macro="OFFSET"/>
+  <Command id="move" name="Move" macro="MOVE"/>
+  <Command id="rotate" name="Rotate" macro="ROTATE"/>
+  <Command id="align" name="Align" macro="ALIGN"/>
+  <Command id="scale" name="Scale" macro="SCALE"/>
+  <Command id="stretch" name="Stretch" macro="STRETCH"/>
+  <Command id="lengthen" name="Lengthen" macro="LENGTHEN"/>
+  <Command id="trim" name="Trim" macro="TRIM"/>
+  <Command id="extend" name="Extend" macro="EXTEND"/>
+  <Command id="breakatpoint" name="Break at Point" macro="BREAKATPOINT"/>
+  <Command id="break" name="Break" macro="BREAK"/>
+  <Command id="join" name="Join" macro="JOIN"/>
+  <Command id="chamfer" name="Chamfer" macro="CHAMFER"/>
+  <Command id="fillet" name="Fillet" macro="FILLET"/>
+  <Command id="blend" name="Blend Curves" macro="BLEND"/>
+  <Command id="explode" name="Explode" macro="EXPLODE"/>
+  <Command id="dimlinear" name="Linear" macro="DIMLINEAR"/>
+  <Command id="dimaligned" name="Aligned" macro="DIMALIGNED"/>
+  <Command id="dimarc" name="Arc Length" macro="DIMARC"/>
+  <Command id="dimordinate" name="Ordinate" macro="DIMORDINATE"/>
+  <Command id="dimradius" name="Radius" macro="DIMRADIUS"/>
+  <Command id="dimjogged" name="Jogged" macro="DIMJOGGED"/>
+  <Command id="dimdiameter" name="Diameter" macro="DIMDIAMETER"/>
+  <Command id="dimangular" name="Angular" macro="DIMANGULAR"/>
+  <Command id="qdim" name="Quick Dimension" macro="QDIM"/>
+  <Command id="dimbaseline" name="Baseline" macro="DIMBASELINE"/>
+  <Command id="dimcontinue" name="Continue" macro="DIMCONTINUE"/>
+  <Command id="dimspace" name="Adjust Space" macro="DIMSPACE"/>
+  <Command id="dimbreak" name="Break" macro="DIMBREAK"/>
+  <Command id="tolerance" name="Tolerance" macro="TOLERANCE"/>
+  <Command id="centermark" name="Center Mark" macro="CENTERMARK"/>
+  <Command id="diminspect" name="Inspection" macro="DIMINSPECT"/>
+  <Command id="dimjogline" name="Jogged Linear" macro="DIMJOGLINE"/>
+  <Command id="dimedit" name="Dimension Edit" macro="DIMEDIT"/>
+  <Command id="dimtedit" name="Dimension Text Edit" macro="DIMTEDIT"/>
+  <Command id="dimstyle-apply" name="Dimension Update" macro="-DIMSTYLE APPLY" small="rotate"/>
+  <Command id="from" name="Snap From" macro="_FROM"/>
+  <Command id="endp" name="Endpoint" macro="_ENDP"/>
+  <Command id="mid" name="Midpoint" macro="_MID"/>
+  <Command id="int" name="Intersection" macro="_INT"/>
+  <Command id="appint" name="Apparent Intersection" macro="_APPINT"/>
+  <Command id="ext" name="Extension" macro="_EXT"/>
+  <Command id="cen" name="Center" macro="_CEN"/>
+  <Command id="gcen" name="Geometric Center" macro="_GCEN"/>
+  <Command id="qua" name="Quadrant" macro="_QUA"/>
+  <Command id="tan" name="Tangent" macro="_TAN"/>
+  <Command id="per" name="Perpendicular" macro="_PER"/>
+  <Command id="par" name="Parallel" macro="_PAR"/>
+  <Command id="ins" name="Insertion" macro="_INS"/>
+  <Command id="nod" name="Node" macro="_NOD"/>
+  <Command id="nea" name="Nearest" macro="_NEA"/>
+  <Command id="osnap" name="Object Snap Settings" macro="OSNAP"/>
+  <Command id="area" name="Area" macro="AREA"/>
+  <Command id="massprop" name="Region/Mass Properties" macro="MASSPROP"/>
+  <Command id="list" name="List" macro="LIST"/>
+  <Command id="id" name="Locate Point" macro="ID" small="ui/pick_point"/>
+  <Command id="ucs" name="UCS" macro="UCS" small="ucs_icon"/>
+  <Command id="ucsicon-toggle" name="UCS Icon" macro="UCSICON TOGGLE"/>
+  <Command id="ucs-w" name="World" macro="UCS W"/>
+  <Command id="ucs-o" name="Origin" macro="UCS O"/>
+  <Command id="ucs-3" name="3 Point" macro="UCS 3"/>
+  <Command id="ucs-ob" name="Object" macro="UCS OB"/>
+  <Command id="ucs-f" name="Face" macro="UCS F"/>
+  <Command id="ucs-v" name="View" macro="UCS V"/>
+  <Command id="view" name="Named Views" macro="VIEW" small="viewcube"/>
+  <Command id="view-top" name="Top" macro="VIEW TOP"/>
+  <Command id="view-bottom" name="Bottom" macro="-VIEW BOTTOM"/>
+  <Command id="view-left" name="Left" macro="-VIEW LEFT"/>
+  <Command id="view-front" name="Front" macro="VIEW FRONT"/>
+  <Command id="view-right" name="Right" macro="VIEW RIGHT"/>
+  <Command id="view-back" name="Back" macro="-VIEW BACK"/>
+  <Command id="view-iso" name="SW Isometric" macro="VIEW ISO"/>
+  <Command id="view-seiso" name="SE Isometric" macro="-VIEW SEISO"/>
+  <Command id="view-neiso" name="NE Isometric" macro="-VIEW NEISO"/>
+  <Command id="view-nwiso" name="NW Isometric" macro="-VIEW NWISO"/>
+  <Command id="zoom-window" name="Zoom Window" macro="ZOOM WINDOW"/>
+  <Command id="zoom-d" name="Zoom Dynamic" macro="ZOOM D"/>
+  <Command id="zoom-s" name="Zoom Scale" macro="ZOOM S"/>
+  <Command id="zoom-c" name="Zoom Center" macro="ZOOM C"/>
+  <Command id="zoom-o" name="Zoom Object" macro="ZOOM O"/>
+  <Command id="zoom-in" name="Zoom In" macro="ZOOM IN"/>
+  <Command id="zoom-out" name="Zoom Out" macro="ZOOM OUT"/>
+  <Command id="zoom-a" name="Zoom All" macro="ZOOM A"/>
+  <Command id="zoom-extents" name="Zoom Extents" macro="ZOOM EXTENTS"/>
+  <Command id="draworder-front" name="Bring to Front" macro="DRAWORDER_FRONT"/>
+  <Command id="draworder-back" name="Send to Back" macro="DRAWORDER_BACK"/>
+  <Command id="draworder-above" name="Bring Above Objects" macro="DRAWORDER_ABOVE"/>
+  <Command id="draworder-under" name="Send Under Objects" macro="DRAWORDER_UNDER"/>
+  <Command id="texttofront" name="Bring Text to Front" macro="TEXTTOFRONT"/>
+  <Command id="hatchtoback" name="Send Hatches to Back" macro="HATCHTOBACK"/>
+  <Command id="text" name="Single Line Text" macro="TEXT"/>
+  <Command id="textedit" name="Edit Text" macro="TEXTEDIT"/>
+  <Command id="find" name="Find" macro="FIND"/>
+  <Command id="spell" name="Check Spelling" macro="SPELL"/>
+  <Command id="scaletext" name="Scale Text" macro="SCALETEXT"/>
+  <Command id="justifytext" name="Justify Text" macro="JUSTIFYTEXT"/>
+  <Command id="textalign" name="Text Align" macro="TEXTALIGN"/>
+  <Command id="xattach" name="Attach Xref" macro="XATTACH"/>
+  <Command id="externalreferences" name="External References" macro="EXTERNALREFERENCES"/>
+  <Command id="import" name="Import" macro="IMPORT"/>
+  <Command id="insertobj" name="OLE Object" macro="INSERTOBJ"/>
+  <Command id="clip" name="Clip" macro="CLIP"/>
+  <Command id="adjust" name="Adjust" macro="ADJUST"/>
+  <Command id="layout-n" name="New Layout" macro="LAYOUT N" small="layout_tabs"/>
+  <Command id="pagesetup" name="Page Setup Manager" macro="PAGESETUP"/>
+  <Command id="mview" name="Viewport" macro="MVIEW"/>
+  <Command id="vpclip" name="Clip Viewport" macro="VPCLIP"/>
+  <Command id="box" name="Box" macro="BOX"/>
+  <Command id="cylinder" name="Cylinder" macro="CYLINDER"/>
+  <Command id="sphere" name="Sphere" macro="SPHERE"/>
+  <Command id="extrude-mo-so" name="Extrude" macro="EXTRUDE;MO;SO"/>
+  <Command id="revolve-mo-so" name="Revolve" macro="REVOLVE;MO;SO"/>
+  <Command id="loft-mo-so" name="Loft" macro="LOFT;MO;SO"/>
+  <Command id="sweep-mo-so" name="Sweep" macro="SWEEP;MO;SO"/>
+  <Command id="presspull" name="Presspull" macro="PRESSPULL"/>
+  <Command id="union" name="Union" macro="UNION"/>
+  <Command id="subtract" name="Subtract" macro="SUBTRACT"/>
+  <Command id="intersect" name="Intersect" macro="INTERSECT"/>
+  <Command id="interfere" name="Interfere" macro="INTERFERE"/>
+  <Command id="slice" name="Slice" macro="SLICE"/>
+  <Command id="thicken" name="Thicken" macro="THICKEN"/>
+  <Command id="filletedge" name="Fillet Edge" macro="FILLETEDGE"/>
+  <Command id="chamferedge" name="Chamfer Edge" macro="CHAMFEREDGE"/>
+  <Command id="laymch" name="Match Layer" macro="LAYMCH"/>
+  <Command id="laycur" name="Change to Current Layer" macro="LAYCUR"/>
+  <Command id="layiso" name="Layer Isolate" macro="LAYISO"/>
+  <Command id="layuniso" name="Layer Unisolate" macro="LAYUNISO"/>
+  <Command id="layoff" name="Layer Off" macro="LAYOFF"/>
+  <Command id="layon" name="Turn All Layers On" macro="LAYON"/>
+  <Command id="layfrz" name="Layer Freeze" macro="LAYFRZ"/>
+  <Command id="laythw" name="Thaw All Layers" macro="LAYTHW"/>
+  <Command id="laylck" name="Layer Lock" macro="LAYLCK"/>
+  <Command id="layulk" name="Layer Unlock" macro="LAYULK"/>
+  <Command id="laymrg" name="Layer Merge" macro="LAYMRG"/>
+  <Command id="laydel" name="Layer Delete" macro="LAYDEL"/>
+  <Command id="laywalk" name="Layer Walk" macro="LAYWALK"/>
+  <Command id="layerstate" name="Layer States Manager" macro="LAYERSTATE"/>
+  <Command id="draworder" name="Draw Order" macro="DRAWORDER"/>
+  <Command id="hatchedit" name="Edit Hatch" macro="HATCHEDIT"/>
+  <Command id="pedit" name="Edit Polyline" macro="PEDIT"/>
+  <Command id="splinedit" name="Edit Spline" macro="SPLINEDIT"/>
+  <Command id="mledit" name="Edit Multiline" macro="MLEDIT"/>
+  <Command id="eattedit" name="Edit Attribute" macro="EATTEDIT"/>
+  <Command id="battman" name="Block Attribute Manager" macro="BATTMAN"/>
+  <Command id="attsync" name="Synchronize Attributes" macro="ATTSYNC"/>
+  <Command id="dataextraction" name="Data Extraction" macro="DATAEXTRACTION"/>
+  <Command id="group" name="Group" macro="GROUP"/>
+  <Command id="ungroup" name="Ungroup" macro="UNGROUP"/>
+  <Command id="groupedit" name="Group Edit" macro="GROUPEDIT"/>
+  <Command id="pickstyle" name="Group Selection On/Off" macro="PICKSTYLE"/>
+  <Command id="mleader" name="Multileader" macro="MLEADER"/>
+  <Command id="mleaderedit" name="Add Leader" macro="MLEADEREDIT"/>
+  <Command id="mleaderalign" name="Align Multileaders" macro="MLEADERALIGN"/>
+  <Command id="mleadercollect" name="Collect Multileaders" macro="MLEADERCOLLECT"/>
+  <Command id="refedit" name="Edit Reference In-Place" macro="REFEDIT"/>
+  <Command id="refset-a" name="Add to Working Set" macro="REFSET A"/>
+  <Command id="refset-r" name="Remove from Working Set" macro="REFSET R"/>
+  <Command id="refclose-d" name="Discard Changes to Reference" macro="REFCLOSE D"/>
+  <Command id="refclose-s" name="Save Back Changes to Reference" macro="REFCLOSE S"/>
+  <Command id="vports" name="Viewports" macro="VPORTS"/>
+  <Command id="vports-single" name="Single Viewport" macro="-VPORTS SINGLE"/>
+  <Command id="vpmax" name="Maximize Viewport" macro="VPMAX"/>
+  <Command id="vpmin" name="Minimize Viewport" macro="VPMIN"/>
+  <Command id="hide" name="Hide" macro="HIDE"/>
+  <Command id="3dorbit" name="Orbit" macro="3DORBIT"/>
+  <Command id="visualstyles" name="Visual Styles Manager" macro="VISUALSTYLES"/>
+  <Command id="autoconstrain" name="Auto Constrain" macro="AUTOCONSTRAIN"/>
+  <Command id="geomconstraint" name="Geometric Constraint" macro="GEOMCONSTRAINT"/>
+  <Command id="dimconstraint" name="Dimensional Constraint" macro="DIMCONSTRAINT"/>
+  <Command id="delconstraint" name="Delete Constraints" macro="DELCONSTRAINT"/>
+  <Command id="parameters" name="Parameters Manager" macro="PARAMETERS"/>
+  <Command id="constraintsettings" name="Constraint Settings" macro="CONSTRAINTSETTINGS"/>
+  <Command id="gccoincident" name="Coincident" macro="GCCOINCIDENT"/>
+  <Command id="gccollinear" name="Collinear" macro="GCCOLLINEAR"/>
+  <Command id="gcconcentric" name="Concentric" macro="GCCONCENTRIC"/>
+  <Command id="gcfix" name="Fix" macro="GCFIX"/>
+  <Command id="gcparallel" name="Parallel" macro="GCPARALLEL"/>
+  <Command id="gcperpendicular" name="Perpendicular" macro="GCPERPENDICULAR"/>
+  <Command id="gchorizontal" name="Horizontal" macro="GCHORIZONTAL"/>
+  <Command id="gcvertical" name="Vertical" macro="GCVERTICAL"/>
+  <Command id="gctangent" name="Tangent" macro="GCTANGENT"/>
+  <Command id="gcsmooth" name="Smooth (G2)" macro="GCSMOOTH"/>
+  <Command id="gcsymmetric" name="Symmetric" macro="GCSYMMETRIC"/>
+  <Command id="gcequal" name="Equal" macro="GCEQUAL"/>
+  <Command id="dclinear" name="Linear" macro="DCLINEAR"/>
+  <Command id="dcaligned" name="Aligned" macro="DCALIGNED"/>
+  <Command id="dchorizontal" name="Horizontal" macro="DCHORIZONTAL"/>
+  <Command id="dcvertical" name="Vertical" macro="DCVERTICAL"/>
+  <Command id="dcangular" name="Angular" macro="DCANGULAR"/>
+  <Command id="dcradius" name="Radius" macro="DCRADIUS"/>
+  <Command id="dcdiameter" name="Diameter" macro="DCDIAMETER"/>
+  <Command id="dcconvert" name="Convert" macro="DCCONVERT"/>
+  <Command id="dcdisplay" name="Show Dynamic Constraints" macro="DCDISPLAY"/>
+  <Command id="surfnetwork" name="Network" macro="SURFNETWORK"/>
+  <Command id="loft-mo-su" name="Loft" macro="LOFT;MO;SU"/>
+  <Command id="sweep-mo-su" name="Sweep" macro="SWEEP;MO;SU"/>
+  <Command id="planesurf" name="Planar" macro="PLANESURF"/>
+  <Command id="extrude-mo-su" name="Extrude" macro="EXTRUDE;MO;SU"/>
+  <Command id="revolve-mo-su" name="Revolve" macro="REVOLVE;MO;SU"/>
+  <Command id="surfblend" name="Blend" macro="SURFBLEND"/>
+  <Command id="surfpatch" name="Patch" macro="SURFPATCH"/>
+  <Command id="surfoffset" name="Offset" macro="SURFOFFSET"/>
+  <Command id="surfaceassociativity-toggle" name="Surface Associativity" macro="SURFACEASSOCIATIVITY TOGGLE"/>
+  <Command id="surfacemodelingmode-toggle" name="NURBS Creation" macro="SURFACEMODELINGMODE TOGGLE"/>
+  <Command id="surfextractcurve" name="Extract Isolines" macro="SURFEXTRACTCURVE"/>
+  <Command id="surffillet" name="Fillet" macro="SURFFILLET"/>
+  <Command id="surftrim" name="Trim" macro="SURFTRIM"/>
+  <Command id="surfuntrim" name="Untrim" macro="SURFUNTRIM"/>
+  <Command id="surfextend" name="Extend" macro="SURFEXTEND"/>
+  <Command id="surfsculpt" name="Sculpt" macro="SURFSCULPT"/>
+  <Command id="extractintersections" name="Extract Intersections" macro="EXTRACTINTERSECTIONS"/>
+  <Command id="offsetedge" name="Offset Edge" macro="OFFSETEDGE"/>
+  <Command id="surfaceautotrim-toggle" name="Auto Trim" macro="SURFACEAUTOTRIM TOGGLE"/>
+  <Command id="projectgeometry-ucs" name="Project to UCS" macro="PROJECTGEOMETRY UCS"/>
+  <Command id="projectgeometry-view" name="Project to View" macro="PROJECTGEOMETRY VIEW"/>
+  <Command id="projectgeometry-points" name="Project to 2 Points" macro="PROJECTGEOMETRY POINTS"/>
+  <Command id="analysiszebra" name="Zebra" macro="ANALYSISZEBRA"/>
+  <Command id="analysiscurvature" name="Curvature" macro="ANALYSISCURVATURE"/>
+  <Command id="analysisdraft" name="Draft" macro="ANALYSISDRAFT"/>
+  <Command id="analysisoptions" name="Analysis Options" macro="ANALYSISOPTIONS"/>
+  <Command id="3deditbar" name="CV Edit Bar" macro="3DEDITBAR"/>
+  <Command id="convtonurbs" name="Convert to NURBS" macro="CONVTONURBS"/>
+  <Command id="cvshow" name="Show CV" macro="CVSHOW"/>
+  <Command id="cvhide" name="Hide CV" macro="CVHIDE"/>
+  <Command id="cvrebuild" name="Rebuild" macro="CVREBUILD"/>
+  <Command id="cvadd" name="Add" macro="CVADD"/>
+  <Command id="cvremove" name="Remove" macro="CVREMOVE"/>
+  <Command id="mesh-box" name="Mesh Box" macro="MESH BOX"/>
+  <Command id="mesh-cylinder" name="Mesh Cylinder" macro="MESH CYLINDER"/>
+  <Command id="mesh-cone" name="Mesh Cone" macro="MESH CONE"/>
+  <Command id="mesh-sphere" name="Mesh Sphere" macro="MESH SPHERE"/>
+  <Command id="mesh-pyramid" name="Mesh Pyramid" macro="MESH PYRAMID"/>
+  <Command id="mesh-wedge" name="Mesh Wedge" macro="MESH WEDGE"/>
+  <Command id="mesh-torus" name="Mesh Torus" macro="MESH TORUS"/>
+  <Command id="revsurf" name="Revolved Surface" macro="REVSURF"/>
+  <Command id="rulesurf" name="Ruled Surface" macro="RULESURF"/>
+  <Command id="edgesurf" name="Edge Surface" macro="EDGESURF"/>
+  <Command id="tabsurf" name="Tabulated Surface" macro="TABSURF"/>
+  <Command id="meshprimitiveoptions" name="Mesh Primitive Options" macro="MESHPRIMITIVEOPTIONS"/>
+  <Command id="meshsmooth" name="Smooth Object" macro="MESHSMOOTH"/>
+  <Command id="meshsmoothmore" name="Smooth More" macro="MESHSMOOTHMORE"/>
+  <Command id="meshsmoothless" name="Smooth Less" macro="MESHSMOOTHLESS"/>
+  <Command id="meshrefine" name="Refine Mesh" macro="MESHREFINE"/>
+  <Command id="meshcrease" name="Add Crease" macro="MESHCREASE"/>
+  <Command id="meshuncrease" name="Remove Crease" macro="MESHUNCREASE"/>
+  <Command id="meshoptions" name="Tessellation Options" macro="MESHOPTIONS"/>
+  <Command id="meshextrude" name="Extrude Face" macro="MESHEXTRUDE"/>
+  <Command id="meshsplit" name="Split Face" macro="MESHSPLIT"/>
+  <Command id="meshmerge" name="Merge Face" macro="MESHMERGE"/>
+  <Command id="meshcap" name="Close Hole" macro="MESHCAP"/>
+  <Command id="meshcollapse" name="Collapse Face or Edge" macro="MESHCOLLAPSE"/>
+  <Command id="meshspin" name="Spin Triangle Face" macro="MESHSPIN"/>
+  <Command id="convtosolid" name="Convert to Solid" macro="CONVTOSOLID"/>
+  <Command id="convtosurface" name="Convert to Surface" macro="CONVTOSURFACE"/>
+  <Command id="createpointgroup" name="Point Groups" macro="CREATEPOINTGROUP"/>
+  <Command id="createpointlabelstyle" name="Label Styles" macro="CREATEPOINTLABELSTYLE"/>
+  <Command id="createalignment" name="Create Alignment" macro="CREATEALIGNMENT"/>
+  <Command id="createoffsetalignment" name="Create Offset Alignment" macro="CREATEOFFSETALIGNMENT"/>
+  <Command id="adddesignspeeds" name="Add Design Speeds" macro="ADDDESIGNSPEEDS"/>
+  <Command id="addstationequations" name="Add Station Equations" macro="ADDSTATIONEQUATIONS"/>
+  <Command id="addsuperelevation" name="Add Superelevation" macro="ADDSUPERELEVATION"/>
+  <Command id="createprofile" name="Create Profile" macro="CREATEPROFILE"/>
+  <Command id="createsurfaceprofile" name="Create Surface Profile" macro="CREATESURFACEPROFILE"/>
+  <Command id="createoffsetprofile" name="Create Offset Profile" macro="CREATEOFFSETPROFILE"/>
+  <Command id="createprofileview" name="Create Profile View" macro="CREATEPROFILEVIEW"/>
+  <Command id="createfeatureline" name="Create Feature Line" macro="CREATEFEATURELINE"/>
+  <Command id="editfeatureline" name="Edit Feature Line" macro="EDITFEATURELINE"/>
+  <Command id="createparcel" name="Create Parcel" macro="CREATEPARCEL"/>
+  <Command id="createassembly" name="Create Assembly" macro="CREATEASSEMBLY"/>
+  <Command id="createcorridor" name="Create Corridor" macro="CREATECORRIDOR"/>
+  <Command id="createsamplelines" name="Create Sample Lines" macro="CREATESAMPLELINES"/>
+  <Command id="createsectionviews" name="Create Section Views" macro="CREATESECTIONVIEWS"/>
+  <Command id="createintersection" name="Create Intersection" macro="CREATEINTERSECTION"/>
+  <Command id="createcurbreturn" name="Create Curb Return" macro="CREATECURBRETURN"/>
+  <Command id="createpipenetwork" name="Create Pipe Network" macro="CREATEPIPENETWORK"/>
+  <Command id="createpressurenetwork" name="Create Pressure Network" macro="CREATEPRESSURENETWORK"/>
+  <Command id="circle" name="Center, Radius" macro="CIRCLE"/>
+  <Command id="circle-cd" name="Center, Diameter" macro="CIRCLE_CD"/>
+  <Command id="circle-2p" name="2-Point" macro="CIRCLE_2P"/>
+  <Command id="circle-3p" name="3-Point" macro="CIRCLE_3P"/>
+  <Command id="circle-ttr" name="Tan, Tan, Radius" macro="CIRCLE_TTR"/>
+  <Command id="circle-ttt" name="Tan, Tan, Tan" macro="CIRCLE_TTT"/>
+  <Command id="arc-3p" name="3-Point" macro="ARC_3P"/>
+  <Command id="arc-sce" name="Start, Center, End" macro="ARC_SCE"/>
+  <Command id="arc-sca" name="Start, Center, Angle" macro="ARC_SCA"/>
+  <Command id="arc-scl" name="Start, Center, Length" macro="ARC_SCL"/>
+  <Command id="arc-sea" name="Start, End, Angle" macro="ARC_SEA"/>
+  <Command id="arc-sed" name="Start, End, Direction" macro="ARC_SED"/>
+  <Command id="arc-ser" name="Start, End, Radius" macro="ARC_SER"/>
+  <Command id="arc-cse" name="Center, Start, End" macro="ARC_CSE"/>
+  <Command id="arc-csa" name="Center, Start, Angle" macro="ARC_CSA"/>
+  <Command id="arc-csl" name="Center, Start, Length" macro="ARC_CSL"/>
+  <Command id="arc-cont" name="Continue" macro="ARC_CONT"/>
+  <Command id="rect" name="Rectangle - Two Corners" macro="RECT"/>
+  <Command id="rect-rot" name="Rectangle - Rotated" macro="RECT_ROT"/>
+  <Command id="rect-cen" name="Rectangle - Center" macro="RECT_CEN"/>
+  <Command id="poly" name="Polygon - Inscribed" macro="POLY"/>
+  <Command id="poly-c" name="Polygon - Circumscribed" macro="POLY_C"/>
+  <Command id="poly-e" name="Polygon - Edge" macro="POLY_E"/>
+  <Command id="ellipse-center" name="Center, Axes" macro="ELLIPSE_CENTER"/>
+  <Command id="ellipse" name="Axis, End" macro="ELLIPSE"/>
+  <Command id="ellipse-arc" name="Ellipse Arc" macro="ELLIPSE_ARC"/>
+  <Command id="hatch" name="Hatch" macro="HATCH"/>
+  <Command id="gradient" name="Gradient" macro="GRADIENT"/>
+  <Command id="boundary" name="Boundary" macro="BOUNDARY"/>
+  <Command id="revcloud-rectangular" name="Rectangular" macro="REVCLOUD_RECTANGULAR"/>
+  <Command id="revcloud-polygonal" name="Polygonal" macro="REVCLOUD_POLYGONAL"/>
+  <Command id="revcloud-freehand" name="Freehand" macro="REVCLOUD_FREEHAND"/>
+  <Command id="arrayrect" name="Rectangular Array" macro="ARRAYRECT"/>
+  <Command id="arraypath" name="Path Array" macro="ARRAYPATH"/>
+  <Command id="arraypolar" name="Polar Array" macro="ARRAYPOLAR"/>
+  <Command id="pasteclip" name="Paste" macro="PASTECLIP"/>
+  <Command id="pasteorig" name="Paste to Original Coordinates" macro="PASTEORIG"/>
+  <Command id="pasteblock" name="Paste as Block" macro="PASTEBLOCK"/>
+  <Command id="pasteashyperlink" name="Paste as Hyperlink" macro="PASTEASHYPERLINK"/>
+  <Command id="pastespec" name="Paste Special" macro="PASTESPEC"/>
+  <Command id="dist" name="Distance" macro="DIST"/>
+  <Command id="measureradius" name="Radius" macro="MEASURERADIUS"/>
+  <Command id="measureangle" name="Angle" macro="MEASUREANGLE"/>
+  <Command id="cone" name="Cone" macro="CONE"/>
+  <Command id="pyramid" name="Pyramid" macro="PYRAMID"/>
+  <Command id="wedge" name="Wedge" macro="WEDGE"/>
+  <Command id="torus" name="Torus" macro="TORUS"/>
+  <Command id="polysolid" name="Polysolid" macro="POLYSOLID"/>
+  <Command id="xedges" name="Extract Edges" macro="XEDGES"/>
+  <Command id="imprint" name="Imprint" macro="IMPRINT"/>
+  <Command id="solidedit-edge-color" name="Color Edges" macro="SOLIDEDIT EDGE COLOR"/>
+  <Command id="solidedit-edge-copy" name="Copy Edges" macro="SOLIDEDIT EDGE COPY"/>
+  <Command id="solidedit-face-extrude" name="Extrude Faces" macro="SOLIDEDIT FACE EXTRUDE"/>
+  <Command id="solidedit-face-taper" name="Taper Faces" macro="SOLIDEDIT FACE TAPER"/>
+  <Command id="solidedit-face-move" name="Move Faces" macro="SOLIDEDIT FACE MOVE"/>
+  <Command id="solidedit-face-copy" name="Copy Faces" macro="SOLIDEDIT FACE COPY"/>
+  <Command id="solidedit-face-offset" name="Offset Faces" macro="SOLIDEDIT FACE OFFSET"/>
+  <Command id="solidedit-face-delete" name="Delete Faces" macro="SOLIDEDIT FACE DELETE"/>
+  <Command id="solidedit-face-rotate" name="Rotate Faces" macro="SOLIDEDIT FACE ROTATE"/>
+  <Command id="solidedit-face-color" name="Color Faces" macro="SOLIDEDIT FACE COLOR"/>
+  <Command id="solidedit-body-separate" name="Separate" macro="SOLIDEDIT BODY SEPARATE"/>
+  <Command id="solidedit-body-clean" name="Clean" macro="SOLIDEDIT BODY CLEAN"/>
+  <Command id="shell" name="Shell" macro="SHELL"/>
+  <Command id="solidedit-body-check" name="Check" macro="SOLIDEDIT BODY CHECK"/>
+  <Command id="smoothmeshconvert-0" name="Smooth, optimized" macro="SMOOTHMESHCONVERT 0"/>
+  <Command id="smoothmeshconvert-1" name="Smooth, not optimized" macro="SMOOTHMESHCONVERT 1"/>
+  <Command id="smoothmeshconvert-2" name="Faceted, optimized" macro="SMOOTHMESHCONVERT 2"/>
+  <Command id="smoothmeshconvert-3" name="Faceted, not optimized" macro="SMOOTHMESHCONVERT 3"/>
+  <Command id="createsurface" name="Create Surface" macro="CREATESURFACE"/>
+  <Command id="createsurfacegridfromdem" name="Create Surface from DEM" macro="CREATESURFACEGRIDFROMDEM"/>
+  <Command id="surfacefrompointcloud" name="Create Surface from Point Cloud" macro="SURFACEFROMPOINTCLOUD"/>
+  <Command id="createsurfacefromtin" name="Create Surface from TIN" macro="CREATESURFACEFROMTIN"/>
+  <Command id="createsurfacefromgisdata" name="Create Surface from GIS Data" macro="CREATESURFACEFROMGISDATA"/>
+  <Command id="createdetachedgradingsurf" name="Create Surface from Grading" macro="CREATEDETACHEDGRADINGSURF"/>
+  <Command id="corridorextractsurfaces" name="Create Surface from Corridor" macro="CORRIDOREXTRACTSURFACES"/>
+  <Command id="createcropsurface" name="Create Cropped Surface" macro="CREATECROPSURFACE"/>
+  <Command id="pdfattach" name="Attach PDF" macro="PDFATTACH"/>
+  <Command id="imageattach" name="Attach Image" macro="IMAGEATTACH"/>
+  <Command id="dwfattach" name="Attach DWF" macro="DWFATTACH"/>
+  <Command id="dgnattach" name="Attach DGN" macro="DGNATTACH"/>
+  <Command id="pointcloudattach" name="Attach Point Cloud" macro="POINTCLOUDATTACH"/>
+  <Command id="createpointmanual" name="Manual" macro="CREATEPOINTMANUAL" small="civil/points/manual"/>
+  <Command id="createpointnorthingeasting" name="Northing/Easting" macro="CREATEPOINTNORTHINGEASTING" small="civil/points/ne"/>
+  <Command id="createpointbearing" name="Bearing" macro="CREATEPOINTBEARING" small="civil/points/bearing"/>
+  <Command id="createpointazimuth" name="Azimuth" macro="CREATEPOINTAZIMUTH" small="civil/points/azimuth"/>
+  <Command id="createpointangle" name="Angle" macro="CREATEPOINTANGLE" small="civil/points/angle"/>
+  <Command id="createpointdeflection" name="Deflection" macro="CREATEPOINTDEFLECTION" small="civil/points/deflect"/>
+  <Command id="createptgeodeticdir" name="Geodetic Direct" macro="CREATEPTGEODETICDIR" small="civil/points/geodir"/>
+  <Command id="createpointresection" name="Resection" macro="CREATEPOINTRESECTION" small="civil/points/resect"/>
+  <Command id="createptstationoffsetobj" name="Station/Offset Object" macro="CREATEPTSTATIONOFFSETOBJ" small="civil/points/staoff"/>
+  <Command id="createpointautomatic" name="Automatic" macro="CREATEPOINTAUTOMATIC" small="civil/points/auto"/>
+  <Command id="createptalonglncurvespir" name="Along Line/Curve" macro="CREATEPTALONGLNCURVESPIR" small="civil/points/along"/>
+  <Command id="createptonlinecurvespiral" name="On Line/Curve" macro="CREATEPTONLINECURVESPIRAL" small="civil/points/online"/>
+  <Command id="createpointdivideobject" name="Divide Object" macro="CREATEPOINTDIVIDEOBJECT" small="civil/points/divide"/>
+  <Command id="createpointmeasureobject" name="Measure Object" macro="CREATEPOINTMEASUREOBJECT" small="civil/points/measure"/>
+  <Command id="createptplylinectrvertman" name="Polyline Vertices - Manual" macro="CREATEPTPLYLINECTRVERTMAN" small="civil/points/plvman"/>
+  <Command id="createptplylnctrvertauto" name="Polyline Vertices - Automatic" macro="CREATEPTPLYLNCTRVERTAUTO" small="civil/points/plvauto"/>
+  <Command id="createpointdirectiondir" name="Direction/Direction" macro="CREATEPOINTDIRECTIONDIR" small="civil/points/dirdir"/>
+  <Command id="createpointdistancedist" name="Distance/Distance" macro="CREATEPOINTDISTANCEDIST" small="civil/points/distdist"/>
+  <Command id="createpointdirectiondist" name="Direction/Distance" macro="CREATEPOINTDIRECTIONDIST" small="civil/points/dirdist"/>
+  <Command id="createpointdirectionperp" name="Direction/Perpendicular" macro="CREATEPOINTDIRECTIONPERP" small="civil/points/dirperp"/>
+  <Command id="createpointdistanceperp" name="Distance/Perpendicular" macro="CREATEPOINTDISTANCEPERP" small="civil/points/distperp"/>
+  <Command id="createpointdirectionobj" name="Direction/Object" macro="CREATEPOINTDIRECTIONOBJ" small="civil/points/dirobj"/>
+  <Command id="createpointdistanceobject" name="Distance/Object" macro="CREATEPOINTDISTANCEOBJECT" small="civil/points/distobj"/>
+  <Command id="createpointobjectobject" name="Object/Object" macro="CREATEPOINTOBJECTOBJECT" small="civil/points/objobj"/>
+  <Command id="createptintersectperp" name="Perpendicular" macro="CREATEPTINTERSECTPERP" small="civil/points/perp"/>
+  <Command id="createpointdirectionalign" name="Direction/Alignment" macro="CREATEPOINTDIRECTIONALIGN" small="civil/points/diralign"/>
+  <Command id="createpointdistancealign" name="Distance/Alignment" macro="CREATEPOINTDISTANCEALIGN" small="civil/points/distalign"/>
+  <Command id="createpointobjectalign" name="Object/Alignment" macro="CREATEPOINTOBJECTALIGN" small="civil/points/objalign"/>
+  <Command id="createpointalignalign" name="Alignment/Alignment" macro="CREATEPOINTALIGNALIGN" small="civil/points/alal"/>
+  <Command id="createpointstationoffset" name="Station/Offset" macro="CREATEPOINTSTATIONOFFSET" small="civil/points/staoff2"/>
+  <Command id="createpointdividealign" name="Divide Alignment" macro="CREATEPOINTDIVIDEALIGN" small="civil/points/divalign"/>
+  <Command id="createpointmeasurealign" name="Measure Alignment" macro="CREATEPOINTMEASUREALIGN" small="civil/points/measalign"/>
+  <Command id="createpointatgeometrypoints" name="At Geometry Points" macro="CREATEPOINTATGEOMETRYPOINTS" small="civil/points/geompts"/>
+  <Command id="createpointradialorperp" name="Radial or Perpendicular" macro="CREATEPOINTRADIALORPERP" small="civil/points/radial"/>
+  <Command id="createpointimportfromfile" name="Import from File" macro="CREATEPOINTIMPORTFROMFILE" small="civil/points/impfile"/>
+  <Command id="createprofilegeompoints" name="Profile Geometry Points" macro="CREATEPROFILEGEOMPOINTS" small="civil/points/profgeom"/>
+  <Command id="createpointrandompoints" name="Random Points" macro="CREATEPOINTRANDOMPOINTS" small="civil/points/random"/>
+  <Command id="createpointongrid" name="On Grid" macro="CREATEPOINTONGRID" small="civil/points/grid"/>
+  <Command id="createptalongpolycontour" name="Along Polyline/Contour" macro="CREATEPTALONGPOLYCONTOUR" small="civil/points/alongpc"/>
+  <Command id="createptpolycontourvert" name="Polyline/Contour Vertices" macro="CREATEPTPOLYCONTOURVERT" small="civil/points/pcvert"/>
+  <Command id="createpointhighlowpoint" name="High/Low Point" macro="CREATEPOINTHIGHLOWPOINT" small="civil/points/highlow"/>
+  <Command id="createpointslopegradedist" name="Slope/Grade - Distance" macro="CREATEPOINTSLOPEGRADEDIST" small="civil/points/slopedist"/>
+  <Command id="createpointslopegradeelev" name="Slope/Grade - Elevation" macro="CREATEPOINTSLOPEGRADEELEV" small="civil/points/slopeelev"/>
+  <Command id="createpointinterpolate" name="Interpolate" macro="CREATEPOINTINTERPOLATE" small="civil/points/interp1"/>
+  <Command id="createpointbyrellocation" name="By Relative Location" macro="CREATEPOINTBYRELLOCATION" small="civil/points/rel_loc"/>
+  <Command id="createpointbyrelelev" name="By Relative Elevation" macro="CREATEPOINTBYRELELEV" small="civil/points/rel_elev"/>
+  <Command id="createpointnumbydist" name="Number by Distance" macro="CREATEPOINTNUMBYDIST" small="civil/points/numdist"/>
+  <Command id="createptinterpperpendic" name="Perpendicular" macro="CREATEPTINTERPPERPENDIC" small="civil/points/iperp"/>
+  <Command id="createptincrementaldist" name="Incremental Distance" macro="CREATEPTINCREMENTALDIST" small="civil/points/incdist"/>
+  <Command id="createptincrmntlelev" name="Incremental Elevation" macro="CREATEPTINCRMNTLELEV" small="civil/points/incelev"/>
+  <Command id="createptinterpolintersec" name="Intersection" macro="CREATEPTINTERPOLINTERSEC" small="civil/points/iinter"/>
+  <Command id="save" name="Save" macro="SAVE"/>
+  <Command id="saveas" name="Save As" macro="SAVEAS"/>
+  <Command id="print" name="Print" macro="PRINT" small="ui/print"/>
+  <Command id="new" name="New..." macro="NEW"/>
+  <Command id="newsheetset" name="New Sheet Set..." macro="NEWSHEETSET"/>
+  <Command id="opensheetset" name="Open Sheet Set..." macro="OPENSHEETSET"/>
+  <Command id="markup" name="Load Markup Set..." macro="MARKUP"/>
+  <Command id="close" name="Close" macro="CLOSE"/>
+  <Command id="attach" name="Attach..." macro="ATTACH"/>
+  <Command id="export" name="Export..." macro="EXPORT"/>
+  <Command id="stlout" name="Export STL" macro="STLOUT"/>
+  <Command id="stepout" name="Export STEP AP214" macro="STEPOUT"/>
+  <Command id="etransmit" name="eTransmit..." macro="ETRANSMIT"/>
+  <Command id="plottermanager" name="Plotter Manager..." macro="PLOTTERMANAGER"/>
+  <Command id="stylesmanager" name="Plot Style Manager..." macro="STYLESMANAGER"/>
+  <Command id="viewplotdetails" name="View Plot and Publish Details..." macro="VIEWPLOTDETAILS"/>
+  <Command id="audit" name="Audit" macro="AUDIT"/>
+  <Command id="status" name="Status" macro="STATUS"/>
+  <Command id="purge" name="Purge..." macro="PURGE"/>
+  <Command id="recover" name="Recover..." macro="RECOVER"/>
+  <Command id="recoverall" name="Recover Drawing and Xrefs..." macro="RECOVERALL"/>
+  <Command id="send" name="Send..." macro="SEND"/>
+  <Command id="dwgprops" name="Drawing Properties..." macro="DWGPROPS"/>
+  <Command id="quit" name="Exit" macro="QUIT"/>
+  <Command id="u" name="Undo" macro="U"/>
+  <Command id="mredo" name="Redo" macro="MREDO"/>
+  <Command id="copybase" name="Copy with Base Point" macro="COPYBASE"/>
+  <Command id="cutbase" name="Cut with Base Point" macro="CUTBASE"/>
+  <Command id="copylink" name="Copy Link" macro="COPYLINK"/>
+  <Command id="ai-selall" name="Select All" macro="AI_SELALL"/>
+  <Command id="olelinks" name="OLE Links..." macro="OLELINKS"/>
+  <Command id="redrawall" name="Redraw" macro="REDRAWALL"/>
+  <Command id="regen" name="Regen" macro="REGEN"/>
+  <Command id="regenall" name="Regen All" macro="REGENALL"/>
+  <Command id="zoom-w" name="Window" macro="ZOOM W"/>
+  <Command id="zoom-2x" name="In" macro="ZOOM 2X"/>
+  <Command id="zoom-5x" name="Out" macro="ZOOM .5X"/>
+  <Command id="zoom-e" name="Extents" macro="ZOOM E"/>
+  <Command id="pan-2" name="Point" macro="-PAN"/>
+  <Command id="panleft" name="Left" macro="PANLEFT"/>
+  <Command id="panright" name="Right" macro="PANRIGHT"/>
+  <Command id="panup" name="Up" macro="PANUP"/>
+  <Command id="pandown" name="Down" macro="PANDOWN"/>
+  <Command id="cleanscreen" name="Clean Screen" macro="CLEANSCREEN"/>
+  <Command id="vports-1" name="1 Viewport" macro="-VPORTS 1"/>
+  <Command id="vports-2" name="2 Viewports" macro="-VPORTS 2"/>
+  <Command id="vports-3" name="3 Viewports" macro="-VPORTS 3"/>
+  <Command id="vports-4" name="4 Viewports" macro="-VPORTS 4"/>
+  <Command id="vpjoin" name="Join" macro="VPJOIN"/>
+  <Command id="ddvpoint" name="Viewpoint Presets..." macro="DDVPOINT"/>
+  <Command id="plan" name="Plan View" macro="PLAN"/>
+  <Command id="view-top-2" name="Top" macro="-VIEW TOP"/>
+  <Command id="view-right-2" name="Right" macro="-VIEW RIGHT"/>
+  <Command id="view-front-2" name="Front" macro="-VIEW FRONT"/>
+  <Command id="view-swiso" name="SW Isometric" macro="-VIEW SWISO"/>
+  <Command id="vscurrent-2" name="2D Wireframe" macro="VSCURRENT 2"/>
+  <Command id="vscurrent-w" name="Wireframe" macro="VSCURRENT W"/>
+  <Command id="vscurrent-h" name="Hidden" macro="VSCURRENT H"/>
+  <Command id="vscurrent-r" name="Realistic" macro="VSCURRENT R"/>
+  <Command id="vscurrent-c" name="Conceptual" macro="VSCURRENT C"/>
+  <Command id="vscurrent-s" name="Shaded" macro="VSCURRENT S"/>
+  <Command id="ucsicon" name="UCS Icon" macro="UCSICON"/>
+  <Command id="attdisp" name="Attribute Display" macro="ATTDISP"/>
+  <Command id="textscr" name="Text Window" macro="TEXTSCR"/>
+  <Command id="field" name="Field..." macro="FIELD"/>
+  <Command id="layout-t" name="Layout from Template..." macro="LAYOUT T"/>
+  <Command id="layoutwizard" name="Create Layout Wizard" macro="LAYOUTWIZARD"/>
+  <Command id="hyperlink" name="Hyperlink..." macro="HYPERLINK"/>
+  <Command id="layers" name="Layer..." macro="LAYERS"/>
+  <Command id="copytolayer" name="Copy Objects to New Layer" macro="COPYTOLAYER"/>
+  <Command id="color" name="Color..." macro="COLOR"/>
+  <Command id="linetype" name="Linetype..." macro="LINETYPE"/>
+  <Command id="lweight" name="Lineweight..." macro="LWEIGHT"/>
+  <Command id="transparency" name="Transparency" macro="TRANSPARENCY"/>
+  <Command id="scalelistedit" name="Scale List..." macro="SCALELISTEDIT"/>
+  <Command id="plotstyle" name="Plot Style..." macro="PLOTSTYLE"/>
+  <Command id="ptype" name="Point Style..." macro="PTYPE"/>
+  <Command id="mlstyle" name="Multiline Style..." macro="MLSTYLE"/>
+  <Command id="units" name="Units..." macro="UNITS"/>
+  <Command id="thickness" name="Thickness" macro="THICKNESS"/>
+  <Command id="limits" name="Drawing Limits" macro="LIMITS"/>
+  <Command id="rename" name="Rename..." macro="RENAME"/>
+  <Command id="wscurrent-ribbon" name="Ribbon" macro="WSCURRENT RIBBON"/>
+  <Command id="wscurrent-classic" name="Classic" macro="WSCURRENT CLASSIC"/>
+  <Command id="cui" name="Customize..." macro="CUI"/>
+  <Command id="sheetset" name="Sheet Set Manager" macro="SHEETSET"/>
+  <Command id="commandlinetoggle" name="Command Line" macro="COMMANDLINETOGGLE"/>
+  <Command id="qselect" name="Quick Select..." macro="QSELECT"/>
+  <Command id="filter" name="Filter..." macro="FILTER"/>
+  <Command id="selectsimilar" name="Select Similar" macro="SELECTSIMILAR"/>
+  <Command id="selectall" name="Select All" macro="SELECTALL"/>
+  <Command id="draworder-f" name="Bring to Front" macro="DRAWORDER F"/>
+  <Command id="draworder-b" name="Send to Back" macro="DRAWORDER B"/>
+  <Command id="draworder-a" name="Bring Above Objects" macro="DRAWORDER A"/>
+  <Command id="draworder-u" name="Send Under Objects" macro="DRAWORDER U"/>
+  <Command id="texttofront-t" name="Bring Text to Front" macro="TEXTTOFRONT T"/>
+  <Command id="texttofront-d" name="Bring Dimensions to Front" macro="TEXTTOFRONT D"/>
+  <Command id="texttofront-l" name="Bring Leaders to Front" macro="TEXTTOFRONT L"/>
+  <Command id="measuregeom-d" name="Distance" macro="MEASUREGEOM D"/>
+  <Command id="measuregeom-r" name="Radius" macro="MEASUREGEOM R"/>
+  <Command id="measuregeom-a" name="Angle" macro="MEASUREGEOM A"/>
+  <Command id="measuregeom-ar" name="Area" macro="MEASUREGEOM AR"/>
+  <Command id="measuregeom-v" name="Volume" macro="MEASUREGEOM V"/>
+  <Command id="time" name="Time" macro="TIME"/>
+  <Command id="setvar" name="Set Variable" macro="SETVAR"/>
+  <Command id="updatefield" name="Update Fields" macro="UPDATEFIELD"/>
+  <Command id="appload" name="Load Application..." macro="APPLOAD"/>
+  <Command id="script" name="Run Script..." macro="SCRIPT"/>
+  <Command id="ucsman" name="Named UCS..." macro="UCSMAN"/>
+  <Command id="geographiclocation" name="Geographic Location..." macro="GEOGRAPHICLOCATION"/>
+  <Command id="dsettings" name="Drafting Settings..." macro="DSETTINGS"/>
+  <Command id="customize" name="Tool Palettes..." macro="CUSTOMIZE"/>
+  <Command id="ai-editcustfile" name="Edit Program Parameters (ocad.pgp)" macro="AI_EDITCUSTFILE"/>
+  <Command id="options" name="Options..." macro="OPTIONS"/>
+  <Command id="ray" name="Ray" macro="RAY"/>
+  <Command id="3dpoly" name="3D Polyline" macro="3DPOLY"/>
+  <Command id="polygon" name="Polygon" macro="POLYGON"/>
+  <Command id="rectang" name="Rectangle" macro="RECTANG"/>
+  <Command id="helix" name="Helix" macro="HELIX"/>
+  <Command id="arc" name="3 Points" macro="ARC"/>
+  <Command id="arc-sce-2" name="Start, Center, End" macro="ARC SCE"/>
+  <Command id="arc-sca-2" name="Start, Center, Angle" macro="ARC SCA"/>
+  <Command id="arc-scl-2" name="Start, Center, Length" macro="ARC SCL"/>
+  <Command id="arc-sea-2" name="Start, End, Angle" macro="ARC SEA"/>
+  <Command id="arc-sed-2" name="Start, End, Direction" macro="ARC SED"/>
+  <Command id="arc-ser-2" name="Start, End, Radius" macro="ARC SER"/>
+  <Command id="arc-cse-2" name="Center, Start, End" macro="ARC CSE"/>
+  <Command id="arc-csa-2" name="Center, Start, Angle" macro="ARC CSA"/>
+  <Command id="arc-csl-2" name="Center, Start, Length" macro="ARC CSL"/>
+  <Command id="arc-c" name="Continue" macro="ARC C"/>
+  <Command id="circle-d" name="Center, Diameter" macro="CIRCLE D"/>
+  <Command id="circle-2p-2" name="2 Points" macro="CIRCLE 2P"/>
+  <Command id="circle-3p-2" name="3 Points" macro="CIRCLE 3P"/>
+  <Command id="circle-ttr-2" name="Tan, Tan, Radius" macro="CIRCLE TTR"/>
+  <Command id="circle-ttt-2" name="Tan, Tan, Tan" macro="CIRCLE TTT"/>
+  <Command id="spline-f" name="Fit Points" macro="SPLINE F"/>
+  <Command id="spline-cv" name="Control Vertices" macro="SPLINE CV"/>
+  <Command id="ellipse-c" name="Center" macro="ELLIPSE C"/>
+  <Command id="ellipse-a" name="Arc" macro="ELLIPSE A"/>
+  <Command id="wblock" name="Write Block..." macro="WBLOCK"/>
+  <Command id="base" name="Base" macro="BASE"/>
+  <Command id="attdef" name="Define Attributes..." macro="ATTDEF"/>
+  <Command id="point-m" name="Multiple Point" macro="POINT M"/>
+  <Command id="divide" name="Divide" macro="DIVIDE"/>
+  <Command id="measure" name="Measure" macro="MEASURE"/>
+  <Command id="revcloud" name="Revision Cloud" macro="REVCLOUD"/>
+  <Command id="dim" name="Dimension" macro="DIM"/>
+  <Command id="dimcenter" name="Center Mark" macro="DIMCENTER"/>
+  <Command id="dimedit-o" name="Oblique" macro="DIMEDIT O"/>
+  <Command id="dimtedit-h" name="Home" macro="DIMTEDIT H"/>
+  <Command id="dimtedit-a" name="Angle" macro="DIMTEDIT A"/>
+  <Command id="dimtedit-l" name="Left" macro="DIMTEDIT L"/>
+  <Command id="dimtedit-c" name="Center" macro="DIMTEDIT C"/>
+  <Command id="dimtedit-r" name="Right" macro="DIMTEDIT R"/>
+  <Command id="dimoverride" name="Override" macro="DIMOVERRIDE"/>
+  <Command id="dimstyle-a" name="Update" macro="-DIMSTYLE A"/>
+  <Command id="dimreassociate" name="Reassociate Dimensions" macro="DIMREASSOCIATE"/>
+  <Command id="setbylayer" name="Change to ByLayer" macro="SETBYLAYER"/>
+  <Command id="blockdesc" name="Block Description..." macro="BLOCKDESC"/>
+  <Command id="xclip" name="Xref" macro="XCLIP"/>
+  <Command id="imageclip" name="Image" macro="IMAGECLIP"/>
+  <Command id="overkill" name="Delete Duplicate Objects" macro="OVERKILL"/>
+  <Command id="chspace" name="Change Space" macro="CHSPACE"/>
+  <Command id="constraintbar" name="Select Objects" macro="CONSTRAINTBAR"/>
+  <Command id="constraintbar-s" name="Show All" macro="CONSTRAINTBAR S"/>
+  <Command id="constraintbar-h" name="Hide All" macro="CONSTRAINTBAR H"/>
+  <Command id="dcdisplay-s" name="Show All" macro="DCDISPLAY S"/>
+  <Command id="dcdisplay-h" name="Hide All" macro="DCDISPLAY H"/>
+  <Command id="closeall" name="Close All" macro="CLOSEALL"/>
+  <Command id="syswindows-c" name="Cascade" macro="SYSWINDOWS C"/>
+  <Command id="syswindows-h" name="Tile Horizontally" macro="SYSWINDOWS H"/>
+  <Command id="syswindows-v" name="Tile Vertically" macro="SYSWINDOWS V"/>
+  <Command id="syswindows-a" name="Arrange Icons" macro="SYSWINDOWS A"/>
+  <Command id="shortcuts" name="Keyboard Shortcuts" macro="SHORTCUTS"/>
+  <Command id="feedback" name="Send Feedback" macro="FEEDBACK"/>
+  <Command id="checkforupdates" name="Check for Updates..." macro="CHECKFORUPDATES"/>
+  <Command id="about" name="About Open CAD Studio" macro="ABOUT"/>
   <Toolbar alias="standard" title="Standard" position="top" display="true">
-    <Tool id="standard.qnew" title="New" command="QNEW"/>
-    <Tool id="standard.open" title="Open" command="OPEN"/>
-    <Tool id="standard.qsave" title="Save" command="QSAVE"/>
-    <Tool id="standard.plot" title="Plot" command="PLOT" small="plot"/>
-    <Tool id="standard.preview" title="Plot Preview" command="PREVIEW" small="ui/preview"/>
-    <Tool id="standard.publish" title="Publish" command="PUBLISH"/>
+    <Tool id="standard.qnew" cmd="qnew"/>
+    <Tool id="standard.open" cmd="open"/>
+    <Tool id="standard.qsave" cmd="qsave"/>
+    <Tool id="standard.plot" cmd="plot"/>
+    <Tool id="standard.preview" cmd="preview"/>
+    <Tool id="standard.publish" cmd="publish"/>
     <Separator/>
-    <Tool id="standard.cutclip" title="Cut" command="CUTCLIP"/>
-    <Tool id="standard.copyclip" title="Copy" command="COPYCLIP"/>
+    <Tool id="standard.cutclip" cmd="cutclip"/>
+    <Tool id="standard.copyclip" cmd="copyclip"/>
     <Flyout id="standard.fly-paste" title="Paste" target="fly-paste"/>
-    <Tool id="standard.matchprop" title="Match Properties" command="MATCHPROP"/>
-    <Tool id="standard.bedit" title="Block Editor" command="BEDIT"/>
+    <Tool id="standard.matchprop" cmd="matchprop"/>
+    <Tool id="standard.bedit" cmd="bedit"/>
     <Separator/>
     <Control kind="undo-list"/>
     <Control kind="redo-list"/>
     <Separator/>
-    <Tool id="standard.pan" title="Pan" command="PAN"/>
-    <Tool id="standard.zoom" title="Zoom Realtime" command="ZOOM"/>
+    <Tool id="standard.pan" cmd="pan"/>
+    <Tool id="standard.zoom" cmd="zoom"/>
     <Flyout id="standard.fly-zoom" title="Zoom" target="fly-zoom"/>
-    <Tool id="standard.zoom-previous" title="Zoom Previous" command="ZOOM P"/>
+    <Tool id="standard.zoom-previous" cmd="zoom-p"/>
     <Separator/>
-    <Tool id="standard.properties" title="Properties" command="PROPERTIES"/>
-    <Tool id="standard.adcenter" title="Design Center" command="ADCENTER"/>
-    <Tool id="standard.toolpalettes" title="Tool Palettes" command="TOOLPALETTES"/>
-    <Tool id="standard.ssmtoggle" title="Sheet Set Manager" command="_SSMTOGGLE"/>
-    <Tool id="standard.quickcalc" title="QuickCalc" command="QUICKCALC"/>
+    <Tool id="standard.properties" cmd="properties"/>
+    <Tool id="standard.adcenter" cmd="adcenter"/>
+    <Tool id="standard.toolpalettes" cmd="toolpalettes"/>
+    <Tool id="standard.ssmtoggle" cmd="ssmtoggle"/>
+    <Tool id="standard.quickcalc" cmd="quickcalc"/>
     <Separator/>
-    <Tool id="standard.help" title="Help" command="HELP"/>
+    <Tool id="standard.help" cmd="help"/>
   </Toolbar>
   <Toolbar alias="styles" title="Styles" position="top" display="true">
-    <Tool id="styles.style" title="Text Style" command="STYLE"/>
+    <Tool id="styles.style" cmd="style"/>
     <Control kind="text-style"/>
-    <Tool id="styles.dimstyle" title="Dimension Style" command="DIMSTYLE"/>
+    <Tool id="styles.dimstyle" cmd="dimstyle"/>
     <Control kind="dim-style"/>
-    <Tool id="styles.tablestyle" title="Table Style" command="TABLESTYLE"/>
+    <Tool id="styles.tablestyle" cmd="tablestyle"/>
     <Control kind="table-style"/>
-    <Tool id="styles.mleaderstyle" title="Multileader Style" command="MLEADERSTYLE"/>
+    <Tool id="styles.mleaderstyle" cmd="mleaderstyle"/>
     <Control kind="mleader-style"/>
   </Toolbar>
   <Toolbar alias="layers" title="Layers" position="top" display="true">
-    <Tool id="layers.layer" title="Layer Properties Manager" command="LAYER"/>
+    <Tool id="layers.layer" cmd="layer"/>
     <Control kind="layer"/>
-    <Tool id="layers.laymcur" title="Make Object's Layer Current" command="LAYMCUR"/>
-    <Tool id="layers.layerp" title="Layer Previous" command="LAYERP"/>
+    <Tool id="layers.laymcur" cmd="laymcur"/>
+    <Tool id="layers.layerp" cmd="layerp"/>
   </Toolbar>
   <Toolbar alias="properties" title="Properties" position="top" display="true">
     <Control kind="color"/>
@@ -54,412 +682,412 @@
     <Control kind="plot-style"/>
   </Toolbar>
   <Toolbar alias="draw" title="Draw" position="left" display="true">
-    <Tool id="draw.line" title="Line" command="LINE"/>
-    <Tool id="draw.xline" title="Construction Line" command="XLINE"/>
-    <Tool id="draw.pline" title="Polyline" command="PLINE"/>
-    <Tool id="draw.mline" title="Multiline" command="MLINE"/>
+    <Tool id="draw.line" cmd="line"/>
+    <Tool id="draw.xline" cmd="xline"/>
+    <Tool id="draw.pline" cmd="pline"/>
+    <Tool id="draw.mline" cmd="mline"/>
     <Flyout id="draw.fly-polygon" title="Polygon" target="fly-polygon"/>
     <Flyout id="draw.fly-rectangle" title="Rectangle" target="fly-rectangle"/>
     <Flyout id="draw.fly-arc" title="Arc" target="fly-arc"/>
     <Flyout id="draw.fly-circle" title="Circle" target="fly-circle"/>
     <Flyout id="draw.fly-revcloud" title="Revision Cloud" target="fly-revcloud"/>
-    <Tool id="draw.spline" title="Spline" command="SPLINE"/>
+    <Tool id="draw.spline" cmd="spline"/>
     <Flyout id="draw.fly-ellipse" title="Ellipse" target="fly-ellipse"/>
-    <Tool id="draw.donut" title="Donut" command="DONUT"/>
-    <Tool id="draw.wipeout" title="Wipeout" command="WIPEOUT"/>
+    <Tool id="draw.donut" cmd="donut"/>
+    <Tool id="draw.wipeout" cmd="wipeout"/>
     <Separator/>
-    <Tool id="draw.insert" title="Insert Block" command="INSERT"/>
-    <Tool id="draw.block" title="Make Block" command="BLOCK"/>
-    <Tool id="draw.point" title="Point" command="POINT"/>
+    <Tool id="draw.insert" cmd="insert"/>
+    <Tool id="draw.block" cmd="block"/>
+    <Tool id="draw.point" cmd="point"/>
     <Flyout id="draw.fly-hatch" title="Hatch" target="fly-hatch"/>
-    <Tool id="draw.region" title="Region" command="REGION"/>
-    <Tool id="draw.table" title="Table" command="TABLE"/>
-    <Tool id="draw.mtext" title="Multiline Text" command="MTEXT"/>
-    <Tool id="draw.addselected" title="Add Selected" command="ADDSELECTED"/>
+    <Tool id="draw.region" cmd="region"/>
+    <Tool id="draw.table" cmd="table"/>
+    <Tool id="draw.mtext" cmd="mtext"/>
+    <Tool id="draw.addselected" cmd="addselected"/>
   </Toolbar>
   <Toolbar alias="modify" title="Modify" position="right" display="true">
-    <Tool id="modify.erase" title="Erase" command="ERASE"/>
-    <Tool id="modify.copy" title="Copy" command="COPY"/>
-    <Tool id="modify.mirror" title="Mirror" command="MIRROR"/>
-    <Tool id="modify.offset" title="Offset" command="OFFSET"/>
+    <Tool id="modify.erase" cmd="erase"/>
+    <Tool id="modify.copy" cmd="copy"/>
+    <Tool id="modify.mirror" cmd="mirror"/>
+    <Tool id="modify.offset" cmd="offset"/>
     <Flyout id="modify.fly-array" title="Array" target="fly-array"/>
-    <Tool id="modify.move" title="Move" command="MOVE"/>
-    <Tool id="modify.rotate" title="Rotate" command="ROTATE"/>
-    <Tool id="modify.align" title="Align" command="ALIGN"/>
-    <Tool id="modify.scale" title="Scale" command="SCALE"/>
-    <Tool id="modify.stretch" title="Stretch" command="STRETCH"/>
-    <Tool id="modify.lengthen" title="Lengthen" command="LENGTHEN"/>
-    <Tool id="modify.trim" title="Trim" command="TRIM"/>
-    <Tool id="modify.extend" title="Extend" command="EXTEND"/>
-    <Tool id="modify.breakatpoint" title="Break at Point" command="BREAKATPOINT"/>
-    <Tool id="modify.break" title="Break" command="BREAK"/>
-    <Tool id="modify.join" title="Join" command="JOIN"/>
-    <Tool id="modify.chamfer" title="Chamfer" command="CHAMFER"/>
-    <Tool id="modify.fillet" title="Fillet" command="FILLET"/>
-    <Tool id="modify.blend" title="Blend Curves" command="BLEND"/>
-    <Tool id="modify.explode" title="Explode" command="EXPLODE"/>
+    <Tool id="modify.move" cmd="move"/>
+    <Tool id="modify.rotate" cmd="rotate"/>
+    <Tool id="modify.align" cmd="align"/>
+    <Tool id="modify.scale" cmd="scale"/>
+    <Tool id="modify.stretch" cmd="stretch"/>
+    <Tool id="modify.lengthen" cmd="lengthen"/>
+    <Tool id="modify.trim" cmd="trim"/>
+    <Tool id="modify.extend" cmd="extend"/>
+    <Tool id="modify.breakatpoint" cmd="breakatpoint"/>
+    <Tool id="modify.break" cmd="break"/>
+    <Tool id="modify.join" cmd="join"/>
+    <Tool id="modify.chamfer" cmd="chamfer"/>
+    <Tool id="modify.fillet" cmd="fillet"/>
+    <Tool id="modify.blend" cmd="blend"/>
+    <Tool id="modify.explode" cmd="explode"/>
   </Toolbar>
   <Toolbar alias="dimension" title="Dimension" position="floating" display="false">
-    <Tool id="dimension.dimlinear" title="Linear" command="DIMLINEAR"/>
-    <Tool id="dimension.dimaligned" title="Aligned" command="DIMALIGNED"/>
-    <Tool id="dimension.dimarc" title="Arc Length" command="DIMARC"/>
-    <Tool id="dimension.dimordinate" title="Ordinate" command="DIMORDINATE"/>
-    <Tool id="dimension.dimradius" title="Radius" command="DIMRADIUS"/>
-    <Tool id="dimension.dimjogged" title="Jogged" command="DIMJOGGED"/>
-    <Tool id="dimension.dimdiameter" title="Diameter" command="DIMDIAMETER"/>
-    <Tool id="dimension.dimangular" title="Angular" command="DIMANGULAR"/>
+    <Tool id="dimension.dimlinear" cmd="dimlinear"/>
+    <Tool id="dimension.dimaligned" cmd="dimaligned"/>
+    <Tool id="dimension.dimarc" cmd="dimarc"/>
+    <Tool id="dimension.dimordinate" cmd="dimordinate"/>
+    <Tool id="dimension.dimradius" cmd="dimradius"/>
+    <Tool id="dimension.dimjogged" cmd="dimjogged"/>
+    <Tool id="dimension.dimdiameter" cmd="dimdiameter"/>
+    <Tool id="dimension.dimangular" cmd="dimangular"/>
     <Separator/>
-    <Tool id="dimension.qdim" title="Quick Dimension" command="QDIM"/>
-    <Tool id="dimension.dimbaseline" title="Baseline" command="DIMBASELINE"/>
-    <Tool id="dimension.dimcontinue" title="Continue" command="DIMCONTINUE"/>
-    <Tool id="dimension.dimspace" title="Adjust Space" command="DIMSPACE"/>
-    <Tool id="dimension.dimbreak" title="Break" command="DIMBREAK"/>
+    <Tool id="dimension.qdim" cmd="qdim"/>
+    <Tool id="dimension.dimbaseline" cmd="dimbaseline"/>
+    <Tool id="dimension.dimcontinue" cmd="dimcontinue"/>
+    <Tool id="dimension.dimspace" cmd="dimspace"/>
+    <Tool id="dimension.dimbreak" cmd="dimbreak"/>
     <Separator/>
-    <Tool id="dimension.tolerance" title="Tolerance" command="TOLERANCE"/>
-    <Tool id="dimension.centermark" title="Center Mark" command="CENTERMARK"/>
-    <Tool id="dimension.diminspect" title="Inspection" command="DIMINSPECT"/>
-    <Tool id="dimension.dimjogline" title="Jogged Linear" command="DIMJOGLINE"/>
+    <Tool id="dimension.tolerance" cmd="tolerance"/>
+    <Tool id="dimension.centermark" cmd="centermark"/>
+    <Tool id="dimension.diminspect" cmd="diminspect"/>
+    <Tool id="dimension.dimjogline" cmd="dimjogline"/>
     <Separator/>
-    <Tool id="dimension.dimedit" title="Dimension Edit" command="DIMEDIT"/>
-    <Tool id="dimension.dimtedit" title="Dimension Text Edit" command="DIMTEDIT"/>
-    <Tool id="dimension.dimstyle-apply" title="Dimension Update" command="-DIMSTYLE APPLY" small="rotate"/>
+    <Tool id="dimension.dimedit" cmd="dimedit"/>
+    <Tool id="dimension.dimtedit" cmd="dimtedit"/>
+    <Tool id="dimension.dimstyle-apply" cmd="dimstyle-apply"/>
     <Control kind="dim-style"/>
-    <Tool id="dimension.dimstyle" title="Dimension Style" command="DIMSTYLE"/>
+    <Tool id="dimension.dimstyle" cmd="dimstyle"/>
   </Toolbar>
   <Toolbar alias="object-snap" title="Object Snap" position="floating" display="false">
-    <Tool id="object-snap.from" title="Snap From" command="_FROM"/>
+    <Tool id="object-snap.from" cmd="from"/>
     <Separator/>
-    <Tool id="object-snap.endp" title="Endpoint" command="_ENDP"/>
-    <Tool id="object-snap.mid" title="Midpoint" command="_MID"/>
-    <Tool id="object-snap.int" title="Intersection" command="_INT"/>
-    <Tool id="object-snap.appint" title="Apparent Intersection" command="_APPINT"/>
-    <Tool id="object-snap.ext" title="Extension" command="_EXT"/>
+    <Tool id="object-snap.endp" cmd="endp"/>
+    <Tool id="object-snap.mid" cmd="mid"/>
+    <Tool id="object-snap.int" cmd="int"/>
+    <Tool id="object-snap.appint" cmd="appint"/>
+    <Tool id="object-snap.ext" cmd="ext"/>
     <Separator/>
-    <Tool id="object-snap.cen" title="Center" command="_CEN"/>
-    <Tool id="object-snap.gcen" title="Geometric Center" command="_GCEN"/>
-    <Tool id="object-snap.qua" title="Quadrant" command="_QUA"/>
-    <Tool id="object-snap.tan" title="Tangent" command="_TAN"/>
-    <Tool id="object-snap.per" title="Perpendicular" command="_PER"/>
+    <Tool id="object-snap.cen" cmd="cen"/>
+    <Tool id="object-snap.gcen" cmd="gcen"/>
+    <Tool id="object-snap.qua" cmd="qua"/>
+    <Tool id="object-snap.tan" cmd="tan"/>
+    <Tool id="object-snap.per" cmd="per"/>
     <Separator/>
-    <Tool id="object-snap.par" title="Parallel" command="_PAR"/>
-    <Tool id="object-snap.ins" title="Insertion" command="_INS"/>
-    <Tool id="object-snap.nod" title="Node" command="_NOD"/>
-    <Tool id="object-snap.nea" title="Nearest" command="_NEA"/>
+    <Tool id="object-snap.par" cmd="par"/>
+    <Tool id="object-snap.ins" cmd="ins"/>
+    <Tool id="object-snap.nod" cmd="nod"/>
+    <Tool id="object-snap.nea" cmd="nea"/>
     <Separator/>
-    <Tool id="object-snap.osnap" title="Object Snap Settings" command="OSNAP"/>
+    <Tool id="object-snap.osnap" cmd="osnap"/>
   </Toolbar>
   <Toolbar alias="inquiry" title="Inquiry" position="floating" display="false">
     <Flyout id="inquiry.fly-measure" title="Measure" target="fly-measure"/>
-    <Tool id="inquiry.area" title="Area" command="AREA"/>
-    <Tool id="inquiry.massprop" title="Region/Mass Properties" command="MASSPROP"/>
-    <Tool id="inquiry.list" title="List" command="LIST"/>
-    <Tool id="inquiry.id" title="Locate Point" command="ID" small="ui/pick_point"/>
+    <Tool id="inquiry.area" cmd="area"/>
+    <Tool id="inquiry.massprop" cmd="massprop"/>
+    <Tool id="inquiry.list" cmd="list"/>
+    <Tool id="inquiry.id" cmd="id"/>
   </Toolbar>
   <Toolbar alias="ucs" title="UCS" position="floating" display="false">
-    <Tool id="ucs.ucs" title="UCS" command="UCS" small="ucs_icon"/>
-    <Tool id="ucs.ucsicon-toggle" title="UCS Icon" command="UCSICON TOGGLE"/>
+    <Tool id="ucs.ucs" cmd="ucs"/>
+    <Tool id="ucs.ucsicon-toggle" cmd="ucsicon-toggle"/>
     <Separator/>
-    <Tool id="ucs.world" title="World" command="UCS W"/>
-    <Tool id="ucs.origin" title="Origin" command="UCS O"/>
-    <Tool id="ucs.3point" title="3 Point" command="UCS 3"/>
-    <Tool id="ucs.object" title="Object" command="UCS OB"/>
-    <Tool id="ucs.face" title="Face" command="UCS F"/>
-    <Tool id="ucs.view" title="View" command="UCS V"/>
+    <Tool id="ucs.world" cmd="ucs-w"/>
+    <Tool id="ucs.origin" cmd="ucs-o"/>
+    <Tool id="ucs.3point" cmd="ucs-3"/>
+    <Tool id="ucs.object" cmd="ucs-ob"/>
+    <Tool id="ucs.face" cmd="ucs-f"/>
+    <Tool id="ucs.view" cmd="ucs-v"/>
     <Separator/>
     <Control kind="ucs"/>
   </Toolbar>
   <Toolbar alias="view" title="View" position="floating" display="false">
-    <Tool id="view.view" title="Named Views" command="VIEW" small="viewcube"/>
+    <Tool id="view.view" cmd="view"/>
     <Separator/>
-    <Tool id="view.view-top" title="Top" command="VIEW TOP"/>
-    <Tool id="view.view-bottom" title="Bottom" command="-VIEW BOTTOM"/>
-    <Tool id="view.view-left" title="Left" command="-VIEW LEFT"/>
-    <Tool id="view.view-front" title="Front" command="VIEW FRONT"/>
-    <Tool id="view.view-right" title="Right" command="VIEW RIGHT"/>
-    <Tool id="view.view-back" title="Back" command="-VIEW BACK"/>
-    <Tool id="view.view-iso" title="SW Isometric" command="VIEW ISO"/>
-    <Tool id="view.view-seiso" title="SE Isometric" command="-VIEW SEISO"/>
-    <Tool id="view.view-neiso" title="NE Isometric" command="-VIEW NEISO"/>
-    <Tool id="view.view-nwiso" title="NW Isometric" command="-VIEW NWISO"/>
+    <Tool id="view.view-top" cmd="view-top"/>
+    <Tool id="view.view-bottom" cmd="view-bottom"/>
+    <Tool id="view.view-left" cmd="view-left"/>
+    <Tool id="view.view-front" cmd="view-front"/>
+    <Tool id="view.view-right" cmd="view-right"/>
+    <Tool id="view.view-back" cmd="view-back"/>
+    <Tool id="view.view-iso" cmd="view-iso"/>
+    <Tool id="view.view-seiso" cmd="view-seiso"/>
+    <Tool id="view.view-neiso" cmd="view-neiso"/>
+    <Tool id="view.view-nwiso" cmd="view-nwiso"/>
     <Separator/>
     <Control kind="named-view"/>
   </Toolbar>
   <Toolbar alias="zoom" title="Zoom" position="floating" display="false">
-    <Tool id="zoom.zoom-window" title="Zoom Window" command="ZOOM WINDOW"/>
-    <Tool id="zoom.zoom-dynamic" title="Zoom Dynamic" command="ZOOM D"/>
-    <Tool id="zoom.zoom-scale" title="Zoom Scale" command="ZOOM S"/>
-    <Tool id="zoom.zoom-center" title="Zoom Center" command="ZOOM C"/>
-    <Tool id="zoom.zoom-object" title="Zoom Object" command="ZOOM O"/>
+    <Tool id="zoom.zoom-window" cmd="zoom-window"/>
+    <Tool id="zoom.zoom-dynamic" cmd="zoom-d"/>
+    <Tool id="zoom.zoom-scale" cmd="zoom-s"/>
+    <Tool id="zoom.zoom-center" cmd="zoom-c"/>
+    <Tool id="zoom.zoom-object" cmd="zoom-o"/>
     <Separator/>
-    <Tool id="zoom.zoom-in" title="Zoom In" command="ZOOM IN"/>
-    <Tool id="zoom.zoom-out" title="Zoom Out" command="ZOOM OUT"/>
+    <Tool id="zoom.zoom-in" cmd="zoom-in"/>
+    <Tool id="zoom.zoom-out" cmd="zoom-out"/>
     <Separator/>
-    <Tool id="zoom.zoom-all" title="Zoom All" command="ZOOM A"/>
+    <Tool id="zoom.zoom-all" cmd="zoom-a"/>
     <Separator/>
-    <Tool id="zoom.zoom-extents" title="Zoom Extents" command="ZOOM EXTENTS"/>
+    <Tool id="zoom.zoom-extents" cmd="zoom-extents"/>
     <Separator/>
-    <Tool id="zoom.zoom-previous" title="Zoom Previous" command="ZOOM P"/>
+    <Tool id="zoom.zoom-previous" cmd="zoom-p"/>
   </Toolbar>
   <Toolbar alias="draw-order" title="Draw Order" position="floating" display="false">
-    <Tool id="draw-order.draworder-front" title="Bring to Front" command="DRAWORDER_FRONT"/>
-    <Tool id="draw-order.draworder-back" title="Send to Back" command="DRAWORDER_BACK"/>
-    <Tool id="draw-order.draworder-above" title="Bring Above Objects" command="DRAWORDER_ABOVE"/>
-    <Tool id="draw-order.draworder-under" title="Send Under Objects" command="DRAWORDER_UNDER"/>
+    <Tool id="draw-order.draworder-front" cmd="draworder-front"/>
+    <Tool id="draw-order.draworder-back" cmd="draworder-back"/>
+    <Tool id="draw-order.draworder-above" cmd="draworder-above"/>
+    <Tool id="draw-order.draworder-under" cmd="draworder-under"/>
     <Separator/>
-    <Tool id="draw-order.texttofront" title="Bring Text to Front" command="TEXTTOFRONT"/>
-    <Tool id="draw-order.hatchtoback" title="Send Hatches to Back" command="HATCHTOBACK"/>
+    <Tool id="draw-order.texttofront" cmd="texttofront"/>
+    <Tool id="draw-order.hatchtoback" cmd="hatchtoback"/>
   </Toolbar>
   <Toolbar alias="text" title="Text" position="floating" display="false">
-    <Tool id="text.mtext" title="Multiline Text" command="MTEXT"/>
-    <Tool id="text.text" title="Single Line Text" command="TEXT"/>
-    <Tool id="text.textedit" title="Edit Text" command="TEXTEDIT"/>
-    <Tool id="text.find" title="Find" command="FIND"/>
-    <Tool id="text.spell" title="Check Spelling" command="SPELL"/>
+    <Tool id="text.mtext" cmd="mtext"/>
+    <Tool id="text.text" cmd="text"/>
+    <Tool id="text.textedit" cmd="textedit"/>
+    <Tool id="text.find" cmd="find"/>
+    <Tool id="text.spell" cmd="spell"/>
     <Separator/>
-    <Tool id="text.style" title="Text Style" command="STYLE"/>
+    <Tool id="text.style" cmd="style"/>
     <Control kind="text-style"/>
     <Separator/>
-    <Tool id="text.scaletext" title="Scale Text" command="SCALETEXT"/>
-    <Tool id="text.justifytext" title="Justify Text" command="JUSTIFYTEXT"/>
-    <Tool id="text.textalign" title="Text Align" command="TEXTALIGN"/>
+    <Tool id="text.scaletext" cmd="scaletext"/>
+    <Tool id="text.justifytext" cmd="justifytext"/>
+    <Tool id="text.textalign" cmd="textalign"/>
   </Toolbar>
   <Toolbar alias="insert" title="Insert" position="floating" display="false">
-    <Tool id="insert.insert" title="Insert Block" command="INSERT"/>
-    <Tool id="insert.xattach" title="Attach Xref" command="XATTACH"/>
-    <Tool id="insert.xref" title="External References" command="EXTERNALREFERENCES"/>
+    <Tool id="insert.insert" cmd="insert"/>
+    <Tool id="insert.xattach" cmd="xattach"/>
+    <Tool id="insert.xref" cmd="externalreferences"/>
     <Flyout id="insert.fly-insert-underlay" title="Attach" target="fly-insert-underlay"/>
-    <Tool id="insert.import" title="Import" command="IMPORT"/>
-    <Tool id="insert.insertobj" title="OLE Object" command="INSERTOBJ"/>
+    <Tool id="insert.import" cmd="import"/>
+    <Tool id="insert.insertobj" cmd="insertobj"/>
     <Separator/>
-    <Tool id="insert.clip" title="Clip" command="CLIP"/>
-    <Tool id="insert.adjust" title="Adjust" command="ADJUST"/>
+    <Tool id="insert.clip" cmd="clip"/>
+    <Tool id="insert.adjust" cmd="adjust"/>
   </Toolbar>
   <Toolbar alias="layouts" title="Layouts" position="floating" display="false">
-    <Tool id="layouts.layout-n" title="New Layout" command="LAYOUT N" small="layout_tabs"/>
-    <Tool id="layouts.pagesetup" title="Page Setup Manager" command="PAGESETUP"/>
+    <Tool id="layouts.layout-n" cmd="layout-n"/>
+    <Tool id="layouts.pagesetup" cmd="pagesetup"/>
     <Separator/>
-    <Tool id="layouts.mview" title="Viewport" command="MVIEW"/>
-    <Tool id="layouts.vpclip" title="Clip Viewport" command="VPCLIP"/>
+    <Tool id="layouts.mview" cmd="mview"/>
+    <Tool id="layouts.vpclip" cmd="vpclip"/>
     <Control kind="viewport-scale"/>
   </Toolbar>
   <Toolbar alias="modeling" title="Modeling" position="floating" display="false">
     <Flyout id="modeling.fly-primitives" title="Solid Primitives" target="fly-primitives"/>
-    <Tool id="modeling.box" title="Box" command="BOX"/>
-    <Tool id="modeling.cylinder" title="Cylinder" command="CYLINDER"/>
-    <Tool id="modeling.sphere" title="Sphere" command="SPHERE"/>
+    <Tool id="modeling.box" cmd="box"/>
+    <Tool id="modeling.cylinder" cmd="cylinder"/>
+    <Tool id="modeling.sphere" cmd="sphere"/>
     <Separator/>
-    <Tool id="modeling.extrude-mo-so" title="Extrude" command="EXTRUDE;MO;SO"/>
-    <Tool id="modeling.revolve-mo-so" title="Revolve" command="REVOLVE;MO;SO"/>
-    <Tool id="modeling.loft-mo-so" title="Loft" command="LOFT;MO;SO"/>
-    <Tool id="modeling.sweep-mo-so" title="Sweep" command="SWEEP;MO;SO"/>
-    <Tool id="modeling.presspull" title="Presspull" command="PRESSPULL"/>
+    <Tool id="modeling.extrude-mo-so" cmd="extrude-mo-so"/>
+    <Tool id="modeling.revolve-mo-so" cmd="revolve-mo-so"/>
+    <Tool id="modeling.loft-mo-so" cmd="loft-mo-so"/>
+    <Tool id="modeling.sweep-mo-so" cmd="sweep-mo-so"/>
+    <Tool id="modeling.presspull" cmd="presspull"/>
   </Toolbar>
   <Toolbar alias="solid-editing" title="Solid Editing" position="floating" display="false">
-    <Tool id="solid-editing.union" title="Union" command="UNION"/>
-    <Tool id="solid-editing.subtract" title="Subtract" command="SUBTRACT"/>
-    <Tool id="solid-editing.intersect" title="Intersect" command="INTERSECT"/>
+    <Tool id="solid-editing.union" cmd="union"/>
+    <Tool id="solid-editing.subtract" cmd="subtract"/>
+    <Tool id="solid-editing.intersect" cmd="intersect"/>
     <Separator/>
-    <Tool id="solid-editing.interfere" title="Interfere" command="INTERFERE"/>
-    <Tool id="solid-editing.slice" title="Slice" command="SLICE"/>
-    <Tool id="solid-editing.thicken" title="Thicken" command="THICKEN"/>
+    <Tool id="solid-editing.interfere" cmd="interfere"/>
+    <Tool id="solid-editing.slice" cmd="slice"/>
+    <Tool id="solid-editing.thicken" cmd="thicken"/>
     <Separator/>
     <Flyout id="solid-editing.fly-solid-faces" title="Faces" target="fly-solid-faces"/>
     <Flyout id="solid-editing.fly-solid-edges" title="Edges" target="fly-solid-edges"/>
     <Flyout id="solid-editing.fly-solid-body" title="Body" target="fly-solid-body"/>
     <Separator/>
-    <Tool id="solid-editing.filletedge" title="Fillet Edge" command="FILLETEDGE"/>
-    <Tool id="solid-editing.chamferedge" title="Chamfer Edge" command="CHAMFEREDGE"/>
+    <Tool id="solid-editing.filletedge" cmd="filletedge"/>
+    <Tool id="solid-editing.chamferedge" cmd="chamferedge"/>
   </Toolbar>
   <Toolbar alias="layers-2" title="Layers II" position="floating" display="false">
-    <Tool id="layers-2.laymch" title="Match Layer" command="LAYMCH"/>
-    <Tool id="layers-2.laycur" title="Change to Current Layer" command="LAYCUR"/>
+    <Tool id="layers-2.laymch" cmd="laymch"/>
+    <Tool id="layers-2.laycur" cmd="laycur"/>
     <Separator/>
-    <Tool id="layers-2.layiso" title="Layer Isolate" command="LAYISO"/>
-    <Tool id="layers-2.layuniso" title="Layer Unisolate" command="LAYUNISO"/>
+    <Tool id="layers-2.layiso" cmd="layiso"/>
+    <Tool id="layers-2.layuniso" cmd="layuniso"/>
     <Separator/>
-    <Tool id="layers-2.layoff" title="Layer Off" command="LAYOFF"/>
-    <Tool id="layers-2.layon" title="Turn All Layers On" command="LAYON"/>
-    <Tool id="layers-2.layfrz" title="Layer Freeze" command="LAYFRZ"/>
-    <Tool id="layers-2.laythw" title="Thaw All Layers" command="LAYTHW"/>
-    <Tool id="layers-2.laylck" title="Layer Lock" command="LAYLCK"/>
-    <Tool id="layers-2.layulk" title="Layer Unlock" command="LAYULK"/>
+    <Tool id="layers-2.layoff" cmd="layoff"/>
+    <Tool id="layers-2.layon" cmd="layon"/>
+    <Tool id="layers-2.layfrz" cmd="layfrz"/>
+    <Tool id="layers-2.laythw" cmd="laythw"/>
+    <Tool id="layers-2.laylck" cmd="laylck"/>
+    <Tool id="layers-2.layulk" cmd="layulk"/>
     <Separator/>
-    <Tool id="layers-2.laymrg" title="Layer Merge" command="LAYMRG"/>
-    <Tool id="layers-2.laydel" title="Layer Delete" command="LAYDEL"/>
-    <Tool id="layers-2.laywalk" title="Layer Walk" command="LAYWALK"/>
-    <Tool id="layers-2.layerstate" title="Layer States Manager" command="LAYERSTATE"/>
+    <Tool id="layers-2.laymrg" cmd="laymrg"/>
+    <Tool id="layers-2.laydel" cmd="laydel"/>
+    <Tool id="layers-2.laywalk" cmd="laywalk"/>
+    <Tool id="layers-2.layerstate" cmd="layerstate"/>
   </Toolbar>
   <Toolbar alias="modify-2" title="Modify II" position="floating" display="false">
-    <Tool id="modify-2.draworder" title="Draw Order" command="DRAWORDER"/>
-    <Tool id="modify-2.hatchedit" title="Edit Hatch" command="HATCHEDIT"/>
-    <Tool id="modify-2.pedit" title="Edit Polyline" command="PEDIT"/>
-    <Tool id="modify-2.splinedit" title="Edit Spline" command="SPLINEDIT"/>
-    <Tool id="modify-2.mledit" title="Edit Multiline" command="MLEDIT"/>
+    <Tool id="modify-2.draworder" cmd="draworder"/>
+    <Tool id="modify-2.hatchedit" cmd="hatchedit"/>
+    <Tool id="modify-2.pedit" cmd="pedit"/>
+    <Tool id="modify-2.splinedit" cmd="splinedit"/>
+    <Tool id="modify-2.mledit" cmd="mledit"/>
     <Separator/>
-    <Tool id="modify-2.eattedit" title="Edit Attribute" command="EATTEDIT"/>
-    <Tool id="modify-2.battman" title="Block Attribute Manager" command="BATTMAN"/>
-    <Tool id="modify-2.attsync" title="Synchronize Attributes" command="ATTSYNC"/>
+    <Tool id="modify-2.eattedit" cmd="eattedit"/>
+    <Tool id="modify-2.battman" cmd="battman"/>
+    <Tool id="modify-2.attsync" cmd="attsync"/>
     <Separator/>
-    <Tool id="modify-2.dataextraction" title="Data Extraction" command="DATAEXTRACTION"/>
+    <Tool id="modify-2.dataextraction" cmd="dataextraction"/>
   </Toolbar>
   <Toolbar alias="group" title="Group" position="floating" display="false">
-    <Tool id="group.group" title="Group" command="GROUP"/>
-    <Tool id="group.ungroup" title="Ungroup" command="UNGROUP"/>
-    <Tool id="group.groupedit" title="Group Edit" command="GROUPEDIT"/>
+    <Tool id="group.group" cmd="group"/>
+    <Tool id="group.ungroup" cmd="ungroup"/>
+    <Tool id="group.groupedit" cmd="groupedit"/>
     <Separator/>
-    <Tool id="group.pickstyle" title="Group Selection On/Off" command="PICKSTYLE"/>
+    <Tool id="group.pickstyle" cmd="pickstyle"/>
   </Toolbar>
   <Toolbar alias="multileader" title="Multileader" position="floating" display="false">
-    <Tool id="multileader.mleader" title="Multileader" command="MLEADER"/>
-    <Tool id="multileader.mleaderedit" title="Add Leader" command="MLEADEREDIT"/>
-    <Tool id="multileader.mleaderalign" title="Align Multileaders" command="MLEADERALIGN"/>
-    <Tool id="multileader.mleadercollect" title="Collect Multileaders" command="MLEADERCOLLECT"/>
+    <Tool id="multileader.mleader" cmd="mleader"/>
+    <Tool id="multileader.mleaderedit" cmd="mleaderedit"/>
+    <Tool id="multileader.mleaderalign" cmd="mleaderalign"/>
+    <Tool id="multileader.mleadercollect" cmd="mleadercollect"/>
     <Separator/>
-    <Tool id="multileader.mleaderstyle" title="Multileader Style" command="MLEADERSTYLE"/>
+    <Tool id="multileader.mleaderstyle" cmd="mleaderstyle"/>
     <Control kind="mleader-style"/>
   </Toolbar>
   <Toolbar alias="refedit" title="Refedit" position="floating" display="false">
-    <Tool id="refedit.refedit" title="Edit Reference In-Place" command="REFEDIT"/>
-    <Tool id="refedit.refset-add" title="Add to Working Set" command="REFSET A"/>
-    <Tool id="refedit.refset-remove" title="Remove from Working Set" command="REFSET R"/>
+    <Tool id="refedit.refedit" cmd="refedit"/>
+    <Tool id="refedit.refset-add" cmd="refset-a"/>
+    <Tool id="refedit.refset-remove" cmd="refset-r"/>
     <Separator/>
-    <Tool id="refedit.refclose-discard" title="Discard Changes to Reference" command="REFCLOSE D"/>
-    <Tool id="refedit.refclose-save" title="Save Back Changes to Reference" command="REFCLOSE S"/>
+    <Tool id="refedit.refclose-discard" cmd="refclose-d"/>
+    <Tool id="refedit.refclose-save" cmd="refclose-s"/>
   </Toolbar>
   <Toolbar alias="viewports" title="Viewports" position="floating" display="false">
-    <Tool id="viewports.vports" title="Viewports" command="VPORTS"/>
-    <Tool id="viewports.vports-single" title="Single Viewport" command="-VPORTS SINGLE"/>
-    <Tool id="viewports.vpclip" title="Clip Viewport" command="VPCLIP"/>
+    <Tool id="viewports.vports" cmd="vports"/>
+    <Tool id="viewports.vports-single" cmd="vports-single"/>
+    <Tool id="viewports.vpclip" cmd="vpclip"/>
     <Separator/>
-    <Tool id="viewports.vpmax" title="Maximize Viewport" command="VPMAX"/>
-    <Tool id="viewports.vpmin" title="Minimize Viewport" command="VPMIN"/>
+    <Tool id="viewports.vpmax" cmd="vpmax"/>
+    <Tool id="viewports.vpmin" cmd="vpmin"/>
     <Separator/>
     <Control kind="viewport-scale"/>
   </Toolbar>
   <Toolbar alias="visual-styles" title="Visual Styles" position="floating" display="false">
-    <Tool id="visual-styles.hide" title="Hide" command="HIDE"/>
-    <Tool id="visual-styles.3dorbit" title="Orbit" command="3DORBIT"/>
+    <Tool id="visual-styles.hide" cmd="hide"/>
+    <Tool id="visual-styles.3dorbit" cmd="3dorbit"/>
     <Separator/>
-    <Tool id="visual-styles.visualstyles" title="Visual Styles Manager" command="VISUALSTYLES"/>
+    <Tool id="visual-styles.visualstyles" cmd="visualstyles"/>
     <Control kind="visual-style"/>
   </Toolbar>
   <Toolbar alias="parametric" title="Parametric" position="floating" display="false">
-    <Tool id="parametric.autoconstrain" title="Auto Constrain" command="AUTOCONSTRAIN"/>
-    <Tool id="parametric.geomconstraint" title="Geometric Constraint" command="GEOMCONSTRAINT"/>
-    <Tool id="parametric.dimconstraint" title="Dimensional Constraint" command="DIMCONSTRAINT"/>
+    <Tool id="parametric.autoconstrain" cmd="autoconstrain"/>
+    <Tool id="parametric.geomconstraint" cmd="geomconstraint"/>
+    <Tool id="parametric.dimconstraint" cmd="dimconstraint"/>
     <Separator/>
-    <Tool id="parametric.delconstraint" title="Delete Constraints" command="DELCONSTRAINT"/>
-    <Tool id="parametric.parameters" title="Parameters Manager" command="PARAMETERS"/>
-    <Tool id="parametric.constraintsettings" title="Constraint Settings" command="CONSTRAINTSETTINGS"/>
+    <Tool id="parametric.delconstraint" cmd="delconstraint"/>
+    <Tool id="parametric.parameters" cmd="parameters"/>
+    <Tool id="parametric.constraintsettings" cmd="constraintsettings"/>
   </Toolbar>
   <Toolbar alias="geometric-constraint" title="Geometric Constraint" position="floating" display="false">
-    <Tool id="geometric-constraint.gccoincident" title="Coincident" command="GCCOINCIDENT"/>
-    <Tool id="geometric-constraint.gccollinear" title="Collinear" command="GCCOLLINEAR"/>
-    <Tool id="geometric-constraint.gcconcentric" title="Concentric" command="GCCONCENTRIC"/>
-    <Tool id="geometric-constraint.gcfix" title="Fix" command="GCFIX"/>
-    <Tool id="geometric-constraint.gcparallel" title="Parallel" command="GCPARALLEL"/>
-    <Tool id="geometric-constraint.gcperpendicular" title="Perpendicular" command="GCPERPENDICULAR"/>
-    <Tool id="geometric-constraint.gchorizontal" title="Horizontal" command="GCHORIZONTAL"/>
-    <Tool id="geometric-constraint.gcvertical" title="Vertical" command="GCVERTICAL"/>
-    <Tool id="geometric-constraint.gctangent" title="Tangent" command="GCTANGENT"/>
-    <Tool id="geometric-constraint.gcsmooth" title="Smooth (G2)" command="GCSMOOTH"/>
-    <Tool id="geometric-constraint.gcsymmetric" title="Symmetric" command="GCSYMMETRIC"/>
-    <Tool id="geometric-constraint.gcequal" title="Equal" command="GCEQUAL"/>
+    <Tool id="geometric-constraint.gccoincident" cmd="gccoincident"/>
+    <Tool id="geometric-constraint.gccollinear" cmd="gccollinear"/>
+    <Tool id="geometric-constraint.gcconcentric" cmd="gcconcentric"/>
+    <Tool id="geometric-constraint.gcfix" cmd="gcfix"/>
+    <Tool id="geometric-constraint.gcparallel" cmd="gcparallel"/>
+    <Tool id="geometric-constraint.gcperpendicular" cmd="gcperpendicular"/>
+    <Tool id="geometric-constraint.gchorizontal" cmd="gchorizontal"/>
+    <Tool id="geometric-constraint.gcvertical" cmd="gcvertical"/>
+    <Tool id="geometric-constraint.gctangent" cmd="gctangent"/>
+    <Tool id="geometric-constraint.gcsmooth" cmd="gcsmooth"/>
+    <Tool id="geometric-constraint.gcsymmetric" cmd="gcsymmetric"/>
+    <Tool id="geometric-constraint.gcequal" cmd="gcequal"/>
   </Toolbar>
   <Toolbar alias="dimensional-constraint" title="Dimensional Constraint" position="floating" display="false">
-    <Tool id="dimensional-constraint.dclinear" title="Linear" command="DCLINEAR"/>
-    <Tool id="dimensional-constraint.dcaligned" title="Aligned" command="DCALIGNED"/>
-    <Tool id="dimensional-constraint.dchorizontal" title="Horizontal" command="DCHORIZONTAL"/>
-    <Tool id="dimensional-constraint.dcvertical" title="Vertical" command="DCVERTICAL"/>
-    <Tool id="dimensional-constraint.dcangular" title="Angular" command="DCANGULAR"/>
-    <Tool id="dimensional-constraint.dcradius" title="Radius" command="DCRADIUS"/>
-    <Tool id="dimensional-constraint.dcdiameter" title="Diameter" command="DCDIAMETER"/>
+    <Tool id="dimensional-constraint.dclinear" cmd="dclinear"/>
+    <Tool id="dimensional-constraint.dcaligned" cmd="dcaligned"/>
+    <Tool id="dimensional-constraint.dchorizontal" cmd="dchorizontal"/>
+    <Tool id="dimensional-constraint.dcvertical" cmd="dcvertical"/>
+    <Tool id="dimensional-constraint.dcangular" cmd="dcangular"/>
+    <Tool id="dimensional-constraint.dcradius" cmd="dcradius"/>
+    <Tool id="dimensional-constraint.dcdiameter" cmd="dcdiameter"/>
     <Separator/>
-    <Tool id="dimensional-constraint.dcconvert" title="Convert" command="DCCONVERT"/>
-    <Tool id="dimensional-constraint.dcdisplay" title="Show Dynamic Constraints" command="DCDISPLAY"/>
+    <Tool id="dimensional-constraint.dcconvert" cmd="dcconvert"/>
+    <Tool id="dimensional-constraint.dcdisplay" cmd="dcdisplay"/>
   </Toolbar>
   <Toolbar alias="surface-creation" title="Surface Creation" position="floating" display="false">
-    <Tool id="surface-creation.surfnetwork" title="Network" command="SURFNETWORK"/>
-    <Tool id="surface-creation.loft-mo-su" title="Loft" command="LOFT;MO;SU"/>
-    <Tool id="surface-creation.sweep-mo-su" title="Sweep" command="SWEEP;MO;SU"/>
-    <Tool id="surface-creation.planesurf" title="Planar" command="PLANESURF"/>
-    <Tool id="surface-creation.extrude-mo-su" title="Extrude" command="EXTRUDE;MO;SU"/>
-    <Tool id="surface-creation.revolve-mo-su" title="Revolve" command="REVOLVE;MO;SU"/>
+    <Tool id="surface-creation.surfnetwork" cmd="surfnetwork"/>
+    <Tool id="surface-creation.loft-mo-su" cmd="loft-mo-su"/>
+    <Tool id="surface-creation.sweep-mo-su" cmd="sweep-mo-su"/>
+    <Tool id="surface-creation.planesurf" cmd="planesurf"/>
+    <Tool id="surface-creation.extrude-mo-su" cmd="extrude-mo-su"/>
+    <Tool id="surface-creation.revolve-mo-su" cmd="revolve-mo-su"/>
     <Separator/>
-    <Tool id="surface-creation.surfblend" title="Blend" command="SURFBLEND"/>
-    <Tool id="surface-creation.surfpatch" title="Patch" command="SURFPATCH"/>
-    <Tool id="surface-creation.surfoffset" title="Offset" command="SURFOFFSET"/>
+    <Tool id="surface-creation.surfblend" cmd="surfblend"/>
+    <Tool id="surface-creation.surfpatch" cmd="surfpatch"/>
+    <Tool id="surface-creation.surfoffset" cmd="surfoffset"/>
     <Separator/>
-    <Tool id="surface-creation.surfaceassociativity-toggle" title="Surface Associativity" command="SURFACEASSOCIATIVITY TOGGLE"/>
-    <Tool id="surface-creation.surfacemodelingmode-toggle" title="NURBS Creation" command="SURFACEMODELINGMODE TOGGLE"/>
+    <Tool id="surface-creation.surfaceassociativity-toggle" cmd="surfaceassociativity-toggle"/>
+    <Tool id="surface-creation.surfacemodelingmode-toggle" cmd="surfacemodelingmode-toggle"/>
     <Separator/>
-    <Tool id="surface-creation.surfextractcurve" title="Extract Isolines" command="SURFEXTRACTCURVE"/>
+    <Tool id="surface-creation.surfextractcurve" cmd="surfextractcurve"/>
   </Toolbar>
   <Toolbar alias="surface-editing" title="Surface Editing" position="floating" display="false">
-    <Tool id="surface-editing.surffillet" title="Fillet" command="SURFFILLET"/>
-    <Tool id="surface-editing.surftrim" title="Trim" command="SURFTRIM"/>
-    <Tool id="surface-editing.surfuntrim" title="Untrim" command="SURFUNTRIM"/>
-    <Tool id="surface-editing.surfextend" title="Extend" command="SURFEXTEND"/>
-    <Tool id="surface-editing.surfsculpt" title="Sculpt" command="SURFSCULPT"/>
-    <Tool id="surface-editing.extractintersections" title="Extract Intersections" command="EXTRACTINTERSECTIONS"/>
-    <Tool id="surface-editing.offsetedge" title="Offset Edge" command="OFFSETEDGE"/>
+    <Tool id="surface-editing.surffillet" cmd="surffillet"/>
+    <Tool id="surface-editing.surftrim" cmd="surftrim"/>
+    <Tool id="surface-editing.surfuntrim" cmd="surfuntrim"/>
+    <Tool id="surface-editing.surfextend" cmd="surfextend"/>
+    <Tool id="surface-editing.surfsculpt" cmd="surfsculpt"/>
+    <Tool id="surface-editing.extractintersections" cmd="extractintersections"/>
+    <Tool id="surface-editing.offsetedge" cmd="offsetedge"/>
     <Separator/>
-    <Tool id="surface-editing.surfaceautotrim-toggle" title="Auto Trim" command="SURFACEAUTOTRIM TOGGLE"/>
-    <Tool id="surface-editing.projectgeometry-ucs" title="Project to UCS" command="PROJECTGEOMETRY UCS"/>
-    <Tool id="surface-editing.projectgeometry-view" title="Project to View" command="PROJECTGEOMETRY VIEW"/>
-    <Tool id="surface-editing.projectgeometry-points" title="Project to 2 Points" command="PROJECTGEOMETRY POINTS"/>
+    <Tool id="surface-editing.surfaceautotrim-toggle" cmd="surfaceautotrim-toggle"/>
+    <Tool id="surface-editing.projectgeometry-ucs" cmd="projectgeometry-ucs"/>
+    <Tool id="surface-editing.projectgeometry-view" cmd="projectgeometry-view"/>
+    <Tool id="surface-editing.projectgeometry-points" cmd="projectgeometry-points"/>
   </Toolbar>
   <Toolbar alias="surface-analysis" title="Surface Analysis" position="floating" display="false">
-    <Tool id="surface-analysis.analysiszebra" title="Zebra" command="ANALYSISZEBRA"/>
-    <Tool id="surface-analysis.analysiscurvature" title="Curvature" command="ANALYSISCURVATURE"/>
-    <Tool id="surface-analysis.analysisdraft" title="Draft" command="ANALYSISDRAFT"/>
-    <Tool id="surface-analysis.analysisoptions" title="Analysis Options" command="ANALYSISOPTIONS"/>
+    <Tool id="surface-analysis.analysiszebra" cmd="analysiszebra"/>
+    <Tool id="surface-analysis.analysiscurvature" cmd="analysiscurvature"/>
+    <Tool id="surface-analysis.analysisdraft" cmd="analysisdraft"/>
+    <Tool id="surface-analysis.analysisoptions" cmd="analysisoptions"/>
   </Toolbar>
   <Toolbar alias="control-vertices" title="Control Vertices" position="floating" display="false">
-    <Tool id="control-vertices.3deditbar" title="CV Edit Bar" command="3DEDITBAR"/>
-    <Tool id="control-vertices.convtonurbs" title="Convert to NURBS" command="CONVTONURBS"/>
+    <Tool id="control-vertices.3deditbar" cmd="3deditbar"/>
+    <Tool id="control-vertices.convtonurbs" cmd="convtonurbs"/>
     <Separator/>
-    <Tool id="control-vertices.cvshow" title="Show CV" command="CVSHOW"/>
-    <Tool id="control-vertices.cvhide" title="Hide CV" command="CVHIDE"/>
+    <Tool id="control-vertices.cvshow" cmd="cvshow"/>
+    <Tool id="control-vertices.cvhide" cmd="cvhide"/>
     <Separator/>
-    <Tool id="control-vertices.cvrebuild" title="Rebuild" command="CVREBUILD"/>
-    <Tool id="control-vertices.cvadd" title="Add" command="CVADD"/>
-    <Tool id="control-vertices.cvremove" title="Remove" command="CVREMOVE"/>
+    <Tool id="control-vertices.cvrebuild" cmd="cvrebuild"/>
+    <Tool id="control-vertices.cvadd" cmd="cvadd"/>
+    <Tool id="control-vertices.cvremove" cmd="cvremove"/>
   </Toolbar>
   <Toolbar alias="smooth-mesh-primitives" title="Smooth Mesh Primitives" position="floating" display="false">
-    <Tool id="smooth-mesh-primitives.mesh-box" title="Mesh Box" command="MESH BOX"/>
-    <Tool id="smooth-mesh-primitives.mesh-cylinder" title="Mesh Cylinder" command="MESH CYLINDER"/>
-    <Tool id="smooth-mesh-primitives.mesh-cone" title="Mesh Cone" command="MESH CONE"/>
-    <Tool id="smooth-mesh-primitives.mesh-sphere" title="Mesh Sphere" command="MESH SPHERE"/>
-    <Tool id="smooth-mesh-primitives.mesh-pyramid" title="Mesh Pyramid" command="MESH PYRAMID"/>
-    <Tool id="smooth-mesh-primitives.mesh-wedge" title="Mesh Wedge" command="MESH WEDGE"/>
-    <Tool id="smooth-mesh-primitives.mesh-torus" title="Mesh Torus" command="MESH TORUS"/>
+    <Tool id="smooth-mesh-primitives.mesh-box" cmd="mesh-box"/>
+    <Tool id="smooth-mesh-primitives.mesh-cylinder" cmd="mesh-cylinder"/>
+    <Tool id="smooth-mesh-primitives.mesh-cone" cmd="mesh-cone"/>
+    <Tool id="smooth-mesh-primitives.mesh-sphere" cmd="mesh-sphere"/>
+    <Tool id="smooth-mesh-primitives.mesh-pyramid" cmd="mesh-pyramid"/>
+    <Tool id="smooth-mesh-primitives.mesh-wedge" cmd="mesh-wedge"/>
+    <Tool id="smooth-mesh-primitives.mesh-torus" cmd="mesh-torus"/>
     <Separator/>
-    <Tool id="smooth-mesh-primitives.revsurf" title="Revolved Surface" command="REVSURF"/>
-    <Tool id="smooth-mesh-primitives.rulesurf" title="Ruled Surface" command="RULESURF"/>
-    <Tool id="smooth-mesh-primitives.edgesurf" title="Edge Surface" command="EDGESURF"/>
-    <Tool id="smooth-mesh-primitives.tabsurf" title="Tabulated Surface" command="TABSURF"/>
+    <Tool id="smooth-mesh-primitives.revsurf" cmd="revsurf"/>
+    <Tool id="smooth-mesh-primitives.rulesurf" cmd="rulesurf"/>
+    <Tool id="smooth-mesh-primitives.edgesurf" cmd="edgesurf"/>
+    <Tool id="smooth-mesh-primitives.tabsurf" cmd="tabsurf"/>
     <Separator/>
-    <Tool id="smooth-mesh-primitives.meshprimitiveoptions" title="Mesh Primitive Options" command="MESHPRIMITIVEOPTIONS"/>
+    <Tool id="smooth-mesh-primitives.meshprimitiveoptions" cmd="meshprimitiveoptions"/>
   </Toolbar>
   <Toolbar alias="smooth-mesh" title="Smooth Mesh" position="floating" display="false">
-    <Tool id="smooth-mesh.meshsmooth" title="Smooth Object" command="MESHSMOOTH"/>
-    <Tool id="smooth-mesh.meshsmoothmore" title="Smooth More" command="MESHSMOOTHMORE"/>
-    <Tool id="smooth-mesh.meshsmoothless" title="Smooth Less" command="MESHSMOOTHLESS"/>
-    <Tool id="smooth-mesh.meshrefine" title="Refine Mesh" command="MESHREFINE"/>
-    <Tool id="smooth-mesh.meshcrease" title="Add Crease" command="MESHCREASE"/>
-    <Tool id="smooth-mesh.meshuncrease" title="Remove Crease" command="MESHUNCREASE"/>
-    <Tool id="smooth-mesh.meshoptions" title="Tessellation Options" command="MESHOPTIONS"/>
+    <Tool id="smooth-mesh.meshsmooth" cmd="meshsmooth"/>
+    <Tool id="smooth-mesh.meshsmoothmore" cmd="meshsmoothmore"/>
+    <Tool id="smooth-mesh.meshsmoothless" cmd="meshsmoothless"/>
+    <Tool id="smooth-mesh.meshrefine" cmd="meshrefine"/>
+    <Tool id="smooth-mesh.meshcrease" cmd="meshcrease"/>
+    <Tool id="smooth-mesh.meshuncrease" cmd="meshuncrease"/>
+    <Tool id="smooth-mesh.meshoptions" cmd="meshoptions"/>
     <Separator/>
-    <Tool id="smooth-mesh.meshextrude" title="Extrude Face" command="MESHEXTRUDE"/>
-    <Tool id="smooth-mesh.meshsplit" title="Split Face" command="MESHSPLIT"/>
-    <Tool id="smooth-mesh.meshmerge" title="Merge Face" command="MESHMERGE"/>
-    <Tool id="smooth-mesh.meshcap" title="Close Hole" command="MESHCAP"/>
-    <Tool id="smooth-mesh.meshcollapse" title="Collapse Face or Edge" command="MESHCOLLAPSE"/>
-    <Tool id="smooth-mesh.meshspin" title="Spin Triangle Face" command="MESHSPIN"/>
+    <Tool id="smooth-mesh.meshextrude" cmd="meshextrude"/>
+    <Tool id="smooth-mesh.meshsplit" cmd="meshsplit"/>
+    <Tool id="smooth-mesh.meshmerge" cmd="meshmerge"/>
+    <Tool id="smooth-mesh.meshcap" cmd="meshcap"/>
+    <Tool id="smooth-mesh.meshcollapse" cmd="meshcollapse"/>
+    <Tool id="smooth-mesh.meshspin" cmd="meshspin"/>
     <Separator/>
-    <Tool id="smooth-mesh.convtosolid" title="Convert to Solid" command="CONVTOSOLID"/>
-    <Tool id="smooth-mesh.convtosurface" title="Convert to Surface" command="CONVTOSURFACE"/>
+    <Tool id="smooth-mesh.convtosolid" cmd="convtosolid"/>
+    <Tool id="smooth-mesh.convtosurface" cmd="convtosurface"/>
     <Flyout id="smooth-mesh.fly-mesh-convert" title="Convert Options" target="fly-mesh-convert"/>
   </Toolbar>
   <Toolbar alias="create-points" title="Create Points" position="floating" display="false">
@@ -470,770 +1098,770 @@
     <Flyout id="create-points.fly-points-slope" title="Slope" target="fly-points-slope"/>
     <Flyout id="create-points.fly-points-interpolate" title="Interpolate" target="fly-points-interpolate"/>
     <Separator/>
-    <Tool id="create-points.createpointgroup" title="Point Groups" command="CREATEPOINTGROUP"/>
-    <Tool id="create-points.createpointlabelstyle" title="Label Styles" command="CREATEPOINTLABELSTYLE"/>
+    <Tool id="create-points.createpointgroup" cmd="createpointgroup"/>
+    <Tool id="create-points.createpointlabelstyle" cmd="createpointlabelstyle"/>
   </Toolbar>
   <Toolbar alias="civil-ground-data" title="Civil Ground Data" position="floating" display="false">
-    <Tool id="civil-ground-data.createpointgroup" title="Create Point Group" command="CREATEPOINTGROUP"/>
-    <Tool id="civil-ground-data.createpointlabelstyle" title="Create Point Label Style" command="CREATEPOINTLABELSTYLE"/>
+    <Tool id="civil-ground-data.createpointgroup" cmd="createpointgroup" label="Create Point Group"/>
+    <Tool id="civil-ground-data.createpointlabelstyle" cmd="createpointlabelstyle" label="Create Point Label Style"/>
     <Separator/>
     <Flyout id="civil-ground-data.fly-civil-surfaces" title="Surfaces" target="fly-civil-surfaces"/>
   </Toolbar>
   <Toolbar alias="alignments-profiles" title="Alignments &amp; Profiles" position="floating" display="false">
-    <Tool id="alignments-profiles.createalignment" title="Create Alignment" command="CREATEALIGNMENT"/>
-    <Tool id="alignments-profiles.createoffsetalignment" title="Create Offset Alignment" command="CREATEOFFSETALIGNMENT"/>
-    <Tool id="alignments-profiles.adddesignspeeds" title="Add Design Speeds" command="ADDDESIGNSPEEDS"/>
-    <Tool id="alignments-profiles.addstationequations" title="Add Station Equations" command="ADDSTATIONEQUATIONS"/>
-    <Tool id="alignments-profiles.addsuperelevation" title="Add Superelevation" command="ADDSUPERELEVATION"/>
+    <Tool id="alignments-profiles.createalignment" cmd="createalignment"/>
+    <Tool id="alignments-profiles.createoffsetalignment" cmd="createoffsetalignment"/>
+    <Tool id="alignments-profiles.adddesignspeeds" cmd="adddesignspeeds"/>
+    <Tool id="alignments-profiles.addstationequations" cmd="addstationequations"/>
+    <Tool id="alignments-profiles.addsuperelevation" cmd="addsuperelevation"/>
     <Separator/>
-    <Tool id="alignments-profiles.createprofile" title="Create Profile" command="CREATEPROFILE"/>
-    <Tool id="alignments-profiles.createsurfaceprofile" title="Create Surface Profile" command="CREATESURFACEPROFILE"/>
-    <Tool id="alignments-profiles.createoffsetprofile" title="Create Offset Profile" command="CREATEOFFSETPROFILE"/>
-    <Tool id="alignments-profiles.createprofileview" title="Create Profile View" command="CREATEPROFILEVIEW"/>
+    <Tool id="alignments-profiles.createprofile" cmd="createprofile"/>
+    <Tool id="alignments-profiles.createsurfaceprofile" cmd="createsurfaceprofile"/>
+    <Tool id="alignments-profiles.createoffsetprofile" cmd="createoffsetprofile"/>
+    <Tool id="alignments-profiles.createprofileview" cmd="createprofileview"/>
   </Toolbar>
   <Toolbar alias="corridors-sections" title="Corridors &amp; Sections" position="floating" display="false">
-    <Tool id="corridors-sections.createfeatureline" title="Create Feature Line" command="CREATEFEATURELINE"/>
-    <Tool id="corridors-sections.editfeatureline" title="Edit Feature Line" command="EDITFEATURELINE"/>
-    <Tool id="corridors-sections.createparcel" title="Create Parcel" command="CREATEPARCEL"/>
+    <Tool id="corridors-sections.createfeatureline" cmd="createfeatureline"/>
+    <Tool id="corridors-sections.editfeatureline" cmd="editfeatureline"/>
+    <Tool id="corridors-sections.createparcel" cmd="createparcel"/>
     <Separator/>
-    <Tool id="corridors-sections.createassembly" title="Create Assembly" command="CREATEASSEMBLY"/>
-    <Tool id="corridors-sections.createcorridor" title="Create Corridor" command="CREATECORRIDOR"/>
-    <Tool id="corridors-sections.createsamplelines" title="Create Sample Lines" command="CREATESAMPLELINES"/>
-    <Tool id="corridors-sections.createsectionviews" title="Create Section Views" command="CREATESECTIONVIEWS"/>
+    <Tool id="corridors-sections.createassembly" cmd="createassembly"/>
+    <Tool id="corridors-sections.createcorridor" cmd="createcorridor"/>
+    <Tool id="corridors-sections.createsamplelines" cmd="createsamplelines"/>
+    <Tool id="corridors-sections.createsectionviews" cmd="createsectionviews"/>
     <Separator/>
-    <Tool id="corridors-sections.createintersection" title="Create Intersection" command="CREATEINTERSECTION"/>
-    <Tool id="corridors-sections.createcurbreturn" title="Create Curb Return" command="CREATECURBRETURN"/>
+    <Tool id="corridors-sections.createintersection" cmd="createintersection"/>
+    <Tool id="corridors-sections.createcurbreturn" cmd="createcurbreturn"/>
   </Toolbar>
   <Toolbar alias="pipe-networks" title="Pipe Networks" position="floating" display="false">
-    <Tool id="pipe-networks.createpipenetwork" title="Create Pipe Network" command="CREATEPIPENETWORK"/>
-    <Tool id="pipe-networks.createpressurenetwork" title="Create Pressure Network" command="CREATEPRESSURENETWORK"/>
+    <Tool id="pipe-networks.createpipenetwork" cmd="createpipenetwork"/>
+    <Tool id="pipe-networks.createpressurenetwork" cmd="createpressurenetwork"/>
   </Toolbar>
   <Toolbar alias="fly-circle" title="Circle" position="floating" display="false">
-    <Tool id="fly-circle.circle" title="Center, Radius" command="CIRCLE"/>
-    <Tool id="fly-circle.circle-cd" title="Center, Diameter" command="CIRCLE_CD"/>
-    <Tool id="fly-circle.circle-2p" title="2-Point" command="CIRCLE_2P"/>
-    <Tool id="fly-circle.circle-3p" title="3-Point" command="CIRCLE_3P"/>
-    <Tool id="fly-circle.circle-ttr" title="Tan, Tan, Radius" command="CIRCLE_TTR"/>
-    <Tool id="fly-circle.circle-ttt" title="Tan, Tan, Tan" command="CIRCLE_TTT"/>
+    <Tool id="fly-circle.circle" cmd="circle"/>
+    <Tool id="fly-circle.circle-cd" cmd="circle-cd"/>
+    <Tool id="fly-circle.circle-2p" cmd="circle-2p"/>
+    <Tool id="fly-circle.circle-3p" cmd="circle-3p"/>
+    <Tool id="fly-circle.circle-ttr" cmd="circle-ttr"/>
+    <Tool id="fly-circle.circle-ttt" cmd="circle-ttt"/>
   </Toolbar>
   <Toolbar alias="fly-arc" title="Arc" position="floating" display="false">
-    <Tool id="fly-arc.arc-3p" title="3-Point" command="ARC_3P"/>
-    <Tool id="fly-arc.arc-sce" title="Start, Center, End" command="ARC_SCE"/>
-    <Tool id="fly-arc.arc-sca" title="Start, Center, Angle" command="ARC_SCA"/>
-    <Tool id="fly-arc.arc-scl" title="Start, Center, Length" command="ARC_SCL"/>
-    <Tool id="fly-arc.arc-sea" title="Start, End, Angle" command="ARC_SEA"/>
-    <Tool id="fly-arc.arc-sed" title="Start, End, Direction" command="ARC_SED"/>
-    <Tool id="fly-arc.arc-ser" title="Start, End, Radius" command="ARC_SER"/>
-    <Tool id="fly-arc.arc-cse" title="Center, Start, End" command="ARC_CSE"/>
-    <Tool id="fly-arc.arc-csa" title="Center, Start, Angle" command="ARC_CSA"/>
-    <Tool id="fly-arc.arc-csl" title="Center, Start, Length" command="ARC_CSL"/>
-    <Tool id="fly-arc.arc-cont" title="Continue" command="ARC_CONT"/>
+    <Tool id="fly-arc.arc-3p" cmd="arc-3p"/>
+    <Tool id="fly-arc.arc-sce" cmd="arc-sce"/>
+    <Tool id="fly-arc.arc-sca" cmd="arc-sca"/>
+    <Tool id="fly-arc.arc-scl" cmd="arc-scl"/>
+    <Tool id="fly-arc.arc-sea" cmd="arc-sea"/>
+    <Tool id="fly-arc.arc-sed" cmd="arc-sed"/>
+    <Tool id="fly-arc.arc-ser" cmd="arc-ser"/>
+    <Tool id="fly-arc.arc-cse" cmd="arc-cse"/>
+    <Tool id="fly-arc.arc-csa" cmd="arc-csa"/>
+    <Tool id="fly-arc.arc-csl" cmd="arc-csl"/>
+    <Tool id="fly-arc.arc-cont" cmd="arc-cont"/>
   </Toolbar>
   <Toolbar alias="fly-rectangle" title="Rectangle" position="floating" display="false">
-    <Tool id="fly-rectangle.rect" title="Rectangle - Two Corners" command="RECT"/>
-    <Tool id="fly-rectangle.rect-rot" title="Rectangle - Rotated" command="RECT_ROT"/>
-    <Tool id="fly-rectangle.rect-cen" title="Rectangle - Center" command="RECT_CEN"/>
+    <Tool id="fly-rectangle.rect" cmd="rect"/>
+    <Tool id="fly-rectangle.rect-rot" cmd="rect-rot"/>
+    <Tool id="fly-rectangle.rect-cen" cmd="rect-cen"/>
   </Toolbar>
   <Toolbar alias="fly-polygon" title="Polygon" position="floating" display="false">
-    <Tool id="fly-polygon.poly" title="Polygon - Inscribed" command="POLY"/>
-    <Tool id="fly-polygon.poly-c" title="Polygon - Circumscribed" command="POLY_C"/>
-    <Tool id="fly-polygon.poly-e" title="Polygon - Edge" command="POLY_E"/>
+    <Tool id="fly-polygon.poly" cmd="poly"/>
+    <Tool id="fly-polygon.poly-c" cmd="poly-c"/>
+    <Tool id="fly-polygon.poly-e" cmd="poly-e"/>
   </Toolbar>
   <Toolbar alias="fly-ellipse" title="Ellipse" position="floating" display="false">
-    <Tool id="fly-ellipse.ellipse-center" title="Center, Axes" command="ELLIPSE_CENTER"/>
-    <Tool id="fly-ellipse.ellipse" title="Axis, End" command="ELLIPSE"/>
-    <Tool id="fly-ellipse.ellipse-arc" title="Ellipse Arc" command="ELLIPSE_ARC"/>
+    <Tool id="fly-ellipse.ellipse-center" cmd="ellipse-center"/>
+    <Tool id="fly-ellipse.ellipse" cmd="ellipse"/>
+    <Tool id="fly-ellipse.ellipse-arc" cmd="ellipse-arc"/>
   </Toolbar>
   <Toolbar alias="fly-hatch" title="Hatch" position="floating" display="false">
-    <Tool id="fly-hatch.hatch" title="Hatch" command="HATCH"/>
-    <Tool id="fly-hatch.gradient" title="Gradient" command="GRADIENT"/>
-    <Tool id="fly-hatch.boundary" title="Boundary" command="BOUNDARY"/>
+    <Tool id="fly-hatch.hatch" cmd="hatch"/>
+    <Tool id="fly-hatch.gradient" cmd="gradient"/>
+    <Tool id="fly-hatch.boundary" cmd="boundary"/>
   </Toolbar>
   <Toolbar alias="fly-revcloud" title="Revision Cloud" position="floating" display="false">
-    <Tool id="fly-revcloud.revcloud-rectangular" title="Rectangular" command="REVCLOUD_RECTANGULAR"/>
-    <Tool id="fly-revcloud.revcloud-polygonal" title="Polygonal" command="REVCLOUD_POLYGONAL"/>
-    <Tool id="fly-revcloud.revcloud-freehand" title="Freehand" command="REVCLOUD_FREEHAND"/>
+    <Tool id="fly-revcloud.revcloud-rectangular" cmd="revcloud-rectangular"/>
+    <Tool id="fly-revcloud.revcloud-polygonal" cmd="revcloud-polygonal"/>
+    <Tool id="fly-revcloud.revcloud-freehand" cmd="revcloud-freehand"/>
   </Toolbar>
   <Toolbar alias="fly-array" title="Array" position="floating" display="false">
-    <Tool id="fly-array.arrayrect" title="Rectangular Array" command="ARRAYRECT"/>
-    <Tool id="fly-array.arraypath" title="Path Array" command="ARRAYPATH"/>
-    <Tool id="fly-array.arraypolar" title="Polar Array" command="ARRAYPOLAR"/>
+    <Tool id="fly-array.arrayrect" cmd="arrayrect"/>
+    <Tool id="fly-array.arraypath" cmd="arraypath"/>
+    <Tool id="fly-array.arraypolar" cmd="arraypolar"/>
   </Toolbar>
   <Toolbar alias="fly-paste" title="Paste" position="floating" display="false">
-    <Tool id="fly-paste.pasteclip" title="Paste" command="PASTECLIP"/>
-    <Tool id="fly-paste.pasteorig" title="Paste to Original Coordinates" command="PASTEORIG"/>
-    <Tool id="fly-paste.pasteblock" title="Paste as Block" command="PASTEBLOCK"/>
-    <Tool id="fly-paste.pasteashyperlink" title="Paste as Hyperlink" command="PASTEASHYPERLINK"/>
-    <Tool id="fly-paste.pastespec" title="Paste Special" command="PASTESPEC"/>
+    <Tool id="fly-paste.pasteclip" cmd="pasteclip"/>
+    <Tool id="fly-paste.pasteorig" cmd="pasteorig"/>
+    <Tool id="fly-paste.pasteblock" cmd="pasteblock"/>
+    <Tool id="fly-paste.pasteashyperlink" cmd="pasteashyperlink"/>
+    <Tool id="fly-paste.pastespec" cmd="pastespec"/>
   </Toolbar>
   <Toolbar alias="fly-measure" title="Measure" position="floating" display="false">
-    <Tool id="fly-measure.dist" title="Distance" command="DIST"/>
-    <Tool id="fly-measure.measureradius" title="Radius" command="MEASURERADIUS"/>
-    <Tool id="fly-measure.measureangle" title="Angle" command="MEASUREANGLE"/>
-    <Tool id="fly-measure.area" title="Area" command="AREA"/>
+    <Tool id="fly-measure.dist" cmd="dist"/>
+    <Tool id="fly-measure.measureradius" cmd="measureradius"/>
+    <Tool id="fly-measure.measureangle" cmd="measureangle"/>
+    <Tool id="fly-measure.area" cmd="area"/>
   </Toolbar>
   <Toolbar alias="fly-primitives" title="Solid Primitives" position="floating" display="false">
-    <Tool id="fly-primitives.box" title="Box" command="BOX"/>
-    <Tool id="fly-primitives.cylinder" title="Cylinder" command="CYLINDER"/>
-    <Tool id="fly-primitives.cone" title="Cone" command="CONE"/>
-    <Tool id="fly-primitives.sphere" title="Sphere" command="SPHERE"/>
-    <Tool id="fly-primitives.pyramid" title="Pyramid" command="PYRAMID"/>
-    <Tool id="fly-primitives.wedge" title="Wedge" command="WEDGE"/>
-    <Tool id="fly-primitives.torus" title="Torus" command="TORUS"/>
-    <Tool id="fly-primitives.polysolid" title="Polysolid" command="POLYSOLID"/>
+    <Tool id="fly-primitives.box" cmd="box"/>
+    <Tool id="fly-primitives.cylinder" cmd="cylinder"/>
+    <Tool id="fly-primitives.cone" cmd="cone"/>
+    <Tool id="fly-primitives.sphere" cmd="sphere"/>
+    <Tool id="fly-primitives.pyramid" cmd="pyramid"/>
+    <Tool id="fly-primitives.wedge" cmd="wedge"/>
+    <Tool id="fly-primitives.torus" cmd="torus"/>
+    <Tool id="fly-primitives.polysolid" cmd="polysolid"/>
   </Toolbar>
   <Toolbar alias="fly-solid-edges" title="Edges" position="floating" display="false">
-    <Tool id="fly-solid-edges.xedges" title="Extract Edges" command="XEDGES"/>
-    <Tool id="fly-solid-edges.imprint" title="Imprint" command="IMPRINT"/>
-    <Tool id="fly-solid-edges.solidedit-edge-color" title="Color Edges" command="SOLIDEDIT EDGE COLOR"/>
-    <Tool id="fly-solid-edges.solidedit-edge-copy" title="Copy Edges" command="SOLIDEDIT EDGE COPY"/>
+    <Tool id="fly-solid-edges.xedges" cmd="xedges"/>
+    <Tool id="fly-solid-edges.imprint" cmd="imprint"/>
+    <Tool id="fly-solid-edges.solidedit-edge-color" cmd="solidedit-edge-color"/>
+    <Tool id="fly-solid-edges.solidedit-edge-copy" cmd="solidedit-edge-copy"/>
   </Toolbar>
   <Toolbar alias="fly-solid-faces" title="Faces" position="floating" display="false">
-    <Tool id="fly-solid-faces.solidedit-face-extrude" title="Extrude Faces" command="SOLIDEDIT FACE EXTRUDE"/>
-    <Tool id="fly-solid-faces.solidedit-face-taper" title="Taper Faces" command="SOLIDEDIT FACE TAPER"/>
-    <Tool id="fly-solid-faces.solidedit-face-move" title="Move Faces" command="SOLIDEDIT FACE MOVE"/>
-    <Tool id="fly-solid-faces.solidedit-face-copy" title="Copy Faces" command="SOLIDEDIT FACE COPY"/>
-    <Tool id="fly-solid-faces.solidedit-face-offset" title="Offset Faces" command="SOLIDEDIT FACE OFFSET"/>
-    <Tool id="fly-solid-faces.solidedit-face-delete" title="Delete Faces" command="SOLIDEDIT FACE DELETE"/>
-    <Tool id="fly-solid-faces.solidedit-face-rotate" title="Rotate Faces" command="SOLIDEDIT FACE ROTATE"/>
-    <Tool id="fly-solid-faces.solidedit-face-color" title="Color Faces" command="SOLIDEDIT FACE COLOR"/>
+    <Tool id="fly-solid-faces.solidedit-face-extrude" cmd="solidedit-face-extrude"/>
+    <Tool id="fly-solid-faces.solidedit-face-taper" cmd="solidedit-face-taper"/>
+    <Tool id="fly-solid-faces.solidedit-face-move" cmd="solidedit-face-move"/>
+    <Tool id="fly-solid-faces.solidedit-face-copy" cmd="solidedit-face-copy"/>
+    <Tool id="fly-solid-faces.solidedit-face-offset" cmd="solidedit-face-offset"/>
+    <Tool id="fly-solid-faces.solidedit-face-delete" cmd="solidedit-face-delete"/>
+    <Tool id="fly-solid-faces.solidedit-face-rotate" cmd="solidedit-face-rotate"/>
+    <Tool id="fly-solid-faces.solidedit-face-color" cmd="solidedit-face-color"/>
   </Toolbar>
   <Toolbar alias="fly-solid-body" title="Body" position="floating" display="false">
-    <Tool id="fly-solid-body.solidedit-body-separate" title="Separate" command="SOLIDEDIT BODY SEPARATE"/>
-    <Tool id="fly-solid-body.solidedit-body-clean" title="Clean" command="SOLIDEDIT BODY CLEAN"/>
-    <Tool id="fly-solid-body.shell" title="Shell" command="SHELL"/>
-    <Tool id="fly-solid-body.solidedit-body-check" title="Check" command="SOLIDEDIT BODY CHECK"/>
+    <Tool id="fly-solid-body.solidedit-body-separate" cmd="solidedit-body-separate"/>
+    <Tool id="fly-solid-body.solidedit-body-clean" cmd="solidedit-body-clean"/>
+    <Tool id="fly-solid-body.shell" cmd="shell"/>
+    <Tool id="fly-solid-body.solidedit-body-check" cmd="solidedit-body-check"/>
   </Toolbar>
   <Toolbar alias="fly-mesh-convert" title="Convert Options" position="floating" display="false">
-    <Tool id="fly-mesh-convert.smoothmeshconvert-0" title="Smooth, optimized" command="SMOOTHMESHCONVERT 0"/>
-    <Tool id="fly-mesh-convert.smoothmeshconvert-1" title="Smooth, not optimized" command="SMOOTHMESHCONVERT 1"/>
-    <Tool id="fly-mesh-convert.smoothmeshconvert-2" title="Faceted, optimized" command="SMOOTHMESHCONVERT 2"/>
-    <Tool id="fly-mesh-convert.smoothmeshconvert-3" title="Faceted, not optimized" command="SMOOTHMESHCONVERT 3"/>
+    <Tool id="fly-mesh-convert.smoothmeshconvert-0" cmd="smoothmeshconvert-0"/>
+    <Tool id="fly-mesh-convert.smoothmeshconvert-1" cmd="smoothmeshconvert-1"/>
+    <Tool id="fly-mesh-convert.smoothmeshconvert-2" cmd="smoothmeshconvert-2"/>
+    <Tool id="fly-mesh-convert.smoothmeshconvert-3" cmd="smoothmeshconvert-3"/>
   </Toolbar>
   <Toolbar alias="fly-civil-surfaces" title="Surfaces" position="floating" display="false">
-    <Tool id="fly-civil-surfaces.createsurface" title="Create Surface" command="CREATESURFACE"/>
-    <Tool id="fly-civil-surfaces.createsurfacegridfromdem" title="Create Surface from DEM" command="CREATESURFACEGRIDFROMDEM"/>
-    <Tool id="fly-civil-surfaces.surfacefrompointcloud" title="Create Surface from Point Cloud" command="SURFACEFROMPOINTCLOUD"/>
-    <Tool id="fly-civil-surfaces.createsurfacefromtin" title="Create Surface from TIN" command="CREATESURFACEFROMTIN"/>
-    <Tool id="fly-civil-surfaces.createsurfacefromgisdata" title="Create Surface from GIS Data" command="CREATESURFACEFROMGISDATA"/>
-    <Tool id="fly-civil-surfaces.createdetachedgradingsurf" title="Create Surface from Grading" command="CREATEDETACHEDGRADINGSURF"/>
-    <Tool id="fly-civil-surfaces.corridorextractsurfaces" title="Create Surface from Corridor" command="CORRIDOREXTRACTSURFACES"/>
-    <Tool id="fly-civil-surfaces.createcropsurface" title="Create Cropped Surface" command="CREATECROPSURFACE"/>
+    <Tool id="fly-civil-surfaces.createsurface" cmd="createsurface"/>
+    <Tool id="fly-civil-surfaces.createsurfacegridfromdem" cmd="createsurfacegridfromdem"/>
+    <Tool id="fly-civil-surfaces.surfacefrompointcloud" cmd="surfacefrompointcloud"/>
+    <Tool id="fly-civil-surfaces.createsurfacefromtin" cmd="createsurfacefromtin"/>
+    <Tool id="fly-civil-surfaces.createsurfacefromgisdata" cmd="createsurfacefromgisdata"/>
+    <Tool id="fly-civil-surfaces.createdetachedgradingsurf" cmd="createdetachedgradingsurf"/>
+    <Tool id="fly-civil-surfaces.corridorextractsurfaces" cmd="corridorextractsurfaces"/>
+    <Tool id="fly-civil-surfaces.createcropsurface" cmd="createcropsurface"/>
   </Toolbar>
   <Toolbar alias="fly-zoom" title="Zoom (Standard)" position="floating" display="false">
-    <Tool id="fly-zoom.zoom-window" title="Zoom Window" command="ZOOM WINDOW"/>
-    <Tool id="fly-zoom.zoom-in" title="Zoom In" command="ZOOM IN"/>
-    <Tool id="fly-zoom.zoom-out" title="Zoom Out" command="ZOOM OUT"/>
-    <Tool id="fly-zoom.zoom-extents" title="Zoom Extents" command="ZOOM EXTENTS"/>
+    <Tool id="fly-zoom.zoom-window" cmd="zoom-window"/>
+    <Tool id="fly-zoom.zoom-in" cmd="zoom-in"/>
+    <Tool id="fly-zoom.zoom-out" cmd="zoom-out"/>
+    <Tool id="fly-zoom.zoom-extents" cmd="zoom-extents"/>
   </Toolbar>
   <Toolbar alias="fly-insert-underlay" title="Attach" position="floating" display="false">
-    <Tool id="fly-insert-underlay.pdfattach" title="Attach PDF" command="PDFATTACH"/>
-    <Tool id="fly-insert-underlay.imageattach" title="Attach Image" command="IMAGEATTACH"/>
-    <Tool id="fly-insert-underlay.dwfattach" title="Attach DWF" command="DWFATTACH"/>
-    <Tool id="fly-insert-underlay.dgnattach" title="Attach DGN" command="DGNATTACH"/>
-    <Tool id="fly-insert-underlay.pointcloudattach" title="Attach Point Cloud" command="POINTCLOUDATTACH"/>
+    <Tool id="fly-insert-underlay.pdfattach" cmd="pdfattach"/>
+    <Tool id="fly-insert-underlay.imageattach" cmd="imageattach"/>
+    <Tool id="fly-insert-underlay.dwfattach" cmd="dwfattach"/>
+    <Tool id="fly-insert-underlay.dgnattach" cmd="dgnattach"/>
+    <Tool id="fly-insert-underlay.pointcloudattach" cmd="pointcloudattach"/>
   </Toolbar>
   <Toolbar alias="fly-points-miscellaneous" title="Miscellaneous" position="floating" display="false">
-    <Tool id="fly-points-miscellaneous.createpointmanual" title="Manual" command="CREATEPOINTMANUAL" small="civil/points/manual"/>
-    <Tool id="fly-points-miscellaneous.createpointnorthingeasting" title="Northing/Easting" command="CREATEPOINTNORTHINGEASTING" small="civil/points/ne"/>
-    <Tool id="fly-points-miscellaneous.createpointbearing" title="Bearing" command="CREATEPOINTBEARING" small="civil/points/bearing"/>
-    <Tool id="fly-points-miscellaneous.createpointazimuth" title="Azimuth" command="CREATEPOINTAZIMUTH" small="civil/points/azimuth"/>
-    <Tool id="fly-points-miscellaneous.createpointangle" title="Angle" command="CREATEPOINTANGLE" small="civil/points/angle"/>
-    <Tool id="fly-points-miscellaneous.createpointdeflection" title="Deflection" command="CREATEPOINTDEFLECTION" small="civil/points/deflect"/>
-    <Tool id="fly-points-miscellaneous.createptgeodeticdir" title="Geodetic Direct" command="CREATEPTGEODETICDIR" small="civil/points/geodir"/>
-    <Tool id="fly-points-miscellaneous.createpointresection" title="Resection" command="CREATEPOINTRESECTION" small="civil/points/resect"/>
-    <Tool id="fly-points-miscellaneous.createptstationoffsetobj" title="Station/Offset Object" command="CREATEPTSTATIONOFFSETOBJ" small="civil/points/staoff"/>
-    <Tool id="fly-points-miscellaneous.createpointautomatic" title="Automatic" command="CREATEPOINTAUTOMATIC" small="civil/points/auto"/>
-    <Tool id="fly-points-miscellaneous.createptalonglncurvespir" title="Along Line/Curve" command="CREATEPTALONGLNCURVESPIR" small="civil/points/along"/>
-    <Tool id="fly-points-miscellaneous.createptonlinecurvespiral" title="On Line/Curve" command="CREATEPTONLINECURVESPIRAL" small="civil/points/online"/>
-    <Tool id="fly-points-miscellaneous.createpointdivideobject" title="Divide Object" command="CREATEPOINTDIVIDEOBJECT" small="civil/points/divide"/>
-    <Tool id="fly-points-miscellaneous.createpointmeasureobject" title="Measure Object" command="CREATEPOINTMEASUREOBJECT" small="civil/points/measure"/>
-    <Tool id="fly-points-miscellaneous.createptplylinectrvertman" title="Polyline Vertices - Manual" command="CREATEPTPLYLINECTRVERTMAN" small="civil/points/plvman"/>
-    <Tool id="fly-points-miscellaneous.createptplylnctrvertauto" title="Polyline Vertices - Automatic" command="CREATEPTPLYLNCTRVERTAUTO" small="civil/points/plvauto"/>
+    <Tool id="fly-points-miscellaneous.createpointmanual" cmd="createpointmanual"/>
+    <Tool id="fly-points-miscellaneous.createpointnorthingeasting" cmd="createpointnorthingeasting"/>
+    <Tool id="fly-points-miscellaneous.createpointbearing" cmd="createpointbearing"/>
+    <Tool id="fly-points-miscellaneous.createpointazimuth" cmd="createpointazimuth"/>
+    <Tool id="fly-points-miscellaneous.createpointangle" cmd="createpointangle"/>
+    <Tool id="fly-points-miscellaneous.createpointdeflection" cmd="createpointdeflection"/>
+    <Tool id="fly-points-miscellaneous.createptgeodeticdir" cmd="createptgeodeticdir"/>
+    <Tool id="fly-points-miscellaneous.createpointresection" cmd="createpointresection"/>
+    <Tool id="fly-points-miscellaneous.createptstationoffsetobj" cmd="createptstationoffsetobj"/>
+    <Tool id="fly-points-miscellaneous.createpointautomatic" cmd="createpointautomatic"/>
+    <Tool id="fly-points-miscellaneous.createptalonglncurvespir" cmd="createptalonglncurvespir"/>
+    <Tool id="fly-points-miscellaneous.createptonlinecurvespiral" cmd="createptonlinecurvespiral"/>
+    <Tool id="fly-points-miscellaneous.createpointdivideobject" cmd="createpointdivideobject"/>
+    <Tool id="fly-points-miscellaneous.createpointmeasureobject" cmd="createpointmeasureobject"/>
+    <Tool id="fly-points-miscellaneous.createptplylinectrvertman" cmd="createptplylinectrvertman"/>
+    <Tool id="fly-points-miscellaneous.createptplylnctrvertauto" cmd="createptplylnctrvertauto"/>
   </Toolbar>
   <Toolbar alias="fly-points-intersections" title="Intersections" position="floating" display="false">
-    <Tool id="fly-points-intersections.createpointdirectiondir" title="Direction/Direction" command="CREATEPOINTDIRECTIONDIR" small="civil/points/dirdir"/>
-    <Tool id="fly-points-intersections.createpointdistancedist" title="Distance/Distance" command="CREATEPOINTDISTANCEDIST" small="civil/points/distdist"/>
-    <Tool id="fly-points-intersections.createpointdirectiondist" title="Direction/Distance" command="CREATEPOINTDIRECTIONDIST" small="civil/points/dirdist"/>
-    <Tool id="fly-points-intersections.createpointdirectionperp" title="Direction/Perpendicular" command="CREATEPOINTDIRECTIONPERP" small="civil/points/dirperp"/>
-    <Tool id="fly-points-intersections.createpointdistanceperp" title="Distance/Perpendicular" command="CREATEPOINTDISTANCEPERP" small="civil/points/distperp"/>
-    <Tool id="fly-points-intersections.createpointdirectionobj" title="Direction/Object" command="CREATEPOINTDIRECTIONOBJ" small="civil/points/dirobj"/>
-    <Tool id="fly-points-intersections.createpointdistanceobject" title="Distance/Object" command="CREATEPOINTDISTANCEOBJECT" small="civil/points/distobj"/>
-    <Tool id="fly-points-intersections.createpointobjectobject" title="Object/Object" command="CREATEPOINTOBJECTOBJECT" small="civil/points/objobj"/>
-    <Tool id="fly-points-intersections.createptintersectperp" title="Perpendicular" command="CREATEPTINTERSECTPERP" small="civil/points/perp"/>
-    <Tool id="fly-points-intersections.createpointdirectionalign" title="Direction/Alignment" command="CREATEPOINTDIRECTIONALIGN" small="civil/points/diralign"/>
-    <Tool id="fly-points-intersections.createpointdistancealign" title="Distance/Alignment" command="CREATEPOINTDISTANCEALIGN" small="civil/points/distalign"/>
-    <Tool id="fly-points-intersections.createpointobjectalign" title="Object/Alignment" command="CREATEPOINTOBJECTALIGN" small="civil/points/objalign"/>
-    <Tool id="fly-points-intersections.createpointalignalign" title="Alignment/Alignment" command="CREATEPOINTALIGNALIGN" small="civil/points/alal"/>
+    <Tool id="fly-points-intersections.createpointdirectiondir" cmd="createpointdirectiondir"/>
+    <Tool id="fly-points-intersections.createpointdistancedist" cmd="createpointdistancedist"/>
+    <Tool id="fly-points-intersections.createpointdirectiondist" cmd="createpointdirectiondist"/>
+    <Tool id="fly-points-intersections.createpointdirectionperp" cmd="createpointdirectionperp"/>
+    <Tool id="fly-points-intersections.createpointdistanceperp" cmd="createpointdistanceperp"/>
+    <Tool id="fly-points-intersections.createpointdirectionobj" cmd="createpointdirectionobj"/>
+    <Tool id="fly-points-intersections.createpointdistanceobject" cmd="createpointdistanceobject"/>
+    <Tool id="fly-points-intersections.createpointobjectobject" cmd="createpointobjectobject"/>
+    <Tool id="fly-points-intersections.createptintersectperp" cmd="createptintersectperp"/>
+    <Tool id="fly-points-intersections.createpointdirectionalign" cmd="createpointdirectionalign"/>
+    <Tool id="fly-points-intersections.createpointdistancealign" cmd="createpointdistancealign"/>
+    <Tool id="fly-points-intersections.createpointobjectalign" cmd="createpointobjectalign"/>
+    <Tool id="fly-points-intersections.createpointalignalign" cmd="createpointalignalign"/>
   </Toolbar>
   <Toolbar alias="fly-points-alignments" title="Alignments" position="floating" display="false">
-    <Tool id="fly-points-alignments.createpointstationoffset" title="Station/Offset" command="CREATEPOINTSTATIONOFFSET" small="civil/points/staoff2"/>
-    <Tool id="fly-points-alignments.createpointdividealign" title="Divide Alignment" command="CREATEPOINTDIVIDEALIGN" small="civil/points/divalign"/>
-    <Tool id="fly-points-alignments.createpointmeasurealign" title="Measure Alignment" command="CREATEPOINTMEASUREALIGN" small="civil/points/measalign"/>
-    <Tool id="fly-points-alignments.createpointatgeometrypoints" title="At Geometry Points" command="CREATEPOINTATGEOMETRYPOINTS" small="civil/points/geompts"/>
-    <Tool id="fly-points-alignments.createpointradialorperp" title="Radial or Perpendicular" command="CREATEPOINTRADIALORPERP" small="civil/points/radial"/>
-    <Tool id="fly-points-alignments.createpointimportfromfile" title="Import from File" command="CREATEPOINTIMPORTFROMFILE" small="civil/points/impfile"/>
-    <Tool id="fly-points-alignments.createprofilegeompoints" title="Profile Geometry Points" command="CREATEPROFILEGEOMPOINTS" small="civil/points/profgeom"/>
+    <Tool id="fly-points-alignments.createpointstationoffset" cmd="createpointstationoffset"/>
+    <Tool id="fly-points-alignments.createpointdividealign" cmd="createpointdividealign"/>
+    <Tool id="fly-points-alignments.createpointmeasurealign" cmd="createpointmeasurealign"/>
+    <Tool id="fly-points-alignments.createpointatgeometrypoints" cmd="createpointatgeometrypoints"/>
+    <Tool id="fly-points-alignments.createpointradialorperp" cmd="createpointradialorperp"/>
+    <Tool id="fly-points-alignments.createpointimportfromfile" cmd="createpointimportfromfile"/>
+    <Tool id="fly-points-alignments.createprofilegeompoints" cmd="createprofilegeompoints"/>
   </Toolbar>
   <Toolbar alias="fly-points-surface" title="Surface" position="floating" display="false">
-    <Tool id="fly-points-surface.createpointrandompoints" title="Random Points" command="CREATEPOINTRANDOMPOINTS" small="civil/points/random"/>
-    <Tool id="fly-points-surface.createpointongrid" title="On Grid" command="CREATEPOINTONGRID" small="civil/points/grid"/>
-    <Tool id="fly-points-surface.createptalongpolycontour" title="Along Polyline/Contour" command="CREATEPTALONGPOLYCONTOUR" small="civil/points/alongpc"/>
-    <Tool id="fly-points-surface.createptpolycontourvert" title="Polyline/Contour Vertices" command="CREATEPTPOLYCONTOURVERT" small="civil/points/pcvert"/>
+    <Tool id="fly-points-surface.createpointrandompoints" cmd="createpointrandompoints"/>
+    <Tool id="fly-points-surface.createpointongrid" cmd="createpointongrid"/>
+    <Tool id="fly-points-surface.createptalongpolycontour" cmd="createptalongpolycontour"/>
+    <Tool id="fly-points-surface.createptpolycontourvert" cmd="createptpolycontourvert"/>
   </Toolbar>
   <Toolbar alias="fly-points-slope" title="Slope" position="floating" display="false">
-    <Tool id="fly-points-slope.createpointhighlowpoint" title="High/Low Point" command="CREATEPOINTHIGHLOWPOINT" small="civil/points/highlow"/>
-    <Tool id="fly-points-slope.createpointslopegradedist" title="Slope/Grade - Distance" command="CREATEPOINTSLOPEGRADEDIST" small="civil/points/slopedist"/>
-    <Tool id="fly-points-slope.createpointslopegradeelev" title="Slope/Grade - Elevation" command="CREATEPOINTSLOPEGRADEELEV" small="civil/points/slopeelev"/>
+    <Tool id="fly-points-slope.createpointhighlowpoint" cmd="createpointhighlowpoint"/>
+    <Tool id="fly-points-slope.createpointslopegradedist" cmd="createpointslopegradedist"/>
+    <Tool id="fly-points-slope.createpointslopegradeelev" cmd="createpointslopegradeelev"/>
   </Toolbar>
   <Toolbar alias="fly-points-interpolate" title="Interpolate" position="floating" display="false">
-    <Tool id="fly-points-interpolate.createpointinterpolate" title="Interpolate" command="CREATEPOINTINTERPOLATE" small="civil/points/interp1"/>
-    <Tool id="fly-points-interpolate.createpointbyrellocation" title="By Relative Location" command="CREATEPOINTBYRELLOCATION" small="civil/points/rel_loc"/>
-    <Tool id="fly-points-interpolate.createpointbyrelelev" title="By Relative Elevation" command="CREATEPOINTBYRELELEV" small="civil/points/rel_elev"/>
-    <Tool id="fly-points-interpolate.createpointnumbydist" title="Number by Distance" command="CREATEPOINTNUMBYDIST" small="civil/points/numdist"/>
-    <Tool id="fly-points-interpolate.createptinterpperpendic" title="Perpendicular" command="CREATEPTINTERPPERPENDIC" small="civil/points/iperp"/>
-    <Tool id="fly-points-interpolate.createptincrementaldist" title="Incremental Distance" command="CREATEPTINCREMENTALDIST" small="civil/points/incdist"/>
-    <Tool id="fly-points-interpolate.createptincrmntlelev" title="Incremental Elevation" command="CREATEPTINCRMNTLELEV" small="civil/points/incelev"/>
-    <Tool id="fly-points-interpolate.createptinterpolintersec" title="Intersection" command="CREATEPTINTERPOLINTERSEC" small="civil/points/iinter"/>
+    <Tool id="fly-points-interpolate.createpointinterpolate" cmd="createpointinterpolate"/>
+    <Tool id="fly-points-interpolate.createpointbyrellocation" cmd="createpointbyrellocation"/>
+    <Tool id="fly-points-interpolate.createpointbyrelelev" cmd="createpointbyrelelev"/>
+    <Tool id="fly-points-interpolate.createpointnumbydist" cmd="createpointnumbydist"/>
+    <Tool id="fly-points-interpolate.createptinterpperpendic" cmd="createptinterpperpendic"/>
+    <Tool id="fly-points-interpolate.createptincrementaldist" cmd="createptincrementaldist"/>
+    <Tool id="fly-points-interpolate.createptincrmntlelev" cmd="createptincrmntlelev"/>
+    <Tool id="fly-points-interpolate.createptinterpolintersec" cmd="createptinterpolintersec"/>
   </Toolbar>
   <Menu alias="file" title="File">
-    <Item id="file.new" title="New..." command="NEW" shortcut="Ctrl+N"/>
-    <Item id="file.new-sheet-set" title="New Sheet Set..." command="NEWSHEETSET"/>
-    <Item id="file.open" title="Open..." command="OPEN" shortcut="Ctrl+O"/>
-    <Item id="file.open-sheet-set" title="Open Sheet Set..." command="OPENSHEETSET"/>
-    <Item id="file.load-markup-set" title="Load Markup Set..." command="MARKUP"/>
-    <Item id="file.close" title="Close" command="CLOSE"/>
+    <Item id="file.new" cmd="new" shortcut="Ctrl+N"/>
+    <Item id="file.new-sheet-set" cmd="newsheetset"/>
+    <Item id="file.open" cmd="open" label="Open..." shortcut="Ctrl+O"/>
+    <Item id="file.open-sheet-set" cmd="opensheetset"/>
+    <Item id="file.load-markup-set" cmd="markup"/>
+    <Item id="file.close" cmd="close"/>
     <Separator/>
-    <Item id="file.import" title="Import..." command="IMPORT"/>
-    <Item id="file.attach" title="Attach..." command="ATTACH"/>
+    <Item id="file.import" cmd="import" label="Import..."/>
+    <Item id="file.attach" cmd="attach"/>
     <Separator/>
-    <Item id="file.save" title="Save" command="QSAVE" shortcut="Ctrl+S"/>
-    <Item id="file.save-as" title="Save As..." command="SAVEAS" shortcut="Ctrl+Shift+S"/>
-    <Item id="file.export" title="Export..." command="EXPORT"/>
-    <Item id="file.export-stl" title="Export STL" command="STLOUT"/>
-    <Item id="file.export-step-ap214" title="Export STEP AP214" command="STEPOUT"/>
-    <Item id="file.etransmit" title="eTransmit..." command="ETRANSMIT"/>
+    <Item id="file.save" cmd="qsave" shortcut="Ctrl+S"/>
+    <Item id="file.save-as" cmd="saveas" label="Save As..." shortcut="Ctrl+Shift+S"/>
+    <Item id="file.export" cmd="export"/>
+    <Item id="file.export-stl" cmd="stlout"/>
+    <Item id="file.export-step-ap214" cmd="stepout"/>
+    <Item id="file.etransmit" cmd="etransmit"/>
     <Separator/>
-    <Item id="file.page-setup-manager" title="Page Setup Manager..." command="PAGESETUP"/>
-    <Item id="file.plotter-manager" title="Plotter Manager..." command="PLOTTERMANAGER"/>
-    <Item id="file.plot-style-manager" title="Plot Style Manager..." command="STYLESMANAGER"/>
-    <Item id="file.plot-preview" title="Plot Preview" command="PREVIEW"/>
-    <Item id="file.plot" title="Plot..." command="PLOT" shortcut="Ctrl+P"/>
-    <Item id="file.publish" title="Publish..." command="PUBLISH"/>
-    <Item id="file.view-plot-and-publish-details" title="View Plot and Publish Details..." command="VIEWPLOTDETAILS"/>
+    <Item id="file.page-setup-manager" cmd="pagesetup" label="Page Setup Manager..."/>
+    <Item id="file.plotter-manager" cmd="plottermanager"/>
+    <Item id="file.plot-style-manager" cmd="stylesmanager"/>
+    <Item id="file.plot-preview" cmd="preview"/>
+    <Item id="file.plot" cmd="plot" label="Plot..." shortcut="Ctrl+P"/>
+    <Item id="file.publish" cmd="publish" label="Publish..."/>
+    <Item id="file.view-plot-and-publish-details" cmd="viewplotdetails"/>
     <Separator/>
     <Menu alias="file-drawing-utilities" title="Drawing Utilities">
-      <Item id="file-drawing-utilities.audit" title="Audit" command="AUDIT"/>
-      <Item id="file-drawing-utilities.status" title="Status" command="STATUS"/>
-      <Item id="file-drawing-utilities.purge" title="Purge..." command="PURGE"/>
-      <Item id="file-drawing-utilities.recover" title="Recover..." command="RECOVER"/>
-      <Item id="file-drawing-utilities.recover-drawing-and-xrefs" title="Recover Drawing and Xrefs..." command="RECOVERALL"/>
+      <Item id="file-drawing-utilities.audit" cmd="audit"/>
+      <Item id="file-drawing-utilities.status" cmd="status"/>
+      <Item id="file-drawing-utilities.purge" cmd="purge"/>
+      <Item id="file-drawing-utilities.recover" cmd="recover"/>
+      <Item id="file-drawing-utilities.recover-drawing-and-xrefs" cmd="recoverall"/>
     </Menu>
-    <Item id="file.send" title="Send..." command="SEND"/>
-    <Item id="file.drawing-properties" title="Drawing Properties..." command="DWGPROPS"/>
+    <Item id="file.send" cmd="send"/>
+    <Item id="file.drawing-properties" cmd="dwgprops"/>
     <Separator/>
-    <Item id="file.exit" title="Exit" command="QUIT" shortcut="Ctrl+Q"/>
+    <Item id="file.exit" cmd="quit" shortcut="Ctrl+Q"/>
   </Menu>
   <Menu alias="edit" title="Edit">
-    <Item id="edit.undo" title="Undo" command="U" shortcut="Ctrl+Z"/>
-    <Item id="edit.redo" title="Redo" command="MREDO" shortcut="Ctrl+Y"/>
+    <Item id="edit.undo" cmd="u" shortcut="Ctrl+Z"/>
+    <Item id="edit.redo" cmd="mredo" shortcut="Ctrl+Y"/>
     <Separator/>
-    <Item id="edit.cut" title="Cut" command="CUTCLIP" shortcut="Ctrl+X"/>
-    <Item id="edit.copy" title="Copy" command="COPYCLIP" shortcut="Ctrl+C"/>
-    <Item id="edit.copy-with-base-point" title="Copy with Base Point" command="COPYBASE" shortcut="Ctrl+Shift+C"/>
-    <Item id="edit.cut-with-base-point" title="Cut with Base Point" command="CUTBASE" shortcut="Ctrl+Shift+X"/>
-    <Item id="edit.copy-link" title="Copy Link" command="COPYLINK"/>
-    <Item id="edit.paste" title="Paste" command="PASTECLIP" shortcut="Ctrl+V"/>
-    <Item id="edit.paste-as-block" title="Paste as Block" command="PASTEBLOCK" shortcut="Ctrl+Shift+V"/>
-    <Item id="edit.paste-as-hyperlink" title="Paste as Hyperlink" command="PASTEASHYPERLINK"/>
-    <Item id="edit.paste-to-original-coordinates" title="Paste to Original Coordinates" command="PASTEORIG"/>
-    <Item id="edit.paste-special" title="Paste Special..." command="PASTESPEC"/>
+    <Item id="edit.cut" cmd="cutclip" shortcut="Ctrl+X"/>
+    <Item id="edit.copy" cmd="copyclip" shortcut="Ctrl+C"/>
+    <Item id="edit.copy-with-base-point" cmd="copybase" shortcut="Ctrl+Shift+C"/>
+    <Item id="edit.cut-with-base-point" cmd="cutbase" shortcut="Ctrl+Shift+X"/>
+    <Item id="edit.copy-link" cmd="copylink"/>
+    <Item id="edit.paste" cmd="pasteclip" shortcut="Ctrl+V"/>
+    <Item id="edit.paste-as-block" cmd="pasteblock" shortcut="Ctrl+Shift+V"/>
+    <Item id="edit.paste-as-hyperlink" cmd="pasteashyperlink"/>
+    <Item id="edit.paste-to-original-coordinates" cmd="pasteorig"/>
+    <Item id="edit.paste-special" cmd="pastespec" label="Paste Special..."/>
     <Separator/>
-    <Item id="edit.clear" title="Clear" command="ERASE" shortcut="Del"/>
-    <Item id="edit.select-all" title="Select All" command="AI_SELALL" shortcut="Ctrl+A"/>
+    <Item id="edit.clear" cmd="erase" label="Clear" shortcut="Del"/>
+    <Item id="edit.select-all" cmd="ai-selall" shortcut="Ctrl+A"/>
     <Separator/>
-    <Item id="edit.ole-links" title="OLE Links..." command="OLELINKS"/>
-    <Item id="edit.find" title="Find..." command="FIND"/>
+    <Item id="edit.ole-links" cmd="olelinks"/>
+    <Item id="edit.find" cmd="find" label="Find..."/>
   </Menu>
   <Menu alias="view" title="View">
-    <Item id="view.redraw" title="Redraw" command="REDRAWALL"/>
-    <Item id="view.regen" title="Regen" command="REGEN"/>
-    <Item id="view.regen-all" title="Regen All" command="REGENALL"/>
+    <Item id="view.redraw" cmd="redrawall"/>
+    <Item id="view.regen" cmd="regen"/>
+    <Item id="view.regen-all" cmd="regenall"/>
     <Separator/>
     <Menu alias="view-zoom" title="Zoom">
-      <Item id="view-zoom.realtime" title="Realtime" command="ZOOM"/>
-      <Item id="view-zoom.previous" title="Previous" command="ZOOM P"/>
-      <Item id="view-zoom.window" title="Window" command="ZOOM W"/>
-      <Item id="view-zoom.dynamic" title="Dynamic" command="ZOOM D"/>
-      <Item id="view-zoom.scale" title="Scale" command="ZOOM S"/>
-      <Item id="view-zoom.center" title="Center" command="ZOOM C"/>
-      <Item id="view-zoom.object" title="Object" command="ZOOM O"/>
+      <Item id="view-zoom.realtime" cmd="zoom" label="Realtime"/>
+      <Item id="view-zoom.previous" cmd="zoom-p" label="Previous"/>
+      <Item id="view-zoom.window" cmd="zoom-w"/>
+      <Item id="view-zoom.dynamic" cmd="zoom-d" label="Dynamic"/>
+      <Item id="view-zoom.scale" cmd="zoom-s" label="Scale"/>
+      <Item id="view-zoom.center" cmd="zoom-c" label="Center"/>
+      <Item id="view-zoom.object" cmd="zoom-o" label="Object"/>
       <Separator/>
-      <Item id="view-zoom.in" title="In" command="ZOOM 2X"/>
-      <Item id="view-zoom.out" title="Out" command="ZOOM .5X"/>
+      <Item id="view-zoom.in" cmd="zoom-2x"/>
+      <Item id="view-zoom.out" cmd="zoom-5x"/>
       <Separator/>
-      <Item id="view-zoom.all" title="All" command="ZOOM A"/>
-      <Item id="view-zoom.extents" title="Extents" command="ZOOM E"/>
+      <Item id="view-zoom.all" cmd="zoom-a" label="All"/>
+      <Item id="view-zoom.extents" cmd="zoom-e"/>
     </Menu>
     <Menu alias="view-pan" title="Pan">
-      <Item id="view-pan.realtime" title="Realtime" command="PAN"/>
-      <Item id="view-pan.point" title="Point" command="-PAN"/>
+      <Item id="view-pan.realtime" cmd="pan" label="Realtime"/>
+      <Item id="view-pan.point" cmd="pan-2"/>
       <Separator/>
-      <Item id="view-pan.left" title="Left" command="PANLEFT"/>
-      <Item id="view-pan.right" title="Right" command="PANRIGHT"/>
-      <Item id="view-pan.up" title="Up" command="PANUP"/>
-      <Item id="view-pan.down" title="Down" command="PANDOWN"/>
+      <Item id="view-pan.left" cmd="panleft"/>
+      <Item id="view-pan.right" cmd="panright"/>
+      <Item id="view-pan.up" cmd="panup"/>
+      <Item id="view-pan.down" cmd="pandown"/>
     </Menu>
     <Separator/>
-    <Item id="view.clean-screen" title="Clean Screen" command="CLEANSCREEN" shortcut="Ctrl+0"/>
+    <Item id="view.clean-screen" cmd="cleanscreen" shortcut="Ctrl+0"/>
     <Separator/>
     <Menu alias="view-viewports" title="Viewports">
-      <Item id="view-viewports.named-viewports" title="Named Viewports..." command="VPORTS"/>
-      <Item id="view-viewports.new-viewports" title="New Viewports..." command="VPORTS"/>
+      <Item id="view-viewports.named-viewports" cmd="vports" label="Named Viewports..."/>
+      <Item id="view-viewports.new-viewports" cmd="vports" label="New Viewports..."/>
       <Separator/>
-      <Item id="view-viewports.1-viewport" title="1 Viewport" command="-VPORTS 1"/>
-      <Item id="view-viewports.2-viewports" title="2 Viewports" command="-VPORTS 2"/>
-      <Item id="view-viewports.3-viewports" title="3 Viewports" command="-VPORTS 3"/>
-      <Item id="view-viewports.4-viewports" title="4 Viewports" command="-VPORTS 4"/>
+      <Item id="view-viewports.1-viewport" cmd="vports-1"/>
+      <Item id="view-viewports.2-viewports" cmd="vports-2"/>
+      <Item id="view-viewports.3-viewports" cmd="vports-3"/>
+      <Item id="view-viewports.4-viewports" cmd="vports-4"/>
       <Separator/>
-      <Item id="view-viewports.join" title="Join" command="VPJOIN"/>
+      <Item id="view-viewports.join" cmd="vpjoin"/>
       <Separator/>
-      <Item id="view-viewports.maximize" title="Maximize Viewport" command="VPMAX"/>
-      <Item id="view-viewports.minimize" title="Minimize Viewport" command="VPMIN"/>
+      <Item id="view-viewports.maximize" cmd="vpmax"/>
+      <Item id="view-viewports.minimize" cmd="vpmin"/>
     </Menu>
-    <Item id="view.named-views" title="Named Views..." command="VIEW"/>
+    <Item id="view.named-views" cmd="view" label="Named Views..."/>
     <Menu alias="view-3d-views" title="3D Views">
-      <Item id="view-3d-views.viewpoint-presets" title="Viewpoint Presets..." command="DDVPOINT"/>
-      <Item id="view-3d-views.plan-view" title="Plan View" command="PLAN"/>
+      <Item id="view-3d-views.viewpoint-presets" cmd="ddvpoint"/>
+      <Item id="view-3d-views.plan-view" cmd="plan"/>
       <Separator/>
-      <Item id="view-3d-views.top" title="Top" command="-VIEW TOP"/>
-      <Item id="view-3d-views.bottom" title="Bottom" command="-VIEW BOTTOM"/>
-      <Item id="view-3d-views.left" title="Left" command="-VIEW LEFT"/>
-      <Item id="view-3d-views.right" title="Right" command="-VIEW RIGHT"/>
-      <Item id="view-3d-views.front" title="Front" command="-VIEW FRONT"/>
-      <Item id="view-3d-views.back" title="Back" command="-VIEW BACK"/>
+      <Item id="view-3d-views.top" cmd="view-top-2"/>
+      <Item id="view-3d-views.bottom" cmd="view-bottom"/>
+      <Item id="view-3d-views.left" cmd="view-left"/>
+      <Item id="view-3d-views.right" cmd="view-right-2"/>
+      <Item id="view-3d-views.front" cmd="view-front-2"/>
+      <Item id="view-3d-views.back" cmd="view-back"/>
       <Separator/>
-      <Item id="view-3d-views.sw-isometric" title="SW Isometric" command="-VIEW SWISO"/>
-      <Item id="view-3d-views.se-isometric" title="SE Isometric" command="-VIEW SEISO"/>
-      <Item id="view-3d-views.ne-isometric" title="NE Isometric" command="-VIEW NEISO"/>
-      <Item id="view-3d-views.nw-isometric" title="NW Isometric" command="-VIEW NWISO"/>
+      <Item id="view-3d-views.sw-isometric" cmd="view-swiso"/>
+      <Item id="view-3d-views.se-isometric" cmd="view-seiso"/>
+      <Item id="view-3d-views.ne-isometric" cmd="view-neiso"/>
+      <Item id="view-3d-views.nw-isometric" cmd="view-nwiso"/>
     </Menu>
-    <Item id="view.orbit" title="Orbit" command="3DORBIT"/>
-    <Item id="view.hide" title="Hide" command="HIDE"/>
+    <Item id="view.orbit" cmd="3dorbit"/>
+    <Item id="view.hide" cmd="hide"/>
     <Separator/>
     <Menu alias="view-visual-styles" title="Visual Styles">
-      <Item id="view-visual-styles.2d-wireframe" title="2D Wireframe" command="VSCURRENT 2"/>
-      <Item id="view-visual-styles.wireframe" title="Wireframe" command="VSCURRENT W"/>
-      <Item id="view-visual-styles.hidden" title="Hidden" command="VSCURRENT H"/>
-      <Item id="view-visual-styles.realistic" title="Realistic" command="VSCURRENT R"/>
-      <Item id="view-visual-styles.conceptual" title="Conceptual" command="VSCURRENT C"/>
-      <Item id="view-visual-styles.shaded" title="Shaded" command="VSCURRENT S"/>
+      <Item id="view-visual-styles.2d-wireframe" cmd="vscurrent-2"/>
+      <Item id="view-visual-styles.wireframe" cmd="vscurrent-w"/>
+      <Item id="view-visual-styles.hidden" cmd="vscurrent-h"/>
+      <Item id="view-visual-styles.realistic" cmd="vscurrent-r"/>
+      <Item id="view-visual-styles.conceptual" cmd="vscurrent-c"/>
+      <Item id="view-visual-styles.shaded" cmd="vscurrent-s"/>
       <Separator/>
-      <Item id="view-visual-styles.visual-styles-manager" title="Visual Styles Manager..." command="VISUALSTYLES"/>
+      <Item id="view-visual-styles.visual-styles-manager" cmd="visualstyles" label="Visual Styles Manager..."/>
     </Menu>
     <Separator/>
     <Menu alias="view-display" title="Display">
-      <Item id="view-display.ucs-icon" title="UCS Icon" command="UCSICON"/>
-      <Item id="view-display.attribute-display" title="Attribute Display" command="ATTDISP"/>
-      <Item id="view-display.text-window" title="Text Window" command="TEXTSCR" shortcut="Ctrl+F2"/>
+      <Item id="view-display.ucs-icon" cmd="ucsicon"/>
+      <Item id="view-display.attribute-display" cmd="attdisp"/>
+      <Item id="view-display.text-window" cmd="textscr" shortcut="Ctrl+F2"/>
     </Menu>
     <Menu alias="view-toolbars" title="Toolbars" generated="toolbars"/>
   </Menu>
   <Menu alias="insert" title="Insert">
-    <Item id="insert.block" title="Block..." command="INSERT"/>
-    <Item id="insert.dwg-reference" title="DWG Reference..." command="XATTACH"/>
-    <Item id="insert.dwf-underlay" title="DWF Underlay..." command="DWFATTACH"/>
-    <Item id="insert.dgn-underlay" title="DGN Underlay..." command="DGNATTACH"/>
-    <Item id="insert.pdf-underlay" title="PDF Underlay..." command="PDFATTACH"/>
-    <Item id="insert.raster-image-reference" title="Raster Image Reference..." command="IMAGEATTACH"/>
+    <Item id="insert.block" cmd="insert" label="Block..."/>
+    <Item id="insert.dwg-reference" cmd="xattach" label="DWG Reference..."/>
+    <Item id="insert.dwf-underlay" cmd="dwfattach" label="DWF Underlay..."/>
+    <Item id="insert.dgn-underlay" cmd="dgnattach" label="DGN Underlay..."/>
+    <Item id="insert.pdf-underlay" cmd="pdfattach" label="PDF Underlay..."/>
+    <Item id="insert.raster-image-reference" cmd="imageattach" label="Raster Image Reference..."/>
     <Separator/>
-    <Item id="insert.field" title="Field..." command="FIELD"/>
+    <Item id="insert.field" cmd="field"/>
     <Separator/>
     <Menu alias="insert-layout" title="Layout">
-      <Item id="insert-layout.new-layout" title="New Layout" command="LAYOUT N"/>
-      <Item id="insert-layout.layout-from-template" title="Layout from Template..." command="LAYOUT T"/>
-      <Item id="insert-layout.create-layout-wizard" title="Create Layout Wizard" command="LAYOUTWIZARD"/>
+      <Item id="insert-layout.new-layout" cmd="layout-n"/>
+      <Item id="insert-layout.layout-from-template" cmd="layout-t"/>
+      <Item id="insert-layout.create-layout-wizard" cmd="layoutwizard"/>
     </Menu>
     <Separator/>
-    <Item id="insert.ole-object" title="OLE Object..." command="INSERTOBJ"/>
+    <Item id="insert.ole-object" cmd="insertobj" label="OLE Object..."/>
     <Separator/>
-    <Item id="insert.external-references" title="External References" command="EXTERNALREFERENCES"/>
-    <Item id="insert.hyperlink" title="Hyperlink..." command="HYPERLINK" shortcut="Ctrl+K"/>
+    <Item id="insert.external-references" cmd="externalreferences"/>
+    <Item id="insert.hyperlink" cmd="hyperlink" shortcut="Ctrl+K"/>
   </Menu>
   <Menu alias="format" title="Format">
-    <Item id="format.layer" title="Layer..." command="LAYERS"/>
-    <Item id="format.layer-states-manager" title="Layer States Manager..." command="LAYERSTATE"/>
-    <Item id="format.layer-walk" title="Layer Walk..." command="LAYWALK"/>
+    <Item id="format.layer" cmd="layers"/>
+    <Item id="format.layer-states-manager" cmd="layerstate" label="Layer States Manager..."/>
+    <Item id="format.layer-walk" cmd="laywalk" label="Layer Walk..."/>
     <Menu alias="format-layer-tools" title="Layer Tools">
-      <Item id="format-layer-tools.make-object-s-layer-current" title="Make Object's Layer Current" command="LAYMCUR"/>
-      <Item id="format-layer-tools.layer-previous" title="Layer Previous" command="LAYERP"/>
-      <Item id="format-layer-tools.layer-match" title="Layer Match" command="LAYMCH"/>
-      <Item id="format-layer-tools.change-to-current-layer" title="Change to Current Layer" command="LAYCUR"/>
-      <Item id="format-layer-tools.copy-objects-to-new-layer" title="Copy Objects to New Layer" command="COPYTOLAYER"/>
+      <Item id="format-layer-tools.make-object-s-layer-current" cmd="laymcur"/>
+      <Item id="format-layer-tools.layer-previous" cmd="layerp"/>
+      <Item id="format-layer-tools.layer-match" cmd="laymch" label="Layer Match"/>
+      <Item id="format-layer-tools.change-to-current-layer" cmd="laycur"/>
+      <Item id="format-layer-tools.copy-objects-to-new-layer" cmd="copytolayer"/>
       <Separator/>
-      <Item id="format-layer-tools.layer-isolate" title="Layer Isolate" command="LAYISO"/>
-      <Item id="format-layer-tools.layer-unisolate" title="Layer Unisolate" command="LAYUNISO"/>
-      <Item id="format-layer-tools.layer-off" title="Layer Off" command="LAYOFF"/>
-      <Item id="format-layer-tools.turn-all-layers-on" title="Turn All Layers On" command="LAYON"/>
-      <Item id="format-layer-tools.layer-freeze" title="Layer Freeze" command="LAYFRZ"/>
-      <Item id="format-layer-tools.thaw-all-layers" title="Thaw All Layers" command="LAYTHW"/>
-      <Item id="format-layer-tools.layer-lock" title="Layer Lock" command="LAYLCK"/>
-      <Item id="format-layer-tools.layer-unlock" title="Layer Unlock" command="LAYULK"/>
+      <Item id="format-layer-tools.layer-isolate" cmd="layiso"/>
+      <Item id="format-layer-tools.layer-unisolate" cmd="layuniso"/>
+      <Item id="format-layer-tools.layer-off" cmd="layoff"/>
+      <Item id="format-layer-tools.turn-all-layers-on" cmd="layon"/>
+      <Item id="format-layer-tools.layer-freeze" cmd="layfrz"/>
+      <Item id="format-layer-tools.thaw-all-layers" cmd="laythw"/>
+      <Item id="format-layer-tools.layer-lock" cmd="laylck"/>
+      <Item id="format-layer-tools.layer-unlock" cmd="layulk"/>
       <Separator/>
-      <Item id="format-layer-tools.layer-merge" title="Layer Merge" command="LAYMRG"/>
-      <Item id="format-layer-tools.layer-delete" title="Layer Delete" command="LAYDEL"/>
+      <Item id="format-layer-tools.layer-merge" cmd="laymrg"/>
+      <Item id="format-layer-tools.layer-delete" cmd="laydel"/>
     </Menu>
     <Separator/>
-    <Item id="format.color" title="Color..." command="COLOR"/>
-    <Item id="format.linetype" title="Linetype..." command="LINETYPE"/>
-    <Item id="format.lineweight" title="Lineweight..." command="LWEIGHT"/>
-    <Item id="format.transparency" title="Transparency" command="TRANSPARENCY"/>
-    <Item id="format.scale-list" title="Scale List..." command="SCALELISTEDIT"/>
+    <Item id="format.color" cmd="color"/>
+    <Item id="format.linetype" cmd="linetype"/>
+    <Item id="format.lineweight" cmd="lweight"/>
+    <Item id="format.transparency" cmd="transparency"/>
+    <Item id="format.scale-list" cmd="scalelistedit"/>
     <Separator/>
-    <Item id="format.text-style" title="Text Style..." command="STYLE"/>
-    <Item id="format.dimension-style" title="Dimension Style..." command="DIMSTYLE"/>
-    <Item id="format.table-style" title="Table Style..." command="TABLESTYLE"/>
-    <Item id="format.multileader-style" title="Multileader Style..." command="MLEADERSTYLE"/>
-    <Item id="format.plot-style" title="Plot Style..." command="PLOTSTYLE"/>
-    <Item id="format.point-style" title="Point Style..." command="PTYPE"/>
-    <Item id="format.multiline-style" title="Multiline Style..." command="MLSTYLE"/>
+    <Item id="format.text-style" cmd="style" label="Text Style..."/>
+    <Item id="format.dimension-style" cmd="dimstyle" label="Dimension Style..."/>
+    <Item id="format.table-style" cmd="tablestyle" label="Table Style..."/>
+    <Item id="format.multileader-style" cmd="mleaderstyle" label="Multileader Style..."/>
+    <Item id="format.plot-style" cmd="plotstyle"/>
+    <Item id="format.point-style" cmd="ptype"/>
+    <Item id="format.multiline-style" cmd="mlstyle"/>
     <Separator/>
-    <Item id="format.units" title="Units..." command="UNITS"/>
-    <Item id="format.thickness" title="Thickness" command="THICKNESS"/>
-    <Item id="format.drawing-limits" title="Drawing Limits" command="LIMITS"/>
+    <Item id="format.units" cmd="units"/>
+    <Item id="format.thickness" cmd="thickness"/>
+    <Item id="format.drawing-limits" cmd="limits"/>
     <Separator/>
-    <Item id="format.rename" title="Rename..." command="RENAME"/>
+    <Item id="format.rename" cmd="rename"/>
   </Menu>
   <Menu alias="tools" title="Tools">
     <Menu alias="tools-workspaces" title="Workspaces">
-      <Item id="tools-workspaces.ribbon" title="Ribbon" command="WSCURRENT RIBBON"/>
-      <Item id="tools-workspaces.classic" title="Classic" command="WSCURRENT CLASSIC"/>
+      <Item id="tools-workspaces.ribbon" cmd="wscurrent-ribbon"/>
+      <Item id="tools-workspaces.classic" cmd="wscurrent-classic"/>
       <Separator/>
-      <Item id="tools-workspaces.customize" title="Customize..." command="CUI"/>
+      <Item id="tools-workspaces.customize" cmd="cui"/>
     </Menu>
     <Menu alias="tools-palettes" title="Palettes">
-      <Item id="tools-palettes.properties" title="Properties" command="PROPERTIES" shortcut="Ctrl+1"/>
-      <Item id="tools-palettes.layers" title="Layers" command="LAYERS"/>
-      <Item id="tools-palettes.design-center" title="Design Center" command="ADCENTER" shortcut="Ctrl+2"/>
-      <Item id="tools-palettes.tool-palettes" title="Tool Palettes" command="TOOLPALETTES" shortcut="Ctrl+3"/>
-      <Item id="tools-palettes.sheet-set-manager" title="Sheet Set Manager" command="SHEETSET" shortcut="Ctrl+4"/>
-      <Item id="tools-palettes.markup-set-manager" title="Markup Set Manager" command="MARKUP" shortcut="Ctrl+7"/>
-      <Item id="tools-palettes.quickcalc" title="QuickCalc" command="QUICKCALC" shortcut="Ctrl+8"/>
-      <Item id="tools-palettes.external-references" title="External References" command="EXTERNALREFERENCES"/>
+      <Item id="tools-palettes.properties" cmd="properties" shortcut="Ctrl+1"/>
+      <Item id="tools-palettes.layers" cmd="layers" label="Layers"/>
+      <Item id="tools-palettes.design-center" cmd="adcenter" shortcut="Ctrl+2"/>
+      <Item id="tools-palettes.tool-palettes" cmd="toolpalettes" shortcut="Ctrl+3"/>
+      <Item id="tools-palettes.sheet-set-manager" cmd="sheetset" shortcut="Ctrl+4"/>
+      <Item id="tools-palettes.markup-set-manager" cmd="markup" label="Markup Set Manager" shortcut="Ctrl+7"/>
+      <Item id="tools-palettes.quickcalc" cmd="quickcalc" shortcut="Ctrl+8"/>
+      <Item id="tools-palettes.external-references" cmd="externalreferences"/>
     </Menu>
     <Menu alias="tools-toolbars" title="Toolbars" generated="toolbars"/>
-    <Item id="tools.command-line" title="Command Line" command="COMMANDLINETOGGLE" shortcut="Ctrl+9"/>
-    <Item id="tools.clean-screen" title="Clean Screen" command="CLEANSCREEN" shortcut="Ctrl+0"/>
+    <Item id="tools.command-line" cmd="commandlinetoggle" shortcut="Ctrl+9"/>
+    <Item id="tools.clean-screen" cmd="cleanscreen" shortcut="Ctrl+0"/>
     <Separator/>
-    <Item id="tools.spelling" title="Spelling" command="SPELL"/>
+    <Item id="tools.spelling" cmd="spell" label="Spelling"/>
     <Separator/>
-    <Item id="tools.quick-select" title="Quick Select..." command="QSELECT"/>
-    <Item id="tools.filter" title="Filter..." command="FILTER"/>
-    <Item id="tools.select-similar" title="Select Similar" command="SELECTSIMILAR"/>
-    <Item id="tools.select-all" title="Select All" command="SELECTALL" shortcut="Ctrl+A"/>
+    <Item id="tools.quick-select" cmd="qselect"/>
+    <Item id="tools.filter" cmd="filter"/>
+    <Item id="tools.select-similar" cmd="selectsimilar"/>
+    <Item id="tools.select-all" cmd="selectall" shortcut="Ctrl+A"/>
     <Separator/>
-    <Item id="tools.group" title="Group" command="GROUP"/>
-    <Item id="tools.ungroup" title="Ungroup" command="UNGROUP"/>
-    <Item id="tools.group-edit" title="Group Edit" command="GROUPEDIT"/>
+    <Item id="tools.group" cmd="group"/>
+    <Item id="tools.ungroup" cmd="ungroup"/>
+    <Item id="tools.group-edit" cmd="groupedit"/>
     <Separator/>
     <Menu alias="tools-draw-order" title="Draw Order">
-      <Item id="tools-draw-order.bring-to-front" title="Bring to Front" command="DRAWORDER F"/>
-      <Item id="tools-draw-order.send-to-back" title="Send to Back" command="DRAWORDER B"/>
-      <Item id="tools-draw-order.bring-above-objects" title="Bring Above Objects" command="DRAWORDER A"/>
-      <Item id="tools-draw-order.send-under-objects" title="Send Under Objects" command="DRAWORDER U"/>
+      <Item id="tools-draw-order.bring-to-front" cmd="draworder-f"/>
+      <Item id="tools-draw-order.send-to-back" cmd="draworder-b"/>
+      <Item id="tools-draw-order.bring-above-objects" cmd="draworder-a"/>
+      <Item id="tools-draw-order.send-under-objects" cmd="draworder-u"/>
       <Separator/>
-      <Item id="tools-draw-order.bring-text-to-front" title="Bring Text to Front" command="TEXTTOFRONT T"/>
-      <Item id="tools-draw-order.bring-dimensions-to-front" title="Bring Dimensions to Front" command="TEXTTOFRONT D"/>
-      <Item id="tools-draw-order.bring-leaders-to-front" title="Bring Leaders to Front" command="TEXTTOFRONT L"/>
-      <Item id="tools-draw-order.send-hatches-to-back" title="Send Hatches to Back" command="HATCHTOBACK"/>
+      <Item id="tools-draw-order.bring-text-to-front" cmd="texttofront-t"/>
+      <Item id="tools-draw-order.bring-dimensions-to-front" cmd="texttofront-d"/>
+      <Item id="tools-draw-order.bring-leaders-to-front" cmd="texttofront-l"/>
+      <Item id="tools-draw-order.send-hatches-to-back" cmd="hatchtoback"/>
     </Menu>
     <Menu alias="tools-inquiry" title="Inquiry">
-      <Item id="tools-inquiry.distance" title="Distance" command="MEASUREGEOM D"/>
-      <Item id="tools-inquiry.radius" title="Radius" command="MEASUREGEOM R"/>
-      <Item id="tools-inquiry.angle" title="Angle" command="MEASUREGEOM A"/>
-      <Item id="tools-inquiry.area" title="Area" command="MEASUREGEOM AR"/>
-      <Item id="tools-inquiry.volume" title="Volume" command="MEASUREGEOM V"/>
+      <Item id="tools-inquiry.distance" cmd="measuregeom-d"/>
+      <Item id="tools-inquiry.radius" cmd="measuregeom-r"/>
+      <Item id="tools-inquiry.angle" cmd="measuregeom-a"/>
+      <Item id="tools-inquiry.area" cmd="measuregeom-ar"/>
+      <Item id="tools-inquiry.volume" cmd="measuregeom-v"/>
       <Separator/>
-      <Item id="tools-inquiry.region-mass-properties" title="Region/Mass Properties" command="MASSPROP"/>
-      <Item id="tools-inquiry.list" title="List" command="LIST"/>
-      <Item id="tools-inquiry.id-point" title="ID Point" command="ID"/>
-      <Item id="tools-inquiry.time" title="Time" command="TIME"/>
-      <Item id="tools-inquiry.status" title="Status" command="STATUS"/>
-      <Item id="tools-inquiry.set-variable" title="Set Variable" command="SETVAR"/>
+      <Item id="tools-inquiry.region-mass-properties" cmd="massprop"/>
+      <Item id="tools-inquiry.list" cmd="list"/>
+      <Item id="tools-inquiry.id-point" cmd="id" label="ID Point"/>
+      <Item id="tools-inquiry.time" cmd="time"/>
+      <Item id="tools-inquiry.status" cmd="status"/>
+      <Item id="tools-inquiry.set-variable" cmd="setvar"/>
     </Menu>
     <Separator/>
-    <Item id="tools.update-fields" title="Update Fields" command="UPDATEFIELD"/>
-    <Item id="tools.block-editor" title="Block Editor" command="BEDIT"/>
-    <Item id="tools.data-extraction" title="Data Extraction..." command="DATAEXTRACTION"/>
+    <Item id="tools.update-fields" cmd="updatefield"/>
+    <Item id="tools.block-editor" cmd="bedit"/>
+    <Item id="tools.data-extraction" cmd="dataextraction" label="Data Extraction..."/>
     <Menu alias="tools-xref-and-block-in-place-editing" title="Xref and Block In-place Editing">
-      <Item id="tools-xref-and-block-in-place-editing.edit-reference" title="Edit Reference In-Place" command="REFEDIT"/>
-      <Item id="tools-xref-and-block-in-place-editing.add-to-working-set" title="Add to Working Set" command="REFSET A"/>
-      <Item id="tools-xref-and-block-in-place-editing.remove-from-working-set" title="Remove from Working Set" command="REFSET R"/>
-      <Item id="tools-xref-and-block-in-place-editing.save-reference-edits" title="Save Reference Edits" command="REFCLOSE S"/>
-      <Item id="tools-xref-and-block-in-place-editing.discard-reference-edits" title="Discard Reference Edits" command="REFCLOSE D"/>
+      <Item id="tools-xref-and-block-in-place-editing.edit-reference" cmd="refedit"/>
+      <Item id="tools-xref-and-block-in-place-editing.add-to-working-set" cmd="refset-a"/>
+      <Item id="tools-xref-and-block-in-place-editing.remove-from-working-set" cmd="refset-r"/>
+      <Item id="tools-xref-and-block-in-place-editing.save-reference-edits" cmd="refclose-s" label="Save Reference Edits"/>
+      <Item id="tools-xref-and-block-in-place-editing.discard-reference-edits" cmd="refclose-d" label="Discard Reference Edits"/>
     </Menu>
     <Separator/>
-    <Item id="tools.load-application" title="Load Application..." command="APPLOAD"/>
-    <Item id="tools.run-script" title="Run Script..." command="SCRIPT"/>
+    <Item id="tools.load-application" cmd="appload"/>
+    <Item id="tools.run-script" cmd="script"/>
     <Separator/>
-    <Item id="tools.named-ucs" title="Named UCS..." command="UCSMAN"/>
+    <Item id="tools.named-ucs" cmd="ucsman"/>
     <Menu alias="tools-new-ucs" title="New UCS">
-      <Item id="tools-new-ucs.world" title="World" command="UCS W"/>
-      <Item id="tools-new-ucs.origin" title="Origin" command="UCS O"/>
-      <Item id="tools-new-ucs.3-point" title="3 Point" command="UCS 3"/>
-      <Item id="tools-new-ucs.object" title="Object" command="UCS OB"/>
-      <Item id="tools-new-ucs.view" title="View" command="UCS V"/>
+      <Item id="tools-new-ucs.world" cmd="ucs-w"/>
+      <Item id="tools-new-ucs.origin" cmd="ucs-o"/>
+      <Item id="tools-new-ucs.3-point" cmd="ucs-3"/>
+      <Item id="tools-new-ucs.object" cmd="ucs-ob"/>
+      <Item id="tools-new-ucs.view" cmd="ucs-v"/>
     </Menu>
-    <Item id="tools.geographic-location" title="Geographic Location..." command="GEOGRAPHICLOCATION"/>
+    <Item id="tools.geographic-location" cmd="geographiclocation"/>
     <Separator/>
-    <Item id="tools.drafting-settings" title="Drafting Settings..." command="DSETTINGS"/>
+    <Item id="tools.drafting-settings" cmd="dsettings"/>
     <Menu alias="tools-customize" title="Customize">
-      <Item id="tools-customize.interface" title="Interface..." command="CUI"/>
-      <Item id="tools-customize.tool-palettes" title="Tool Palettes..." command="CUSTOMIZE"/>
-      <Item id="tools-customize.edit-program-parameters-ocad-pgp" title="Edit Program Parameters (ocad.pgp)" command="AI_EDITCUSTFILE"/>
+      <Item id="tools-customize.interface" cmd="cui" label="Interface..."/>
+      <Item id="tools-customize.tool-palettes" cmd="customize"/>
+      <Item id="tools-customize.edit-program-parameters-ocad-pgp" cmd="ai-editcustfile"/>
     </Menu>
-    <Item id="tools.options" title="Options..." command="OPTIONS"/>
+    <Item id="tools.options" cmd="options"/>
   </Menu>
   <Menu alias="draw" title="Draw">
-    <Item id="draw.line" title="Line" command="LINE"/>
-    <Item id="draw.ray" title="Ray" command="RAY"/>
-    <Item id="draw.construction-line" title="Construction Line" command="XLINE"/>
-    <Item id="draw.multiline" title="Multiline" command="MLINE"/>
+    <Item id="draw.line" cmd="line"/>
+    <Item id="draw.ray" cmd="ray"/>
+    <Item id="draw.construction-line" cmd="xline"/>
+    <Item id="draw.multiline" cmd="mline"/>
     <Separator/>
-    <Item id="draw.polyline" title="Polyline" command="PLINE"/>
-    <Item id="draw.3d-polyline" title="3D Polyline" command="3DPOLY"/>
-    <Item id="draw.polygon" title="Polygon" command="POLYGON"/>
-    <Item id="draw.rectangle" title="Rectangle" command="RECTANG"/>
-    <Item id="draw.helix" title="Helix" command="HELIX"/>
+    <Item id="draw.polyline" cmd="pline"/>
+    <Item id="draw.3d-polyline" cmd="3dpoly"/>
+    <Item id="draw.polygon" cmd="polygon"/>
+    <Item id="draw.rectangle" cmd="rectang"/>
+    <Item id="draw.helix" cmd="helix"/>
     <Separator/>
     <Menu alias="draw-arc" title="Arc">
-      <Item id="draw-arc.3-points" title="3 Points" command="ARC"/>
-      <Item id="draw-arc.start-center-end" title="Start, Center, End" command="ARC SCE"/>
-      <Item id="draw-arc.start-center-angle" title="Start, Center, Angle" command="ARC SCA"/>
-      <Item id="draw-arc.start-center-length" title="Start, Center, Length" command="ARC SCL"/>
-      <Item id="draw-arc.start-end-angle" title="Start, End, Angle" command="ARC SEA"/>
-      <Item id="draw-arc.start-end-direction" title="Start, End, Direction" command="ARC SED"/>
-      <Item id="draw-arc.start-end-radius" title="Start, End, Radius" command="ARC SER"/>
+      <Item id="draw-arc.3-points" cmd="arc"/>
+      <Item id="draw-arc.start-center-end" cmd="arc-sce-2"/>
+      <Item id="draw-arc.start-center-angle" cmd="arc-sca-2"/>
+      <Item id="draw-arc.start-center-length" cmd="arc-scl-2"/>
+      <Item id="draw-arc.start-end-angle" cmd="arc-sea-2"/>
+      <Item id="draw-arc.start-end-direction" cmd="arc-sed-2"/>
+      <Item id="draw-arc.start-end-radius" cmd="arc-ser-2"/>
       <Separator/>
-      <Item id="draw-arc.center-start-end" title="Center, Start, End" command="ARC CSE"/>
-      <Item id="draw-arc.center-start-angle" title="Center, Start, Angle" command="ARC CSA"/>
-      <Item id="draw-arc.center-start-length" title="Center, Start, Length" command="ARC CSL"/>
+      <Item id="draw-arc.center-start-end" cmd="arc-cse-2"/>
+      <Item id="draw-arc.center-start-angle" cmd="arc-csa-2"/>
+      <Item id="draw-arc.center-start-length" cmd="arc-csl-2"/>
       <Separator/>
-      <Item id="draw-arc.continue" title="Continue" command="ARC C"/>
+      <Item id="draw-arc.continue" cmd="arc-c"/>
     </Menu>
     <Menu alias="draw-circle" title="Circle">
-      <Item id="draw-circle.center-radius" title="Center, Radius" command="CIRCLE"/>
-      <Item id="draw-circle.center-diameter" title="Center, Diameter" command="CIRCLE D"/>
+      <Item id="draw-circle.center-radius" cmd="circle"/>
+      <Item id="draw-circle.center-diameter" cmd="circle-d"/>
       <Separator/>
-      <Item id="draw-circle.2-points" title="2 Points" command="CIRCLE 2P"/>
-      <Item id="draw-circle.3-points" title="3 Points" command="CIRCLE 3P"/>
+      <Item id="draw-circle.2-points" cmd="circle-2p-2"/>
+      <Item id="draw-circle.3-points" cmd="circle-3p-2"/>
       <Separator/>
-      <Item id="draw-circle.tan-tan-radius" title="Tan, Tan, Radius" command="CIRCLE TTR"/>
-      <Item id="draw-circle.tan-tan-tan" title="Tan, Tan, Tan" command="CIRCLE TTT"/>
+      <Item id="draw-circle.tan-tan-radius" cmd="circle-ttr-2"/>
+      <Item id="draw-circle.tan-tan-tan" cmd="circle-ttt-2"/>
     </Menu>
-    <Item id="draw.donut" title="Donut" command="DONUT"/>
+    <Item id="draw.donut" cmd="donut"/>
     <Menu alias="draw-spline" title="Spline">
-      <Item id="draw-spline.fit-points" title="Fit Points" command="SPLINE F"/>
-      <Item id="draw-spline.control-vertices" title="Control Vertices" command="SPLINE CV"/>
+      <Item id="draw-spline.fit-points" cmd="spline-f"/>
+      <Item id="draw-spline.control-vertices" cmd="spline-cv"/>
     </Menu>
     <Menu alias="draw-ellipse" title="Ellipse">
-      <Item id="draw-ellipse.center" title="Center" command="ELLIPSE C"/>
-      <Item id="draw-ellipse.axis-end" title="Axis, End" command="ELLIPSE"/>
-      <Item id="draw-ellipse.arc" title="Arc" command="ELLIPSE A"/>
+      <Item id="draw-ellipse.center" cmd="ellipse-c"/>
+      <Item id="draw-ellipse.axis-end" cmd="ellipse"/>
+      <Item id="draw-ellipse.arc" cmd="ellipse-a"/>
     </Menu>
     <Menu alias="draw-block" title="Block">
-      <Item id="draw-block.make" title="Make..." command="BLOCK"/>
-      <Item id="draw-block.write-block" title="Write Block..." command="WBLOCK"/>
-      <Item id="draw-block.base" title="Base" command="BASE"/>
+      <Item id="draw-block.make" cmd="block" label="Make..."/>
+      <Item id="draw-block.write-block" cmd="wblock"/>
+      <Item id="draw-block.base" cmd="base"/>
       <Separator/>
-      <Item id="draw-block.define-attributes" title="Define Attributes..." command="ATTDEF"/>
+      <Item id="draw-block.define-attributes" cmd="attdef"/>
     </Menu>
-    <Item id="draw.table" title="Table..." command="TABLE"/>
+    <Item id="draw.table" cmd="table" label="Table..."/>
     <Menu alias="draw-point" title="Point">
-      <Item id="draw-point.single-point" title="Single Point" command="POINT"/>
-      <Item id="draw-point.multiple-point" title="Multiple Point" command="POINT M"/>
+      <Item id="draw-point.single-point" cmd="point" label="Single Point"/>
+      <Item id="draw-point.multiple-point" cmd="point-m"/>
       <Separator/>
-      <Item id="draw-point.divide" title="Divide" command="DIVIDE"/>
-      <Item id="draw-point.measure" title="Measure" command="MEASURE"/>
+      <Item id="draw-point.divide" cmd="divide"/>
+      <Item id="draw-point.measure" cmd="measure"/>
     </Menu>
     <Separator/>
-    <Item id="draw.hatch" title="Hatch..." command="HATCH"/>
-    <Item id="draw.gradient" title="Gradient..." command="GRADIENT"/>
-    <Item id="draw.boundary" title="Boundary..." command="BOUNDARY"/>
-    <Item id="draw.region" title="Region" command="REGION"/>
-    <Item id="draw.wipeout" title="Wipeout" command="WIPEOUT"/>
-    <Item id="draw.revision-cloud" title="Revision Cloud" command="REVCLOUD"/>
+    <Item id="draw.hatch" cmd="hatch" label="Hatch..."/>
+    <Item id="draw.gradient" cmd="gradient" label="Gradient..."/>
+    <Item id="draw.boundary" cmd="boundary" label="Boundary..."/>
+    <Item id="draw.region" cmd="region"/>
+    <Item id="draw.wipeout" cmd="wipeout"/>
+    <Item id="draw.revision-cloud" cmd="revcloud"/>
     <Separator/>
     <Menu alias="draw-text" title="Text">
-      <Item id="draw-text.multiline-text" title="Multiline Text..." command="MTEXT"/>
-      <Item id="draw-text.single-line-text" title="Single Line Text" command="TEXT"/>
+      <Item id="draw-text.multiline-text" cmd="mtext" label="Multiline Text..."/>
+      <Item id="draw-text.single-line-text" cmd="text"/>
     </Menu>
   </Menu>
   <Menu alias="dimension" title="Dimension">
-    <Item id="dimension.quick-dimension" title="Quick Dimension" command="QDIM"/>
-    <Item id="dimension.dimension" title="Dimension" command="DIM"/>
+    <Item id="dimension.quick-dimension" cmd="qdim"/>
+    <Item id="dimension.dimension" cmd="dim"/>
     <Separator/>
-    <Item id="dimension.linear" title="Linear" command="DIMLINEAR"/>
-    <Item id="dimension.aligned" title="Aligned" command="DIMALIGNED"/>
-    <Item id="dimension.arc-length" title="Arc Length" command="DIMARC"/>
-    <Item id="dimension.ordinate" title="Ordinate" command="DIMORDINATE"/>
+    <Item id="dimension.linear" cmd="dimlinear"/>
+    <Item id="dimension.aligned" cmd="dimaligned"/>
+    <Item id="dimension.arc-length" cmd="dimarc"/>
+    <Item id="dimension.ordinate" cmd="dimordinate"/>
     <Separator/>
-    <Item id="dimension.radius" title="Radius" command="DIMRADIUS"/>
-    <Item id="dimension.jogged" title="Jogged" command="DIMJOGGED"/>
-    <Item id="dimension.diameter" title="Diameter" command="DIMDIAMETER"/>
-    <Item id="dimension.angular" title="Angular" command="DIMANGULAR"/>
+    <Item id="dimension.radius" cmd="dimradius"/>
+    <Item id="dimension.jogged" cmd="dimjogged"/>
+    <Item id="dimension.diameter" cmd="dimdiameter"/>
+    <Item id="dimension.angular" cmd="dimangular"/>
     <Separator/>
-    <Item id="dimension.baseline" title="Baseline" command="DIMBASELINE"/>
-    <Item id="dimension.continue" title="Continue" command="DIMCONTINUE"/>
-    <Item id="dimension.dimension-space" title="Dimension Space" command="DIMSPACE"/>
-    <Item id="dimension.dimension-break" title="Dimension Break" command="DIMBREAK"/>
+    <Item id="dimension.baseline" cmd="dimbaseline"/>
+    <Item id="dimension.continue" cmd="dimcontinue"/>
+    <Item id="dimension.dimension-space" cmd="dimspace" label="Dimension Space"/>
+    <Item id="dimension.dimension-break" cmd="dimbreak" label="Dimension Break"/>
     <Separator/>
-    <Item id="dimension.multileader" title="Multileader" command="MLEADER"/>
-    <Item id="dimension.tolerance" title="Tolerance..." command="TOLERANCE"/>
-    <Item id="dimension.center-mark" title="Center Mark" command="DIMCENTER"/>
-    <Item id="dimension.inspection" title="Inspection" command="DIMINSPECT"/>
-    <Item id="dimension.jogged-linear" title="Jogged Linear" command="DIMJOGLINE"/>
+    <Item id="dimension.multileader" cmd="mleader"/>
+    <Item id="dimension.tolerance" cmd="tolerance" label="Tolerance..."/>
+    <Item id="dimension.center-mark" cmd="dimcenter"/>
+    <Item id="dimension.inspection" cmd="diminspect"/>
+    <Item id="dimension.jogged-linear" cmd="dimjogline"/>
     <Separator/>
-    <Item id="dimension.oblique" title="Oblique" command="DIMEDIT O"/>
+    <Item id="dimension.oblique" cmd="dimedit-o"/>
     <Menu alias="dimension-align-text" title="Align Text">
-      <Item id="dimension-align-text.home" title="Home" command="DIMTEDIT H"/>
-      <Item id="dimension-align-text.angle" title="Angle" command="DIMTEDIT A"/>
+      <Item id="dimension-align-text.home" cmd="dimtedit-h"/>
+      <Item id="dimension-align-text.angle" cmd="dimtedit-a"/>
       <Separator/>
-      <Item id="dimension-align-text.left" title="Left" command="DIMTEDIT L"/>
-      <Item id="dimension-align-text.center" title="Center" command="DIMTEDIT C"/>
-      <Item id="dimension-align-text.right" title="Right" command="DIMTEDIT R"/>
+      <Item id="dimension-align-text.left" cmd="dimtedit-l"/>
+      <Item id="dimension-align-text.center" cmd="dimtedit-c"/>
+      <Item id="dimension-align-text.right" cmd="dimtedit-r"/>
     </Menu>
     <Separator/>
-    <Item id="dimension.dimension-style" title="Dimension Style..." command="DIMSTYLE"/>
-    <Item id="dimension.override" title="Override" command="DIMOVERRIDE"/>
-    <Item id="dimension.update" title="Update" command="-DIMSTYLE A"/>
-    <Item id="dimension.reassociate-dimensions" title="Reassociate Dimensions" command="DIMREASSOCIATE"/>
+    <Item id="dimension.dimension-style" cmd="dimstyle" label="Dimension Style..."/>
+    <Item id="dimension.override" cmd="dimoverride"/>
+    <Item id="dimension.update" cmd="dimstyle-a"/>
+    <Item id="dimension.reassociate-dimensions" cmd="dimreassociate"/>
   </Menu>
   <Menu alias="modify" title="Modify">
-    <Item id="modify.properties" title="Properties" command="PROPERTIES" shortcut="Ctrl+1"/>
-    <Item id="modify.match-properties" title="Match Properties" command="MATCHPROP"/>
-    <Item id="modify.change-to-bylayer" title="Change to ByLayer" command="SETBYLAYER"/>
+    <Item id="modify.properties" cmd="properties" shortcut="Ctrl+1"/>
+    <Item id="modify.match-properties" cmd="matchprop"/>
+    <Item id="modify.change-to-bylayer" cmd="setbylayer"/>
     <Menu alias="modify-object" title="Object">
-      <Item id="modify-object.hatch" title="Hatch..." command="HATCHEDIT"/>
-      <Item id="modify-object.polyline" title="Polyline" command="PEDIT"/>
-      <Item id="modify-object.spline" title="Spline" command="SPLINEDIT"/>
-      <Item id="modify-object.multiline" title="Multiline..." command="MLEDIT"/>
+      <Item id="modify-object.hatch" cmd="hatchedit" label="Hatch..."/>
+      <Item id="modify-object.polyline" cmd="pedit" label="Polyline"/>
+      <Item id="modify-object.spline" cmd="splinedit" label="Spline"/>
+      <Item id="modify-object.multiline" cmd="mledit" label="Multiline..."/>
       <Separator/>
-      <Item id="modify-object.block-description" title="Block Description..." command="BLOCKDESC"/>
+      <Item id="modify-object.block-description" cmd="blockdesc"/>
       <Menu alias="modify-object-attribute" title="Attribute">
-        <Item id="modify-object-attribute.single" title="Single..." command="EATTEDIT"/>
-        <Item id="modify-object-attribute.block-attribute-manager" title="Block Attribute Manager..." command="BATTMAN"/>
-        <Item id="modify-object-attribute.synchronize" title="Synchronize Attributes" command="ATTSYNC"/>
+        <Item id="modify-object-attribute.single" cmd="eattedit" label="Single..."/>
+        <Item id="modify-object-attribute.block-attribute-manager" cmd="battman" label="Block Attribute Manager..."/>
+        <Item id="modify-object-attribute.synchronize" cmd="attsync"/>
       </Menu>
       <Menu alias="modify-object-multileader" title="Multileader">
-        <Item id="modify-object-multileader.add-leader" title="Add Leader" command="MLEADEREDIT"/>
-        <Item id="modify-object-multileader.align" title="Align" command="MLEADERALIGN"/>
-        <Item id="modify-object-multileader.collect" title="Collect" command="MLEADERCOLLECT"/>
+        <Item id="modify-object-multileader.add-leader" cmd="mleaderedit"/>
+        <Item id="modify-object-multileader.align" cmd="mleaderalign" label="Align"/>
+        <Item id="modify-object-multileader.collect" cmd="mleadercollect" label="Collect"/>
       </Menu>
       <Separator/>
-      <Item id="modify-object.text-edit" title="Text Edit..." command="TEXTEDIT"/>
-      <Item id="modify-object.text-scale" title="Text Scale" command="SCALETEXT"/>
-      <Item id="modify-object.text-justify" title="Text Justify" command="JUSTIFYTEXT"/>
+      <Item id="modify-object.text-edit" cmd="textedit" label="Text Edit..."/>
+      <Item id="modify-object.text-scale" cmd="scaletext" label="Text Scale"/>
+      <Item id="modify-object.text-justify" cmd="justifytext" label="Text Justify"/>
     </Menu>
     <Menu alias="modify-clip" title="Clip">
-      <Item id="modify-clip.xref" title="Xref" command="XCLIP"/>
-      <Item id="modify-clip.image" title="Image" command="IMAGECLIP"/>
-      <Item id="modify-clip.underlay" title="Underlay" command="CLIP"/>
-      <Item id="modify-clip.viewport" title="Viewport" command="VPCLIP"/>
+      <Item id="modify-clip.xref" cmd="xclip"/>
+      <Item id="modify-clip.image" cmd="imageclip"/>
+      <Item id="modify-clip.underlay" cmd="clip" label="Underlay"/>
+      <Item id="modify-clip.viewport" cmd="vpclip" label="Viewport"/>
     </Menu>
     <Separator/>
-    <Item id="modify.erase" title="Erase" command="ERASE"/>
-    <Item id="modify.copy" title="Copy" command="COPY"/>
-    <Item id="modify.mirror" title="Mirror" command="MIRROR"/>
-    <Item id="modify.offset" title="Offset" command="OFFSET"/>
+    <Item id="modify.erase" cmd="erase"/>
+    <Item id="modify.copy" cmd="copy"/>
+    <Item id="modify.mirror" cmd="mirror"/>
+    <Item id="modify.offset" cmd="offset"/>
     <Menu alias="modify-array" title="Array">
-      <Item id="modify-array.rectangular-array" title="Rectangular Array" command="ARRAYRECT"/>
-      <Item id="modify-array.path-array" title="Path Array" command="ARRAYPATH"/>
-      <Item id="modify-array.polar-array" title="Polar Array" command="ARRAYPOLAR"/>
+      <Item id="modify-array.rectangular-array" cmd="arrayrect"/>
+      <Item id="modify-array.path-array" cmd="arraypath"/>
+      <Item id="modify-array.polar-array" cmd="arraypolar"/>
     </Menu>
-    <Item id="modify.delete-duplicate-objects" title="Delete Duplicate Objects" command="OVERKILL"/>
+    <Item id="modify.delete-duplicate-objects" cmd="overkill"/>
     <Separator/>
-    <Item id="modify.move" title="Move" command="MOVE"/>
-    <Item id="modify.rotate" title="Rotate" command="ROTATE"/>
-    <Item id="modify.scale" title="Scale" command="SCALE"/>
-    <Item id="modify.stretch" title="Stretch" command="STRETCH"/>
-    <Item id="modify.lengthen" title="Lengthen" command="LENGTHEN"/>
-    <Item id="modify.align" title="Align" command="ALIGN"/>
+    <Item id="modify.move" cmd="move"/>
+    <Item id="modify.rotate" cmd="rotate"/>
+    <Item id="modify.scale" cmd="scale"/>
+    <Item id="modify.stretch" cmd="stretch"/>
+    <Item id="modify.lengthen" cmd="lengthen"/>
+    <Item id="modify.align" cmd="align"/>
     <Separator/>
-    <Item id="modify.trim" title="Trim" command="TRIM"/>
-    <Item id="modify.extend" title="Extend" command="EXTEND"/>
-    <Item id="modify.break" title="Break" command="BREAK"/>
-    <Item id="modify.join" title="Join" command="JOIN"/>
-    <Item id="modify.chamfer" title="Chamfer" command="CHAMFER"/>
-    <Item id="modify.fillet" title="Fillet" command="FILLET"/>
+    <Item id="modify.trim" cmd="trim"/>
+    <Item id="modify.extend" cmd="extend"/>
+    <Item id="modify.break" cmd="break"/>
+    <Item id="modify.join" cmd="join"/>
+    <Item id="modify.chamfer" cmd="chamfer"/>
+    <Item id="modify.fillet" cmd="fillet"/>
     <Separator/>
-    <Item id="modify.change-space" title="Change Space" command="CHSPACE"/>
-    <Item id="modify.explode" title="Explode" command="EXPLODE"/>
+    <Item id="modify.change-space" cmd="chspace"/>
+    <Item id="modify.explode" cmd="explode"/>
   </Menu>
   <Menu alias="parametric" title="Parametric">
-    <Item id="parametric.autoconstrain" title="AutoConstrain" command="AUTOCONSTRAIN"/>
+    <Item id="parametric.autoconstrain" cmd="autoconstrain" label="AutoConstrain"/>
     <Menu alias="parametric-geometric-constraints" title="Geometric Constraints">
-      <Item id="parametric-geometric-constraints.coincident" title="Coincident" command="GCCOINCIDENT"/>
-      <Item id="parametric-geometric-constraints.collinear" title="Collinear" command="GCCOLLINEAR"/>
-      <Item id="parametric-geometric-constraints.concentric" title="Concentric" command="GCCONCENTRIC"/>
-      <Item id="parametric-geometric-constraints.fix" title="Fix" command="GCFIX"/>
-      <Item id="parametric-geometric-constraints.parallel" title="Parallel" command="GCPARALLEL"/>
-      <Item id="parametric-geometric-constraints.perpendicular" title="Perpendicular" command="GCPERPENDICULAR"/>
-      <Item id="parametric-geometric-constraints.horizontal" title="Horizontal" command="GCHORIZONTAL"/>
-      <Item id="parametric-geometric-constraints.vertical" title="Vertical" command="GCVERTICAL"/>
-      <Item id="parametric-geometric-constraints.tangent" title="Tangent" command="GCTANGENT"/>
-      <Item id="parametric-geometric-constraints.smooth-g2" title="Smooth (G2)" command="GCSMOOTH"/>
-      <Item id="parametric-geometric-constraints.symmetric" title="Symmetric" command="GCSYMMETRIC"/>
-      <Item id="parametric-geometric-constraints.equal" title="Equal" command="GCEQUAL"/>
+      <Item id="parametric-geometric-constraints.coincident" cmd="gccoincident"/>
+      <Item id="parametric-geometric-constraints.collinear" cmd="gccollinear"/>
+      <Item id="parametric-geometric-constraints.concentric" cmd="gcconcentric"/>
+      <Item id="parametric-geometric-constraints.fix" cmd="gcfix"/>
+      <Item id="parametric-geometric-constraints.parallel" cmd="gcparallel"/>
+      <Item id="parametric-geometric-constraints.perpendicular" cmd="gcperpendicular"/>
+      <Item id="parametric-geometric-constraints.horizontal" cmd="gchorizontal"/>
+      <Item id="parametric-geometric-constraints.vertical" cmd="gcvertical"/>
+      <Item id="parametric-geometric-constraints.tangent" cmd="gctangent"/>
+      <Item id="parametric-geometric-constraints.smooth-g2" cmd="gcsmooth"/>
+      <Item id="parametric-geometric-constraints.symmetric" cmd="gcsymmetric"/>
+      <Item id="parametric-geometric-constraints.equal" cmd="gcequal"/>
     </Menu>
     <Menu alias="parametric-constraint-bars" title="Constraint Bars">
-      <Item id="parametric-constraint-bars.select-objects" title="Select Objects" command="CONSTRAINTBAR"/>
-      <Item id="parametric-constraint-bars.show-all" title="Show All" command="CONSTRAINTBAR S"/>
-      <Item id="parametric-constraint-bars.hide-all" title="Hide All" command="CONSTRAINTBAR H"/>
+      <Item id="parametric-constraint-bars.select-objects" cmd="constraintbar"/>
+      <Item id="parametric-constraint-bars.show-all" cmd="constraintbar-s"/>
+      <Item id="parametric-constraint-bars.hide-all" cmd="constraintbar-h"/>
     </Menu>
     <Menu alias="parametric-dimensional-constraints" title="Dimensional Constraints">
-      <Item id="parametric-dimensional-constraints.aligned" title="Aligned" command="DCALIGNED"/>
-      <Item id="parametric-dimensional-constraints.horizontal" title="Horizontal" command="DCHORIZONTAL"/>
-      <Item id="parametric-dimensional-constraints.vertical" title="Vertical" command="DCVERTICAL"/>
-      <Item id="parametric-dimensional-constraints.angular" title="Angular" command="DCANGULAR"/>
-      <Item id="parametric-dimensional-constraints.radius" title="Radius" command="DCRADIUS"/>
-      <Item id="parametric-dimensional-constraints.diameter" title="Diameter" command="DCDIAMETER"/>
+      <Item id="parametric-dimensional-constraints.aligned" cmd="dcaligned"/>
+      <Item id="parametric-dimensional-constraints.horizontal" cmd="dchorizontal"/>
+      <Item id="parametric-dimensional-constraints.vertical" cmd="dcvertical"/>
+      <Item id="parametric-dimensional-constraints.angular" cmd="dcangular"/>
+      <Item id="parametric-dimensional-constraints.radius" cmd="dcradius"/>
+      <Item id="parametric-dimensional-constraints.diameter" cmd="dcdiameter"/>
       <Separator/>
-      <Item id="parametric-dimensional-constraints.convert" title="Convert" command="DCCONVERT"/>
+      <Item id="parametric-dimensional-constraints.convert" cmd="dcconvert"/>
     </Menu>
     <Menu alias="parametric-dynamic-dimensions" title="Dynamic Dimensions">
-      <Item id="parametric-dynamic-dimensions.select-objects" title="Select Objects" command="DCDISPLAY"/>
-      <Item id="parametric-dynamic-dimensions.show-all" title="Show All" command="DCDISPLAY S"/>
-      <Item id="parametric-dynamic-dimensions.hide-all" title="Hide All" command="DCDISPLAY H"/>
+      <Item id="parametric-dynamic-dimensions.select-objects" cmd="dcdisplay" label="Select Objects"/>
+      <Item id="parametric-dynamic-dimensions.show-all" cmd="dcdisplay-s"/>
+      <Item id="parametric-dynamic-dimensions.hide-all" cmd="dcdisplay-h"/>
     </Menu>
     <Separator/>
-    <Item id="parametric.delete-constraints" title="Delete Constraints" command="DELCONSTRAINT"/>
-    <Item id="parametric.constraint-settings" title="Constraint Settings..." command="CONSTRAINTSETTINGS"/>
-    <Item id="parametric.parameters-manager" title="Parameters Manager" command="PARAMETERS"/>
+    <Item id="parametric.delete-constraints" cmd="delconstraint"/>
+    <Item id="parametric.constraint-settings" cmd="constraintsettings" label="Constraint Settings..."/>
+    <Item id="parametric.parameters-manager" cmd="parameters"/>
   </Menu>
   <Menu alias="window" title="Window">
-    <Item id="window.close" title="Close" command="CLOSE"/>
-    <Item id="window.close-all" title="Close All" command="CLOSEALL"/>
+    <Item id="window.close" cmd="close"/>
+    <Item id="window.close-all" cmd="closeall"/>
     <Separator/>
-    <Item id="window.cascade" title="Cascade" command="SYSWINDOWS C"/>
-    <Item id="window.tile-horizontally" title="Tile Horizontally" command="SYSWINDOWS H"/>
-    <Item id="window.tile-vertically" title="Tile Vertically" command="SYSWINDOWS V"/>
-    <Item id="window.arrange-icons" title="Arrange Icons" command="SYSWINDOWS A"/>
+    <Item id="window.cascade" cmd="syswindows-c"/>
+    <Item id="window.tile-horizontally" cmd="syswindows-h"/>
+    <Item id="window.tile-vertically" cmd="syswindows-v"/>
+    <Item id="window.arrange-icons" cmd="syswindows-a"/>
   </Menu>
   <Menu alias="help" title="Help">
-    <Item id="help.help" title="Help" command="HELP" shortcut="F1"/>
-    <Item id="help.keyboard-shortcuts" title="Keyboard Shortcuts" command="SHORTCUTS"/>
-    <Item id="help.send-feedback" title="Send Feedback" command="FEEDBACK"/>
+    <Item id="help.help" cmd="help" shortcut="F1"/>
+    <Item id="help.keyboard-shortcuts" cmd="shortcuts"/>
+    <Item id="help.send-feedback" cmd="feedback"/>
     <Separator/>
-    <Item id="help.check-for-updates" title="Check for Updates..." command="CHECKFORUPDATES"/>
-    <Item id="help.about-open-cad-studio" title="About Open CAD Studio" command="ABOUT"/>
+    <Item id="help.check-for-updates" cmd="checkforupdates"/>
+    <Item id="help.about-open-cad-studio" cmd="about"/>
   </Menu>
   <Qat>
-    <Tool id="qat.qnew" title="New" command="QNEW"/>
-    <Tool id="qat.open" title="Open" command="OPEN"/>
-    <Tool id="qat.save" title="Save" command="SAVE"/>
-    <Tool id="qat.saveas" title="Save As" command="SAVEAS"/>
-    <Tool id="qat.print" title="Print" command="PRINT" small="ui/print"/>
+    <Tool id="qat.qnew" cmd="qnew"/>
+    <Tool id="qat.open" cmd="open"/>
+    <Tool id="qat.save" cmd="save"/>
+    <Tool id="qat.saveas" cmd="saveas"/>
+    <Tool id="qat.print" cmd="print"/>
     <Control kind="undo-list"/>
     <Control kind="redo-list"/>
   </Qat>

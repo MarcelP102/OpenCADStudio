@@ -149,7 +149,7 @@ impl OpenCADStudio {
     }
 
     /// The picked item, changed by `change`.
-    fn edit_picked_item(&mut self, change: impl FnOnce(&mut ToolbarItem)) {
+    pub(super) fn edit_picked_item(&mut self, change: impl FnOnce(&mut ToolbarItem)) {
         let (Some(alias), Some(index)) = self.cui_pick() else {
             return;
         };
@@ -283,6 +283,10 @@ impl OpenCADStudio {
 
     /// A message that edits the window's working copy (swapped in).
     fn update_cui_draft(&mut self, msg: Msg) -> Task<Message> {
+        let msg = match self.update_cui_commands(msg) {
+            Ok(task) => return task,
+            Err(msg) => msg,
+        };
         let msg = match self.update_cui_window(msg) {
             Ok(task) => return task,
             Err(msg) => msg,
@@ -317,24 +321,35 @@ impl OpenCADStudio {
     }
 
     /// Give the tool just added (it is the picked one) `draft`'s title,
-    /// help and image.
+    /// help and image. It is written out whole, so it is taken into the
+    /// command list as it is stored: the command with its macro when
+    /// nothing differs but the title (then its own label), else a command
+    /// of its own.
     fn dress_new_tool(&mut self, draft: &ToolDraft) {
-        if !draft.title.trim().is_empty() {
-            let _ = self.update_cui_node(Msg::ToolTitle(draft.title.clone()));
+        let draft = draft.clone();
+        let toolbars = self
+            .cui_editor
+            .as_ref()
+            .is_some_and(|s| s.node == Node::Toolbars);
+        if draft.title.trim().is_empty() && draft.help.trim().is_empty() && draft.image.trim().is_empty() {
+            return;
         }
-        if !draft.help.trim().is_empty() {
-            let _ = self.update_cui_node(Msg::Help(draft.help.clone()));
-        }
-        if !draft.image.trim().is_empty() {
-            let _ = self.update_cui_node(Msg::SmallImage(draft.image.clone()));
-            if self
-                .cui_editor
-                .as_ref()
-                .is_some_and(|s| s.node == Node::Toolbars)
-            {
-                let _ = self.update_cui_node(Msg::LargeImage(draft.image.clone()));
+        self.edit_picked_place(move |tool| {
+            tool.cmd.clear();
+            tool.label.clear();
+            if !draft.title.trim().is_empty() {
+                tool.title = draft.title.clone();
             }
-        }
+            if !draft.help.trim().is_empty() {
+                tool.help = draft.help.clone();
+            }
+            if !draft.image.trim().is_empty() {
+                tool.small = Image::from_attr(&draft.image);
+                if toolbars {
+                    tool.large = Image::from_attr(&draft.image);
+                }
+            }
+        });
     }
 
     /// Add `draft` after the picked row, as a tool with its title, help and
@@ -650,6 +665,9 @@ impl OpenCADStudio {
                         })
                     }
                 }
+            }
+            Dialog::ConfirmDelete(_) => {
+                return self.update_cui_editor(Msg::DeleteCommandAnswer(true));
             }
             Dialog::Manage | Dialog::ConfirmClose => {}
         }
@@ -1226,7 +1244,7 @@ impl OpenCADStudio {
         self.edit_cui(|user, resolved| edit::set_menu_entry(user, resolved, path, entry));
     }
 
-    fn edit_menu_tool(
+    pub(super) fn edit_menu_tool(
         &mut self,
         path: Option<edit::MenuPath>,
         change: impl FnOnce(&mut crate::ui::cui::Tool),
@@ -2148,7 +2166,7 @@ mod tests {
         let path = app.cui_editor.as_ref().unwrap().menu.clone().unwrap();
         let last = app.cui.resolved().menu("file").unwrap().items.len() - 1;
         assert_eq!(path, ("file".to_string(), vec![last]));
-        editor(&mut app, Msg::ToolTitle("&Round".into()));
+        editor(&mut app, Msg::Label("&Round".into()));
         editor(&mut app, Msg::Move(true));
         let file = app.cui.resolved().menu("file").cloned().unwrap();
         assert!(

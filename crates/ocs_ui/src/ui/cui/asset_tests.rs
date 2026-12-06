@@ -5,8 +5,11 @@ use std::collections::BTreeSet;
 
 use super::*;
 
+/// The shipped file with its places filled from their commands.
 fn main() -> CuiFile {
-    xml::read(MAIN_CUI).expect("the shipped customization file reads")
+    let mut file = xml::read(MAIN_CUI).expect("the shipped customization file reads");
+    command::resolve(&mut file);
+    file
 }
 
 fn every_tool(file: &CuiFile) -> Vec<(&str, &Tool)> {
@@ -30,11 +33,11 @@ fn every_tool(file: &CuiFile) -> Vec<(&str, &Tool)> {
 
 #[test]
 fn the_shipped_file_reads_and_writes_back_unchanged() {
-    let file = main();
-    assert_eq!(file.group, "OCS");
-    assert!(file.extra.is_empty(), "unknown elements: {:?}", file.extra);
-    assert_eq!(xml::read(&xml::write(&file)).expect("reads back"), file);
-    assert_eq!(*main_cui(), file);
+    let raw = xml::read(MAIN_CUI).expect("reads");
+    assert_eq!(raw.group, "OCS");
+    assert!(raw.extra.is_empty(), "unknown elements: {:?}", raw.extra);
+    assert_eq!(xml::read(&xml::write(&raw)).expect("reads back"), raw);
+    assert_eq!(*main_cui(), main());
 }
 
 #[test]
@@ -267,4 +270,24 @@ fn the_menus_keep_every_command_of_the_menu_bar() {
         walk(&menu.items, &mut commands, &mut generated);
     }
     assert_eq!((commands, generated), (370, 2));
+}
+
+/// The shipped file holds its command list: every place refers to a
+/// command that is there, and no tool is written out whole.
+#[test]
+fn every_shipped_place_refers_to_a_listed_command() {
+    let file = crate::ui::cui::xml::read(crate::ui::cui::MAIN_CUI).expect("reads");
+    let mut file = file;
+    let mut bad = Vec::new();
+    let commands = file.commands.clone();
+    crate::ui::cui::command::for_each_tool(&mut file, &mut |tool| {
+        if tool.cmd.is_empty() || !commands.iter().any(|c| c.id == tool.cmd) {
+            bad.push(tool.id.clone());
+        }
+    });
+    assert!(bad.is_empty(), "{bad:?}");
+    let mut ids: Vec<&str> = commands.iter().map(|c| c.id.as_str()).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    assert_eq!(ids.len(), commands.len(), "command ids are unique");
 }

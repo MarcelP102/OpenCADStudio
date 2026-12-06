@@ -1588,6 +1588,7 @@ mod alias;
 mod cui;
 #[cfg(test)]
 pub(in crate::app) use cui::customization_file_lock;
+mod cui_commands;
 mod cui_editor;
 mod cui_ribbon;
 mod toolbars;

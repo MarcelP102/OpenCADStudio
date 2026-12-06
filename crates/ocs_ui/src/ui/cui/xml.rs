@@ -2,14 +2,15 @@
 //!
 //! ```xml
 //! <CustomizationGroup name="OCS" version="1">
+//!   <Command id="line" name="Line" macro="LINE" help="…" small="draw/line"/>
 //!   <Toolbar alias="draw" title="Draw" position="left" display="true">
-//!     <Tool id="draw.line" title="Line" command="LINE" small="draw/line"/>
+//!     <Tool id="draw.line" cmd="line"/>
 //!     <Flyout id="draw.circle" title="Circle" target="draw-circle"/>
 //!     <Separator/>
 //!     <Control kind="layer"/>
 //!   </Toolbar>
 //!   <Menu alias="file" title="&amp;File">
-//!     <Item id="file.new" title="&amp;New" command="NEW"/>
+//!     <Item id="file.new" cmd="new" label="&amp;New" shortcut="Ctrl+N"/>
 //!     <Menu alias="file-recent" title="Recent">…</Menu>
 //!     <Separator/>
 //!   </Menu>
@@ -33,6 +34,7 @@ use super::{
     qat_position_from_key, qat_position_key, ButtonSize, ControlKind, CuiFile, Flyout, Image, Menu,
     MenuItem, QatDef, Tool, Toolbar, ToolbarItem, ToolbarPos, Workspace, WorkspaceToolbar,
 };
+use super::command::CommandDef;
 use super::ribbon::{
     ButtonStyle, PanelItem, PanelRow, RibbonPanelDef, RibbonTabDef, SplitBehavior, SplitDef,
 };
@@ -160,6 +162,7 @@ impl<'a, 'input> Reader<'a, 'input> {
         };
         for node in root.children().filter(Node::is_element) {
             match node.tag_name().name() {
+                "Command" => file.commands.push(self.command(node)?),
                 "Toolbar" => file.toolbars.push(self.toolbar(node)?),
                 "Menu" => file.menus.push(self.menu(node)?),
                 "Qat" => {
@@ -220,7 +223,32 @@ impl<'a, 'input> Reader<'a, 'input> {
         Ok(items)
     }
 
+    fn command(&self, node: Node<'a, 'input>) -> Result<CommandDef, CuiError> {
+        Ok(CommandDef {
+            id: self.required(node, "id")?,
+            name: node.attribute("name").unwrap_or_default().to_string(),
+            macro_: node.attribute("macro").unwrap_or_default().to_string(),
+            help: node.attribute("help").unwrap_or_default().to_string(),
+            small: node.attribute("small").and_then(Image::from_attr),
+            large: node.attribute("large").and_then(Image::from_attr),
+        })
+    }
+
+    /// A place: a reference to a command (`cmd`), or a tool written out
+    /// whole (`command`, as older files have it).
     fn tool(&self, node: Node<'a, 'input>) -> Result<Tool, CuiError> {
+        let cmd = node.attribute("cmd").unwrap_or_default().trim().to_string();
+        let label = node.attribute("label").unwrap_or_default().to_string();
+        if !cmd.is_empty() {
+            return Ok(Tool {
+                id: node.attribute("id").unwrap_or_default().to_string(),
+                title: label.clone(),
+                cmd,
+                label,
+                shortcut: node.attribute("shortcut").unwrap_or_default().to_string(),
+                ..Tool::default()
+            });
+        }
         Ok(Tool {
             id: node.attribute("id").unwrap_or_default().to_string(),
             title: node.attribute("title").unwrap_or_default().to_string(),
@@ -229,6 +257,7 @@ impl<'a, 'input> Reader<'a, 'input> {
             shortcut: node.attribute("shortcut").unwrap_or_default().to_string(),
             small: node.attribute("small").and_then(Image::from_attr),
             large: node.attribute("large").and_then(Image::from_attr),
+            ..Tool::default()
         })
     }
 
@@ -451,6 +480,9 @@ pub fn write(file: &CuiFile) -> String {
         "<CustomizationGroup name=\"{}\" version=\"{VERSION}\">",
         escape(&file.group)
     );
+    for command in &file.commands {
+        write_command(&mut out, command, 1);
+    }
     for toolbar in &file.toolbars {
         write_toolbar(&mut out, toolbar, 1);
     }
@@ -562,7 +594,36 @@ fn write_items(out: &mut String, items: &[ToolbarItem], depth: usize) {
     }
 }
 
+fn write_command(out: &mut String, command: &CommandDef, depth: usize) {
+    let mut attrs = vec![
+        ("id", command.id.clone()),
+        ("name", command.name.clone()),
+        ("macro", command.macro_.clone()),
+    ];
+    if !command.help.is_empty() {
+        attrs.push(("help", command.help.clone()));
+    }
+    if let Some(image) = &command.small {
+        attrs.push(("small", image.to_attr()));
+    }
+    if let Some(image) = &command.large {
+        attrs.push(("large", image.to_attr()));
+    }
+    open(out, depth, "Command", &attrs, true);
+}
+
 fn write_tool(out: &mut String, tag: &str, tool: &Tool, depth: usize) {
+    if !tool.cmd.is_empty() {
+        let mut attrs = vec![("id", tool.id.clone()), ("cmd", tool.cmd.clone())];
+        if !tool.label.is_empty() {
+            attrs.push(("label", tool.label.clone()));
+        }
+        if !tool.shortcut.is_empty() {
+            attrs.push(("shortcut", tool.shortcut.clone()));
+        }
+        open(out, depth, tag, &attrs, true);
+        return;
+    }
     let mut attrs = vec![
         ("id", tool.id.clone()),
         ("title", tool.title.clone()),

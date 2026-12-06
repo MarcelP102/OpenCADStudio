@@ -216,6 +216,31 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
                 )])),
             )
         }
+        Dialog::ConfirmDelete(id) => {
+            let back = msg(Msg::DeleteCommandAnswer(false));
+            let name = ctx
+                .cui
+                .command(id)
+                .map_or_else(|| id.clone(), |c| c.name.clone());
+            let places = crate::ui::cui::command::places_of(ctx.cui, id);
+            let text = if places.is_empty() {
+                crate::tr!("cui", "confirm-delete-unused", name = name)
+            } else {
+                crate::tr!("cui", "confirm-delete-text", name = name, places = places.join(", "))
+            };
+            popover(
+                crate::tr!("cui", "delete-command"),
+                back.clone(),
+                kit::form::rows(vec![kit::form::hint(text, false)]),
+                Some(kit::form::footer(vec![
+                    kit::form::button(
+                        crate::tr!("cui", "delete"),
+                        msg(Msg::DeleteCommandAnswer(true)),
+                    ),
+                    kit::form::button(crate::tr!("cui", "cancel"), back),
+                ])),
+            )
+        }
         Dialog::ConfirmClose => {
             let back = msg(Msg::CloseAnswer(None));
             popover(

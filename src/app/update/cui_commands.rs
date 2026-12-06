@@ -1,0 +1,365 @@
+//! The Customize window's command list: picking a command, changing it
+//! for every place that uses it, a place's own label, a new command, and
+//! reverting or deleting one.
+
+use iced::Task;
+
+use crate::app::OpenCADStudio;
+use crate::ui::cui::command::CommandDef;
+use crate::ui::cui::edit::{self, EditError};
+use crate::ui::cui::edit_command;
+use crate::ui::cui::ribbon::{row_at, PanelItem, Part, SplitEntry};
+use crate::ui::cui::{Image, Tool, ToolbarItem};
+use crate::ui::message::Message;
+use crate::ui::window::cui_editor::{Dialog, Msg, Node, TreeTarget};
+
+impl OpenCADStudio {
+    /// The command list's messages, on the working copy. `Err` gives back
+    /// a message they do not handle.
+    pub(super) fn update_cui_commands(&mut self, msg: Msg) -> Result<Task<Message>, Msg> {
+        let node = self.cui_editor.as_ref().map(|s| s.node);
+        match msg {
+            Msg::PickCommand(id) => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.command_pick = id;
+                }
+            }
+            Msg::CommandFilter(filter) => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.command_filter = filter;
+                    state.list = None;
+                }
+            }
+            Msg::NewCommand => {
+                if let Some(id) =
+                    self.edit_cui(|user, resolved| Ok(edit_command::new_command(user, resolved)))
+                {
+                    if let Some(state) = self.cui_editor.as_mut() {
+                        state.command_filter = Default::default();
+                        state.command_pick = Some(id);
+                    }
+                }
+            }
+            Msg::RevertCommand(id) => {
+                let base = self.cui.base_commands();
+                self.edit_cui(|user, _| {
+                    edit_command::revert_command(user, &base, &id)
+                        .then_some(())
+                        .ok_or(EditError::Missing)
+                });
+            }
+            Msg::DeleteCommand(id) => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.tree_menu = None;
+                    state.dialog_at = iced::Vector::ZERO;
+                    state.dialog = Some(Dialog::ConfirmDelete(id));
+                }
+            }
+            Msg::DeleteCommandAnswer(yes) => {
+                let Some(Dialog::ConfirmDelete(id)) =
+                    self.cui_editor.as_mut().and_then(|s| s.dialog.take())
+                else {
+                    return Ok(Task::none());
+                };
+                if yes {
+                    let base = self.cui.base_commands();
+                    if self
+                        .edit_cui(|user, resolved| {
+                            edit_command::delete_command(user, resolved, &base, &id)
+                        })
+                        .is_some()
+                    {
+                        if let Some(state) = self.cui_editor.as_mut() {
+                            // What was picked may be gone with it.
+                            state.command_pick = None;
+                            state.item = None;
+                            state.menu = None;
+                            state.qat_item = None;
+                        }
+                    }
+                }
+            }
+            Msg::Label(text) => self.edit_picked_place(|tool| tool.label = text),
+            // A command's name, macro, help and pictures: changed for every
+            // place that uses it. Off the right-click menu, whose added
+            // rows are no commands of the list.
+            Msg::ToolTitle(_)
+            | Msg::Command(_)
+            | Msg::Help(_)
+            | Msg::SmallImage(_)
+            | Msg::LargeImage(_)
+                if node != Some(Node::ContextMenu) && self.picked_command_id().is_some() =>
+            {
+                self.edit_picked_command(move |command| match msg {
+                    Msg::ToolTitle(text) => command.name = text,
+                    Msg::Command(text) => command.macro_ = text,
+                    Msg::Help(text) => command.help = text,
+                    Msg::SmallImage(text) => command.small = Image::from_attr(&text),
+                    Msg::LargeImage(text) => command.large = Image::from_attr(&text),
+                    _ => {}
+                });
+            }
+            // A row of the tree picked: its properties show, not the
+            // command list's pick.
+            Msg::SelectItem(..)
+            | Msg::SelectToolbar(_)
+            | Msg::SelectMenu(_)
+            | Msg::SelectQat(_)
+            | Msg::SelectContext(_)
+            | Msg::Node(_)
+            | Msg::Tab(_)
+            | Msg::Ribbon(crate::ui::window::cui_editor::ribbon::RibbonEdit::Select(_)) => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.command_pick = None;
+                }
+                return Err(msg);
+            }
+            msg => return Err(msg),
+        }
+        Ok(Task::none())
+    }
+
+    /// The command the properties show: the Command List's pick, else the
+    /// one the picked button or menu item refers to.
+    pub(super) fn picked_command_id(&self) -> Option<String> {
+        let state = self.cui_editor.as_ref()?;
+        if let Some(id) = &state.command_pick {
+            return Some(id.clone());
+        }
+        self.picked_place_tool()
+            .map(|tool| tool.cmd)
+            .filter(|cmd| !cmd.is_empty())
+    }
+
+    /// Change the command the properties show, for every place.
+    pub(super) fn edit_picked_command(&mut self, change: impl FnOnce(&mut CommandDef)) {
+        let Some(id) = self.picked_command_id() else {
+            return;
+        };
+        self.edit_cui(|user, resolved| edit_command::set_command(user, resolved, &id, change));
+    }
+
+    /// The picked button or menu item of the node on show.
+    fn picked_place_tool(&self) -> Option<Tool> {
+        let state = self.cui_editor.as_ref()?;
+        let resolved = self.cui.resolved();
+        let tool = |item: &ToolbarItem| match item {
+            ToolbarItem::Tool(tool) => Some(tool.clone()),
+            _ => None,
+        };
+        match state.node {
+            Node::Toolbars => {
+                let toolbar = resolved.toolbar(state.toolbar.as_deref()?)?;
+                tool(toolbar.items.get(state.item?)?)
+            }
+            Node::Menus => match edit::menu_entry(resolved, state.menu.as_ref()?)? {
+                crate::ui::cui::MenuItem::Item(tool) => Some(tool.clone()),
+                _ => None,
+            },
+            Node::Qat => tool(resolved.qat.as_ref()?.items.get(state.qat_item?)?),
+            Node::RibbonTabs | Node::RibbonPanels => match self.ribbon_pick()? {
+                TreeTarget::PanelPart(alias, Part::Item(path, index)) => {
+                    let panel = resolved.ribbon_panel(&alias)?;
+                    match row_at(&panel.rows, &path)?.items.get(index)? {
+                        PanelItem::Button { tool, .. } => Some(tool.clone()),
+                        _ => None,
+                    }
+                }
+                TreeTarget::PanelPart(alias, Part::Entry(path, index, entry)) => {
+                    let panel = resolved.ribbon_panel(&alias)?;
+                    match row_at(&panel.rows, &path)?.items.get(index)? {
+                        PanelItem::Split(split) => match split.entries().get(entry)? {
+                            SplitEntry::Tool(tool) => Some(tool.clone()),
+                            SplitEntry::Separator => None,
+                        },
+                        _ => None,
+                    }
+                }
+                _ => None,
+            },
+            Node::ContextMenu | Node::Workspaces => None,
+        }
+    }
+
+    /// Change the picked button or menu item itself (its label, or the
+    /// whole tool a new one is written out as).
+    pub(super) fn edit_picked_place(&mut self, change: impl FnOnce(&mut Tool)) {
+        let Some(state) = self.cui_editor.as_ref() else {
+            return;
+        };
+        match state.node {
+            Node::Toolbars => self.edit_picked_item(|item| {
+                if let ToolbarItem::Tool(tool) = item {
+                    change(tool);
+                }
+            }),
+            Node::Menus => {
+                let picked = state.menu.clone();
+                self.edit_menu_tool(picked, change);
+            }
+            Node::Qat => {
+                let Some(index) = state.qat_item else {
+                    return;
+                };
+                let Some(mut item) = self
+                    .cui
+                    .resolved()
+                    .qat
+                    .as_ref()
+                    .and_then(|qat| qat.items.get(index).cloned())
+                else {
+                    return;
+                };
+                if let ToolbarItem::Tool(tool) = &mut item {
+                    change(tool);
+                }
+                self.edit_cui(|user, resolved| {
+                    edit::delete_qat(user, resolved, index)?;
+                    edit::insert_qat(user, resolved, index.checked_sub(1), item);
+                    Ok(())
+                });
+            }
+            Node::RibbonTabs | Node::RibbonPanels => self.edit_picked_tool(change, None),
+            Node::ContextMenu | Node::Workspaces => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::OpenCADStudio;
+    use crate::ui::cui::{Image, MenuItem, Tool, ToolbarItem};
+    use crate::ui::window::cui_editor::{Dialog, Msg, Node, ToolDraft, TreeTarget};
+
+    fn editor(app: &mut OpenCADStudio, msg: Msg) {
+        let _ = app.update_cui_editor(msg);
+        let _ = app.update_cui_editor(Msg::Apply);
+    }
+
+    fn draw_line(app: &OpenCADStudio) -> Tool {
+        match app.cui.resolved().toolbar("draw").map(|t| &t.items[0]) {
+            Some(ToolbarItem::Tool(tool)) => tool.clone(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn menu_line(app: &OpenCADStudio) -> Tool {
+        let draw = app.cui.resolved().menu("draw").expect("the Draw menu");
+        draw.items
+            .iter()
+            .find_map(|item| match item {
+                MenuItem::Item(tool) if tool.cmd == "line" => Some(tool.clone()),
+                _ => None,
+            })
+            .expect("Line in the Draw menu")
+    }
+
+    fn open() -> OpenCADStudio {
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.open_customize(Some("draw".into()));
+        app
+    }
+
+    /// LINE's picture changed on the Draw toolbar's button shows on the
+    /// Draw menu's item too; Revert puts the shipped one back.
+    #[test]
+    fn a_command_changed_at_one_place_changes_everywhere() {
+        let mut app = open();
+        editor(&mut app, Msg::SelectItem("draw".into(), 0));
+        assert_eq!(draw_line(&app).cmd, "line");
+        editor(&mut app, Msg::SmallImage("draw/arc".into()));
+        let arc = Some(Image::Builtin("draw/arc".into()));
+        assert_eq!(draw_line(&app).small, arc);
+        assert_eq!(menu_line(&app).small, arc);
+        assert!(app.cui.user().command("line").is_some());
+
+        editor(&mut app, Msg::RevertCommand("line".into()));
+        assert!(app.cui.user().command("line").is_none());
+        assert_eq!(
+            draw_line(&app).small,
+            crate::ui::cui::main_cui().command("line").unwrap().small
+        );
+    }
+
+    /// A menu item's own label is its own: the toolbar's tip stays the
+    /// command's name.
+    #[test]
+    fn a_label_stays_with_its_place() {
+        let mut app = open();
+        editor(&mut app, Msg::Node(Node::Menus));
+        let draw = app.cui.resolved().menu("draw").unwrap();
+        let index = draw
+            .items
+            .iter()
+            .position(|i| matches!(i, MenuItem::Item(t) if t.cmd == "line"))
+            .unwrap();
+        editor(&mut app, Msg::SelectMenu(("draw".into(), vec![index])));
+        editor(&mut app, Msg::Label("&Line segment".into()));
+        assert_eq!(menu_line(&app).title, "&Line segment");
+        assert_eq!(draw_line(&app).title, "Line");
+    }
+
+    /// A command of the user's, placed on a toolbar and in a menu, goes
+    /// with both places when deleted, after the window asks.
+    #[test]
+    fn deleting_a_command_takes_its_places_with_it() {
+        let mut app = open();
+        editor(&mut app, Msg::NewCommand);
+        let id = app
+            .cui_editor
+            .as_ref()
+            .unwrap()
+            .command_pick
+            .clone()
+            .unwrap();
+        editor(&mut app, Msg::Command("ZOOM E".into()));
+        editor(&mut app, Msg::ToolTitle("My zoom".into()));
+        assert_eq!(app.cui.resolved().command(&id).unwrap().macro_, "ZOOM E");
+        let draft = ToolDraft {
+            title: "My zoom".into(),
+            command: "ZOOM E".into(),
+            ..ToolDraft::default()
+        };
+        editor(&mut app, Msg::SelectItem("draw".into(), 0));
+        editor(&mut app, Msg::DragTool(draft.clone()));
+        editor(
+            &mut app,
+            Msg::DropOn(TreeTarget::ToolbarItem("draw".into(), 0)),
+        );
+        // The place refers to a command with that macro.
+        let placed = app
+            .cui
+            .resolved()
+            .toolbar("draw")
+            .unwrap()
+            .items
+            .iter()
+            .find_map(|i| match i {
+                ToolbarItem::Tool(t) if t.command == "ZOOM E" && t.title == "My zoom" => {
+                    Some(t.cmd.clone())
+                }
+                _ => None,
+            })
+            .expect("placed");
+        editor(&mut app, Msg::DeleteCommand(placed.clone()));
+        assert!(matches!(
+            app.cui_editor.as_ref().unwrap().dialog,
+            Some(Dialog::ConfirmDelete(_))
+        ));
+        editor(&mut app, Msg::DeleteCommandAnswer(true));
+        assert!(app.cui.resolved().command(&placed).is_none());
+        assert!(!app
+            .cui
+            .resolved()
+            .toolbar("draw")
+            .unwrap()
+            .items
+            .iter()
+            .any(|i| matches!(i, ToolbarItem::Tool(t) if t.cmd == placed)));
+        // A shipped command is not deleted.
+        editor(&mut app, Msg::DeleteCommand("line".into()));
+        editor(&mut app, Msg::DeleteCommandAnswer(true));
+        assert!(app.cui.resolved().command("line").is_some());
+    }
+}

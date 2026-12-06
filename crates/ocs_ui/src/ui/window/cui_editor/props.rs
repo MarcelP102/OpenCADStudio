@@ -27,6 +27,101 @@ fn image_text(image: &Option<Image>) -> String {
     image.as_ref().map(Image::to_attr).unwrap_or_default()
 }
 
+/// A property of a command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CmdField {
+    Name,
+    Macro,
+    Help,
+    Small,
+    Large,
+}
+
+/// A command's property field that changes it as it is typed.
+pub(super) fn instant_field<'a>(which: CmdField, value: &str) -> Element<'a, Message> {
+    let to: fn(String) -> Msg = match which {
+        CmdField::Name => Msg::ToolTitle,
+        CmdField::Macro => Msg::Command,
+        CmdField::Help => Msg::Help,
+        CmdField::Small => Msg::SmallImage,
+        CmdField::Large => Msg::LargeImage,
+    };
+    field(value, to)
+}
+
+/// The properties of command `id`, shared by every place that uses it:
+/// its name, id, macro, help and pictures, where it is used, and Revert
+/// (a changed shipped command) or Delete (one of the user's). `field`
+/// draws an editable property.
+pub(super) fn command_props<'a>(
+    ctx: &Ctx<'a>,
+    id: &str,
+    field: &dyn Fn(CmdField, &str) -> Element<'a, Message>,
+) -> Vec<Element<'a, Message>> {
+    use crate::ui::cui::edit_command::{is_edited, is_shipped};
+    let Some(command) = ctx.cui.command(id) else {
+        return vec![kit::form::hint(
+            crate::tr!("cui", "command-missing", id = id.to_string()),
+            true,
+        )];
+    };
+    let mut title = crate::tr!("cui", "command-props");
+    let edited = is_edited(ctx.user, &ctx.base, id);
+    if edited {
+        title = format!("{title}  ({})", crate::tr!("cui", "edited"));
+    }
+    let used = crate::ui::cui::command::places_of(ctx.cui, id);
+    let used = if used.is_empty() {
+        crate::tr!("cui", "used-nowhere")
+    } else {
+        used.join(", ")
+    };
+    let mut out = vec![
+        kit::form::section(title),
+        kit::form::row(
+            crate::tr!("cui", "prop-name"),
+            field(CmdField::Name, &command.name),
+        ),
+        read_only(crate::tr!("cui", "prop-command-id"), &command.id),
+        kit::form::row(
+            crate::tr!("cui", "prop-command"),
+            field(CmdField::Macro, &command.macro_),
+        ),
+        kit::form::row(crate::tr!("cui", "prop-help"), field(CmdField::Help, &command.help)),
+        kit::form::row(
+            crate::tr!("cui", "prop-image-small"),
+            field(CmdField::Small, &image_text(&command.small)),
+        ),
+        kit::form::row(
+            crate::tr!("cui", "prop-image-large"),
+            field(CmdField::Large, &image_text(&command.large)),
+        ),
+        kit::form::hint(crate::tr!("cui", "image-hint"), false),
+        read_only(crate::tr!("cui", "used-in"), &used),
+    ];
+    let mut buttons: Vec<Element<'a, Message>> = Vec::new();
+    if edited {
+        buttons.push(kit::form::button(
+            crate::tr!("cui", "revert"),
+            msg(Msg::RevertCommand(id.to_string())),
+        ));
+    }
+    if !is_shipped(&ctx.base, id) {
+        buttons.push(kit::form::button(
+            crate::tr!("cui", "delete-command"),
+            msg(Msg::DeleteCommand(id.to_string())),
+        ));
+    }
+    if !buttons.is_empty() {
+        out.push(
+            iced::widget::row(buttons)
+                .spacing(km::FORM_BUTTON_GAP)
+                .into(),
+        );
+    }
+    out
+}
+
 fn position_name(pos: ToolbarPos) -> String {
     match pos {
         ToolbarPos::Floating => crate::tr!("cui", "pos-floating"),
@@ -117,28 +212,7 @@ fn toolbar_props<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Vec<Element<'a, Mes
 
 fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Element<'a, Message>> {
     match item {
-        ToolbarItem::Tool(tool) => vec![
-            kit::form::section(crate::tr!("cui", "tool-props")),
-            kit::form::row(
-                crate::tr!("cui", "prop-title"),
-                field(&tool.title, Msg::ToolTitle),
-            ),
-            read_only(crate::tr!("cui", "prop-tool-id"), &tool.id),
-            kit::form::row(
-                crate::tr!("cui", "prop-command"),
-                field(&tool.command, Msg::Command),
-            ),
-            kit::form::row(crate::tr!("cui", "prop-help"), field(&tool.help, Msg::Help)),
-            kit::form::row(
-                crate::tr!("cui", "prop-image-small"),
-                field(&image_text(&tool.small), Msg::SmallImage),
-            ),
-            kit::form::row(
-                crate::tr!("cui", "prop-image-large"),
-                field(&image_text(&tool.large), Msg::LargeImage),
-            ),
-            kit::form::hint(crate::tr!("cui", "image-hint"), false),
-        ],
+        ToolbarItem::Tool(tool) => command_props(ctx, &tool.cmd, &instant_field),
         ToolbarItem::Flyout(flyout) => {
             let targets: Vec<(usize, String)> = ctx
                 .cui
@@ -216,6 +290,13 @@ fn toolbar_preview<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Option<Element<'a
 pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     let state = ctx.state;
     let mut parts: Vec<Element<'a, Message>> = Vec::new();
+    // A command picked in the Command List shows until a row of the tree
+    // is picked.
+    if let Some(id) = &state.command_pick {
+        parts.extend(command_props(ctx, id, &instant_field));
+        parts.push(Space::new().height(km::FORM_SECTION_GAP).into());
+        return kit::form::rows(parts).width(Length::Fill).into();
+    }
     match state.node {
         Node::Toolbars => {
             let toolbar = state
@@ -307,28 +388,19 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         ];
     }
     match crate::ui::cui::edit::menu_entry(ctx.cui, path) {
-        Some(MenuItem::Item(tool)) => vec![
-            kit::form::section(crate::tr!("cui", "menu-item-props")),
-            kit::form::row(
-                crate::tr!("cui", "prop-title"),
-                field(&tool.title, Msg::ToolTitle),
-            ),
-            read_only(crate::tr!("cui", "prop-tool-id"), &tool.id),
-            kit::form::row(
-                crate::tr!("cui", "prop-command"),
-                field(&tool.command, Msg::Command),
-            ),
-            kit::form::row(crate::tr!("cui", "prop-help"), field(&tool.help, Msg::Help)),
-            kit::form::row(
-                crate::tr!("cui", "prop-shortcut"),
-                field(&tool.shortcut, Msg::MenuShortcut),
-            ),
-            kit::form::row(
-                crate::tr!("cui", "prop-image-small"),
-                field(&image_text(&tool.small), Msg::SmallImage),
-            ),
-            kit::form::hint(crate::tr!("cui", "mnemonic-hint"), false),
-        ],
+        Some(MenuItem::Item(tool)) => {
+            let mut out = vec![
+                kit::form::section(crate::tr!("cui", "menu-item-props")),
+                kit::form::row(crate::tr!("cui", "prop-label"), field(&tool.label, Msg::Label)),
+                kit::form::row(
+                    crate::tr!("cui", "prop-shortcut"),
+                    field(&tool.shortcut, Msg::MenuShortcut),
+                ),
+                kit::form::hint(crate::tr!("cui", "mnemonic-hint"), false),
+            ];
+            out.extend(command_props(ctx, &tool.cmd, &instant_field));
+            out
+        }
         Some(MenuItem::Sub(sub)) => vec![
             kit::form::section(crate::tr!("cui", "menu-props")),
             kit::form::row(

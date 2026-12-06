@@ -6,7 +6,9 @@
 //! only holds definitions and the *default* placement of each toolbar;
 //! where a toolbar actually sits is kept per workspace in the settings.
 
+pub mod command;
 pub mod edit;
+pub mod edit_command;
 pub mod edit_ribbon;
 pub mod legacy_panels;
 pub mod merge;
@@ -44,7 +46,12 @@ pub const MAIN_CUI: &str = include_str!("../../../../../assets/cui/main.cui");
 pub fn main_cui() -> &'static CuiFile {
     static MAIN: std::sync::OnceLock<CuiFile> = std::sync::OnceLock::new();
     MAIN.get_or_init(|| match xml::read(MAIN_CUI) {
-        Ok(file) => file,
+        Ok(mut file) => {
+            // The file holds its command list; a tool written out whole
+            // (none, the asset tests check) would still be taken in.
+            command::adopt(&mut file, &[]);
+            file
+        }
         Err(err) => {
             // The asset tests keep this from happening; an empty file keeps
             // the app usable if it ever does.
@@ -69,6 +76,8 @@ pub fn tool_icon(tool: &Tool) -> Option<&'static [u8]> {
 pub struct CuiFile {
     /// The group's name. A partial file's aliases are prefixed with it.
     pub group: String,
+    /// The command list the buttons and menu items refer to.
+    pub commands: Vec<command::CommandDef>,
     pub toolbars: Vec<Toolbar>,
     /// The pull-down menus, in menu-bar order.
     pub menus: Vec<Menu>,
@@ -214,7 +223,15 @@ pub enum ToolbarItem {
 pub struct Tool {
     /// Stable across edits; generated once.
     pub id: String,
-    /// Tooltip and menu label.
+    /// The id of the command in the list it refers to; empty for a tool
+    /// still written out whole (an older file, or one an edit just made,
+    /// until it is taken into the list).
+    pub cmd: String,
+    /// Its own text, shown instead of the command's name (a menu item's
+    /// `&` letter, a ribbon button's text). Empty: the command's name.
+    pub label: String,
+    /// Tooltip and menu label: its label, else its command's name. The
+    /// title, help, command and pictures below are filled from the command.
     pub title: String,
     /// The status-bar help line.
     pub help: String,

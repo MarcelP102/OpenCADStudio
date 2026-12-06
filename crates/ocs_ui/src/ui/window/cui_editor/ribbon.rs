@@ -43,6 +43,8 @@ pub enum RibbonEdit {
     Launcher(String),
     // Button, flyout, control.
     Style(ButtonStyle),
+    /// The picked button's command's name.
+    Name(String),
     ToolTitle(String),
     Command(String),
     Help(String),
@@ -60,6 +62,8 @@ pub enum RibbonEdit {
 /// A text property of the Ribbon tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Field {
+    /// A button's command's name.
+    Name,
     Title,
     KeyTip,
     Launcher,
@@ -74,6 +78,7 @@ impl Field {
     /// The edit that puts `text` in this property.
     pub fn edit(self, text: String) -> RibbonEdit {
         match self {
+            Field::Name => RibbonEdit::Name(text),
             Field::Title => RibbonEdit::Title(text),
             Field::KeyTip => RibbonEdit::KeyTip(text),
             Field::Launcher => RibbonEdit::Launcher(text),
@@ -505,42 +510,36 @@ fn style_select<'a>(ctx: &Ctx<'a>, current: ButtonStyle) -> Element<'a, Message>
 }
 
 /// The properties of a tool of a split button's list.
+/// A button's own label, then its command's properties, each taking
+/// effect on Enter.
 fn tool_props<'a>(ctx: &Ctx<'a>, tool: &crate::ui::cui::Tool) -> Vec<Element<'a, Message>> {
-    vec![
+    use super::props::CmdField;
+    let mut out = vec![
         kit::form::section(crate::tr!("cui", "tool-props")),
-        kit::form::row(crate::tr!("cui", "prop-title"), field(ctx, Field::ToolTitle, &tool.title)),
-        kit::form::row(crate::tr!("cui", "prop-command"), field(ctx, Field::Command, &tool.command)),
-        kit::form::row(crate::tr!("cui", "prop-help"), field(ctx, Field::Help, &tool.help)),
-        kit::form::row(
-            crate::tr!("cui", "prop-image-small"),
-            field(ctx, Field::SmallImage, &image_text(&tool.small)),
-        ),
-        kit::form::row(
-            crate::tr!("cui", "prop-image-large"),
-            field(ctx, Field::LargeImage, &image_text(&tool.large)),
-        ),
-        kit::form::hint(crate::tr!("cui", "image-hint"), false),
-    ]
+        kit::form::row(crate::tr!("cui", "prop-label"), field(ctx, Field::ToolTitle, &tool.label)),
+        kit::form::hint(crate::tr!("cui", "label-hint"), false),
+    ];
+    let draft = |which: CmdField, value: &str| {
+        let which = match which {
+            CmdField::Name => Field::Name,
+            CmdField::Macro => Field::Command,
+            CmdField::Help => Field::Help,
+            CmdField::Small => Field::SmallImage,
+            CmdField::Large => Field::LargeImage,
+        };
+        field(ctx, which, value)
+    };
+    out.extend(super::props::command_props(ctx, &tool.cmd, &draft));
+    out
 }
 
 fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message>> {
     match item {
-        PanelItem::Button { tool, style } => vec![
-            kit::form::section(crate::tr!("cui", "tool-props")),
-            style_select(ctx, *style),
-            kit::form::row(crate::tr!("cui", "prop-title"), field(ctx, Field::ToolTitle, &tool.title)),
-            kit::form::row(crate::tr!("cui", "prop-command"), field(ctx, Field::Command, &tool.command)),
-            kit::form::row(crate::tr!("cui", "prop-help"), field(ctx, Field::Help, &tool.help)),
-            kit::form::row(
-                crate::tr!("cui", "prop-image-small"),
-                field(ctx, Field::SmallImage, &image_text(&tool.small)),
-            ),
-            kit::form::row(
-                crate::tr!("cui", "prop-image-large"),
-                field(ctx, Field::LargeImage, &image_text(&tool.large)),
-            ),
-            kit::form::hint(crate::tr!("cui", "image-hint"), false),
-        ],
+        PanelItem::Button { tool, style } => {
+            let mut out = vec![style_select(ctx, *style)];
+            out.extend(tool_props(ctx, tool));
+            out
+        }
         PanelItem::Split(flyout) => {
             let mut out = vec![
                 kit::form::section(crate::tr!("cui", "flyout-props")),

@@ -921,7 +921,7 @@ mod tests {
         assert!(!removed);
         let panel = cui.resolved().ribbon_panel(&tab.panels[0]).expect("panel").clone();
         assert_eq!(panel.tools().len(), 1);
-        assert_eq!(panel.tools()[0].command, "line");
+        assert!(panel.tools()[0].command.eq_ignore_ascii_case("line"));
     }
 
     #[test]
