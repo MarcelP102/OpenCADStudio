@@ -339,10 +339,13 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             }
         }
         Node::ShortcutMenus => {
-            if state.menu.is_none() {
+            // A whole menu has no properties of its own here: its alias
+            // says when it shows.
+            if state.menu.as_ref().is_none_or(|(_, path)| path.is_empty()) {
                 parts.push(kit::form::hint(crate::tr!("cui", "shortcut-menus-hint"), false));
+            } else {
+                parts.extend(menu_props(ctx));
             }
-            parts.extend(menu_props(ctx));
         }
         Node::Workspaces => parts.extend(workspace_props(ctx)),
     }

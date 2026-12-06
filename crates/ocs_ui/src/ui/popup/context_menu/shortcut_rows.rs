@@ -134,7 +134,15 @@ impl Build<'_> {
                     if let Some(object) =
                         object_menus.iter().find_map(|a| self.cui.shortcut_menu(a))
                     {
-                        rows.extend(self.flat_items(object).into_iter().map(MenuRow::Item));
+                        // Its rows with their separators (a submenu in it
+                        // shows its items in line).
+                        for item in &object.items {
+                            match item {
+                                cui::MenuItem::Item(tool) => rows.extend(self.item(tool).map(MenuRow::Item)),
+                                cui::MenuItem::Sub(sub) => rows.extend(self.flat_items(sub).into_iter().map(MenuRow::Item)),
+                                cui::MenuItem::Separator => rows.push(MenuRow::Separator),
+                            }
+                        }
                         rows.push(MenuRow::Separator);
                     }
                 } else if let Some(id) = selected_constraint {

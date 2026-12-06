@@ -1,14 +1,14 @@
 ---
-summary: Opens the Customize window, where you change toolbars, menus, the Quick Access Toolbar and the right-click menu.
+summary: Opens the Customize window, where you change toolbars, menus, the Quick Access Toolbar and the right-click menus.
 related: CUILOAD, CUIUNLOAD, TOOLBAR, WSCURRENT, ALIASEDIT
 ribbon: Manage tab › Customization panel
 web: Available in the web app.
 ---
 
 ## Usage
-Start the command, or right-click a toolbar and choose **Customize…** to open the window on that toolbar. **Customize…** at the bottom of the right-click menu in the drawing opens it on the right-click menu, and **Customize…** in Interface Settings opens it on the ribbon or the toolbars, as the layout shows. **Customize…** in the ribbon's right-click menu opens it on your ribbon panels, with the panel of your tab on show picked.
+Start the command, or right-click a toolbar and choose **Customize…** to open the window on that toolbar. **Customize…** at the bottom of the right-click menu in the drawing opens it on that menu, and **Customize…** in Interface Settings opens it on the ribbon or the toolbars, as the layout shows. **Customize…** in the ribbon's right-click menu opens it on your ribbon panels, with the panel of your tab on show picked.
 
-The tree on the left lists what you can customize: **Toolbars**, **Menus**, the **Quick Access Toolbar**, the **Right-click menu**, your own ribbon **Tabs** and **Panels**, and the **Workspaces**. Beside it is the **Command List**; below both, the properties of what is picked.
+The tree on the left lists what you can customize: **Toolbars**, **Menus**, the **Quick Access Toolbar**, the **Shortcut Menus** (the right-click menus), your own ribbon **Tabs** and **Panels**, and the **Workspaces**. Beside it is the **Command List**; below both, the properties of what is picked.
 
 Changes show in the window first. **Apply** puts them in effect and keeps them in your own customization file; **OK** does the same and closes the window. If you close the window with **Cancel**, ✕ or Esc while changes are not applied, it asks whether to apply them, close without them, or go back.
 
@@ -53,8 +53,22 @@ An image is the name of a built-in icon (`draw/line`), or `file:` and the path o
 ## Quick Access Toolbar
 Add a tool, a control or a separator after the picked item, move or delete it, or **Revert to default**. Tools and controls have the same properties as on a toolbar. The same changes made from the ribbon are kept here too.
 
-## Right-click menu
-The menu shown with no command running, edited as a menu: add a command or a separator after the picked row, move a row up or down or drag it to another place, or delete it. Your own commands have a title and a command; the rows that come with OCS keep their title and show only when they apply (the editing rows only with a selection, for example). **Revert to default** puts the menu back as it comes with OCS. The menus for a running command or a grip cannot be changed.
+## Shortcut Menus
+The right-click menus in the drawing, edited like the menus of the menu bar:
+
+| Menu | Shows |
+|---|---|
+| **Default** | with nothing selected and no command running |
+| **Edit** | with a selection |
+| **Command** | while a command runs |
+| **Grips** | on a hot grip |
+| **Object Snap** | on <kbd>Shift</kbd>+right-click |
+| an **object menu** (*Polyline Object*, *Dimension Objects*, …) | added to Edit when such an object, or several of one kind, is selected |
+
+- Drag commands from the Command List into a menu, or add an item, a submenu (one level deep) or a separator after the picked row. Move, drag or delete rows; a menu item has its own **Label** and its command's properties.
+- **New Object Menu…** (right-click **Shortcut Menus**) makes a menu for a kind of object, for one or for several. **Delete** removes a menu of your own; **Revert to default** puts back a menu that comes with OCS.
+- Some parts are filled in when the menu opens and are not in the list: the running command's options, **Recent Input** and **Snap Overrides** in Command; the last command in **Repeat**, Recent Input after it, what **Undo** and **Redo** undo, your saved selection filters after **Filter…**, and a picked constraint's row in Default and Edit. A row whose command cannot run now is greyed, and so is a row whose command OCS does not have yet.
+- Changes you made to the right-click menu in an earlier version are carried over into your Default and Edit menus.
 
 ## Ribbon
 The ribbon's own tabs and panels stay as they come with OCS. On the **Ribbon** tab you build your own:
