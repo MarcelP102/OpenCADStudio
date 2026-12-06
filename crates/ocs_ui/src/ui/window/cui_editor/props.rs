@@ -112,11 +112,6 @@ fn toolbar_props<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Vec<Element<'a, Mes
             crate::tr!("cui", "prop-y"),
             field(&toolbar.y.to_string(), Msg::Y),
         ),
-        kit::form::check(
-            crate::tr!("cui", "prop-flyout-only"),
-            toolbar.flyout_only,
-            Some(msg(Msg::FlyoutOnly(!toolbar.flyout_only))),
-        ),
     ]
 }
 
@@ -192,6 +187,32 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Element<'a, Messa
     }
 }
 
+/// The preview of the picked toolbar (also while one of its items is
+/// picked), as it floats: the toolbars' own frame, but inert.
+fn toolbar_preview<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Option<Element<'a, Message>> {
+    let look = ctx.toolbar_look.as_ref()?;
+    let layout = crate::ui::toolbars::layout::ToolbarLayout::default();
+    let toolbars = crate::ui::toolbars::band::Ctx {
+        cui: ctx.cui,
+        layout: &layout,
+        size: look.size,
+        flyout_last: look.flyout_last,
+        tint: None,
+        controls: &*look.controls,
+        held_rows: [0; 4],
+        busy_flyout: None,
+    };
+    Some(
+        iced::widget::column![
+            kit::form::section(crate::tr!("cui", "toolbar-preview")),
+            iced::widget::container(crate::ui::toolbars::floating::preview(&toolbars, toolbar))
+                .padding(km::FORM_TILE_PAD),
+        ]
+        .spacing(4)
+        .into(),
+    )
+}
+
 pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     let state = ctx.state;
     let mut parts: Vec<Element<'a, Message>> = Vec::new();
@@ -201,6 +222,9 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 .toolbar
                 .as_deref()
                 .and_then(|alias| ctx.cui.toolbar(alias));
+            if let Some(preview) = toolbar.and_then(|toolbar| toolbar_preview(ctx, toolbar)) {
+                parts.push(preview);
+            }
             match (toolbar, state.item) {
                 (Some(toolbar), Some(index)) => {
                     if let Some(item) = toolbar.items.get(index) {
@@ -392,7 +416,7 @@ fn workspace_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         ),
         kit::form::section(crate::tr!("cui", "ws-toolbars")),
     ];
-    for toolbar in ctx.cui.toolbars.iter().filter(|t| !t.flyout_only) {
+    for toolbar in ctx.cui.toolbars.iter() {
         let shown = workspace
             .toolbars
             .iter()
@@ -404,7 +428,10 @@ fn workspace_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         ));
     }
     if !ctx.cui.ribbon_tabs.is_empty() {
-        out.push(kit::form::section(crate::tr!("cui", "workspace-ribbon-tabs")));
+        out.push(kit::form::section(crate::tr!(
+            "cui",
+            "workspace-ribbon-tabs"
+        )));
         for tab in &ctx.cui.ribbon_tabs {
             let shown = workspace.shows_ribbon_tab(&tab.alias);
             let title = if tab.title.trim().is_empty() {

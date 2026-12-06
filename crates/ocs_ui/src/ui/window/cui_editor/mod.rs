@@ -15,6 +15,7 @@ mod props;
 pub mod tools;
 pub mod ribbon;
 mod tree;
+pub use tree::flyout_fold_key;
 pub use tree::control_name;
 mod tree_menu;
 
@@ -366,7 +367,6 @@ pub enum Msg {
     Rows(String),
     X(String),
     Y(String),
-    FlyoutOnly(bool),
     // Tool, flyout and control properties.
     ToolTitle(String),
     Help(String),
@@ -469,6 +469,18 @@ pub struct Ctx<'a> {
     /// The ribbon, which draws the panel preview and lists the panels that
     /// come with OCS.
     pub ribbon: Option<&'a crate::ui::ribbon::Ribbon>,
+    /// What the toolbar preview is drawn with, as the toolbars on screen.
+    pub toolbar_look: Option<ToolbarLook<'a>>,
+}
+
+/// The toolbars' button size, flyout faces and controls, for the toolbar
+/// preview.
+pub struct ToolbarLook<'a> {
+    pub size: crate::ui::cui::ButtonSize,
+    /// The tool on each flyout's face, by flyout id.
+    pub flyout_last: &'a std::collections::BTreeMap<String, String>,
+    /// Draws a toolbar's controls.
+    pub controls: Box<crate::ui::toolbars::controls::ControlView<'a>>,
 }
 
 pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {

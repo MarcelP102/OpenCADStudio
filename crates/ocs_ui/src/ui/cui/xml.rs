@@ -186,7 +186,6 @@ impl<'a, 'input> Reader<'a, 'input> {
             rows: self.num_attr(node, "rows", 1u8)?.max(1),
             x: self.num_attr(node, "x", 0.0f32)?,
             y: self.num_attr(node, "y", 0.0f32)?,
-            flyout_only: self.bool_attr(node, "flyoutOnly", false)?,
             ..Toolbar::default()
         };
         toolbar.items = self.toolbar_items(node, &mut toolbar.extra)?;
@@ -526,9 +525,6 @@ fn write_toolbar(out: &mut String, toolbar: &Toolbar, depth: usize) {
     if toolbar.x != 0.0 || toolbar.y != 0.0 {
         attrs.push(("x", toolbar.x.to_string()));
         attrs.push(("y", toolbar.y.to_string()));
-    }
-    if toolbar.flyout_only {
-        attrs.push(("flyoutOnly", "true".to_string()));
     }
     let empty = toolbar.items.is_empty() && toolbar.extra.is_empty();
     open(out, depth, "Toolbar", &attrs, empty);

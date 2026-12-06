@@ -244,7 +244,7 @@ impl OpenCADStudio {
 
     /// Control `kind` of toolbar `alias`: the ribbon's list, or a button
     /// opening it when `vertical`.
-    fn toolbar_control(
+    pub(super) fn toolbar_control(
         &self,
         kind: crate::ui::cui::ControlKind,
         alias: &str,

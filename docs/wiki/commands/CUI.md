@@ -21,10 +21,14 @@ The available tools on the right are the tools of the toolbars that come with OC
 - **Move up**, **Move down**, **Delete**: change the picked item.
 - **Revert to default**: puts back a toolbar that comes with OCS as it was.
 
+A flyout opens on another toolbar's tools: unfold it in the tree to see them. They are that toolbar's own, so adding, moving or deleting one there changes that toolbar, and every flyout that opens it. The toolbars a flyout opens are toolbars like any other: they are hidden at first, and you can show them from the toolbar list.
+
+The picked toolbar shows in **Toolbar Preview** as it floats on screen, also while one of its items is picked.
+
 ### Properties
 | Element | Properties |
 |---|---|
-| Toolbar | Title, Alias (the name `TOOLBAR` finds it by; Enter applies it), Position, Shown by default, Rows, X and Y when floating, Only a flyout's list |
+| Toolbar | Title, Alias (the name `TOOLBAR` finds it by; Enter applies it), Position, Shown by default, Rows, X and Y when floating |
 | Tool | Title (its tooltip), Command, Help, Small and Large image |
 | Flyout | The toolbar it opens, Own icon (off: it shows the last tool picked) |
 | Control | Kind: Layer, Color, Linetype, Lineweight, the styles, Named view, UCS, Workspace, Viewport scale, Undo, Redo and more |

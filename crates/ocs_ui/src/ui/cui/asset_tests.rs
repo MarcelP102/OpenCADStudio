@@ -72,7 +72,7 @@ fn aliases_and_ids_are_unique() {
 }
 
 #[test]
-fn every_flyout_targets_a_flyout_only_toolbar() {
+fn every_flyout_targets_a_hidden_toolbar_of_tools() {
     let file = main();
     for toolbar in &file.toolbars {
         for item in &toolbar.items {
@@ -80,7 +80,7 @@ fn every_flyout_targets_a_flyout_only_toolbar() {
                 let target = file
                     .toolbar(&flyout.target)
                     .unwrap_or_else(|| panic!("{}: no toolbar {}", toolbar.alias, flyout.target));
-                assert!(target.flyout_only, "{} is not flyout-only", target.alias);
+                assert!(!target.display, "{} shows by default", target.alias);
                 assert!(
                     target
                         .items
@@ -92,8 +92,8 @@ fn every_flyout_targets_a_flyout_only_toolbar() {
             }
         }
     }
-    // And every flyout-only toolbar is some flyout's target.
-    for toolbar in file.toolbars.iter().filter(|t| t.flyout_only) {
+    // And every `fly-` toolbar is some flyout's target.
+    for toolbar in file.toolbars.iter().filter(|t| t.alias.starts_with("fly-")) {
         assert!(
             file.toolbars.iter().any(|t| t
                 .items
@@ -158,7 +158,7 @@ fn workspaces_name_known_toolbars() {
                 .toolbar(&shown.alias)
                 .unwrap_or_else(|| panic!("{}: no toolbar {}", workspace.name, shown.alias));
             assert!(
-                !toolbar.flyout_only,
+                !toolbar.alias.starts_with("fly-"),
                 "{} shows a flyout target",
                 workspace.name
             );
@@ -185,7 +185,6 @@ fn the_default_toolbar_set_is_complete() {
     let titles: Vec<&str> = file
         .toolbars
         .iter()
-        .filter(|t| !t.flyout_only)
         .map(|t| t.title.as_str())
         .collect();
     for title in [

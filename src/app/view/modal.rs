@@ -268,6 +268,13 @@ impl OpenCADStudio {
             sizing,
             active: self.tool_active(super::super::ModalKind::Cui),
             ribbon: Some(&self.ribbon),
+            toolbar_look: Some(crate::ui::window::cui_editor::ToolbarLook {
+                size: self.toolbar_button_size(),
+                flyout_last: &self.prefs.flyout_last,
+                controls: Box::new(move |kind, alias: &str, vertical| {
+                    self.toolbar_control(kind, alias, vertical)
+                }),
+            }),
         })
     }
 

@@ -523,8 +523,8 @@ mod right_click_menu {
             groups[1].1,
             [("ET:Blocks".to_string(), "Blocks".to_string())]
         );
-        // No flyout target is listed.
-        assert!(!groups[0]
+        // A flyout's toolbar is listed like any other.
+        assert!(groups[0]
             .1
             .iter()
             .any(|(alias, _)| alias.starts_with("fly-")));

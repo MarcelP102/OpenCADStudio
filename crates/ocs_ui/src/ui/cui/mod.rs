@@ -170,8 +170,6 @@ pub struct Toolbar {
     pub rows: u8,
     pub x: f32,
     pub y: f32,
-    /// Only a flyout's target: left out of the toolbar lists.
-    pub flyout_only: bool,
     pub items: Vec<ToolbarItem>,
     pub extra: Vec<String>,
 }
@@ -186,7 +184,6 @@ impl Default for Toolbar {
             rows: 1,
             x: 0.0,
             y: 0.0,
-            flyout_only: false,
             items: Vec::new(),
             extra: Vec::new(),
         }

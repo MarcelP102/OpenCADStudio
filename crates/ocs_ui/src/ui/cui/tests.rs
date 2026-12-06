@@ -24,7 +24,6 @@ fn sample() -> CuiFile {
                 rows: 2,
                 x: 12.5,
                 y: 40.0,
-                flyout_only: false,
                 items: vec![
                     ToolbarItem::Tool(tool("draw.line", "Line", "LINE")),
                     ToolbarItem::Flyout(Flyout {
@@ -50,7 +49,6 @@ fn sample() -> CuiFile {
             Toolbar {
                 alias: "draw-circle".into(),
                 title: "Circle".into(),
-                flyout_only: true,
                 items: vec![
                     ToolbarItem::Tool(tool("circle.cr", "Center", "CIRCLE")),
                     ToolbarItem::Flyout(Flyout {
@@ -372,10 +370,7 @@ mod merging {
                         own_icon: None,
                     })],
                 ),
-                Toolbar {
-                    flyout_only: true,
-                    ..toolbar("more", vec![line()])
-                },
+                toolbar("more", vec![line()]),
             ],
             workspaces: vec![Workspace {
                 name: "et".into(),
@@ -512,4 +507,24 @@ fn an_older_flyout_reads_as_a_split_button() {
         &items[1],
         ribbon::PanelItem::Button { style: ribbon::ButtonStyle::SmallWithoutText, .. }
     ));
+}
+
+/// A flyout's toolbar is a toolbar like any other, as in the files other
+/// CAD programs write: the mark an earlier version wrote is read past and
+/// not written again, and the toolbar list offers the toolbar.
+#[test]
+fn a_flyouts_toolbar_is_an_ordinary_toolbar() {
+    let file = read(
+        r#"<CustomizationGroup name="OCS" version="1">
+  <Toolbar alias="fly-x" title="X" position="floating" display="false" flyoutOnly="true">
+    <Tool id="fly-x.line" title="Line" command="LINE"/>
+  </Toolbar>
+</CustomizationGroup>"#,
+    )
+    .expect("reads");
+    let toolbar = file.toolbar("fly-x").expect("the toolbar");
+    assert!(!toolbar.display);
+    assert!(!write(&file).contains("flyoutOnly"));
+    let groups = crate::ui::toolbars::menu::groups(&file, &[]);
+    assert!(groups[0].1.iter().any(|(alias, _)| alias == "fly-x"));
 }

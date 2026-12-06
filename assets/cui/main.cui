@@ -508,7 +508,7 @@
     <Tool id="pipe-networks.createpipenetwork" title="Create Pipe Network" command="CREATEPIPENETWORK"/>
     <Tool id="pipe-networks.createpressurenetwork" title="Create Pressure Network" command="CREATEPRESSURENETWORK"/>
   </Toolbar>
-  <Toolbar alias="fly-circle" title="Circle" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-circle" title="Circle" position="floating" display="false">
     <Tool id="fly-circle.circle" title="Center, Radius" command="CIRCLE"/>
     <Tool id="fly-circle.circle-cd" title="Center, Diameter" command="CIRCLE_CD"/>
     <Tool id="fly-circle.circle-2p" title="2-Point" command="CIRCLE_2P"/>
@@ -516,7 +516,7 @@
     <Tool id="fly-circle.circle-ttr" title="Tan, Tan, Radius" command="CIRCLE_TTR"/>
     <Tool id="fly-circle.circle-ttt" title="Tan, Tan, Tan" command="CIRCLE_TTT"/>
   </Toolbar>
-  <Toolbar alias="fly-arc" title="Arc" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-arc" title="Arc" position="floating" display="false">
     <Tool id="fly-arc.arc-3p" title="3-Point" command="ARC_3P"/>
     <Tool id="fly-arc.arc-sce" title="Start, Center, End" command="ARC_SCE"/>
     <Tool id="fly-arc.arc-sca" title="Start, Center, Angle" command="ARC_SCA"/>
@@ -529,50 +529,50 @@
     <Tool id="fly-arc.arc-csl" title="Center, Start, Length" command="ARC_CSL"/>
     <Tool id="fly-arc.arc-cont" title="Continue" command="ARC_CONT"/>
   </Toolbar>
-  <Toolbar alias="fly-rectangle" title="Rectangle" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-rectangle" title="Rectangle" position="floating" display="false">
     <Tool id="fly-rectangle.rect" title="Rectangle - Two Corners" command="RECT"/>
     <Tool id="fly-rectangle.rect-rot" title="Rectangle - Rotated" command="RECT_ROT"/>
     <Tool id="fly-rectangle.rect-cen" title="Rectangle - Center" command="RECT_CEN"/>
   </Toolbar>
-  <Toolbar alias="fly-polygon" title="Polygon" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-polygon" title="Polygon" position="floating" display="false">
     <Tool id="fly-polygon.poly" title="Polygon - Inscribed" command="POLY"/>
     <Tool id="fly-polygon.poly-c" title="Polygon - Circumscribed" command="POLY_C"/>
     <Tool id="fly-polygon.poly-e" title="Polygon - Edge" command="POLY_E"/>
   </Toolbar>
-  <Toolbar alias="fly-ellipse" title="Ellipse" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-ellipse" title="Ellipse" position="floating" display="false">
     <Tool id="fly-ellipse.ellipse-center" title="Center, Axes" command="ELLIPSE_CENTER"/>
     <Tool id="fly-ellipse.ellipse" title="Axis, End" command="ELLIPSE"/>
     <Tool id="fly-ellipse.ellipse-arc" title="Ellipse Arc" command="ELLIPSE_ARC"/>
   </Toolbar>
-  <Toolbar alias="fly-hatch" title="Hatch" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-hatch" title="Hatch" position="floating" display="false">
     <Tool id="fly-hatch.hatch" title="Hatch" command="HATCH"/>
     <Tool id="fly-hatch.gradient" title="Gradient" command="GRADIENT"/>
     <Tool id="fly-hatch.boundary" title="Boundary" command="BOUNDARY"/>
   </Toolbar>
-  <Toolbar alias="fly-revcloud" title="Revision Cloud" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-revcloud" title="Revision Cloud" position="floating" display="false">
     <Tool id="fly-revcloud.revcloud-rectangular" title="Rectangular" command="REVCLOUD_RECTANGULAR"/>
     <Tool id="fly-revcloud.revcloud-polygonal" title="Polygonal" command="REVCLOUD_POLYGONAL"/>
     <Tool id="fly-revcloud.revcloud-freehand" title="Freehand" command="REVCLOUD_FREEHAND"/>
   </Toolbar>
-  <Toolbar alias="fly-array" title="Array" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-array" title="Array" position="floating" display="false">
     <Tool id="fly-array.arrayrect" title="Rectangular Array" command="ARRAYRECT"/>
     <Tool id="fly-array.arraypath" title="Path Array" command="ARRAYPATH"/>
     <Tool id="fly-array.arraypolar" title="Polar Array" command="ARRAYPOLAR"/>
   </Toolbar>
-  <Toolbar alias="fly-paste" title="Paste" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-paste" title="Paste" position="floating" display="false">
     <Tool id="fly-paste.pasteclip" title="Paste" command="PASTECLIP"/>
     <Tool id="fly-paste.pasteorig" title="Paste to Original Coordinates" command="PASTEORIG"/>
     <Tool id="fly-paste.pasteblock" title="Paste as Block" command="PASTEBLOCK"/>
     <Tool id="fly-paste.pasteashyperlink" title="Paste as Hyperlink" command="PASTEASHYPERLINK"/>
     <Tool id="fly-paste.pastespec" title="Paste Special" command="PASTESPEC"/>
   </Toolbar>
-  <Toolbar alias="fly-measure" title="Measure" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-measure" title="Measure" position="floating" display="false">
     <Tool id="fly-measure.dist" title="Distance" command="DIST"/>
     <Tool id="fly-measure.measureradius" title="Radius" command="MEASURERADIUS"/>
     <Tool id="fly-measure.measureangle" title="Angle" command="MEASUREANGLE"/>
     <Tool id="fly-measure.area" title="Area" command="AREA"/>
   </Toolbar>
-  <Toolbar alias="fly-primitives" title="Solid Primitives" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-primitives" title="Solid Primitives" position="floating" display="false">
     <Tool id="fly-primitives.box" title="Box" command="BOX"/>
     <Tool id="fly-primitives.cylinder" title="Cylinder" command="CYLINDER"/>
     <Tool id="fly-primitives.cone" title="Cone" command="CONE"/>
@@ -582,13 +582,13 @@
     <Tool id="fly-primitives.torus" title="Torus" command="TORUS"/>
     <Tool id="fly-primitives.polysolid" title="Polysolid" command="POLYSOLID"/>
   </Toolbar>
-  <Toolbar alias="fly-solid-edges" title="Edges" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-solid-edges" title="Edges" position="floating" display="false">
     <Tool id="fly-solid-edges.xedges" title="Extract Edges" command="XEDGES"/>
     <Tool id="fly-solid-edges.imprint" title="Imprint" command="IMPRINT"/>
     <Tool id="fly-solid-edges.solidedit-edge-color" title="Color Edges" command="SOLIDEDIT EDGE COLOR"/>
     <Tool id="fly-solid-edges.solidedit-edge-copy" title="Copy Edges" command="SOLIDEDIT EDGE COPY"/>
   </Toolbar>
-  <Toolbar alias="fly-solid-faces" title="Faces" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-solid-faces" title="Faces" position="floating" display="false">
     <Tool id="fly-solid-faces.solidedit-face-extrude" title="Extrude Faces" command="SOLIDEDIT FACE EXTRUDE"/>
     <Tool id="fly-solid-faces.solidedit-face-taper" title="Taper Faces" command="SOLIDEDIT FACE TAPER"/>
     <Tool id="fly-solid-faces.solidedit-face-move" title="Move Faces" command="SOLIDEDIT FACE MOVE"/>
@@ -598,19 +598,19 @@
     <Tool id="fly-solid-faces.solidedit-face-rotate" title="Rotate Faces" command="SOLIDEDIT FACE ROTATE"/>
     <Tool id="fly-solid-faces.solidedit-face-color" title="Color Faces" command="SOLIDEDIT FACE COLOR"/>
   </Toolbar>
-  <Toolbar alias="fly-solid-body" title="Body" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-solid-body" title="Body" position="floating" display="false">
     <Tool id="fly-solid-body.solidedit-body-separate" title="Separate" command="SOLIDEDIT BODY SEPARATE"/>
     <Tool id="fly-solid-body.solidedit-body-clean" title="Clean" command="SOLIDEDIT BODY CLEAN"/>
     <Tool id="fly-solid-body.shell" title="Shell" command="SHELL"/>
     <Tool id="fly-solid-body.solidedit-body-check" title="Check" command="SOLIDEDIT BODY CHECK"/>
   </Toolbar>
-  <Toolbar alias="fly-mesh-convert" title="Convert Options" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-mesh-convert" title="Convert Options" position="floating" display="false">
     <Tool id="fly-mesh-convert.smoothmeshconvert-0" title="Smooth, optimized" command="SMOOTHMESHCONVERT 0"/>
     <Tool id="fly-mesh-convert.smoothmeshconvert-1" title="Smooth, not optimized" command="SMOOTHMESHCONVERT 1"/>
     <Tool id="fly-mesh-convert.smoothmeshconvert-2" title="Faceted, optimized" command="SMOOTHMESHCONVERT 2"/>
     <Tool id="fly-mesh-convert.smoothmeshconvert-3" title="Faceted, not optimized" command="SMOOTHMESHCONVERT 3"/>
   </Toolbar>
-  <Toolbar alias="fly-civil-surfaces" title="Surfaces" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-civil-surfaces" title="Surfaces" position="floating" display="false">
     <Tool id="fly-civil-surfaces.createsurface" title="Create Surface" command="CREATESURFACE"/>
     <Tool id="fly-civil-surfaces.createsurfacegridfromdem" title="Create Surface from DEM" command="CREATESURFACEGRIDFROMDEM"/>
     <Tool id="fly-civil-surfaces.surfacefrompointcloud" title="Create Surface from Point Cloud" command="SURFACEFROMPOINTCLOUD"/>
@@ -620,20 +620,20 @@
     <Tool id="fly-civil-surfaces.corridorextractsurfaces" title="Create Surface from Corridor" command="CORRIDOREXTRACTSURFACES"/>
     <Tool id="fly-civil-surfaces.createcropsurface" title="Create Cropped Surface" command="CREATECROPSURFACE"/>
   </Toolbar>
-  <Toolbar alias="fly-zoom" title="Zoom" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-zoom" title="Zoom (Standard)" position="floating" display="false">
     <Tool id="fly-zoom.zoom-window" title="Zoom Window" command="ZOOM WINDOW"/>
     <Tool id="fly-zoom.zoom-in" title="Zoom In" command="ZOOM IN"/>
     <Tool id="fly-zoom.zoom-out" title="Zoom Out" command="ZOOM OUT"/>
     <Tool id="fly-zoom.zoom-extents" title="Zoom Extents" command="ZOOM EXTENTS"/>
   </Toolbar>
-  <Toolbar alias="fly-insert-underlay" title="Attach" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-insert-underlay" title="Attach" position="floating" display="false">
     <Tool id="fly-insert-underlay.pdfattach" title="Attach PDF" command="PDFATTACH"/>
     <Tool id="fly-insert-underlay.imageattach" title="Attach Image" command="IMAGEATTACH"/>
     <Tool id="fly-insert-underlay.dwfattach" title="Attach DWF" command="DWFATTACH"/>
     <Tool id="fly-insert-underlay.dgnattach" title="Attach DGN" command="DGNATTACH"/>
     <Tool id="fly-insert-underlay.pointcloudattach" title="Attach Point Cloud" command="POINTCLOUDATTACH"/>
   </Toolbar>
-  <Toolbar alias="fly-points-miscellaneous" title="Miscellaneous" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-points-miscellaneous" title="Miscellaneous" position="floating" display="false">
     <Tool id="fly-points-miscellaneous.createpointmanual" title="Manual" command="CREATEPOINTMANUAL" small="civil/points/manual"/>
     <Tool id="fly-points-miscellaneous.createpointnorthingeasting" title="Northing/Easting" command="CREATEPOINTNORTHINGEASTING" small="civil/points/ne"/>
     <Tool id="fly-points-miscellaneous.createpointbearing" title="Bearing" command="CREATEPOINTBEARING" small="civil/points/bearing"/>
@@ -651,7 +651,7 @@
     <Tool id="fly-points-miscellaneous.createptplylinectrvertman" title="Polyline Vertices - Manual" command="CREATEPTPLYLINECTRVERTMAN" small="civil/points/plvman"/>
     <Tool id="fly-points-miscellaneous.createptplylnctrvertauto" title="Polyline Vertices - Automatic" command="CREATEPTPLYLNCTRVERTAUTO" small="civil/points/plvauto"/>
   </Toolbar>
-  <Toolbar alias="fly-points-intersections" title="Intersections" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-points-intersections" title="Intersections" position="floating" display="false">
     <Tool id="fly-points-intersections.createpointdirectiondir" title="Direction/Direction" command="CREATEPOINTDIRECTIONDIR" small="civil/points/dirdir"/>
     <Tool id="fly-points-intersections.createpointdistancedist" title="Distance/Distance" command="CREATEPOINTDISTANCEDIST" small="civil/points/distdist"/>
     <Tool id="fly-points-intersections.createpointdirectiondist" title="Direction/Distance" command="CREATEPOINTDIRECTIONDIST" small="civil/points/dirdist"/>
@@ -666,7 +666,7 @@
     <Tool id="fly-points-intersections.createpointobjectalign" title="Object/Alignment" command="CREATEPOINTOBJECTALIGN" small="civil/points/objalign"/>
     <Tool id="fly-points-intersections.createpointalignalign" title="Alignment/Alignment" command="CREATEPOINTALIGNALIGN" small="civil/points/alal"/>
   </Toolbar>
-  <Toolbar alias="fly-points-alignments" title="Alignments" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-points-alignments" title="Alignments" position="floating" display="false">
     <Tool id="fly-points-alignments.createpointstationoffset" title="Station/Offset" command="CREATEPOINTSTATIONOFFSET" small="civil/points/staoff2"/>
     <Tool id="fly-points-alignments.createpointdividealign" title="Divide Alignment" command="CREATEPOINTDIVIDEALIGN" small="civil/points/divalign"/>
     <Tool id="fly-points-alignments.createpointmeasurealign" title="Measure Alignment" command="CREATEPOINTMEASUREALIGN" small="civil/points/measalign"/>
@@ -675,18 +675,18 @@
     <Tool id="fly-points-alignments.createpointimportfromfile" title="Import from File" command="CREATEPOINTIMPORTFROMFILE" small="civil/points/impfile"/>
     <Tool id="fly-points-alignments.createprofilegeompoints" title="Profile Geometry Points" command="CREATEPROFILEGEOMPOINTS" small="civil/points/profgeom"/>
   </Toolbar>
-  <Toolbar alias="fly-points-surface" title="Surface" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-points-surface" title="Surface" position="floating" display="false">
     <Tool id="fly-points-surface.createpointrandompoints" title="Random Points" command="CREATEPOINTRANDOMPOINTS" small="civil/points/random"/>
     <Tool id="fly-points-surface.createpointongrid" title="On Grid" command="CREATEPOINTONGRID" small="civil/points/grid"/>
     <Tool id="fly-points-surface.createptalongpolycontour" title="Along Polyline/Contour" command="CREATEPTALONGPOLYCONTOUR" small="civil/points/alongpc"/>
     <Tool id="fly-points-surface.createptpolycontourvert" title="Polyline/Contour Vertices" command="CREATEPTPOLYCONTOURVERT" small="civil/points/pcvert"/>
   </Toolbar>
-  <Toolbar alias="fly-points-slope" title="Slope" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-points-slope" title="Slope" position="floating" display="false">
     <Tool id="fly-points-slope.createpointhighlowpoint" title="High/Low Point" command="CREATEPOINTHIGHLOWPOINT" small="civil/points/highlow"/>
     <Tool id="fly-points-slope.createpointslopegradedist" title="Slope/Grade - Distance" command="CREATEPOINTSLOPEGRADEDIST" small="civil/points/slopedist"/>
     <Tool id="fly-points-slope.createpointslopegradeelev" title="Slope/Grade - Elevation" command="CREATEPOINTSLOPEGRADEELEV" small="civil/points/slopeelev"/>
   </Toolbar>
-  <Toolbar alias="fly-points-interpolate" title="Interpolate" position="floating" display="false" flyoutOnly="true">
+  <Toolbar alias="fly-points-interpolate" title="Interpolate" position="floating" display="false">
     <Tool id="fly-points-interpolate.createpointinterpolate" title="Interpolate" command="CREATEPOINTINTERPOLATE" small="civil/points/interp1"/>
     <Tool id="fly-points-interpolate.createpointbyrellocation" title="By Relative Location" command="CREATEPOINTBYRELLOCATION" small="civil/points/rel_loc"/>
     <Tool id="fly-points-interpolate.createpointbyrelelev" title="By Relative Elevation" command="CREATEPOINTBYRELELEV" small="civil/points/rel_elev"/>

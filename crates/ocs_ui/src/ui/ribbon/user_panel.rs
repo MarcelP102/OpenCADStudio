@@ -10,11 +10,8 @@
 //! for the whole run (`Ribbon::name`): drawing a panel again, or applying
 //! it again, keeps nothing new.
 
-use iced::advanced::layout::{self, Layout};
-use iced::advanced::widget::{self, Widget};
-use iced::advanced::{mouse, overlay, renderer};
 use iced::widget::{column, container, row, Space};
-use iced::{Element, Length, Padding, Rectangle, Size, Theme, Vector};
+use iced::{Element, Length, Padding, Theme};
 
 use super::collapse::{Level, Panel};
 use super::draw_panel::{self, FooterParts, SlideLook};
@@ -643,9 +640,7 @@ impl Ribbon {
             background: Some(iced::Background::Color(chrome::panel(theme))),
             ..Default::default()
         });
-        Element::new(Inert {
-            content: panel.into(),
-        })
+        crate::ui::kit::inert(panel)
     }
 }
 
@@ -696,71 +691,6 @@ fn control_command(kind: ControlKind) -> &'static str {
         ControlKind::VisualStyle => "VISUALSTYLES",
         ControlKind::PlotStyle => "PLOTSTYLE",
         _ => "PROPERTIES",
-    }
-}
-
-/// Shows its content but passes no input on: the Customize window's panel
-/// preview, which must not run what it shows.
-struct Inert<'a> {
-    content: Element<'a, Message>,
-}
-
-impl Widget<Message, Theme, iced::Renderer> for Inert<'_> {
-    fn tag(&self) -> widget::tree::Tag {
-        self.content.as_widget().tag()
-    }
-
-    fn state(&self) -> widget::tree::State {
-        self.content.as_widget().state()
-    }
-
-    fn diff(&mut self, tree: &mut widget::Tree) {
-        self.content.as_widget_mut().diff(tree);
-    }
-
-    fn size(&self) -> Size<Length> {
-        self.content.as_widget().size()
-    }
-
-    fn layout(
-        &mut self,
-        tree: &mut widget::Tree,
-        renderer: &iced::Renderer,
-        limits: &layout::Limits,
-    ) -> layout::Node {
-        self.content.as_widget_mut().layout(tree, renderer, limits)
-    }
-
-    fn draw(
-        &self,
-        tree: &widget::Tree,
-        renderer: &mut iced::Renderer,
-        theme: &Theme,
-        style: &renderer::Style,
-        layout: Layout<'_>,
-        _cursor: mouse::Cursor,
-        viewport: &Rectangle,
-    ) {
-        self.content.as_widget().draw(
-            tree,
-            renderer,
-            theme,
-            style,
-            layout,
-            mouse::Cursor::Unavailable,
-            viewport,
-        );
-    }
-
-    fn overlay<'b>(
-        &'b mut self,
-        _tree: &'b mut widget::Tree,
-        _layout: Layout<'b>,
-        _renderer: &iced::Renderer,
-        _viewport: &Rectangle,
-        _translation: Vector,
-    ) -> Option<overlay::Element<'b, Message, Theme, iced::Renderer>> {
-        None
     }
 }
 

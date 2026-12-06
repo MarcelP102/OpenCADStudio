@@ -97,8 +97,10 @@ fn line<'a>(width: Length, height: Length) -> Element<'a, Message> {
         .into()
 }
 
-/// One floating toolbar's frame.
-fn frame<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, Message> {
+/// How a floating toolbar looks, `cols` buttons per line: its grip, its
+/// buttons and close strip in the dark contour with its shadow. The live
+/// frame and the Customize window's preview both draw this.
+fn look<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, Message> {
     let alias = toolbar.alias.clone();
     let (cells, index) = cells(toolbar, ctx.size);
     let cols = if toolbar.has_control() { 0 } else { cols };
@@ -176,16 +178,32 @@ fn frame<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, 
         line(Length::Fill, border),
     ];
     let contoured = stack![sides, ends];
-    let framed = container(contoured).style(|theme: &Theme| container::Style {
-        background: Some(Background::Color(chrome::panel(theme))),
-        shadow: iced::Shadow {
-            color: iced::Color::BLACK.scale_alpha(tm::FLOAT_SHADOW_ALPHA),
-            offset: iced::Vector::new(0.0, tm::FLOAT_SHADOW_Y),
-            blur_radius: tm::FLOAT_SHADOW_BLUR,
-        },
-        ..Default::default()
-    });
-    let framed = crate::ui::wrap_bar::PosReport::owned(bounds_id(&toolbar.alias), framed);
+    container(contoured)
+        .style(|theme: &Theme| container::Style {
+            background: Some(Background::Color(chrome::panel(theme))),
+            shadow: iced::Shadow {
+                color: iced::Color::BLACK.scale_alpha(tm::FLOAT_SHADOW_ALPHA),
+                offset: iced::Vector::new(0.0, tm::FLOAT_SHADOW_Y),
+                blur_radius: tm::FLOAT_SHADOW_BLUR,
+            },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// The Customize window's preview of `toolbar`: the floating frame with
+/// its default rows, drawn as on screen but never running what it shows.
+pub fn preview<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar) -> Element<'a, Message> {
+    let (cells, _) = cells(toolbar, ctx.size);
+    let cols = super::layout::cols_for_rows(&cells, u16::from(toolbar.rows.max(1)));
+    crate::ui::kit::inert(look(ctx, toolbar, cols))
+}
+
+/// One floating toolbar's frame.
+fn frame<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, Message> {
+    let alias = toolbar.alias.clone();
+    let framed =
+        crate::ui::wrap_bar::PosReport::owned(bounds_id(&toolbar.alias), look(ctx, toolbar, cols));
 
     // The right and bottom edges reshape the toolbar; a press anywhere
     // else on it brings it to the top and stays off the drawing.

@@ -266,7 +266,6 @@ pub fn set_toolbar(
     };
     toolbar.x = props.x;
     toolbar.y = props.y;
-    toolbar.flyout_only = props.flyout_only;
     Ok(())
 }
 

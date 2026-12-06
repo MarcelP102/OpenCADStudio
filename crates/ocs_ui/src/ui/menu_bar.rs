@@ -77,7 +77,6 @@ impl MenuSet {
 fn listable_toolbars(file: &cui::CuiFile) -> Vec<(String, String)> {
     file.toolbars
         .iter()
-        .filter(|toolbar| !toolbar.flyout_only)
         .map(|toolbar| (toolbar.alias.clone(), toolbar.title.clone()))
         .collect()
 }
@@ -903,7 +902,8 @@ mod tests {
             row,
             super::Row::Cmd { label, icon: None, .. } if label == "Modify"
         )));
-        assert!(!toolbars.iter().any(|row| matches!(
+        // A flyout's toolbar is listed like any other.
+        assert!(toolbars.iter().any(|row| matches!(
             row,
             super::Row::Cmd { label, .. } if label == "Circle"
         )));

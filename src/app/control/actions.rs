@@ -191,6 +191,9 @@ pub(super) const NAMES: &[&str] = &[
     "pc_section",
     "ribbon_tab",
     "customize_ribbon",
+    // The Customize window on toolbar `value`; `item=<n>` picks its n-th
+    // item and unfolds it when it is a flyout.
+    "customize_toolbar",
     "ribbon_dropdown",
     "plugin_install",
     "plugin_search",
@@ -2381,6 +2384,20 @@ impl OpenCADStudio {
                 return Ok(self.update(Message::Ribbon(
                     crate::ui::ribbon::RibbonMsg::CustomizeOpen,
                 )));
+            }
+            "customize_toolbar" => {
+                let alias = string(req, "value")?.to_string();
+                if self.cui.resolved().toolbar(&alias).is_none() {
+                    return Err(failure("no_toolbar", "No such toolbar"));
+                }
+                let task = self.open_customize(Some(alias.clone()));
+                let item = req.get("item").and_then(Value::as_u64).map(|i| i as usize);
+                if let (Some(state), Some(index)) = (self.cui_editor.as_mut(), item) {
+                    state.item = Some(index);
+                    let key = crate::ui::window::cui_editor::flyout_fold_key(&alias, index);
+                    state.open.insert(key);
+                }
+                return Ok(task);
             }
             // Bring a ribbon tab forward by module id.
             "ribbon_tab" => {

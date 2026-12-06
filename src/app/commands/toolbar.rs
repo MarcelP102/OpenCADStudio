@@ -284,7 +284,6 @@ impl OpenCADStudio {
             return cui
                 .toolbars
                 .iter()
-                .filter(|toolbar| !toolbar.flyout_only)
                 .map(|toolbar| toolbar.alias.clone())
                 .collect();
         }
@@ -307,7 +306,6 @@ impl OpenCADStudio {
             .resolved()
             .toolbars
             .iter()
-            .filter(|toolbar| !toolbar.flyout_only)
             .map(|toolbar| {
                 format!(
                     "{}{}",
@@ -456,8 +454,8 @@ mod toolbar_tests {
         let layout = app.toolbar_layout();
         assert!(layout.is_shown("modeling") && layout.is_shown("draw"));
         assert!(
-            !layout.is_shown("fly-circle"),
-            "flyout targets stay out of All"
+            layout.is_shown("fly-circle"),
+            "a flyout's toolbar is a toolbar like any other"
         );
         let _ = app.dispatch_command("-TOOLBAR All Hide");
         assert!(app.toolbar_layout().shown.is_empty());

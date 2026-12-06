@@ -847,7 +847,6 @@ impl OpenCADStudio {
                     self.edit_picked_toolbar(|t| t.y = y);
                 }
             }
-            Msg::FlyoutOnly(on) => self.edit_picked_toolbar(|t| t.flyout_only = on),
             Msg::ToolTitle(text) => self.edit_picked_item(|item| {
                 if let ToolbarItem::Tool(tool) = item {
                     tool.title = text;

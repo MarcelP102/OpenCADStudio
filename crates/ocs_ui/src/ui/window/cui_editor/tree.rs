@@ -73,7 +73,6 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
         tree_row(title)
             .depth(2)
             .fold(open, msg(Msg::Fold(alias.clone())))
-            .muted(toolbar.flyout_only)
             .selected(picked && state.item.is_none())
             .active(ctx.active)
             .on_press(msg(Msg::SelectToolbar(alias.clone())))
@@ -85,12 +84,61 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
         return;
     }
     for (index, item) in toolbar.items.iter().enumerate() {
+        // A flyout opens on its target toolbar's items: they are that
+        // toolbar's own, so an edit there is an edit of the target (and of
+        // every flyout that opens it).
+        let target = match item {
+            ToolbarItem::Flyout(flyout) => ctx.cui.toolbar(&flyout.target),
+            _ => None,
+        };
+        let fold_key = flyout_fold_key(&alias, index);
+        let row = tree_row(item_label(ctx.cui, item)).depth(3);
+        let row = match target {
+            Some(_) => row.fold(
+                state.open.contains(&fold_key),
+                msg(Msg::Fold(fold_key.clone())),
+            ),
+            None => row.caret_room(),
+        };
+        out.push(drop_target(
+            ctx,
+            row.icon(item_icon(ctx.cui, item))
+                .selected(picked && state.item == Some(index))
+                .active(ctx.active)
+                .on_press(msg(Msg::SelectItem(alias.clone(), index)))
+                .on_right_press(msg(Msg::TreeMenu(TreeTarget::ToolbarItem(
+                    alias.clone(),
+                    index,
+                ))))
+                .view(),
+            TreeTarget::ToolbarItem(alias.clone(), index),
+        ));
+        if let Some(target) = target.filter(|_| state.open.contains(&fold_key)) {
+            flyout_rows(ctx, target, out);
+        }
+    }
+}
+
+/// The key a flyout's fold is kept under in `State::open`, beside the
+/// toolbars' aliases.
+pub fn flyout_fold_key(alias: &str, index: usize) -> String {
+    format!("{alias}\u{1f}{index}")
+}
+
+/// The items of `target`, a flyout's toolbar, one level deeper under the
+/// flyout. A flyout among them shows as a row of its own (not opened
+/// again, so a flyout that points back cannot nest without end).
+fn flyout_rows<'a>(ctx: &Ctx<'a>, target: &'a Toolbar, out: &mut Vec<Element<'a, Message>>) {
+    let state = ctx.state;
+    let alias = &target.alias;
+    let picked = state.toolbar.as_deref() == Some(alias.as_str());
+    for (index, item) in target.items.iter().enumerate() {
         out.push(drop_target(
             ctx,
             tree_row(item_label(ctx.cui, item))
-                .depth(3)
+                .depth(4)
                 .caret_room()
-                .icon(item_icon(item))
+                .icon(item_icon(ctx.cui, item))
                 .selected(picked && state.item == Some(index))
                 .active(ctx.active)
                 .on_press(msg(Msg::SelectItem(alias.clone(), index)))
@@ -125,14 +173,20 @@ pub(super) fn drop_target<'a>(
     }
 }
 
-/// An item's picture in the tree: a tool's icon, else a blank.
-fn item_icon<'a>(item: &ToolbarItem) -> Element<'a, Message> {
+/// An item's picture in the tree: a tool's icon, a flyout's face (its own
+/// picture, else its toolbar's first tool), else a blank.
+fn item_icon<'a>(cui: &CuiFile, item: &ToolbarItem) -> Element<'a, Message> {
+    use crate::ui::toolbars::button::{flyout_face, tool_picture};
     let km = crate::ui::style::kit_metrics::ROW_ICON;
-    match item {
-        ToolbarItem::Tool(tool) => {
-            crate::ui::icons::tool(crate::ui::toolbars::button::tool_picture(tool, None), km)
-        }
-        _ => iced::widget::Space::new().width(km).height(km).into(),
+    let picture = match item {
+        ToolbarItem::Tool(tool) => Some(tool_picture(tool, None)),
+        ToolbarItem::Flyout(flyout) => flyout_face(cui, flyout, &Default::default())
+            .map(|tool| tool_picture(tool, flyout.own_icon.as_ref())),
+        _ => None,
+    };
+    match picture {
+        Some(bytes) => crate::ui::icons::tool(bytes, km),
+        None => iced::widget::Space::new().width(km).height(km).into(),
     }
 }
 
@@ -193,7 +247,7 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                         tree_row(item_label(ctx.cui, item))
                             .depth(2)
                             .caret_room()
-                            .icon(item_icon(item))
+                            .icon(item_icon(ctx.cui, item))
                             .selected(ctx.state.qat_item == Some(index))
                             .active(ctx.active)
                             .on_press(msg(Msg::SelectQat(index)))

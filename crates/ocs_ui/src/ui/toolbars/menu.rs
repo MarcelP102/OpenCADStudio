@@ -20,7 +20,7 @@ pub fn groups(cui: &CuiFile, partials: &[String]) -> Vec<(String, Vec<(String, S
     for group in partials {
         out.push((group.clone(), Vec::new()));
     }
-    for toolbar in cui.toolbars.iter().filter(|t| !t.flyout_only) {
+    for toolbar in &cui.toolbars {
         let index = toolbar
             .alias
             .split_once(':')
