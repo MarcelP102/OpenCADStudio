@@ -76,7 +76,11 @@ pub fn add_to_my_tools(user: &mut CuiFile, resolved: &CuiFile, panels: &[CustomP
             count += 1;
         }
         if let Some(tab) = user.ribbon_tab(MY_TOOLS).cloned() {
-            match resolved.ribbon_tabs.iter_mut().find(|t| t.alias == tab.alias) {
+            match resolved
+                .ribbon_tabs
+                .iter_mut()
+                .find(|t| t.alias == tab.alias)
+            {
                 Some(known) => *known = tab,
                 None => resolved.ribbon_tabs.push(tab),
             }
@@ -101,7 +105,11 @@ mod tests {
     /// buttons each; an empty one is left out.
     #[test]
     fn old_panels_come_over_to_my_tools_looking_the_same() {
-        let cui = Cui::new(crate::ui::cui::main_cui().clone(), Vec::new(), CuiFile::default());
+        let cui = Cui::new(
+            crate::ui::cui::main_cui().clone(),
+            Vec::new(),
+            CuiFile::default(),
+        );
         let mut user = cui.user().clone();
         let old = [
             panel("Draw", &["LINE", " CIRCLE "]),
@@ -120,7 +128,10 @@ mod tests {
         assert_eq!(commands, ["LINE", "CIRCLE"]);
         assert!(first.rows[0].items.iter().all(|item| matches!(
             item,
-            PanelItem::Button { style: ButtonStyle::LargeVertical, .. }
+            PanelItem::Button {
+                style: ButtonStyle::LargeVertical,
+                ..
+            }
         )));
         let ids: Vec<&str> = first.tools().iter().map(|t| t.id.as_str()).collect();
         assert_ne!(ids[0], ids[1]);

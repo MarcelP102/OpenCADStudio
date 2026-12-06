@@ -678,7 +678,6 @@ impl OpenCADStudio {
 
             Message::Snap(SnapMsg::OverrideMtp) | Message::Snap(SnapMsg::OverrideFrom) => {
                 let from = matches!(msg, Message::Snap(SnapMsg::OverrideFrom));
-                self.snap_ui.snap_override_popup = None;
                 self.tabs[self.active_tab]
                     .scene
                     .selection
@@ -707,11 +706,6 @@ impl OpenCADStudio {
                         .as_ref(),
                     );
                 }
-                Task::none()
-            }
-
-            Message::Snap(SnapMsg::OverrideClose) => {
-                self.snap_ui.snap_override_popup = None;
                 Task::none()
             }
 
@@ -3710,6 +3704,7 @@ impl OpenCADStudio {
                 self.menus.menu_bar_popup = None;
                 sel.menu.open(click_pos);
                 drop(sel);
+                self.note_object_menus();
                 // Take the keyboard away from the command-line field so keys
                 // reach the menu through the global subscription; the field
                 // is re-focused when the menu closes.

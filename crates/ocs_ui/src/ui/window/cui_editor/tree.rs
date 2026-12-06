@@ -292,8 +292,10 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
 /// then the object menus by their shown title.
 pub fn shortcut_menus(cui: &CuiFile) -> Vec<&crate::ui::cui::Menu> {
     use crate::ui::cui::shortcut::FIXED;
-    let mut out: Vec<&crate::ui::cui::Menu> =
-        FIXED.iter().filter_map(|alias| cui.shortcut_menu(alias)).collect();
+    let mut out: Vec<&crate::ui::cui::Menu> = FIXED
+        .iter()
+        .filter_map(|alias| cui.shortcut_menu(alias))
+        .collect();
     let mut objects: Vec<&crate::ui::cui::Menu> = cui
         .shortcut_menus
         .iter()
@@ -315,10 +317,18 @@ pub fn shortcut_title(menu: &crate::ui::cui::Menu) -> String {
         shortcut::SNAP => "shortcut-snap",
         _ => match object_kind(&menu.alias) {
             Some((kind, false)) => {
-                return crate::tr!("cui", "object-menu", kind = crate::t!(kind_name(kind)).into_owned())
+                return crate::tr!(
+                    "cui",
+                    "object-menu",
+                    kind = crate::t!(kind_name(kind)).into_owned()
+                )
             }
             Some((kind, true)) => {
-                return crate::tr!("cui", "objects-menu", kind = crate::t!(kind_name(kind)).into_owned())
+                return crate::tr!(
+                    "cui",
+                    "objects-menu",
+                    kind = crate::t!(kind_name(kind)).into_owned()
+                )
             }
             None => return crate::ui::menu_bar::shown_title(&menu.title),
         },

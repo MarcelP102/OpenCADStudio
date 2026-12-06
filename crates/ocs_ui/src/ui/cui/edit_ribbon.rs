@@ -5,7 +5,7 @@
 
 use super::edit::{alias_for, unique, EditError};
 use super::ribbon::{
-    row_at, row_at_mut, rows_of_mut, ButtonStyle, Part, PanelItem, PanelRow, RibbonPanelDef,
+    row_at, row_at_mut, rows_of_mut, ButtonStyle, PanelItem, PanelRow, Part, RibbonPanelDef,
     RibbonTabDef, RowPath, SplitDef, SplitEntry, MY_TOOLS,
 };
 use super::{CuiFile, Tool};
@@ -23,7 +23,10 @@ fn own_panel<'u>(
     {
         return Ok(&mut user.ribbon_panels[index]);
     }
-    let copy = resolved.ribbon_panel(alias).cloned().ok_or(EditError::Missing)?;
+    let copy = resolved
+        .ribbon_panel(alias)
+        .cloned()
+        .ok_or(EditError::Missing)?;
     user.ribbon_panels.push(copy);
     user.ribbon_panels.last_mut().ok_or(EditError::Missing)
 }
@@ -41,7 +44,10 @@ fn own_tab<'u>(
     {
         return Ok(&mut user.ribbon_tabs[index]);
     }
-    let copy = resolved.ribbon_tab(alias).cloned().ok_or(EditError::Missing)?;
+    let copy = resolved
+        .ribbon_tab(alias)
+        .cloned()
+        .ok_or(EditError::Missing)?;
     user.ribbon_tabs.push(copy);
     user.ribbon_tabs.last_mut().ok_or(EditError::Missing)
 }
@@ -86,7 +92,9 @@ fn ids(resolved: &CuiFile) -> Vec<String> {
 pub fn fresh_tool_id(resolved: &CuiFile, alias: &str, command: &str) -> String {
     let taken = ids(resolved);
     let verb = alias_for(crate::ui::ribbon::command_verb(command));
-    unique(&format!("{alias}.{verb}"), |id| taken.iter().any(|k| k == id))
+    unique(&format!("{alias}.{verb}"), |id| {
+        taken.iter().any(|k| k == id)
+    })
 }
 
 /// A new panel titled `title`, with an empty first row and its
@@ -112,7 +120,10 @@ pub fn add_panel_copy(user: &mut CuiFile, resolved: &CuiFile, panel: &RibbonPane
     let mut taken = ids(resolved);
     fn fresh(tool: &mut Tool, alias: &str, taken: &mut Vec<String>) {
         let id = unique(
-            &format!("{alias}.{}", alias_for(crate::ui::ribbon::command_verb(&tool.command))),
+            &format!(
+                "{alias}.{}",
+                alias_for(crate::ui::ribbon::command_verb(&tool.command))
+            ),
             |id| taken.iter().any(|k| k == id),
         );
         taken.push(id.clone());
@@ -155,7 +166,10 @@ pub fn delete_panel(
     elsewhere: &[&CuiFile],
     alias: &str,
 ) -> Result<(), EditError> {
-    if elsewhere.iter().any(|file| file.ribbon_panel(alias).is_some()) {
+    if elsewhere
+        .iter()
+        .any(|file| file.ribbon_panel(alias).is_some())
+    {
         return Err(EditError::Shipped);
     }
     let before = user.ribbon_panels.len();
@@ -180,14 +194,21 @@ pub fn delete_panel(
 
 /// Delete tab `alias` of the user's. My Tools and a partial file's tabs
 /// stay.
-pub fn delete_tab(user: &mut CuiFile, elsewhere: &[&CuiFile], alias: &str) -> Result<(), EditError> {
+pub fn delete_tab(
+    user: &mut CuiFile,
+    elsewhere: &[&CuiFile],
+    alias: &str,
+) -> Result<(), EditError> {
     if alias.eq_ignore_ascii_case(MY_TOOLS)
-        || elsewhere.iter().any(|file| file.ribbon_tab(alias).is_some())
+        || elsewhere
+            .iter()
+            .any(|file| file.ribbon_tab(alias).is_some())
     {
         return Err(EditError::Shipped);
     }
     let before = user.ribbon_tabs.len();
-    user.ribbon_tabs.retain(|t| !t.alias.eq_ignore_ascii_case(alias));
+    user.ribbon_tabs
+        .retain(|t| !t.alias.eq_ignore_ascii_case(alias));
     if before == user.ribbon_tabs.len() {
         return Err(EditError::Missing);
     }
@@ -212,7 +233,11 @@ pub fn tab_add_panel(
         return Err(EditError::Missing);
     }
     let tab = own_tab(user, resolved, tab)?;
-    if let Some(index) = tab.panels.iter().position(|p| p.eq_ignore_ascii_case(panel)) {
+    if let Some(index) = tab
+        .panels
+        .iter()
+        .position(|p| p.eq_ignore_ascii_case(panel))
+    {
         return Ok(index);
     }
     let at = at.unwrap_or(tab.panels.len()).min(tab.panels.len());
@@ -292,7 +317,10 @@ fn place_for(panel: &mut RibbonPanelDef, part: Option<&Part>) -> (RowPath, usize
             last_row(panel)
         }
         Some(Part::Slideout) => {
-            let at = panel.slideout_from.unwrap_or(panel.rows.len()).min(panel.rows.len());
+            let at = panel
+                .slideout_from
+                .unwrap_or(panel.rows.len())
+                .min(panel.rows.len());
             if at == panel.rows.len() {
                 panel.rows.push(PanelRow::default());
             }
@@ -359,7 +387,10 @@ pub fn new_row(
     let path = match part {
         Some(Part::Row(path) | Part::Item(path, _) | Part::Entry(path, _, _)) => path.clone(),
         Some(Part::Slideout) => {
-            let at = panel.slideout_from.unwrap_or(panel.rows.len()).min(panel.rows.len());
+            let at = panel
+                .slideout_from
+                .unwrap_or(panel.rows.len())
+                .min(panel.rows.len());
             panel.rows.insert(at, PanelRow::default());
             panel.slideout_from = Some(at);
             return Ok(Part::Row(vec![at]));
@@ -687,15 +718,18 @@ pub fn toggle_my_tools(
     let command = command.trim();
     let same = |tool: &Tool| tool.command.trim().eq_ignore_ascii_case(command);
     fn holds(rows: &[PanelRow], same: &dyn Fn(&Tool) -> bool) -> bool {
-        rows.iter().flat_map(|r| r.items.iter()).any(|item| match item {
-            PanelItem::Button { tool, .. } => same(tool),
-            PanelItem::SubPanel(rows) => holds(rows, same),
-            _ => false,
-        })
+        rows.iter()
+            .flat_map(|r| r.items.iter())
+            .any(|item| match item {
+                PanelItem::Button { tool, .. } => same(tool),
+                PanelItem::SubPanel(rows) => holds(rows, same),
+                _ => false,
+            })
     }
     fn strip(rows: &mut [PanelRow], same: &dyn Fn(&Tool) -> bool) {
         for row in rows.iter_mut() {
-            row.items.retain(|item| !matches!(item, PanelItem::Button { tool, .. } if same(tool)));
+            row.items
+                .retain(|item| !matches!(item, PanelItem::Button { tool, .. } if same(tool)));
             for item in row.items.iter_mut() {
                 if let PanelItem::SubPanel(rows) = item {
                     strip(rows, same);
@@ -717,7 +751,12 @@ pub fn toggle_my_tools(
     }
     let last = resolved
         .ribbon_tab(MY_TOOLS)
-        .and_then(|tab| tab.panels.iter().rev().find(|p| resolved.ribbon_panel(p).is_some()))
+        .and_then(|tab| {
+            tab.panels
+                .iter()
+                .rev()
+                .find(|p| resolved.ribbon_panel(p).is_some())
+        })
         .cloned();
     let alias = match last {
         Some(alias) => alias,
@@ -786,12 +825,16 @@ mod tests {
     #[test]
     fn a_new_panel_has_a_row_and_its_slideout_line() {
         let mut cui = cui();
-        let alias = edit(&mut cui, |user, resolved| new_panel(user, resolved, "My Draw"));
+        let alias = edit(&mut cui, |user, resolved| {
+            new_panel(user, resolved, "My Draw")
+        });
         assert_eq!(alias, "my-draw");
         let panel = cui.resolved().ribbon_panel(&alias).expect("made");
         assert_eq!(panel.rows.len(), 1);
         assert_eq!(panel.slideout_from, Some(1));
-        let again = edit(&mut cui, |user, resolved| new_panel(user, resolved, "My Draw"));
+        let again = edit(&mut cui, |user, resolved| {
+            new_panel(user, resolved, "My Draw")
+        });
         assert_eq!(again, "my-draw-2");
     }
 
@@ -811,7 +854,12 @@ mod tests {
         });
         assert!(cui.resolved().ribbon_panel(&alias).is_none());
         for on in [tab.as_str(), MY_TOOLS] {
-            assert!(cui.resolved().ribbon_tab(on).expect("tab").panels.is_empty());
+            assert!(cui
+                .resolved()
+                .ribbon_tab(on)
+                .expect("tab")
+                .panels
+                .is_empty());
         }
         assert_eq!(
             edit(&mut cui, |user, _| delete_tab(user, &[&main], MY_TOOLS)),
@@ -840,8 +888,14 @@ mod tests {
         assert_eq!(sub, Part::Item(vec![0], 1));
         // Into the sub-panel's first row.
         let inner = edit(&mut cui, |user, resolved| {
-            insert_item(user, resolved, &alias, Some(&Part::Row(vec![0, 1, 0])), button("ARC"))
-                .expect("in")
+            insert_item(
+                user,
+                resolved,
+                &alias,
+                Some(&Part::Row(vec![0, 1, 0])),
+                button("ARC"),
+            )
+            .expect("in")
         });
         // A control after LINE, then dragged onto ARC's place.
         let control = edit(&mut cui, |user, resolved| {
@@ -865,10 +919,19 @@ mod tests {
         let panel = cui.resolved().ribbon_panel(&alias).expect("panel");
         let row = row_at(&panel.rows, &[0, 1, 0]).expect("sub row");
         assert_eq!(row.items.len(), 2);
-        assert!(matches!(row.items[0], PanelItem::Control(ControlKind::Layer)));
+        assert!(matches!(
+            row.items[0],
+            PanelItem::Control(ControlKind::Layer)
+        ));
         // A sub-panel cannot go into itself.
         assert!(edit(&mut cui, |user, resolved| {
-            move_item_to(user, resolved, &alias, &Part::Item(vec![0], 1), &Part::Row(vec![0, 1, 0]))
+            move_item_to(
+                user,
+                resolved,
+                &alias,
+                &Part::Item(vec![0], 1),
+                &Part::Row(vec![0, 1, 0]),
+            )
         })
         .is_err());
     }
@@ -881,23 +944,36 @@ mod tests {
             new_row(user, resolved, &alias, Some(&Part::Row(vec![0]))).expect("row")
         });
         assert_eq!(second, Part::Row(vec![1]));
-        assert_eq!(cui.resolved().ribbon_panel(&alias).map(|p| p.slideout_from), Some(Some(2)));
+        assert_eq!(
+            cui.resolved().ribbon_panel(&alias).map(|p| p.slideout_from),
+            Some(Some(2))
+        );
         // Down over the line: into the slideout.
-        edit(&mut cui, |user, resolved| move_part(user, resolved, &alias, &second, false))
-            .expect("moved");
+        edit(&mut cui, |user, resolved| {
+            move_part(user, resolved, &alias, &second, false)
+        })
+        .expect("moved");
         let panel = cui.resolved().ribbon_panel(&alias).expect("panel").clone();
         assert_eq!(panel.slideout_from, Some(1));
         assert_eq!(panel.slideout_rows().len(), 1);
         // And back up.
-        edit(&mut cui, |user, resolved| move_part(user, resolved, &alias, &second, true))
-            .expect("moved");
-        assert_eq!(cui.resolved().ribbon_panel(&alias).map(|p| p.slideout_from), Some(Some(2)));
+        edit(&mut cui, |user, resolved| {
+            move_part(user, resolved, &alias, &second, true)
+        })
+        .expect("moved");
+        assert_eq!(
+            cui.resolved().ribbon_panel(&alias).map(|p| p.slideout_from),
+            Some(Some(2))
+        );
         // Deleting a row before the line keeps the line under the rest.
         edit(&mut cui, |user, resolved| {
             delete_part(user, resolved, &alias, &Part::Row(vec![0]))
         })
         .expect("deleted");
-        assert_eq!(cui.resolved().ribbon_panel(&alias).map(|p| p.slideout_from), Some(Some(1)));
+        assert_eq!(
+            cui.resolved().ribbon_panel(&alias).map(|p| p.slideout_from),
+            Some(Some(1))
+        );
     }
 
     #[test]
@@ -909,7 +985,11 @@ mod tests {
         assert!(added);
         let tab = cui.resolved().ribbon_tab(MY_TOOLS).expect("tab").clone();
         assert_eq!(tab.panels.len(), 1);
-        let panel = cui.resolved().ribbon_panel(&tab.panels[0]).expect("panel").clone();
+        let panel = cui
+            .resolved()
+            .ribbon_panel(&tab.panels[0])
+            .expect("panel")
+            .clone();
         assert_eq!(panel.tools().len(), 1);
         let added = edit(&mut cui, |user, resolved| {
             toggle_my_tools(user, resolved, "line", "Panel 1").expect("toggled")
@@ -919,7 +999,11 @@ mod tests {
             toggle_my_tools(user, resolved, "circle", "Panel 1").expect("toggled")
         });
         assert!(!removed);
-        let panel = cui.resolved().ribbon_panel(&tab.panels[0]).expect("panel").clone();
+        let panel = cui
+            .resolved()
+            .ribbon_panel(&tab.panels[0])
+            .expect("panel")
+            .clone();
         assert_eq!(panel.tools().len(), 1);
         assert!(panel.tools()[0].command.eq_ignore_ascii_case("line"));
     }
@@ -929,11 +1013,19 @@ mod tests {
         let mut cui = cui();
         let alias = edit(&mut cui, |user, resolved| new_panel(user, resolved, "P"));
         edit(&mut cui, |user, resolved| {
-            insert_item(user, resolved, &alias, None, new_button(resolved, &alias, "", "LINE"))
-                .expect("in")
+            insert_item(
+                user,
+                resolved,
+                &alias,
+                None,
+                new_button(resolved, &alias, "", "LINE"),
+            )
+            .expect("in")
         });
         let panel = cui.resolved().ribbon_panel(&alias).expect("panel").clone();
-        let copy = edit(&mut cui, |user, resolved| add_panel_copy(user, resolved, &panel));
+        let copy = edit(&mut cui, |user, resolved| {
+            add_panel_copy(user, resolved, &panel)
+        });
         assert_ne!(copy, alias);
         let copied = cui.resolved().ribbon_panel(&copy).expect("copy");
         assert_ne!(copied.tools()[0].id, panel.tools()[0].id);
@@ -968,7 +1060,15 @@ mod tests {
             });
         }
         edit(&mut cui, |user, resolved| {
-            insert_entry(user, resolved, &alias, &path, index, Some(0), SplitEntry::Separator)
+            insert_entry(
+                user,
+                resolved,
+                &alias,
+                &path,
+                index,
+                Some(0),
+                SplitEntry::Separator,
+            )
         })
         .expect("separator");
         edit(&mut cui, |user, resolved| {
@@ -990,11 +1090,19 @@ mod tests {
         };
         assert_eq!(commands(&cui), ["A", "C", "|", "B"]);
         // B dragged onto A's place, then the separator up, then deleted.
-        edit(&mut cui, |user, resolved| move_entry_to(user, resolved, &alias, &path, index, 3, 0))
-            .expect("moved");
+        edit(&mut cui, |user, resolved| {
+            move_entry_to(user, resolved, &alias, &path, index, 3, 0)
+        })
+        .expect("moved");
         assert_eq!(commands(&cui), ["B", "A", "C", "|"]);
         edit(&mut cui, |user, resolved| {
-            move_part(user, resolved, &alias, &Part::Entry(path.clone(), index, 3), true)
+            move_part(
+                user,
+                resolved,
+                &alias,
+                &Part::Entry(path.clone(), index, 3),
+                true,
+            )
         })
         .expect("up");
         assert_eq!(commands(&cui), ["B", "A", "|", "C"]);

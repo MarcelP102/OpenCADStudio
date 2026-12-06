@@ -27,6 +27,12 @@ pub struct Cui {
     /// command list kept apart, by file (its group, or empty for the
     /// user's): shown once in the Customize window.
     kept_apart: Vec<(String, Kept)>,
+    /// The commands of the shipped and partial files, kept up to date by
+    /// `resolve` (the Customize window asks on every frame).
+    base: Vec<CommandDef>,
+    /// The shipped and partial files merged, without the user's: what a
+    /// revert goes back to.
+    below_user: CuiFile,
 }
 
 impl Cui {
@@ -37,6 +43,8 @@ impl Cui {
             user: CuiFile::default(),
             resolved: CuiFile::default(),
             kept_apart: Vec::new(),
+            base: Vec::new(),
+            below_user: CuiFile::default(),
         };
         for partial in partials {
             cui.add_partial(partial);
@@ -54,14 +62,14 @@ impl Cui {
     }
 
     /// The commands under the user's file: the shipped and partial ones.
-    pub fn base_commands(&self) -> Vec<CommandDef> {
-        let mut out = self.main.commands.clone();
-        for partial in &self.partials {
-            for command in prefixed(partial).commands {
-                put(&mut out, command, |c| &c.id);
-            }
-        }
-        out
+    /// A command among them is reverted, never deleted.
+    pub fn base_commands(&self) -> &[CommandDef] {
+        &self.base
+    }
+
+    /// The shipped and partial files merged, without the user's.
+    pub fn below_user(&self) -> &CuiFile {
+        &self.below_user
     }
 
     /// The shipped file alone.
@@ -124,8 +132,10 @@ impl Cui {
             put(&mut user.shortcut_menus, edit, |m| &m.alias);
         }
         // An edit's new tool that differs from the command with its macro
-        // gets one of its own without a note: the user just made it so.
-        command::adopt(&mut user, &self.base_commands());
+        // gets one of its own without a note: the user just made it so. A
+        // tool is bound to a shipped command, never to a partial's: the
+        // user's file keeps working when the partial is unloaded.
+        command::adopt(&mut user, &self.main.commands);
         self.user = user;
         self.resolve();
     }
@@ -133,7 +143,7 @@ impl Cui {
     /// The user's file as read: [`Cui::set_user`], noting what was kept
     /// apart.
     fn read_user(&mut self, mut user: CuiFile) {
-        let kept = command::adopt(&mut user, &self.base_commands());
+        let kept = command::adopt(&mut user, &self.main.commands);
         self.kept_apart
             .extend(kept.into_iter().map(|k| (String::new(), k)));
         self.set_user(user);
@@ -191,6 +201,8 @@ impl Cui {
                 put(&mut out.ribbon_tabs, tab, |t| &t.alias);
             }
         }
+        self.base = out.commands.clone();
+        self.below_user = out.clone();
         let user = self.user.clone();
         for command in user.commands {
             put(&mut out.commands, command, |c| &c.id);
@@ -251,8 +263,8 @@ pub fn group_alias(group: &str, alias: &str) -> String {
 }
 
 /// A partial file with its group name in front of every alias it defines
-/// and every alias it refers to among its own toolbars.
-fn prefixed(partial: &CuiFile) -> CuiFile {
+/// and every alias it refers to among its own toolbars: as it is in effect.
+pub fn prefixed(partial: &CuiFile) -> CuiFile {
     let group = partial.group.as_str();
     let own = |alias: &str| {
         partial
@@ -261,7 +273,12 @@ fn prefixed(partial: &CuiFile) -> CuiFile {
             .any(|toolbar| toolbar.alias.eq_ignore_ascii_case(alias))
     };
     let mut out = partial.clone();
-    let own_command = |id: &str| partial.commands.iter().any(|c| c.id.eq_ignore_ascii_case(id));
+    let own_command = |id: &str| {
+        partial
+            .commands
+            .iter()
+            .any(|c| c.id.eq_ignore_ascii_case(id))
+    };
     for command in &mut out.commands {
         command.id = group_alias(group, &command.id);
     }

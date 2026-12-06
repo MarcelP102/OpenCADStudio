@@ -269,10 +269,11 @@ pub fn set_toolbar(
     Ok(())
 }
 
-/// Drop the user's override of toolbar `alias`: the shipped one shows
-/// again. Answers whether there was one.
-pub fn revert_toolbar(user: &mut CuiFile, main: &CuiFile, alias: &str) -> bool {
-    if main.toolbar(alias).is_none() {
+/// Drop the user's override of toolbar `alias`: the one of the shipped or
+/// a partial file (`below`, the files under the user's) shows again.
+/// Answers whether there was one.
+pub fn revert_toolbar(user: &mut CuiFile, below: &CuiFile, alias: &str) -> bool {
+    if below.toolbar(alias).is_none() {
         return false;
     }
     let before = user.toolbars.len();
@@ -281,9 +282,10 @@ pub fn revert_toolbar(user: &mut CuiFile, main: &CuiFile, alias: &str) -> bool {
     before != user.toolbars.len()
 }
 
-/// Delete a toolbar of the user's own.
-pub fn delete_toolbar(user: &mut CuiFile, main: &CuiFile, alias: &str) -> Result<(), EditError> {
-    if main.toolbar(alias).is_some() {
+/// Delete a toolbar of the user's own; one of the shipped or a partial file
+/// (`below`) is not deleted.
+pub fn delete_toolbar(user: &mut CuiFile, below: &CuiFile, alias: &str) -> Result<(), EditError> {
+    if below.toolbar(alias).is_some() {
         return Err(EditError::Shipped);
     }
     let before = user.toolbars.len();
@@ -314,7 +316,10 @@ fn own_menu<'u>(
     } else {
         &mut user.menus
     };
-    if let Some(index) = list.iter().position(|m| m.alias.eq_ignore_ascii_case(alias)) {
+    if let Some(index) = list
+        .iter()
+        .position(|m| m.alias.eq_ignore_ascii_case(alias))
+    {
         return Ok(&mut list[index]);
     }
     let copy = resolved
@@ -328,7 +333,9 @@ fn own_menu<'u>(
 
 /// A top menu in effect: a menu-bar menu, or a right-click menu.
 pub fn top_menu<'f>(resolved: &'f CuiFile, alias: &str) -> Option<&'f super::Menu> {
-    resolved.menu(alias).or_else(|| resolved.shortcut_menu(alias))
+    resolved
+        .menu(alias)
+        .or_else(|| resolved.shortcut_menu(alias))
 }
 
 /// A new, empty right-click menu of the user's for objects of `kind` (one,

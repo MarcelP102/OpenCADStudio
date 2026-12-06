@@ -476,9 +476,7 @@ pub fn with_submenus_within<'a>(
         // The submenu's first item level with its row.
         Some((at, items)) => {
             let tall = height(&items);
-            let top = (at - km::MENU_PAD_Y - km::LINE)
-                .min(room - tall)
-                .max(0.0);
+            let top = (at - km::MENU_PAD_Y - km::LINE).min(room - tall).max(0.0);
             let list: Element<'a, Message> = if tall > room {
                 iced::widget::scrollable(view(items))
                     .height(Length::Fixed(room))

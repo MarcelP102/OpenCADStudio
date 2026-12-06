@@ -66,7 +66,7 @@ pub(super) fn command_props<'a>(
         )];
     };
     let mut title = crate::tr!("cui", "command-props");
-    let edited = is_edited(ctx.user, &ctx.base, id);
+    let edited = is_edited(ctx.user, ctx.base, id);
     if edited {
         title = format!("{title}  ({})", crate::tr!("cui", "edited"));
     }
@@ -87,7 +87,10 @@ pub(super) fn command_props<'a>(
             crate::tr!("cui", "prop-command"),
             field(CmdField::Macro, &command.macro_),
         ),
-        kit::form::row(crate::tr!("cui", "prop-help"), field(CmdField::Help, &command.help)),
+        kit::form::row(
+            crate::tr!("cui", "prop-help"),
+            field(CmdField::Help, &command.help),
+        ),
         kit::form::row(
             crate::tr!("cui", "prop-image-small"),
             field(CmdField::Small, &image_text(&command.small)),
@@ -106,7 +109,7 @@ pub(super) fn command_props<'a>(
             msg(Msg::RevertCommand(id.to_string())),
         ));
     }
-    if !is_shipped(&ctx.base, id) {
+    if !is_shipped(ctx.base, id) {
         buttons.push(kit::form::button(
             crate::tr!("cui", "delete-command"),
             msg(Msg::DeleteCommand(id.to_string())),
@@ -342,7 +345,10 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             // A whole menu has no properties of its own here: its alias
             // says when it shows.
             if state.menu.as_ref().is_none_or(|(_, path)| path.is_empty()) {
-                parts.push(kit::form::hint(crate::tr!("cui", "shortcut-menus-hint"), false));
+                parts.push(kit::form::hint(
+                    crate::tr!("cui", "shortcut-menus-hint"),
+                    false,
+                ));
             } else {
                 parts.extend(menu_props(ctx));
             }
@@ -399,7 +405,10 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         Some(MenuItem::Item(tool)) => {
             let mut out = vec![
                 kit::form::section(crate::tr!("cui", "menu-item-props")),
-                kit::form::row(crate::tr!("cui", "prop-label"), field(&tool.label, Msg::Label)),
+                kit::form::row(
+                    crate::tr!("cui", "prop-label"),
+                    field(&tool.label, Msg::Label),
+                ),
                 kit::form::row(
                     crate::tr!("cui", "prop-shortcut"),
                     field(&tool.shortcut, Msg::MenuShortcut),

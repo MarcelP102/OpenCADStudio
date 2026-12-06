@@ -268,6 +268,7 @@ impl OpenCADStudio {
             active: self.tool_active(super::super::ModalKind::Cui),
             ribbon: Some(&self.ribbon),
             base: cui.base_commands(),
+            below_user: cui.below_user(),
             toolbar_look: Some(crate::ui::window::cui_editor::ToolbarLook {
                 size: self.toolbar_button_size(),
                 flyout_last: &self.prefs.flyout_last,

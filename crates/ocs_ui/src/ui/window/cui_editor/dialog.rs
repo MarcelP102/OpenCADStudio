@@ -6,7 +6,7 @@
 use iced::widget::{column, container, mouse_area, scrollable, text_input, Space};
 use iced::{Element, Length};
 
-use super::{msg, Ctx, Dialog, Msg, TitleFor, ToolField};
+use super::{msg, Ctx, Dialog, Msg, TitleFor, ToolDraft, ToolField};
 use crate::ui::kit;
 use crate::ui::message::Message;
 use crate::ui::style::form::field_style;
@@ -92,96 +92,7 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
             picked,
             toolbox,
             draft,
-        } => {
-            // Which: an available tool, or a new one, in a framed group.
-            let choice = container(column![
-                kit::form::radio(
-                    crate::tr!("cui", "select-tool"),
-                    !create,
-                    msg(Msg::DialogCreate(false)),
-                ),
-                kit::form::radio(
-                    crate::tr!("cui", "create-tool"),
-                    *create,
-                    msg(Msg::DialogCreate(true)),
-                ),
-            ])
-            .width(Length::Fill)
-            .padding(km::line())
-            .style(super::well_style);
-            // The fields show the picked tool, greyed; for a new tool they
-            // are typed into.
-            let empty = super::ToolDraft::default();
-            let shown = if *create {
-                draft
-            } else {
-                picked.as_ref().unwrap_or(&empty)
-            };
-            let tool_field = |name: String, value: &str, field: ToolField| {
-                kit::form::row(name, tool_input(value, create.then_some(field)))
-            };
-            let mut parts = vec![
-                choice.into(),
-                kit::form::row(
-                    crate::tr!("cui", "prop-toolbox"),
-                    tool_input(if *create { "" } else { toolbox }, None),
-                ),
-                tool_field(
-                    crate::tr!("cui", "prop-title"),
-                    &shown.title,
-                    ToolField::Title,
-                ),
-                tool_field(crate::tr!("cui", "prop-help"), &shown.help, ToolField::Help),
-                tool_field(
-                    crate::tr!("cui", "prop-command"),
-                    &shown.command,
-                    ToolField::Command,
-                ),
-                tool_field(
-                    crate::tr!("cui", "prop-image"),
-                    &shown.image,
-                    ToolField::Image,
-                ),
-            ];
-            if *create {
-                parts.push(kit::form::hint(crate::tr!("cui", "image-hint"), false));
-            }
-            // The tools to pick from, still while a new one is made.
-            parts.push(
-                kit::search_field(&crate::tr!("cui", "search"), &ctx.state.search, |s| {
-                    msg(Msg::Search(s))
-                })
-                .into(),
-            );
-            let rows = super::tools::rows(
-                ctx,
-                super::tools::Mode::Pick {
-                    picked: picked.as_ref(),
-                    enabled: !create,
-                },
-            );
-            parts.push(
-                container(scrollable(column(rows)).height(Length::Fill))
-                    .height(Length::Fixed(PICK_H))
-                    .width(Length::Fill)
-                    .padding(km::line())
-                    .style(super::well_style)
-                    .into(),
-            );
-            let ok = if *create {
-                !draft.command.trim().is_empty()
-            } else {
-                picked.is_some()
-            };
-            kit::form::popover_w(
-                crate::tr!("cui", "append-tool"),
-                close.clone(),
-                kit::form::rows(parts),
-                Some(ok_cancel(ok)),
-                TOOL_W,
-                Some(msg(Msg::DialogGrab)),
-            )
-        }
+        } => tool_dialog(ctx, *create, picked.as_ref(), toolbox, draft),
         Dialog::Manage => {
             let mut parts = vec![kit::form::section(crate::tr!("cui", "partials"))];
             if ctx.partials.is_empty() {
@@ -216,73 +127,8 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
                 )])),
             )
         }
-        Dialog::ObjectMenu { several } => {
-            use crate::ui::cui::shortcut::{object_alias, OBJECT_KINDS};
-            let several = *several;
-            let back = msg(Msg::Dialog(None));
-            let mut rows: Vec<Element<'a, Message>> = vec![
-                kit::form::hint(crate::tr!("cui", "object-menu-hint"), false),
-                kit::form::check(
-                    crate::tr!("cui", "object-menu-several"),
-                    several,
-                    Some(msg(Msg::Dialog(Some(Dialog::ObjectMenu { several: !several })))),
-                ),
-            ];
-            let mut kinds: Vec<(String, &str)> = OBJECT_KINDS
-                .iter()
-                .filter(|(key, _)| ctx.cui.shortcut_menu(&object_alias(key, several)).is_none())
-                .map(|(key, name)| (crate::t!(*name).into_owned(), *key))
-                .collect();
-            kinds.sort();
-            let list: Vec<Element<'a, Message>> = kinds
-                .into_iter()
-                .map(|(name, key)| {
-                    kit::tree_row(name)
-                        .active(true)
-                        .on_press(msg(Msg::NewObjectMenu(key.to_string())))
-                        .view()
-                })
-                .collect();
-            rows.push(
-                iced::widget::scrollable(iced::widget::column(list))
-                    .height(Length::Fixed(km::FORM_PICK_LIST_H))
-                    .into(),
-            );
-            popover(
-                crate::tr!("cui", "new-object-menu"),
-                back.clone(),
-                kit::form::rows(rows),
-                Some(kit::form::footer(vec![kit::form::button(
-                    crate::tr!("cui", "cancel"),
-                    back,
-                )])),
-            )
-        }
-        Dialog::ConfirmDelete(id) => {
-            let back = msg(Msg::DeleteCommandAnswer(false));
-            let name = ctx
-                .cui
-                .command(id)
-                .map_or_else(|| id.clone(), |c| c.name.clone());
-            let places = crate::ui::cui::command::places_of(ctx.cui, id);
-            let text = if places.is_empty() {
-                crate::tr!("cui", "confirm-delete-unused", name = name)
-            } else {
-                crate::tr!("cui", "confirm-delete-text", name = name, places = places.join(", "))
-            };
-            popover(
-                crate::tr!("cui", "delete-command"),
-                back.clone(),
-                kit::form::rows(vec![kit::form::hint(text, false)]),
-                Some(kit::form::footer(vec![
-                    kit::form::button(
-                        crate::tr!("cui", "delete"),
-                        msg(Msg::DeleteCommandAnswer(true)),
-                    ),
-                    kit::form::button(crate::tr!("cui", "cancel"), back),
-                ])),
-            )
-        }
+        Dialog::ObjectMenu { several } => object_menu_dialog(ctx, *several),
+        Dialog::ConfirmDelete(id) => confirm_delete_dialog(ctx, id),
         Dialog::ConfirmClose => {
             let back = msg(Msg::CloseAnswer(None));
             popover(
@@ -332,6 +178,183 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
 }
 
 /// A popover of the window, moved by its head.
+
+/// "Add tool…": an available tool, or a new one typed into the fields.
+fn tool_dialog<'a>(
+    ctx: &Ctx<'a>,
+    create: bool,
+    picked: Option<&ToolDraft>,
+    toolbox: &str,
+    draft: &ToolDraft,
+) -> Element<'a, Message> {
+    let close = msg(Msg::Dialog(None));
+    // Which: an available tool, or a new one, in a framed group.
+    let choice = container(column![
+        kit::form::radio(
+            crate::tr!("cui", "select-tool"),
+            !create,
+            msg(Msg::DialogCreate(false)),
+        ),
+        kit::form::radio(
+            crate::tr!("cui", "create-tool"),
+            create,
+            msg(Msg::DialogCreate(true)),
+        ),
+    ])
+    .width(Length::Fill)
+    .padding(km::line())
+    .style(super::well_style);
+    // The fields show the picked tool, greyed; for a new tool they
+    // are typed into.
+    let empty = super::ToolDraft::default();
+    let shown = if create {
+        draft
+    } else {
+        picked.unwrap_or(&empty)
+    };
+    let tool_field = |name: String, value: &str, field: ToolField| {
+        kit::form::row(name, tool_input(value, create.then_some(field)))
+    };
+    let mut parts = vec![
+        choice.into(),
+        kit::form::row(
+            crate::tr!("cui", "prop-toolbox"),
+            tool_input(if create { "" } else { toolbox }, None),
+        ),
+        tool_field(
+            crate::tr!("cui", "prop-title"),
+            &shown.title,
+            ToolField::Title,
+        ),
+        tool_field(crate::tr!("cui", "prop-help"), &shown.help, ToolField::Help),
+        tool_field(
+            crate::tr!("cui", "prop-command"),
+            &shown.command,
+            ToolField::Command,
+        ),
+        tool_field(
+            crate::tr!("cui", "prop-image"),
+            &shown.image,
+            ToolField::Image,
+        ),
+    ];
+    if create {
+        parts.push(kit::form::hint(crate::tr!("cui", "image-hint"), false));
+    }
+    // The tools to pick from, still while a new one is made.
+    parts.push(
+        kit::search_field(&crate::tr!("cui", "search"), &ctx.state.search, |s| {
+            msg(Msg::Search(s))
+        })
+        .into(),
+    );
+    let rows = super::tools::rows(
+        ctx,
+        super::tools::Mode::Pick {
+            picked,
+            enabled: !create,
+        },
+    );
+    parts.push(
+        container(scrollable(column(rows)).height(Length::Fill))
+            .height(Length::Fixed(PICK_H))
+            .width(Length::Fill)
+            .padding(km::line())
+            .style(super::well_style)
+            .into(),
+    );
+    let ok = if create {
+        !draft.command.trim().is_empty()
+    } else {
+        picked.is_some()
+    };
+    kit::form::popover_w(
+        crate::tr!("cui", "append-tool"),
+        close.clone(),
+        kit::form::rows(parts),
+        Some(ok_cancel(ok)),
+        TOOL_W,
+        Some(msg(Msg::DialogGrab)),
+    )
+}
+
+/// "New Object Menu…": the kind of object, for one or `several`.
+fn object_menu_dialog<'a>(ctx: &Ctx<'a>, several: bool) -> Element<'a, Message> {
+    use crate::ui::cui::shortcut::{object_alias, OBJECT_KINDS};
+    let back = msg(Msg::Dialog(None));
+    let mut rows: Vec<Element<'a, Message>> = vec![
+        kit::form::hint(crate::tr!("cui", "object-menu-hint"), false),
+        kit::form::check(
+            crate::tr!("cui", "object-menu-several"),
+            several,
+            Some(msg(Msg::Dialog(Some(Dialog::ObjectMenu {
+                several: !several,
+            })))),
+        ),
+    ];
+    let mut kinds: Vec<(String, &str)> = OBJECT_KINDS
+        .iter()
+        .filter(|(key, _)| ctx.cui.shortcut_menu(&object_alias(key, several)).is_none())
+        .map(|(key, name)| (crate::t!(*name).into_owned(), *key))
+        .collect();
+    kinds.sort();
+    let list: Vec<Element<'a, Message>> = kinds
+        .into_iter()
+        .map(|(name, key)| {
+            kit::tree_row(name)
+                .active(true)
+                .on_press(msg(Msg::NewObjectMenu(key.to_string())))
+                .view()
+        })
+        .collect();
+    rows.push(
+        iced::widget::scrollable(iced::widget::column(list))
+            .height(Length::Fixed(km::FORM_PICK_LIST_H))
+            .into(),
+    );
+    popover(
+        crate::tr!("cui", "new-object-menu"),
+        back.clone(),
+        kit::form::rows(rows),
+        Some(kit::form::footer(vec![kit::form::button(
+            crate::tr!("cui", "cancel"),
+            back,
+        )])),
+    )
+}
+
+/// Delete command `id`: it names the places that use it, which go too.
+fn confirm_delete_dialog<'a>(ctx: &Ctx<'a>, id: &str) -> Element<'a, Message> {
+    let back = msg(Msg::DeleteCommandAnswer(false));
+    let name = ctx
+        .cui
+        .command(id)
+        .map_or_else(|| id.to_string(), |c| c.name.clone());
+    let places = crate::ui::cui::command::places_of(ctx.cui, id);
+    let text = if places.is_empty() {
+        crate::tr!("cui", "confirm-delete-unused", name = name)
+    } else {
+        crate::tr!(
+            "cui",
+            "confirm-delete-text",
+            name = name,
+            places = places.join(", ")
+        )
+    };
+    popover(
+        crate::tr!("cui", "delete-command"),
+        back.clone(),
+        kit::form::rows(vec![kit::form::hint(text, false)]),
+        Some(kit::form::footer(vec![
+            kit::form::button(
+                crate::tr!("cui", "delete"),
+                msg(Msg::DeleteCommandAnswer(true)),
+            ),
+            kit::form::button(crate::tr!("cui", "cancel"), back),
+        ])),
+    )
+}
+
 fn popover<'a>(
     title: String,
     on_close: Message,

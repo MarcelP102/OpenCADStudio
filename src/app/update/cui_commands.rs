@@ -37,6 +37,12 @@ impl OpenCADStudio {
                     state.command_filter = filter;
                     state.list = None;
                 }
+                return Ok(self.command_list_to_top());
+            }
+            Msg::ListScroll(offset, height) => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.list_view = (offset, height);
+                }
             }
             Msg::NewCommand => {
                 if let Some(id) =
@@ -49,7 +55,7 @@ impl OpenCADStudio {
                 }
             }
             Msg::RevertCommand(id) => {
-                let base = self.cui.base_commands();
+                let base = self.cui.base_commands().to_vec();
                 self.edit_cui(|user, _| {
                     edit_command::revert_command(user, &base, &id)
                         .then_some(())
@@ -70,7 +76,7 @@ impl OpenCADStudio {
                     return Ok(Task::none());
                 };
                 if yes {
-                    let base = self.cui.base_commands();
+                    let base = self.cui.base_commands().to_vec();
                     if self
                         .edit_cui(|user, resolved| {
                             edit_command::delete_command(user, resolved, &base, &id)
@@ -138,6 +144,18 @@ impl OpenCADStudio {
             msg => return Err(msg),
         }
         Ok(Task::none())
+    }
+
+    /// The Command List back at its top (a new filter or search lists other
+    /// rows).
+    pub(super) fn command_list_to_top(&mut self) -> Task<Message> {
+        if let Some(state) = self.cui_editor.as_mut() {
+            state.list_view.0 = 0.0;
+        }
+        iced::widget::operation::snap_to(
+            iced::widget::Id::new(crate::ui::window::cui_editor::tools::LIST_ID),
+            iced::widget::scrollable::RelativeOffset::START,
+        )
     }
 
     /// The command the properties show: the Command List's pick, else the
@@ -445,5 +463,23 @@ mod tests {
         app.cui_editor = None;
         let _ = app.open_customize(None);
         assert!(app.cui_editor.as_ref().unwrap().note.is_none());
+    }
+
+    /// The Command List keeps where it is scrolled (only the rows there
+    /// are built); a new filter or search takes it back to the top.
+    #[test]
+    fn the_command_list_follows_its_scroll_and_a_new_filter_resets_it() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = open();
+        editor(&mut app, Msg::ListScroll(360.0, 240.0));
+        assert_eq!(app.cui_editor.as_ref().unwrap().list_view, (360.0, 240.0));
+        editor(
+            &mut app,
+            Msg::CommandFilter(crate::ui::window::cui_editor::CommandFilter::All),
+        );
+        assert_eq!(app.cui_editor.as_ref().unwrap().list_view.0, 0.0);
+        editor(&mut app, Msg::ListScroll(90.0, 240.0));
+        editor(&mut app, Msg::Search("line".into()));
+        assert_eq!(app.cui_editor.as_ref().unwrap().list_view.0, 0.0);
     }
 }

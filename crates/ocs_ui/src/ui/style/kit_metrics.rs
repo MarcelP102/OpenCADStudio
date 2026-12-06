@@ -168,6 +168,10 @@ const _: () = {
 // ── Windows: popovers and dialogs (`kit::form`, mockup B) ─────────────────
 
 /// Width of a popover.
+/// The height a long list that builds only its rows in view assumes is
+/// visible before it has reported its own (the Customize window's Command
+/// List).
+pub const LIST_FIRST_VIEW_H: f32 = 480.0;
 /// The height of a form's list to pick one entry from (the Customize
 /// window's New Object Menu).
 pub const FORM_PICK_LIST_H: f32 = 220.0;

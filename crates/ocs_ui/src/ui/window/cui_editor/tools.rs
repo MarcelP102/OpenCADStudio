@@ -193,15 +193,9 @@ fn found(needle: &str, text: &str) -> bool {
     needle.is_empty() || text.to_lowercase().contains(needle)
 }
 
-/// The Command List: what its filter lists (the customization's commands,
-/// every command OCS knows, or one toolbar's tools), narrowed by the
-/// search. A press picks a command (its properties show) and may drag it
-/// into the tree; a double-click adds it after the picked row.
-pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
-    use crate::ui::cui::edit_command::is_edited;
+/// The Command List's head: its title, New command, and the filter.
+pub fn head<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     let state = ctx.state;
-    let needle = state.search.trim().to_lowercase();
-    // The filter, then New command.
     let mut filters = vec![CommandFilter::Cui, CommandFilter::All];
     let mut labels = vec![
         crate::tr!("cui", "filter-cui"),
@@ -219,7 +213,7 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     let pick = move |i: usize| Msg::CommandFilter(filters.get(i).cloned().unwrap_or_default());
     // The title and New command, then the filter under them: the pane is
     // too narrow for the three on one line.
-    let head = iced::widget::column![
+    iced::widget::column![
         iced::widget::row![
             iced::widget::text(crate::tr!("cui", "command-list")).size(crate::ui::style::text::UI),
             iced::widget::Space::new().width(iced::Length::Fill),
@@ -230,11 +224,36 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
         super::props::select(ctx, "command-filter", current, options, pick),
     ]
     .spacing(km::FORM_BUTTON_GAP)
-    // Clear of the pane's scroll bar.
-    .padding(iced::Padding::ZERO.right(km::SCROLLBAR_W));
-    let mut out: Vec<Element<'a, Message>> = vec![head.into()];
-    let edited = crate::tr!("cui", "edited");
-    match &state.command_filter {
+    .into()
+}
+
+/// The id the Command List's scrolling area goes by: a new filter or search
+/// takes it back to the top.
+pub const LIST_ID: &str = "cui-command-list";
+
+/// Rows built beyond either edge of the visible part, so a quick scroll
+/// does not show a blank before the next frame.
+const OVERSCAN: usize = 4;
+
+/// One entry of the Command List, before it is drawn.
+enum Entry<'b> {
+    Command(&'b CommandDef),
+    Name(&'static str),
+    Tool(&'b Tool),
+}
+
+/// The Command List: what its filter lists (the customization's commands,
+/// every command OCS knows, or one toolbar's tools), narrowed by the
+/// search. A press picks a command (its properties show) and may drag it
+/// into the tree; a double-click adds it after the picked row.
+///
+/// Only the rows in view are built (the window is rebuilt on every frame
+/// of the drawing too): the rest is room of the same height, so the scroll
+/// bar is right.
+pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
+    let state = ctx.state;
+    let needle = state.search.trim().to_lowercase();
+    let entries: Vec<Entry<'a>> = match &state.command_filter {
         CommandFilter::Cui => {
             let mut commands: Vec<&CommandDef> = ctx
                 .cui
@@ -242,66 +261,103 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 .iter()
                 .filter(|c| found(&needle, &c.name) || found(&needle, &c.macro_))
                 .collect();
-            commands.sort_by_key(|c| crate::ui::toolbars::button::title(&c.name).to_lowercase());
-            for command in commands {
+            commands
+                .sort_by_cached_key(|c| crate::ui::toolbars::button::title(&c.name).to_lowercase());
+            commands.into_iter().map(Entry::Command).collect()
+        }
+        CommandFilter::All => crate::command::all_registered_command_names()
+            .into_iter()
+            .filter(|n| found(&needle, n))
+            .map(Entry::Name)
+            .collect(),
+        CommandFilter::Toolbox(wanted) => toolboxes(&ctx.toolboxes, &state.search)
+            .into_iter()
+            .filter(|(title, _)| title == wanted)
+            .flat_map(|(_, tools)| tools)
+            .map(Entry::Tool)
+            .collect(),
+    };
+    let (offset, view_h) = state.list_view;
+    let view_h = if view_h > 0.0 {
+        view_h
+    } else {
+        km::LIST_FIRST_VIEW_H
+    };
+    let first = ((offset.max(0.0) / km::ROW_H) as usize).saturating_sub(OVERSCAN);
+    let shown = (view_h / km::ROW_H).ceil() as usize + 2 * OVERSCAN;
+    let first = first.min(entries.len());
+    let last = (first + shown).min(entries.len());
+    // The shipped commands the user changed, once rather than per row.
+    let edited: std::collections::HashSet<&str> = ctx
+        .user
+        .commands
+        .iter()
+        .filter(|c| crate::ui::cui::edit_command::is_shipped(ctx.base, &c.id))
+        .map(|c| c.id.as_str())
+        .collect();
+    let edited_mark = crate::tr!("cui", "edited");
+    let mut out: Vec<Element<'a, Message>> = Vec::with_capacity(last - first + 2);
+    out.push(
+        iced::widget::Space::new()
+            .height(first as f32 * km::ROW_H)
+            .into(),
+    );
+    for entry in &entries[first..last] {
+        out.push(match entry {
+            Entry::Command(command) => {
                 let mut title = crate::ui::toolbars::button::title(&command.name);
-                if is_edited(ctx.user, &ctx.base, &command.id) {
-                    title = format!("{title}  ({edited})");
+                if edited.contains(command.id.as_str()) {
+                    title = format!("{title}  ({edited_mark})");
                 }
                 let draft = command_draft(command);
-                let row = tree_row(title)
+                tree_row(title)
                     .depth(1)
                     .icon(crate::ui::icons::tool(draft_picture(&draft), km::ROW_ICON))
                     .selected(state.command_pick.as_deref() == Some(command.id.as_str()))
                     .active(ctx.active)
                     .on_press(msg(Msg::PickCommand(Some(command.id.clone()))))
-                    .on_double_click(msg(Msg::AddTool(draft)));
-                out.push(row.view());
+                    .on_double_click(msg(Msg::AddTool(draft)))
+                    .view()
             }
-        }
-        CommandFilter::All => {
-            let names = crate::command::all_registered_command_names();
-            for name in names.into_iter().filter(|n| found(&needle, n)) {
+            Entry::Name(name) => {
                 let draft = command_tool(&ctx.cui.menus, name);
                 let bytes = crate::modules::registry::command_icon(name)
                     .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon);
-                let row = tree_row(name.to_string())
+                tree_row(name.to_string())
                     .depth(1)
                     .icon(crate::ui::icons::tool(bytes, km::ROW_ICON))
                     .active(ctx.active)
                     .on_press(msg(Msg::DragTool(draft.clone())))
-                    .on_double_click(msg(Msg::AddTool(draft)));
-                out.push(row.view());
+                    .on_double_click(msg(Msg::AddTool(draft)))
+                    .view()
             }
-        }
-        CommandFilter::Toolbox(wanted) => {
-            for (_, tools) in toolboxes(&ctx.toolboxes, &state.search)
-                .into_iter()
-                .filter(|(title, _)| title == wanted)
-            {
-                for tool in tools {
-                    let draft = ToolDraft::of(tool);
-                    let picked = !tool.cmd.is_empty()
-                        && state.command_pick.as_deref() == Some(tool.cmd.as_str());
-                    let press = if tool.cmd.is_empty() {
-                        Msg::DragTool(draft.clone())
-                    } else {
-                        Msg::PickCommand(Some(tool.cmd.clone()))
-                    };
-                    let row = tree_row(crate::ui::toolbars::button::title(&tool.title))
-                        .depth(1)
-                        .icon(crate::ui::icons::tool(
-                            crate::ui::toolbars::button::tool_picture(tool, None),
-                            km::ROW_ICON,
-                        ))
-                        .selected(picked)
-                        .active(ctx.active)
-                        .on_press(msg(press))
-                        .on_double_click(msg(Msg::AddTool(draft)));
-                    out.push(row.view());
-                }
+            Entry::Tool(tool) => {
+                let draft = ToolDraft::of(tool);
+                let picked = !tool.cmd.is_empty()
+                    && state.command_pick.as_deref() == Some(tool.cmd.as_str());
+                let press = if tool.cmd.is_empty() {
+                    Msg::DragTool(draft.clone())
+                } else {
+                    Msg::PickCommand(Some(tool.cmd.clone()))
+                };
+                tree_row(crate::ui::toolbars::button::title(&tool.title))
+                    .depth(1)
+                    .icon(crate::ui::icons::tool(
+                        crate::ui::toolbars::button::tool_picture(tool, None),
+                        km::ROW_ICON,
+                    ))
+                    .selected(picked)
+                    .active(ctx.active)
+                    .on_press(msg(press))
+                    .on_double_click(msg(Msg::AddTool(draft)))
+                    .view()
             }
-        }
+        });
     }
+    out.push(
+        iced::widget::Space::new()
+            .height((entries.len() - last) as f32 * km::ROW_H)
+            .into(),
+    );
     column(out).into()
 }

@@ -1390,8 +1390,6 @@ pub enum SnapMsg {
     OverrideFrom,
     /// Snap Overrides ▸ None: the next pick ignores object snaps.
     OverrideNone,
-    /// Close the one-shot snap override menu without picking.
-    OverrideClose,
     MarkerColorChanged(String),
     /// Change the object-snap marker size in pixels (1–20, SNAPMARKERSIZE).
     MarkerSizeChanged(u8),

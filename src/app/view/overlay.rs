@@ -25,7 +25,6 @@ use iced::{
 };
 use crate::app::update::qselect::QSelectMsg;
 use crate::ui::messages::MTextMsg;
-use crate::ui::messages::SnapMsg;
 use crate::ui::messages::TableMsg;
 use crate::ui::command_line::CommandLineMsg;
 use crate::ui::messages::TextInlineMsg;
@@ -2235,114 +2234,6 @@ pub(super) fn viewport_quad_overlay<'a>(
         position_canvas_overlay_clamped(quad.anchor, bottom_inset, offset, content)
     ]
     .into()
-}
-
-/// One-shot snap override menu (Shift+RMB, #337): a cursor-anchored grid of
-/// snap ICONS only — the names show as hover tooltips, with the letter that
-/// picks each from the keyboard. Picking one applies that snap to just the
-/// next point pick; MTP and FROM instead suspend the prompt to compute a point.
-pub(super) fn snap_override_overlay(pos: iced::Point) -> Element<'static, Message> {
-    const COLS: usize = 4;
-
-    let cell_icon =
-        |icon: &'static [u8], label: String, msg: Message| -> Element<'static, Message> {
-            let icon = container(crate::ui::icons::themed::<Message>(icon, 16.0))
-                .width(26)
-                .height(26)
-                .align_x(iced::Center)
-                .align_y(iced::Center);
-            let btn = button(icon)
-                .on_press(msg)
-                .style(|theme: &Theme, status| button::Style {
-                    background: matches!(status, button::Status::Hovered | button::Status::Pressed)
-                        .then_some(Background::Color(theme.palette().primary.weak.color)),
-                    border: Border::default(),
-                    text_color: theme.palette().background.base.text,
-                    ..Default::default()
-                })
-                .padding(2);
-            iced::widget::tooltip(
-                btn,
-                container(text(label).size(11))
-                    .style(|theme: &Theme| {
-                        let palette = theme.palette();
-                        container::Style {
-                            background: Some(Background::Color(palette.background.strong.color)),
-                            border: Border {
-                                color: palette.background.neutral.color,
-                                width: 1.0,
-                                radius: 2.0.into(),
-                            },
-                            text_color: Some(palette.background.strong.text),
-                            ..Default::default()
-                        }
-                    })
-                    .padding([2, 6]),
-                iced::widget::tooltip::Position::Bottom,
-            )
-            .into()
-        };
-
-    // Point modifiers follow the snaps, with the same icon-only cells.
-    let mut cells: Vec<Element<'static, Message>> =
-        Vec::with_capacity(crate::snap::ALL_SNAP_MODES.len() + 2);
-    for &(snap_type, _glyph, label) in crate::snap::ALL_SNAP_MODES {
-        // The tooltip teaches the letter that picks the cell from the keyboard.
-        let label = match crate::snap::override_menu_key(snap_type) {
-            Some(key) => format!("{} ({key})", t!(label)),
-            None => t!(label).into_owned(),
-        };
-        cells.push(cell_icon(
-            crate::ui::icons::osnap(snap_type),
-            label,
-            Message::Snap(SnapMsg::OverridePick(snap_type)),
-        ));
-    }
-    cells.push(cell_icon(
-        crate::ui::icons::mtp_icon(),
-        t!("Mid Between 2 Points (M2P)").into_owned(),
-        Message::Snap(SnapMsg::OverrideMtp),
-    ));
-    cells.push(cell_icon(
-        crate::ui::icons::from_icon(),
-        format!("{} (F)", t!("From")),
-        Message::Snap(SnapMsg::OverrideFrom),
-    ));
-    let mut grid = column![].spacing(2);
-    while !cells.is_empty() {
-        let n = cells.len().min(COLS);
-        let mut r = row![].spacing(2);
-        for c in cells.drain(..n) {
-            r = r.push(c);
-        }
-        grid = grid.push(r);
-    }
-
-    let panel = container(grid)
-        .style(|theme: &Theme| {
-            let palette = theme.palette();
-            container::Style {
-                background: Some(Background::Color(palette.background.weak.color)),
-                border: Border {
-                    color: palette.background.neutral.color,
-                    width: 1.0,
-                    radius: 4.0.into(),
-                },
-                ..Default::default()
-            }
-        })
-        .padding(4);
-
-    // Full-screen click-catcher closes on an outside click.
-    let catcher = mouse_area(
-        container(iced::widget::Space::new().width(Fill).height(Fill))
-            .width(Fill)
-            .height(Fill),
-    )
-    .on_press(Message::Snap(SnapMsg::OverrideClose))
-    .on_right_press(Message::Snap(SnapMsg::OverrideClose));
-
-    stack![catcher, position_canvas_overlay(pos, panel.into())].into()
 }
 
 // ── Quick Select panel ─────────────────────────────────────────────────────

@@ -461,7 +461,9 @@ pub fn build_context_menu(
     open_submenu: Option<SubmenuId>,
 ) -> ContextMenu {
     let mut rows = shortcut_rows::rows(cui, ctx, known, open_submenu);
-    if matches!(ctx, MenuContext::Idle { .. }) {
+    // The menus whose rows have no keywords of their own: each row's first
+    // letter picks it (shared letters cycle).
+    if matches!(ctx, MenuContext::Idle { .. } | MenuContext::Snap) {
         give_mnemonics(&mut rows);
     }
     ContextMenu::from_rows(rows)
@@ -971,6 +973,9 @@ mod tests {
         assert_eq!(acts[..2], [MenuAction::Mtp, MenuAction::From]);
         assert!(acts.contains(&MenuAction::SnapOverride(SnapType::Endpoint)));
         assert!(acts.contains(&MenuAction::SnapOverrideNone));
+        // A letter picks a snap, as on the menu's keyboard.
+        let menu = build(&MenuContext::Snap, None);
+        assert!(menu.selectable().iter().all(|s| s.mnemonic.is_some()));
     }
 
     /// A row the user adds to Default shows there, with its own label and

@@ -12,6 +12,73 @@ use crate::ui::window::cui_editor::{
     Dialog, Draft, Drag, Msg, Node, TitleFor, ToolDraft, ToolField, TreeTarget,
 };
 
+/// An edit of the open dialog: shown, moved by its head, or its fields.
+fn dialog_edit(state: &mut crate::ui::window::cui_editor::State, msg: Msg) {
+    match msg {
+        Msg::Dialog(dialog) => {
+            state.tree_menu = None;
+            state.list = None;
+            state.dialog = dialog;
+            state.dialog_at = iced::Vector::ZERO;
+            state.dialog_grab = None;
+        }
+        Msg::DialogGrab => state.dialog_grab = Some(None),
+        Msg::DialogMove(at) => {
+            if let Some(last) = state.dialog_grab.as_mut() {
+                // The pointer's moves are only heard over the window,
+                // so the head under it stays inside.
+                if let Some(from) = *last {
+                    state.dialog_at = state.dialog_at + (at - from);
+                }
+                *last = Some(at);
+            }
+        }
+        Msg::DialogDrop => state.dialog_grab = None,
+        Msg::DialogTitle(text) => {
+            if let Some(Dialog::Title(_, title)) = state.dialog.as_mut() {
+                *title = text;
+            }
+        }
+        Msg::DialogCreate(on) => {
+            if let Some(Dialog::Tool {
+                create,
+                picked,
+                draft,
+                ..
+            }) = state.dialog.as_mut()
+            {
+                *create = on;
+                // The picked tool's text, now to edit into a new one.
+                if on && *draft == ToolDraft::default() {
+                    if let Some(picked) = picked {
+                        *draft = picked.clone();
+                    }
+                }
+            }
+        }
+        Msg::DialogPick(tool, from) => {
+            if let Some(Dialog::Tool {
+                picked, toolbox, ..
+            }) = state.dialog.as_mut()
+            {
+                *picked = Some(tool);
+                *toolbox = from;
+            }
+        }
+        Msg::DialogField(field, text) => {
+            if let Some(Dialog::Tool { draft, .. }) = state.dialog.as_mut() {
+                match field {
+                    ToolField::Title => draft.title = text,
+                    ToolField::Help => draft.help = text,
+                    ToolField::Command => draft.command = text,
+                    ToolField::Image => draft.image = text,
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 fn error_text(error: EditError) -> String {
     match error {
         EditError::BadTitle => crate::tr!("cui", "bad-title"),
@@ -223,7 +290,10 @@ impl OpenCADStudio {
         // Applying, closing and the partial files act on what is in effect;
         // every other message edits the working copy.
         // A Ribbon tab property typed and not entered counts as entered.
-        if matches!(msg, Msg::Ok | Msg::Apply | Msg::Cancel | Msg::Close | Msg::Tab(_)) {
+        if matches!(
+            msg,
+            Msg::Ok | Msg::Apply | Msg::Cancel | Msg::Close | Msg::Tab(_)
+        ) {
             self.with_cui_draft(|app| app.commit_ribbon_draft());
         }
         match msg {
@@ -330,7 +400,10 @@ impl OpenCADStudio {
             .cui_editor
             .as_ref()
             .is_some_and(|s| s.node == Node::Toolbars);
-        if draft.title.trim().is_empty() && draft.help.trim().is_empty() && draft.image.trim().is_empty() {
+        if draft.title.trim().is_empty()
+            && draft.help.trim().is_empty()
+            && draft.image.trim().is_empty()
+        {
             return;
         }
         self.edit_picked_place(move |tool| {
@@ -479,66 +552,14 @@ impl OpenCADStudio {
                 }
             }
             Msg::MenuClose => state.tree_menu = None,
-            Msg::Dialog(dialog) => {
-                state.tree_menu = None;
-                state.list = None;
-                state.dialog = dialog;
-                state.dialog_at = iced::Vector::ZERO;
-                state.dialog_grab = None;
-            }
-            Msg::DialogGrab => state.dialog_grab = Some(None),
-            Msg::DialogMove(at) => {
-                if let Some(last) = state.dialog_grab.as_mut() {
-                    // The pointer's moves are only heard over the window,
-                    // so the head under it stays inside.
-                    if let Some(from) = *last {
-                        state.dialog_at = state.dialog_at + (at - from);
-                    }
-                    *last = Some(at);
-                }
-            }
-            Msg::DialogDrop => state.dialog_grab = None,
-            Msg::DialogTitle(text) => {
-                if let Some(Dialog::Title(_, title)) = state.dialog.as_mut() {
-                    *title = text;
-                }
-            }
-            Msg::DialogCreate(on) => {
-                if let Some(Dialog::Tool {
-                    create,
-                    picked,
-                    draft,
-                    ..
-                }) = state.dialog.as_mut()
-                {
-                    *create = on;
-                    // The picked tool's text, now to edit into a new one.
-                    if on && *draft == ToolDraft::default() {
-                        if let Some(picked) = picked {
-                            *draft = picked.clone();
-                        }
-                    }
-                }
-            }
-            Msg::DialogPick(tool, from) => {
-                if let Some(Dialog::Tool {
-                    picked, toolbox, ..
-                }) = state.dialog.as_mut()
-                {
-                    *picked = Some(tool);
-                    *toolbox = from;
-                }
-            }
-            Msg::DialogField(field, text) => {
-                if let Some(Dialog::Tool { draft, .. }) = state.dialog.as_mut() {
-                    match field {
-                        ToolField::Title => draft.title = text,
-                        ToolField::Help => draft.help = text,
-                        ToolField::Command => draft.command = text,
-                        ToolField::Image => draft.image = text,
-                    }
-                }
-            }
+            Msg::Dialog(_)
+            | Msg::DialogGrab
+            | Msg::DialogMove(_)
+            | Msg::DialogDrop
+            | Msg::DialogTitle(_)
+            | Msg::DialogCreate(_)
+            | Msg::DialogPick(..)
+            | Msg::DialogField(..) => dialog_edit(state, msg),
             Msg::DialogOk => return Ok(self.cui_dialog_ok()),
             Msg::FoldToolbox(name) => {
                 if !state.open_toolboxes.remove(&name) {
@@ -775,9 +796,9 @@ impl OpenCADStudio {
                         }
                     }
                     None => {
-                        let main = self.cui.main().clone();
+                        let below = self.cui.below_user().clone();
                         if self
-                            .edit_cui(|user, _| edit::delete_toolbar(user, &main, &alias))
+                            .edit_cui(|user, _| edit::delete_toolbar(user, &below, &alias))
                             .is_some()
                         {
                             self.hide_toolbar(&alias);
@@ -805,9 +826,9 @@ impl OpenCADStudio {
                 let (Some(alias), _) = self.cui_pick() else {
                     return Ok(Task::none());
                 };
-                let main = self.cui.main().clone();
+                let below = self.cui.below_user().clone();
                 self.edit_cui(|user, _| {
-                    edit::revert_toolbar(user, &main, &alias)
+                    edit::revert_toolbar(user, &below, &alias)
                         .then_some(())
                         .ok_or(EditError::Missing)
                 });
@@ -966,6 +987,7 @@ impl OpenCADStudio {
                     state.matches = matches;
                     state.hit = 0;
                 }
+                return self.command_list_to_top();
             }
             Msg::FindNext(forward) => {
                 let commands = state.matches.len();
@@ -2096,7 +2118,8 @@ mod tests {
                 .map(|s| s.action)
                 .collect()
         };
-        let clipboard = MenuAction::ToggleSubmenu(crate::ui::popup::context_menu::SubmenuId::Clipboard);
+        let clipboard =
+            MenuAction::ToggleSubmenu(crate::ui::popup::context_menu::SubmenuId::Clipboard);
         assert!(shown(&app).contains(&clipboard));
         let default = app.cui.resolved().shortcut_menu(DEFAULT).unwrap().clone();
         let at = default
@@ -2112,10 +2135,20 @@ mod tests {
         editor(&mut app, Msg::AddCommand("CIRCLE".into()));
         let circle = MenuAction::Command("CIRCLE".into());
         assert!(shown(&app).contains(&circle));
-        let menu = |app: &OpenCADStudio| app.cui.resolved().shortcut_menu(DEFAULT).unwrap().items.clone();
+        let menu = |app: &OpenCADStudio| {
+            app.cui
+                .resolved()
+                .shortcut_menu(DEFAULT)
+                .unwrap()
+                .items
+                .clone()
+        };
         assert!(matches!(&menu(&app)[1], MenuItem::Item(t) if t.command == "CIRCLE"));
         editor(&mut app, Msg::SelectMenu((DEFAULT.into(), vec![1])));
-        editor(&mut app, Msg::DropOn(TreeTarget::Menu((DEFAULT.into(), vec![0]))));
+        editor(
+            &mut app,
+            Msg::DropOn(TreeTarget::Menu((DEFAULT.into(), vec![0]))),
+        );
         assert!(matches!(&menu(&app)[0], MenuItem::Item(t) if t.command == "CIRCLE"));
         editor(&mut app, Msg::SelectMenu((DEFAULT.into(), Vec::new())));
         editor(&mut app, Msg::Revert);

@@ -185,11 +185,7 @@ fn workspaces_name_known_toolbars() {
 #[test]
 fn the_default_toolbar_set_is_complete() {
     let file = main();
-    let titles: Vec<&str> = file
-        .toolbars
-        .iter()
-        .map(|t| t.title.as_str())
-        .collect();
+    let titles: Vec<&str> = file.toolbars.iter().map(|t| t.title.as_str()).collect();
     for title in [
         "Standard",
         "Styles",

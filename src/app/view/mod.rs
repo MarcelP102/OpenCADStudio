@@ -4145,13 +4145,6 @@ bg={bg_ms:.1}ms n={view_count}"
                 .unwrap_or_else(|| iced::widget::Space::new().width(0).height(0).into())
         };
 
-        let snap_override_layer: Element<'_, Message> = if let Some(pos) = self.snap_ui.snap_override_popup
-        {
-            overlay::snap_override_overlay(pos)
-        } else {
-            iced::widget::Space::new().width(0).height(0).into()
-        };
-
         let open_progress_layer: Element<'_, Message> = if let Some(p) = self
             .file_jobs.opening
             .as_ref()
@@ -4230,7 +4223,6 @@ bg={bg_ms:.1}ms n={view_count}"
             dropdown_layer,
             search_layer,
             ribbon_menu_layer,
-            snap_override_layer,
             open_progress_layer,
             keytip_layer,
         ];

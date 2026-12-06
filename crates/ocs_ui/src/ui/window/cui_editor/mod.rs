@@ -12,11 +12,11 @@
 pub mod commands;
 mod dialog;
 mod props;
-pub mod tools;
 pub mod ribbon;
+pub mod tools;
 mod tree;
-pub use tree::flyout_fold_key;
 pub use tree::control_name;
+pub use tree::flyout_fold_key;
 mod tree_menu;
 
 use std::collections::BTreeSet;
@@ -263,6 +263,9 @@ pub struct State {
     pub command_pick: Option<String>,
     /// What the Command List lists.
     pub command_filter: CommandFilter,
+    /// Where the Command List is scrolled to and how high its visible part
+    /// is: only the rows there are built.
+    pub list_view: (f32, f32),
     /// Said once, at the top of the window: the tools of a file read that
     /// got a command of their own.
     pub note: Option<String>,
@@ -393,6 +396,8 @@ pub enum Msg {
     PickCommand(Option<String>),
     /// What the Command List lists.
     CommandFilter(CommandFilter),
+    /// The Command List scrolled: its offset and visible height.
+    ListScroll(f32, f32),
     /// A new command of the user's, picked.
     NewCommand,
     /// Put the shipped command back.
@@ -506,7 +511,10 @@ pub struct Ctx<'a> {
     pub toolbar_look: Option<ToolbarLook<'a>>,
     /// The commands of the shipped and partial files: a command among them
     /// is reverted, not deleted.
-    pub base: Vec<crate::ui::cui::command::CommandDef>,
+    pub base: &'a [crate::ui::cui::command::CommandDef],
+    /// The shipped and partial files merged, without the user's: what a
+    /// toolbar or menu reverts to.
+    pub below_user: &'a CuiFile,
 }
 
 /// The toolbars' button size, flyout faces and controls, for the toolbar
@@ -552,7 +560,21 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         Tab::ALL.iter().position(|t| *t == tab).unwrap_or(0),
     );
     let tree = well(scrollable(tree::view(&ctx)).height(Length::Fill), trees_h);
-    let available = well(scrollable(tools::view(&ctx)).height(Length::Fill), trees_h);
+    // The Command List's head stays put; its rows scroll, and only those in
+    // view are built (see `tools::list`).
+    let list = scrollable(tools::list(&ctx))
+        .id(iced::widget::Id::new(tools::LIST_ID))
+        .on_scroll(|viewport| {
+            msg(Msg::ListScroll(
+                viewport.absolute_offset().y,
+                viewport.bounds().height,
+            ))
+        })
+        .height(Length::Fill);
+    let available = well(
+        column![tools::head(&ctx), list].spacing(km::FORM_BUTTON_GAP),
+        trees_h,
+    );
     let props = well(
         scrollable(container(props::view(&ctx)).padding(km::FORM_TILE_PAD)).height(Length::Fill),
         props_h,

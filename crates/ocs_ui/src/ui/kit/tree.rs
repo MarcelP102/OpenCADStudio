@@ -160,7 +160,8 @@ impl<'a> TreeRow<'a> {
             move |theme: &Theme| {
                 let mut style = row_style(selected, hovered && interactive)(theme);
                 if selected && !active {
-                    style.background = Some(Background::Color(chrome::row_selected_inactive(theme)));
+                    style.background =
+                        Some(Background::Color(chrome::row_selected_inactive(theme)));
                 }
                 style
             }

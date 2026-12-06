@@ -852,7 +852,11 @@ impl<'a> Widget<Message, Theme, Renderer> for CollapsePanels<'a> {
                     },
                     Background::Color(chrome::title_bar(theme)),
                 );
-                crate::ui::kit::dashed_outline(renderer, b.shrink(PLACEHOLDER_INSET), chrome::accent(theme));
+                crate::ui::kit::dashed_outline(
+                    renderer,
+                    b.shrink(PLACEHOLDER_INSET),
+                    chrome::accent(theme),
+                );
                 continue;
             }
             let level = levels[i];
@@ -947,19 +951,13 @@ impl<'a> Widget<Message, Theme, Renderer> for CollapsePanels<'a> {
             if is_btn(levels[left]) && is_btn(levels[right]) {
                 continue;
             }
-            let x = bounds[right].x;
             renderer.fill_quad(
-                renderer::Quad {
-                    bounds: Rectangle {
-                        x,
-                        y: wb.y,
-                        width: crate::ui::icons::hairline(),
-                        height: wb.height,
-                    },
-                    border: Border::default(),
-                    shadow: Shadow::default(),
-                    snap: true,
-                },
+                quad(
+                    bounds[right].x,
+                    wb.y,
+                    crate::ui::icons::hairline(),
+                    wb.height,
+                ),
                 Background::Color(chrome::page(theme)),
             );
         }

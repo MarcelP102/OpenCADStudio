@@ -148,7 +148,7 @@ fn sample() -> CuiFile {
 /// A panel with every part: buttons of each style, a sub-panel, a flyout,
 /// a control, a launcher and a slideout.
 fn ribbon_sample() -> ribbon::RibbonPanelDef {
-    use ribbon::{ButtonStyle, SplitDef, PanelItem, PanelRow, RibbonPanelDef};
+    use ribbon::{ButtonStyle, PanelItem, PanelRow, RibbonPanelDef, SplitDef};
     let button = |style| PanelItem::Button {
         tool: tool("p.circle", "Circle", "CIRCLE"),
         style,
@@ -233,12 +233,20 @@ fn a_partials_panels_and_tabs_get_its_group_and_the_user_replaces_by_alias() {
     let cui = merge::Cui::new(main_cui().clone(), vec![partial], user);
     let resolved = cui.resolved();
     let tab = resolved.ribbon_tab("ET:et-tab").expect("prefixed tab");
-    assert_eq!(tab.panels, vec!["ET:my-draw".to_string(), "elsewhere".to_string()]);
     assert_eq!(
-        resolved.ribbon_panel("ET:my-draw").map(|p| p.title.as_str()),
+        tab.panels,
+        vec!["ET:my-draw".to_string(), "elsewhere".to_string()]
+    );
+    assert_eq!(
+        resolved
+            .ribbon_panel("ET:my-draw")
+            .map(|p| p.title.as_str()),
         Some("Replaced")
     );
-    assert!(resolved.ribbon_tab(ribbon::MY_TOOLS).is_some(), "shipped My Tools tab");
+    assert!(
+        resolved.ribbon_tab(ribbon::MY_TOOLS).is_some(),
+        "shipped My Tools tab"
+    );
 }
 
 #[test]
@@ -496,6 +504,52 @@ mod merging {
 
         store::save_user(&CuiFile::default()).expect("removes");
         assert!(!folder.join("user.cui").exists());
+
+        // A file holding only a changed command, or only a right-click
+        // menu of the user's, is a file: kept, and read back.
+        let only = CuiFile {
+            commands: vec![command::CommandDef {
+                id: "line".into(),
+                name: "Line".into(),
+                macro_: "LINE".into(),
+                small: Some(Image::Builtin("mine".into())),
+                ..command::CommandDef::default()
+            }],
+            shortcut_menus: vec![Menu {
+                alias: "OBJECT_CIRCLE".into(),
+                title: "Circle Object".into(),
+                ..Menu::default()
+            }],
+            ..CuiFile::default()
+        };
+        store::save_user(&only).expect("saves");
+        assert!(folder.join("user.cui").exists());
+        let loaded = store::load();
+        assert_eq!(loaded.cui.user().commands, only.commands);
+        assert!(loaded.cui.user().shortcut_menu("OBJECT_CIRCLE").is_some());
+
+        // A file that cannot be read is kept aside before it is written over.
+        std::fs::write(folder.join("user.cui"), "<CustomizationGroup>").unwrap();
+        let _ = store::load();
+        assert!(folder.join("user.cui.bak").exists());
+        let _ = std::fs::remove_file(folder.join("user.cui.bak"));
+
+        // Two groups whose names make the same file name get a file each.
+        let group = |name: &str| CuiFile {
+            group: name.into(),
+            toolbars: vec![toolbar("t", vec![line()])],
+            ..CuiFile::default()
+        };
+        store::save_partials(&[group("ET Tools"), group("ET_Tools")]).expect("saves");
+        let groups: Vec<String> = store::load()
+            .cui
+            .partials()
+            .iter()
+            .map(|p| p.group.clone())
+            .collect();
+        assert_eq!(groups, ["ET Tools", "ET_Tools"]);
+
+        store::save_user(&CuiFile::default()).expect("removes");
         store::save_partials(&[]).expect("clears");
         assert!(store::load().cui.partials().is_empty());
     }
@@ -519,7 +573,10 @@ fn an_older_flyout_reads_as_a_split_button() {
     ));
     assert!(matches!(
         &items[1],
-        ribbon::PanelItem::Button { style: ribbon::ButtonStyle::SmallWithoutText, .. }
+        ribbon::PanelItem::Button {
+            style: ribbon::ButtonStyle::SmallWithoutText,
+            ..
+        }
     ));
 }
 
@@ -542,7 +599,6 @@ fn a_flyouts_toolbar_is_an_ordinary_toolbar() {
     let groups = crate::ui::toolbars::menu::groups(&file, &[]);
     assert!(groups[0].1.iter().any(|(alias, _)| alias == "fly-x"));
 }
-
 
 mod commands {
     use super::super::command::{adopt, id_for, places_of, plain_name, CommandDef};
@@ -607,7 +663,10 @@ mod commands {
         let MenuItem::Item(open) = &file.menus[0].items[0] else {
             panic!("an item")
         };
-        assert_eq!((open.cmd.as_str(), open.label.as_str()), ("open", "&Open..."));
+        assert_eq!(
+            (open.cmd.as_str(), open.label.as_str()),
+            ("open", "&Open...")
+        );
         let MenuItem::Item(plot) = &file.menus[0].items[1] else {
             panic!("an item")
         };
@@ -667,12 +726,42 @@ mod commands {
         assert_eq!(line.title, shipped.name);
         assert!(cui.user().commands.iter().all(|c| c.id != "line"));
         let text = write(cui.user());
-        assert!(text.contains(r#"<Tool id="mine.line" cmd="line"/>"#), "{text}");
+        assert!(
+            text.contains(r#"<Tool id="mine.line" cmd="line"/>"#),
+            "{text}"
+        );
         assert!(!text.contains("command=\""), "{text}");
         // ZOOM E's help differs from the shipped command's: it got its own,
         // and that is reported once.
-        let kept: Vec<&str> = cui.kept_apart().iter().map(|(_, k)| k.macro_.as_str()).collect();
+        let kept: Vec<&str> = cui
+            .kept_apart()
+            .iter()
+            .map(|(_, k)| k.macro_.as_str())
+            .collect();
         assert_eq!(kept, ["ZOOM E"]);
+    }
+
+    /// A tool of the user's whose macro only a partial file's command has
+    /// gets a command of its own: it keeps working when the partial is
+    /// unloaded.
+    #[test]
+    fn a_users_tool_never_depends_on_a_partial() {
+        let partial = CuiFile {
+            group: "ET".into(),
+            toolbars: vec![bar("blocks", vec![whole("b.x", "Group Tool", "ETGROUPTOOL")])],
+            ..CuiFile::default()
+        };
+        let user = CuiFile {
+            toolbars: vec![bar("mine", vec![whole("m.x", "Group Tool", "ETGROUPTOOL")])],
+            ..CuiFile::default()
+        };
+        let cui = Cui::new(main_cui().clone(), vec![partial], user);
+        let ToolbarItem::Tool(tool) = &cui.resolved().toolbar("mine").unwrap().items[0] else {
+            panic!("a tool")
+        };
+        assert!(!tool.cmd.starts_with("ET:"), "{}", tool.cmd);
+        assert!(cui.user().command(&tool.cmd).is_some());
+        assert!(cui.base_commands().iter().any(|c| c.id.starts_with("ET:")));
     }
 
     /// An override of a shipped command in the user's file changes every
@@ -693,7 +782,11 @@ mod commands {
         let resolved = cui.resolved();
         let ToolbarItem::Tool(button) = resolved
             .toolbar("standard")
-            .and_then(|t| t.items.iter().find(|i| matches!(i, ToolbarItem::Tool(t) if t.cmd == "open")))
+            .and_then(|t| {
+                t.items
+                    .iter()
+                    .find(|i| matches!(i, ToolbarItem::Tool(t) if t.cmd == "open"))
+            })
             .expect("Standard has Open")
         else {
             panic!("a tool")
@@ -703,7 +796,6 @@ mod commands {
         assert!(places_of(resolved, "open").len() >= 3);
     }
 }
-
 
 mod shortcut_menus {
     use super::super::shortcut::{self, migrate, object_kind};
@@ -769,16 +861,27 @@ mod shortcut_menus {
             custom: vec![("Zoom E".into(), "ZOOM E".into())],
             order: None,
         };
-        let (default, edit) = migrate(&custom, &shipped(shortcut::DEFAULT), &shipped(shortcut::EDIT));
+        let (default, edit) = migrate(
+            &custom,
+            &shipped(shortcut::DEFAULT),
+            &shipped(shortcut::EDIT),
+        );
         for menu in [&default, &edit] {
             let rows = commands(menu);
             assert!(!rows.contains(&"PROPERTIES".to_string()), "{rows:?}");
             assert_eq!(rows[0], "^C^C;");
             assert_eq!(rows[1..4], ["---", "ZOOM E", "---"]);
-            let Some(MenuItem::Sub(clip)) = menu.items.iter().find(|i| matches!(i, MenuItem::Sub(s) if s.alias == "Clipboard")) else {
+            let Some(MenuItem::Sub(clip)) = menu
+                .items
+                .iter()
+                .find(|i| matches!(i, MenuItem::Sub(s) if s.alias == "Clipboard"))
+            else {
                 panic!("Clipboard");
             };
-            assert!(clip.items.iter().all(|i| !matches!(i, MenuItem::Item(t) if t.command == "PASTEBLOCK")));
+            assert!(clip
+                .items
+                .iter()
+                .all(|i| !matches!(i, MenuItem::Item(t) if t.command == "PASTEBLOCK")));
         }
     }
 
@@ -796,7 +899,11 @@ mod shortcut_menus {
                 ContextEntry::Row("Undo".into()),
             ]),
         };
-        let (default, _) = migrate(&custom, &shipped(shortcut::DEFAULT), &shipped(shortcut::EDIT));
+        let (default, _) = migrate(
+            &custom,
+            &shipped(shortcut::DEFAULT),
+            &shipped(shortcut::EDIT),
+        );
         let rows = commands(&default);
         assert_eq!(rows[..5], ["^C^C;", "OPTIONS", "---", "LINE", "U"]);
         assert!(rows.contains(&"PROPERTIES".to_string()));

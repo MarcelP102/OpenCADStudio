@@ -185,23 +185,23 @@ fn families() -> &'static [&'static AppCommandFamily] {
 
 /// A point modifier a toolbar button sends (`_ENDP`, `_FROM`, ...): only
 /// these macro words, so a button running INSERT or INTERSECT stays a command.
-/// Whether command line `line` starts something OCS has: a command, an
-/// app command or prefix, a ribbon command, or a point modifier. The names
-/// are gathered once.
-pub(crate) fn starts_something(line: &str) -> bool {
-    static NAMES: std::sync::OnceLock<std::collections::HashSet<String>> =
-        std::sync::OnceLock::new();
-    let names = NAMES.get_or_init(|| {
-        crate::command::all_registered_command_names()
-            .into_iter()
-            .map(str::to_ascii_uppercase)
-            .chain(
-                inventory::iter::<AppCommandStart>
-                    .into_iter()
-                    .flat_map(|start| start.names.iter().map(|n| n.to_ascii_uppercase())),
-            )
-            .collect()
-    });
+/// Whether command line `line` starts something OCS has: a command or app
+/// command among `names` (see [`command_names`]), an app command prefix, a
+/// ribbon command, or a point modifier.
+/// The names of every command and app command, in capitals.
+pub(crate) fn command_names() -> std::collections::HashSet<String> {
+    crate::command::all_registered_command_names()
+        .into_iter()
+        .map(str::to_ascii_uppercase)
+        .chain(
+            inventory::iter::<AppCommandStart>
+                .into_iter()
+                .flat_map(|start| start.names.iter().map(|n| n.to_ascii_uppercase())),
+        )
+        .collect()
+}
+
+pub(crate) fn starts_something(names: &std::collections::HashSet<String>, line: &str) -> bool {
     // As written (after a leading `^C^C`), and without its `_`, `-` or `'`
     // prefix: either may be what a command, the ribbon or a point modifier
     // knows.

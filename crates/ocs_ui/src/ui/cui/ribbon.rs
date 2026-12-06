@@ -50,8 +50,7 @@ impl ButtonStyle {
         ButtonStyle::LargeWithoutText,
     ];
 
-    /// The name the customization files (ours, AutoCAD's and BricsCAD's)
-    /// give the style.
+    /// The name customization files give the style.
     pub fn key(self) -> &'static str {
         match self {
             ButtonStyle::LargeVertical => "LargeWithText",
@@ -199,7 +198,10 @@ impl SplitDef {
 /// One thing in a panel row.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PanelItem {
-    Button { tool: Tool, style: ButtonStyle },
+    Button {
+        tool: Tool,
+        style: ButtonStyle,
+    },
     Split(SplitDef),
     Control(ControlKind),
     /// Rows stacked inside the row.
@@ -232,13 +234,19 @@ pub struct RibbonPanelDef {
 impl RibbonPanelDef {
     /// The rows always shown.
     pub fn main_rows(&self) -> &[PanelRow] {
-        let end = self.slideout_from.unwrap_or(self.rows.len()).min(self.rows.len());
+        let end = self
+            .slideout_from
+            .unwrap_or(self.rows.len())
+            .min(self.rows.len());
         &self.rows[..end]
     }
 
     /// The rows of the slideout.
     pub fn slideout_rows(&self) -> &[PanelRow] {
-        let start = self.slideout_from.unwrap_or(self.rows.len()).min(self.rows.len());
+        let start = self
+            .slideout_from
+            .unwrap_or(self.rows.len())
+            .min(self.rows.len());
         &self.rows[start..]
     }
 

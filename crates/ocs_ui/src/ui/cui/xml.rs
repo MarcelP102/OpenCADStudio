@@ -31,13 +31,13 @@
 use std::fmt;
 use std::fmt::Write as _;
 
-use super::{
-    qat_position_from_key, qat_position_key, ButtonSize, ControlKind, CuiFile, Flyout, Image, Menu,
-    MenuItem, QatDef, Tool, Toolbar, ToolbarItem, ToolbarPos, Workspace, WorkspaceToolbar,
-};
 use super::command::CommandDef;
 use super::ribbon::{
     ButtonStyle, PanelItem, PanelRow, RibbonPanelDef, RibbonTabDef, SplitBehavior, SplitDef,
+};
+use super::{
+    qat_position_from_key, qat_position_key, ButtonSize, ControlKind, CuiFile, Flyout, Image, Menu,
+    MenuItem, QatDef, Tool, Toolbar, ToolbarItem, ToolbarPos, Workspace, WorkspaceToolbar,
 };
 use crate::ui::popup::context_menu::MenuCustomization;
 
@@ -712,7 +712,13 @@ fn write_workspace(out: &mut String, workspace: &Workspace, depth: usize) {
         Some(tabs) if tabs.is_empty() => open(out, depth + 1, "RibbonTabs", &[], true),
         Some(tabs) => {
             for alias in tabs {
-                open(out, depth + 1, "RibbonTab", &[("alias", alias.clone())], true);
+                open(
+                    out,
+                    depth + 1,
+                    "RibbonTab",
+                    &[("alias", alias.clone())],
+                    true,
+                );
             }
         }
         None => {}
@@ -722,7 +728,10 @@ fn write_workspace(out: &mut String, workspace: &Workspace, depth: usize) {
 }
 
 fn write_ribbon_panel(out: &mut String, panel: &RibbonPanelDef, depth: usize) {
-    let mut attrs = vec![("alias", panel.alias.clone()), ("title", panel.title.clone())];
+    let mut attrs = vec![
+        ("alias", panel.alias.clone()),
+        ("title", panel.title.clone()),
+    ];
     if let Some(command) = &panel.launcher {
         attrs.push(("launcher", command.clone()));
     }
@@ -740,7 +749,10 @@ fn write_ribbon_panel(out: &mut String, panel: &RibbonPanelDef, depth: usize) {
         }
         write_panel_row(out, row, depth + 1);
     }
-    if panel.slideout_from.is_some_and(|from| from >= panel.rows.len()) {
+    if panel
+        .slideout_from
+        .is_some_and(|from| from >= panel.rows.len())
+    {
         open(out, depth + 1, "Slideout", &[], true);
     }
     write_extra(out, &panel.extra, depth + 1);
@@ -755,7 +767,13 @@ fn write_panel_row(out: &mut String, row: &PanelRow, depth: usize) {
     for item in &row.items {
         match item {
             PanelItem::Button { tool, style } => {
-                open(out, depth + 1, "Button", &[("style", style.key().to_string())], false);
+                open(
+                    out,
+                    depth + 1,
+                    "Button",
+                    &[("style", style.key().to_string())],
+                    false,
+                );
                 write_tool(out, "Tool", tool, depth + 2);
                 close(out, depth + 1, "Button");
             }
@@ -766,7 +784,13 @@ fn write_panel_row(out: &mut String, row: &PanelRow, depth: usize) {
                     ("style", split.style.key().to_string()),
                     ("behavior", split.behavior.key().to_string()),
                 ];
-                open(out, depth + 1, "SplitButton", &attrs, split.tools.is_empty());
+                open(
+                    out,
+                    depth + 1,
+                    "SplitButton",
+                    &attrs,
+                    split.tools.is_empty(),
+                );
                 if !split.tools.is_empty() {
                     for (index, tool) in split.tools.iter().enumerate() {
                         if split.breaks.contains(&index) {

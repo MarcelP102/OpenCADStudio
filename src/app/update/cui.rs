@@ -26,7 +26,9 @@ impl OpenCADStudio {
             Msg::PanelsRead(path, panels) => match panels {
                 Ok(panels) => {
                     let count = self.edit_cui(|user, resolved| {
-                        Ok(crate::ui::cui::legacy_panels::add_to_my_tools(user, resolved, &panels))
+                        Ok(crate::ui::cui::legacy_panels::add_to_my_tools(
+                            user, resolved, &panels,
+                        ))
                     });
                     self.command_line.push_output(&format!(
                         "CUIIMPORT: {}",
@@ -88,7 +90,8 @@ impl OpenCADStudio {
             return;
         }
         let mut user = self.cui.user().clone();
-        let moved = crate::ui::cui::legacy_panels::add_to_my_tools(&mut user, self.cui.resolved(), &old);
+        let moved =
+            crate::ui::cui::legacy_panels::add_to_my_tools(&mut user, self.cui.resolved(), &old);
         if moved > 0 && crate::ui::cui::store::save_user(&user).is_err() {
             // Kept in the settings for the next start.
             let mut layout = self.ribbon.layout().clone();
@@ -230,7 +233,10 @@ mod tests {
         assert!(app.menus.context_menu_custom == Default::default());
         let stored = crate::ui::cui::store::load();
         assert!(stored.cui.user().context_menu.is_none());
-        for alias in [crate::ui::cui::shortcut::DEFAULT, crate::ui::cui::shortcut::EDIT] {
+        for alias in [
+            crate::ui::cui::shortcut::DEFAULT,
+            crate::ui::cui::shortcut::EDIT,
+        ] {
             let menu = stored.cui.resolved().shortcut_menu(alias).expect(alias);
             let commands: Vec<&str> = menu
                 .items

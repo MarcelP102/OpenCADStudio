@@ -138,8 +138,12 @@ impl Build<'_> {
                         // shows its items in line).
                         for item in &object.items {
                             match item {
-                                cui::MenuItem::Item(tool) => rows.extend(self.item(tool).map(MenuRow::Item)),
-                                cui::MenuItem::Sub(sub) => rows.extend(self.flat_items(sub).into_iter().map(MenuRow::Item)),
+                                cui::MenuItem::Item(tool) => {
+                                    rows.extend(self.item(tool).map(MenuRow::Item))
+                                }
+                                cui::MenuItem::Sub(sub) => {
+                                    rows.extend(self.flat_items(sub).into_iter().map(MenuRow::Item))
+                                }
                                 cui::MenuItem::Separator => rows.push(MenuRow::Separator),
                             }
                         }
@@ -338,11 +342,16 @@ impl Build<'_> {
             "DRAWORDER A" => row(MenuAction::DrawOrderPickRef(true)),
             "DRAWORDER U" => row(MenuAction::DrawOrderPickRef(false)),
             "_M2P" | "_MTP" => row(MenuAction::Mtp).icon(MenuIcon::Mtp),
-            "_FROM" => row(MenuAction::From).icon(MenuIcon::Chrome(crate::ui::icons::from_icon())),
+            "_FROM" => row(MenuAction::From)
+                .icon(MenuIcon::Chrome(crate::ui::icons::from_icon()))
+                .mnemonic(mnemonic.or(Some('F'))),
             "_NON" | "_NONE" => row(MenuAction::SnapOverrideNone),
             _ if snap_of(&upper).is_some() => {
                 let snap = snap_of(&upper)?;
-                row(MenuAction::SnapOverride(snap)).icon(MenuIcon::Snap(snap))
+                // The letter each snap has always had on this menu.
+                row(MenuAction::SnapOverride(snap))
+                    .icon(MenuIcon::Snap(snap))
+                    .mnemonic(mnemonic.or(crate::snap::override_menu_key(snap)))
             }
             "PAN" | "'PAN" => row(MenuAction::Command(macro_.to_string()))
                 .icon(MenuIcon::Chrome(crate::ui::icons::pan_icon())),

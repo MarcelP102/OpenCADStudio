@@ -829,8 +829,15 @@ pub(crate) struct ExtractionState {
 
 /// Customised context menus and ribbon, and the menu bar popup.
 pub(crate) struct MenuEditing {
-    /// The user's changes to the right-click menu.
+    /// The right-click menu changes an earlier version kept in the
+    /// settings: carried over into the customization file once.
     context_menu_custom: crate::ui::popup::context_menu::MenuCustomization,
+    /// The names of every command OCS has, gathered once: a right-click
+    /// row whose command is not among them is greyed.
+    pub(super) command_names: std::collections::HashSet<String>,
+    /// The object menus the selection adds to the Edit menu, found when
+    /// the menu opens (see `object_menus`).
+    pub(super) object_menus: Vec<String>,
     /// The menu-bar menu Alt+letter opened as a keyboard-driven shortcut
     /// menu; the shortcut menu shows it instead of its own rows.
     pub(super) menu_bar_popup: Option<usize>,
@@ -1950,9 +1957,6 @@ pub(crate) struct SnapUi {
     /// move stashes `(last_move_at, point, tab)` here; `SnapDwellTick`
     /// runs the full snap once the cursor has been still for `SNAP_DWELL_MS`.
     snap_dwell: Option<SnapDwell>,
-    /// Cursor-anchored one-shot snap override menu (Shift+RMB): the canvas
-    /// point it opened at, or `None` when closed (#337).
-    snap_override_popup: Option<iced::Point>,
 }
 
 
@@ -2847,6 +2851,8 @@ impl OpenCADStudio {
             },
             menus: MenuEditing {
                 context_menu_custom: Default::default(),
+                command_names: crate::app::commands::command_names(),
+                object_menus: Vec::new(),
                 menu_bar_popup: None,
             },
             interaction_index: InteractionIndexState {
@@ -3343,7 +3349,6 @@ impl OpenCADStudio {
                 snap_marker_color_input: String::new(),
                 snap_angle_input: "0".to_string(),
                 snap_dwell: None,
-                snap_override_popup: None,
             },
             plot_ui: Box::new(PlotUi {
                 plot_preview: None,

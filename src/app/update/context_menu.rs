@@ -65,7 +65,7 @@ impl OpenCADStudio {
         let selected = &tab.scene.session.selection_set.selected;
         MenuContext::Idle {
             has_selection: !selected.is_empty(),
-            object_menus: self.object_menus(),
+            object_menus: self.menus.object_menus.clone(),
             single_block: selected
                 .iter()
                 .next()
@@ -129,7 +129,7 @@ impl OpenCADStudio {
             return menu;
         }
         let context = self.context_menu_context();
-        let known = |line: &str| crate::app::commands::starts_something(line);
+        let known = |line: &str| crate::app::commands::starts_something(&self.menus.command_names, line);
         let menu = build_context_menu(self.cui.resolved(), &context, &known, open);
         if !matches!(context, crate::ui::popup::context_menu::MenuContext::Idle { .. }) {
             return menu;
@@ -138,7 +138,16 @@ impl OpenCADStudio {
         let mut rows = menu.rows;
         rows.push(crate::ui::popup::context_menu::MenuRow::Separator);
         rows.push(crate::ui::popup::context_menu::customize_row());
+        // Customize gets a letter too (the rows above keep theirs).
+        crate::ui::popup::context_menu::give_mnemonics(&mut rows);
         ContextMenu::from_rows(rows)
+    }
+
+    /// Note the object menus the selection adds to the Edit menu, as the
+    /// right-click menu opens: the selection is looked through once, not on
+    /// every frame the menu shows.
+    pub(in crate::app) fn note_object_menus(&mut self) {
+        self.menus.object_menus = self.object_menus();
     }
 
     /// The object menus the selection may add to the Edit menu: for several

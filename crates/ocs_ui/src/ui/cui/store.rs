@@ -25,6 +25,9 @@ pub fn load() -> Loaded {
         Some(text) => match xml::read(&text) {
             Ok(file) => file,
             Err(err) => {
+                // Kept aside before the next edit writes over it (a file of
+                // a later version, say).
+                keep_unread("user.cui", &text);
                 problems.push(format!("user.cui: {err}"));
                 CuiFile::default()
             }
@@ -34,7 +37,10 @@ pub fn load() -> Loaded {
     for (name, text) in read_partial_texts() {
         match xml::read(&text) {
             Ok(file) => partials.push(file),
-            Err(err) => problems.push(format!("{name}: {err}")),
+            Err(err) => {
+                keep_unread(&name, &text);
+                problems.push(format!("{name}: {err}"));
+            }
         }
     }
     Loaded {
@@ -57,8 +63,10 @@ pub fn user_file() -> Option<std::path::PathBuf> {
 
 /// Save the user's file. An empty file is removed instead.
 pub fn save_user(user: &CuiFile) -> Result<(), String> {
-    let empty = user.toolbars.is_empty()
+    let empty = user.commands.is_empty()
+        && user.toolbars.is_empty()
         && user.menus.is_empty()
+        && user.shortcut_menus.is_empty()
         && user.qat.is_none()
         && user.context_menu.is_none()
         && user.workspaces.is_empty()
@@ -109,6 +117,15 @@ mod disk {
     pub const ORDER: &str = "partials.txt";
 }
 
+/// A copy of the file `name` that could not be read, as `<name>.bak` beside
+/// the user's file: what the next save writes does not take its place.
+#[cfg(not(target_arch = "wasm32"))]
+fn keep_unread(name: &str, text: &str) {
+    if let Some(folder) = disk::folder() {
+        let _ = std::fs::write(folder.join(format!("{name}.bak")), text);
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn read_user_text() -> Option<String> {
     std::fs::read_to_string(disk::folder()?.join("user.cui")).ok()
@@ -155,9 +172,16 @@ fn write_partial_texts(texts: &[(String, String)]) -> Result<(), String> {
     let folder = disk::folder().ok_or("no config folder")?;
     let partials = folder.join("partials");
     std::fs::create_dir_all(&partials).map_err(|e| e.to_string())?;
-    let mut names = Vec::new();
+    let mut names: Vec<String> = Vec::new();
     for (group, text) in texts {
-        let name = format!("{}.cui", file_stem(group));
+        // Two groups whose names differ only in the characters a file name
+        // cannot hold get files of their own.
+        let stem = super::edit::unique(&file_stem(group), |taken| {
+            names
+                .iter()
+                .any(|n| n.eq_ignore_ascii_case(&format!("{taken}.cui")))
+        });
+        let name = format!("{stem}.cui");
         std::fs::write(partials.join(&name), text).map_err(|e| e.to_string())?;
         names.push(name);
     }
@@ -182,6 +206,15 @@ mod web {
 
     pub fn storage() -> Option<web_sys::Storage> {
         web_sys::window().and_then(|window| window.local_storage().ok().flatten())
+    }
+}
+
+/// A copy of the file `name` that could not be read, kept in the browser's
+/// storage beside it.
+#[cfg(target_arch = "wasm32")]
+fn keep_unread(name: &str, text: &str) {
+    if let Some(storage) = web::storage() {
+        let _ = storage.set_item(&format!("opencadstudio.cui.{name}.bak"), text);
     }
 }
 

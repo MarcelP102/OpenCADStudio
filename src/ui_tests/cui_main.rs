@@ -4,15 +4,11 @@
 
 use crate::ui::cui::{main_cui, ToolbarItem};
 
-/// Whether a command line starts something: a command registered by name,
-/// an application command by name, prefix or test, a point modifier, or a
-/// command the ribbon runs (some are dispatched by their module's family).
-fn starts_something(line: &str) -> bool {
-    crate::app::commands::starts_something(line)
-}
-
 #[test]
 fn every_toolbar_button_starts_a_command() {
+    // A command registered by name, an application command by name, prefix
+    // or test, a point modifier, or a command the ribbon runs.
+    let names = crate::app::commands::command_names();
     let file = main_cui();
     let qat = file.qat.iter().flat_map(|qat| qat.items.iter());
     let items = file
@@ -22,7 +18,9 @@ fn every_toolbar_button_starts_a_command() {
         .chain(qat);
     let mut unknown: Vec<&str> = items
         .filter_map(|item| match item {
-            ToolbarItem::Tool(tool) if !starts_something(&tool.command) => {
+            ToolbarItem::Tool(tool)
+                if !crate::app::commands::starts_something(&names, &tool.command) =>
+            {
                 Some(tool.command.as_str())
             }
             _ => None,

@@ -73,7 +73,7 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
             out
         }
         TreeTarget::Toolbar(alias) => {
-            let shipped = ctx.main.toolbar(alias).is_some();
+            let shipped = ctx.below_user.toolbar(alias).is_some();
             let edited = ctx.user.toolbar(alias).is_some();
             let mut out = vec![
                 item!(dialog "append-tool", add_tool()),
@@ -110,7 +110,8 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
             out.push(item!("append-separator", Msg::AppendMenuSeparator));
             if path.is_empty() {
                 let shipped = ctx.main.menu(top).is_some() || ctx.main.shortcut_menu(top).is_some();
-                let edited = (ctx.user.menu(top).is_some() || ctx.user.shortcut_menu(top).is_some())
+                let edited = (ctx.user.menu(top).is_some()
+                    || ctx.user.shortcut_menu(top).is_some())
                     && shipped;
                 out.push(Item::Separator);
                 out.push(item!("revert", Msg::Revert).enabled(edited));

@@ -8,7 +8,7 @@ use iced::Element;
 
 use super::{msg, Ctx, Msg, Node, TreeTarget};
 use crate::ui::cui::ribbon::{
-    row_at, ButtonStyle, Part, PanelItem, PanelRow, RibbonPanelDef, SplitEntry, MY_TOOLS,
+    row_at, ButtonStyle, PanelItem, PanelRow, Part, RibbonPanelDef, SplitEntry, MY_TOOLS,
 };
 use crate::ui::cui::ControlKind;
 use crate::ui::dropdown_list::DropdownList;
@@ -153,7 +153,11 @@ fn item_label(item: &PanelItem) -> String {
             crate::tr!("cui", "item-split", target = title)
         }
         PanelItem::Control(kind) => {
-            crate::tr!("cui", "item-control", kind = super::tree::control_name(*kind))
+            crate::tr!(
+                "cui",
+                "item-control",
+                kind = super::tree::control_name(*kind)
+            )
         }
         PanelItem::SubPanel(_) => crate::tr!("cui", "sub-panel"),
         PanelItem::Separator => "———".to_string(),
@@ -168,7 +172,9 @@ fn item_icon<'a>(item: &PanelItem) -> Element<'a, Message> {
         _ => None,
     };
     match tool {
-        Some(tool) => crate::ui::icons::tool(crate::ui::toolbars::button::tool_picture(tool, None), size),
+        Some(tool) => {
+            crate::ui::icons::tool(crate::ui::toolbars::button::tool_picture(tool, None), size)
+        }
         None => Space::new().width(size).height(size).into(),
     }
 }
@@ -286,10 +292,10 @@ pub fn tree_rows<'a>(ctx: &Ctx<'a>, node: Node, out: &mut Vec<Element<'a, Messag
                     continue;
                 }
                 for (index, alias) in tab.panels.iter().enumerate() {
-                    let label = ctx
-                        .cui
-                        .ribbon_panel(alias)
-                        .map_or_else(|| alias.clone(), |p| crate::ui::toolbars::button::title(&p.title));
+                    let label = ctx.cui.ribbon_panel(alias).map_or_else(
+                        || alias.clone(),
+                        |p| crate::ui::toolbars::button::title(&p.title),
+                    );
                     let target = TreeTarget::RibbonTabPanel(tab.alias.clone(), index);
                     out.push(super::tree::drop_target(
                         ctx,
@@ -306,9 +312,14 @@ pub fn tree_rows<'a>(ctx: &Ctx<'a>, node: Node, out: &mut Vec<Element<'a, Messag
                 let target = TreeTarget::RibbonPanel(panel.alias.clone());
                 out.push(super::tree::drop_target(
                     ctx,
-                    row_line(ctx, crate::ui::toolbars::button::title(&panel.title), 2, target.clone())
-                        .fold(open, edit(RibbonEdit::Fold(key)))
-                        .view(),
+                    row_line(
+                        ctx,
+                        crate::ui::toolbars::button::title(&panel.title),
+                        2,
+                        target.clone(),
+                    )
+                    .fold(open, edit(RibbonEdit::Fold(key)))
+                    .view(),
                     target,
                 ));
                 if !open {
@@ -482,7 +493,9 @@ fn select<'a, T: Copy + PartialEq + 'a>(
     let width = kit::dropdown_width(options.iter().map(|(_, l)| l.as_str()), 200.0);
     let rows = options
         .into_iter()
-        .map(|(value, label)| kit::dropdown_option(label.clone(), label, edit(pick(value)), value == current))
+        .map(|(value, label)| {
+            kit::dropdown_option(label.clone(), label, edit(pick(value)), value == current)
+        })
         .collect();
     kit::form::select(
         shown,
@@ -512,7 +525,10 @@ fn tool_props<'a>(ctx: &Ctx<'a>, tool: &crate::ui::cui::Tool) -> Vec<Element<'a,
     use super::props::CmdField;
     let mut out = vec![
         kit::form::section(crate::tr!("cui", "tool-props")),
-        kit::form::row(crate::tr!("cui", "prop-label"), field(ctx, Field::ToolTitle, &tool.label)),
+        kit::form::row(
+            crate::tr!("cui", "prop-label"),
+            field(ctx, Field::ToolTitle, &tool.label),
+        ),
         kit::form::hint(crate::tr!("cui", "label-hint"), false),
     ];
     let draft = |which: CmdField, value: &str| {
@@ -540,7 +556,10 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
             let mut out = vec![
                 kit::form::section(crate::tr!("cui", "flyout-props")),
                 style_select(ctx, flyout.style),
-                kit::form::row(crate::tr!("cui", "prop-title"), field(ctx, Field::ToolTitle, &flyout.title)),
+                kit::form::row(
+                    crate::tr!("cui", "prop-title"),
+                    field(ctx, Field::ToolTitle, &flyout.title),
+                ),
                 kit::form::row(
                     crate::tr!("cui", "split-behavior"),
                     select(
@@ -555,7 +574,10 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
                     ),
                 ),
             ];
-            out.push(kit::form::hint(crate::tr!("cui", "flyout-tools-hint"), false));
+            out.push(kit::form::hint(
+                crate::tr!("cui", "flyout-tools-hint"),
+                false,
+            ));
             out
         }
         PanelItem::Control(kind) => {
@@ -580,7 +602,9 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
 /// The panel `alias` the picked row belongs to.
 fn picked_panel<'a>(ctx: &Ctx<'a>) -> Option<&'a RibbonPanelDef> {
     match ctx.state.ribbon_pick.as_ref()? {
-        TreeTarget::RibbonPanel(alias) | TreeTarget::PanelPart(alias, _) => ctx.cui.ribbon_panel(alias),
+        TreeTarget::RibbonPanel(alias) | TreeTarget::PanelPart(alias, _) => {
+            ctx.cui.ribbon_panel(alias)
+        }
         TreeTarget::RibbonTabPanel(tab, index) => ctx
             .cui
             .ribbon_tab(tab)
@@ -618,8 +642,14 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         TreeTarget::RibbonTab(alias) => {
             if let Some(tab) = ctx.cui.ribbon_tab(alias) {
                 out.push(kit::form::section(crate::tr!("cui", "tab-props")));
-                out.push(kit::form::row(crate::tr!("cui", "prop-title"), field(ctx, Field::Title, &tab.title)));
-                out.push(kit::form::row(crate::tr!("cui", "keytip"), field(ctx, Field::KeyTip, &tab.keytip)));
+                out.push(kit::form::row(
+                    crate::tr!("cui", "prop-title"),
+                    field(ctx, Field::Title, &tab.title),
+                ));
+                out.push(kit::form::row(
+                    crate::tr!("cui", "keytip"),
+                    field(ctx, Field::KeyTip, &tab.keytip),
+                ));
                 out.push(kit::form::hint(crate::tr!("cui", "tab-hint"), false));
             }
         }
@@ -627,13 +657,22 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
             out.push(kit::form::hint(crate::tr!("cui", "tab-panel-hint"), false));
         }
         TreeTarget::ShippedPanel(..) => {
-            out.push(kit::form::hint(crate::tr!("cui", "shipped-panel-hint"), false));
+            out.push(kit::form::hint(
+                crate::tr!("cui", "shipped-panel-hint"),
+                false,
+            ));
         }
         TreeTarget::RibbonPanel(alias) => {
             if let Some(panel) = ctx.cui.ribbon_panel(alias) {
                 out.push(kit::form::section(crate::tr!("cui", "panel-props")));
-                out.push(kit::form::row(crate::tr!("cui", "prop-title"), field(ctx, Field::Title, &panel.title)));
-                out.push(kit::form::row(crate::tr!("cui", "keytip"), field(ctx, Field::KeyTip, &panel.keytip)));
+                out.push(kit::form::row(
+                    crate::tr!("cui", "prop-title"),
+                    field(ctx, Field::Title, &panel.title),
+                ));
+                out.push(kit::form::row(
+                    crate::tr!("cui", "keytip"),
+                    field(ctx, Field::KeyTip, &panel.keytip),
+                ));
             }
         }
         TreeTarget::PanelPart(alias, part) => {
@@ -645,21 +684,30 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
                     out.push(kit::form::section(crate::tr!("cui", "launcher")));
                     out.push(kit::form::row(
                         crate::tr!("cui", "launcher-command"),
-                        field(ctx, Field::Launcher, panel.launcher.as_deref().unwrap_or("")),
+                        field(
+                            ctx,
+                            Field::Launcher,
+                            panel.launcher.as_deref().unwrap_or(""),
+                        ),
                     ));
                 }
-                Part::Slideout => out.push(kit::form::hint(crate::tr!("cui", "slideout-hint"), false)),
+                Part::Slideout => {
+                    out.push(kit::form::hint(crate::tr!("cui", "slideout-hint"), false))
+                }
                 Part::Row(_) => out.push(kit::form::hint(crate::tr!("cui", "row-hint"), false)),
                 Part::Item(path, index) => {
-                    if let Some(item) = row_at(&panel.rows, path).and_then(|row| row.items.get(*index)) {
+                    if let Some(item) =
+                        row_at(&panel.rows, path).and_then(|row| row.items.get(*index))
+                    {
                         out.extend(item_props(ctx, item));
                     }
                 }
                 Part::Entry(path, index, entry) => {
-                    let entry = match row_at(&panel.rows, path).and_then(|row| row.items.get(*index)) {
-                        Some(PanelItem::Split(split)) => split.entries().get(*entry).cloned(),
-                        _ => None,
-                    };
+                    let entry =
+                        match row_at(&panel.rows, path).and_then(|row| row.items.get(*index)) {
+                            Some(PanelItem::Split(split)) => split.entries().get(*entry).cloned(),
+                            _ => None,
+                        };
                     match entry {
                         Some(SplitEntry::Tool(tool)) => out.extend(tool_props(ctx, &tool)),
                         Some(SplitEntry::Separator) => {

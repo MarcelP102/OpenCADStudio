@@ -18,7 +18,6 @@ use super::draw_panel::{self, FooterParts, SlideLook};
 use super::widgets::{self, RenderCtx, LARGE_H, ROW_GAP, ROW_H, SMALL_W};
 use super::{dropdown_backdrop, position_ribbon_dropdown, Ribbon, Strip};
 use crate::modules::{IconKind, ModuleEvent, RibbonGroup, RibbonItem, ToolDef};
-use ocs_plugin_api::ribbon::FOLLOW_CHOSEN;
 use crate::ui::cui::ribbon::{
     ButtonStyle, PanelItem, PanelRow, RibbonPanelDef, SplitBehavior, SplitDef,
 };
@@ -27,6 +26,7 @@ use crate::ui::message::Message;
 use crate::ui::messages::PanelsMsg;
 use crate::ui::style::{chrome, ribbon_metrics as metrics};
 use crate::ui::wrap_bar::{recent_bounds, PosReport};
+use ocs_plugin_api::ribbon::FOLLOW_CHOSEN;
 
 /// The slide-out of a panel: `uslide:<scope>/<panel>`.
 pub(super) const SLIDE: &str = "uslide:";
@@ -98,7 +98,10 @@ fn icon_of(tool: &Tool, large: bool) -> IconKind {
 #[derive(Clone)]
 pub(super) enum Part {
     /// A ribbon item; `large` while it takes the panel's height.
-    Item { item: RibbonItem, large: bool },
+    Item {
+        item: RibbonItem,
+        large: bool,
+    },
     Control(ControlKind),
     SubPanel(Vec<Vec<Part>>),
     Separator,
@@ -137,7 +140,11 @@ impl Ribbon {
         let line = run_line(&tool.command);
         ToolDef {
             id: self.name(line),
-            label: if label { self.name(&raw_label(tool)) } else { "" },
+            label: if label {
+                self.name(&raw_label(tool))
+            } else {
+                ""
+            },
             icon: icon_of(tool, large),
             event: ModuleEvent::Command(line.to_string()),
         }
@@ -147,7 +154,9 @@ impl Ribbon {
         let id = self.name(&format!("usplit:{scope}/{alias}/{}", split.id));
         let large = matches!(
             split.style,
-            ButtonStyle::LargeVertical | ButtonStyle::LargeWithoutText | ButtonStyle::LargeHorizontal
+            ButtonStyle::LargeVertical
+                | ButtonStyle::LargeWithoutText
+                | ButtonStyle::LargeHorizontal
         );
         let items: Vec<(&'static str, &'static str, IconKind)> = split
             .tools
@@ -161,9 +170,10 @@ impl Ribbon {
             })
             .collect();
         let first = items.first().map_or("", |(command, _, _)| *command);
-        let icon = items
-            .first()
-            .map_or(IconKind::Svg(crate::ui::toolbars::button::placeholder_icon()), |(_, _, icon)| *icon);
+        let icon = items.first().map_or(
+            IconKind::Svg(crate::ui::toolbars::button::placeholder_icon()),
+            |(_, _, icon)| *icon,
+        );
         let text = if split.title.trim().is_empty() {
             items.first().map_or("", |(_, label, _)| *label)
         } else {
@@ -185,7 +195,11 @@ impl Ribbon {
                 icon,
                 items,
                 // No default: the face opens the list and keeps its picture.
-                default: if split.behavior == SplitBehavior::NoFollow { "" } else { first },
+                default: if split.behavior == SplitBehavior::NoFollow {
+                    ""
+                } else {
+                    first
+                },
             },
             _ => RibbonItem::LargeDropdown {
                 id,
@@ -212,9 +226,10 @@ impl Ribbon {
                                 ButtonStyle::LargeVertical => {
                                     (RibbonItem::LargeTool(self.tool_def(tool, true, true)), true)
                                 }
-                                ButtonStyle::LargeWithoutText => {
-                                    (RibbonItem::LargeTool(self.tool_def(tool, true, false)), true)
-                                }
+                                ButtonStyle::LargeWithoutText => (
+                                    RibbonItem::LargeTool(self.tool_def(tool, true, false)),
+                                    true,
+                                ),
                                 ButtonStyle::LargeHorizontal | ButtonStyle::SmallWithText => (
                                     RibbonItem::LabeledTool(self.tool_def(tool, false, true)),
                                     false,
@@ -241,7 +256,12 @@ impl Ribbon {
 
     /// Panel `def` ready for the ribbon; `scope` keeps the ids of the
     /// Customize window's preview apart from the ribbon's.
-    pub(super) fn build_user_panel(&self, def: &RibbonPanelDef, scope: &str, module: &str) -> Built {
+    pub(super) fn build_user_panel(
+        &self,
+        def: &RibbonPanelDef,
+        scope: &str,
+        module: &str,
+    ) -> Built {
         let main = self.parts(scope, &def.alias, def.main_rows());
         let slide = self.parts(scope, &def.alias, def.slideout_rows());
         fn collect(rows: &[Vec<Part>], out: &mut Vec<RibbonItem>) {
@@ -315,13 +335,21 @@ impl Ribbon {
 
     /// `rows` laid out: rows above one another, each item drawn by the
     /// ribbon's own widgets; `compact` draws large items small.
-    fn user_rows<'a>(&'a self, rows: &[Vec<Part>], ctx: &RenderCtx<'_>, compact: bool) -> Element<'a, Message> {
+    fn user_rows<'a>(
+        &'a self,
+        rows: &[Vec<Part>],
+        ctx: &RenderCtx<'_>,
+        compact: bool,
+    ) -> Element<'a, Message> {
         if rows.iter().all(Vec::is_empty) {
             return Space::new().width(SMALL_W).height(ROW_H).into();
         }
-        column(rows.iter().map(|parts| self.user_row(parts, ctx, compact, 0)))
-            .spacing(ROW_GAP)
-            .into()
+        column(
+            rows.iter()
+                .map(|parts| self.user_row(parts, ctx, compact, 0)),
+        )
+        .spacing(ROW_GAP)
+        .into()
     }
 
     fn user_row<'a>(
@@ -391,7 +419,10 @@ impl Ribbon {
                     command: control_command(kind).to_string(),
                     ..Tool::default()
                 };
-                small_part(&RibbonItem::LabeledTool(self.tool_def(&tool, false, true)), ctx)
+                small_part(
+                    &RibbonItem::LabeledTool(self.tool_def(&tool, false, true)),
+                    ctx,
+                )
             }
         };
         container(element).center_y(Length::Fixed(ROW_H)).into()
@@ -449,8 +480,12 @@ impl Ribbon {
         // Where the pointer is closes an unpinned slide-out, as a shipped
         // panel's.
         let panel = iced::widget::mouse_area(panel)
-            .on_enter(Message::RibbonSlideOut(draw_panel::SlideOutMsg::EnterPanel(built.key)))
-            .on_exit(Message::RibbonSlideOut(draw_panel::SlideOutMsg::LeavePanel(built.key)));
+            .on_enter(Message::RibbonSlideOut(
+                draw_panel::SlideOutMsg::EnterPanel(built.key),
+            ))
+            .on_exit(Message::RibbonSlideOut(
+                draw_panel::SlideOutMsg::LeavePanel(built.key),
+            ));
         PosReport::owned(draw_panel::panel_box_id(key), panel).into()
     }
 
@@ -506,7 +541,12 @@ impl Ribbon {
     }
 
     /// The peek of the user's panel `built`: its panel with the thin strip.
-    pub(super) fn user_peek<'a>(&'a self, module: &str, built: &Built, state: widgets::ToggleState) -> Element<'a, Message> {
+    pub(super) fn user_peek<'a>(
+        &'a self,
+        module: &str,
+        built: &Built,
+        state: widgets::ToggleState,
+    ) -> Element<'a, Message> {
         let style_ctx = self.style_context();
         let ctx = self.render_ctx(state, &style_ctx, false);
         let key = super::extras::panel_key(module, built.group.title);
@@ -536,7 +576,13 @@ impl Ribbon {
 
     /// A user panel's slide-out `built` (key `key`) `width` wide: its rows
     /// and the footer with the title and launcher, in the shipped frame.
-    fn user_slide_frame<'a>(&'a self, built: &Built, width: f32, preview: bool, pinned: bool) -> Element<'a, Message> {
+    fn user_slide_frame<'a>(
+        &'a self,
+        built: &Built,
+        width: f32,
+        preview: bool,
+        pinned: bool,
+    ) -> Element<'a, Message> {
         let style_ctx = self.style_context();
         let ctx = self.render_ctx(self.toggle_state(false), &style_ctx, false);
         let tools = container(self.user_rows(&built.slide, &ctx, false))
@@ -578,20 +624,37 @@ impl Ribbon {
         } else {
             metrics::SLIDE_OUT_TOP_THIN
         };
-        Some((body.x, body.y + body.height - strip, body.width + crate::ui::icons::hairline()))
+        Some((
+            body.x,
+            body.y + body.height - strip,
+            body.width + crate::ui::icons::hairline(),
+        ))
     }
 
     /// The pinned slide-out of `built`, under its panel.
-    pub(super) fn user_pinned_slide<'a>(&'a self, built: &Built, win: (f32, f32)) -> Option<Element<'a, Message>> {
+    pub(super) fn user_pinned_slide<'a>(
+        &'a self,
+        built: &Built,
+        win: (f32, f32),
+    ) -> Option<Element<'a, Message>> {
         built.slide_id?;
         let (left, top, width) = self.user_slide_place(built)?;
         let frame = self.user_slide_frame(built, width, false, true);
-        Some(position_ribbon_dropdown(frame, false, left.min(win.0 - width).max(0.0), top))
+        Some(position_ribbon_dropdown(
+            frame,
+            false,
+            left.min(win.0 - width).max(0.0),
+            top,
+        ))
     }
 
     /// The open slide-out `open_id` of one of the user's panels, or a list
     /// opened from one, over the panel's title strip as a shipped panel's.
-    pub(super) fn user_slide_overlay<'a>(&'a self, open_id: &str, win: (f32, f32)) -> Option<Element<'a, Message>> {
+    pub(super) fn user_slide_overlay<'a>(
+        &'a self,
+        open_id: &str,
+        win: (f32, f32),
+    ) -> Option<Element<'a, Message>> {
         let module = self.modules.get(self.active)?.id();
         let (_, built) = self.user_built.iter().find(|(id, built)| {
             *id == module && (built.slide_id == Some(open_id) || slide_holds(built, open_id))
@@ -611,7 +674,12 @@ impl Ribbon {
         if built.slide_id != Some(open_id) {
             layers.extend(self.tool_dropdown_list(open_id, win));
         }
-        Some(iced::widget::stack(layers).width(iced::Fill).height(iced::Fill).into())
+        Some(
+            iced::widget::stack(layers)
+                .width(iced::Fill)
+                .height(iced::Fill)
+                .into(),
+        )
     }
 
     /// Panel `def` as the Customize window previews it, drawn as the ribbon
@@ -670,13 +738,17 @@ fn small_part<'a>(item: &RibbonItem, ctx: &RenderCtx<'_>) -> Element<'a, Message
 
 /// A line between the items of a row, `height` high.
 fn separator<'a>(height: f32) -> Element<'a, Message> {
-    container(Space::new().width(crate::ui::icons::hairline()).height(height))
-        .padding([0.0, 2.0])
-        .style(|theme: &Theme| container::Style {
-            background: Some(iced::Background::Color(chrome::page(theme))),
-            ..Default::default()
-        })
-        .into()
+    container(
+        Space::new()
+            .width(crate::ui::icons::hairline())
+            .height(height),
+    )
+    .padding([0.0, 2.0])
+    .style(|theme: &Theme| container::Style {
+        background: Some(iced::Background::Color(chrome::page(theme))),
+        ..Default::default()
+    })
+    .into()
 }
 
 /// The command a control that is no ribbon list runs.
@@ -705,62 +777,7 @@ pub fn from_group(
     alias: &str,
     extras: Option<&super::extras::PanelExtras>,
 ) -> RibbonPanelDef {
-    use crate::modules::{ModuleEvent, RibbonItem, StyleKey, ToolDef};
-    let tool = |def: &ToolDef| -> Tool {
-        let command = match &def.event {
-            ModuleEvent::Command(command) => command.clone(),
-            _ => def.id.to_string(),
-        };
-        Tool {
-            id: format!("{alias}.{}", def.id),
-            title: def.label.replace('\n', " "),
-            command,
-            ..Tool::default()
-        }
-    };
-    let button = |def: &ToolDef, style| PanelItem::Button {
-        tool: tool(def),
-        style,
-    };
-    let small_rows = |rows: &[Vec<ToolDef>]| -> Vec<PanelRow> {
-        rows.iter()
-            .map(|r| PanelRow {
-                items: r
-                    .iter()
-                    .map(|def| button(def, ButtonStyle::SmallWithoutText))
-                    .collect(),
-            })
-            .collect()
-    };
-    // A dropdown keeps its label and how its face follows a pick: a label
-    // that follows the choice follows wholly, a face with no default only
-    // opens its list, any other keeps its own text.
-    let flyout = |id: &str, label: &str, items: &[(&str, &str, IconKind)], default: &str, style| {
-        let behavior = if label == FOLLOW_CHOSEN || label.is_empty() {
-            SplitBehavior::Follow
-        } else if default.is_empty() {
-            SplitBehavior::NoFollow
-        } else {
-            SplitBehavior::FollowStaticText
-        };
-        let title = if label == FOLLOW_CHOSEN { "" } else { label };
-        PanelItem::Split(SplitDef {
-            id: format!("{alias}.{id}"),
-            title: title.replace('\n', " "),
-            tools: items
-                .iter()
-                .map(|(command, label, _)| Tool {
-                    id: format!("{alias}.{command}"),
-                    title: label.replace('\n', " "),
-                    command: command.to_string(),
-                    ..Tool::default()
-                })
-                .collect(),
-            breaks: Vec::new(),
-            style,
-            behavior,
-        })
-    };
+    use crate::modules::RibbonItem;
     let mut items = Vec::new();
     // Small items stack in threes, as the shipped panels draw them.
     let mut stack: Vec<PanelRow> = Vec::new();
@@ -771,18 +788,34 @@ pub fn from_group(
     };
     for item in &group.tools {
         let small = match item {
-            RibbonItem::Tool(def) => Some(button(def, ButtonStyle::SmallWithoutText)),
-            RibbonItem::LabeledTool(def) => Some(button(def, ButtonStyle::SmallWithText)),
+            RibbonItem::Tool(def) => Some(group_button(alias, def, ButtonStyle::SmallWithoutText)),
+            RibbonItem::LabeledTool(def) => {
+                Some(group_button(alias, def, ButtonStyle::SmallWithText))
+            }
             RibbonItem::Dropdown {
                 id, items, default, ..
-            } => Some(flyout(id, "", items, default, ButtonStyle::SmallWithoutText)),
+            } => Some(group_flyout(
+                alias,
+                id,
+                "",
+                items,
+                default,
+                ButtonStyle::SmallWithoutText,
+            )),
             RibbonItem::LabeledDropdown {
                 id,
                 label,
                 items,
                 default,
                 ..
-            } => Some(flyout(id, label, items, default, ButtonStyle::SmallWithText)),
+            } => Some(group_flyout(
+                alias,
+                id,
+                label,
+                items,
+                default,
+                ButtonStyle::SmallWithText,
+            )),
             _ => None,
         };
         if let Some(small) = small {
@@ -793,106 +826,18 @@ pub fn from_group(
             continue;
         }
         flush(&mut stack, &mut items);
-        match item {
-            RibbonItem::LargeTool(def) => items.push(button(def, ButtonStyle::LargeVertical)),
-            RibbonItem::LargeDropdown {
-                id,
-                label,
-                items: list,
-                default,
-                ..
-            } => items.push(flyout(id, label, list, default, ButtonStyle::LargeVertical)),
-            RibbonItem::ToolGrid { columns } => {
-                // Columns of the grid become its rows' items, row by row.
-                let height = columns.iter().map(Vec::len).max().unwrap_or(0);
-                let rows = (0..height)
-                    .map(|index| PanelRow {
-                        items: columns
-                            .iter()
-                            .filter_map(|column| column.get(index))
-                            .map(|def| button(def, ButtonStyle::SmallWithoutText))
-                            .collect(),
-                    })
-                    .collect();
-                items.push(PanelItem::SubPanel(rows));
-            }
-            RibbonItem::LayerComboGroup { row2, row3 } => {
-                let mut rows = vec![PanelRow {
-                    items: vec![PanelItem::Control(ControlKind::Layer)],
-                }];
-                rows.extend(small_rows(&[row2.clone(), row3.clone()]));
-                items.push(PanelItem::SubPanel(rows));
-            }
-            RibbonItem::PropertiesGroup { match_prop } => {
-                items.push(button(match_prop, ButtonStyle::LargeVertical));
-                items.push(PanelItem::SubPanel(
-                    [ControlKind::Color, ControlKind::Linetype, ControlKind::Lineweight]
-                        .into_iter()
-                        .map(|kind| PanelRow {
-                            items: vec![PanelItem::Control(kind)],
-                        })
-                        .collect(),
-                ));
-            }
-            RibbonItem::StyleComboGroup {
-                style_key, rows, ..
-            } => {
-                let kind = match style_key {
-                    StyleKey::TextStyle => ControlKind::TextStyle,
-                    StyleKey::DimStyle => ControlKind::DimStyle,
-                    StyleKey::MLeaderStyle => ControlKind::MleaderStyle,
-                    StyleKey::TableStyle => ControlKind::TableStyle,
-                };
-                let mut sub = vec![PanelRow {
-                    items: vec![PanelItem::Control(kind)],
-                }];
-                sub.extend(small_rows(rows));
-                items.push(PanelItem::SubPanel(sub));
-            }
-            _ => {}
-        }
+        items.extend(group_large_items(alias, item));
     }
     flush(&mut stack, &mut items);
     let mut rows = vec![PanelRow { items }];
     let mut slideout_from = None;
-    let mut launcher = None;
-    if let Some(extras) = extras {
-        launcher = extras.dialog.map(str::to_string);
-        let slide: Vec<PanelRow> = extras
-            .more
-            .iter()
-            .map(|more| PanelRow {
-                items: more
-                    .tools
-                    .iter()
-                    .map(|extra| {
-                        if extra.options.is_empty() {
-                            return button(&extra.tool, ButtonStyle::SmallWithoutText);
-                        }
-                        let mut tools = vec![tool(&extra.tool)];
-                        tools.extend(extra.options.iter().map(|(command, label)| Tool {
-                            id: format!("{alias}.{command}"),
-                            title: label.replace('\n', " "),
-                            command: command.to_string(),
-                            ..Tool::default()
-                        }));
-                        PanelItem::Split(SplitDef {
-                            id: format!("{alias}.{}.more", extra.tool.id),
-                            title: String::new(),
-                            tools,
-                            breaks: Vec::new(),
-                            style: ButtonStyle::SmallWithoutText,
-                            behavior: SplitBehavior::Follow,
-                        })
-                    })
-                    .collect(),
-            })
-            .filter(|row| !row.items.is_empty())
-            .collect();
-        if !slide.is_empty() {
-            slideout_from = Some(rows.len());
-            rows.extend(slide);
-        }
+    let launcher = extras.and_then(|extras| extras.dialog.map(str::to_string));
+    let slide = extras
+        .map(|extras| group_slideout(alias, extras))
+        .unwrap_or_default();
+    if !slide.is_empty() {
+        slideout_from = Some(rows.len());
+        rows.extend(slide);
     }
     RibbonPanelDef {
         alias: alias.to_string(),
@@ -902,6 +847,192 @@ pub fn from_group(
         slideout_from,
         ..RibbonPanelDef::default()
     }
+}
+
+/// A shipped panel's tool as a tool of panel `alias`.
+fn group_tool(alias: &str, def: &crate::modules::ToolDef) -> Tool {
+    let command = match &def.event {
+        ModuleEvent::Command(command) => command.clone(),
+        _ => def.id.to_string(),
+    };
+    Tool {
+        id: format!("{alias}.{}", def.id),
+        title: def.label.replace('\n', " "),
+        command,
+        ..Tool::default()
+    }
+}
+
+/// A tool of a shipped list (command, label) as a tool of panel `alias`.
+fn listed_tool(alias: &str, command: &str, label: &str) -> Tool {
+    Tool {
+        id: format!("{alias}.{command}"),
+        title: label.replace('\n', " "),
+        command: command.to_string(),
+        ..Tool::default()
+    }
+}
+
+fn group_button(alias: &str, def: &crate::modules::ToolDef, style: ButtonStyle) -> PanelItem {
+    PanelItem::Button {
+        tool: group_tool(alias, def),
+        style,
+    }
+}
+
+/// The small buttons of `rows`, one panel row each.
+fn group_small_rows(alias: &str, rows: &[Vec<crate::modules::ToolDef>]) -> Vec<PanelRow> {
+    rows.iter()
+        .map(|r| PanelRow {
+            items: r
+                .iter()
+                .map(|def| group_button(alias, def, ButtonStyle::SmallWithoutText))
+                .collect(),
+        })
+        .collect()
+}
+
+/// A shipped dropdown as a split button. It keeps its label and how its face
+/// follows a pick: a label that follows the choice follows wholly, a face
+/// with no default only opens its list, any other keeps its own text.
+fn group_flyout(
+    alias: &str,
+    id: &str,
+    label: &str,
+    items: &[(&str, &str, IconKind)],
+    default: &str,
+    style: ButtonStyle,
+) -> PanelItem {
+    let behavior = if label == FOLLOW_CHOSEN || label.is_empty() {
+        SplitBehavior::Follow
+    } else if default.is_empty() {
+        SplitBehavior::NoFollow
+    } else {
+        SplitBehavior::FollowStaticText
+    };
+    let title = if label == FOLLOW_CHOSEN { "" } else { label };
+    PanelItem::Split(SplitDef {
+        id: format!("{alias}.{id}"),
+        title: title.replace('\n', " "),
+        tools: items
+            .iter()
+            .map(|(command, label, _)| listed_tool(alias, command, label))
+            .collect(),
+        breaks: Vec::new(),
+        style,
+        behavior,
+    })
+}
+
+/// A shipped panel's item that does not stack: a large button or list, a
+/// grid, or a combo group (its control above its small buttons).
+fn group_large_items(alias: &str, item: &RibbonItem) -> Vec<PanelItem> {
+    use crate::modules::StyleKey;
+    match item {
+        RibbonItem::LargeTool(def) => vec![group_button(alias, def, ButtonStyle::LargeVertical)],
+        RibbonItem::LargeDropdown {
+            id,
+            label,
+            items,
+            default,
+            ..
+        } => vec![group_flyout(
+            alias,
+            id,
+            label,
+            items,
+            default,
+            ButtonStyle::LargeVertical,
+        )],
+        RibbonItem::ToolGrid { columns } => {
+            // Columns of the grid become its rows' items, row by row.
+            let height = columns.iter().map(Vec::len).max().unwrap_or(0);
+            let rows = (0..height)
+                .map(|index| PanelRow {
+                    items: columns
+                        .iter()
+                        .filter_map(|column| column.get(index))
+                        .map(|def| group_button(alias, def, ButtonStyle::SmallWithoutText))
+                        .collect(),
+                })
+                .collect();
+            vec![PanelItem::SubPanel(rows)]
+        }
+        RibbonItem::LayerComboGroup { row2, row3 } => {
+            let mut rows = vec![PanelRow {
+                items: vec![PanelItem::Control(ControlKind::Layer)],
+            }];
+            rows.extend(group_small_rows(alias, &[row2.clone(), row3.clone()]));
+            vec![PanelItem::SubPanel(rows)]
+        }
+        RibbonItem::PropertiesGroup { match_prop } => vec![
+            group_button(alias, match_prop, ButtonStyle::LargeVertical),
+            PanelItem::SubPanel(
+                [
+                    ControlKind::Color,
+                    ControlKind::Linetype,
+                    ControlKind::Lineweight,
+                ]
+                .into_iter()
+                .map(|kind| PanelRow {
+                    items: vec![PanelItem::Control(kind)],
+                })
+                .collect(),
+            ),
+        ],
+        RibbonItem::StyleComboGroup {
+            style_key, rows, ..
+        } => {
+            let kind = match style_key {
+                StyleKey::TextStyle => ControlKind::TextStyle,
+                StyleKey::DimStyle => ControlKind::DimStyle,
+                StyleKey::MLeaderStyle => ControlKind::MleaderStyle,
+                StyleKey::TableStyle => ControlKind::TableStyle,
+            };
+            let mut sub = vec![PanelRow {
+                items: vec![PanelItem::Control(kind)],
+            }];
+            sub.extend(group_small_rows(alias, rows));
+            vec![PanelItem::SubPanel(sub)]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// A shipped panel's extra tools as the slideout's rows: a row per group,
+/// a tool with a submenu a split button.
+fn group_slideout(alias: &str, extras: &super::extras::PanelExtras) -> Vec<PanelRow> {
+    extras
+        .more
+        .iter()
+        .map(|more| PanelRow {
+            items: more
+                .tools
+                .iter()
+                .map(|extra| {
+                    if extra.options.is_empty() {
+                        return group_button(alias, &extra.tool, ButtonStyle::SmallWithoutText);
+                    }
+                    let mut tools = vec![group_tool(alias, &extra.tool)];
+                    tools.extend(
+                        extra
+                            .options
+                            .iter()
+                            .map(|(command, label)| listed_tool(alias, command, label)),
+                    );
+                    PanelItem::Split(SplitDef {
+                        id: format!("{alias}.{}.more", extra.tool.id),
+                        title: String::new(),
+                        tools,
+                        breaks: Vec::new(),
+                        style: ButtonStyle::SmallWithoutText,
+                        behavior: SplitBehavior::Follow,
+                    })
+                })
+                .collect(),
+        })
+        .filter(|row| !row.items.is_empty())
+        .collect()
 }
 
 #[cfg(test)]
@@ -934,7 +1065,13 @@ mod tests {
                 if shipped_more > 0 {
                     with_slideout += 1;
                     let slid: usize = def.slideout_rows().iter().map(|r| r.items.len()).sum();
-                    assert_eq!(slid, shipped_more, "{} › {}: its extra tools", module.id(), group.title);
+                    assert_eq!(
+                        slid,
+                        shipped_more,
+                        "{} › {}: its extra tools",
+                        module.id(),
+                        group.title
+                    );
                 }
                 assert!(
                     count(&def.rows) >= group.tools.len().min(1),
@@ -956,5 +1093,4 @@ mod tests {
         assert_eq!(command_verb("  circle"), "circle");
         assert_eq!(command_verb(""), "");
     }
-
 }

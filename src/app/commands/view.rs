@@ -1058,6 +1058,7 @@ fn start_popmenu(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Opt
     let i = app.active_tab;
     let at = app.tabs[i].scene.selection.borrow().input.last_move_pos?;
     app.tabs[i].scene.selection.borrow_mut().menu.open(at);
+    app.note_object_menus();
     app.menus.menu_bar_popup = None;
     Some(app.unfocus_widgets())
 }

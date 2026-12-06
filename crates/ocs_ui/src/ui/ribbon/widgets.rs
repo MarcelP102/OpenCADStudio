@@ -891,27 +891,7 @@ fn small_button_sized<'a>(
     match item {
         // Large variants render small too, so the ribbon can shrink a panel of
         // large buttons to icon-only columns when the width is tight.
-        RibbonItem::Tool(t) | RibbonItem::LargeTool(t) => {
-            let active = is_active_tool(t.id, active_tool, &state);
-            let event = t.event.clone();
-            let tool_id = t.id.to_string();
-            let tip_text = tool_tip_text(&t!(t.label), tip_command(t));
-            let btn = button(make_icon(t.icon, SMALL_ICON))
-                .on_press(Message::Ribbon(RibbonMsg::ToolClick { tool_id, event }))
-                .style(move |theme: &Theme, status| tool_btn_style(theme, active, status))
-                .width(Fill)
-                .height(ROW_H)
-                .padding(SMALL_PAD);
-            super::keytips::anchor(
-                t.id,
-                crate::ui::kit::tooltip_gap(
-                    btn,
-                    tip_text,
-                    TipPos::Right,
-                    crate::ui::style::ribbon_metrics::TIP_GAP,
-                ),
-            )
-        }
+        RibbonItem::Tool(t) | RibbonItem::LargeTool(t) => small_tool(t, active_tool, state),
 
         RibbonItem::LabeledTool(t) => labeled_tool(t, active_tool, state, labeled),
 
@@ -928,87 +908,7 @@ fn small_button_sized<'a>(
             items,
             default,
             ..
-        } => {
-            let active = active_tool.as_deref() == Some(*id)
-                || items
-                    .iter()
-                    .any(|(cmd, _, _)| active_tool.as_deref() == Some(*cmd));
-            let dd_open = open_dd.as_deref() == Some(*id);
-            let last = last_cmd.get(id).copied().unwrap_or(*default);
-            let cur_icon = last_cmd
-                .get(id)
-                .copied()
-                .and_then(|cmd| {
-                    items
-                        .iter()
-                        .find(|(c, _, _)| *c == cmd)
-                        .map(|(_, _, ik)| *ik)
-                })
-                .or_else(|| items.first().map(|(_, _, ik)| *ik))
-                .unwrap_or(*icon);
-
-            let cur_label = last_cmd
-                .get(id)
-                .copied()
-                .and_then(|cmd| {
-                    items
-                        .iter()
-                        .find(|(c, _, _)| *c == cmd)
-                        .map(|(_, lbl, _)| *lbl)
-                })
-                .or_else(|| items.first().map(|(_, lbl, _)| *lbl))
-                .unwrap_or(*id);
-            let tip_text = tool_tip_text(&t!(cur_label), last);
-
-            let icon_btn = button(make_icon(cur_icon, SMALL_ICON))
-                .on_press(Message::Ribbon(RibbonMsg::ToolClick {
-                    tool_id: last.to_string(),
-                    event: ModuleEvent::Command(last.to_string()),
-                }))
-                .style(move |theme: &Theme, status| split_part_style(theme, active, status))
-                .width(Fill)
-                .height(ROW_H)
-                .padding(SMALL_PAD);
-
-            let arr_tip = format!("{} {}", t!(cur_label), t!("options"));
-            let arr_btn = button(
-                container(icons::dropdown_arrow())
-                    .width(Fill)
-                    .height(Fill)
-                    .align_x(iced::Center)
-                    .align_y(iced::Center),
-            )
-            .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())))
-            .style(move |theme: &Theme, status| split_part_style(theme, dd_open, status))
-            .width(Length::Fixed(ARROW_W))
-            .height(ROW_H)
-            .padding(0);
-
-            let icon_with_tip = crate::ui::kit::tooltip_gap(
-                icon_btn,
-                tip_text,
-                TipPos::Right,
-                crate::ui::style::ribbon_metrics::TIP_GAP,
-            );
-            let arr_with_tip = crate::ui::kit::tooltip_gap(
-                arr_btn,
-                arr_tip,
-                TipPos::Right,
-                crate::ui::style::ribbon_metrics::TIP_GAP,
-            );
-
-            PosReport::new(
-                id,
-                split_outline(
-                    row![icon_with_tip, arr_with_tip]
-                        .spacing(0)
-                        .width(Fill)
-                        .height(ROW_H)
-                        .into(),
-                ),
-            )
-            .into()
-        }
+        } => small_dropdown(id, icon, items, default, active_tool, open_dd, last_cmd),
 
         RibbonItem::LabeledDropdown {
             id,
@@ -1016,102 +916,233 @@ fn small_button_sized<'a>(
             icon,
             items,
             default,
-        } => {
-            let active = active_tool.as_deref() == Some(*id)
-                || items
-                    .iter()
-                    .any(|(cmd, _, _)| active_tool.as_deref() == Some(*cmd));
-            let dd_open = open_dd.as_deref() == Some(*id);
-            let last = last_cmd.get(id).copied().unwrap_or(*default);
-            // No default: the face opens the list and keeps its own icon.
-            let follows = !default.is_empty();
-            let cur_icon = last_cmd
-                .get(id)
-                .copied()
-                .filter(|_| follows)
-                .and_then(|cmd| {
-                    items
-                        .iter()
-                        .find(|(candidate, _, _)| *candidate == cmd)
-                        .map(|(_, _, item_icon)| *item_icon)
-                })
-                .or_else(|| items.first().filter(|_| follows).map(|(_, _, item_icon)| *item_icon))
-                .unwrap_or(*icon);
-            let localized_label = if label.is_empty() {
-                items
-                    .iter()
-                    .find(|(cmd, _, _)| *cmd == last)
-                    .map(|(_, item_label, _)| t!(*item_label).into_owned())
-                    .unwrap_or_default()
-            } else {
-                t!(*label).into_owned()
-            };
-            let face = row![
-                make_icon(cur_icon, SMALL_ICON),
-                super::keytips::label_anchor(
-                    || super::keytips::label_id(id),
-                    text(localized_label.replace('\n', " "))
-                        .size(LABEL_SIZE)
-                        .wrapping(advanced_text::Wrapping::None),
-                ),
-            ]
-            .spacing(metrics::LABEL_GAP)
-            .align_y(iced::Center);
-            // A state that is only shown (not chosen) opens the list instead.
-            let face_btn = button(face)
-                .on_press(if !follows || is_disabled_item(last) {
-                    Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string()))
-                } else {
-                    Message::Ribbon(RibbonMsg::ToolClick {
-                        tool_id: last.to_string(),
-                        event: ModuleEvent::Command(last.to_string()),
-                    })
-                })
-                .style(move |theme: &Theme, status| split_part_style(theme, active, status))
-                .width(labeled)
-                .height(ROW_H)
-                .padding(Padding {
-                    top: 0.0,
-                    right: if labeled == Fill { 0.0 } else { metrics::LABEL_PAD_RIGHT },
-                    bottom: 0.0,
-                    left: SMALL_PAD,
-                });
-            let arrow = button(
-                container(icons::dropdown_arrow())
-                    .width(Fill)
-                    .height(Fill)
-                    .align_x(iced::Center)
-                    .align_y(iced::Center),
-            )
-            .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())))
-            .style(move |theme: &Theme, status| split_part_style(theme, dd_open, status))
-            .width(Length::Fixed(ARROW_W))
-            .height(ROW_H)
-            .padding(0);
-            let face_tip = if follows { tool_tip_text(&localized_label, last) } else { localized_label.clone() };
-            let arrow_tip = format!("{} {}", localized_label, t!("options"));
-            let parts = row![
-                crate::ui::kit::tooltip_gap(
-                    face_btn,
-                    face_tip,
-                    TipPos::Right,
-                    crate::ui::style::ribbon_metrics::TIP_GAP
-                ),
-                crate::ui::kit::tooltip_gap(
-                    arrow,
-                    arrow_tip,
-                    TipPos::Right,
-                    crate::ui::style::ribbon_metrics::TIP_GAP
-                ),
-            ]
-            .spacing(0)
-            .width(labeled)
-            .height(ROW_H);
-            PosReport::new(id, split_outline(parts.into())).into()
-        }
+        } => small_labeled_dropdown(id, label, icon, items, default, active_tool, open_dd, last_cmd, labeled),
 
         _ => text("").into(),
     }
+}
+
+/// A small tool button: its icon, its command's tip.
+fn small_tool<'a>(t: &ToolDef, active_tool: &Option<String>, state: ToggleState) -> Element<'a, Message> {
+    let active = is_active_tool(t.id, active_tool, &state);
+    let event = t.event.clone();
+    let tool_id = t.id.to_string();
+    let tip_text = tool_tip_text(&t!(t.label), tip_command(t));
+    let btn = button(make_icon(t.icon, SMALL_ICON))
+        .on_press(Message::Ribbon(RibbonMsg::ToolClick { tool_id, event }))
+        .style(move |theme: &Theme, status| tool_btn_style(theme, active, status))
+        .width(Fill)
+        .height(ROW_H)
+        .padding(SMALL_PAD);
+    super::keytips::anchor(
+        t.id,
+        crate::ui::kit::tooltip_gap(
+            btn,
+            tip_text,
+            TipPos::Right,
+            crate::ui::style::ribbon_metrics::TIP_GAP,
+        ),
+    )
+}
+
+type ListItems = Vec<(&'static str, &'static str, IconKind)>;
+
+/// A small split button: the last tool picked from its list (else the
+/// first), and the arrow that opens the list.
+fn small_dropdown<'a>(
+    id: &&'static str,
+    icon: &IconKind,
+    items: &ListItems,
+    default: &&'static str,
+    active_tool: &Option<String>,
+    open_dd: &Option<String>,
+    last_cmd: &HashMap<&'static str, &'static str>,
+) -> Element<'a, Message> {
+    let active = active_tool.as_deref() == Some(*id)
+        || items
+            .iter()
+            .any(|(cmd, _, _)| active_tool.as_deref() == Some(*cmd));
+    let dd_open = open_dd.as_deref() == Some(*id);
+    let last = last_cmd.get(id).copied().unwrap_or(*default);
+    let cur_icon = last_cmd
+        .get(id)
+        .copied()
+        .and_then(|cmd| {
+            items
+                .iter()
+                .find(|(c, _, _)| *c == cmd)
+                .map(|(_, _, ik)| *ik)
+        })
+        .or_else(|| items.first().map(|(_, _, ik)| *ik))
+        .unwrap_or(*icon);
+
+    let cur_label = last_cmd
+        .get(id)
+        .copied()
+        .and_then(|cmd| {
+            items
+                .iter()
+                .find(|(c, _, _)| *c == cmd)
+                .map(|(_, lbl, _)| *lbl)
+        })
+        .or_else(|| items.first().map(|(_, lbl, _)| *lbl))
+        .unwrap_or(*id);
+    let tip_text = tool_tip_text(&t!(cur_label), last);
+
+    let icon_btn = button(make_icon(cur_icon, SMALL_ICON))
+        .on_press(Message::Ribbon(RibbonMsg::ToolClick {
+            tool_id: last.to_string(),
+            event: ModuleEvent::Command(last.to_string()),
+        }))
+        .style(move |theme: &Theme, status| split_part_style(theme, active, status))
+        .width(Fill)
+        .height(ROW_H)
+        .padding(SMALL_PAD);
+
+    let arr_tip = format!("{} {}", t!(cur_label), t!("options"));
+    let arr_btn = button(
+        container(icons::dropdown_arrow())
+            .width(Fill)
+            .height(Fill)
+            .align_x(iced::Center)
+            .align_y(iced::Center),
+    )
+    .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())))
+    .style(move |theme: &Theme, status| split_part_style(theme, dd_open, status))
+    .width(Length::Fixed(ARROW_W))
+    .height(ROW_H)
+    .padding(0);
+
+    let icon_with_tip = crate::ui::kit::tooltip_gap(
+        icon_btn,
+        tip_text,
+        TipPos::Right,
+        crate::ui::style::ribbon_metrics::TIP_GAP,
+    );
+    let arr_with_tip = crate::ui::kit::tooltip_gap(
+        arr_btn,
+        arr_tip,
+        TipPos::Right,
+        crate::ui::style::ribbon_metrics::TIP_GAP,
+    );
+
+    PosReport::new(
+        id,
+        split_outline(
+            row![icon_with_tip, arr_with_tip]
+                .spacing(0)
+                .width(Fill)
+                .height(ROW_H)
+                .into(),
+        ),
+    )
+    .into()
+}
+
+/// A small split button with its label, `labeled` wide.
+#[allow(clippy::too_many_arguments)]
+fn small_labeled_dropdown<'a>(
+    id: &&'static str,
+    label: &&'static str,
+    icon: &IconKind,
+    items: &ListItems,
+    default: &&'static str,
+    active_tool: &Option<String>,
+    open_dd: &Option<String>,
+    last_cmd: &HashMap<&'static str, &'static str>,
+    labeled: Length,
+) -> Element<'a, Message> {
+    let active = active_tool.as_deref() == Some(*id)
+        || items
+            .iter()
+            .any(|(cmd, _, _)| active_tool.as_deref() == Some(*cmd));
+    let dd_open = open_dd.as_deref() == Some(*id);
+    let last = last_cmd.get(id).copied().unwrap_or(*default);
+    // No default: the face opens the list and keeps its own icon.
+    let follows = !default.is_empty();
+    let cur_icon = last_cmd
+        .get(id)
+        .copied()
+        .filter(|_| follows)
+        .and_then(|cmd| {
+            items
+                .iter()
+                .find(|(candidate, _, _)| *candidate == cmd)
+                .map(|(_, _, item_icon)| *item_icon)
+        })
+        .or_else(|| items.first().filter(|_| follows).map(|(_, _, item_icon)| *item_icon))
+        .unwrap_or(*icon);
+    let localized_label = if label.is_empty() {
+        items
+            .iter()
+            .find(|(cmd, _, _)| *cmd == last)
+            .map(|(_, item_label, _)| t!(*item_label).into_owned())
+            .unwrap_or_default()
+    } else {
+        t!(*label).into_owned()
+    };
+    let face = row![
+        make_icon(cur_icon, SMALL_ICON),
+        super::keytips::label_anchor(
+            || super::keytips::label_id(id),
+            text(localized_label.replace('\n', " "))
+                .size(LABEL_SIZE)
+                .wrapping(advanced_text::Wrapping::None),
+        ),
+    ]
+    .spacing(metrics::LABEL_GAP)
+    .align_y(iced::Center);
+    // A state that is only shown (not chosen) opens the list instead.
+    let face_btn = button(face)
+        .on_press(if !follows || is_disabled_item(last) {
+            Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string()))
+        } else {
+            Message::Ribbon(RibbonMsg::ToolClick {
+                tool_id: last.to_string(),
+                event: ModuleEvent::Command(last.to_string()),
+            })
+        })
+        .style(move |theme: &Theme, status| split_part_style(theme, active, status))
+        .width(labeled)
+        .height(ROW_H)
+        .padding(Padding {
+            top: 0.0,
+            right: if labeled == Fill { 0.0 } else { metrics::LABEL_PAD_RIGHT },
+            bottom: 0.0,
+            left: SMALL_PAD,
+        });
+    let arrow = button(
+        container(icons::dropdown_arrow())
+            .width(Fill)
+            .height(Fill)
+            .align_x(iced::Center)
+            .align_y(iced::Center),
+    )
+    .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())))
+    .style(move |theme: &Theme, status| split_part_style(theme, dd_open, status))
+    .width(Length::Fixed(ARROW_W))
+    .height(ROW_H)
+    .padding(0);
+    let face_tip = if follows { tool_tip_text(&localized_label, last) } else { localized_label.clone() };
+    let arrow_tip = format!("{} {}", localized_label, t!("options"));
+    let parts = row![
+        crate::ui::kit::tooltip_gap(
+            face_btn,
+            face_tip,
+            TipPos::Right,
+            crate::ui::style::ribbon_metrics::TIP_GAP
+        ),
+        crate::ui::kit::tooltip_gap(
+            arrow,
+            arrow_tip,
+            TipPos::Right,
+            crate::ui::style::ribbon_metrics::TIP_GAP
+        ),
+    ]
+    .spacing(0)
+    .width(labeled)
+    .height(ROW_H);
+    PosReport::new(id, split_outline(parts.into())).into()
 }
 
 // ── Large item renderer ────────────────────────────────────────────────────
