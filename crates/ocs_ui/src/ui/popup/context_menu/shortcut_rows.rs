@@ -1,0 +1,451 @@
+//! A right-click menu of the customization file as the rows it shows now.
+//!
+//! The file's menu holds ordinary command items. Each item's macro gives
+//! the row its action: `;` is Enter, `^C` Cancel, `^C^C;` Repeat (named
+//! after the last command), `U` Undo (named after what it undoes), a grip
+//! mode on a hot grip that mode, a snap macro that snap, and anything else
+//! runs as typed. The parts that change from moment to moment are added at
+//! fixed places, as they are not in the file: after the menu's first
+//! separator the running command's keywords, Recent Input and Snap
+//! Overrides (Command), or the selection's object menu and a picked
+//! constraint's row (Default, Edit); Recent Input follows Repeat, and the
+//! saved selection filters follow `FILTER`. A row that cannot run now is
+//! greyed.
+
+use super::{
+    command_icon, recent_input_submenu, tidy_separators, GripMenuCmd, MenuAction, MenuContext,
+    MenuIcon, MenuItem, MenuRow, SubmenuId, RECENT_LIMIT,
+};
+use crate::command::CmdOption;
+use crate::scene::pick::grip::GripEditMode;
+use crate::snap::SnapType;
+use crate::t;
+use crate::ui::cui::{self, shortcut, CuiFile, Menu, Tool};
+
+/// The menu of the customization file `ctx` shows.
+pub fn alias_for(ctx: &MenuContext) -> &'static str {
+    match ctx {
+        MenuContext::Command { .. } => shortcut::COMMAND,
+        MenuContext::Idle { has_selection, .. } if *has_selection => shortcut::EDIT,
+        MenuContext::Idle { .. } => shortcut::DEFAULT,
+        MenuContext::Grip(_) => shortcut::GRIPS,
+        MenuContext::Snap => shortcut::SNAP,
+    }
+}
+
+/// The rows of `cui`'s menu for `ctx`, with the submenu `open` expanded.
+/// `known` answers whether a command line starts something OCS has.
+pub fn rows(
+    cui: &CuiFile,
+    ctx: &MenuContext,
+    known: &dyn Fn(&str) -> bool,
+    open: Option<SubmenuId>,
+) -> Vec<MenuRow> {
+    let Some(menu) = cui.shortcut_menu(alias_for(ctx)) else {
+        return Vec::new();
+    };
+    let build = Build {
+        cui,
+        ctx,
+        known,
+        open,
+    };
+    let mut rows = Vec::new();
+    let mut live_added = false;
+    let mut subs = 0u16;
+    for item in &menu.items {
+        match item {
+            cui::MenuItem::Separator => {
+                rows.push(MenuRow::Separator);
+                if !live_added {
+                    live_added = true;
+                    build.live(&mut rows);
+                }
+            }
+            cui::MenuItem::Item(tool) => build.item_rows(tool, &mut rows),
+            cui::MenuItem::Sub(sub) => {
+                rows.push(build.submenu(sub, subs));
+                subs += 1;
+            }
+        }
+    }
+    if !live_added {
+        rows.push(MenuRow::Separator);
+        build.live(&mut rows);
+    }
+    tidy_separators(rows)
+}
+
+struct Build<'a> {
+    cui: &'a CuiFile,
+    ctx: &'a MenuContext,
+    known: &'a dyn Fn(&str) -> bool,
+    open: Option<SubmenuId>,
+}
+
+impl Build<'_> {
+    /// What changes from moment to moment, after the first separator.
+    fn live(&self, rows: &mut Vec<MenuRow>) {
+        match self.ctx {
+            MenuContext::Command {
+                options,
+                has_point_step,
+                recent_inputs,
+            } => {
+                for opt in options.iter().filter(|o| !o.keyword.is_empty()) {
+                    rows.push(MenuRow::Item(
+                        MenuItem::new(opt.label.clone(), MenuAction::Option(opt.keyword.clone()))
+                            .hint(opt.keyword.clone())
+                            .mnemonic(super::mnemonic_for(&opt.keyword)),
+                    ));
+                }
+                rows.push(MenuRow::Separator);
+                rows.push(recent_input_submenu(
+                    recent_inputs
+                        .iter()
+                        .take(RECENT_LIMIT)
+                        .map(|tok| MenuItem::new(tok.clone(), MenuAction::FeedInput(tok.clone())))
+                        .collect(),
+                    self.open,
+                ));
+                if *has_point_step {
+                    let items = self
+                        .cui
+                        .shortcut_menu(shortcut::SNAP)
+                        .map(|snap| self.flat_items(snap))
+                        .unwrap_or_default();
+                    rows.push(MenuRow::Submenu {
+                        id: SubmenuId::SnapOverrides,
+                        label: t!("Snap Overrides").into_owned(),
+                        icon: None,
+                        items,
+                        open: self.open == Some(SubmenuId::SnapOverrides),
+                    });
+                }
+                rows.push(MenuRow::Separator);
+            }
+            MenuContext::Idle {
+                has_selection,
+                object_menus,
+                selected_constraint,
+                ..
+            } => {
+                if *has_selection {
+                    if let Some(object) =
+                        object_menus.iter().find_map(|a| self.cui.shortcut_menu(a))
+                    {
+                        rows.extend(self.flat_items(object).into_iter().map(MenuRow::Item));
+                        rows.push(MenuRow::Separator);
+                    }
+                } else if let Some(id) = selected_constraint {
+                    // A picked constraint pill: none of the entity rows apply.
+                    rows.push(MenuRow::Item(MenuItem::new(
+                        t!("Delete").into_owned(),
+                        MenuAction::ConstraintDelete(*id),
+                    )));
+                    rows.push(MenuRow::Separator);
+                }
+            }
+            MenuContext::Grip(_) | MenuContext::Snap => {}
+        }
+    }
+
+    /// A menu's items as rows of a submenu (one level: deeper submenus and
+    /// separators are left out).
+    fn flat_items(&self, menu: &Menu) -> Vec<MenuItem> {
+        menu.items
+            .iter()
+            .filter_map(|item| match item {
+                cui::MenuItem::Item(tool) => self.item(tool),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A tool's row, and what follows it: Recent Input after Repeat, the
+    /// saved filters after Filter.
+    fn item_rows(&self, tool: &Tool, rows: &mut Vec<MenuRow>) {
+        let macro_ = tool.command.trim().to_ascii_uppercase();
+        if let Some(item) = self.item(tool) {
+            rows.push(MenuRow::Item(item));
+        }
+        let MenuContext::Idle {
+            recent_cmds,
+            saved_filters,
+            ..
+        } = self.ctx
+        else {
+            return;
+        };
+        if macro_ == "^C^C;" {
+            rows.push(recent_input_submenu(
+                recent_cmds
+                    .iter()
+                    .take(RECENT_LIMIT)
+                    .map(|c| {
+                        MenuItem::new(c.clone(), MenuAction::Command(c.to_uppercase()))
+                            .command_icon(c)
+                    })
+                    .collect(),
+                self.open,
+            ));
+        }
+        if macro_ == "FILTER" && !saved_filters.is_empty() {
+            rows.push(MenuRow::Submenu {
+                id: SubmenuId::SavedFilters,
+                label: t!("Apply saved filter").into_owned(),
+                icon: None,
+                items: saved_filters
+                    .iter()
+                    .map(|name| {
+                        let line = format!("FILTER {name}");
+                        MenuItem::new(name.clone(), MenuAction::Command(line.clone()))
+                            .command_icon(&line)
+                    })
+                    .collect(),
+                open: self.open == Some(SubmenuId::SavedFilters),
+            });
+        }
+    }
+
+    /// A submenu of the file's menu, the `n`th.
+    fn submenu(&self, sub: &Menu, n: u16) -> MenuRow {
+        let (id, icon) = match sub.alias.as_str() {
+            "Clipboard" => (SubmenuId::Clipboard, None),
+            "DrawOrder" => (SubmenuId::DrawOrder, command_icon("DRAWORDER_FRONT")),
+            "Isolate" => (
+                SubmenuId::Isolate,
+                Some(MenuIcon::Chrome(crate::ui::icons::ST_ISOLATE)),
+            ),
+            _ => (SubmenuId::Cui(n), None),
+        };
+        MenuRow::Submenu {
+            id,
+            label: crate::ui::toolbars::button::title(&cui::command::plain_name(&sub.title)),
+            icon,
+            items: self.flat_items(sub),
+            open: self.open == Some(id),
+        }
+    }
+
+    /// A tool's row now, or none (Repeat before any command ran).
+    fn item(&self, tool: &Tool) -> Option<MenuItem> {
+        let macro_ = tool.command.trim();
+        let upper = macro_.to_ascii_uppercase();
+        let (label, mnemonic) = label_of(&tool.title);
+        let grip = match self.ctx {
+            MenuContext::Grip(grip) => Some(grip),
+            _ => None,
+        };
+        let idle = match self.ctx {
+            MenuContext::Idle {
+                has_selection,
+                clipboard_nonempty,
+                isolation_active,
+                single_block,
+                undo_label,
+                redo_label,
+                props_open,
+                recent_cmds,
+                ..
+            } => Some((
+                *has_selection,
+                *clipboard_nonempty,
+                *isolation_active,
+                *single_block,
+                undo_label.as_deref(),
+                redo_label.as_deref(),
+                *props_open,
+                recent_cmds.first(),
+            )),
+            _ => None,
+        };
+        let row = |action: MenuAction| MenuItem::new(label.clone(), action).mnemonic(mnemonic);
+        let item = match upper.as_str() {
+            ";" => {
+                let hint = match self.ctx {
+                    MenuContext::Command { options, .. } => enter_hint(options),
+                    _ => "⏎".to_string(),
+                };
+                row(MenuAction::Enter).hint(hint).default()
+            }
+            "^C" => row(MenuAction::Cancel).hint("Esc"),
+            "^C^C;" => {
+                let last = idle?.7?;
+                MenuItem::new(
+                    t!("Repeat %{last}", last = last.clone()).into_owned(),
+                    MenuAction::Command(last.to_uppercase()),
+                )
+                .command_icon(last)
+                .default()
+            }
+            "U" | "_U" | "UNDO" if grip.is_some() => {
+                let moved = grip.is_some_and(|g| g.moved);
+                grip_row(row(MenuAction::Grip(GripMenuCmd::Undo)), "").enabled(moved)
+            }
+            "U" | "_U" | "UNDO" => {
+                let undo = idle.and_then(|i| i.4);
+                let label = match undo {
+                    Some(what) => t!("Undo %{label}", label = what.to_string()).into_owned(),
+                    None => label.clone(),
+                };
+                MenuItem::new(label, MenuAction::Undo)
+                    .icon(MenuIcon::Chrome(crate::ui::icons::undo_icon()))
+                    .hint("Ctrl+Z")
+                    .enabled(idle.is_none() || undo.is_some())
+            }
+            "REDO" => {
+                let redo = idle.and_then(|i| i.5);
+                let label = match redo {
+                    Some(what) => t!("Redo %{label}", label = what.to_string()).into_owned(),
+                    None => label.clone(),
+                };
+                MenuItem::new(label, MenuAction::Redo)
+                    .icon(MenuIcon::Chrome(crate::ui::icons::redo_icon()))
+                    .hint("Ctrl+Y")
+                    .enabled(idle.is_none() || redo.is_some())
+            }
+            _ if grip.is_some() && grip_cmd(&upper).is_some() => {
+                let (cmd, icon) = grip_cmd(&upper)?;
+                let g = grip?;
+                let item = grip_row(row(MenuAction::Grip(cmd)), icon);
+                match cmd {
+                    GripMenuCmd::Stretch => item.checked(matches!(g.mode, GripEditMode::Stretch)),
+                    GripMenuCmd::CopyToggle => item.checked(g.copy_on),
+                    GripMenuCmd::Exit => item.hint("Esc"),
+                    _ => item,
+                }
+            }
+            "ERASE" if idle.is_some_and(|i| i.0) => {
+                row(MenuAction::DeleteSelected).command_icon("ERASE")
+            }
+            "SELECTSIMILAR" => row(MenuAction::SelectSimilar),
+            "INVERTSELECTION" => row(MenuAction::InvertSelection),
+            "DESELECT" => row(MenuAction::DeselectAll),
+            "QSELECT" => row(MenuAction::QuickSelect),
+            "PROPERTIES" => row(MenuAction::Properties)
+                .command_icon("PROPERTIES")
+                .checked(idle.is_some_and(|i| i.6)),
+            "OPTIONS" => row(MenuAction::Options).command_icon("OPTIONS"),
+            "DRAWORDER A" => row(MenuAction::DrawOrderPickRef(true)),
+            "DRAWORDER U" => row(MenuAction::DrawOrderPickRef(false)),
+            "_M2P" | "_MTP" => row(MenuAction::Mtp).icon(MenuIcon::Mtp),
+            "_FROM" => row(MenuAction::From).icon(MenuIcon::Chrome(crate::ui::icons::from_icon())),
+            "_NON" | "_NONE" => row(MenuAction::SnapOverrideNone),
+            _ if snap_of(&upper).is_some() => {
+                let snap = snap_of(&upper)?;
+                row(MenuAction::SnapOverride(snap)).icon(MenuIcon::Snap(snap))
+            }
+            "PAN" | "'PAN" => row(MenuAction::Command(macro_.to_string()))
+                .icon(MenuIcon::Chrome(crate::ui::icons::pan_icon())),
+            "ZOOM DYNAMIC" | "'ZOOM DYNAMIC" => row(MenuAction::Command(macro_.to_string()))
+                .icon(MenuIcon::Chrome(crate::ui::icons::zoom_icon())),
+            _ => {
+                let action = if macro_.contains(['^', ';', '\n']) {
+                    MenuAction::MenuLine(macro_.to_string())
+                } else {
+                    MenuAction::Command(macro_.to_string())
+                };
+                let verb = verb_of(macro_);
+                let mut item = row(action)
+                    .command_icon(&verb)
+                    .enabled((self.known)(macro_));
+                if let Some((selection, clipboard, isolated, block, ..)) = idle {
+                    let applies = match verb.as_str() {
+                        "CUTCLIP" | "COPYCLIP" | "COPYBASE" | "CUTBASE" | "ISOLATEOBJECTS"
+                        | "HIDEOBJECTS" => selection,
+                        "PASTECLIP" | "PASTEBLOCK" | "PASTEORIG" => clipboard,
+                        "UNISOLATEOBJECTS" => isolated,
+                        "RESETBLOCK" => block == Some(true),
+                        _ => true,
+                    };
+                    let enabled = item.enabled && applies;
+                    item = item.enabled(enabled);
+                }
+                item
+            }
+        };
+        Some(item)
+    }
+}
+
+/// A grip row's icon: its command's, when it has one.
+fn grip_row(item: MenuItem, icon: &str) -> MenuItem {
+    if icon.is_empty() {
+        item
+    } else {
+        item.command_icon(icon)
+    }
+}
+
+/// The grip mode a grip-menu macro names, and the command whose icon it
+/// shows.
+fn grip_cmd(upper: &str) -> Option<(GripMenuCmd, &'static str)> {
+    Some(match upper.trim_start_matches('_') {
+        "STRETCH" => (GripMenuCmd::Stretch, "STRETCH"),
+        "MOVE" => (GripMenuCmd::Move, "MOVE"),
+        "ROTATE" => (GripMenuCmd::Rotate, "ROTATE"),
+        "SCALE" => (GripMenuCmd::Scale, "SCALE"),
+        "MIRROR" => (GripMenuCmd::Mirror, "MIRROR"),
+        "BASE" => (GripMenuCmd::BasePoint, ""),
+        "COPY" => (GripMenuCmd::CopyToggle, "COPY"),
+        "EXIT" => (GripMenuCmd::Exit, ""),
+        _ => return None,
+    })
+}
+
+/// The object snap a snap macro (`_ENDP`, `_MID`, …) names.
+fn snap_of(upper: &str) -> Option<SnapType> {
+    let name = upper.strip_prefix('_')?;
+    Some(match name {
+        "ENDP" | "END" => SnapType::Endpoint,
+        "MID" => SnapType::Midpoint,
+        "INT" => SnapType::Intersection,
+        "APPINT" | "APP" => SnapType::ApparentIntersection,
+        "EXT" => SnapType::Extension,
+        "CEN" => SnapType::Center,
+        "GCEN" => SnapType::GeometricCenter,
+        "QUA" => SnapType::Quadrant,
+        "TAN" => SnapType::Tangent,
+        "PER" => SnapType::Perpendicular,
+        "PAR" => SnapType::Parallel,
+        "NOD" => SnapType::Node,
+        "INS" => SnapType::Insertion,
+        "NEA" => SnapType::Nearest,
+        _ => return None,
+    })
+}
+
+/// The command a macro starts: its first word, without `^C^C`, `_`, `-`
+/// or `'`, in capitals.
+fn verb_of(macro_: &str) -> String {
+    let mut text = macro_.trim();
+    while let Some(rest) = text.strip_prefix("^C").or_else(|| text.strip_prefix("^c")) {
+        text = rest;
+    }
+    text.trim_start_matches(['_', '\'', '-'])
+        .split([' ', ';'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_uppercase()
+}
+
+/// A row's label, translated, and the letter after its `&`.
+fn label_of(title: &str) -> (String, Option<char>) {
+    let mnemonic = title
+        .split_once('&')
+        .and_then(|(_, rest)| rest.chars().next())
+        .filter(|c| *c != '&')
+        .map(|c| c.to_ascii_uppercase());
+    let plain = cui::command::plain_name(title);
+    (crate::ui::toolbars::button::title(&plain), mnemonic)
+}
+
+/// The Enter row's hint: a command's default value (OFFSET's `<0.5000>`),
+/// else ⏎. A command that names its own finish (PLINE "Done") is that row.
+fn enter_hint(options: &[CmdOption]) -> String {
+    match options.iter().find(|o| o.keyword.is_empty()) {
+        Some(o) if o.label.starts_with('<') => o.label.clone(),
+        _ => "⏎".to_string(),
+    }
+}

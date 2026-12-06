@@ -763,6 +763,11 @@ pub fn set_context_command(
 
 /// The right-click menu as shipped again.
 pub fn revert_context(user: &mut CuiFile) -> bool {
+    // The Default and Edit menus made from them go too.
+    user.shortcut_menus.retain(|m| {
+        !m.alias.eq_ignore_ascii_case(super::shortcut::DEFAULT)
+            && !m.alias.eq_ignore_ascii_case(super::shortcut::EDIT)
+    });
     user.context_menu.take().is_some()
 }
 

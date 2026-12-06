@@ -668,9 +668,15 @@ impl OpenCADStudio {
             "QUADTOGGLE" => Message::Quad(crate::ui::popup::quad_menu::QuadMsg::Toggle),
             // The one-shot snap override menu at the cursor (#337).
             "SNAPMENU" => {
-                let pos = self.tabs[self.active_tab].scene.selection.borrow().input.last_move_pos;
+                let i = self.active_tab;
+                let pos = self.tabs[i].scene.selection.borrow().input.last_move_pos;
                 if let Some(p) = pos {
-                    self.snap_ui.snap_override_popup = Some(p);
+                    let mut sel = self.tabs[i].scene.selection.borrow_mut();
+                    sel.menu.open(p);
+                    sel.menu.snap = true;
+                    drop(sel);
+                    self.menus.menu_bar_popup = None;
+                    return self.unfocus_widgets();
                 }
                 return Task::none();
             }

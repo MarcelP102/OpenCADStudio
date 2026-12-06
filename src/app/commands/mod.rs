@@ -185,6 +185,46 @@ fn families() -> &'static [&'static AppCommandFamily] {
 
 /// A point modifier a toolbar button sends (`_ENDP`, `_FROM`, ...): only
 /// these macro words, so a button running INSERT or INTERSECT stays a command.
+/// Whether command line `line` starts something OCS has: a command, an
+/// app command or prefix, a ribbon command, or a point modifier. The names
+/// are gathered once.
+pub(crate) fn starts_something(line: &str) -> bool {
+    static NAMES: std::sync::OnceLock<std::collections::HashSet<String>> =
+        std::sync::OnceLock::new();
+    let names = NAMES.get_or_init(|| {
+        crate::command::all_registered_command_names()
+            .into_iter()
+            .map(str::to_ascii_uppercase)
+            .chain(
+                inventory::iter::<AppCommandStart>
+                    .into_iter()
+                    .flat_map(|start| start.names.iter().map(|n| n.to_ascii_uppercase())),
+            )
+            .collect()
+    });
+    // As written (after a leading `^C^C`), and without its `_`, `-` or `'`
+    // prefix: either may be what a command, the ribbon or a point modifier
+    // knows.
+    let mut text = line.trim();
+    while let Some(rest) = text.strip_prefix("^C").or_else(|| text.strip_prefix("^c")) {
+        text = rest;
+    }
+    let raw = text.trim_start_matches('\'').to_ascii_uppercase();
+    let bare = raw.trim_start_matches(['_', '\'', '-']).to_string();
+    [raw, bare].iter().any(|upper| {
+        let verb = upper.split([' ', ';']).next().unwrap_or_default();
+        names.contains(verb)
+            || crate::modules::registry::ribbon_commands().contains_key(upper)
+            || inventory::iter::<AppCommandPrefix>
+                .into_iter()
+                .any(|start| upper.starts_with(&start.prefix.to_ascii_uppercase()))
+            || inventory::iter::<AppCommandMatch>
+                .into_iter()
+                .any(|start| (start.matches)(upper) || (start.matches)(verb))
+            || is_point_modifier_token(verb)
+    })
+}
+
 pub(crate) fn is_point_modifier_token(cmd: &str) -> bool {
     const WORDS: [&str; 17] = [
         "_ENDP", "_MID", "_INT", "_APPINT", "_EXT", "_CEN", "_GCEN", "_QUA", "_TAN", "_PER",

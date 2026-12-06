@@ -93,11 +93,10 @@ fn a_selected_hatch_gets_edit_hatch_in_the_context_menu() {
     assert!(matches!(
         app.context_menu_context(),
         MenuContext::Idle {
-            single_hatch: true,
-            single_mleader: false,
+            ref object_menus,
             single_block: None,
             ..
-        }
+        } if object_menus == &["OBJECT_HATCH".to_string()]
     ));
 }
 

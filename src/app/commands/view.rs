@@ -1050,24 +1050,14 @@ inventory::submit!(crate::app::commands::AppCommandStart {
     start: start_about,
 });
 
-/// The user's own commands from the right-click menu, at the
-/// cursor: bound to a key, a menu without leaving the drawing.
+/// The right-click menu at the cursor: bound to a key, a menu without
+/// leaving the drawing.
 fn start_popmenu(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
+    // The right-click menu at the cursor, as a right-click with nothing
+    // running shows it.
     let i = app.active_tab;
-    let at = app.tabs[i].scene.selection.borrow().input.last_move_pos;
-    let own = crate::ui::popup::context_menu::user_rows(&app.menus.context_menu_custom);
-    let Some(at) = at.filter(|_| !own.is_empty()) else {
-        app.command_line.push_info(
-            crate::t!("POPMENU  Add commands to the right-click menu with its Customize row first.")
-                .as_ref(),
-        );
-        return Some(Task::none());
-    };
-    {
-        let mut sel = app.tabs[i].scene.selection.borrow_mut();
-        sel.menu.open(at);
-        sel.menu.user = true;
-    }
+    let at = app.tabs[i].scene.selection.borrow().input.last_move_pos?;
+    app.tabs[i].scene.selection.borrow_mut().menu.open(at);
     app.menus.menu_bar_popup = None;
     Some(app.unfocus_widgets())
 }

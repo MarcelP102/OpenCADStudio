@@ -39,6 +39,10 @@ impl OpenCADStudio {
     /// both always see the same rows.
     pub(in crate::app) fn context_menu_context(&self) -> MenuContext {
         let tab = &self.tabs[self.active_tab];
+        // Shift+right-click: the Object Snap menu, whatever runs.
+        if tab.scene.selection.borrow().menu.snap {
+            return MenuContext::Snap;
+        }
         if let Some(grip) = tab.active_grip.as_ref() {
             return MenuContext::Grip(GripMenuContext {
                 mode: grip.mode,
@@ -58,29 +62,15 @@ impl OpenCADStudio {
                 recent_inputs: self.command_line.recent_inputs.clone(),
             };
         }
+        let selected = &tab.scene.session.selection_set.selected;
         MenuContext::Idle {
-            has_selection: !tab.scene.session.selection_set.selected.is_empty(),
-            single_hatch: tab.scene.session.selection_set.selected.len() == 1
-                && tab.scene.session.selection_set.selected.iter().all(|handle| {
-                    matches!(
-                        tab.scene.session.document.get_entity(*handle),
-                        Some(document::EntityType::Hatch(_))
-                    )
-                }),
-            single_mleader: tab.scene.session.selection_set.selected.len() == 1
-                && tab.scene.session.selection_set.selected.iter().all(|handle| {
-                    matches!(
-                        tab.scene.session.document.get_entity(*handle),
-                        Some(document::EntityType::MultiLeader(_))
-                    )
-                }),
-            single_block: tab
-                .scene
-                .session.selection_set.selected
+            has_selection: !selected.is_empty(),
+            object_menus: self.object_menus(),
+            single_block: selected
                 .iter()
                 .next()
                 .filter(|handle| {
-                    tab.scene.session.selection_set.selected.len() == 1
+                    selected.len() == 1
                         && matches!(
                             tab.scene.session.document.get_entity(**handle),
                             Some(document::EntityType::Insert(_))
@@ -138,25 +128,48 @@ impl OpenCADStudio {
         }) {
             return menu;
         }
-        if self.tabs[self.active_tab].scene.selection.borrow().menu.user {
-            let mut rows = crate::ui::popup::context_menu::user_rows(&self.menus.context_menu_custom);
-            crate::ui::popup::context_menu::give_mnemonics(&mut rows);
-            return ContextMenu::from_rows(rows);
-        }
         let context = self.context_menu_context();
-        let mut menu = build_context_menu(&context, open);
-        if matches!(
-            context,
-            crate::ui::popup::context_menu::MenuContext::Idle { .. }
-        ) {
-            let mut rows = crate::ui::popup::context_menu::customize_rows(
-                menu.rows,
-                &self.menus.context_menu_custom,
-            );
-            crate::ui::popup::context_menu::give_mnemonics(&mut rows);
-            menu = ContextMenu::from_rows(rows);
+        let known = |line: &str| crate::app::commands::starts_something(line);
+        let menu = build_context_menu(self.cui.resolved(), &context, &known, open);
+        if !matches!(context, crate::ui::popup::context_menu::MenuContext::Idle { .. }) {
+            return menu;
         }
-        menu
+        // The menus with nothing running end with Customize.
+        let mut rows = menu.rows;
+        rows.push(crate::ui::popup::context_menu::MenuRow::Separator);
+        rows.push(crate::ui::popup::context_menu::customize_row());
+        ContextMenu::from_rows(rows)
+    }
+
+    /// The object menus the selection may add to the Edit menu: for several
+    /// objects all of one kind the plural menu first, then the single one.
+    /// None for objects of different kinds.
+    fn object_menus(&self) -> Vec<String> {
+        use crate::ui::cui::shortcut::object_alias;
+        let tab = &self.tabs[self.active_tab];
+        let doc = &tab.scene.session.document;
+        let mut kinds = tab
+            .scene
+            .session
+            .selection_set
+            .selected
+            .iter()
+            .filter_map(|handle| doc.get_entity(*handle).map(|e| object_kind(doc, e)));
+        let Some(first) = kinds.next() else {
+            return Vec::new();
+        };
+        let mut several = false;
+        for kind in kinds {
+            if kind != first {
+                return Vec::new();
+            }
+            several = true;
+        }
+        if several {
+            vec![object_alias(first, true), object_alias(first, false)]
+        } else {
+            vec![object_alias(first, false)]
+        }
     }
 
     /// Alt+letter with the menu bar shown: that menu opens under its title
@@ -1283,6 +1296,32 @@ impl OpenCADStudio {
     }
 }
 
+/// The kind of object `entity` is, as an object menu's alias names it
+/// (`LINE`, `LWPOLYLINE`, `BLOCKREF`, `XREF`, `ACAD_TABLE`, …).
+fn object_kind(doc: &document::Document, entity: &document::EntityType) -> &'static str {
+    use document::EntityType;
+    match entity {
+        EntityType::Insert(insert) => {
+            let xref = doc
+                .block_records
+                .get(&insert.block_name)
+                .is_some_and(|b| b.flags.is_xref || b.flags.is_xref_overlay);
+            if xref {
+                "XREF"
+            } else if insert.attributes.is_empty() {
+                "BLOCKREF"
+            } else {
+                "ATTBLOCKREF"
+            }
+        }
+        EntityType::Polyline(_) | EntityType::Polyline2D(_) => "2DPOLYLINE",
+        EntityType::Polyline3D(_) => "3DPOLYLINE",
+        EntityType::Table(_) => "ACAD_TABLE",
+        EntityType::RasterImage(_) => "IMAGE",
+        other => crate::entities::names::dxf_name(other),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::ui::messages::ViewportMsg;
@@ -1719,6 +1758,54 @@ mod tests {
                 .filter(|e| matches!(e, document::EntityType::Line(_)))
                 .count();
             assert_eq!(lines, 0);
+        });
+    }
+
+    /// A selected polyline adds its object menu to the Edit menu, its
+    /// rows whose command OCS lacks greyed; two lines take no object menu
+    /// (none is shipped for lines).
+    #[test]
+    fn a_selected_polyline_adds_its_object_menu() {
+        with_stack(|| {
+            let mut app = app();
+            start(&mut app, "PLINE", &[(0.0, 0.0), (10.0, 0.0), (10.0, 5.0)]);
+            let _ = app.update(Message::CommandLine(CommandLineMsg::Finalize));
+            let handle = app.tabs[0]
+                .scene
+                .session.document
+                .entities()
+                .find_map(|e| match e {
+                    document::EntityType::LwPolyline(p) => Some(p.common.handle),
+                    _ => None,
+                })
+                .expect("a polyline");
+            app.tabs[0].scene.select_entities(&[handle]);
+            assert_eq!(app.object_menus(), ["OBJECT_LWPOLYLINE"]);
+            right_click(&mut app);
+            let menu = app.current_context_menu();
+            let sel = menu.selectable();
+            assert!(sel.iter().any(|s| s.action == MenuAction::Command("PEDIT".into()) && s.enabled));
+            let vertex = sel
+                .iter()
+                .find(|s| matches!(&s.action, MenuAction::MenuLine(m) if m.contains("PEDITEXT")))
+                .expect("a vertex row");
+            assert!(!vertex.enabled, "OCS has no PEDITEXT yet");
+            assert!(matches!(sel.last().map(|s| &s.action), Some(MenuAction::Customize)));
+        });
+    }
+
+    /// Shift+right-click opens the Object Snap menu, also while a command
+    /// runs.
+    #[test]
+    fn shift_right_click_opens_the_object_snap_menu() {
+        with_stack(|| {
+            let mut app = app();
+            start(&mut app, "LINE", &[(0.0, 0.0)]);
+            let _ = app.run_action("SNAPMENU");
+            assert!(menu_open(&app));
+            let acts = menu_actions(&app);
+            assert_eq!(acts[..2], [MenuAction::Mtp, MenuAction::From]);
+            assert!(acts.contains(&MenuAction::SnapOverride(crate::snap::SnapType::Endpoint)));
         });
     }
 

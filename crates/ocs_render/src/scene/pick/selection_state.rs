@@ -146,8 +146,8 @@ pub struct SelectionMenu {
     /// belongs to the selection boundary, and [`SelectionMenu::open`] /
     /// [`SelectionMenu::close`] reset it exactly like the context-menu state.
     pub quad: Option<QuadUi>,
-    /// The open menu is POPMENU's: only the user's own commands.
-    pub user: bool,
+    /// The open menu is the Object Snap menu (Shift+right-click).
+    pub snap: bool,
     /// Where the open menu was first fitted on screen. Later layouts keep it
     /// there instead of fitting it again, so the menu does not move under the
     /// pointer when the command line's notifications fade or a submenu opens.
@@ -177,7 +177,7 @@ impl SelectionMenu {
         self.open_at = Some(at);
         self.ui = ContextMenuUi::default();
         self.quad = None;
-        self.user = false;
+        self.snap = false;
         self.placed.set(None);
     }
 
@@ -188,7 +188,7 @@ impl SelectionMenu {
         self.open_at = None;
         self.ui = ContextMenuUi::default();
         self.quad = None;
-        self.user = false;
+        self.snap = false;
         self.placed.set(None);
     }
 }
@@ -286,4 +286,7 @@ pub enum SubmenuId {
     SavedFilters,
     /// A submenu of a menu-bar menu opened from the keyboard.
     MenuBar(u16),
+    /// A submenu of a right-click menu of the customization file, by its
+    /// place among the menu's submenus.
+    Cui(u16),
 }

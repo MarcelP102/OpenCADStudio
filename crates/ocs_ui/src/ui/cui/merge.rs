@@ -109,6 +109,18 @@ impl Cui {
     /// Replace the user's file (an edit, or a fresh read). A tool it holds
     /// written out whole is taken into the command list first.
     pub fn set_user(&mut self, mut user: CuiFile) {
+        // The right-click changes an earlier version kept: your Default and
+        // Edit menus, made from the shipped ones.
+        if let Some(custom) = &user.context_menu {
+            let shipped = |alias| self.main.shortcut_menu(alias).cloned().unwrap_or_default();
+            let (default, edit) = super::shortcut::migrate(
+                custom,
+                &shipped(super::shortcut::DEFAULT),
+                &shipped(super::shortcut::EDIT),
+            );
+            put(&mut user.shortcut_menus, default, |m| &m.alias);
+            put(&mut user.shortcut_menus, edit, |m| &m.alias);
+        }
         // An edit's new tool that differs from the command with its macro
         // gets one of its own without a note: the user just made it so.
         command::adopt(&mut user, &self.base_commands());

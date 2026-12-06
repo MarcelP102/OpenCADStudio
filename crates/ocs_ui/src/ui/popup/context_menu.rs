@@ -20,6 +20,9 @@ pub use crate::scene::pick::selection_state::SubmenuId;
 use crate::snap::SnapType;
 use crate::t;
 
+mod shortcut_rows;
+pub use shortcut_rows::alias_for;
+
 /// Fixed row height used by the renderer, so `ContextMenu::default_row_y`
 /// (which anchors the default row under the cursor) agrees with the layout.
 pub const MENU_ROW_H: f32 = crate::ui::style::kit_metrics::MENU_ITEM_H;
@@ -415,12 +418,12 @@ pub enum MenuContext {
     /// Nothing running.
     Idle {
         has_selection: bool,
-        /// Exactly one hatch is selected: its edit row is offered.
-        single_hatch: bool,
-        /// Exactly one multileader is selected: its leader rows are offered.
-        single_mleader: bool,
-        /// Exactly one block reference is selected: its block rows are
-        /// offered; `Some(true)` when it is a dynamic block (Reset Block).
+        /// The object menus the selection may add to the Edit menu, the
+        /// first the customization has: `OBJECTS_<kind>` for several
+        /// objects of one kind, then `OBJECT_<kind>`.
+        object_menus: Vec<String>,
+        /// Exactly one block reference is selected; `Some(true)` when it is
+        /// a dynamic block (Reset Block applies).
         single_block: Option<bool>,
         selected_constraint: Option<ConstraintId>,
         isolation_active: bool,
@@ -435,50 +438,30 @@ pub enum MenuContext {
     },
     /// A grip is hot / being dragged.
     Grip(GripMenuContext),
+    /// The Object Snap menu (Shift+right-click).
+    Snap,
 }
 
-/// Build the menu rows for `ctx`, with `open_submenu` expanded.
-pub fn build_context_menu(ctx: &MenuContext, open_submenu: Option<SubmenuId>) -> ContextMenu {
-    let rows = match ctx {
-        MenuContext::Command {
-            options,
-            has_point_step,
-            recent_inputs,
-        } => command_rows(options, *has_point_step, recent_inputs, open_submenu),
-        MenuContext::Idle {
-            has_selection,
-            single_hatch,
-            single_mleader,
-            single_block,
-            selected_constraint,
-            isolation_active,
-            recent_cmds,
-            clipboard_nonempty,
-            undo_label,
-            redo_label,
-            props_open,
-            saved_filters,
-        } => idle_rows(
-            false,
-            *has_selection,
-            *single_hatch,
-            *single_mleader,
-            *single_block,
-            *selected_constraint,
-            *isolation_active,
-            recent_cmds,
-            *clipboard_nonempty,
-            undo_label.as_deref(),
-            redo_label.as_deref(),
-            *props_open,
-            saved_filters,
-            open_submenu,
-        ),
-        MenuContext::Grip(grip) => grip_rows(grip),
-    };
-    let idle = matches!(ctx, MenuContext::Idle { .. });
-    let mut rows = rows;
-    if idle {
+/// The Customize row the menus with nothing running end with: it opens the
+/// Customize window on the menu.
+pub fn customize_row() -> MenuRow {
+    MenuRow::Item(
+        MenuItem::new(crate::tr!("context-menu", "customize"), MenuAction::Customize)
+            .icon(MenuIcon::Chrome(crate::ui::icons::GEAR)),
+    )
+}
+
+/// The rows of the right-click menu `cui` holds for `ctx`, with
+/// `open_submenu` expanded. `known` answers whether a command line starts
+/// something OCS has (a row whose command it lacks is greyed).
+pub fn build_context_menu(
+    cui: &crate::ui::cui::CuiFile,
+    ctx: &MenuContext,
+    known: &dyn Fn(&str) -> bool,
+    open_submenu: Option<SubmenuId>,
+) -> ContextMenu {
+    let mut rows = shortcut_rows::rows(cui, ctx, known, open_submenu);
+    if matches!(ctx, MenuContext::Idle { .. }) {
         give_mnemonics(&mut rows);
     }
     ContextMenu::from_rows(rows)
@@ -540,71 +523,6 @@ fn mnemonic_for(keyword: &str) -> Option<char> {
         .map(|c| c.to_ascii_uppercase())
 }
 
-fn command_rows(
-    options: &[CmdOption],
-    has_point_step: bool,
-    recent_inputs: &[String],
-    open_submenu: Option<SubmenuId>,
-) -> Vec<MenuRow> {
-    let mut rows = Vec::new();
-    // Ordered by how often a drafter reaches for each row: Enter / Cancel
-    // under the pointer, the command's own keywords right below them (the
-    // choices that change from step to step), then the recall and snap
-    // helpers, and the transparent navigation commands last.
-    //
-    // A command may name its own finish action (PLINE "Done", OFFSET's
-    // "<0.5000>" default). That row *is* Enter: it is not listed twice, and
-    // a default value is shown as the Enter row's hint.
-    let finish = options.iter().find(|o| o.keyword.is_empty());
-    let enter_hint = match finish {
-        Some(o) if o.label.starts_with('<') => o.label.clone(),
-        _ => "⏎".to_string(),
-    };
-    rows.push(MenuRow::Item(
-        MenuItem::new(t!("Enter").into_owned(), MenuAction::Enter)
-            .hint(enter_hint)
-            .default(),
-    ));
-    rows.push(MenuRow::Item(
-        MenuItem::new(t!("Cancel").into_owned(), MenuAction::Cancel).hint("Esc"),
-    ));
-
-    let keyword_opts: Vec<&CmdOption> = options.iter().filter(|o| !o.keyword.is_empty()).collect();
-    if !keyword_opts.is_empty() {
-        rows.push(MenuRow::Separator);
-        for opt in keyword_opts {
-            rows.push(MenuRow::Item(
-                MenuItem::new(opt.label.clone(), MenuAction::Option(opt.keyword.clone()))
-                    .hint(opt.keyword.clone())
-                    .mnemonic(mnemonic_for(&opt.keyword)),
-            ));
-        }
-    }
-
-    rows.push(MenuRow::Separator);
-    rows.push(recent_input_submenu(
-        recent_inputs
-            .iter()
-            .take(RECENT_LIMIT)
-            .map(|tok| MenuItem::new(tok.clone(), MenuAction::FeedInput(tok.clone())))
-            .collect(),
-        open_submenu,
-    ));
-    if has_point_step {
-        rows.push(MenuRow::Submenu {
-            id: SubmenuId::SnapOverrides,
-            label: t!("Snap Overrides").into_owned(),
-            icon: None,
-            items: snap_override_items(),
-            open: open_submenu == Some(SubmenuId::SnapOverrides),
-        });
-    }
-
-    rows.push(MenuRow::Separator);
-    rows.extend(navigation_rows(true));
-    rows
-}
-
 /// Recent Input ▸ — always listed (commercial solutions keep the entry even when there
 /// is nothing to recall yet; it is simply disabled then).
 fn recent_input_submenu(items: Vec<MenuItem>, open_submenu: Option<SubmenuId>) -> MenuRow {
@@ -617,50 +535,14 @@ fn recent_input_submenu(items: Vec<MenuItem>, open_submenu: Option<SubmenuId>) -
     }
 }
 
-/// Snap Overrides ▸: one-shot object snaps for the next pick, in the
-/// grouping (M2P / FROM, then the edge snaps, the curve snaps, the relation snaps,
-/// None) plus the settings dialog.
-fn snap_override_items() -> Vec<MenuItem> {
-    let snap = |label: &str, t: SnapType| {
-        MenuItem::new(t!(label).into_owned(), MenuAction::SnapOverride(t)).icon(MenuIcon::Snap(t))
-    };
-    vec![
-        MenuItem::new(t!("Mid Between 2 Points").into_owned(), MenuAction::Mtp).icon(MenuIcon::Mtp),
-        MenuItem::new(t!("From").into_owned(), MenuAction::From)
-            .icon(MenuIcon::Chrome(crate::ui::icons::from_icon())),
-        snap("Endpoint", SnapType::Endpoint),
-        snap("Midpoint", SnapType::Midpoint),
-        snap("Intersection", SnapType::Intersection),
-        snap("Apparent Intersection", SnapType::ApparentIntersection),
-        snap("Extension", SnapType::Extension),
-        snap("Center", SnapType::Center),
-        snap("Geometric Center", SnapType::GeometricCenter),
-        snap("Quadrant", SnapType::Quadrant),
-        snap("Tangent", SnapType::Tangent),
-        snap("Perpendicular", SnapType::Perpendicular),
-        snap("Parallel", SnapType::Parallel),
-        snap("Node", SnapType::Node),
-        snap("Insertion", SnapType::Insertion),
-        snap("Nearest", SnapType::Nearest),
-        MenuItem::new(t!("None").into_owned(), MenuAction::SnapOverrideNone),
-        MenuItem::new(
-            t!("Osnap Settings...").into_owned(),
-            MenuAction::Command("OSNAP".to_string()),
-        ),
-    ]
-}
-
-/// Pan / Zoom rows. While a command runs they execute transparently (the
-/// `'` prefix, as in commercial solutions) so the command resumes afterwards.
+/// Pan / Zoom rows of the catalog the Customize window's old right-click
+/// node arranges.
 fn navigation_rows(transparent: bool) -> Vec<MenuRow> {
     let prefix = if transparent { "'" } else { "" };
     vec![
         MenuRow::Item(
-            MenuItem::new(
-                t!("Pan").into_owned(),
-                MenuAction::Command(format!("{prefix}PAN")),
-            )
-            .icon(MenuIcon::Chrome(crate::ui::icons::pan_icon())),
+            MenuItem::new(t!("Pan").into_owned(), MenuAction::Command(format!("{prefix}PAN")))
+                .icon(MenuIcon::Chrome(crate::ui::icons::pan_icon())),
         ),
         MenuRow::Item(
             MenuItem::new(
@@ -934,43 +816,6 @@ fn idle_rows(
     rows
 }
 
-fn grip_rows(grip: &GripMenuContext) -> Vec<MenuRow> {
-    let g = |label: String, cmd: GripMenuCmd| {
-        let command = match cmd {
-            GripMenuCmd::Stretch => "STRETCH",
-            GripMenuCmd::Move => "MOVE",
-            GripMenuCmd::Rotate => "ROTATE",
-            GripMenuCmd::Scale => "SCALE",
-            GripMenuCmd::Mirror => "MIRROR",
-            GripMenuCmd::CopyToggle => "COPY",
-            GripMenuCmd::BasePoint | GripMenuCmd::Undo | GripMenuCmd::Exit => "",
-        };
-        MenuItem::new(label, MenuAction::Grip(cmd)).command_icon(command)
-    };
-    vec![
-        MenuRow::Item(
-            MenuItem::new(t!("Enter").into_owned(), MenuAction::Enter)
-                .hint("⏎")
-                .default(),
-        ),
-        MenuRow::Separator,
-        MenuRow::Item(
-            g(t!("Stretch").into_owned(), GripMenuCmd::Stretch)
-                .checked(matches!(grip.mode, GripEditMode::Stretch)),
-        ),
-        MenuRow::Item(g(t!("Move").into_owned(), GripMenuCmd::Move)),
-        MenuRow::Item(g(t!("Rotate").into_owned(), GripMenuCmd::Rotate)),
-        MenuRow::Item(g(t!("Scale").into_owned(), GripMenuCmd::Scale)),
-        MenuRow::Item(g(t!("Mirror").into_owned(), GripMenuCmd::Mirror)),
-        MenuRow::Separator,
-        MenuRow::Item(g(t!("Base Point").into_owned(), GripMenuCmd::BasePoint)),
-        MenuRow::Item(g(t!("Copy").into_owned(), GripMenuCmd::CopyToggle).checked(grip.copy_on)),
-        MenuRow::Item(g(t!("Undo").into_owned(), GripMenuCmd::Undo).enabled(grip.moved)),
-        MenuRow::Separator,
-        MenuRow::Item(g(t!("Exit").into_owned(), GripMenuCmd::Exit).hint("Esc")),
-    ]
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -979,6 +824,11 @@ mod tests {
     /// same catalog (tests run under whatever UI language the host has).
     fn tl(source: &str) -> String {
         t!(source).into_owned()
+    }
+
+    /// The shipped menu for `ctx`, every command known.
+    fn build(ctx: &MenuContext, open: Option<SubmenuId>) -> ContextMenu {
+        build_context_menu(crate::ui::cui::main_cui(), ctx, &|_| true, open)
     }
 
     fn labels(menu: &ContextMenu) -> Vec<String> {
@@ -1021,7 +871,7 @@ mod tests {
 
     #[test]
     fn command_menu_lists_options_with_hints() {
-        let menu = build_context_menu(&line_ctx(), None);
+        let menu = build(&line_ctx(), None);
         // Enter / Cancel, the keywords, then the recall / snap helpers and
         // the navigation rows.
         assert_eq!(
@@ -1057,7 +907,7 @@ mod tests {
             has_point_step: false,
             recent_inputs: Vec::new(),
         };
-        let menu = build_context_menu(&ctx, None);
+        let menu = build(&ctx, None);
         // The finish option is the Enter row itself — listed once, as "Enter".
         let done = item_at(&menu, 0);
         assert_eq!(done.label, tl("Enter"));
@@ -1079,7 +929,7 @@ mod tests {
             has_point_step: false,
             recent_inputs: Vec::new(),
         };
-        let menu = build_context_menu(&ctx, None);
+        let menu = build(&ctx, None);
         assert_eq!(item_at(&menu, 0).hint.as_deref(), Some("<0.5000>"));
     }
 
@@ -1090,7 +940,7 @@ mod tests {
             has_point_step: false,
             recent_inputs: Vec::new(),
         };
-        let menu = build_context_menu(&ctx, None);
+        let menu = build(&ctx, None);
         assert_eq!(
             actions(&menu),
             vec![
@@ -1112,7 +962,7 @@ mod tests {
             has_point_step: false,
             recent_inputs: vec!["10,20".into(), "C".into()],
         };
-        let closed = build_context_menu(&ctx, None);
+        let closed = build(&ctx, None);
         assert_eq!(
             actions(&closed)[..3],
             [
@@ -1122,7 +972,7 @@ mod tests {
             ]
         );
         assert!(closed.selectable()[2].enabled);
-        let open = build_context_menu(&ctx, Some(SubmenuId::RecentInput));
+        let open = build(&ctx, Some(SubmenuId::RecentInput));
         assert_eq!(
             actions(&open)[..5],
             [
@@ -1142,7 +992,7 @@ mod tests {
             has_point_step: true,
             recent_inputs: Vec::new(),
         };
-        let menu = build_context_menu(&ctx, Some(SubmenuId::SnapOverrides));
+        let menu = build(&ctx, Some(SubmenuId::SnapOverrides));
         let acts = actions(&menu);
         assert!(acts.contains(&MenuAction::Mtp));
         assert!(acts.contains(&MenuAction::From));
@@ -1157,15 +1007,14 @@ mod tests {
             has_point_step: false,
             recent_inputs: Vec::new(),
         };
-        let menu = build_context_menu(&ctx, None);
+        let menu = build(&ctx, None);
         assert!(!actions(&menu).contains(&MenuAction::ToggleSubmenu(SubmenuId::SnapOverrides)));
     }
 
     fn idle_ctx(has_selection: bool) -> MenuContext {
         MenuContext::Idle {
             has_selection,
-            single_hatch: false,
-            single_mleader: false,
+            object_menus: Vec::new(),
             single_block: None,
             selected_constraint: None,
             isolation_active: false,
@@ -1180,7 +1029,7 @@ mod tests {
 
     #[test]
     fn idle_menu_without_selection_has_repeat_default() {
-        let menu = build_context_menu(&idle_ctx(false), None);
+        let menu = build(&idle_ctx(false), None);
         let first = item_at(&menu, 0);
         assert_eq!(first.action, MenuAction::Command("LINE".into()));
         assert!(first.default);
@@ -1195,11 +1044,11 @@ mod tests {
     #[test]
     fn a_single_selected_hatch_offers_edit_hatch_first() {
         let mut ctx = idle_ctx(true);
-        let MenuContext::Idle { single_hatch, .. } = &mut ctx else {
+        let MenuContext::Idle { object_menus, .. } = &mut ctx else {
             unreachable!()
         };
-        *single_hatch = true;
-        let acts = actions(&build_context_menu(&ctx, None));
+        *object_menus = vec!["OBJECT_HATCH".into()];
+        let acts = actions(&build(&ctx, None));
         let edit = acts
             .iter()
             .position(|a| *a == MenuAction::Command("HATCHEDIT".into()))
@@ -1210,13 +1059,13 @@ mod tests {
             .unwrap();
         assert!(edit < erase, "Edit Hatch leads the selection block");
 
-        let other = actions(&build_context_menu(&idle_ctx(true), None));
+        let other = actions(&build(&idle_ctx(true), None));
         assert!(!other.contains(&MenuAction::Command("HATCHEDIT".into())));
     }
 
     #[test]
     fn selection_menu_lists_modify_actions() {
-        let menu = build_context_menu(&idle_ctx(true), Some(SubmenuId::DrawOrder));
+        let menu = build(&idle_ctx(true), Some(SubmenuId::DrawOrder));
         let acts = actions(&menu);
         for want in [
             MenuAction::DeleteSelected,
@@ -1237,7 +1086,7 @@ mod tests {
 
     #[test]
     fn clipboard_rows_disabled_when_empty() {
-        let menu = build_context_menu(&idle_ctx(false), Some(SubmenuId::Clipboard));
+        let menu = build(&idle_ctx(false), Some(SubmenuId::Clipboard));
         let sel = menu.selectable();
         let paste = sel
             .iter()
@@ -1254,7 +1103,7 @@ mod tests {
     #[test]
     fn cut_with_base_point_row_needs_a_selection() {
         for has_selection in [false, true] {
-            let menu = build_context_menu(&idle_ctx(has_selection), Some(SubmenuId::Clipboard));
+            let menu = build(&idle_ctx(has_selection), Some(SubmenuId::Clipboard));
             let row = menu
                 .selectable()
                 .into_iter()
@@ -1266,7 +1115,7 @@ mod tests {
 
     #[test]
     fn undo_row_uses_history_label() {
-        let menu = build_context_menu(&idle_ctx(false), None);
+        let menu = build(&idle_ctx(false), None);
         let rows = labels(&menu);
         let undo = t!("Undo %{label}", label = "LINE").into_owned();
         assert!(rows.contains(&undo), "{rows:?}");
@@ -1285,13 +1134,13 @@ mod tests {
 
     #[test]
     fn selectable_skips_separators_and_closed_submenus() {
-        let menu = build_context_menu(&idle_ctx(false), None);
+        let menu = build(&idle_ctx(false), None);
         let sel = menu.selectable();
         assert!(sel
             .iter()
             .all(|s| s.action != MenuAction::Command("PASTECLIP".into())));
         assert!(sel.iter().any(|s| s.header == Some(SubmenuId::Clipboard)));
-        let open = build_context_menu(&idle_ctx(false), Some(SubmenuId::Clipboard));
+        let open = build(&idle_ctx(false), Some(SubmenuId::Clipboard));
         assert!(open
             .selectable()
             .iter()
@@ -1309,7 +1158,7 @@ mod tests {
             has_point_step: false,
             recent_inputs: Vec::new(),
         };
-        let menu = build_context_menu(&ctx, None);
+        let menu = build(&ctx, None);
         // rows: Enter(0) Cancel(1) Angle(2) CEnter(3) CLose(4) …
         assert_eq!(menu.find_mnemonic('c', None), Some(3));
         assert_eq!(menu.find_mnemonic('C', Some(3)), Some(4));
@@ -1319,12 +1168,12 @@ mod tests {
 
     #[test]
     fn default_row_y_accounts_for_separators() {
-        let menu = build_context_menu(&line_ctx(), None);
+        let menu = build(&line_ctx(), None);
         assert_eq!(
             menu.default_row_y(),
             MENU_PAD_TOP + crate::ui::style::kit_metrics::LINE
         );
-        let menu = build_context_menu(&idle_ctx(false), None);
+        let menu = build(&idle_ctx(false), None);
         assert_eq!(
             menu.default_row_y(),
             MENU_PAD_TOP + crate::ui::style::kit_metrics::LINE
@@ -1340,7 +1189,7 @@ mod tests {
 
     #[test]
     fn grip_menu_marks_current_mode() {
-        let menu = build_context_menu(
+        let menu = build(
             &MenuContext::Grip(GripMenuContext {
                 mode: GripEditMode::Stretch,
                 copy_on: true,
@@ -1361,6 +1210,75 @@ mod tests {
             .find(|s| s.action == MenuAction::Grip(GripMenuCmd::Undo))
             .unwrap();
         assert!(!undo.enabled);
+    }
+
+    /// The selection's object menu leads the Edit menu; a row whose
+    /// command OCS lacks is greyed; several objects of one kind take the
+    /// plural menu.
+    #[test]
+    fn object_menus_join_the_edit_menu() {
+        let mut ctx = idle_ctx(true);
+        let MenuContext::Idle { object_menus, .. } = &mut ctx else {
+            unreachable!()
+        };
+        *object_menus = vec!["OBJECT_LWPOLYLINE".into()];
+        let known = |line: &str| !line.to_ascii_uppercase().contains("PEDITEXT");
+        let menu = build_context_menu(crate::ui::cui::main_cui(), &ctx, &known, None);
+        let sel = menu.selectable();
+        let edit = sel
+            .iter()
+            .position(|s| s.action == MenuAction::Command("PEDIT".into()))
+            .expect("Edit Polyline");
+        let erase = sel.iter().position(|s| s.action == MenuAction::DeleteSelected).unwrap();
+        assert!(edit < erase);
+        let vertex = sel
+            .iter()
+            .find(|s| matches!(&s.action, MenuAction::MenuLine(m) if m.contains("PEDITEXT")))
+            .expect("a vertex row");
+        assert!(!vertex.enabled);
+
+        let MenuContext::Idle { object_menus, .. } = &mut ctx else {
+            unreachable!()
+        };
+        *object_menus = vec!["OBJECTS_DIMENSION".into(), "OBJECT_DIMENSION".into()];
+        let acts = actions(&build(&ctx, None));
+        assert!(acts.contains(&MenuAction::Command("DIMDISASSOCIATE".into())));
+    }
+
+    /// Shift+right-click's menu: the Object Snap rows.
+    #[test]
+    fn the_snap_menu_lists_the_object_snaps() {
+        let acts = actions(&build(&MenuContext::Snap, None));
+        assert_eq!(acts[..2], [MenuAction::Mtp, MenuAction::From]);
+        assert!(acts.contains(&MenuAction::SnapOverride(SnapType::Endpoint)));
+        assert!(acts.contains(&MenuAction::SnapOverrideNone));
+    }
+
+    /// A row the user adds to Default shows there, with its own label and
+    /// its `&` letter.
+    #[test]
+    fn a_users_row_shows_with_its_label() {
+        let mut cui = crate::ui::cui::main_cui().clone();
+        let default = cui
+            .shortcut_menus
+            .iter_mut()
+            .find(|m| m.alias == crate::ui::cui::shortcut::DEFAULT)
+            .unwrap();
+        default.items.insert(
+            1,
+            crate::ui::cui::MenuItem::Item(crate::ui::cui::Tool {
+                title: "Zoom &Everything".into(),
+                command: "ZOOM E".into(),
+                ..Default::default()
+            }),
+        );
+        let menu = build_context_menu(&cui, &idle_ctx(false), &|_| true, None);
+        let row = menu
+            .selectable()
+            .into_iter()
+            .find(|s| s.action == MenuAction::Command("ZOOM E".into()))
+            .expect("the row");
+        assert_eq!(row.mnemonic, Some('E'));
     }
 }
 
@@ -1501,10 +1419,6 @@ pub fn row_key(row: &MenuRow) -> Option<String> {
     }
 }
 
-fn item_key(item: &MenuItem) -> String {
-    row_key(&MenuRow::Item(item.clone())).unwrap_or_default()
-}
-
 /// The idle menu as the user arranged it: hidden rows gone, their own
 /// commands after Recent Input, and Customize at the end.
 /// The command a user's entry carries when it is a separator line.
@@ -1544,233 +1458,3 @@ fn tidy_separators(rows: Vec<MenuRow>) -> Vec<MenuRow> {
     tidy
 }
 
-/// The idle menu as the user arranged it: the default row (Repeat) first,
-/// then their entries (each row that comes with OCS where it applies now),
-/// rows neither placed nor hidden at the end, and Customize last.
-pub fn customize_rows(rows: Vec<MenuRow>, custom: &MenuCustomization) -> Vec<MenuRow> {
-    let hidden = |key: &str| custom.hidden.iter().any(|h| h == key);
-    let mut out: Vec<MenuRow> = Vec::new();
-    // The rows as built now, by key; a submenu without its hidden entries.
-    let mut built: Vec<(String, MenuRow)> = Vec::new();
-    for row in rows {
-        let row = match row {
-            MenuRow::Separator => continue,
-            MenuRow::Item(item) if item.default => {
-                out.push(MenuRow::Item(item));
-                continue;
-            }
-            MenuRow::Submenu {
-                id,
-                label,
-                icon,
-                items,
-                open,
-            } => {
-                let items: Vec<MenuItem> = if id == SubmenuId::RecentInput {
-                    items
-                } else {
-                    items
-                        .into_iter()
-                        .filter(|item| !hidden(&item_key(item)))
-                        .collect()
-                };
-                MenuRow::Submenu {
-                    id,
-                    label,
-                    icon,
-                    items,
-                    open,
-                }
-            }
-            row => row,
-        };
-        if let Some(key) = row_key(&row) {
-            built.push((key, row));
-        }
-    }
-    for entry in arranged(&catalog_entries(), custom) {
-        match entry {
-            ContextEntry::Row(key) => {
-                if let Some(at) = built.iter().position(|(known, _)| *known == key) {
-                    out.push(built.remove(at).1);
-                }
-            }
-            ContextEntry::Command(title, command) => out.push(own_row(&title, &command)),
-            ContextEntry::Separator => out.push(MenuRow::Separator),
-        }
-    }
-    // A row the arrangement does not know (a later version's) shows at the
-    // end, unless it is hidden.
-    out.push(MenuRow::Separator);
-    out.extend(
-        built
-            .into_iter()
-            .filter(|(key, _)| !hidden(key))
-            .map(|(_, row)| row),
-    );
-    out.push(MenuRow::Separator);
-    out.push(MenuRow::Item(
-        MenuItem::new(
-            crate::tr!("context-menu", "customize"),
-            MenuAction::Customize,
-        )
-        .icon(MenuIcon::Chrome(crate::ui::icons::GEAR)),
-    ));
-    tidy_separators(out)
-}
-
-#[cfg(test)]
-mod customization_tests {
-    use super::*;
-
-    fn idle() -> MenuContext {
-        MenuContext::Idle {
-            has_selection: true,
-            single_hatch: false,
-            single_mleader: false,
-            single_block: None,
-            selected_constraint: None,
-            isolation_active: false,
-            recent_cmds: vec!["LINE".into()],
-            clipboard_nonempty: true,
-            undo_label: None,
-            redo_label: None,
-            props_open: false,
-            saved_filters: Vec::new(),
-        }
-    }
-
-    fn keys(rows: &[MenuRow]) -> Vec<String> {
-        let mut out = Vec::new();
-        for row in rows {
-            out.extend(row_key(row));
-            if let MenuRow::Submenu { items, .. } = row {
-                out.extend(items.iter().map(item_key));
-            }
-        }
-        out
-    }
-
-    #[test]
-    fn hidden_rows_go_and_own_commands_come_after_recent_input() {
-        let rows = build_context_menu(&idle(), None).rows;
-        assert!(keys(&rows).contains(&"COPYCLIP".to_string()));
-        let custom = MenuCustomization {
-            hidden: vec!["Undo".into(), "COPYCLIP".into()],
-            custom: vec![("Offset".into(), "OFFSET".into())],
-            ..Default::default()
-        };
-        let rows = customize_rows(rows, &custom);
-        let shown = keys(&rows);
-        assert!(!shown.contains(&"Undo".to_string()) && !shown.contains(&"COPYCLIP".to_string()));
-        assert!(shown.contains(&"Redo".to_string()));
-        // Repeat, Recent Input, separator, then the user's command.
-        assert!(
-            matches!(&rows[3], MenuRow::Item(item) if item.action == MenuAction::Command("OFFSET".into()))
-        );
-        assert!(
-            matches!(rows.last(), Some(MenuRow::Item(item)) if item.action == MenuAction::Customize)
-        );
-        assert!(!rows
-            .windows(2)
-            .any(|pair| matches!(pair, [MenuRow::Separator, MenuRow::Separator])));
-    }
-
-    /// #2619: a "--" entry draws a separator between the user's commands.
-    #[test]
-    fn a_separator_entry_splits_the_users_commands() {
-        let rows = build_context_menu(&idle(), None).rows;
-        let custom = MenuCustomization {
-            hidden: Vec::new(),
-            custom: vec![
-                ("Offset".into(), "OFFSET".into()),
-                ("──────".into(), MENU_SEPARATOR.into()),
-                ("Trim".into(), "TRIM".into()),
-            ],
-            ..Default::default()
-        };
-        let rows = customize_rows(rows, &custom);
-        let at = rows
-            .iter()
-            .position(|row| matches!(row, MenuRow::Item(item) if item.action == MenuAction::Command("OFFSET".into())))
-            .unwrap();
-        assert!(matches!(rows[at + 1], MenuRow::Separator));
-        assert!(
-            matches!(&rows[at + 2], MenuRow::Item(item) if item.action == MenuAction::Command("TRIM".into()))
-        );
-    }
-
-    /// Arranged in the Customize window, the menu follows the user's order:
-    /// a row moved shows where they put it, a deleted row is gone, their
-    /// commands and separators sit between, and rows that do not apply now
-    /// are left out.
-    #[test]
-    fn an_arranged_menu_follows_the_users_order() {
-        let rows = build_context_menu(&idle(), None).rows;
-        let custom = MenuCustomization {
-            hidden: vec!["Undo".into()],
-            order: Some(vec![
-                ContextEntry::Row("Redo".into()),
-                ContextEntry::Command("Offset".into(), "OFFSET".into()),
-                ContextEntry::Separator,
-                ContextEntry::Row("SELECTALL".into()),
-                ContextEntry::Row("Clipboard".into()),
-            ]),
-            ..Default::default()
-        };
-        let rows = customize_rows(rows, &custom);
-        let shown = keys(&rows);
-        // Repeat leads; Select All does not apply with a selection.
-        assert_eq!(&shown[..3], ["LINE", "Redo", "OFFSET"]);
-        assert!(matches!(rows[3], MenuRow::Separator));
-        assert_eq!(shown[3], "Clipboard");
-        assert!(!shown.contains(&"Undo".to_string()));
-        assert!(!shown.contains(&"SELECTALL".to_string()));
-        // Rows the arrangement does not list (nor hide) follow it.
-        assert!(shown.contains(&"MOVE".to_string()));
-        assert!(
-            matches!(rows.last(), Some(MenuRow::Item(item)) if item.action == MenuAction::Customize)
-        );
-    }
-
-    /// The catalog holds every row the idle menu can show, each once.
-    #[test]
-    fn the_catalog_holds_every_idle_row_once() {
-        let catalog = catalog_entries();
-        let keys: Vec<&String> = catalog
-            .iter()
-            .filter_map(|entry| match entry {
-                ContextEntry::Row(key) => Some(key),
-                _ => None,
-            })
-            .collect();
-        let mut unique = keys.clone();
-        unique.sort();
-        unique.dedup();
-        assert_eq!(unique.len(), keys.len());
-        for has_selection in [false, true] {
-            let ctx = MenuContext::Idle {
-                has_selection,
-                single_hatch: true,
-                single_mleader: true,
-                single_block: Some(true),
-                selected_constraint: (!has_selection).then_some(3),
-                isolation_active: true,
-                recent_cmds: vec!["LINE".into()],
-                clipboard_nonempty: true,
-                undo_label: None,
-                redo_label: None,
-                props_open: false,
-                saved_filters: vec!["Walls".into()],
-            };
-            for row in build_context_menu(&ctx, None).rows {
-                if let (Some(key), false) = (
-                    row_key(&row),
-                    matches!(&row, MenuRow::Item(item) if item.default),
-                ) {
-                    assert!(keys.contains(&&key), "{key} is not in the catalog");
-                }
-            }
-        }
-    }
-}
