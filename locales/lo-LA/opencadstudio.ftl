@@ -11803,6 +11803,7 @@ cui =
     .prop-own-icon = ໄອຄອນຂອງຕົນເອງ (ຖ້າບໍ່ມີແມ່ນເຄື່ອງມືສຸດທ້າຍ)
     .prop-control = ປະເພດ
     .separator-hint = ເສັ້ນລະຫວ່າງສອງກຸ່ມປຸ່ມ.
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = ເລືອກແຖບເຄື່ອງມື ຫຼື ລາຍການຂອງມັນທາງຊ້າຍ.
     .bad-title = ຊື່ສາມາດມີຕົວອັກສອນ, ຕົວເລກ, -, _ ແລະ ຍະຫວ່າງ.
     .alias-taken = ແຖບເຄື່ອງມືອື່ນມີຊື່ແທນນີ້ແລ້ວ.

@@ -1,22 +1,88 @@
 use super::xml::{read, write};
 use super::*;
 
-fn tool(id: &str, title: &str, command: &str) -> Tool {
+/// A place referring to command `cmd`, with its own `label`.
+fn place(cmd: &str, label: &str) -> Tool {
     Tool {
-        id: id.into(),
-        title: title.into(),
-        command: command.into(),
-        small: Some(Image::Builtin(format!("draw/{}", title.to_lowercase()))),
+        cmd: cmd.into(),
+        label: label.into(),
+        title: label.into(),
         ..Tool::default()
     }
+}
+
+fn command_def(id: &str, name: &str, macro_: &str, group: &str) -> command::CommandDef {
+    command::CommandDef {
+        id: id.into(),
+        name: name.into(),
+        macro_: macro_.into(),
+        small: Some(Image::Builtin(format!("draw/{}", name.to_lowercase()))),
+        group: group.into(),
+        ..command::CommandDef::default()
+    }
+}
+
+/// `file` without the ids places get when read, to compare what it holds.
+fn without_ids(mut file: CuiFile) -> CuiFile {
+    command::for_each_tool(&mut file, &mut |tool| tool.id.clear());
+    let flyouts = |items: &mut Vec<ToolbarItem>| {
+        for item in items {
+            if let ToolbarItem::Flyout(flyout) = item {
+                flyout.id.clear();
+            }
+        }
+    };
+    for toolbar in &mut file.toolbars {
+        flyouts(&mut toolbar.items);
+    }
+    if let Some(qat) = &mut file.qat {
+        flyouts(&mut qat.items);
+    }
+    fn splits(rows: &mut [ribbon::PanelRow]) {
+        for row in rows {
+            for item in &mut row.items {
+                match item {
+                    ribbon::PanelItem::Split(split) => split.id.clear(),
+                    ribbon::PanelItem::SubPanel(sub) => splits(sub),
+                    _ => {}
+                }
+            }
+        }
+    }
+    for panel in &mut file.ribbon_panels {
+        splits(&mut panel.rows);
+    }
+    file
 }
 
 /// A file with every item kind.
 fn sample() -> CuiFile {
     CuiFile {
         group: "OCS".into(),
-        commands: Vec::new(),
-        shortcut_menus: Vec::new(),
+        // In the order the file keeps them: by group.
+        commands: vec![
+            command_def("line", "Line", "LINE", "Draw"),
+            command_def("circle", "Center", "CIRCLE", "Draw"),
+            command_def("pline", "Pline", "PLINE", "Draw"),
+            command::CommandDef {
+                id: "mine".into(),
+                name: "Mine".into(),
+                macro_: "^C^C_LINE 0,0\n1,1\t".into(),
+                help: "Does \"things\" <fast> & well".into(),
+                small: Some(Image::File("/home/me/my icon.svg".into())),
+                large: Some(Image::File("C:\\icons\\big.png".into())),
+                group: String::new(),
+            },
+            command_def("new", "New", "NEW", "File"),
+            command_def("pdf", "PDF", "EXPORTPDF", "File"),
+            command_def("qsave", "Save", "QSAVE", "File"),
+        ],
+        shortcut_menus: vec![Menu {
+            alias: "CMEDIT".into(),
+            title: "Edit".into(),
+            items: vec![MenuItem::Item(place("line", "&Line"))],
+            ..Menu::default()
+        }],
         toolbars: vec![
             Toolbar {
                 alias: "draw".into(),
@@ -27,7 +93,7 @@ fn sample() -> CuiFile {
                 x: 12.5,
                 y: 40.0,
                 items: vec![
-                    ToolbarItem::Tool(tool("draw.line", "Line", "LINE")),
+                    ToolbarItem::Tool(place("line", "")),
                     ToolbarItem::Flyout(Flyout {
                         id: "draw.circle".into(),
                         title: "Circle".into(),
@@ -36,16 +102,7 @@ fn sample() -> CuiFile {
                     }),
                     ToolbarItem::Separator,
                     ToolbarItem::Control(ControlKind::Layer),
-                    ToolbarItem::Tool(Tool {
-                        id: "draw.custom".into(),
-                        title: "Mine".into(),
-                        help: "Does \"things\" <fast> & well".into(),
-                        command: "^C^C_LINE 0,0\n1,1\t".into(),
-                        shortcut: String::new(),
-                        small: Some(Image::File("/home/me/my icon.svg".into())),
-                        large: Some(Image::File("C:\\icons\\big.png".into())),
-                        ..Tool::default()
-                    }),
+                    ToolbarItem::Tool(place("mine", "My own")),
                 ],
                 extra: Vec::new(),
             },
@@ -53,7 +110,7 @@ fn sample() -> CuiFile {
                 alias: "draw-circle".into(),
                 title: "Circle".into(),
                 items: vec![
-                    ToolbarItem::Tool(tool("circle.cr", "Center", "CIRCLE")),
+                    ToolbarItem::Tool(place("circle", "")),
                     ToolbarItem::Flyout(Flyout {
                         id: "circle.more".into(),
                         title: "More".into(),
@@ -71,13 +128,13 @@ fn sample() -> CuiFile {
             items: vec![
                 MenuItem::Item(Tool {
                     shortcut: "Ctrl+N".into(),
-                    ..tool("file.new", "&New", "NEW")
+                    ..place("new", "&New")
                 }),
                 MenuItem::Separator,
                 MenuItem::Sub(Menu {
                     alias: "file-export".into(),
                     title: "E&xport".into(),
-                    items: vec![MenuItem::Item(tool("file.pdf", "PDF", "EXPORTPDF"))],
+                    items: vec![MenuItem::Item(place("pdf", ""))],
                     ..Menu::default()
                 }),
                 MenuItem::Sub(Menu {
@@ -91,22 +148,10 @@ fn sample() -> CuiFile {
         }],
         qat: Some(QatDef {
             items: vec![
-                ToolbarItem::Tool(tool("qat.save", "Save", "QSAVE")),
+                ToolbarItem::Tool(place("qsave", "")),
                 ToolbarItem::Control(ControlKind::UndoList),
                 ToolbarItem::Separator,
             ],
-        }),
-        context_menu: Some(MenuCustomization {
-            hidden: vec!["ERASE".into()],
-            custom: vec![("Hatch".into(), "HATCH".into())],
-            order: Some(vec![
-                crate::ui::popup::context_menu::ContextEntry::Row("Redo".into()),
-                crate::ui::popup::context_menu::ContextEntry::Command(
-                    "Hatch".into(),
-                    "HATCH".into(),
-                ),
-                crate::ui::popup::context_menu::ContextEntry::Separator,
-            ]),
         }),
         workspaces: vec![Workspace {
             name: "classic".into(),
@@ -131,6 +176,7 @@ fn sample() -> CuiFile {
             qat_position: QatPosition::BelowRibbon,
             button_size: ButtonSize::Large,
             ribbon_tabs: Some(vec!["MyTools".into(), "mine".into()]),
+            panels: Vec::new(),
             extra: Vec::new(),
         }],
         ribbon_panels: vec![ribbon_sample()],
@@ -150,7 +196,7 @@ fn sample() -> CuiFile {
 fn ribbon_sample() -> ribbon::RibbonPanelDef {
     use ribbon::{ButtonStyle, PanelItem, PanelRow, RibbonPanelDef, SplitDef};
     let button = |style| PanelItem::Button {
-        tool: tool("p.circle", "Circle", "CIRCLE"),
+        tool: place("circle", "Circle!"),
         style,
     };
     RibbonPanelDef {
@@ -171,7 +217,7 @@ fn ribbon_sample() -> ribbon::RibbonPanelDef {
                     PanelItem::Split(SplitDef {
                         id: "f.line".into(),
                         title: "Line".into(),
-                        tools: vec![tool("f.l", "Line", "LINE"), tool("f.p", "Pline", "PLINE")],
+                        tools: vec![place("line", ""), place("pline", "")],
                         breaks: vec![1],
                         style: ButtonStyle::SmallWithText,
                         behavior: ribbon::SplitBehavior::NoFollow,
@@ -196,14 +242,16 @@ fn a_slideout_after_the_last_row_survives_a_round_trip() {
     panel.slideout_from = Some(panel.rows.len());
     file.ribbon_panels.push(panel);
     let back = read(&write(&file)).expect("reads back");
-    assert_eq!(back, file);
+    assert_eq!(without_ids(back.clone()), without_ids(file));
     assert!(back.ribbon_panels[0].slideout_rows().is_empty());
 }
 
 #[test]
 fn a_workspace_without_a_tab_list_shows_every_tab_and_an_empty_one_none() {
-    let all = read(r#"<CustomizationGroup name="x"><Workspace name="w"/></CustomizationGroup>"#)
-        .expect("reads");
+    let all = read(
+        r#"<CustSection><Header><WorkspaceRoot><Workspace UID="w"><Name>w</Name></Workspace></WorkspaceRoot></Header></CustSection>"#,
+    )
+    .expect("reads");
     assert_eq!(all.workspaces[0].ribbon_tabs, None);
     assert!(all.workspaces[0].shows_ribbon_tab("anything"));
     let mut none = all.clone();
@@ -254,56 +302,86 @@ fn every_item_kind_survives_a_round_trip() {
     let file = sample();
     let text = write(&file);
     let back = read(&text).expect("reads back");
-    assert_eq!(back, file);
+    assert_eq!(without_ids(back.clone()), without_ids(file));
     // Writing again gives the same text.
     assert_eq!(write(&back), text);
+    // Each place got an id from where it is.
+    let ToolbarItem::Tool(line) = &back.toolbars[0].items[0] else {
+        panic!("a tool")
+    };
+    assert_eq!(line.id, "draw.line");
 }
 
 #[test]
 fn macros_with_markup_and_whitespace_are_escaped() {
     let text = write(&sample());
-    assert!(text.contains("command=\"^C^C_LINE 0,0&#10;1,1&#9;\""));
-    assert!(text.contains("help=\"Does &quot;things&quot; &lt;fast&gt; &amp; well\""));
-    assert!(text.contains("title=\"&amp;File\""));
+    assert!(text.contains("<Command>^C^C_LINE 0,0&#10;1,1&#9;</Command>"));
+    assert!(text.contains("<HelpString>Does &quot;things&quot; &lt;fast&gt; &amp; well</HelpString>"));
+    assert!(text.contains("<Name>&amp;File</Name>"));
 }
 
+/// What OCS does not use (an unknown toolbar item, a root, a header part,
+/// a docked panel, a shortcut no menu shows) is kept where it was.
 #[test]
 fn an_unknown_element_survives_a_save() {
     let text = r#"<?xml version="1.0"?>
-<CustomizationGroup name="Later">
-  <Toolbar alias="t" title="T">
-    <Tool id="a" title="A" command="LINE"/>
-    <Gauge kind="speed"><Needle/></Gauge>
-  </Toolbar>
-  <Ribbon tab="home"><Panel alias="p"/></Ribbon>
-</CustomizationGroup>
+<CustSection>
+  <Header>
+    <LSPFiles><Path>a.lsp</Path></LSPFiles>
+    <WorkspaceRoot>
+      <Workspace UID="w" MenuBar="off">
+        <Name>w</Name>
+        <WSESWRoot><WSESW Display="yes" ClassName="PROPERTIES"/><WSESW Display="yes" ClassName="RIBBON"/></WSESWRoot>
+      </Workspace>
+    </WorkspaceRoot>
+  </Header>
+  <MenuGroup Name="Later">
+    <MenuRoot>
+      <AcceleratorRoot>
+        <MenuAccelerator><Accelerator><KeyCombo accKeys="Ctrl" AccelChar="L" bUseVirtual="false"/><MenuItem><MacroRef MenuMacroID="line"/></MenuItem></Accelerator></MenuAccelerator>
+      </AcceleratorRoot>
+      <ToolbarRoot>
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="show" UID="t">
+          <Alias>t</Alias><Name>T</Name>
+          <ToolbarButton><MenuItem><MacroRef MenuMacroID="line"/></MenuItem></ToolbarButton>
+          <ToolbarControl Control="GaugeControl"/>
+        </Toolbar>
+      </ToolbarRoot>
+      <QuadRoot><QuadTab ID="q"/></QuadRoot>
+    </MenuRoot>
+  </MenuGroup>
+</CustSection>
 "#;
     let file = read(text).expect("reads");
     assert_eq!(
-        file.extra,
-        vec![r#"<Ribbon tab="home"><Panel alias="p"/></Ribbon>"#]
+        file.toolbars[0].items[1],
+        ToolbarItem::Kept(r#"<ToolbarControl Control="GaugeControl"/>"#.into())
     );
+    assert!(file.workspaces[0].ribbon);
     assert_eq!(
-        file.toolbars[0].extra,
-        vec![r#"<Gauge kind="speed"><Needle/></Gauge>"#]
+        file.workspaces[0].panels,
+        vec![r#"<WSESW Display="yes" ClassName="PROPERTIES"/>"#.to_string()]
     );
-    let again = read(&write(&file)).expect("reads the saved file");
+    assert_eq!(file.extra.len(), 3, "{:?}", file.extra);
+    let saved = write(&file);
+    let again = read(&saved).expect("reads the saved file");
     assert_eq!(again, file);
+    assert!(saved.contains("<QuadRoot><QuadTab ID=\"q\"/></QuadRoot>"), "{saved}");
+    assert!(saved.contains("AccelChar=\"L\""), "{saved}");
 }
 
 #[test]
 fn a_broken_file_reports_its_line() {
-    let text = "<CustomizationGroup name=\"x\">\n  <Toolbar alias=\"a\">\n    <Tool title=\"t\"/>\n  </Toolbar>\n</CustomizationGroup>";
-    let err = read(text).expect_err("a tool needs a command");
+    let text = "<CustSection>\n  <MenuGroup Name=\"x\">\n    <MacroGroup Name=\"g\"><MenuMacro><Macro/></MenuMacro></MacroGroup>\n  </MenuGroup>\n</CustSection>";
+    let err = read(text).expect_err("a command needs an id");
     assert_eq!(err.line, 3);
-    assert!(err.message.contains("command"), "{}", err.message);
+    assert!(err.message.contains("UID"), "{}", err.message);
 
-    let err = read("<CustomizationGroup>\n<Toolbar alias=\"a\">\n</CustomizationGroup>")
-        .expect_err("unbalanced");
+    let err = read("<CustSection>\n<MenuGroup Name=\"a\">\n</CustSection>").expect_err("unbalanced");
     assert!(err.line >= 2, "{err}");
 
-    let err = read("<CustomizationGroup>\n\n<Toolbar alias=\"a\"><Control kind=\"gauge\"/></Toolbar></CustomizationGroup>")
-        .expect_err("unknown control");
+    let err = read("<CustSection><MenuGroup><MenuRoot><RibbonRoot>\n<RibbonPanelSourceCollection>\n<RibbonPanelSource UID=\"p\"><RibbonRow><RibbonCommandButton MenuMacroID=\"a\" ButtonStyle=\"Huge\"/></RibbonRow></RibbonPanelSource>\n</RibbonPanelSourceCollection></RibbonRoot></MenuRoot></MenuGroup></CustSection>")
+        .expect_err("unknown button style");
     assert_eq!(err.line, 3);
 
     assert!(read("<colorBook/>").is_err());
@@ -311,14 +389,14 @@ fn a_broken_file_reports_its_line() {
 
 #[test]
 fn deep_nesting_is_refused_before_parsing() {
-    let mut text = String::from("<CustomizationGroup>");
+    let mut text = String::from("<CustSection>");
     for _ in 0..100 {
-        text.push_str("<Menu alias=\"m\">");
+        text.push_str("<PopMenu UID=\"m\">");
     }
     for _ in 0..100 {
-        text.push_str("</Menu>");
+        text.push_str("</PopMenu>");
     }
-    text.push_str("</CustomizationGroup>");
+    text.push_str("</CustSection>");
     let err = read(&text).expect_err("too deep");
     assert_eq!(err.line, 0);
 }
@@ -357,7 +435,13 @@ mod merging {
     }
 
     fn line() -> ToolbarItem {
-        ToolbarItem::Tool(tool("t.line", "Line", "LINE"))
+        ToolbarItem::Tool(Tool {
+            id: "t.line".into(),
+            title: "Line".into(),
+            command: "LINE".into(),
+            small: Some(Image::Builtin("draw/line".into())),
+            ..Tool::default()
+        })
     }
 
     fn base() -> CuiFile {
@@ -493,7 +577,7 @@ mod merging {
         assert!(loaded.cui.resolved().toolbar("ET:Blocks").is_some());
 
         let folder = crate::config::config_dir().unwrap().join("cui");
-        std::fs::write(folder.join("user.cui"), "<CustomizationGroup>").unwrap();
+        std::fs::write(folder.join("user.cui"), "<CustSection>").unwrap();
         let loaded = store::load();
         assert_eq!(loaded.problems.len(), 1, "{:?}", loaded.problems);
         assert!(loaded.cui.user().toolbars.is_empty());
@@ -529,7 +613,7 @@ mod merging {
         assert!(loaded.cui.user().shortcut_menu("OBJECT_CIRCLE").is_some());
 
         // A file that cannot be read is kept aside before it is written over.
-        std::fs::write(folder.join("user.cui"), "<CustomizationGroup>").unwrap();
+        std::fs::write(folder.join("user.cui"), "<CustSection>").unwrap();
         let _ = store::load();
         assert!(folder.join("user.cui.bak").exists());
         let _ = std::fs::remove_file(folder.join("user.cui.bak"));
@@ -555,47 +639,21 @@ mod merging {
     }
 }
 
-/// A split button written by an earlier version of this branch reads as
-/// one with the matching behaviour.
-#[test]
-fn an_older_flyout_reads_as_a_split_button() {
-    let text = r#"<CustomizationGroup name="x"><RibbonPanel alias="p" title="P"><Row>
-        <Flyout id="f" title="Circle" style="large-text" showLabel="true" followLast="true"><Tool id="a" command="CIRCLE"/></Flyout>
-        <Button><Tool id="b" command="LINE"/></Button>
-    </Row></RibbonPanel></CustomizationGroup>"#;
-    let file = read(text).expect("reads");
-    let items = &file.ribbon_panels[0].rows[0].items;
-    assert!(matches!(
-        &items[0],
-        ribbon::PanelItem::Split(split)
-            if split.behavior == ribbon::SplitBehavior::FollowStaticText
-                && split.style == ribbon::ButtonStyle::LargeVertical
-    ));
-    assert!(matches!(
-        &items[1],
-        ribbon::PanelItem::Button {
-            style: ribbon::ButtonStyle::SmallWithoutText,
-            ..
-        }
-    ));
-}
-
 /// A flyout's toolbar is a toolbar like any other, as in the files other
-/// CAD programs write: the mark an earlier version wrote is read past and
-/// not written again, and the toolbar list offers the toolbar.
+/// CAD programs write, and the toolbar list offers it.
 #[test]
 fn a_flyouts_toolbar_is_an_ordinary_toolbar() {
     let file = read(
-        r#"<CustomizationGroup name="OCS" version="1">
-  <Toolbar alias="fly-x" title="X" position="floating" display="false" flyoutOnly="true">
-    <Tool id="fly-x.line" title="Line" command="LINE"/>
+        r#"<CustSection><MenuGroup Name="OCS"><MenuRoot><ToolbarRoot>
+  <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" UID="fly-x">
+    <Alias>fly-x</Alias><Name>X</Name>
+    <ToolbarButton><MenuItem><MacroRef MenuMacroID="line"/></MenuItem></ToolbarButton>
   </Toolbar>
-</CustomizationGroup>"#,
+</ToolbarRoot></MenuRoot></MenuGroup></CustSection>"#,
     )
     .expect("reads");
     let toolbar = file.toolbar("fly-x").expect("the toolbar");
     assert!(!toolbar.display);
-    assert!(!write(&file).contains("flyoutOnly"));
     let groups = crate::ui::toolbars::menu::groups(&file, &[]);
     assert!(groups[0].1.iter().any(|(alias, _)| alias == "fly-x"));
 }
@@ -603,7 +661,7 @@ fn a_flyouts_toolbar_is_an_ordinary_toolbar() {
 mod commands {
     use super::super::command::{adopt, id_for, places_of, plain_name, CommandDef};
     use super::super::merge::Cui;
-    use super::super::xml::{read, write};
+    use super::super::xml::write;
     use super::super::*;
 
     fn whole(id: &str, title: &str, command: &str) -> Tool {
@@ -702,19 +760,39 @@ mod commands {
         assert_eq!(kept[0].id, "line-2");
     }
 
-    /// An older user file reads, refers to the shipped commands where they
-    /// agree, and is written as references.
+    /// A new command goes into the command group the list shows.
+    #[test]
+    fn a_new_command_goes_into_the_group_shown() {
+        use super::super::edit_command::new_command;
+        let resolved = main_cui().clone();
+        let mut user = CuiFile::default();
+        let id = new_command(&mut user, &resolved, "Draw");
+        assert_eq!(user.command(&id).map(|c| c.group.as_str()), Some("Draw"));
+        let id = new_command(&mut user, &resolved, "");
+        assert_eq!(user.command(&id).map(|c| c.group.as_str()), Some(""));
+    }
+
+    /// A user file whose tools are written out whole (as an edit makes
+    /// them) refers to the shipped commands where they agree, and is
+    /// written as references.
     #[test]
     fn an_older_user_file_refers_to_the_shipped_commands() {
-        let user = read(
-            r#"<CustomizationGroup name="OCS" version="1">
-  <Toolbar alias="mine" title="Mine" position="floating" display="true">
-    <Tool id="mine.line" title="Line" command="LINE"/>
-    <Tool id="mine.z" title="Zoom E" command="ZOOM E" help="Zooms."/>
-  </Toolbar>
-</CustomizationGroup>"#,
-        )
-        .expect("reads");
+        let user = CuiFile {
+            toolbars: vec![Toolbar {
+                alias: "mine".into(),
+                title: "Mine".into(),
+                display: true,
+                items: vec![
+                    ToolbarItem::Tool(whole("mine.line", "Line", "LINE")),
+                    ToolbarItem::Tool(Tool {
+                        help: "Zooms.".into(),
+                        ..whole("mine.z", "Zoom E", "ZOOM E")
+                    }),
+                ],
+                ..Toolbar::default()
+            }],
+            ..CuiFile::default()
+        };
         let cui = Cui::new(main_cui().clone(), Vec::new(), user);
         let mine = cui.resolved().toolbar("mine").expect("mine");
         let ToolbarItem::Tool(line) = &mine.items[0] else {
@@ -726,11 +804,8 @@ mod commands {
         assert_eq!(line.title, shipped.name);
         assert!(cui.user().commands.iter().all(|c| c.id != "line"));
         let text = write(cui.user());
-        assert!(
-            text.contains(r#"<Tool id="mine.line" cmd="line"/>"#),
-            "{text}"
-        );
-        assert!(!text.contains("command=\""), "{text}");
+        assert!(text.contains(r#"<MacroRef MenuMacroID="line"/>"#), "{text}");
+        assert!(!text.contains(r#"<MenuMacro UID="line">"#), "{text}");
         // ZOOM E's help differs from the shipped command's: it got its own,
         // and that is reported once.
         let kept: Vec<&str> = cui
@@ -801,7 +876,7 @@ mod shortcut_menus {
     use super::super::shortcut::{self, migrate, object_kind};
     use super::super::xml::{read, write};
     use super::super::*;
-    use crate::ui::popup::context_menu::{ContextEntry, MenuCustomization};
+    use crate::ui::popup::context_menu::MenuCustomization;
 
     fn shipped(alias: &str) -> Menu {
         main_cui().shortcut_menu(alias).cloned().expect(alias)
@@ -814,6 +889,7 @@ mod shortcut_menus {
                 MenuItem::Item(tool) => tool.command.clone(),
                 MenuItem::Sub(sub) => format!("{} >", sub.alias),
                 MenuItem::Separator => "---".into(),
+                MenuItem::Kept(text) => text.clone(),
             })
             .collect()
     }
@@ -849,7 +925,7 @@ mod shortcut_menus {
         let back = read(&text).expect("reads");
         assert_eq!(back.shortcut_menus.len(), main_cui().shortcut_menus.len());
         assert!(back.menus.iter().all(|m| m.alias != shortcut::DEFAULT));
-        assert!(text.contains("<ShortcutMenu alias=\"CMEDIT\""));
+        assert!(text.contains("<Alias>CMEDIT</Alias>"));
     }
 
     /// The old idle menu's changes: hidden rows (inside a submenu too) go,
@@ -859,7 +935,6 @@ mod shortcut_menus {
         let custom = MenuCustomization {
             hidden: vec!["Properties".into(), "PASTEBLOCK".into()],
             custom: vec![("Zoom E".into(), "ZOOM E".into())],
-            order: None,
         };
         let (default, edit) = migrate(
             &custom,
@@ -883,29 +958,5 @@ mod shortcut_menus {
                 .iter()
                 .all(|i| !matches!(i, MenuItem::Item(t) if t.command == "PASTEBLOCK")));
         }
-    }
-
-    /// An arranged menu keeps its order; Repeat still leads, rows it did
-    /// not place come last.
-    #[test]
-    fn an_arranged_menu_keeps_its_order() {
-        let custom = MenuCustomization {
-            hidden: Vec::new(),
-            custom: Vec::new(),
-            order: Some(vec![
-                ContextEntry::Row("Options".into()),
-                ContextEntry::Separator,
-                ContextEntry::Command("Mine".into(), "LINE".into()),
-                ContextEntry::Row("Undo".into()),
-            ]),
-        };
-        let (default, _) = migrate(
-            &custom,
-            &shipped(shortcut::DEFAULT),
-            &shipped(shortcut::EDIT),
-        );
-        let rows = commands(&default);
-        assert_eq!(rows[..5], ["^C^C;", "OPTIONS", "---", "LINE", "U"]);
-        assert!(rows.contains(&"PROPERTIES".to_string()));
     }
 }

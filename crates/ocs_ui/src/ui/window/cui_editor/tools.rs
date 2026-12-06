@@ -201,9 +201,9 @@ pub fn head<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
         crate::tr!("cui", "filter-cui"),
         crate::tr!("cui", "filter-all"),
     ];
-    for (title, _) in toolboxes(&ctx.toolboxes, "") {
-        labels.push(title.clone());
-        filters.push(CommandFilter::Toolbox(title));
+    for group in groups(&ctx.cui.commands) {
+        labels.push(group_title(&group));
+        filters.push(CommandFilter::Group(group));
     }
     let current = filters
         .iter()
@@ -239,11 +239,33 @@ const OVERSCAN: usize = 4;
 enum Entry<'b> {
     Command(&'b CommandDef),
     Name(&'static str),
-    Tool(&'b Tool),
+}
+
+/// The command groups of `commands`, each once (any case), by name; the
+/// commands filed under none come as the empty group.
+pub fn groups(commands: &[CommandDef]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for command in commands {
+        let group = command.group.trim();
+        if !out.iter().any(|g| g.eq_ignore_ascii_case(group)) {
+            out.push(group.to_string());
+        }
+    }
+    out.sort_by_cached_key(|g| group_title(g).to_lowercase());
+    out
+}
+
+/// A group's name as the list shows it.
+pub fn group_title(group: &str) -> String {
+    if group.trim().is_empty() {
+        crate::ui::cui::xml::CUSTOM_GROUP.to_string()
+    } else {
+        group.trim().to_string()
+    }
 }
 
 /// The Command List: what its filter lists (the customization's commands,
-/// every command OCS knows, or one toolbar's tools), narrowed by the
+/// every command OCS knows, or one command group), narrowed by the
 /// search. A press picks a command (its properties show) and may drag it
 /// into the tree; a double-click adds it after the picked row.
 ///
@@ -270,12 +292,18 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             .filter(|n| found(&needle, n))
             .map(Entry::Name)
             .collect(),
-        CommandFilter::Toolbox(wanted) => toolboxes(&ctx.toolboxes, &state.search)
-            .into_iter()
-            .filter(|(title, _)| title == wanted)
-            .flat_map(|(_, tools)| tools)
-            .map(Entry::Tool)
-            .collect(),
+        CommandFilter::Group(wanted) => {
+            let mut commands: Vec<&CommandDef> = ctx
+                .cui
+                .commands
+                .iter()
+                .filter(|c| c.group.eq_ignore_ascii_case(wanted))
+                .filter(|c| found(&needle, &c.name) || found(&needle, &c.macro_))
+                .collect();
+            commands
+                .sort_by_cached_key(|c| crate::ui::toolbars::button::title(&c.name).to_lowercase());
+            commands.into_iter().map(Entry::Command).collect()
+        }
     };
     let (offset, view_h) = state.list_view;
     let view_h = if view_h > 0.0 {
@@ -331,27 +359,6 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     .on_double_click(msg(Msg::AddTool(draft)))
                     .view()
             }
-            Entry::Tool(tool) => {
-                let draft = ToolDraft::of(tool);
-                let picked = !tool.cmd.is_empty()
-                    && state.command_pick.as_deref() == Some(tool.cmd.as_str());
-                let press = if tool.cmd.is_empty() {
-                    Msg::DragTool(draft.clone())
-                } else {
-                    Msg::PickCommand(Some(tool.cmd.clone()))
-                };
-                tree_row(crate::ui::toolbars::button::title(&tool.title))
-                    .depth(1)
-                    .icon(crate::ui::icons::tool(
-                        crate::ui::toolbars::button::tool_picture(tool, None),
-                        km::ROW_ICON,
-                    ))
-                    .selected(picked)
-                    .active(ctx.active)
-                    .on_press(msg(press))
-                    .on_double_click(msg(Msg::AddTool(draft)))
-                    .view()
-            }
         });
     }
     out.push(
@@ -360,4 +367,26 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             .into(),
     );
     column(out).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_command_group_shows_once_by_name() {
+        let command = |group: &str| CommandDef {
+            group: group.into(),
+            ..CommandDef::default()
+        };
+        let list = [
+            command("Modify"),
+            command("draw"),
+            command(""),
+            command("Draw"),
+            command("Modify"),
+        ];
+        assert_eq!(groups(&list), ["", "draw", "Modify"]);
+        assert_eq!(group_title(""), crate::ui::cui::xml::CUSTOM_GROUP);
+    }
 }

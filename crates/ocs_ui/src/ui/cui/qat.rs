@@ -56,6 +56,7 @@ pub fn to_ribbon(def: &QatDef, file: &super::CuiFile) -> Vec<QatItem> {
         .filter_map(|item| match item {
             ToolbarItem::Tool(tool) => Some(QatItem::Command(tool.command.clone())),
             ToolbarItem::Separator => Some(QatItem::Separator),
+            ToolbarItem::Kept(_) => None,
             ToolbarItem::Control(kind) => builtin(*kind).map(QatItem::Builtin),
             ToolbarItem::Flyout(flyout) => {
                 file.toolbar(&flyout.target)?

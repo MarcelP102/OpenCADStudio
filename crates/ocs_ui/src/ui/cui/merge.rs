@@ -14,6 +14,7 @@
 
 use super::command::{self, CommandDef, Kept};
 use super::{CuiFile, Menu, MenuItem, ToolbarItem};
+use crate::ui::popup::context_menu::MenuCustomization;
 
 /// The customization files in effect, and what they resolve to.
 #[derive(Clone, Debug, Default)]
@@ -117,20 +118,6 @@ impl Cui {
     /// Replace the user's file (an edit, or a fresh read). A tool it holds
     /// written out whole is taken into the command list first.
     pub fn set_user(&mut self, mut user: CuiFile) {
-        // The right-click changes an earlier version kept: your Default and
-        // Edit menus, made from the shipped ones, once (they are not
-        // written again).
-        if let Some(custom) = user.context_menu.take() {
-            let custom = &custom;
-            let shipped = |alias| self.main.shortcut_menu(alias).cloned().unwrap_or_default();
-            let (default, edit) = super::shortcut::migrate(
-                custom,
-                &shipped(super::shortcut::DEFAULT),
-                &shipped(super::shortcut::EDIT),
-            );
-            put(&mut user.shortcut_menus, default, |m| &m.alias);
-            put(&mut user.shortcut_menus, edit, |m| &m.alias);
-        }
         // An edit's new tool that differs from the command with its macro
         // gets one of its own without a note: the user just made it so. A
         // tool is bound to a shipped command, never to a partial's: the
@@ -138,6 +125,21 @@ impl Cui {
         command::adopt(&mut user, &self.main.commands);
         self.user = user;
         self.resolve();
+    }
+
+    /// The right-click changes an earlier version kept in its settings, as
+    /// the user's Default and Edit menus made from the shipped ones.
+    pub fn take_in_context_menu(&mut self, custom: &MenuCustomization) {
+        let shipped = |alias| self.main.shortcut_menu(alias).cloned().unwrap_or_default();
+        let (default, edit) = super::shortcut::migrate(
+            custom,
+            &shipped(super::shortcut::DEFAULT),
+            &shipped(super::shortcut::EDIT),
+        );
+        let mut user = self.user.clone();
+        put(&mut user.shortcut_menus, default, |m| &m.alias);
+        put(&mut user.shortcut_menus, edit, |m| &m.alias);
+        self.set_user(user);
     }
 
     /// The user's file as read: [`Cui::set_user`], noting what was kept
@@ -227,9 +229,6 @@ impl Cui {
         }
         if user.qat.is_some() {
             out.qat = user.qat;
-        }
-        if user.context_menu.is_some() {
-            out.context_menu = user.context_menu;
         }
         command::resolve(&mut out);
         self.resolved = out;

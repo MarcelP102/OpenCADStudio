@@ -11812,6 +11812,7 @@ cui =
     .prop-own-icon = Δικό του εικονίδιο (αλλιώς το τελευταίο εργαλείο)
     .prop-control = Είδος
     .separator-hint = Μια γραμμή ανάμεσα σε δύο ομάδες κουμπιών.
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = Επιλέξτε αριστερά μια γραμμή ή ένα στοιχείο της.
     .bad-title = Ένα όνομα μπορεί να έχει γράμματα, ψηφία, -, _ και κενά.
     .alias-taken = Άλλη γραμμή έχει ήδη αυτό το ψευδώνυμο.

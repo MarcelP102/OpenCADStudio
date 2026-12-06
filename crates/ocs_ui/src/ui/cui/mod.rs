@@ -23,7 +23,6 @@ mod asset_tests;
 #[cfg(test)]
 mod tests;
 
-use crate::ui::popup::context_menu::MenuCustomization;
 use crate::ui::ribbon::QatPosition;
 
 /// What happened to the customization files.
@@ -66,7 +65,10 @@ pub fn main_cui() -> &'static CuiFile {
 /// ribbon icon.
 pub fn tool_icon(tool: &Tool) -> Option<&'static [u8]> {
     match &tool.small {
-        Some(Image::Builtin(name)) => crate::ui::icons::builtin_icon(name),
+        // A name OCS has no picture for (a file from another program)
+        // shows its command's.
+        Some(Image::Builtin(name)) => crate::ui::icons::builtin_icon(name)
+            .or_else(|| crate::modules::registry::command_icon(&tool.command)),
         Some(Image::File(_)) => None,
         None => crate::modules::registry::command_icon(&tool.command),
     }
@@ -86,8 +88,6 @@ pub struct CuiFile {
     /// never on the menu bar.
     pub shortcut_menus: Vec<Menu>,
     pub qat: Option<QatDef>,
-    /// The hidden rows and added commands of the drawing's shortcut menu.
-    pub context_menu: Option<MenuCustomization>,
     pub workspaces: Vec<Workspace>,
     /// The user's own ribbon panels.
     pub ribbon_panels: Vec<ribbon::RibbonPanelDef>,
@@ -226,6 +226,9 @@ pub enum ToolbarItem {
     Flyout(Flyout),
     Separator,
     Control(ControlKind),
+    /// An element of the file OCS does not know, as its source text: shown
+    /// as nothing and written back where it was.
+    Kept(String),
 }
 
 /// A command button (or a menu item).
@@ -400,6 +403,9 @@ pub enum MenuItem {
     Item(Tool),
     Sub(Menu),
     Separator,
+    /// An element of the file OCS does not know, as its source text: shown
+    /// as nothing and written back where it was.
+    Kept(String),
 }
 
 /// The Quick Access Toolbar's items.
@@ -510,6 +516,9 @@ pub struct Workspace {
     /// The ribbon tabs of the user's it shows, by alias; `None` shows them
     /// all.
     pub ribbon_tabs: Option<Vec<String>>,
+    /// The docked panels it places (the file's `WSESW`), other than the
+    /// ribbon, kept as their source text.
+    pub panels: Vec<String>,
     pub extra: Vec<String>,
 }
 

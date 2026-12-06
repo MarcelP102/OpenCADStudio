@@ -51,14 +51,16 @@ pub fn revert_command(user: &mut CuiFile, base: &[CommandDef], id: &str) -> bool
     user.commands.len() != before
 }
 
-/// A new command of the user's, "New Command" without a macro yet: its id.
-pub fn new_command(user: &mut CuiFile, resolved: &CuiFile) -> String {
+/// A new command of the user's, "New Command" without a macro yet, filed
+/// under command group `group` (empty: under none): its id.
+pub fn new_command(user: &mut CuiFile, resolved: &CuiFile, group: &str) -> String {
     let id = unique("new-command", |id| {
         resolved.command(id).is_some() || user.command(id).is_some()
     });
     user.commands.push(CommandDef {
         id: id.clone(),
         name: crate::tr!("cui", "new-command-name"),
+        group: group.trim().to_string(),
         ..CommandDef::default()
     });
     id

@@ -43,6 +43,7 @@ pub fn item_len(item: &ToolbarItem, size: ButtonSize, vertical: bool) -> f32 {
         ToolbarItem::Tool(_) | ToolbarItem::Flyout(_) => tm::button(size),
         ToolbarItem::Separator => tm::SEPARATOR,
         ToolbarItem::Control(kind) => super::controls::control_len(*kind, size, vertical),
+        ToolbarItem::Kept(_) => 0.0,
     }
 }
 
@@ -145,6 +146,7 @@ pub fn docked_toolbar<'a>(
             ToolbarItem::Control(kind) => {
                 parts.push((ctx.controls)(*kind, &toolbar.alias, !side.horizontal()))
             }
+            ToolbarItem::Kept(_) => {}
         }
     }
     let body: Element<'a, Message> = if side.horizontal() {

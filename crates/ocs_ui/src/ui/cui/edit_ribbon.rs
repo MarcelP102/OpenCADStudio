@@ -77,7 +77,7 @@ fn ids(resolved: &CuiFile) -> Vec<String> {
                     out.extend(flyout.tools.iter().map(|t| t.id.clone()));
                 }
                 PanelItem::SubPanel(rows) => walk(rows, out),
-                PanelItem::Control(_) | PanelItem::Separator => {}
+                PanelItem::Control(_) | PanelItem::Separator | PanelItem::Kept(_) => {}
             }
         }
     }
@@ -139,7 +139,7 @@ pub fn add_panel_copy(user: &mut CuiFile, resolved: &CuiFile, panel: &RibbonPane
                     }
                 }
                 PanelItem::SubPanel(rows) => renumber(rows, alias, taken),
-                PanelItem::Control(_) | PanelItem::Separator => {}
+                PanelItem::Control(_) | PanelItem::Separator | PanelItem::Kept(_) => {}
             }
         }
     }

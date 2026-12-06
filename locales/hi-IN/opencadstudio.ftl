@@ -11800,6 +11800,7 @@ cui =
     .prop-own-icon = अपना आइकन (अन्यथा अंतिम चुना उपकरण)
     .prop-control = प्रकार
     .separator-hint = बटनों के दो समूहों के बीच एक रेखा।
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = बाईं ओर कोई टूलबार या उसका कोई आइटम चुनें।
     .bad-title = नाम में अक्षर, अंक, -, _ और रिक्त स्थान हो सकते हैं।
     .alias-taken = किसी अन्य टूलबार का पहले से यही उपनाम है।

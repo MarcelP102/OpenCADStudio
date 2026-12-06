@@ -1,0 +1,740 @@
+//! Reading a `CustSection` into the model.
+
+use std::collections::{HashMap, HashSet};
+
+use super::names::{control_from_name, is_shortcut_menu_alias, KeyCombo};
+use super::{attr, child_text, yes, CuiError, Node, Reader};
+use crate::ui::cui::command::CommandDef;
+use crate::ui::cui::ribbon::{
+    ButtonStyle, PanelItem, PanelRow, RibbonPanelDef, RibbonTabDef, SplitBehavior, SplitDef,
+};
+use crate::ui::cui::{
+    qat_position_from_key, ButtonSize, CuiFile, Flyout, Image, Menu, MenuItem, QatDef, Tool,
+    Toolbar, ToolbarItem, ToolbarPos, Workspace, WorkspaceToolbar,
+};
+
+/// The deepest chain of submenus followed; a file whose menus refer to
+/// each other in a ring stops there.
+const MAX_SUBMENU_DEPTH: usize = 16;
+
+/// What is gathered while reading, before the parts are put together.
+#[derive(Default)]
+struct Gathered<'a, 'input> {
+    menus: Vec<Node<'a, 'input>>,
+    /// Each workspace's menu-bar menus, by `UID`, in order.
+    workspace_menus: Vec<String>,
+    any_workspace_menus: bool,
+    workspaces: Vec<Node<'a, 'input>>,
+    accelerators: Vec<Node<'a, 'input>>,
+}
+
+impl<'a, 'input> Reader<'a, 'input> {
+    pub(super) fn file(&self, root: Node<'a, 'input>) -> Result<CuiFile, CuiError> {
+        if !root.has_tag_name("CustSection") {
+            return Err(self.error(root, "not a customization file"));
+        }
+        let mut file = CuiFile::default();
+        let mut got = Gathered::default();
+        for node in root.children().filter(Node::is_element) {
+            match node.tag_name().name() {
+                // Written anew.
+                "FileVersion" => {}
+                "Header" => self.header(node, &mut file, &mut got),
+                "MenuGroup" => {
+                    file.group = attr(node, "Name").to_string();
+                    self.menu_group(node, &mut file, &mut got)?;
+                }
+                _ => file.extra.push(self.raw(node)),
+            }
+        }
+        // Toolbars are referred to by alias, workspaces by UID.
+        let toolbar_alias: HashMap<String, String> = root
+            .descendants()
+            .filter(|n| {
+                n.has_tag_name("Toolbar")
+                    && n.parent().is_some_and(|p| p.has_tag_name("ToolbarRoot"))
+            })
+            .filter_map(|n| {
+                let uid = attr(n, "UID");
+                let alias = child_text(n, "Alias");
+                (!uid.is_empty() && !alias.is_empty()).then(|| (uid.to_string(), alias))
+            })
+            .collect();
+        for node in std::mem::take(&mut got.workspaces) {
+            let workspace = self.workspace(node, &toolbar_alias, &mut got)?;
+            file.workspaces.push(workspace);
+        }
+        self.menus(&mut file, &got)?;
+        self.shortcut_keys(&mut file, &got);
+        name_places(&mut file);
+        Ok(file)
+    }
+
+    fn header(&self, node: Node<'a, 'input>, file: &mut CuiFile, got: &mut Gathered<'a, 'input>) {
+        for child in node.children().filter(Node::is_element) {
+            if child.has_tag_name("WorkspaceRoot") {
+                for ws in child.children().filter(Node::is_element) {
+                    match ws.tag_name().name() {
+                        "Workspace" => got.workspaces.push(ws),
+                        // The list of names is written anew from the workspaces.
+                        "WorkspaceConfigRoot" => {}
+                        _ => file.extra.push(self.raw(ws)),
+                    }
+                }
+            } else {
+                file.extra.push(self.raw(child));
+            }
+        }
+    }
+
+    fn menu_group(
+        &self,
+        node: Node<'a, 'input>,
+        file: &mut CuiFile,
+        got: &mut Gathered<'a, 'input>,
+    ) -> Result<(), CuiError> {
+        for child in node.children().filter(Node::is_element) {
+            match child.tag_name().name() {
+                "MacroGroup" => {
+                    // The group commands without one are written under.
+                    let group = match attr(child, "Name") {
+                        name if name == super::CUSTOM_GROUP => "",
+                        name => name,
+                    };
+                    for macro_node in child.children().filter(|c| c.has_tag_name("MenuMacro")) {
+                        file.commands.push(self.command(macro_node, group)?);
+                    }
+                }
+                "MenuRoot" => self.menu_root(child, file, got)?,
+                _ => file.extra.push(self.raw(child)),
+            }
+        }
+        Ok(())
+    }
+
+    fn command(&self, node: Node<'a, 'input>, group: &str) -> Result<CommandDef, CuiError> {
+        let id = self.required(node, "UID")?;
+        let Some(m) = node.children().find(|c| c.has_tag_name("Macro")) else {
+            return Err(self.error(node, "<MenuMacro> needs a <Macro>"));
+        };
+        let image = |tag: &str, name: &str| {
+            m.children()
+                .find(|c| c.has_tag_name(tag))
+                .and_then(|c| c.attribute(name))
+                .and_then(Image::from_attr)
+        };
+        Ok(CommandDef {
+            id,
+            name: child_text(m, "Name"),
+            macro_: child_text(m, "Command"),
+            help: child_text(m, "HelpString"),
+            small: image("Image", "ID").or_else(|| image("SmallImage", "Name")),
+            large: image("LargeImage", "Name"),
+            group: group.to_string(),
+        })
+    }
+
+    fn menu_root(
+        &self,
+        node: Node<'a, 'input>,
+        file: &mut CuiFile,
+        got: &mut Gathered<'a, 'input>,
+    ) -> Result<(), CuiError> {
+        for root in node.children().filter(Node::is_element) {
+            match root.tag_name().name() {
+                "PopMenuRoot" => {
+                    for menu in root.children().filter(Node::is_element) {
+                        if menu.has_tag_name("PopMenu") {
+                            got.menus.push(menu);
+                        } else {
+                            file.extra.push(self.raw(menu));
+                        }
+                    }
+                }
+                "ToolbarRoot" => {
+                    for toolbar in root.children().filter(Node::is_element) {
+                        if toolbar.has_tag_name("Toolbar") {
+                            file.toolbars.push(self.toolbar(toolbar)?);
+                        } else {
+                            file.extra.push(self.raw(toolbar));
+                        }
+                    }
+                }
+                "AcceleratorRoot" => got.accelerators.extend(
+                    root.children()
+                        .filter(|c| c.has_tag_name("MenuAccelerator")),
+                ),
+                "RibbonRoot" => self.ribbon_root(root, file)?,
+                _ => file.extra.push(self.raw(root)),
+            }
+        }
+        Ok(())
+    }
+
+    fn toolbar(&self, node: Node<'a, 'input>) -> Result<Toolbar, CuiError> {
+        let alias = child_text(node, "Alias");
+        let alias = if alias.trim().is_empty() {
+            self.required(node, "UID")?
+        } else {
+            alias
+        };
+        Ok(Toolbar {
+            alias,
+            title: child_text(node, "Name"),
+            pos: ToolbarPos::from_key(attr(node, "ToolbarOrient")).unwrap_or_default(),
+            display: yes(attr(node, "ToolbarVisible")),
+            rows: self.num_attr(node, "rows", 1u8)?.max(1),
+            x: self.num_attr(node, "xval", 0.0f32)?,
+            y: self.num_attr(node, "yval", 0.0f32)?,
+            items: self.toolbar_items(node),
+            extra: Vec::new(),
+        })
+    }
+
+    /// The items of a toolbar or of the Quick Access Toolbar.
+    fn toolbar_items(&self, parent: Node<'a, 'input>) -> Vec<ToolbarItem> {
+        let mut items = Vec::new();
+        for node in parent.children().filter(Node::is_element) {
+            let item = match node.tag_name().name() {
+                // Read by the toolbar.
+                "Alias" | "Name" => continue,
+                "ToolbarButton" if yes(attr(node, "IsSeparator")) => ToolbarItem::Separator,
+                "ToolbarButton" => match place(node, "Name") {
+                    Some(tool) => ToolbarItem::Tool(tool),
+                    None => ToolbarItem::Kept(self.raw(node)),
+                },
+                "ToolbarFlyout" => {
+                    let image = node
+                        .children()
+                        .find(|c| c.has_tag_name("Image"))
+                        .and_then(|c| c.attribute("ID"))
+                        .and_then(Image::from_attr);
+                    ToolbarItem::Flyout(Flyout {
+                        id: String::new(),
+                        title: child_text(node, "FlyoutName"),
+                        target: attr(node, "pTargetAlias").to_string(),
+                        own_icon: image.filter(|_| yes(attr(node, "UseOwnIcon"))),
+                    })
+                }
+                "ToolbarControl" => match control_from_name(attr(node, "Control")) {
+                    Some(kind) => ToolbarItem::Control(kind),
+                    None => ToolbarItem::Kept(self.raw(node)),
+                },
+                _ => ToolbarItem::Kept(self.raw(node)),
+            };
+            items.push(item);
+        }
+        items
+    }
+
+    fn ribbon_root(&self, node: Node<'a, 'input>, file: &mut CuiFile) -> Result<(), CuiError> {
+        for child in node.children().filter(Node::is_element) {
+            match child.tag_name().name() {
+                "RibbonPanelSourceCollection" => {
+                    for panel in child.children().filter(Node::is_element) {
+                        if panel.has_tag_name("RibbonPanelSource") {
+                            file.ribbon_panels.push(self.ribbon_panel(panel)?);
+                        } else {
+                            file.extra.push(self.raw(panel));
+                        }
+                    }
+                }
+                "RibbonTabSourceCollection" => {
+                    for tab in child.children().filter(Node::is_element) {
+                        if tab.has_tag_name("RibbonTabSource") {
+                            file.ribbon_tabs.push(self.ribbon_tab(tab)?);
+                        } else {
+                            file.extra.push(self.raw(tab));
+                        }
+                    }
+                }
+                "QuickAccessToolbarRoot" => {
+                    if let Some(qat) = child
+                        .children()
+                        .find(|c| c.has_tag_name("QuickAccessToolbar"))
+                    {
+                        file.qat = Some(QatDef {
+                            items: self.toolbar_items(qat),
+                        });
+                    }
+                }
+                _ => file.extra.push(self.raw(child)),
+            }
+        }
+        Ok(())
+    }
+
+    fn ribbon_panel(&self, node: Node<'a, 'input>) -> Result<RibbonPanelDef, CuiError> {
+        let title = match node.attribute("Text") {
+            Some(text) => text.to_string(),
+            None => child_text(node, "Name"),
+        };
+        let mut panel = RibbonPanelDef {
+            alias: self.required(node, "UID")?,
+            title,
+            launcher: node
+                .attribute("OcsLauncher")
+                .map(str::trim)
+                .filter(|command| !command.is_empty())
+                .map(str::to_string),
+            keytip: attr(node, "KeyTip").to_string(),
+            ..RibbonPanelDef::default()
+        };
+        for child in node.children().filter(Node::is_element) {
+            match child.tag_name().name() {
+                "Name" => {}
+                "RibbonRow" => panel.rows.push(self.panel_row(child)?),
+                "RibbonPanelBreak" => {
+                    if panel.slideout_from.is_none() {
+                        panel.slideout_from = Some(panel.rows.len());
+                    }
+                }
+                _ => panel.extra.push(self.raw(child)),
+            }
+        }
+        Ok(panel)
+    }
+
+    fn panel_row(&self, node: Node<'a, 'input>) -> Result<PanelRow, CuiError> {
+        let mut row = PanelRow::default();
+        for child in node.children().filter(Node::is_element) {
+            let item = match child.tag_name().name() {
+                "RibbonCommandButton" => match ribbon_tool(child) {
+                    Some(tool) => PanelItem::Button {
+                        tool,
+                        style: self.style_attr(child)?,
+                    },
+                    None => PanelItem::Kept(self.raw(child)),
+                },
+                "RibbonSplitButton" => {
+                    let behavior = match child.attribute("Behavior") {
+                        Some(text) => SplitBehavior::from_key(text).ok_or_else(|| {
+                            self.error(child, format!("unknown split behavior: {text}"))
+                        })?,
+                        None => SplitBehavior::default(),
+                    };
+                    let mut split = SplitDef {
+                        title: attr(child, "Text").to_string(),
+                        style: self.style_attr(child)?,
+                        behavior,
+                        ..SplitDef::default()
+                    };
+                    for entry in child.children().filter(Node::is_element) {
+                        match entry.tag_name().name() {
+                            "RibbonCommandButton" => split.tools.extend(ribbon_tool(entry)),
+                            "RibbonSeparator" => split.breaks.push(split.tools.len()),
+                            _ => {}
+                        }
+                    }
+                    PanelItem::Split(split)
+                }
+                "RibbonSeparator" => PanelItem::Separator,
+                "RibbonControl" => match control_from_name(attr(child, "Id")) {
+                    Some(kind) => PanelItem::Control(kind),
+                    None => PanelItem::Kept(self.raw(child)),
+                },
+                "RibbonRowPanel" => {
+                    let mut rows = Vec::new();
+                    for sub in child.children().filter(|c| c.has_tag_name("RibbonRow")) {
+                        rows.push(self.panel_row(sub)?);
+                    }
+                    PanelItem::SubPanel(rows)
+                }
+                _ => PanelItem::Kept(self.raw(child)),
+            };
+            row.items.push(item);
+        }
+        Ok(row)
+    }
+
+    fn style_attr(&self, node: Node<'a, 'input>) -> Result<ButtonStyle, CuiError> {
+        match node.attribute("ButtonStyle") {
+            // Without a style a button is small, without text.
+            None => Ok(ButtonStyle::SmallWithoutText),
+            Some(text) => ButtonStyle::from_key(text)
+                .ok_or_else(|| self.error(node, format!("unknown button style: {text}"))),
+        }
+    }
+
+    fn ribbon_tab(&self, node: Node<'a, 'input>) -> Result<RibbonTabDef, CuiError> {
+        let title = match node.attribute("Text") {
+            Some(text) => text.to_string(),
+            None => child_text(node, "Name"),
+        };
+        let mut tab = RibbonTabDef {
+            alias: self.required(node, "UID")?,
+            title,
+            keytip: attr(node, "KeyTip").to_string(),
+            ..RibbonTabDef::default()
+        };
+        for child in node.children().filter(Node::is_element) {
+            match child.tag_name().name() {
+                "Name" => {}
+                "RibbonPanelSourceReference" => tab.panels.push(self.required(child, "PanelId")?),
+                _ => tab.extra.push(self.raw(child)),
+            }
+        }
+        Ok(tab)
+    }
+
+    fn workspace(
+        &self,
+        node: Node<'a, 'input>,
+        toolbar_alias: &HashMap<String, String>,
+        got: &mut Gathered<'a, 'input>,
+    ) -> Result<Workspace, CuiError> {
+        let name = child_text(node, "Name");
+        let name = if name.trim().is_empty() {
+            self.required(node, "UID")?
+        } else {
+            name
+        };
+        let mut workspace = Workspace {
+            name,
+            menubar: yes(attr(node, "MenuBar")),
+            ..Workspace::default()
+        };
+        if let Some(text) = node.attribute("OcsQatPosition") {
+            workspace.qat_position = qat_position_from_key(text)
+                .ok_or_else(|| self.error(node, format!("unknown QAT position: {text}")))?;
+        }
+        if let Some(size) = node
+            .attribute("ToolButtonSize")
+            .and_then(ButtonSize::from_key)
+        {
+            workspace.button_size = size;
+        }
+        for child in node.children().filter(Node::is_element) {
+            match child.tag_name().name() {
+                "Name" => {}
+                "WSPopRoot" => {
+                    got.any_workspace_menus = true;
+                    for pop in child.children().filter(|c| c.has_tag_name("WSPop")) {
+                        let uid = attr(pop, "pUID").to_string();
+                        if !uid.is_empty() && !got.workspace_menus.contains(&uid) {
+                            got.workspace_menus.push(uid);
+                        }
+                    }
+                }
+                "WSToolbarRoot" => {
+                    for bar in child.children().filter(|c| c.has_tag_name("WSToolbar")) {
+                        if !yes(attr(bar, "Display")) {
+                            continue;
+                        }
+                        let uid = self.required(bar, "pUID")?;
+                        workspace.toolbars.push(WorkspaceToolbar {
+                            alias: toolbar_alias.get(&uid).cloned().unwrap_or(uid),
+                            pos: ToolbarPos::from_key(attr(bar, "ToolbarOrient"))
+                                .unwrap_or_default(),
+                            row: self.num_attr(bar, "dockrow", 0u16)?,
+                            offset: self.num_attr(bar, "dockcolumn", 0.0f32)?,
+                            x: self.num_attr(bar, "xval", 0.0f32)?,
+                            y: self.num_attr(bar, "yval", 0.0f32)?,
+                        });
+                    }
+                }
+                "WSRibbonRoot" => {
+                    let tabs = workspace.ribbon_tabs.get_or_insert_with(Vec::new);
+                    for tab in child
+                        .children()
+                        .filter(|c| c.has_tag_name("WSRibbonTabSourceReference"))
+                    {
+                        tabs.push(self.required(tab, "TabId")?);
+                    }
+                }
+                "WSESWRoot" => {
+                    for panel in child.children().filter(Node::is_element) {
+                        if panel.has_tag_name("WSESW")
+                            && attr(panel, "ClassName").eq_ignore_ascii_case("RIBBON")
+                        {
+                            workspace.ribbon = yes(attr(panel, "Display"));
+                        } else {
+                            workspace.panels.push(self.raw(panel));
+                        }
+                    }
+                }
+                _ => workspace.extra.push(self.raw(child)),
+            }
+        }
+        Ok(workspace)
+    }
+
+    /// The pull-down and right-click menus. A menu another one refers to is
+    /// its submenu; one a workspace puts on the menu bar, or every other
+    /// one when no workspace lists any, is a pull-down menu; the rest are
+    /// kept as they are.
+    fn menus(&self, file: &mut CuiFile, got: &Gathered<'a, 'input>) -> Result<(), CuiError> {
+        let by_uid: HashMap<&str, Node<'a, 'input>> = got
+            .menus
+            .iter()
+            .map(|node| (attr(*node, "UID"), *node))
+            .collect();
+        let referred: HashSet<&str> = got
+            .menus
+            .iter()
+            .flat_map(|node| node.children().filter(|c| c.has_tag_name("PopMenuRef")))
+            .map(|node| attr(node, "pUID"))
+            .collect();
+        let mut on_bar: Vec<Node<'a, 'input>> = Vec::new();
+        if got.any_workspace_menus {
+            for uid in &got.workspace_menus {
+                if let Some(node) = by_uid.get(uid.as_str()) {
+                    on_bar.push(*node);
+                }
+            }
+        }
+        for node in &got.menus {
+            let uid = attr(*node, "UID");
+            if let Some(alias) = shortcut_alias(*node) {
+                let mut menu = self.menu(*node, &by_uid, 0)?;
+                menu.alias = alias;
+                file.shortcut_menus.push(menu);
+            } else if referred.contains(uid) {
+                // Read as part of the menu that refers to it.
+            } else if !got.any_workspace_menus {
+                file.menus.push(self.menu(*node, &by_uid, 0)?);
+            } else if !on_bar.iter().any(|n| n == node) {
+                file.extra.push(self.raw(*node));
+            }
+        }
+        for node in on_bar {
+            file.menus.push(self.menu(node, &by_uid, 0)?);
+        }
+        Ok(())
+    }
+
+    fn menu(
+        &self,
+        node: Node<'a, 'input>,
+        by_uid: &HashMap<&str, Node<'a, 'input>>,
+        depth: usize,
+    ) -> Result<Menu, CuiError> {
+        let mut menu = Menu {
+            alias: self.required(node, "UID")?,
+            title: child_text(node, "Name"),
+            generated: attr(node, "OcsGenerated").to_string(),
+            ..Menu::default()
+        };
+        for child in node.children().filter(Node::is_element) {
+            let item = match child.tag_name().name() {
+                "Alias" | "Name" => continue,
+                "PopMenuItem" if yes(attr(child, "IsSeparator")) => MenuItem::Separator,
+                "PopMenuItem" => match place(child, "NameRef").or_else(|| place(child, "Name")) {
+                    Some(tool) => MenuItem::Item(tool),
+                    None => MenuItem::Kept(self.raw(child)),
+                },
+                "PopMenuRef" => match by_uid.get(attr(child, "pUID")) {
+                    Some(sub) if depth < MAX_SUBMENU_DEPTH => {
+                        MenuItem::Sub(self.menu(*sub, by_uid, depth + 1)?)
+                    }
+                    _ => MenuItem::Kept(self.raw(child)),
+                },
+                _ => MenuItem::Kept(self.raw(child)),
+            };
+            menu.items.push(item);
+        }
+        Ok(menu)
+    }
+
+    /// The keys menus show beside their items: the first shortcut of each
+    /// command goes to the menu items that run it; the others are kept.
+    fn shortcut_keys(&self, file: &mut CuiFile, got: &Gathered<'a, 'input>) {
+        let mut used: HashSet<String> = HashSet::new();
+        crate::ui::cui::command::for_each_menu_tool(file, &mut |tool| {
+            used.insert(tool.cmd.to_ascii_lowercase());
+        });
+        let mut keys: HashMap<String, String> = HashMap::new();
+        for node in &got.accelerators {
+            match accelerator(*node) {
+                Some((cmd, text))
+                    if used.contains(&cmd.to_ascii_lowercase())
+                        && !keys.contains_key(&cmd.to_ascii_lowercase()) =>
+                {
+                    keys.insert(cmd.to_ascii_lowercase(), text);
+                }
+                _ => file.extra.push(self.raw(*node)),
+            }
+        }
+        crate::ui::cui::command::for_each_menu_tool(file, &mut |tool| {
+            if let Some(text) = keys.get(&tool.cmd.to_ascii_lowercase()) {
+                tool.shortcut = text.clone();
+            }
+        });
+    }
+}
+
+/// A right-click menu's alias, when `node` is one.
+fn shortcut_alias(node: Node<'_, '_>) -> Option<String> {
+    node.children()
+        .filter(|c| c.has_tag_name("Alias"))
+        .filter_map(|c| c.text())
+        .map(str::trim)
+        .find(|alias| is_shortcut_menu_alias(alias))
+        .map(str::to_ascii_uppercase)
+}
+
+/// The command and key of a `MenuAccelerator`.
+pub(super) fn accelerator(node: Node<'_, '_>) -> Option<(String, String)> {
+    let acc = node.children().find(|c| c.has_tag_name("Accelerator"))?;
+    let combo = acc.children().find(|c| c.has_tag_name("KeyCombo"))?;
+    let key = combo
+        .attribute("AccelChar")
+        .or_else(|| combo.attribute("VirtualChar"))?;
+    let cmd = macro_ref(acc)?;
+    let text = KeyCombo {
+        modifiers: attr(combo, "accKeys").to_string(),
+        key: key.to_string(),
+    }
+    .text();
+    Some((cmd, text))
+}
+
+/// The command a `<MenuItem><MacroRef MenuMacroID/></MenuItem>` under
+/// `node` refers to.
+fn macro_ref(node: Node<'_, '_>) -> Option<String> {
+    node.children()
+        .find(|c| c.has_tag_name("MenuItem"))?
+        .children()
+        .find(|c| c.has_tag_name("MacroRef"))?
+        .attribute("MenuMacroID")
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+}
+
+/// A toolbar button or menu item: its command and its own text (`label`
+/// names the element holding it). `None` without a command.
+fn place(node: Node<'_, '_>, label: &str) -> Option<Tool> {
+    let cmd = macro_ref(node)?;
+    let label = child_text(node, label);
+    Some(Tool {
+        title: label.clone(),
+        cmd,
+        label,
+        ..Tool::default()
+    })
+}
+
+/// A ribbon button's command and its own text.
+fn ribbon_tool(node: Node<'_, '_>) -> Option<Tool> {
+    let cmd = node.attribute("MenuMacroID")?.trim();
+    if cmd.is_empty() {
+        return None;
+    }
+    let label = attr(node, "Text").to_string();
+    Some(Tool {
+        title: label.clone(),
+        cmd: cmd.to_string(),
+        label,
+        ..Tool::default()
+    })
+}
+
+/// Give every place its id, from where it is and the command it runs (the
+/// file holds none), and drop a label that only repeats its command's
+/// name.
+fn name_places(file: &mut CuiFile) {
+    let names: HashMap<String, String> = file
+        .commands
+        .iter()
+        .map(|c| (c.id.to_ascii_lowercase(), c.name.clone()))
+        .collect();
+    let own = |tool: &mut Tool| {
+        if names
+            .get(&tool.cmd.to_ascii_lowercase())
+            .is_some_and(|name| *name == tool.label)
+        {
+            tool.label.clear();
+            tool.title.clear();
+        }
+    };
+    let mut taken: HashSet<String> = HashSet::new();
+    let mut fresh = |base: String| -> String {
+        let mut id = base.clone();
+        let mut n = 2;
+        while !taken.insert(id.to_ascii_lowercase()) {
+            id = format!("{base}-{n}");
+            n += 1;
+        }
+        id
+    };
+    for toolbar in &mut file.toolbars {
+        name_toolbar_items(&toolbar.alias, &mut toolbar.items, &mut fresh, &own);
+    }
+    if let Some(qat) = &mut file.qat {
+        name_toolbar_items("qat", &mut qat.items, &mut fresh, &own);
+    }
+    for menu in file.menus.iter_mut().chain(file.shortcut_menus.iter_mut()) {
+        name_menu(menu, &mut fresh, &own);
+    }
+    for panel in &mut file.ribbon_panels {
+        let alias = panel.alias.clone();
+        name_rows(&alias, &mut panel.rows, &mut fresh, &own);
+    }
+}
+
+fn name_toolbar_items(
+    alias: &str,
+    items: &mut [ToolbarItem],
+    fresh: &mut dyn FnMut(String) -> String,
+    own: &dyn Fn(&mut Tool),
+) {
+    for item in items {
+        match item {
+            ToolbarItem::Tool(tool) => {
+                own(tool);
+                tool.id = fresh(format!("{alias}.{}", tool.cmd));
+            }
+            ToolbarItem::Flyout(flyout) => {
+                flyout.id = fresh(format!("{alias}.{}", flyout.target));
+            }
+            _ => {}
+        }
+    }
+}
+
+fn name_menu(menu: &mut Menu, fresh: &mut dyn FnMut(String) -> String, own: &dyn Fn(&mut Tool)) {
+    let alias = menu.alias.clone();
+    for item in &mut menu.items {
+        match item {
+            MenuItem::Item(tool) => {
+                own(tool);
+                tool.id = fresh(format!("{alias}.{}", tool.cmd));
+            }
+            MenuItem::Sub(sub) => name_menu(sub, fresh, own),
+            _ => {}
+        }
+    }
+}
+
+fn name_rows(
+    alias: &str,
+    rows: &mut [PanelRow],
+    fresh: &mut dyn FnMut(String) -> String,
+    own: &dyn Fn(&mut Tool),
+) {
+    for row in rows {
+        for item in &mut row.items {
+            match item {
+                PanelItem::Button { tool, .. } => {
+                    own(tool);
+                    tool.id = fresh(format!("{alias}.{}", tool.cmd));
+                }
+                PanelItem::Split(split) => {
+                    let first = split
+                        .tools
+                        .first()
+                        .map(|t| t.cmd.clone())
+                        .unwrap_or_default();
+                    split.id = fresh(format!("{alias}.split-{first}"));
+                    for tool in &mut split.tools {
+                        own(tool);
+                        tool.id = fresh(format!("{alias}.{}", tool.cmd));
+                    }
+                }
+                PanelItem::SubPanel(sub) => name_rows(alias, sub, fresh, own),
+                _ => {}
+            }
+        }
+    }
+}

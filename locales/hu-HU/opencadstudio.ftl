@@ -11790,6 +11790,7 @@ cui =
     .prop-own-icon = Saját ikon (különben az utoljára választott eszköz)
     .prop-control = Fajta
     .separator-hint = Vonal két gombcsoport között.
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = Válasszon bal oldalt egy eszköztárat vagy egy elemét.
     .bad-title = A név betűket, számjegyeket, -, _ jelet és szóközt tartalmazhat.
     .alias-taken = Egy másik eszköztárnak már ez az álneve.

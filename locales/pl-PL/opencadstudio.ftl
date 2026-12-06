@@ -11814,6 +11814,7 @@ cui =
     .prop-own-icon = Własna ikona (inaczej ostatnio wybrane narzędzie)
     .prop-control = Rodzaj
     .separator-hint = Linia między dwiema grupami przycisków.
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = Wybierz po lewej pasek lub jeden z jego elementów.
     .bad-title = Nazwa może zawierać litery, cyfry, -, _ i spacje.
     .alias-taken = Inny pasek ma już ten alias.

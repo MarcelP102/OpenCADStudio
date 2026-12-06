@@ -160,11 +160,9 @@ impl OpenCADStudio {
         if saved == Default::default() {
             return;
         }
-        let mut user = self.cui.user().clone();
-        user.context_menu = Some(saved);
-        // Carried over into the user's Default and Edit menus as the file
-        // is set, then dropped from the settings.
-        self.cui.set_user(user);
+        // Carried over into the user's Default and Edit menus, then dropped
+        // from the settings.
+        self.cui.take_in_context_menu(&saved);
         if crate::ui::cui::store::save_user(self.cui.user()).is_ok() {
             self.menus.context_menu_custom = Default::default();
         }
@@ -232,7 +230,6 @@ mod tests {
         app.load_customization();
         assert!(app.menus.context_menu_custom == Default::default());
         let stored = crate::ui::cui::store::load();
-        assert!(stored.cui.user().context_menu.is_none());
         for alias in [
             crate::ui::cui::shortcut::DEFAULT,
             crate::ui::cui::shortcut::EDIT,

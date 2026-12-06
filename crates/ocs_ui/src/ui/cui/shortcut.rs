@@ -11,7 +11,7 @@
 //! first two by [`migrate`].
 
 use super::{Menu, MenuItem, Tool};
-use crate::ui::popup::context_menu::{ContextEntry, MenuCustomization, MENU_SEPARATOR};
+use crate::ui::popup::context_menu::{MenuCustomization, MENU_SEPARATOR};
 
 /// Nothing selected, no command running.
 pub const DEFAULT: &str = "CMDEFAULT";
@@ -115,16 +115,14 @@ fn entry_key(item: &MenuItem) -> Option<String> {
     match item {
         MenuItem::Item(tool) => legacy_key(tool),
         MenuItem::Sub(sub) => Some(sub.alias.clone()),
-        MenuItem::Separator => None,
+        MenuItem::Separator | MenuItem::Kept(_) => None,
     }
 }
 
 /// The user's copies of `default` and `edit` (the shipped Default and Edit
 /// menus) with `custom`'s changes: the rows it hid gone (inside submenus
-/// too), its own commands added after the first separator, or the whole
-/// menu in its order when it had one (rows it did not place, and did not
-/// hide, at the end). Its own commands come written out whole, to be taken
-/// into the command list.
+/// too), its own commands added after the first separator. Its own
+/// commands come written out whole, to be taken into the command list.
 pub fn migrate(custom: &MenuCustomization, default: &Menu, edit: &Menu) -> (Menu, Menu) {
     (one(custom, default), one(custom, edit))
 }
@@ -161,49 +159,18 @@ fn one(custom: &MenuCustomization, shipped: &Menu) -> Menu {
         })
     };
     let mut items: Vec<MenuItem> = Vec::new();
-    match &custom.order {
-        Some(order) => {
-            // The default row (Repeat) always led and was never placed.
-            if let Some(at) = pool
-                .iter()
-                .position(|i| matches!(i, MenuItem::Item(_)) && entry_key(i).is_none())
-            {
-                items.push(pool.remove(at));
-            }
-            for entry in order {
-                match entry {
-                    ContextEntry::Row(key) => {
-                        if let Some(at) = pool
-                            .iter()
-                            .position(|i| entry_key(i).as_deref() == Some(key.as_str()))
-                        {
-                            items.push(pool.remove(at));
-                        }
-                    }
-                    ContextEntry::Command(title, command) => items.push(own(title, command)),
-                    ContextEntry::Separator => items.push(MenuItem::Separator),
-                }
-            }
-            items.extend(
-                pool.into_iter()
-                    .filter(|i| !matches!(i, MenuItem::Separator)),
-            );
+    let mut added = custom.custom.is_empty();
+    for item in pool {
+        let separator = matches!(item, MenuItem::Separator);
+        items.push(item);
+        if separator && !added {
+            added = true;
+            items.extend(custom.custom.iter().map(|(t, c)| own(t, c)));
+            items.push(MenuItem::Separator);
         }
-        None => {
-            let mut added = custom.custom.is_empty();
-            for item in pool {
-                let separator = matches!(item, MenuItem::Separator);
-                items.push(item);
-                if separator && !added {
-                    added = true;
-                    items.extend(custom.custom.iter().map(|(t, c)| own(t, c)));
-                    items.push(MenuItem::Separator);
-                }
-            }
-            if !added {
-                items.extend(custom.custom.iter().map(|(t, c)| own(t, c)));
-            }
-        }
+    }
+    if !added {
+        items.extend(custom.custom.iter().map(|(t, c)| own(t, c)));
     }
     Menu {
         items: tidy(items),

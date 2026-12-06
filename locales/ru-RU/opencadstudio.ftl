@@ -11816,6 +11816,7 @@ cui =
     .prop-own-icon = Свой значок (иначе последний выбранный инструмент)
     .prop-control = Тип
     .separator-hint = Линия между двумя группами кнопок.
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = Выберите слева панель или её элемент.
     .bad-title = Имя может содержать буквы, цифры, -, _ и пробелы.
     .alias-taken = Другая панель уже использует этот псевдоним.

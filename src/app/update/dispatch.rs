@@ -1965,6 +1965,9 @@ impl OpenCADStudio {
                 Task::batch(tasks)
             }
             Message::MenuCommand(line) => {
+                // A macro from a customization file runs as the line it
+                // stands for (`^C^C_LINE` → `LINE`).
+                let line = crate::ui::cui::xml::macro_line(&line).unwrap_or(line);
                 let sweep = self.sync_active_field_if_any();
                 self.ribbon.close_dropdown();
                 // As a typed command does: the application menu, the

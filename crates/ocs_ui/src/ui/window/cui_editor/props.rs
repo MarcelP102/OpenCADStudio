@@ -261,6 +261,7 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Element<'a, Messa
             ]
         }
         ToolbarItem::Separator => vec![kit::form::hint(crate::tr!("cui", "separator-hint"), false)],
+        ToolbarItem::Kept(_) => vec![kit::form::hint(crate::tr!("cui", "kept-hint"), false)],
     }
 }
 
@@ -428,6 +429,7 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         Some(MenuItem::Separator) => {
             vec![kit::form::hint(crate::tr!("cui", "separator-hint"), false)]
         }
+        Some(MenuItem::Kept(_)) => vec![kit::form::hint(crate::tr!("cui", "kept-hint"), false)],
         None => Vec::new(),
     }
 }

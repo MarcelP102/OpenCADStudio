@@ -255,7 +255,7 @@ fn the_menus_keep_every_command_of_the_menu_bar() {
                     assert!(!tool.command.is_empty(), "{} has no command", tool.title);
                     *commands += 1;
                 }
-                MenuItem::Separator => {}
+                MenuItem::Separator | MenuItem::Kept(_) => {}
                 MenuItem::Sub(sub) if sub.generated == "toolbars" => *generated += 1,
                 MenuItem::Sub(sub) => walk(&sub.items, commands, generated),
             }
@@ -286,4 +286,25 @@ fn every_shipped_place_refers_to_a_listed_command() {
     ids.sort_unstable();
     ids.dedup();
     assert_eq!(ids.len(), commands.len(), "command ids are unique");
+}
+
+/// Every shipped command is filed in a command group, none named after
+/// another product.
+#[test]
+fn every_shipped_command_has_a_group() {
+    let file = main();
+    let missing: Vec<&str> = file
+        .commands
+        .iter()
+        .filter(|c| c.group.trim().is_empty())
+        .map(|c| c.id.as_str())
+        .collect();
+    assert!(missing.is_empty(), "{missing:?}");
+    let groups = crate::ui::window::cui_editor::tools::groups(&file.commands);
+    for wanted in ["Draw", "Modify", "Dimensions", "View", "Civil", "Surfaces"] {
+        assert!(groups.iter().any(|g| g == wanted), "{wanted}");
+    }
+    assert!(groups
+        .iter()
+        .all(|g| !g.to_lowercase().contains("bricscad")));
 }

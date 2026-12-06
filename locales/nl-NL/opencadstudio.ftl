@@ -11810,6 +11810,7 @@ cui =
     .prop-own-icon = Eigen pictogram (anders het laatst gekozen gereedschap)
     .prop-control = Soort
     .separator-hint = Een lijn tussen twee groepen knoppen.
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = Kies links een werkbalk of een van de onderdelen.
     .bad-title = Een naam mag letters, cijfers, -, _ en spaties bevatten.
     .alias-taken = Een andere werkbalk heeft deze alias al.

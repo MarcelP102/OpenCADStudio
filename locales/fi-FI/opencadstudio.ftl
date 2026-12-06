@@ -11809,6 +11809,7 @@ cui =
     .prop-own-icon = Oma kuvake (muuten viimeksi valittu työkalu)
     .prop-control = Laji
     .separator-hint = Viiva kahden painikeryhmän välissä.
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = Valitse vasemmalta työkalurivi tai sen kohde.
     .bad-title = Nimessä voi olla kirjaimia, numeroita, -, _ ja välilyöntejä.
     .alias-taken = Toisella työkalurivillä on jo tämä alias.

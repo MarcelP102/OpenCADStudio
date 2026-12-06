@@ -6,7 +6,11 @@
 use super::merge::Cui;
 use super::{main_cui, xml, CuiFile};
 
-/// The largest partial file CUILOAD takes (browser storage is small).
+/// The largest partial file CUILOAD takes: the files other programs write
+/// run to a few MB, and browser storage is small.
+#[cfg(not(target_arch = "wasm32"))]
+pub const MAX_PARTIAL_BYTES: usize = 8 << 20;
+#[cfg(target_arch = "wasm32")]
 pub const MAX_PARTIAL_BYTES: usize = 1 << 20;
 
 /// What was read, and what could not be.
@@ -68,7 +72,6 @@ pub fn save_user(user: &CuiFile) -> Result<(), String> {
         && user.menus.is_empty()
         && user.shortcut_menus.is_empty()
         && user.qat.is_none()
-        && user.context_menu.is_none()
         && user.workspaces.is_empty()
         && user.ribbon_panels.is_empty()
         && user.ribbon_tabs.is_empty()

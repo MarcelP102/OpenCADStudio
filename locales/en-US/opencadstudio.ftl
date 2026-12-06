@@ -11811,6 +11811,7 @@ cui =
     .prop-own-icon = Own icon (else the last tool picked)
     .prop-control = Kind
     .separator-hint = A line between two groups of buttons.
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = Pick a toolbar or one of its items on the left.
     .bad-title = A name may hold letters, digits, -, _ and spaces.
     .alias-taken = Another toolbar already has that alias.

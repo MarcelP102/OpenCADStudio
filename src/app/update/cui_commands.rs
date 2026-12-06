@@ -45,11 +45,25 @@ impl OpenCADStudio {
                 }
             }
             Msg::NewCommand => {
-                if let Some(id) =
-                    self.edit_cui(|user, resolved| Ok(edit_command::new_command(user, resolved)))
-                {
+                // It goes into the group the list shows, and the list keeps
+                // showing it.
+                let group = match self.cui_editor.as_ref().map(|s| &s.command_filter) {
+                    Some(crate::ui::window::cui_editor::CommandFilter::Group(group)) => {
+                        Some(group.clone())
+                    }
+                    _ => None,
+                };
+                if let Some(id) = self.edit_cui(|user, resolved| {
+                    Ok(edit_command::new_command(
+                        user,
+                        resolved,
+                        group.as_deref().unwrap_or_default(),
+                    ))
+                }) {
                     if let Some(state) = self.cui_editor.as_mut() {
-                        state.command_filter = Default::default();
+                        if group.is_none() {
+                            state.command_filter = Default::default();
+                        }
                         state.command_pick = Some(id);
                     }
                 }
@@ -440,14 +454,24 @@ mod tests {
     fn the_kept_apart_note_shows_once() {
         let _file = crate::app::update::customization_file_lock();
         let mut app = OpenCADStudio::new_for_test();
-        let user = crate::ui::cui::xml::read(
-            r#"<CustomizationGroup name="OCS" version="1">
-  <Toolbar alias="mine" title="Mine" position="floating" display="true">
-    <Tool id="mine.z" title="Zoom E" command="ZOOM E" help="Mine."/>
-  </Toolbar>
-</CustomizationGroup>"#,
-        )
-        .unwrap();
+        use crate::ui::cui::{CuiFile, Tool, Toolbar, ToolbarItem};
+        // A tool written out whole, as an edit makes it.
+        let user = CuiFile {
+            toolbars: vec![Toolbar {
+                alias: "mine".into(),
+                title: "Mine".into(),
+                display: true,
+                items: vec![ToolbarItem::Tool(Tool {
+                    id: "mine.z".into(),
+                    title: "Zoom E".into(),
+                    command: "ZOOM E".into(),
+                    help: "Mine.".into(),
+                    ..Tool::default()
+                })],
+                ..Toolbar::default()
+            }],
+            ..CuiFile::default()
+        };
         app.cui =
             crate::ui::cui::merge::Cui::new(crate::ui::cui::main_cui().clone(), Vec::new(), user);
         let _ = app.open_customize(None);

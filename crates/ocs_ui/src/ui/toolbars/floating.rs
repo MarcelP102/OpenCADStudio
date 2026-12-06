@@ -20,6 +20,10 @@ pub fn cells(toolbar: &Toolbar, size: ButtonSize) -> (Vec<Cell>, Vec<usize>) {
     let mut cells = Vec::new();
     let mut index = Vec::new();
     for (i, item) in toolbar.items.iter().enumerate() {
+        // An item OCS does not know takes no cell.
+        if matches!(item, ToolbarItem::Kept(_)) {
+            continue;
+        }
         cells.push(Cell {
             len: item_len(item, size, false),
             separator: matches!(item, ToolbarItem::Separator),
@@ -129,6 +133,7 @@ fn look<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, M
                 ToolbarItem::Control(kind) => {
                     parts.push((ctx.controls)(*kind, &toolbar.alias, false))
                 }
+                ToolbarItem::Kept(_) => {}
             }
         }
         lines.push(row(parts).height(tm::button(ctx.size)).into());

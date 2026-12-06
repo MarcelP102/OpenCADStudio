@@ -161,6 +161,7 @@ fn item_label(item: &PanelItem) -> String {
         }
         PanelItem::SubPanel(_) => crate::tr!("cui", "sub-panel"),
         PanelItem::Separator => "———".to_string(),
+        PanelItem::Kept(text) => super::tree::kept_label(text),
     }
 }
 
@@ -596,6 +597,7 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
         }
         PanelItem::SubPanel(_) => vec![kit::form::hint(crate::tr!("cui", "sub-panel-hint"), false)],
         PanelItem::Separator => vec![kit::form::hint(crate::tr!("cui", "separator-hint"), false)],
+        PanelItem::Kept(_) => vec![kit::form::hint(crate::tr!("cui", "kept-hint"), false)],
     }
 }
 

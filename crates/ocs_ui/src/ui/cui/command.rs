@@ -28,6 +28,9 @@ pub struct CommandDef {
     pub help: String,
     pub small: Option<Image>,
     pub large: Option<Image>,
+    /// The command group it is filed under in the Command List (the file's
+    /// `MacroGroup`).
+    pub group: String,
 }
 
 impl CommandDef {
@@ -40,6 +43,7 @@ impl CommandDef {
             help: tool.help.clone(),
             small: tool.small.clone(),
             large: tool.large.clone(),
+            group: String::new(),
         }
     }
 }
@@ -105,7 +109,7 @@ pub fn for_each_tool(file: &mut CuiFile, f: &mut dyn FnMut(&mut Tool)) {
                     PanelItem::Button { tool, .. } => f(tool),
                     PanelItem::Split(split) => split.tools.iter_mut().for_each(&mut *f),
                     PanelItem::SubPanel(sub) => rows(sub, f),
-                    PanelItem::Control(_) | PanelItem::Separator => {}
+                    PanelItem::Control(_) | PanelItem::Separator | PanelItem::Kept(_) => {}
                 }
             }
         }
@@ -115,7 +119,7 @@ pub fn for_each_tool(file: &mut CuiFile, f: &mut dyn FnMut(&mut Tool)) {
             match item {
                 MenuItem::Item(tool) => f(tool),
                 MenuItem::Sub(sub) => menu(&mut sub.items, f),
-                MenuItem::Separator => {}
+                MenuItem::Separator | MenuItem::Kept(_) => {}
             }
         }
     }
@@ -127,6 +131,22 @@ pub fn for_each_tool(file: &mut CuiFile, f: &mut dyn FnMut(&mut Tool)) {
     }
     for panel in &mut file.ribbon_panels {
         rows(&mut panel.rows, f);
+    }
+    for m in file.menus.iter_mut().chain(file.shortcut_menus.iter_mut()) {
+        menu(&mut m.items, f);
+    }
+}
+
+/// Run `f` on every menu item, of the pull-down and the right-click menus.
+pub fn for_each_menu_tool(file: &mut CuiFile, f: &mut dyn FnMut(&mut Tool)) {
+    fn menu(items: &mut [MenuItem], f: &mut dyn FnMut(&mut Tool)) {
+        for item in items {
+            match item {
+                MenuItem::Item(tool) => f(tool),
+                MenuItem::Sub(sub) => menu(&mut sub.items, f),
+                MenuItem::Separator | MenuItem::Kept(_) => {}
+            }
+        }
     }
     for m in file.menus.iter_mut().chain(file.shortcut_menus.iter_mut()) {
         menu(&mut m.items, f);
@@ -342,7 +362,7 @@ pub fn places_of(file: &CuiFile, id: &str) -> Vec<String> {
         items.iter().any(|item| match item {
             MenuItem::Item(tool) => uses(tool),
             MenuItem::Sub(sub) => in_menu(&sub.items, uses),
-            MenuItem::Separator => false,
+            MenuItem::Separator | MenuItem::Kept(_) => false,
         })
     }
     for menu in file.menus.iter().chain(&file.shortcut_menus) {

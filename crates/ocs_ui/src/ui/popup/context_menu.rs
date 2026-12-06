@@ -1006,33 +1006,16 @@ mod tests {
     }
 }
 
-/// The changes an earlier version kept for the menu shown with no command
-/// running: read from older files and settings, and carried over.
+/// The changes an earlier version kept in its settings for the menu shown
+/// with no command running: read, and carried over once.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct MenuCustomization {
     /// Keys of the rows taken out (a row's command, else its action; see
     /// `cui::shortcut::legacy_key`).
     pub hidden: Vec<String>,
-    /// Commands added, as (label, command line), shown after Recent Input
-    /// (before the rows were arranged in `order`).
+    /// Commands added, as (label, command line), shown after Recent Input.
     pub custom: Vec<(String, String)>,
-    /// The menu's rows in the user's order, once arranged in the Customize
-    /// window: the rows that come with OCS (each shown when it applies), the
-    /// user's own commands and separator lines. A row neither listed nor
-    /// hidden (one a later version adds) shows at the end.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub order: Option<Vec<ContextEntry>>,
-}
-
-/// One row of the idle menu as the user arranged it.
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub enum ContextEntry {
-    /// A row that comes with OCS, by its key (see `cui::shortcut::legacy_key`).
-    Row(String),
-    /// A command of the user's own: its title and command line.
-    Command(String, String),
-    Separator,
 }
 
 /// The command a user's entry carries when it is a separator line.

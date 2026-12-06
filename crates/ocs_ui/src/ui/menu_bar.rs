@@ -84,7 +84,7 @@ fn listable_toolbars(file: &cui::CuiFile) -> Vec<(String, String)> {
 /// A menu's or item's title as shown: a shipped one translated, without the
 /// `&` that marks its mnemonic.
 pub fn shown_title(title: &str) -> String {
-    let plain = title
+    let plain = cui::xml::without_diesel(title)
         .replace("&&", "\u{1}")
         .replace('&', "")
         .replace('\u{1}', "&");
@@ -188,6 +188,9 @@ fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Messa
             path: Background::Color(chrome::hover(theme)),
             path_border: Border::default(),
         });
+    // The open menu takes every event, so the redraw is passed on past it:
+    // the widgets under it would draw greyed out without it.
+    let bar = crate::ui::redraw_through::redraw_through(bar);
     // Where the menus are, for the keyboard menu (Alt+letter) to open under
     // its title, in the title bar or the row of its own.
     container(crate::ui::wrap_bar::PosReport::new(MENUS_ID, bar))
@@ -372,16 +375,19 @@ fn group_aliases(
     by_command
 }
 
-/// Whether OCS has the command a menu line starts.
+/// Whether OCS has the command a menu line (or macro) starts.
 pub fn implemented(line: &str) -> bool {
     thread_local! {
         static KNOWN: rustc_hash::FxHashSet<&'static str> =
             crate::command::all_registered_command_names().into_iter().collect();
     }
+    let Some(line) = cui::xml::macro_line(line) else {
+        return false;
+    };
     let Some(verb) = line.split_whitespace().next() else {
         return false;
     };
-    let verb = verb.to_uppercase();
+    let verb = verb.trim_start_matches('\'').to_uppercase();
     KNOWN.with(|known| known.contains(verb.as_str()))
 }
 
@@ -426,7 +432,7 @@ pub fn search_entries(menus: &[cui::Menu]) -> Vec<SearchEntry> {
                     line: tool.command.clone(),
                     icon: item_icon(tool),
                 }),
-                cui::MenuItem::Item(_) | cui::MenuItem::Separator => {}
+                cui::MenuItem::Item(_) | cui::MenuItem::Separator | cui::MenuItem::Kept(_) => {}
                 cui::MenuItem::Sub(sub) => {
                     walk(
                         &sub.items,
@@ -519,6 +525,8 @@ fn rows(
 ) -> Vec<Row> {
     items
         .iter()
+        // An item OCS does not know is left out.
+        .filter(|item| !matches!(item, cui::MenuItem::Kept(_)))
         .map(|item| match item {
             cui::MenuItem::Item(tool) => {
                 let command = tool.command.as_str();
@@ -542,7 +550,7 @@ fn rows(
                         .then(|| Box::new(Message::MenuCommand(command.to_string()))),
                 }
             }
-            cui::MenuItem::Separator => Row::Sep,
+            cui::MenuItem::Separator | cui::MenuItem::Kept(_) => Row::Sep,
             // The toolbar list: a tick at each toolbar on show; an entry
             // shows or hides its toolbar.
             cui::MenuItem::Sub(sub) if sub.generated == "toolbars" => Row::Sub(

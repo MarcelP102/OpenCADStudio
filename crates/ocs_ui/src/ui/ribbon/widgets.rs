@@ -410,6 +410,16 @@ pub(super) const PROP_LINETYPE_ID: &str = "PROP_LINETYPE";
 pub(super) const PROP_LW_ID: &str = "PROP_LW";
 /// Icons in front of the Properties panel's Color / Linetype / Lineweight
 /// combos.
+/// The name of a property command the Properties panel's buttons run, for
+/// their tips.
+fn command_title(command: &str) -> &'static str {
+    match command {
+        "COLOR" => "Color",
+        "LINETYPE" => "Linetype",
+        _ => "Lineweight",
+    }
+}
+
 const PROP_COLOR_ICON: &[u8] = include_bytes!("../../../../../assets/icons/color_palette.svg");
 const PROP_LINETYPE_ICON: &[u8] = include_bytes!("../../../../../assets/icons/attributes/linetype.svg");
 const PROP_LW_ICON: &[u8] = include_bytes!("../../../../../assets/icons/attributes/lineweight.svg");
@@ -1610,25 +1620,42 @@ fn large_item<'a>(
             );
             let lw_row = prop_row(LwItem(active_lineweight).to_string(), PROP_LW_ID, None);
 
-            // Each combo is led by the icon of the property it sets.
-            let labelled =
-                |icon: &'static [u8], dd_id: &'static str, combo| -> Element<'a, Message> {
-                    row![
-                        icons::tool(icon, SMALL_ICON),
-                        super::qat::list_target(dd_id, PosReport::new(dd_id, combo)),
-                    ]
-                    .spacing(4)
-                    .align_y(iced::Center)
-                    .into()
-                };
+            // Each combo is led by a button with the icon of the property it
+            // sets, which opens that property's command (COLOR, LINETYPE,
+            // LWEIGHT): a small button and its list on one row.
+            let labelled = |icon: &'static [u8],
+                            command: &'static str,
+                            dd_id: &'static str,
+                            combo|
+             -> Element<'a, Message> {
+                let lead = button(icons::tool(icon, SMALL_ICON))
+                    .on_press(Message::Ribbon(RibbonMsg::ToolClick {
+                        tool_id: command.to_string(),
+                        event: ModuleEvent::Command(command.to_string()),
+                    }))
+                    .style(move |theme: &Theme, status| tool_btn_style(theme, false, status))
+                    .padding(SMALL_PAD);
+                row![
+                    crate::ui::kit::tooltip_gap(
+                        lead,
+                        tool_tip_text(&t!(command_title(command)), command),
+                        TipPos::Right,
+                        crate::ui::style::ribbon_metrics::TIP_GAP,
+                    ),
+                    super::qat::list_target(dd_id, PosReport::new(dd_id, combo)),
+                ]
+                .spacing(2)
+                .align_y(iced::Center)
+                .into()
+            };
 
             // Top-pinned like every combo panel, so the Color dropdown shares
             // the same baseline as the Layers / style selectors.
             let combos = container(
                 column![
-                    labelled(PROP_COLOR_ICON, PROP_COLOR_ID, color_row),
-                    labelled(PROP_LINETYPE_ICON, PROP_LINETYPE_ID, lt_row),
-                    labelled(PROP_LW_ICON, PROP_LW_ID, lw_row),
+                    labelled(PROP_COLOR_ICON, "COLOR", PROP_COLOR_ID, color_row),
+                    labelled(PROP_LINETYPE_ICON, "LINETYPE", PROP_LINETYPE_ID, lt_row),
+                    labelled(PROP_LW_ICON, "LWEIGHT", PROP_LW_ID, lw_row),
                 ]
                 .spacing(2)
                 .align_x(iced::Left),

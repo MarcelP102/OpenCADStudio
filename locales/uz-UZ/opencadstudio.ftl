@@ -11811,6 +11811,7 @@ cui =
     .prop-own-icon = O'z belgisi (aks holda oxirgi tanlangan asbob)
     .prop-control = Turi
     .separator-hint = Ikki tugmalar guruhi orasidagi chiziq.
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = Chap tomondan panel yoki uning bandini tanlang.
     .bad-title = Nomda harflar, raqamlar, -, _ va bo'shliqlar bo'lishi mumkin.
     .alias-taken = Boshqa panelda bu taxallus allaqachon bor.

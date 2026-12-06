@@ -80,18 +80,18 @@ pub fn tool_label(tool: &Tool) -> String {
 
 /// A tool's picture: its own, else its command's ribbon icon, else a plain
 /// one.
-fn icon_of(tool: &Tool, large: bool) -> IconKind {
+/// A tool's own picture, if it names one: the large one (else the small)
+/// for a `large` button.
+fn own_icon(tool: &Tool, large: bool) -> Option<&'static [u8]> {
     let image = if large {
         tool.large.as_ref().or(tool.small.as_ref())
     } else {
         tool.small.as_ref()
     };
-    let bytes = match image {
+    match image {
         Some(crate::ui::cui::Image::Builtin(name)) => crate::ui::icons::builtin_icon(name),
-        Some(crate::ui::cui::Image::File(_)) => None,
-        None => crate::modules::registry::command_icon(command_verb(&tool.command)),
-    };
-    IconKind::Svg(bytes.unwrap_or_else(crate::ui::toolbars::button::placeholder_icon))
+        _ => None,
+    }
 }
 
 /// One thing of a panel row, as the ribbon draws it.
@@ -136,6 +136,57 @@ impl Ribbon {
         name
     }
 
+    /// The picture a tool of the user's shows: its own, else its command's
+    /// icon in the shipped modules, else that of a loaded module (an
+    /// add-on's tool, whose picture comes only with the add-on), else the
+    /// placeholder.
+    fn icon_of(&self, tool: &Tool, large: bool) -> IconKind {
+        let verb = command_verb(&tool.command);
+        let bytes = own_icon(tool, large)
+            .or_else(|| crate::modules::registry::command_icon(verb))
+            .or_else(|| self.module_icon(verb));
+        IconKind::Svg(bytes.unwrap_or_else(crate::ui::toolbars::button::placeholder_icon))
+    }
+
+    /// The icon a loaded module's tool for command `verb` shows.
+    fn module_icon(&self, verb: &str) -> Option<&'static [u8]> {
+        let matches = |def: &ToolDef| {
+            let command = match &def.event {
+                ModuleEvent::Command(command) => command.as_str(),
+                _ => def.id,
+            };
+            command_verb(command).eq_ignore_ascii_case(verb) || def.id.eq_ignore_ascii_case(verb)
+        };
+        let svg = |icon: IconKind| match icon {
+            IconKind::Svg(bytes) => Some(bytes),
+            IconKind::Glyph(_) => None,
+        };
+        for module in &self.modules {
+            for group in module.ribbon_groups() {
+                for item in &group.tools {
+                    let found = match item {
+                        RibbonItem::Tool(def)
+                        | RibbonItem::LabeledTool(def)
+                        | RibbonItem::LargeTool(def) => matches(def).then_some(def.icon),
+                        RibbonItem::Dropdown { items, .. }
+                        | RibbonItem::LabeledDropdown { items, .. }
+                        | RibbonItem::LargeDropdown { items, .. } => items
+                            .iter()
+                            .find(|(command, _, _)| {
+                                command_verb(command).eq_ignore_ascii_case(verb)
+                            })
+                            .map(|(_, _, icon)| *icon),
+                        _ => None,
+                    };
+                    if let Some(bytes) = found.and_then(svg) {
+                        return Some(bytes);
+                    }
+                }
+            }
+        }
+        None
+    }
+
     fn tool_def(&self, tool: &Tool, large: bool, label: bool) -> ToolDef {
         let line = run_line(&tool.command);
         ToolDef {
@@ -145,7 +196,7 @@ impl Ribbon {
             } else {
                 ""
             },
-            icon: icon_of(tool, large),
+            icon: self.icon_of(tool, large),
             event: ModuleEvent::Command(line.to_string()),
         }
     }
@@ -165,7 +216,7 @@ impl Ribbon {
                 (
                     self.name(run_line(&tool.command)),
                     self.name(&raw_label(tool)),
-                    icon_of(tool, large),
+                    self.icon_of(tool, large),
                 )
             })
             .collect();
@@ -220,6 +271,11 @@ impl Ribbon {
             .map(|row| {
                 row.items
                     .iter()
+                    .filter_map(|item| match item {
+                        // An item OCS does not know is left out.
+                        PanelItem::Kept(_) => None,
+                        item => Some(item),
+                    })
                     .map(|item| match item {
                         PanelItem::Button { tool, style } => {
                             let (item, large) = match style {
@@ -247,7 +303,7 @@ impl Ribbon {
                         }
                         PanelItem::Control(kind) => Part::Control(*kind),
                         PanelItem::SubPanel(rows) => Part::SubPanel(self.parts(scope, alias, rows)),
-                        PanelItem::Separator => Part::Separator,
+                        PanelItem::Separator | PanelItem::Kept(_) => Part::Separator,
                     })
                     .collect()
             })
@@ -704,10 +760,20 @@ impl Ribbon {
             ]
             .into()
         };
-        let panel = container(panel).style(|theme: &Theme| container::Style {
-            background: Some(iced::Background::Color(chrome::panel(theme))),
-            ..Default::default()
-        });
+        // On the ribbon's tool area: its background, the dividers left and
+        // right of a panel, the line under the tab row above it and the one
+        // under the area.
+        let panel = container(panel)
+            .padding(crate::ui::icons::hairline())
+            .style(|theme: &Theme| container::Style {
+                background: Some(iced::Background::Color(chrome::panel(theme))),
+                border: iced::Border {
+                    color: chrome::page(theme),
+                    width: crate::ui::icons::hairline(),
+                    radius: 0.0.into(),
+                },
+                ..Default::default()
+            });
         crate::ui::kit::inert(panel)
     }
 }
@@ -965,17 +1031,25 @@ fn group_large_items(alias: &str, item: &RibbonItem) -> Vec<PanelItem> {
             rows.extend(group_small_rows(alias, &[row2.clone(), row3.clone()]));
             vec![PanelItem::SubPanel(rows)]
         }
+        // Each list led by the small button of its property's command, a
+        // row each, as the panel is drawn.
         RibbonItem::PropertiesGroup { match_prop } => vec![
             group_button(alias, match_prop, ButtonStyle::LargeVertical),
             PanelItem::SubPanel(
                 [
-                    ControlKind::Color,
-                    ControlKind::Linetype,
-                    ControlKind::Lineweight,
+                    ("COLOR", "Color...", ControlKind::Color),
+                    ("LINETYPE", "Linetype...", ControlKind::Linetype),
+                    ("LWEIGHT", "Lineweight...", ControlKind::Lineweight),
                 ]
                 .into_iter()
-                .map(|kind| PanelRow {
-                    items: vec![PanelItem::Control(kind)],
+                .map(|(command, title, kind)| PanelRow {
+                    items: vec![
+                        PanelItem::Button {
+                            tool: listed_tool(alias, command, title),
+                            style: ButtonStyle::SmallWithoutText,
+                        },
+                        PanelItem::Control(kind),
+                    ],
                 })
                 .collect(),
             ),
@@ -1085,6 +1159,97 @@ mod tests {
             }
         }
         assert!(with_slideout > 0, "Draw › Draw has extra tools");
+    }
+
+    /// A copy of the Properties panel leads each list with its property's
+    /// command button, drawn with that command's picture from the shipped
+    /// command list.
+    #[test]
+    fn a_copied_properties_panel_leads_each_list_with_its_icon_button() {
+        let ribbon = Ribbon::new();
+        let modules = crate::modules::registry::all_modules();
+        let group = modules
+            .iter()
+            .flat_map(|module| module.ribbon_groups())
+            .find(|group| {
+                group
+                    .tools
+                    .iter()
+                    .any(|item| matches!(item, RibbonItem::PropertiesGroup { .. }))
+            })
+            .expect("a shipped Properties panel");
+        let def = from_group(group, "copy", None);
+        let mut lists = Vec::new();
+        for item in def.rows.iter().flat_map(|row| row.items.iter()) {
+            let PanelItem::SubPanel(rows) = item else {
+                continue;
+            };
+            for row in rows {
+                if let [PanelItem::Button { tool, style }, PanelItem::Control(kind)] =
+                    row.items.as_slice()
+                {
+                    assert_eq!(*style, ButtonStyle::SmallWithoutText);
+                    // Bound to the shipped command with its macro, as the
+                    // copy is when it goes into the user's file.
+                    let command = crate::ui::cui::main_cui()
+                        .commands
+                        .iter()
+                        .find(|c| c.macro_.eq_ignore_ascii_case(&tool.command))
+                        .expect("a shipped command");
+                    let mut bound = tool.clone();
+                    crate::ui::cui::command::fill(&mut bound, command);
+                    let IconKind::Svg(bytes) = ribbon.icon_of(&bound, false) else {
+                        panic!("{}: an SVG icon", tool.command);
+                    };
+                    assert!(
+                        !std::ptr::eq(bytes, crate::ui::toolbars::button::placeholder_icon()),
+                        "{}: its own icon",
+                        tool.command
+                    );
+                    lists.push((tool.command.clone(), *kind));
+                }
+            }
+        }
+        assert_eq!(
+            lists,
+            [
+                ("COLOR".to_string(), ControlKind::Color),
+                ("LINETYPE".to_string(), ControlKind::Linetype),
+                ("LWEIGHT".to_string(), ControlKind::Lineweight),
+            ]
+        );
+    }
+
+    /// An add-on's tool keeps the add-on's picture in the user's copy of
+    /// its panel: the shipped modules know nothing of its command.
+    #[test]
+    fn a_copied_add_on_tool_keeps_its_icon() {
+        const ROAD: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"/>"#;
+        struct AddOn(Vec<RibbonGroup>);
+        impl crate::modules::CadModule for AddOn {
+            fn id(&self) -> &'static str {
+                "add-on"
+            }
+            fn title(&self) -> &'static str {
+                "Add-on"
+            }
+            fn ribbon_groups(&self) -> &[RibbonGroup] {
+                &self.0
+            }
+        }
+        let group = RibbonGroup {
+            title: "Roads",
+            tools: vec![RibbonItem::LargeTool(ToolDef {
+                id: "ADDON_ROAD",
+                label: "Road",
+                icon: IconKind::Svg(ROAD),
+                event: ModuleEvent::Command("ADDON_ROAD".to_string()),
+            })],
+        };
+        let def = from_group(&group, "copy", None);
+        let ribbon = Ribbon::with_modules(vec![Box::new(AddOn(vec![group]))]);
+        let tool = def.tools()[0];
+        assert!(matches!(ribbon.icon_of(tool, true), IconKind::Svg(bytes) if bytes == ROAD));
     }
 
     #[test]

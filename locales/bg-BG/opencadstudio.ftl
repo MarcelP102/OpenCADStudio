@@ -11812,6 +11812,7 @@ cui =
     .prop-own-icon = Собствена икона (иначе последният избран инструмент)
     .prop-control = Вид
     .separator-hint = Линия между две групи бутони.
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = Изберете лента или неин елемент вляво.
     .bad-title = Името може да съдържа букви, цифри, -, _ и интервали.
     .alias-taken = Друга лента вече има този псевдоним.

@@ -11811,6 +11811,7 @@ cui =
     .prop-own-icon = Icona propria (altrimenti l'ultimo strumento scelto)
     .prop-control = Tipo
     .separator-hint = Una linea tra due gruppi di pulsanti.
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = Scegli a sinistra una barra o uno dei suoi elementi.
     .bad-title = Un nome può contenere lettere, cifre, -, _ e spazi.
     .alias-taken = Un'altra barra ha già questo alias.

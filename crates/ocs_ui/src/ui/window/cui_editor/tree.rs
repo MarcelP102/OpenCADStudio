@@ -23,7 +23,19 @@ pub fn item_label(cui: &CuiFile, item: &ToolbarItem) -> String {
         }
         ToolbarItem::Separator => "———".to_string(),
         ToolbarItem::Control(kind) => crate::tr!("cui", "item-control", kind = control_name(*kind)),
+        ToolbarItem::Kept(text) => kept_label(text),
     }
+}
+
+/// How the tree shows an element of the file OCS does not know: its name.
+pub fn kept_label(text: &str) -> String {
+    let name: String = text
+        .trim_start()
+        .trim_start_matches('<')
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || *c == '_')
+        .collect();
+    format!("‹{name}›")
 }
 
 /// A control's name.
@@ -424,24 +436,27 @@ fn menu_rows<'a>(
                     .view(),
                 TreeTarget::Menu((top.to_string(), child)),
             )),
-            MenuItem::Separator => out.push(drop_target(
+            MenuItem::Separator | MenuItem::Kept(_) => out.push(drop_target(
                 ctx,
-                tree_row("———")
-                    .depth(depth + 1)
-                    .caret_room()
-                    .on_right_press(msg(Msg::TreeMenu(TreeTarget::Menu((
-                        top.to_string(),
-                        child.clone(),
-                    )))))
-                    .selected(
-                        ctx.state
-                            .menu
-                            .as_ref()
-                            .is_some_and(|(t, p)| t == top && *p == child),
-                    )
-                    .active(ctx.active)
-                    .on_press(msg(Msg::SelectMenu((top.to_string(), child.clone()))))
-                    .view(),
+                tree_row(match entry {
+                    MenuItem::Kept(text) => kept_label(text),
+                    _ => "———".to_string(),
+                })
+                .depth(depth + 1)
+                .caret_room()
+                .on_right_press(msg(Msg::TreeMenu(TreeTarget::Menu((
+                    top.to_string(),
+                    child.clone(),
+                )))))
+                .selected(
+                    ctx.state
+                        .menu
+                        .as_ref()
+                        .is_some_and(|(t, p)| t == top && *p == child),
+                )
+                .active(ctx.active)
+                .on_press(msg(Msg::SelectMenu((top.to_string(), child.clone()))))
+                .view(),
                 TreeTarget::Menu((top.to_string(), child)),
             )),
         }

@@ -185,9 +185,10 @@ mod tests {
         std::fs::write(
             &path,
             format!(
-                "<CustomizationGroup name=\"{group}\">\
-                 <Toolbar alias=\"Blocks\" title=\"Blocks\"><Tool id=\"a\" title=\"Line\" command=\"LINE\"/></Toolbar>\
-                 </CustomizationGroup>"
+                "<CustSection><MenuGroup Name=\"{group}\"><MenuRoot><ToolbarRoot>\
+                 <Toolbar UID=\"Blocks\"><Alias>Blocks</Alias><Name>Blocks</Name>\
+                 <ToolbarButton><MenuItem><MacroRef MenuMacroID=\"line\"/></MenuItem></ToolbarButton>\
+                 </Toolbar></ToolbarRoot></MenuRoot></MenuGroup></CustSection>"
             ),
         )
         .expect("write the partial file");
@@ -228,7 +229,7 @@ mod tests {
     fn a_broken_partial_file_is_reported() {
         let _file = crate::app::update::customization_file_lock();
         let path = std::env::temp_dir().join(format!("ocs-cuiload-bad-{}.cui", std::process::id()));
-        std::fs::write(&path, "<CustomizationGroup name=\"X\">\n<Toolbar>").unwrap();
+        std::fs::write(&path, "<CustSection>\n<MenuGroup Name=\"X\">").unwrap();
         let err = super::read_partial(&path.display().to_string()).expect_err("broken");
         assert!(err.contains("line"), "{err}");
         let _ = std::fs::remove_file(path);

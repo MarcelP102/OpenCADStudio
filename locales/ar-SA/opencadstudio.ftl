@@ -11815,6 +11815,7 @@ cui =
     .prop-own-icon = أيقونة خاصة (وإلا آخر أداة مختارة)
     .prop-control = النوع
     .separator-hint = خط بين مجموعتين من الأزرار.
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = اختر شريط أدوات أو أحد عناصره على اليسار.
     .bad-title = يمكن أن يحتوي الاسم على أحرف وأرقام و- و_ ومسافات.
     .alias-taken = يوجد شريط أدوات آخر بهذا الاسم المستعار.

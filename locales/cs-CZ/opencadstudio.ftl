@@ -11818,6 +11818,7 @@ cui =
     .prop-own-icon = Vlastní ikona (jinak naposledy zvolený nástroj)
     .prop-control = Druh
     .separator-hint = Čára mezi dvěma skupinami tlačítek.
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = Vyberte vlevo panel nebo jeho položku.
     .bad-title = Název smí obsahovat písmena, číslice, -, _ a mezery.
     .alias-taken = Jiný panel už tento alias má.

@@ -67,6 +67,7 @@ pub fn rows(
                 rows.push(build.submenu(sub, subs));
                 subs += 1;
             }
+            cui::MenuItem::Kept(_) => {}
         }
     }
     if !live_added {
@@ -145,6 +146,7 @@ impl Build<'_> {
                                     rows.extend(self.flat_items(sub).into_iter().map(MenuRow::Item))
                                 }
                                 cui::MenuItem::Separator => rows.push(MenuRow::Separator),
+                                cui::MenuItem::Kept(_) => {}
                             }
                         }
                         rows.push(MenuRow::Separator);
@@ -233,7 +235,9 @@ impl Build<'_> {
         };
         MenuRow::Submenu {
             id,
-            label: crate::ui::toolbars::button::title(&cui::command::plain_name(&sub.title)),
+            label: crate::ui::toolbars::button::title(&cui::command::plain_name(
+                &cui::xml::without_diesel(&sub.title),
+            )),
             icon,
             items: self.flat_items(sub),
             open: self.open == Some(id),
@@ -449,12 +453,13 @@ fn verb_of(macro_: &str) -> String {
 
 /// A row's label, translated, and the letter after its `&`.
 fn label_of(title: &str) -> (String, Option<char>) {
+    let title = cui::xml::without_diesel(title);
     let mnemonic = title
         .split_once('&')
         .and_then(|(_, rest)| rest.chars().next())
         .filter(|c| *c != '&')
         .map(|c| c.to_ascii_uppercase());
-    let plain = cui::command::plain_name(title);
+    let plain = cui::command::plain_name(&title);
     (crate::ui::toolbars::button::title(&plain), mnemonic)
 }
 

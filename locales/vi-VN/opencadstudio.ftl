@@ -11809,6 +11809,7 @@ cui =
     .prop-own-icon = Biểu tượng riêng (nếu không thì công cụ chọn gần nhất)
     .prop-control = Loại
     .separator-hint = Một đường giữa hai nhóm nút.
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = Chọn một thanh công cụ hoặc mục của nó ở bên trái.
     .bad-title = Tên có thể gồm chữ, số, -, _ và dấu cách.
     .alias-taken = Một thanh công cụ khác đã dùng bí danh này.

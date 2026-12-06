@@ -69,6 +69,38 @@ impl Widget<Message, Theme, iced::Renderer> for Inert<'_> {
         );
     }
 
+    /// Only the window's redraw goes on, without the pointer: a button or
+    /// list takes its look from it, and draws disabled before the first.
+    /// Whatever the content asks for in return is dropped.
+    fn update(
+        &mut self,
+        tree: &mut widget::Tree,
+        event: &iced::Event,
+        layout: Layout<'_>,
+        _cursor: mouse::Cursor,
+        renderer: &iced::Renderer,
+        shell: &mut iced::advanced::Shell<'_, Message>,
+        viewport: &Rectangle,
+    ) {
+        if !matches!(
+            event,
+            iced::Event::Window(iced::window::Event::RedrawRequested(_))
+        ) {
+            return;
+        }
+        let mut dropped = Vec::new();
+        let mut local = shell.local(&mut dropped);
+        self.content.as_widget_mut().update(
+            tree,
+            event,
+            layout,
+            mouse::Cursor::Unavailable,
+            renderer,
+            &mut local,
+            viewport,
+        );
+    }
+
     fn overlay<'b>(
         &'b mut self,
         _tree: &'b mut widget::Tree,
@@ -78,5 +110,31 @@ impl Widget<Message, Theme, iced::Renderer> for Inert<'_> {
         _translation: Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, iced::Renderer>> {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use iced::widget::button;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    #[test]
+    fn a_button_in_a_preview_looks_enabled_and_runs_nothing() {
+        let drawn = Rc::new(Cell::new(None));
+        let seen = drawn.clone();
+        let tool = button(iced::widget::text("Line"))
+            .on_press(Message::Noop)
+            .style(move |theme: &Theme, status| {
+                seen.set(Some(status));
+                button::primary(theme, status)
+            });
+        let mut ui = iced_test::simulator::Simulator::new(inert(tool));
+        let _ = ui.snapshot(&Theme::Dark);
+        assert_eq!(drawn.get(), Some(button::Status::Active));
+        ui.point_at(iced::Point::new(5.0, 5.0));
+        let _ = ui.simulate(iced_test::simulator::click());
+        assert_eq!(ui.into_messages().count(), 0);
     }
 }

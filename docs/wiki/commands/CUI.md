@@ -15,9 +15,9 @@ Changes show in the window first. **Apply** puts them in effect and keeps them i
 ## Command List
 Each command is defined once: its name, macro, help and images. Toolbar buttons, menu items, the Quick Access Toolbar and your ribbon panels refer to it, so a change to the command shows everywhere it is used.
 
-- The list shows the **customization's commands** (a shipped one you changed is marked *edited*), **all commands** OCS knows, or the tools of one toolbar. The search above narrows it.
+- The list shows the **customization's commands** (a shipped one you changed is marked *edited*), **all commands** OCS knows, or the commands of one **command group** (Draw, Modify, Dimensions, …, and the groups of the partial files you loaded). The search above narrows it.
 - Click a command to see its properties. Drag it into the tree, or double-click it to add it after the picked row; the new button or menu item refers to that command.
-- **New command** makes a command of your own: give it a name and a macro in its properties, then drag it where you want it.
+- **New command** makes a command of your own, in the group the list shows (else in **Custom**): give it a name and a macro in its properties, then drag it where you want it.
 
 A command's properties are **Name**, **Command ID** (fixed), **Command** (the macro), **Help**, **Small** and **Large image**, and **Used in** (the toolbars, menus and panels that use it). Changing them changes every place. A shipped command you changed has **Revert to default**; a command of your own has **Delete command**, which names the places that use it and removes them too. Picking a button or menu item in the tree shows its command's properties, with its own properties above them.
 

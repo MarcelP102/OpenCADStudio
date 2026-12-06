@@ -3,23 +3,25 @@
 //! not described here.
 //!
 //! ```xml
-//! <RibbonPanel alias="my-draw" title="My Draw" launcher="DSETTINGS" keytip="M">
-//!   <Row>
-//!     <Button style="large-text"><Tool id="p1" title="Circle" command="CIRCLE"/></Button>
-//!     <SubPanel>
-//!       <Row><Button style="small-text"><Tool …/></Button></Row>
-//!     </SubPanel>
-//!     <Flyout id="f1" title="Line" style="small-text" showLabel="true" followLast="true">
-//!       <Tool …/><Tool …/>
-//!     </Flyout>
-//!     <Control kind="layer"/>
-//!   </Row>
-//!   <Slideout/>
-//!   <Row>…</Row>
-//! </RibbonPanel>
-//! <RibbonTab alias="MyTools" title="My Tools" keytip="Y">
-//!   <Panel alias="my-draw"/>
-//! </RibbonTab>
+//! <RibbonPanelSource UID="my-draw" Text="My Draw" KeyTip="M" OcsLauncher="DSETTINGS">
+//!   <Name>My Draw</Name>
+//!   <RibbonRow>
+//!     <RibbonCommandButton MenuMacroID="circle" ButtonStyle="LargeWithText"/>
+//!     <RibbonRowPanel>
+//!       <RibbonRow><RibbonCommandButton MenuMacroID="arc" ButtonStyle="SmallWithText"/></RibbonRow>
+//!     </RibbonRowPanel>
+//!     <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" Text="Line">
+//!       <RibbonCommandButton MenuMacroID="line"/><RibbonSeparator SeparatorStyle="Line"/><RibbonCommandButton MenuMacroID="pline"/>
+//!     </RibbonSplitButton>
+//!     <RibbonControl Id="LayerControl"/>
+//!   </RibbonRow>
+//!   <RibbonPanelBreak/>
+//!   <RibbonRow>…the slideout…</RibbonRow>
+//! </RibbonPanelSource>
+//! <RibbonTabSource UID="MyTools" Text="My Tools" KeyTip="Y">
+//!   <Name>My Tools</Name>
+//!   <RibbonPanelSourceReference PanelId="my-draw"/>
+//! </RibbonTabSource>
 //! ```
 
 use super::{ControlKind, Tool};
@@ -208,6 +210,9 @@ pub enum PanelItem {
     SubPanel(Vec<PanelRow>),
     /// A line between the items of a row.
     Separator,
+    /// An element of the file OCS does not know, as its source text: shown
+    /// as nothing and written back where it was.
+    Kept(String),
 }
 
 /// A row of a panel or of a sub-panel.
@@ -259,7 +264,7 @@ impl RibbonPanelDef {
                         PanelItem::Button { tool, .. } => out.push(tool),
                         PanelItem::Split(flyout) => out.extend(flyout.tools.iter()),
                         PanelItem::SubPanel(rows) => walk(rows, out),
-                        PanelItem::Control(_) | PanelItem::Separator => {}
+                        PanelItem::Control(_) | PanelItem::Separator | PanelItem::Kept(_) => {}
                     }
                 }
             }

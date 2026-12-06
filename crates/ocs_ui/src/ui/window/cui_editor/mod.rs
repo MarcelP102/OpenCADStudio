@@ -230,8 +230,9 @@ pub enum CommandFilter {
     Cui,
     /// Every command OCS knows.
     All,
-    /// The tools of one toolbar (by its shown title).
-    Toolbox(String),
+    /// The commands of one command group (the file's `MacroGroup`; empty
+    /// for those filed under none).
+    Group(String),
 }
 
 /// The window's own state.

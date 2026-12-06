@@ -11731,6 +11731,7 @@ cui =
     .prop-own-icon = Kendi simgesi (yoksa son seçilen araç)
     .prop-control = Tür
     .separator-hint = İki düğme grubu arasında bir çizgi.
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = Soldan bir araç çubuğu veya öğesini seçin.
     .bad-title = Bir ad harf, rakam, -, _ ve boşluk içerebilir.
     .alias-taken = Başka bir araç çubuğu bu takma adı zaten kullanıyor.

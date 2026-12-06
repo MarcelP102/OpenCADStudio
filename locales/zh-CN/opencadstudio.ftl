@@ -11781,6 +11781,7 @@ cui =
     .prop-own-icon = 自身图标(否则为最后选用的工具)
     .prop-control = 种类
     .separator-hint = 两组按钮之间的分隔线。
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = 在左侧选择一个工具栏或其中的项目。
     .bad-title = 名称可包含字母、数字、-、_ 和空格。
     .alias-taken = 另一个工具栏已使用此别名。

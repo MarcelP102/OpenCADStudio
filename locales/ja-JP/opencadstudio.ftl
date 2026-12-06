@@ -11790,6 +11790,7 @@ cui =
     .prop-own-icon = 独自のアイコン (なければ最後に選んだツール)
     .prop-control = 種類
     .separator-hint = 2 つのボタン グループの間の線です。
+    .kept-hint = OCS does not use this element. It is kept as it is and saved back.
     .pick-toolbar = 左側でツールバーまたはその項目を選んでください。
     .bad-title = 名前には文字、数字、-、_、スペースを使えます。
     .alias-taken = 別のツールバーがこのエイリアスを使っています。
