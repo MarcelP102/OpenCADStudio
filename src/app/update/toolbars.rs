@@ -353,6 +353,28 @@ impl OpenCADStudio {
             state.open.insert(alias.clone());
             state.toolbar = Some(alias);
         }
+        // Said once: the tools of the files read that got a command of
+        // their own.
+        let kept: Vec<String> = self
+            .cui
+            .kept_apart()
+            .iter()
+            .map(|(group, kept)| {
+                let place = format!("{} ({})", kept.title, kept.macro_);
+                if group.is_empty() {
+                    place
+                } else {
+                    format!("{group}: {place}")
+                }
+            })
+            .collect();
+        if !kept.is_empty() {
+            state.note = Some(crate::tr!("cui", "kept-apart", list = kept.join(", ")));
+            self.cui.clear_kept_apart();
+            if let Some(draft) = state.draft.as_mut() {
+                draft.cui.clear_kept_apart();
+            }
+        }
         self.cui_editor = Some(state);
         self.active_modal = Some(crate::app::ModalKind::Cui);
         iced::Task::none()

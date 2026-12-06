@@ -20,8 +20,17 @@ impl OpenCADStudio {
         let node = self.cui_editor.as_ref().map(|s| s.node);
         match msg {
             Msg::PickCommand(id) => {
+                // Picked, and held: it may be dragged into the tree.
+                let draft = id
+                    .as_deref()
+                    .and_then(|id| self.cui.resolved().command(id))
+                    .map(crate::ui::window::cui_editor::tools::command_draft);
                 if let Some(state) = self.cui_editor.as_mut() {
                     state.command_pick = id;
+                    if let Some(draft) = draft {
+                        state.drag = Some(crate::ui::window::cui_editor::Drag::Tool(draft));
+                        state.drag_at = None;
+                    }
                 }
             }
             Msg::CommandFilter(filter) => {
@@ -254,6 +263,8 @@ mod tests {
             .expect("Line in the Draw menu")
     }
 
+    /// The window open on Draw. Apply writes the user's file: a test that
+    /// applies holds [`crate::app::update::customization_file_lock`].
     fn open() -> OpenCADStudio {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
@@ -265,6 +276,7 @@ mod tests {
     /// Draw menu's item too; Revert puts the shipped one back.
     #[test]
     fn a_command_changed_at_one_place_changes_everywhere() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = open();
         editor(&mut app, Msg::SelectItem("draw".into(), 0));
         assert_eq!(draw_line(&app).cmd, "line");
@@ -286,6 +298,7 @@ mod tests {
     /// command's name.
     #[test]
     fn a_label_stays_with_its_place() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = open();
         editor(&mut app, Msg::Node(Node::Menus));
         let draw = app.cui.resolved().menu("draw").unwrap();
@@ -304,6 +317,7 @@ mod tests {
     /// with both places when deleted, after the window asks.
     #[test]
     fn deleting_a_command_takes_its_places_with_it() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = open();
         editor(&mut app, Msg::NewCommand);
         let id = app
@@ -361,5 +375,61 @@ mod tests {
         editor(&mut app, Msg::DeleteCommand("line".into()));
         editor(&mut app, Msg::DeleteCommandAnswer(true));
         assert!(app.cui.resolved().command("line").is_some());
+    }
+    /// A command picked in the Command List and let go on a toolbar is
+    /// placed there referring to that command, not a copy.
+    #[test]
+    fn a_picked_command_dropped_on_a_toolbar_refers_to_it() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = open();
+        let commands = app.cui.resolved().commands.len();
+        editor(&mut app, Msg::PickCommand(Some("zoom-e".into())));
+        assert_eq!(
+            app.cui_editor.as_ref().unwrap().command_pick.as_deref(),
+            Some("zoom-e")
+        );
+        editor(
+            &mut app,
+            Msg::DropOn(TreeTarget::ToolbarItem("draw".into(), 0)),
+        );
+        let draw = app.cui.resolved().toolbar("draw").unwrap();
+        assert!(draw
+            .items
+            .iter()
+            .any(|i| matches!(i, ToolbarItem::Tool(t) if t.cmd == "zoom-e" && t.label.is_empty())));
+        assert_eq!(app.cui.resolved().commands.len(), commands);
+        // A row of the tree picked: its properties again.
+        editor(&mut app, Msg::SelectItem("draw".into(), 0));
+        assert!(app.cui_editor.as_ref().unwrap().command_pick.is_none());
+    }
+
+    /// What a file read kept apart is said once, when the window opens.
+    #[test]
+    fn the_kept_apart_note_shows_once() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = OpenCADStudio::new_for_test();
+        let user = crate::ui::cui::xml::read(
+            r#"<CustomizationGroup name="OCS" version="1">
+  <Toolbar alias="mine" title="Mine" position="floating" display="true">
+    <Tool id="mine.z" title="Zoom E" command="ZOOM E" help="Mine."/>
+  </Toolbar>
+</CustomizationGroup>"#,
+        )
+        .unwrap();
+        app.cui =
+            crate::ui::cui::merge::Cui::new(crate::ui::cui::main_cui().clone(), Vec::new(), user);
+        let _ = app.open_customize(None);
+        let note = app
+            .cui_editor
+            .as_ref()
+            .unwrap()
+            .note
+            .clone()
+            .expect("a note");
+        assert!(note.contains("ZOOM E"), "{note}");
+        let _ = app.update_cui_editor(Msg::Apply);
+        app.cui_editor = None;
+        let _ = app.open_customize(None);
+        assert!(app.cui_editor.as_ref().unwrap().note.is_none());
     }
 }

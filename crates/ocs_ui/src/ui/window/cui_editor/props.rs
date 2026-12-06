@@ -133,7 +133,7 @@ fn position_name(pos: ToolbarPos) -> String {
 }
 
 /// A list of `options` (value, label); picking sends `pick(value)`.
-fn select<'a, T: Copy + PartialEq + 'a>(
+pub(super) fn select<'a, T: Copy + PartialEq + 'a>(
     ctx: &Ctx<'a>,
     id: &'static str,
     current: T,

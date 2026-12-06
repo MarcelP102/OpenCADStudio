@@ -1,4 +1,5 @@
-//! The available tools: every tool of the shipped and the loaded partial
+//! The Command List (see [`view`]), and the available tools the "Add tool"
+//! dialog picks from: every tool of the shipped and the loaded partial
 //! files, grouped by the toolbox (the toolbar) it comes from (the user's
 //! own changes are left out: a tool added to a toolbar stays out of its
 //! toolbox), and while searching the commands
@@ -9,7 +10,8 @@
 use iced::widget::column;
 use iced::Element;
 
-use super::{msg, Ctx, Msg, ToolDraft};
+use super::{msg, CommandFilter, Ctx, Msg, ToolDraft};
+use crate::ui::cui::command::CommandDef;
 use crate::ui::cui::{CuiFile, Tool, ToolbarItem};
 use crate::ui::kit::tree_row;
 use crate::ui::message::Message;
@@ -171,6 +173,135 @@ pub fn rows<'a>(ctx: &Ctx<'a>, mode: Mode<'_>) -> Vec<Element<'a, Message>> {
     out
 }
 
+/// A command of the list as a tool to drag: placed, it refers to that
+/// command again (nothing differs).
+pub fn command_draft(command: &CommandDef) -> ToolDraft {
+    ToolDraft {
+        title: command.name.clone(),
+        help: command.help.clone(),
+        command: command.macro_.clone(),
+        image: command
+            .small
+            .as_ref()
+            .map(crate::ui::cui::Image::to_attr)
+            .unwrap_or_default(),
+    }
+}
+
+/// Whether `text` holds the search's `needle` (lower case), any case.
+fn found(needle: &str, text: &str) -> bool {
+    needle.is_empty() || text.to_lowercase().contains(needle)
+}
+
+/// The Command List: what its filter lists (the customization's commands,
+/// every command OCS knows, or one toolbar's tools), narrowed by the
+/// search. A press picks a command (its properties show) and may drag it
+/// into the tree; a double-click adds it after the picked row.
 pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
-    column(rows(ctx, Mode::Drag)).into()
+    use crate::ui::cui::edit_command::is_edited;
+    let state = ctx.state;
+    let needle = state.search.trim().to_lowercase();
+    // The filter, then New command.
+    let mut filters = vec![CommandFilter::Cui, CommandFilter::All];
+    let mut labels = vec![
+        crate::tr!("cui", "filter-cui"),
+        crate::tr!("cui", "filter-all"),
+    ];
+    for (title, _) in toolboxes(&ctx.toolboxes, "") {
+        labels.push(title.clone());
+        filters.push(CommandFilter::Toolbox(title));
+    }
+    let current = filters
+        .iter()
+        .position(|f| *f == state.command_filter)
+        .unwrap_or(0);
+    let options: Vec<(usize, String)> = labels.into_iter().enumerate().collect();
+    let pick = move |i: usize| Msg::CommandFilter(filters.get(i).cloned().unwrap_or_default());
+    // The title and New command, then the filter under them: the pane is
+    // too narrow for the three on one line.
+    let head = iced::widget::column![
+        iced::widget::row![
+            iced::widget::text(crate::tr!("cui", "command-list")).size(crate::ui::style::text::UI),
+            iced::widget::Space::new().width(iced::Length::Fill),
+            crate::ui::kit::form::button(crate::tr!("cui", "new-command"), msg(Msg::NewCommand)),
+        ]
+        .spacing(km::FORM_BUTTON_GAP)
+        .align_y(iced::Center),
+        super::props::select(ctx, "command-filter", current, options, pick),
+    ]
+    .spacing(km::FORM_BUTTON_GAP)
+    // Clear of the pane's scroll bar.
+    .padding(iced::Padding::ZERO.right(km::SCROLLBAR_W));
+    let mut out: Vec<Element<'a, Message>> = vec![head.into()];
+    let edited = crate::tr!("cui", "edited");
+    match &state.command_filter {
+        CommandFilter::Cui => {
+            let mut commands: Vec<&CommandDef> = ctx
+                .cui
+                .commands
+                .iter()
+                .filter(|c| found(&needle, &c.name) || found(&needle, &c.macro_))
+                .collect();
+            commands.sort_by_key(|c| crate::ui::toolbars::button::title(&c.name).to_lowercase());
+            for command in commands {
+                let mut title = crate::ui::toolbars::button::title(&command.name);
+                if is_edited(ctx.user, &ctx.base, &command.id) {
+                    title = format!("{title}  ({edited})");
+                }
+                let draft = command_draft(command);
+                let row = tree_row(title)
+                    .depth(1)
+                    .icon(crate::ui::icons::tool(draft_picture(&draft), km::ROW_ICON))
+                    .selected(state.command_pick.as_deref() == Some(command.id.as_str()))
+                    .active(ctx.active)
+                    .on_press(msg(Msg::PickCommand(Some(command.id.clone()))))
+                    .on_double_click(msg(Msg::AddTool(draft)));
+                out.push(row.view());
+            }
+        }
+        CommandFilter::All => {
+            let names = crate::command::all_registered_command_names();
+            for name in names.into_iter().filter(|n| found(&needle, n)) {
+                let draft = command_tool(&ctx.cui.menus, name);
+                let bytes = crate::modules::registry::command_icon(name)
+                    .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon);
+                let row = tree_row(name.to_string())
+                    .depth(1)
+                    .icon(crate::ui::icons::tool(bytes, km::ROW_ICON))
+                    .active(ctx.active)
+                    .on_press(msg(Msg::DragTool(draft.clone())))
+                    .on_double_click(msg(Msg::AddTool(draft)));
+                out.push(row.view());
+            }
+        }
+        CommandFilter::Toolbox(wanted) => {
+            for (_, tools) in toolboxes(&ctx.toolboxes, &state.search)
+                .into_iter()
+                .filter(|(title, _)| title == wanted)
+            {
+                for tool in tools {
+                    let draft = ToolDraft::of(tool);
+                    let picked = !tool.cmd.is_empty()
+                        && state.command_pick.as_deref() == Some(tool.cmd.as_str());
+                    let press = if tool.cmd.is_empty() {
+                        Msg::DragTool(draft.clone())
+                    } else {
+                        Msg::PickCommand(Some(tool.cmd.clone()))
+                    };
+                    let row = tree_row(crate::ui::toolbars::button::title(&tool.title))
+                        .depth(1)
+                        .icon(crate::ui::icons::tool(
+                            crate::ui::toolbars::button::tool_picture(tool, None),
+                            km::ROW_ICON,
+                        ))
+                        .selected(picked)
+                        .active(ctx.active)
+                        .on_press(msg(press))
+                        .on_double_click(msg(Msg::AddTool(draft)));
+                    out.push(row.view());
+                }
+            }
+        }
+    }
+    column(out).into()
 }

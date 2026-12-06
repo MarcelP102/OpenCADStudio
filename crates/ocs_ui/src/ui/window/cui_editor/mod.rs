@@ -563,9 +563,10 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         scrollable(container(props::view(&ctx)).padding(km::FORM_TILE_PAD)).height(Length::Fill),
         props_h,
     );
-    let error: Element<'a, Message> = match &state.error {
-        Some(error) => kit::form::hint(error.clone(), true),
-        None => Space::new().height(0).into(),
+    let error: Element<'a, Message> = match (&state.error, &state.note) {
+        (Some(error), _) => kit::form::hint(error.clone(), true),
+        (None, Some(note)) => kit::form::hint(note.clone(), false),
+        (None, None) => Space::new().height(0).into(),
     };
     let footer = kit::form::footer_split_active(
         vec![kit::form::button(
