@@ -8,11 +8,18 @@ web: Available in the web app.
 ## Usage
 Start the command, or right-click a toolbar and choose **Customize…** to open the window on that toolbar. **Customize…** at the bottom of the right-click menu in the drawing opens it on the right-click menu, and **Customize…** in Interface Settings opens it on the ribbon or the toolbars, as the layout shows. **Customize…** in the ribbon's right-click menu opens it on your ribbon panels, with the panel of your tab on show picked.
 
-The tree on the left lists what you can customize: **Toolbars**, **Menus**, the **Quick Access Toolbar**, the **Right-click menu**, your own ribbon **Tabs** and **Panels**, and the **Workspaces**. The right side shows the buttons to add and remove, and the properties of what is picked.
+The tree on the left lists what you can customize: **Toolbars**, **Menus**, the **Quick Access Toolbar**, the **Right-click menu**, your own ribbon **Tabs** and **Panels**, and the **Workspaces**. Beside it is the **Command List**; below both, the properties of what is picked.
 
 Changes show in the window first. **Apply** puts them in effect and keeps them in your own customization file; **OK** does the same and closes the window. If you close the window with **Cancel**, ✕ or Esc while changes are not applied, it asks whether to apply them, close without them, or go back.
 
-The available tools on the right are the tools of the toolbars that come with OCS and of the loaded partial files. Drag one into the tree, or double-click it to add it after the picked row. A tool you add to a toolbar is not added to its toolbox.
+## Command List
+Each command is defined once: its name, macro, help and images. Toolbar buttons, menu items, the Quick Access Toolbar and your ribbon panels refer to it, so a change to the command shows everywhere it is used.
+
+- The list shows the **customization's commands** (a shipped one you changed is marked *edited*), **all commands** OCS knows, or the tools of one toolbar. The search above narrows it.
+- Click a command to see its properties. Drag it into the tree, or double-click it to add it after the picked row; the new button or menu item refers to that command.
+- **New command** makes a command of your own: give it a name and a macro in its properties, then drag it where you want it.
+
+A command's properties are **Name**, **Command ID** (fixed), **Command** (the macro), **Help**, **Small** and **Large image**, and **Used in** (the toolbars, menus and panels that use it). Changing them changes every place. A shipped command you changed has **Revert to default**; a command of your own has **Delete command**, which names the places that use it and removes them too. Picking a button or menu item in the tree shows its command's properties, with its own properties above them.
 
 ## Toolbars
 - **Add toolbar**: type a name and press Enter. The new toolbar floats and shows.
@@ -20,6 +27,8 @@ The available tools on the right are the tools of the toolbars that come with OC
 - **Add flyout**, **Add control**, **Add separator**: put one after the picked item. Then pick the toolbar the flyout opens, or the kind of control, in its properties.
 - **Move up**, **Move down**, **Delete**: change the picked item.
 - **Revert to default**: puts back a toolbar that comes with OCS as it was.
+
+A tool added by typing a command, or with the **Add tool** dialog, refers to the command with that macro; when its help or image differs, it gets a command of its own.
 
 A flyout opens on another toolbar's tools: unfold it in the tree to see them. They are that toolbar's own, so adding, moving or deleting one there changes that toolbar, and every flyout that opens it. The toolbars a flyout opens are toolbars like any other: they are hidden at first, and you can show them from the toolbar list.
 
@@ -29,7 +38,7 @@ The picked toolbar shows in **Toolbar Preview** as it floats on screen, also whi
 | Element | Properties |
 |---|---|
 | Toolbar | Title, Alias (the name `TOOLBAR` finds it by; Enter applies it), Position, Shown by default, Rows, X and Y when floating |
-| Tool | Title (its tooltip), Command, Help, Small and Large image |
+| Tool | Its command's properties (see Command List). The tooltip is the command's name |
 | Flyout | The toolbar it opens, Own icon (off: it shows the last tool picked) |
 | Control | Kind: Layer, Color, Linetype, Lineweight, the styles, Named view, UCS, Workspace, Viewport scale, Undo, Redo and more |
 
@@ -39,7 +48,7 @@ An image is the name of a built-in icon (`draw/line`), or `file:` and the path o
 - **Add menu**: type a name and press Enter. The menu shows at the end of the menu bar.
 - Pick a menu or one of its items, then **Add item** (a command or macro), **Add submenu** or **Add separator**. The new entry goes after the picked one.
 - **Move up**, **Move down**, **Delete**, and **Revert to default** for a menu that comes with OCS.
-- A menu item has a Title, Command, Help, the Shortcut shown next to it and a Small image. An `&` before a letter of a title makes it the letter <kbd>Alt</kbd> opens it with.
+- A menu item has its own **Label** (empty: the command's name) and the **Shortcut** shown next to it, then its command's properties. An `&` before a letter of a label makes it the letter <kbd>Alt</kbd> opens it with.
 
 ## Quick Access Toolbar
 Add a tool, a control or a separator after the picked item, move or delete it, or **Revert to default**. Tools and controls have the same properties as on a toolbar. The same changes made from the ribbon are kept here too.
@@ -60,7 +69,7 @@ The picked panel shows in **Panel Preview** as the ribbon draws it, its slideout
 |---|---|
 | Panel | Title, KeyTip (shown on its folded button) |
 | Panel Dialog Box Launcher | The command the ↘ in the panel title runs |
-| Button | Button Style, Title, Command, Help, Small and Large image |
+| Button | Button Style, its own Label (empty: the command's name), then its command's properties |
 | Split button | Button Style, Title, Behavior. Its tools and separators are listed under it in the tree: drag tools onto it or between them, drag them to reorder, right-click to add a separator, move or delete one; pick one for its own properties |
 | Control | Layer, Color, Linetype, Lineweight and the styles show their lists; the others are a button running their command |
 | Tab | Title, KeyTip |
