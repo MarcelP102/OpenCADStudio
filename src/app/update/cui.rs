@@ -65,7 +65,6 @@ impl OpenCADStudio {
         }
         self.ribbon.menu_set = self.ribbon.menu_set.next(self.cui.resolved());
         self.apply_cui_qat();
-        self.menus.context_menu_custom = self.cui_context_menu();
         self.show_user_ribbon();
     }
 
@@ -151,38 +150,20 @@ impl OpenCADStudio {
         }
     }
 
-    /// The right-click menu's edits the customization file holds.
-    fn cui_context_menu(&self) -> crate::ui::popup::context_menu::MenuCustomization {
-        self.cui.resolved().context_menu.clone().unwrap_or_default()
-    }
-
-    /// An edit of the right-click menu (its in-place Customize) goes into the
-    /// user's customization file.
-    pub(in crate::app) fn sync_context_menu_into_cui(&mut self) {
-        let shown = self.menus.context_menu_custom.clone();
-        if shown == self.cui_context_menu() {
-            return;
-        }
-        let mut user = self.cui.user().clone();
-        user.context_menu = Some(shown);
-        if let Err(error) = crate::ui::cui::store::save_user(&user) {
-            self.command_line
-                .push_error(&crate::tr!("cui", "save-failed", error = error));
-        }
-        self.cui.set_user(user);
-    }
-
     /// Settings from before the right-click menu's edits moved into the
     /// customization file: they move into the user's file, once.
     fn migrate_context_menu(&mut self) {
         let saved = self.menus.context_menu_custom.clone();
-        if self.cui.user().context_menu.is_some() || saved == Default::default() {
+        if saved == Default::default() {
             return;
         }
         let mut user = self.cui.user().clone();
         user.context_menu = Some(saved);
-        if crate::ui::cui::store::save_user(&user).is_ok() {
-            self.cui.set_user(user);
+        // Carried over into the user's Default and Edit menus as the file
+        // is set, then dropped from the settings.
+        self.cui.set_user(user);
+        if crate::ui::cui::store::save_user(self.cui.user()).is_ok() {
+            self.menus.context_menu_custom = Default::default();
         }
     }
 }
@@ -235,33 +216,33 @@ mod tests {
         assert_eq!(app.ribbon.layout().qat, [QatItem::Command("QSAVE".into())]);
         assert!(app.cui.user().qat.is_some());
 
-        // The right-click menu's edits: migrated the same way, and the menu
-        // is built the same from them.
+        // The right-click menu's edits in older settings: carried over
+        // into the user's Default and Edit menus, once, and dropped from
+        // the settings.
         let edits = crate::ui::popup::context_menu::MenuCustomization {
-            hidden: vec!["ERASE".into()],
+            hidden: vec!["Options".into()],
             custom: vec![("Hatch".into(), "HATCH".into())],
             ..Default::default()
         };
-        let mut user = app.cui.user().clone();
-        user.context_menu = None;
-        let _ = crate::ui::cui::store::save_user(&user);
-        app.menus.context_menu_custom = edits.clone();
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+        app.menus.context_menu_custom = edits;
         app.load_customization();
-        assert_eq!(app.cui.user().context_menu.as_ref(), Some(&edits));
-        assert_eq!(app.menus.context_menu_custom, edits);
-        // An edit in the menu's Customize goes into the file.
-        app.menus.context_menu_custom.hidden.push("COPY".into());
-        app.save_config();
+        assert!(app.menus.context_menu_custom == Default::default());
         let stored = crate::ui::cui::store::load();
-        assert_eq!(
-            stored
-                .cui
-                .user()
-                .context_menu
-                .as_ref()
-                .map(|c| c.hidden.len()),
-            Some(2)
-        );
+        assert!(stored.cui.user().context_menu.is_none());
+        for alias in [crate::ui::cui::shortcut::DEFAULT, crate::ui::cui::shortcut::EDIT] {
+            let menu = stored.cui.resolved().shortcut_menu(alias).expect(alias);
+            let commands: Vec<&str> = menu
+                .items
+                .iter()
+                .filter_map(|i| match i {
+                    crate::ui::cui::MenuItem::Item(t) => Some(t.command.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert!(commands.contains(&"HATCH"), "{alias}: {commands:?}");
+            assert!(!commands.contains(&"OPTIONS"), "{alias}: {commands:?}");
+        }
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 }

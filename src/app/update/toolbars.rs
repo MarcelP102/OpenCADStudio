@@ -346,7 +346,6 @@ impl OpenCADStudio {
                 layouts: self.prefs.toolbar_layouts.clone(),
                 sizes: self.prefs.toolbar_button_sizes.clone(),
             }),
-            context_rows: crate::ui::popup::context_menu::catalog_labels(),
             ..Default::default()
         };
         if let Some(alias) = toolbar {

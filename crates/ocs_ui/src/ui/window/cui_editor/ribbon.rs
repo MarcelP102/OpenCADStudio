@@ -10,7 +10,7 @@ use super::{msg, Ctx, Msg, Node, TreeTarget};
 use crate::ui::cui::ribbon::{
     row_at, ButtonStyle, Part, PanelItem, PanelRow, RibbonPanelDef, SplitEntry, MY_TOOLS,
 };
-use crate::ui::cui::{ControlKind, Image};
+use crate::ui::cui::ControlKind;
 use crate::ui::dropdown_list::DropdownList;
 use crate::ui::kit;
 use crate::ui::kit::menu::Item;
@@ -463,10 +463,6 @@ fn field<'a>(ctx: &Ctx<'a>, which: Field, value: &str) -> Element<'a, Message> {
         .padding([2, 6])
         .style(field_style)
         .into()
-}
-
-fn image_text(image: &Option<Image>) -> String {
-    image.as_ref().map(Image::to_attr).unwrap_or_default()
 }
 
 /// A list of `options`; picking sends `pick(value)`.

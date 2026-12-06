@@ -241,10 +241,17 @@ impl OpenCADStudio {
         if let MenuAction::ToggleSubmenu(id) = action {
             return self.on_context_menu_submenu_toggle(id);
         }
-        // Customize: the menu closes and the Customize window opens on it.
+        // Customize: the menu closes and the Customize window opens on it,
+        // the menu that was shown picked and open.
         if action == MenuAction::Customize {
+            let alias = crate::ui::popup::context_menu::alias_for(&self.context_menu_context());
             let _ = self.close_context_menu();
-            return self.open_customize_at(crate::ui::window::cui_editor::Node::ContextMenu);
+            let task = self.open_customize_at(crate::ui::window::cui_editor::Node::ShortcutMenus);
+            if let Some(state) = self.cui_editor.as_mut() {
+                state.menu = Some((alias.to_string(), Vec::new()));
+                state.open_menus.insert(format!("{alias}/"));
+            }
+            return task;
         }
         let i = self.active_tab;
         {
@@ -1501,7 +1508,12 @@ mod tests {
             assert_eq!(app.active_modal, Some(crate::app::ModalKind::Cui));
             assert_eq!(
                 app.cui_editor.as_ref().unwrap().node,
-                crate::ui::window::cui_editor::Node::ContextMenu
+                crate::ui::window::cui_editor::Node::ShortcutMenus
+            );
+            // The menu that was shown, picked.
+            assert_eq!(
+                app.cui_editor.as_ref().unwrap().menu,
+                Some((crate::ui::cui::shortcut::DEFAULT.to_string(), Vec::new()))
             );
         });
     }
@@ -1806,6 +1818,46 @@ mod tests {
             let acts = menu_actions(&app);
             assert_eq!(acts[..2], [MenuAction::Mtp, MenuAction::From]);
             assert!(acts.contains(&MenuAction::SnapOverride(crate::snap::SnapType::Endpoint)));
+        });
+    }
+
+    /// An object menu made in the Customize window, with a command dragged
+    /// in, shows in the Edit menu when such an object is selected.
+    #[test]
+    fn a_new_object_menu_shows_on_its_objects() {
+        use crate::ui::window::cui_editor::{Dialog, Msg, ToolDraft, TreeTarget};
+        with_stack(|| {
+            let _file = crate::app::update::customization_file_lock();
+            let mut app = app();
+            start(&mut app, "CIRCLE", &[(0.0, 0.0), (5.0, 0.0)]);
+            let _ = app.open_customize_at(crate::ui::window::cui_editor::Node::ShortcutMenus);
+            let _ = app.update_cui_editor(Msg::Dialog(Some(Dialog::ObjectMenu { several: false })));
+            let _ = app.update_cui_editor(Msg::NewObjectMenu("CIRCLE".into()));
+            let picked = app.cui_editor.as_ref().unwrap().menu.clone();
+            assert_eq!(picked, Some(("OBJECT_CIRCLE".to_string(), Vec::new())));
+            let _ = app.update_cui_editor(Msg::DragTool(ToolDraft {
+                title: "Offset".into(),
+                command: "OFFSET".into(),
+                ..ToolDraft::default()
+            }));
+            let _ = app.update_cui_editor(Msg::DropOn(TreeTarget::Menu((
+                "OBJECT_CIRCLE".into(),
+                Vec::new(),
+            ))));
+            let _ = app.update_cui_editor(Msg::Ok);
+            let circle = app.tabs[0]
+                .scene
+                .session.document
+                .entities()
+                .find_map(|e| match e {
+                    document::EntityType::Circle(c) => Some(c.common.handle),
+                    _ => None,
+                })
+                .expect("a circle");
+            app.tabs[0].scene.select_entities(&[circle]);
+            right_click(&mut app);
+            assert!(menu_actions(&app).contains(&MenuAction::Command("OFFSET".into())));
+            let _ = crate::ui::cui::store::save_user(&Default::default());
         });
     }
 

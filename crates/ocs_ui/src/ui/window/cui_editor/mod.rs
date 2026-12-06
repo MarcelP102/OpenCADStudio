@@ -38,7 +38,7 @@ pub enum Node {
     Toolbars,
     Menus,
     Qat,
-    ContextMenu,
+    ShortcutMenus,
     RibbonTabs,
     RibbonPanels,
     Workspaces,
@@ -49,7 +49,7 @@ impl Node {
         Node::Toolbars,
         Node::Menus,
         Node::Qat,
-        Node::ContextMenu,
+        Node::ShortcutMenus,
         Node::RibbonTabs,
         Node::RibbonPanels,
         Node::Workspaces,
@@ -60,7 +60,7 @@ impl Node {
             Node::Toolbars => crate::tr!("cui", "node-toolbars"),
             Node::Menus => crate::tr!("cui", "node-menus"),
             Node::Qat => crate::tr!("cui", "node-qat"),
-            Node::ContextMenu => crate::tr!("cui", "node-context-menu"),
+            Node::ShortcutMenus => crate::tr!("cui", "node-shortcut-menus"),
             Node::RibbonTabs => crate::tr!("cui", "node-ribbon-tabs"),
             Node::RibbonPanels => crate::tr!("cui", "node-ribbon-panels"),
             Node::Workspaces => crate::tr!("cui", "node-workspaces"),
@@ -72,7 +72,7 @@ impl Node {
     /// The tab the node is shown on.
     pub fn tab(self) -> Tab {
         match self {
-            Node::Menus | Node::ContextMenu => Tab::Menus,
+            Node::Menus | Node::ShortcutMenus => Tab::Menus,
             Node::Toolbars | Node::Qat => Tab::Toolbars,
             Node::RibbonTabs | Node::RibbonPanels => Tab::Ribbon,
             Node::Workspaces => Tab::Workspaces,
@@ -105,7 +105,7 @@ impl Tab {
     /// The tree's nodes on the tab, the first one picked when it opens.
     pub fn nodes(self) -> &'static [Node] {
         match self {
-            Tab::Menus => &[Node::Menus, Node::ContextMenu],
+            Tab::Menus => &[Node::Menus, Node::ShortcutMenus],
             Tab::Toolbars => &[Node::Toolbars, Node::Qat],
             Tab::Ribbon => &[Node::RibbonTabs, Node::RibbonPanels],
             Tab::Workspaces => &[Node::Workspaces],
@@ -122,8 +122,6 @@ pub enum TreeTarget {
     ToolbarItem(String, usize),
     Menu(crate::ui::cui::edit::MenuPath),
     QatItem(usize),
-    /// An entry of the right-click menu.
-    ContextItem(usize),
     /// A ribbon tab of the user's.
     RibbonTab(String),
     /// The `usize`th panel on a tab.
@@ -201,6 +199,8 @@ pub enum Dialog {
     /// Delete a command of the user's: it names the places that use it,
     /// which go too.
     ConfirmDelete(String),
+    /// "New Object Menu…": the kind of object, one or several.
+    ObjectMenu { several: bool },
 }
 
 /// A field of the "Add tool" dialog.
@@ -288,9 +288,6 @@ pub struct State {
     /// The commands the search finds, as tools (titled from the menus),
     /// found when it changes rather than on every frame.
     pub matches: Vec<ToolDraft>,
-    /// The labels of the right-click menu's rows that come with OCS, by
-    /// key, read when the window opens.
-    pub context_rows: Vec<(String, String)>,
     /// What is being dragged: an available tool, or a tree row.
     pub drag: Option<Drag>,
     /// Where the pointer first moved in the drag, and where it is now
@@ -302,8 +299,6 @@ pub struct State {
     pub open_menus: BTreeSet<String>,
     /// The picked QAT item.
     pub qat_item: Option<usize>,
-    /// The picked entry of the right-click menu.
-    pub context_item: Option<usize>,
     /// The picked workspace.
     pub workspace: Option<String>,
     /// The title a new menu or submenu gets, as typed.
@@ -406,6 +401,8 @@ pub enum Msg {
     DeleteCommand(String),
     /// The answer: delete it and its places, or not.
     DeleteCommandAnswer(bool),
+    /// A right-click menu of the user's for objects of a kind (its key).
+    NewObjectMenu(String),
     // Tool, flyout and control properties.
     ToolTitle(String),
     Help(String),
@@ -449,7 +446,6 @@ pub enum Msg {
     // Quick Access Toolbar.
     SelectQat(usize),
     // Right-click menu.
-    SelectContext(usize),
     // Workspaces.
     SelectWorkspace(String),
     WorkspaceMenubar(bool),
@@ -496,8 +492,6 @@ pub struct Ctx<'a> {
     pub main_file: String,
     /// The commands the search finds, as tools.
     pub commands: &'a [ToolDraft],
-    /// The labels of the right-click menu's rows that come with OCS, by key.
-    pub context_rows: &'a [(String, String)],
     /// The workspace in use.
     pub current_workspace: String,
     /// The working copy differs from what is in effect: Apply is lit.

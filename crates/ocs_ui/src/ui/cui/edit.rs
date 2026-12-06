@@ -301,22 +301,61 @@ pub fn delete_toolbar(user: &mut CuiFile, main: &CuiFile, alias: &str) -> Result
 /// (an empty path is the top menu itself).
 pub type MenuPath = (String, Vec<usize>);
 
-/// The user's copy of top menu `alias`.
+/// The user's copy of top menu `alias`: a menu-bar menu, or a right-click
+/// menu (their aliases never meet).
 fn own_menu<'u>(
     user: &'u mut CuiFile,
     resolved: &CuiFile,
     alias: &str,
 ) -> Result<&'u mut super::Menu, EditError> {
-    if let Some(index) = user
-        .menus
-        .iter()
-        .position(|m| m.alias.eq_ignore_ascii_case(alias))
-    {
-        return Ok(&mut user.menus[index]);
+    let shortcut = resolved.menu(alias).is_none() && resolved.shortcut_menu(alias).is_some();
+    let list = if shortcut {
+        &mut user.shortcut_menus
+    } else {
+        &mut user.menus
+    };
+    if let Some(index) = list.iter().position(|m| m.alias.eq_ignore_ascii_case(alias)) {
+        return Ok(&mut list[index]);
     }
-    let copy = resolved.menu(alias).cloned().ok_or(EditError::Missing)?;
-    user.menus.push(copy);
-    user.menus.last_mut().ok_or(EditError::Missing)
+    let copy = resolved
+        .menu(alias)
+        .or_else(|| resolved.shortcut_menu(alias))
+        .cloned()
+        .ok_or(EditError::Missing)?;
+    list.push(copy);
+    list.last_mut().ok_or(EditError::Missing)
+}
+
+/// A top menu in effect: a menu-bar menu, or a right-click menu.
+pub fn top_menu<'f>(resolved: &'f CuiFile, alias: &str) -> Option<&'f super::Menu> {
+    resolved.menu(alias).or_else(|| resolved.shortcut_menu(alias))
+}
+
+/// A new, empty right-click menu of the user's for objects of `kind` (one,
+/// or `several`): its alias.
+pub fn new_object_menu(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    kind: &str,
+    several: bool,
+) -> Result<String, EditError> {
+    use super::shortcut::{kind_name, object_alias};
+    let alias = object_alias(kind, several);
+    if resolved.shortcut_menu(&alias).is_some() {
+        return Err(EditError::AliasTaken);
+    }
+    let name = kind_name(kind);
+    let title = if several {
+        format!("{name} Objects")
+    } else {
+        format!("{name} Object")
+    };
+    user.shortcut_menus.push(super::Menu {
+        alias: alias.clone(),
+        title,
+        ..super::Menu::default()
+    });
+    Ok(alias)
 }
 
 /// The items list that holds the entry at `path` (the menu itself for a
@@ -338,7 +377,7 @@ fn menu_slot<'m>(
 
 /// The entry at `path` of the menus in effect.
 pub fn menu_entry<'f>(resolved: &'f CuiFile, path: &MenuPath) -> Option<&'f super::MenuItem> {
-    let menu = resolved.menu(&path.0)?;
+    let menu = top_menu(resolved, &path.0)?;
     let mut items = &menu.items;
     let (last, parents) = path.1.split_last()?;
     for &index in parents {
@@ -360,7 +399,7 @@ pub fn append_menu(
     if !valid_title(&plain) {
         return Err(EditError::BadTitle);
     }
-    let alias = unique(&alias_for(&plain), |a| resolved.menu(a).is_some());
+    let alias = unique(&alias_for(&plain), |a| top_menu(resolved, a).is_some());
     user.menus.push(super::Menu {
         alias: alias.clone(),
         title: title.trim().to_string(),
@@ -411,13 +450,16 @@ pub fn delete_menu_entry(
     path: &MenuPath,
 ) -> Result<(), EditError> {
     if path.1.is_empty() {
-        if super::main_cui().menu(&path.0).is_some() {
+        let main = super::main_cui();
+        if main.menu(&path.0).is_some() || main.shortcut_menu(&path.0).is_some() {
             return Err(EditError::Shipped);
         }
-        let before = user.menus.len();
+        let before = user.menus.len() + user.shortcut_menus.len();
         user.menus
             .retain(|m| !m.alias.eq_ignore_ascii_case(&path.0));
-        return if before == user.menus.len() {
+        user.shortcut_menus
+            .retain(|m| !m.alias.eq_ignore_ascii_case(&path.0));
+        return if before == user.menus.len() + user.shortcut_menus.len() {
             Err(EditError::Missing)
         } else {
             Ok(())
@@ -548,9 +590,11 @@ pub fn set_menu_title(
 
 /// Drop the user's override of top menu `alias`.
 pub fn revert_menu(user: &mut CuiFile, alias: &str) -> bool {
-    let before = user.menus.len();
+    let before = user.menus.len() + user.shortcut_menus.len();
     user.menus.retain(|m| !m.alias.eq_ignore_ascii_case(alias));
-    before != user.menus.len()
+    user.shortcut_menus
+        .retain(|m| !m.alias.eq_ignore_ascii_case(alias));
+    before != user.menus.len() + user.shortcut_menus.len()
 }
 
 // ── Quick Access Toolbar ─────────────────────────────────────────────────
@@ -623,152 +667,6 @@ pub fn move_qat_to(
 /// The QAT as shipped again.
 pub fn revert_qat(user: &mut CuiFile) -> bool {
     user.qat.take().is_some()
-}
-
-// ── Right-click menu ─────────────────────────────────────────────────────
-
-use crate::ui::popup::context_menu::{self, ContextEntry};
-
-fn own_context<'u>(
-    user: &'u mut CuiFile,
-    resolved: &CuiFile,
-) -> &'u mut crate::ui::popup::context_menu::MenuCustomization {
-    if user.context_menu.is_none() {
-        user.context_menu = Some(resolved.context_menu.clone().unwrap_or_default());
-    }
-    user.context_menu.get_or_insert_with(Default::default)
-}
-
-/// The right-click menu's entries as the user has them, arranged by
-/// `change` and kept as their arrangement. A row that comes with OCS taken
-/// out is kept hidden, so it does not come back at the end.
-fn arrange_context<T>(
-    user: &mut CuiFile,
-    resolved: &CuiFile,
-    change: impl FnOnce(&mut Vec<ContextEntry>) -> Result<T, EditError>,
-) -> Result<T, EditError> {
-    let edits = own_context(user, resolved);
-    let mut entries = context_menu::arranged(&context_menu::catalog_entries(), edits);
-    let before = entries.clone();
-    let out = change(&mut entries)?;
-    for gone in before.iter().filter(|entry| !entries.contains(entry)) {
-        if let ContextEntry::Row(key) = gone {
-            if !edits.hidden.contains(key) {
-                edits.hidden.push(key.clone());
-            }
-        }
-    }
-    for entry in &entries {
-        if let ContextEntry::Row(key) = entry {
-            edits.hidden.retain(|hidden| hidden != key);
-        }
-    }
-    edits.order = Some(entries);
-    edits.custom.clear();
-    Ok(out)
-}
-
-/// The right-click menu's entries as the user has them.
-pub fn context_entries(resolved: &CuiFile) -> Vec<ContextEntry> {
-    context_menu::arranged(
-        &context_menu::catalog_entries(),
-        &resolved.context_menu.clone().unwrap_or_default(),
-    )
-}
-
-/// Put `entry` into the right-click menu after `after` (at the end
-/// without one): its index.
-pub fn insert_context(
-    user: &mut CuiFile,
-    resolved: &CuiFile,
-    after: Option<usize>,
-    entry: ContextEntry,
-) -> usize {
-    arrange_context(user, resolved, |entries| {
-        let at = after.map_or(entries.len(), |i| (i + 1).min(entries.len()));
-        entries.insert(at, entry);
-        Ok(at)
-    })
-    .unwrap_or_default()
-}
-
-/// Take right-click menu entry `index` out.
-pub fn delete_context(
-    user: &mut CuiFile,
-    resolved: &CuiFile,
-    index: usize,
-) -> Result<(), EditError> {
-    arrange_context(user, resolved, |entries| {
-        if index >= entries.len() {
-            return Err(EditError::Missing);
-        }
-        entries.remove(index);
-        Ok(())
-    })
-}
-
-/// Move right-click menu entry `index` up or down: its new index.
-pub fn move_context(
-    user: &mut CuiFile,
-    resolved: &CuiFile,
-    index: usize,
-    up: bool,
-) -> Result<usize, EditError> {
-    arrange_context(user, resolved, |entries| {
-        let to = if up {
-            index.checked_sub(1).ok_or(EditError::Missing)?
-        } else if index + 1 < entries.len() {
-            index + 1
-        } else {
-            return Err(EditError::Missing);
-        };
-        entries.swap(index, to);
-        Ok(to)
-    })
-}
-
-/// Move right-click menu entry `from` into the place of entry `to`: its
-/// new index.
-pub fn move_context_to(
-    user: &mut CuiFile,
-    resolved: &CuiFile,
-    from: usize,
-    to: usize,
-) -> Result<usize, EditError> {
-    arrange_context(user, resolved, |entries| {
-        if from >= entries.len() || to >= entries.len() || from == to {
-            return Err(EditError::Missing);
-        }
-        let entry = entries.remove(from);
-        entries.insert(to, entry);
-        Ok(to)
-    })
-}
-
-/// Change the title or command of the user's command at entry `index`.
-pub fn set_context_command(
-    user: &mut CuiFile,
-    resolved: &CuiFile,
-    index: usize,
-    change: impl FnOnce(&mut String, &mut String),
-) -> Result<(), EditError> {
-    arrange_context(user, resolved, |entries| match entries.get_mut(index) {
-        Some(ContextEntry::Command(title, command)) => {
-            change(title, command);
-            Ok(())
-        }
-        _ => Err(EditError::Missing),
-    })
-}
-
-/// The right-click menu as shipped again.
-pub fn revert_context(user: &mut CuiFile) -> bool {
-    // The Default and Edit menus made from them go too.
-    user.shortcut_menus.retain(|m| {
-        !m.alias.eq_ignore_ascii_case(super::shortcut::DEFAULT)
-            && !m.alias.eq_ignore_ascii_case(super::shortcut::EDIT)
-    });
-    user.context_menu.take().is_some()
 }
 
 // ── Workspaces ───────────────────────────────────────────────────────────
@@ -984,36 +882,29 @@ mod tests {
         assert_eq!(user.qat.as_ref().unwrap().items.len(), shipped);
         assert!(revert_qat(&mut user));
 
-        // The right-click menu: arranged as a list, a row taken out kept
-        // hidden, put back no more.
-        let entries = context_entries(&r);
-        let erase = entries
-            .iter()
-            .position(|e| *e == ContextEntry::Row("DeleteSelected".into()))
-            .unwrap();
-        delete_context(&mut user, &r, erase).unwrap();
-        let edits = user.context_menu.clone().unwrap();
-        assert_eq!(edits.hidden, ["DeleteSelected"]);
-        assert_eq!(edits.order.as_ref().unwrap().len(), entries.len() - 1);
+        // A right-click menu is edited as a menu: its copy in the user's
+        // file, reverted; an object menu of the user's is made and deleted,
+        // a shipped one is not.
+        let path = (super::super::shortcut::EDIT.to_string(), vec![0]);
+        delete_menu_entry(&mut user, &r, &path).unwrap();
+        assert!(user.shortcut_menu(super::super::shortcut::EDIT).is_some());
+        assert!(user.menus.is_empty());
+        assert!(revert_menu(&mut user, super::super::shortcut::EDIT));
         let r = resolved(&user);
-        let at = insert_context(
-            &mut user,
-            &r,
-            Some(0),
-            ContextEntry::Command("Hatch".into(), "HATCH".into()),
+        let alias = new_object_menu(&mut user, &r, "CIRCLE", false).unwrap();
+        assert_eq!(alias, "OBJECT_CIRCLE");
+        let again = resolved(&user);
+        assert_eq!(
+            new_object_menu(&mut user, &again, "CIRCLE", false),
+            Err(EditError::AliasTaken)
         );
-        assert_eq!(at, 1);
-        let r = resolved(&user);
-        set_context_command(&mut user, &r, 1, |title, _| *title = "Fill".into()).unwrap();
-        let r = resolved(&user);
-        assert_eq!(move_context(&mut user, &r, 1, true), Ok(0));
         let r = resolved(&user);
         assert_eq!(
-            context_entries(&r)[0],
-            ContextEntry::Command("Fill".into(), "HATCH".into())
+            delete_menu_entry(&mut user, &r, &("OBJECT_HATCH".into(), Vec::new())),
+            Err(EditError::Shipped)
         );
-        assert_eq!(move_context_to(&mut user, &r, 0, 2), Ok(2));
-        assert!(revert_context(&mut user));
+        delete_menu_entry(&mut user, &r, &(alias, Vec::new())).unwrap();
+        assert!(user.shortcut_menus.is_empty());
         let r = resolved(&user);
 
         edit_workspace(&mut user, &r, "classic", |w| w.ribbon = true).unwrap();

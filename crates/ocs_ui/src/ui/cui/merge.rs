@@ -110,8 +110,10 @@ impl Cui {
     /// written out whole is taken into the command list first.
     pub fn set_user(&mut self, mut user: CuiFile) {
         // The right-click changes an earlier version kept: your Default and
-        // Edit menus, made from the shipped ones.
-        if let Some(custom) = &user.context_menu {
+        // Edit menus, made from the shipped ones, once (they are not
+        // written again).
+        if let Some(custom) = user.context_menu.take() {
+            let custom = &custom;
             let shipped = |alias| self.main.shortcut_menu(alias).cloned().unwrap_or_default();
             let (default, edit) = super::shortcut::migrate(
                 custom,

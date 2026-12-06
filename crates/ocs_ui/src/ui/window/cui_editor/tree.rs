@@ -275,20 +275,9 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     );
                 }
             }
-            Node::ContextMenu => {
-                let entries = crate::ui::cui::edit::context_entries(ctx.cui);
-                for (index, entry) in entries.iter().enumerate() {
-                    rows.push(drop_target(
-                        ctx,
-                        context_row(ctx, entry)
-                            .depth(2)
-                            .caret_room()
-                            .selected(ctx.state.context_item == Some(index))
-                            .on_press(msg(Msg::SelectContext(index)))
-                            .on_right_press(msg(Msg::TreeMenu(TreeTarget::ContextItem(index))))
-                            .view(),
-                        TreeTarget::ContextItem(index),
-                    ));
+            Node::ShortcutMenus => {
+                for menu in shortcut_menus(ctx.cui) {
+                    menu_rows(ctx, &menu.alias, menu, Vec::new(), 2, &mut rows);
                 }
             }
             Node::RibbonTabs | Node::RibbonPanels => {
@@ -299,40 +288,47 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     column(rows).into()
 }
 
-/// The label of a right-click menu row that comes with OCS.
-pub fn context_label<'b>(ctx: &'b Ctx<'_>, key: &'b str) -> &'b str {
-    ctx.context_rows
+/// The right-click menus in the order the tree lists them: the fixed ones,
+/// then the object menus by their shown title.
+pub fn shortcut_menus(cui: &CuiFile) -> Vec<&crate::ui::cui::Menu> {
+    use crate::ui::cui::shortcut::FIXED;
+    let mut out: Vec<&crate::ui::cui::Menu> =
+        FIXED.iter().filter_map(|alias| cui.shortcut_menu(alias)).collect();
+    let mut objects: Vec<&crate::ui::cui::Menu> = cui
+        .shortcut_menus
         .iter()
-        .find(|(known, _)| known == key)
-        .map_or(key, |(_, label)| label.as_str())
+        .filter(|m| !FIXED.iter().any(|f| m.alias.eq_ignore_ascii_case(f)))
+        .collect();
+    objects.sort_by_key(|m| shortcut_title(m).to_lowercase());
+    out.extend(objects);
+    out
 }
 
-/// A right-click menu entry's row: its title and picture.
-fn context_row<'a>(
-    ctx: &Ctx<'a>,
-    entry: &crate::ui::popup::context_menu::ContextEntry,
-) -> crate::ui::kit::TreeRow<'a> {
-    use crate::ui::popup::context_menu::ContextEntry;
-    let picture = |command: &str| {
-        crate::modules::registry::command_icon(command.split_whitespace().next().unwrap_or(""))
-    };
-    match entry {
-        ContextEntry::Separator => tree_row("———"),
-        ContextEntry::Row(key) => {
-            let row = tree_row(crate::ui::menu_bar::shown_title(context_label(ctx, key)));
-            match picture(key) {
-                Some(bytes) => row.icon(crate::ui::icons::tool(
-                    bytes,
-                    crate::ui::style::kit_metrics::ROW_ICON,
-                )),
-                None => row,
+/// A right-click menu's shown name.
+pub fn shortcut_title(menu: &crate::ui::cui::Menu) -> String {
+    use crate::ui::cui::shortcut::{self, kind_name, object_kind};
+    let key = match menu.alias.to_ascii_uppercase().as_str() {
+        shortcut::DEFAULT => "shortcut-default",
+        shortcut::EDIT => "shortcut-edit",
+        shortcut::COMMAND => "shortcut-command",
+        shortcut::GRIPS => "shortcut-grips",
+        shortcut::SNAP => "shortcut-snap",
+        _ => match object_kind(&menu.alias) {
+            Some((kind, false)) => {
+                return crate::tr!("cui", "object-menu", kind = crate::t!(kind_name(kind)).into_owned())
             }
-        }
-        ContextEntry::Command(title, command) => tree_row(crate::ui::menu_bar::shown_title(title))
-            .icon(crate::ui::icons::tool(
-                picture(command).unwrap_or_else(crate::ui::toolbars::button::placeholder_icon),
-                crate::ui::style::kit_metrics::ROW_ICON,
-            )),
+            Some((kind, true)) => {
+                return crate::tr!("cui", "objects-menu", kind = crate::t!(kind_name(kind)).into_owned())
+            }
+            None => return crate::ui::menu_bar::shown_title(&menu.title),
+        },
+    };
+    match key {
+        "shortcut-default" => crate::tr!("cui", "shortcut-default"),
+        "shortcut-edit" => crate::tr!("cui", "shortcut-edit"),
+        "shortcut-command" => crate::tr!("cui", "shortcut-command"),
+        "shortcut-grips" => crate::tr!("cui", "shortcut-grips"),
+        _ => crate::tr!("cui", "shortcut-snap"),
     }
 }
 
@@ -359,8 +355,15 @@ fn menu_rows<'a>(
         .menu
         .as_ref()
         .is_some_and(|(t, p)| t == top && *p == path);
-    let mut title = crate::ui::menu_bar::shown_title(&menu.title);
-    if path.is_empty() && ctx.user.menu(top).is_some() {
+    let shortcut = path.is_empty() && ctx.cui.menu(top).is_none();
+    let mut title = if shortcut {
+        shortcut_title(menu)
+    } else {
+        crate::ui::menu_bar::shown_title(&menu.title)
+    };
+    let edited = ctx.user.menu(top).is_some()
+        || (ctx.user.shortcut_menu(top).is_some() && ctx.main.shortcut_menu(top).is_some());
+    if path.is_empty() && edited {
         title = format!("{title}  ({})", crate::tr!("cui", "edited"));
     }
     out.push(drop_target(

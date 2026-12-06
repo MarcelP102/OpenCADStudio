@@ -262,7 +262,6 @@ impl OpenCADStudio {
                 .map(|file| file.display().to_string())
                 .unwrap_or_default(),
             commands: &state.matches,
-            context_rows: &state.context_rows,
             current_workspace: self.workspace_name(),
             changed: self.cui_draft_changed(),
             sizing,

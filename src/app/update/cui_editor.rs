@@ -296,7 +296,6 @@ impl OpenCADStudio {
             Msg::SelectItem(alias, index) => Some(TreeTarget::ToolbarItem(alias.clone(), *index)),
             Msg::SelectMenu(path) if !path.1.is_empty() => Some(TreeTarget::Menu(path.clone())),
             Msg::SelectQat(index) => Some(TreeTarget::QatItem(*index)),
-            Msg::SelectContext(index) => Some(TreeTarget::ContextItem(*index)),
             // On the Ribbon tab: panels, a tab's panels and panel items.
             Msg::Ribbon(crate::ui::window::cui_editor::ribbon::RibbonEdit::Select(target))
                 if matches!(
@@ -381,7 +380,6 @@ impl OpenCADStudio {
             }
             TreeTarget::Menu(path) => state.menu = Some(path),
             TreeTarget::QatItem(index) => state.qat_item = Some(index),
-            TreeTarget::ContextItem(index) => state.context_item = Some(index),
             TreeTarget::Group => return Task::none(),
             target => return self.ribbon_drop_tool(tool, target),
         }
@@ -430,15 +428,6 @@ impl OpenCADStudio {
                     }
                 }
             }
-            (TreeTarget::ContextItem(from), TreeTarget::ContextItem(to)) => {
-                if let Some(at) =
-                    self.edit_cui(|user, resolved| edit::move_context_to(user, resolved, from, to))
-                {
-                    if let Some(state) = self.cui_editor.as_mut() {
-                        state.context_item = Some(at);
-                    }
-                }
-            }
             (TreeTarget::QatItem(from), TreeTarget::QatItem(to)) => {
                 if let Some(at) =
                     self.edit_cui(|user, resolved| edit::move_qat_to(user, resolved, from, to))
@@ -479,7 +468,6 @@ impl OpenCADStudio {
                     }
                     TreeTarget::Menu(path) => Some(Msg::SelectMenu(path.clone())),
                     TreeTarget::QatItem(index) => Some(Msg::SelectQat(*index)),
-                    TreeTarget::ContextItem(index) => Some(Msg::SelectContext(*index)),
                     target => Some(Msg::Ribbon(
                         crate::ui::window::cui_editor::ribbon::RibbonEdit::Select(target.clone()),
                     )),
@@ -669,7 +657,7 @@ impl OpenCADStudio {
             Dialog::ConfirmDelete(_) => {
                 return self.update_cui_editor(Msg::DeleteCommandAnswer(true));
             }
-            Dialog::Manage | Dialog::ConfirmClose => {}
+            Dialog::Manage | Dialog::ConfirmClose | Dialog::ObjectMenu { .. } => {}
         }
         Task::none()
     }
@@ -688,7 +676,7 @@ impl OpenCADStudio {
                 Ok(task) => return task,
                 Err(msg) => msg,
             },
-            Node::ContextMenu => match self.update_cui_context(msg) {
+            Node::ShortcutMenus => match self.update_cui_menus(msg) {
                 Ok(task) => return task,
                 Err(msg) => msg,
             },
@@ -1036,7 +1024,6 @@ impl OpenCADStudio {
             | Msg::MenuTitle(_)
             | Msg::MenuShortcut(_)
             | Msg::SelectQat(_)
-            | Msg::SelectContext(_)
             | Msg::SelectWorkspace(_)
             | Msg::WorkspaceMenubar(_)
             | Msg::WorkspaceRibbon(_)
@@ -1369,106 +1356,6 @@ impl OpenCADStudio {
                     });
                 }
             }
-            other => return Err(other),
-        }
-        Ok(Task::none())
-    }
-
-    /// The right-click menu node: its entries edited as a list, as the
-    /// QAT's.
-    fn update_cui_context(&mut self, msg: Msg) -> Result<Task<Message>, Msg> {
-        use crate::ui::popup::context_menu::ContextEntry;
-        let picked = self.cui_editor.as_ref().and_then(|s| s.context_item);
-        let insert = |app: &mut Self, entry: ContextEntry| {
-            if let Some(at) = app
-                .edit_cui(|user, resolved| Ok(edit::insert_context(user, resolved, picked, entry)))
-            {
-                if let Some(state) = app.cui_state() {
-                    state.context_item = Some(at);
-                    state.command_draft.clear();
-                    state.drag = None;
-                }
-            }
-        };
-        let command_entry = |app: &Self, command: String| {
-            let title = app.tool_for("context", &command).title;
-            ContextEntry::Command(title, command)
-        };
-        match msg {
-            Msg::SelectContext(index) => {
-                if let Some(state) = self.cui_state() {
-                    state.context_item = Some(index);
-                }
-            }
-            Msg::AppendTool | Msg::AddCommand(_) => {
-                let command = match msg {
-                    Msg::AddCommand(command) => command,
-                    _ => self
-                        .cui_editor
-                        .as_ref()
-                        .map(|s| s.command_draft.trim().to_string())
-                        .unwrap_or_default(),
-                };
-                if !command.trim().is_empty() {
-                    let entry = command_entry(self, command.trim().to_string());
-                    insert(self, entry);
-                }
-            }
-            Msg::AppendSeparator | Msg::AppendMenuSeparator => {
-                insert(self, ContextEntry::Separator)
-            }
-            Msg::Delete => {
-                if let Some(index) = picked {
-                    if self
-                        .edit_cui(|user, resolved| edit::delete_context(user, resolved, index))
-                        .is_some()
-                    {
-                        if let Some(state) = self.cui_state() {
-                            state.context_item = None;
-                        }
-                    }
-                }
-            }
-            Msg::Move(up) => {
-                if let Some(index) = picked {
-                    if let Some(to) = self
-                        .edit_cui(|user, resolved| edit::move_context(user, resolved, index, up))
-                    {
-                        if let Some(state) = self.cui_state() {
-                            state.context_item = Some(to);
-                        }
-                    }
-                }
-            }
-            Msg::Revert => {
-                self.edit_cui(|user, _| {
-                    edit::revert_context(user)
-                        .then_some(())
-                        .ok_or(EditError::Missing)
-                });
-                if let Some(state) = self.cui_state() {
-                    state.context_item = None;
-                }
-            }
-            Msg::ToolTitle(text) | Msg::MenuTitle(text) => {
-                if let Some(index) = picked {
-                    self.edit_cui(|user, resolved| {
-                        edit::set_context_command(user, resolved, index, |title, _| *title = text)
-                    });
-                }
-            }
-            Msg::Command(text) => {
-                if let Some(index) = picked {
-                    self.edit_cui(|user, resolved| {
-                        edit::set_context_command(user, resolved, index, |_, command| {
-                            *command = text
-                        })
-                    });
-                }
-            }
-            // An item's help and pictures are not kept for the right-click
-            // menu.
-            Msg::Help(_) | Msg::SmallImage(_) | Msg::LargeImage(_) => {}
             other => return Err(other),
         }
         Ok(Task::none())
@@ -2195,58 +2082,46 @@ mod tests {
         editor(&mut app, Msg::Revert);
         assert!(app.cui.user().qat.is_none());
 
-        // The right-click menu, edited as a list: a row deleted is gone
-        // from the idle menu, a command added after the picked row shows,
-        // and a row dragged onto another takes its place.
-        use crate::ui::popup::context_menu::ContextEntry;
-        editor(&mut app, Msg::Node(Node::ContextMenu));
-        let entries =
-            |app: &OpenCADStudio| crate::ui::cui::edit::context_entries(app.cui.resolved());
-        let labels = |app: &OpenCADStudio| -> Vec<String> {
+        // A right-click menu, edited as a menu: a submenu deleted is gone
+        // from the menu shown with nothing selected, a command added after
+        // the picked row shows, a row dragged onto another takes its place,
+        // and Revert brings back the shipped menu.
+        use crate::ui::cui::shortcut::DEFAULT;
+        use crate::ui::popup::context_menu::MenuAction;
+        editor(&mut app, Msg::Node(Node::ShortcutMenus));
+        let shown = |app: &OpenCADStudio| -> Vec<MenuAction> {
             app.current_context_menu()
-                .rows
-                .iter()
-                .filter_map(|row| match row {
-                    crate::ui::popup::context_menu::MenuRow::Item(item) => Some(item.label.clone()),
-                    crate::ui::popup::context_menu::MenuRow::Submenu { label, .. } => {
-                        Some(label.clone())
-                    }
-                    _ => None,
-                })
+                .selectable()
+                .into_iter()
+                .map(|s| s.action)
                 .collect()
         };
-        let clipboard = entries(&app)
+        let clipboard = MenuAction::ToggleSubmenu(crate::ui::popup::context_menu::SubmenuId::Clipboard);
+        assert!(shown(&app).contains(&clipboard));
+        let default = app.cui.resolved().shortcut_menu(DEFAULT).unwrap().clone();
+        let at = default
+            .items
             .iter()
-            .position(|e| *e == ContextEntry::Row("Clipboard".into()))
+            .position(|i| matches!(i, MenuItem::Sub(s) if s.alias == "Clipboard"))
             .unwrap();
-        let label = crate::ui::popup::context_menu::catalog_labels()
-            .into_iter()
-            .find(|(key, _)| key == "Clipboard")
-            .unwrap()
-            .1;
-        assert!(labels(&app).contains(&label));
-        editor(&mut app, Msg::SelectContext(clipboard));
+        editor(&mut app, Msg::SelectMenu((DEFAULT.into(), vec![at])));
         editor(&mut app, Msg::Delete);
-        assert!(!labels(&app).contains(&label));
-        assert!(!entries(&app).contains(&ContextEntry::Row("Clipboard".into())));
-        editor(&mut app, Msg::SelectContext(0));
+        assert!(!shown(&app).contains(&clipboard));
+        assert!(app.cui.user().shortcut_menu(DEFAULT).is_some());
+        editor(&mut app, Msg::SelectMenu((DEFAULT.into(), vec![0])));
         editor(&mut app, Msg::AddCommand("CIRCLE".into()));
-        assert!(matches!(&entries(&app)[1], ContextEntry::Command(_, c) if c == "CIRCLE"));
-        assert_eq!(
-            crate::ui::popup::context_menu::user_rows(&app.menus.context_menu_custom).len(),
-            1
-        );
-        editor(&mut app, Msg::SelectContext(1));
-        editor(&mut app, Msg::DropOn(TreeTarget::ContextItem(0)));
-        assert!(matches!(&entries(&app)[0], ContextEntry::Command(_, c) if c == "CIRCLE"));
-        assert_eq!(app.cui_editor.as_ref().unwrap().context_item, Some(0));
-        editor(&mut app, Msg::Delete);
-        assert!(
-            crate::ui::popup::context_menu::user_rows(&app.menus.context_menu_custom).is_empty()
-        );
+        let circle = MenuAction::Command("CIRCLE".into());
+        assert!(shown(&app).contains(&circle));
+        let menu = |app: &OpenCADStudio| app.cui.resolved().shortcut_menu(DEFAULT).unwrap().items.clone();
+        assert!(matches!(&menu(&app)[1], MenuItem::Item(t) if t.command == "CIRCLE"));
+        editor(&mut app, Msg::SelectMenu((DEFAULT.into(), vec![1])));
+        editor(&mut app, Msg::DropOn(TreeTarget::Menu((DEFAULT.into(), vec![0]))));
+        assert!(matches!(&menu(&app)[0], MenuItem::Item(t) if t.command == "CIRCLE"));
+        editor(&mut app, Msg::SelectMenu((DEFAULT.into(), Vec::new())));
         editor(&mut app, Msg::Revert);
-        assert!(app.cui.user().context_menu.is_none());
-        assert!(labels(&app).contains(&label));
+        assert!(app.cui.user().shortcut_menu(DEFAULT).is_none());
+        assert!(shown(&app).contains(&clipboard));
+        assert!(!shown(&app).contains(&circle));
 
         // Workspaces: the one in use follows a toolbar taken out.
         editor(&mut app, Msg::Node(Node::Workspaces));

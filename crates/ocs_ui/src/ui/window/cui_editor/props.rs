@@ -338,7 +338,12 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 None => parts.push(kit::form::hint(crate::tr!("cui", "pick-qat"), false)),
             }
         }
-        Node::ContextMenu => parts.extend(context_props(ctx)),
+        Node::ShortcutMenus => {
+            if state.menu.is_none() {
+                parts.push(kit::form::hint(crate::tr!("cui", "shortcut-menus-hint"), false));
+            }
+            parts.extend(menu_props(ctx));
+        }
         Node::Workspaces => parts.extend(workspace_props(ctx)),
     }
     parts.push(Space::new().height(km::FORM_SECTION_GAP).into());
@@ -412,37 +417,6 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
             vec![kit::form::hint(crate::tr!("cui", "separator-hint"), false)]
         }
         None => Vec::new(),
-    }
-}
-
-fn context_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
-    use crate::ui::popup::context_menu::ContextEntry;
-    let entries = crate::ui::cui::edit::context_entries(ctx.cui);
-    match ctx.state.context_item.and_then(|index| entries.get(index)) {
-        Some(ContextEntry::Command(title, command)) => vec![
-            kit::form::section(crate::tr!("cui", "menu-item-props")),
-            kit::form::row(
-                crate::tr!("cui", "prop-title"),
-                field(title, Msg::ToolTitle),
-            ),
-            kit::form::row(
-                crate::tr!("cui", "prop-command"),
-                field(command, Msg::Command),
-            ),
-            kit::form::hint(crate::tr!("cui", "mnemonic-hint"), false),
-        ],
-        Some(ContextEntry::Row(key)) => vec![
-            kit::form::section(crate::tr!("cui", "menu-item-props")),
-            read_only(
-                crate::tr!("cui", "prop-title"),
-                &crate::ui::menu_bar::shown_title(super::tree::context_label(ctx, key)),
-            ),
-            kit::form::hint(crate::tr!("cui", "context-row-hint"), false),
-        ],
-        Some(ContextEntry::Separator) => {
-            vec![kit::form::hint(crate::tr!("cui", "separator-hint"), false)]
-        }
-        None => vec![kit::form::hint(crate::tr!("cui", "pick-context"), false)],
     }
 }
 

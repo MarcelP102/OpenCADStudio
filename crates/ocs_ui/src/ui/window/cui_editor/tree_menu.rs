@@ -64,12 +64,9 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
                     out.push(item!("append-control", Msg::AppendControl));
                     out.push(item!("append-separator", Msg::AppendSeparator));
                 }
-                Node::ContextMenu => {
+                Node::ShortcutMenus => {
                     out.push(Item::Separator);
-                    out.push(item!(dialog "append-item", add_tool()));
-                    out.push(item!("append-separator", Msg::AppendSeparator));
-                    out.push(Item::Separator);
-                    out.push(item!("revert", Msg::Revert).enabled(ctx.user.context_menu.is_some()));
+                    out.push(item!(dialog "new-object-menu", Msg::Dialog(Some(Dialog::ObjectMenu { several: false }))));
                 }
                 _ => {}
             }
@@ -103,25 +100,21 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
             edits(&mut out, true);
             out
         }
-        TreeTarget::ContextItem(_) => {
-            let mut out = vec![
-                item!(dialog "append-item", add_tool()),
-                item!("append-separator", Msg::AppendSeparator),
-            ];
-            edits(&mut out, true);
-            out
-        }
         TreeTarget::Menu((top, path)) => {
-            let mut out = vec![
-                item!(dialog "append-item", add_tool()),
-                item!(dialog "append-submenu", title_dialog(TitleFor::Submenu)),
-                item!("append-separator", Msg::AppendMenuSeparator),
-            ];
+            // A right-click menu draws one level of submenus.
+            let shortcut = ctx.cui.menu(top).is_none() && ctx.cui.shortcut_menu(top).is_some();
+            let mut out = vec![item!(dialog "append-item", add_tool())];
+            if !shortcut || path.is_empty() {
+                out.push(item!(dialog "append-submenu", title_dialog(TitleFor::Submenu)));
+            }
+            out.push(item!("append-separator", Msg::AppendMenuSeparator));
             if path.is_empty() {
-                let edited = ctx.user.menu(top).is_some() && ctx.main.menu(top).is_some();
+                let shipped = ctx.main.menu(top).is_some() || ctx.main.shortcut_menu(top).is_some();
+                let edited = (ctx.user.menu(top).is_some() || ctx.user.shortcut_menu(top).is_some())
+                    && shipped;
                 out.push(Item::Separator);
                 out.push(item!("revert", Msg::Revert).enabled(edited));
-                out.push(item!("delete", Msg::Delete));
+                out.push(item!("delete", Msg::Delete).enabled(!shipped));
             } else {
                 edits(&mut out, true);
             }

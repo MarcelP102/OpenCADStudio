@@ -168,6 +168,9 @@ const _: () = {
 // ── Windows: popovers and dialogs (`kit::form`, mockup B) ─────────────────
 
 /// Width of a popover.
+/// The height of a form's list to pick one entry from (the Customize
+/// window's New Object Menu).
+pub const FORM_PICK_LIST_H: f32 = 220.0;
 pub const FORM_W: f32 = 290.0;
 /// Height of a row, a section bar and a choice field.
 pub const FORM_ROW_H: f32 = 18.0;

@@ -17,7 +17,6 @@ impl OpenCADStudio {
     /// The command list's messages, on the working copy. `Err` gives back
     /// a message they do not handle.
     pub(super) fn update_cui_commands(&mut self, msg: Msg) -> Result<Task<Message>, Msg> {
-        let node = self.cui_editor.as_ref().map(|s| s.node);
         match msg {
             Msg::PickCommand(id) => {
                 // Picked, and held: it may be dragged into the tree.
@@ -89,6 +88,20 @@ impl OpenCADStudio {
                 }
             }
             Msg::Label(text) => self.edit_picked_place(|tool| tool.label = text),
+            Msg::NewObjectMenu(kind) => {
+                let several = matches!(
+                    self.cui_editor.as_ref().and_then(|s| s.dialog.as_ref()),
+                    Some(Dialog::ObjectMenu { several: true })
+                );
+                if let Some(alias) = self.edit_cui(|user, resolved| {
+                    edit::new_object_menu(user, resolved, &kind, several)
+                }) {
+                    if let Some(state) = self.cui_editor.as_mut() {
+                        state.dialog = None;
+                        state.menu = Some((alias, Vec::new()));
+                    }
+                }
+            }
             // A command's name, macro, help and pictures: changed for every
             // place that uses it. Off the right-click menu, whose added
             // rows are no commands of the list.
@@ -97,7 +110,7 @@ impl OpenCADStudio {
             | Msg::Help(_)
             | Msg::SmallImage(_)
             | Msg::LargeImage(_)
-                if node != Some(Node::ContextMenu) && self.picked_command_id().is_some() =>
+                if self.picked_command_id().is_some() =>
             {
                 self.edit_picked_command(move |command| match msg {
                     Msg::ToolTitle(text) => command.name = text,
@@ -114,7 +127,6 @@ impl OpenCADStudio {
             | Msg::SelectToolbar(_)
             | Msg::SelectMenu(_)
             | Msg::SelectQat(_)
-            | Msg::SelectContext(_)
             | Msg::Node(_)
             | Msg::Tab(_)
             | Msg::Ribbon(crate::ui::window::cui_editor::ribbon::RibbonEdit::Select(_)) => {
@@ -161,10 +173,6 @@ impl OpenCADStudio {
                 let toolbar = resolved.toolbar(state.toolbar.as_deref()?)?;
                 tool(toolbar.items.get(state.item?)?)
             }
-            Node::Menus => match edit::menu_entry(resolved, state.menu.as_ref()?)? {
-                crate::ui::cui::MenuItem::Item(tool) => Some(tool.clone()),
-                _ => None,
-            },
             Node::Qat => tool(resolved.qat.as_ref()?.items.get(state.qat_item?)?),
             Node::RibbonTabs | Node::RibbonPanels => match self.ribbon_pick()? {
                 TreeTarget::PanelPart(alias, Part::Item(path, index)) => {
@@ -186,7 +194,13 @@ impl OpenCADStudio {
                 }
                 _ => None,
             },
-            Node::ContextMenu | Node::Workspaces => None,
+            Node::Menus | Node::ShortcutMenus => {
+                match edit::menu_entry(resolved, state.menu.as_ref()?)? {
+                    crate::ui::cui::MenuItem::Item(tool) => Some(tool.clone()),
+                    _ => None,
+                }
+            }
+            Node::Workspaces => None,
         }
     }
 
@@ -202,7 +216,7 @@ impl OpenCADStudio {
                     change(tool);
                 }
             }),
-            Node::Menus => {
+            Node::Menus | Node::ShortcutMenus => {
                 let picked = state.menu.clone();
                 self.edit_menu_tool(picked, change);
             }
@@ -229,7 +243,7 @@ impl OpenCADStudio {
                 });
             }
             Node::RibbonTabs | Node::RibbonPanels => self.edit_picked_tool(change, None),
-            Node::ContextMenu | Node::Workspaces => {}
+            Node::Workspaces => {}
         }
     }
 }
