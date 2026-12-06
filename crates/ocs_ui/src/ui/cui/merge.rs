@@ -164,6 +164,9 @@ impl Cui {
             for menu in partial.menus {
                 put(&mut out.menus, menu, |m| &m.alias);
             }
+            for menu in partial.shortcut_menus {
+                put(&mut out.shortcut_menus, menu, |m| &m.alias);
+            }
             for workspace in partial.workspaces {
                 put(&mut out.workspaces, workspace, |w| &w.name);
             }
@@ -183,6 +186,9 @@ impl Cui {
         }
         for menu in user.menus {
             put(&mut out.menus, menu, |m| &m.alias);
+        }
+        for menu in user.shortcut_menus {
+            put(&mut out.shortcut_menus, menu, |m| &m.alias);
         }
         for workspace in user.workspaces {
             put(&mut out.workspaces, workspace, |w| &w.name);

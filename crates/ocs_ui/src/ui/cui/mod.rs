@@ -14,6 +14,7 @@ pub mod legacy_panels;
 pub mod merge;
 pub mod qat;
 pub mod ribbon;
+pub mod shortcut;
 pub mod store;
 pub mod xml;
 
@@ -81,6 +82,9 @@ pub struct CuiFile {
     pub toolbars: Vec<Toolbar>,
     /// The pull-down menus, in menu-bar order.
     pub menus: Vec<Menu>,
+    /// The right-click menus, by their fixed aliases (see [`shortcut`]):
+    /// never on the menu bar.
+    pub shortcut_menus: Vec<Menu>,
     pub qat: Option<QatDef>,
     /// The hidden rows and added commands of the drawing's shortcut menu.
     pub context_menu: Option<MenuCustomization>,
@@ -103,6 +107,12 @@ impl CuiFile {
 
     pub fn menu(&self, alias: &str) -> Option<&Menu> {
         self.menus
+            .iter()
+            .find(|m| m.alias.eq_ignore_ascii_case(alias))
+    }
+
+    pub fn shortcut_menu(&self, alias: &str) -> Option<&Menu> {
+        self.shortcut_menus
             .iter()
             .find(|m| m.alias.eq_ignore_ascii_case(alias))
     }

@@ -128,7 +128,7 @@ pub fn for_each_tool(file: &mut CuiFile, f: &mut dyn FnMut(&mut Tool)) {
     for panel in &mut file.ribbon_panels {
         rows(&mut panel.rows, f);
     }
-    for m in &mut file.menus {
+    for m in file.menus.iter_mut().chain(file.shortcut_menus.iter_mut()) {
         menu(&mut m.items, f);
     }
 }
@@ -345,7 +345,7 @@ pub fn places_of(file: &CuiFile, id: &str) -> Vec<String> {
             MenuItem::Separator => false,
         })
     }
-    for menu in &file.menus {
+    for menu in file.menus.iter().chain(&file.shortcut_menus) {
         if in_menu(&menu.items, &uses) {
             out.push(crate::ui::menu_bar::shown_title(&menu.title));
         }

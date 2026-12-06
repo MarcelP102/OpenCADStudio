@@ -113,6 +113,12 @@ pub fn delete_command(
             put(&mut user.menus, copy, |m| &m.alias);
         }
     }
+    for menu in &resolved.shortcut_menus {
+        let mut copy = menu.clone();
+        if drop_from_menu(&mut copy.items, id) {
+            put(&mut user.shortcut_menus, copy, |m| &m.alias);
+        }
+    }
     fn drop_from_rows(rows: &mut [PanelRow], id: &str) -> bool {
         let mut changed = false;
         for row in rows {
@@ -159,7 +165,7 @@ pub fn delete_command(
         user.toolbars
             .iter_mut()
             .for_each(|t| t.items.retain(|i| !uses(i)));
-        for menu in &mut user.menus {
+        for menu in user.menus.iter_mut().chain(user.shortcut_menus.iter_mut()) {
             drop_from_menu(&mut menu.items, id);
         }
     }

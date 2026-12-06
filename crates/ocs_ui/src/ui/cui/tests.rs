@@ -16,6 +16,7 @@ fn sample() -> CuiFile {
     CuiFile {
         group: "OCS".into(),
         commands: Vec::new(),
+        shortcut_menus: Vec::new(),
         toolbars: vec![
             Toolbar {
                 alias: "draw".into(),
@@ -700,5 +701,104 @@ mod commands {
         assert_eq!(button.title, "Open drawing");
         assert_eq!(button.small, Some(Image::Builtin("mine".into())));
         assert!(places_of(resolved, "open").len() >= 3);
+    }
+}
+
+
+mod shortcut_menus {
+    use super::super::shortcut::{self, migrate, object_kind};
+    use super::super::xml::{read, write};
+    use super::super::*;
+    use crate::ui::popup::context_menu::{ContextEntry, MenuCustomization};
+
+    fn shipped(alias: &str) -> Menu {
+        main_cui().shortcut_menu(alias).cloned().expect(alias)
+    }
+
+    fn commands(menu: &Menu) -> Vec<String> {
+        menu.items
+            .iter()
+            .map(|item| match item {
+                MenuItem::Item(tool) => tool.command.clone(),
+                MenuItem::Sub(sub) => format!("{} >", sub.alias),
+                MenuItem::Separator => "---".into(),
+            })
+            .collect()
+    }
+
+    /// Every fixed menu is shipped, and each object menu names a listed
+    /// kind of object.
+    #[test]
+    fn the_shipped_file_has_every_right_click_menu() {
+        let file = main_cui();
+        for alias in shortcut::FIXED {
+            assert!(file.shortcut_menu(alias).is_some(), "{alias}");
+        }
+        let objects: Vec<&Menu> = file
+            .shortcut_menus
+            .iter()
+            .filter(|m| object_kind(&m.alias).is_some())
+            .collect();
+        assert!(objects.len() >= 19, "{}", objects.len());
+        for menu in objects {
+            let (kind, _) = object_kind(&menu.alias).unwrap();
+            assert!(
+                shortcut::OBJECT_KINDS.iter().any(|(k, _)| *k == kind),
+                "{}",
+                menu.alias
+            );
+        }
+        assert_eq!(commands(&shipped(shortcut::COMMAND))[..2], [";", "^C"]);
+    }
+
+    #[test]
+    fn a_shortcut_menu_round_trips_apart_from_the_menu_bar() {
+        let text = write(main_cui());
+        let back = read(&text).expect("reads");
+        assert_eq!(back.shortcut_menus.len(), main_cui().shortcut_menus.len());
+        assert!(back.menus.iter().all(|m| m.alias != shortcut::DEFAULT));
+        assert!(text.contains("<ShortcutMenu alias=\"CMEDIT\""));
+    }
+
+    /// The old idle menu's changes: hidden rows (inside a submenu too) go,
+    /// own commands come after the first separator, in both menus.
+    #[test]
+    fn hidden_and_added_rows_carry_over() {
+        let custom = MenuCustomization {
+            hidden: vec!["Properties".into(), "PASTEBLOCK".into()],
+            custom: vec![("Zoom E".into(), "ZOOM E".into())],
+            order: None,
+        };
+        let (default, edit) = migrate(&custom, &shipped(shortcut::DEFAULT), &shipped(shortcut::EDIT));
+        for menu in [&default, &edit] {
+            let rows = commands(menu);
+            assert!(!rows.contains(&"PROPERTIES".to_string()), "{rows:?}");
+            assert_eq!(rows[0], "^C^C;");
+            assert_eq!(rows[1..4], ["---", "ZOOM E", "---"]);
+            let Some(MenuItem::Sub(clip)) = menu.items.iter().find(|i| matches!(i, MenuItem::Sub(s) if s.alias == "Clipboard")) else {
+                panic!("Clipboard");
+            };
+            assert!(clip.items.iter().all(|i| !matches!(i, MenuItem::Item(t) if t.command == "PASTEBLOCK")));
+        }
+    }
+
+    /// An arranged menu keeps its order; Repeat still leads, rows it did
+    /// not place come last.
+    #[test]
+    fn an_arranged_menu_keeps_its_order() {
+        let custom = MenuCustomization {
+            hidden: Vec::new(),
+            custom: Vec::new(),
+            order: Some(vec![
+                ContextEntry::Row("Options".into()),
+                ContextEntry::Separator,
+                ContextEntry::Command("Mine".into(), "LINE".into()),
+                ContextEntry::Row("Undo".into()),
+            ]),
+        };
+        let (default, _) = migrate(&custom, &shipped(shortcut::DEFAULT), &shipped(shortcut::EDIT));
+        let rows = commands(&default);
+        assert_eq!(rows[..5], ["^C^C;", "OPTIONS", "---", "LINE", "U"]);
+        assert!(rows.contains(&"PROPERTIES".to_string()));
     }
 }

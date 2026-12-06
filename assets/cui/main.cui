@@ -629,6 +629,50 @@
   <Command id="feedback" name="Send Feedback" macro="FEEDBACK"/>
   <Command id="checkforupdates" name="Check for Updates..." macro="CHECKFORUPDATES"/>
   <Command id="about" name="About Open CAD Studio" macro="ABOUT"/>
+  <Command id="repeat" name="Repeat" macro="^C^C;"/>
+  <Command id="redo" name="Redo" macro="REDO"/>
+  <Command id="isolateobjects" name="Isolate Objects" macro="ISOLATEOBJECTS"/>
+  <Command id="hideobjects" name="Hide Objects" macro="HIDEOBJECTS"/>
+  <Command id="unisolateobjects" name="End Object Isolation" macro="UNISOLATEOBJECTS"/>
+  <Command id="zoom-dynamic" name="Zoom" macro="ZOOM DYNAMIC"/>
+  <Command id="count" name="Count" macro="COUNT"/>
+  <Command id="invertselection" name="Invert Selection" macro="INVERTSELECTION"/>
+  <Command id="deselect" name="Deselect All" macro="DESELECT"/>
+  <Command id="count-c" name="Count Selection" macro="COUNT _C"/>
+  <Command id="enter" name="Enter" macro=";"/>
+  <Command id="cancel" name="Cancel" macro="^C"/>
+  <Command id="pan-transparent" name="Pan" macro="'PAN"/>
+  <Command id="zoom-transparent" name="Zoom" macro="'ZOOM DYNAMIC"/>
+  <Command id="grip-stretch" name="Stretch" macro="_STRETCH"/>
+  <Command id="grip-move" name="Move" macro="_MOVE"/>
+  <Command id="grip-rotate" name="Rotate" macro="_ROTATE"/>
+  <Command id="grip-scale" name="Scale" macro="_SCALE"/>
+  <Command id="grip-mirror" name="Mirror" macro="_MIRROR"/>
+  <Command id="grip-base" name="Base Point" macro="_BASE"/>
+  <Command id="grip-copy" name="Copy" macro="_COPY"/>
+  <Command id="grip-undo" name="Undo" macro="_U"/>
+  <Command id="grip-exit" name="Exit" macro="_EXIT"/>
+  <Command id="m2p" name="Mid Between 2 Points" macro="_M2P"/>
+  <Command id="non" name="None" macro="_NON"/>
+  <Command id="oleopen" name="Edit OLE Object..." macro="OLEOPEN"/>
+  <Command id="ddedit" name="Edit Text..." macro="DDEDIT"/>
+  <Command id="txtexp" name="Explode Text" macro="TXTEXP"/>
+  <Command id="resetblock" name="Reset Block" macro="RESETBLOCK"/>
+  <Command id="xopen" name="Open Xref" macro="XOPEN"/>
+  <Command id="peditext-s" name="Stretch Segment" macro="^C^C_PEDITEXT;_S;"/>
+  <Command id="peditext-r" name="Remove Segment" macro="^C^C_PEDITEXT;_R;"/>
+  <Command id="peditext-t" name="Remove Multiple Segments" macro="^C^C_PEDITEXT;_T;"/>
+  <Command id="peditext-a" name="Add Vertex" macro="^C^C_PEDITEXT;_A;"/>
+  <Command id="peditext-m" name="Add Multiple Vertices" macro="^C^C_PEDITEXT;_M;"/>
+  <Command id="peditext-v" name="Stretch Vertex" macro="^C^C_PEDITEXT;_V;"/>
+  <Command id="peditext-x" name="Remove Vertex" macro="^C^C_PEDITEXT;_X;"/>
+  <Command id="peditext-b" name="Add Bulge" macro="^C^C_PEDITEXT;_B;"/>
+  <Command id="peditext-unbulge" name="Remove Bulge" macro="^C^C_PEDITEXT;_B;;^C"/>
+  <Command id="dimstyle-save" name="Save Dimension Style" macro="-DIMSTYLE _SAVE"/>
+  <Command id="dimdisassociate" name="Disassociate Dimensions" macro="DIMDISASSOCIATE"/>
+  <Command id="tableexport" name="Export Table..." macro="TABLEEXPORT"/>
+  <Command id="aimleadereditadd" name="Add Leaders" macro="AIMLEADEREDITADD"/>
+  <Command id="aimleadereditremove" name="Remove Leaders" macro="AIMLEADEREDITREMOVE"/>
   <Toolbar alias="standard" title="Standard" position="top" display="true">
     <Tool id="standard.qnew" cmd="qnew"/>
     <Tool id="standard.open" cmd="open"/>
@@ -1856,6 +1900,224 @@
     <Item id="help.check-for-updates" cmd="checkforupdates"/>
     <Item id="help.about-open-cad-studio" cmd="about"/>
   </Menu>
+  <ShortcutMenu alias="CMDEFAULT" title="Default">
+    <Item id="cmdefault.repeat" cmd="repeat"/>
+    <Separator/>
+    <Menu alias="Clipboard" title="Clipboard">
+      <Item id="cmdefault.cutclip" cmd="cutclip"/>
+      <Item id="cmdefault.copyclip" cmd="copyclip"/>
+      <Item id="cmdefault.copybase" cmd="copybase"/>
+      <Item id="cmdefault.cutbase" cmd="cutbase"/>
+      <Item id="cmdefault.pasteclip" cmd="pasteclip"/>
+      <Item id="cmdefault.pasteblock" cmd="pasteblock"/>
+      <Item id="cmdefault.pasteorig" cmd="pasteorig"/>
+    </Menu>
+    <Separator/>
+    <Item id="cmdefault.u" cmd="u"/>
+    <Item id="cmdefault.redo" cmd="redo"/>
+    <Separator/>
+    <Menu alias="Isolate" title="Isolate">
+      <Item id="cmdefault.isolateobjects" cmd="isolateobjects"/>
+      <Item id="cmdefault.hideobjects" cmd="hideobjects"/>
+      <Item id="cmdefault.unisolateobjects" cmd="unisolateobjects"/>
+    </Menu>
+    <Separator/>
+    <Item id="cmdefault.pan" cmd="pan"/>
+    <Item id="cmdefault.zoom-dynamic" cmd="zoom-dynamic"/>
+    <Item id="cmdefault.zoom-extents" cmd="zoom-extents"/>
+    <Separator/>
+    <Item id="cmdefault.selectall" cmd="selectall"/>
+    <Item id="cmdefault.qselect" cmd="qselect"/>
+    <Item id="cmdefault.filter" cmd="filter"/>
+    <Item id="cmdefault.count" cmd="count"/>
+    <Separator/>
+    <Item id="cmdefault.properties" cmd="properties"/>
+    <Item id="cmdefault.options" cmd="options"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="CMEDIT" title="Edit">
+    <Item id="cmedit.repeat" cmd="repeat"/>
+    <Separator/>
+    <Menu alias="Clipboard" title="Clipboard">
+      <Item id="cmedit.cutclip" cmd="cutclip"/>
+      <Item id="cmedit.copyclip" cmd="copyclip"/>
+      <Item id="cmedit.copybase" cmd="copybase"/>
+      <Item id="cmedit.cutbase" cmd="cutbase"/>
+      <Item id="cmedit.pasteclip" cmd="pasteclip"/>
+      <Item id="cmedit.pasteblock" cmd="pasteblock"/>
+      <Item id="cmedit.pasteorig" cmd="pasteorig"/>
+    </Menu>
+    <Separator/>
+    <Item id="cmedit.u" cmd="u"/>
+    <Item id="cmedit.redo" cmd="redo"/>
+    <Separator/>
+    <Item id="cmedit.erase" cmd="erase"/>
+    <Item id="cmedit.move" cmd="move"/>
+    <Item id="cmedit.copy" cmd="copy" label="Copy Selection"/>
+    <Item id="cmedit.scale" cmd="scale"/>
+    <Item id="cmedit.rotate" cmd="rotate"/>
+    <Item id="cmedit.mirror" cmd="mirror"/>
+    <Menu alias="DrawOrder" title="Draw Order">
+      <Item id="cmedit.draworder-f" cmd="draworder-f"/>
+      <Item id="cmedit.draworder-b" cmd="draworder-b"/>
+      <Item id="cmedit.draworder-a" cmd="draworder-a" label="Bring Above Object"/>
+      <Item id="cmedit.draworder-u" cmd="draworder-u" label="Send Under Object"/>
+    </Menu>
+    <Separator/>
+    <Menu alias="Isolate" title="Isolate">
+      <Item id="cmedit.isolateobjects" cmd="isolateobjects"/>
+      <Item id="cmedit.hideobjects" cmd="hideobjects"/>
+      <Item id="cmedit.unisolateobjects" cmd="unisolateobjects"/>
+    </Menu>
+    <Separator/>
+    <Item id="cmedit.pan" cmd="pan"/>
+    <Item id="cmedit.zoom-dynamic" cmd="zoom-dynamic"/>
+    <Separator/>
+    <Item id="cmedit.selectsimilar" cmd="selectsimilar"/>
+    <Item id="cmedit.invertselection" cmd="invertselection"/>
+    <Item id="cmedit.deselect" cmd="deselect"/>
+    <Item id="cmedit.qselect" cmd="qselect"/>
+    <Item id="cmedit.filter" cmd="filter"/>
+    <Item id="cmedit.count-c" cmd="count-c"/>
+    <Separator/>
+    <Item id="cmedit.properties" cmd="properties"/>
+    <Item id="cmedit.options" cmd="options"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="CMCOMMAND" title="Command">
+    <Item id="cmcommand.enter" cmd="enter"/>
+    <Item id="cmcommand.cancel" cmd="cancel"/>
+    <Separator/>
+    <Item id="cmcommand.pan" cmd="pan-transparent"/>
+    <Item id="cmcommand.zoom-dynamic" cmd="zoom-transparent"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="GRIPS" title="Grips">
+    <Item id="grips.enter" cmd="enter"/>
+    <Separator/>
+    <Item id="grips.stretch" cmd="grip-stretch"/>
+    <Item id="grips.move" cmd="grip-move"/>
+    <Item id="grips.rotate" cmd="grip-rotate"/>
+    <Item id="grips.scale" cmd="grip-scale"/>
+    <Item id="grips.mirror" cmd="grip-mirror"/>
+    <Separator/>
+    <Item id="grips.base" cmd="grip-base"/>
+    <Item id="grips.copy" cmd="grip-copy"/>
+    <Item id="grips.u" cmd="grip-undo"/>
+    <Separator/>
+    <Item id="grips.exit" cmd="grip-exit"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="POP0" title="Object Snap">
+    <Item id="pop0.m2p" cmd="m2p"/>
+    <Item id="pop0.from" cmd="from" label="From"/>
+    <Item id="pop0.endp" cmd="endp"/>
+    <Item id="pop0.mid" cmd="mid"/>
+    <Item id="pop0.int" cmd="int"/>
+    <Item id="pop0.appint" cmd="appint"/>
+    <Item id="pop0.ext" cmd="ext"/>
+    <Item id="pop0.cen" cmd="cen"/>
+    <Item id="pop0.gcen" cmd="gcen"/>
+    <Item id="pop0.qua" cmd="qua"/>
+    <Item id="pop0.tan" cmd="tan"/>
+    <Item id="pop0.per" cmd="per"/>
+    <Item id="pop0.par" cmd="par"/>
+    <Item id="pop0.nod" cmd="nod"/>
+    <Item id="pop0.ins" cmd="ins"/>
+    <Item id="pop0.nea" cmd="nea"/>
+    <Item id="pop0.non" cmd="non"/>
+    <Separator/>
+    <Item id="pop0.osnap" cmd="osnap" label="Osnap Settings..."/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECT_OLE2FRAME" title="OLE Object">
+    <Item id="object_ole2frame.oleopen" cmd="oleopen"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECT_TEXT" title="Text Object">
+    <Item id="object_text.ddedit" cmd="ddedit"/>
+    <Item id="object_text.spell" cmd="spell"/>
+    <Item id="object_text.txtexp" cmd="txtexp"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECT_MTEXT" title="Multiline Text Object">
+    <Item id="object_mtext.ddedit" cmd="ddedit"/>
+    <Item id="object_mtext.spell" cmd="spell"/>
+    <Item id="object_mtext.txtexp" cmd="txtexp"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECT_BLOCKREF" title="Block Object">
+    <Item id="object_blockref.refedit" cmd="refedit" label="Edit Reference"/>
+    <Item id="object_blockref.resetblock" cmd="resetblock"/>
+    <Item id="object_blockref.bedit" cmd="bedit" label="Edit Block"/>
+    <Item id="object_blockref.explode" cmd="explode"/>
+    <Item id="object_blockref.rename" cmd="rename"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECT_ATTBLOCKREF" title="Attribute Block Object">
+    <Item id="object_attblockref.refedit" cmd="refedit" label="Edit Reference"/>
+    <Item id="object_attblockref.explode" cmd="explode"/>
+    <Item id="object_attblockref.eattedit" cmd="eattedit" label="Edit Block Attributes"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECT_XREF" title="Xref Object">
+    <Item id="object_xref.refedit" cmd="refedit" label="Edit Reference"/>
+    <Item id="object_xref.explode" cmd="explode"/>
+    <Item id="object_xref.xopen" cmd="xopen"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECT_2DPOLYLINE" title="2D Polyline Object">
+    <Item id="object_2dpolyline.pedit" cmd="pedit"/>
+    <Separator/>
+    <Item id="object_2dpolyline.peditext-s" cmd="peditext-s"/>
+    <Item id="object_2dpolyline.peditext-r" cmd="peditext-r"/>
+    <Item id="object_2dpolyline.peditext-t" cmd="peditext-t"/>
+    <Item id="object_2dpolyline.peditext-a" cmd="peditext-a"/>
+    <Item id="object_2dpolyline.peditext-m" cmd="peditext-m"/>
+    <Item id="object_2dpolyline.peditext-v" cmd="peditext-v"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECT_3DPOLYLINE" title="3D Polyline Object">
+    <Item id="object_3dpolyline.pedit" cmd="pedit"/>
+    <Separator/>
+    <Item id="object_3dpolyline.peditext-s" cmd="peditext-s"/>
+    <Item id="object_3dpolyline.peditext-r" cmd="peditext-r"/>
+    <Item id="object_3dpolyline.peditext-t" cmd="peditext-t"/>
+    <Item id="object_3dpolyline.peditext-a" cmd="peditext-a"/>
+    <Item id="object_3dpolyline.peditext-m" cmd="peditext-m"/>
+    <Item id="object_3dpolyline.peditext-v" cmd="peditext-v"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECT_LWPOLYLINE" title="Polyline Object">
+    <Item id="object_lwpolyline.pedit" cmd="pedit"/>
+    <Separator/>
+    <Item id="object_lwpolyline.peditext-a" cmd="peditext-a"/>
+    <Item id="object_lwpolyline.peditext-m" cmd="peditext-m"/>
+    <Item id="object_lwpolyline.peditext-v" cmd="peditext-v"/>
+    <Item id="object_lwpolyline.peditext-x" cmd="peditext-x"/>
+    <Separator/>
+    <Item id="object_lwpolyline.peditext-s" cmd="peditext-s"/>
+    <Item id="object_lwpolyline.peditext-r" cmd="peditext-r"/>
+    <Item id="object_lwpolyline.peditext-t" cmd="peditext-t"/>
+    <Separator/>
+    <Item id="object_lwpolyline.peditext-b" cmd="peditext-b"/>
+    <Item id="object_lwpolyline.peditext-b-2" cmd="peditext-unbulge"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECT_DIMENSION" title="Dimension Object">
+    <Item id="object_dimension.dimstyle-save" cmd="dimstyle-save"/>
+    <Item id="object_dimension.dimdisassociate" cmd="dimdisassociate"/>
+    <Item id="object_dimension.dimreassociate" cmd="dimreassociate"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECTS_DIMENSION" title="Dimension Objects">
+    <Item id="objects_dimension.dimstyle-save" cmd="dimstyle-save"/>
+    <Item id="objects_dimension.dimdisassociate" cmd="dimdisassociate"/>
+    <Item id="objects_dimension.dimreassociate" cmd="dimreassociate"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECT_ACAD_TABLE" title="Table Object">
+    <Item id="object_acad_table.tableexport" cmd="tableexport"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECT_HATCH" title="Hatch Object">
+    <Item id="object_hatch.hatchedit" cmd="hatchedit"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECT_LEADER" title="Leader Object"/>
+  <ShortcutMenu alias="OBJECT_MULTILEADER" title="Multileader Object">
+    <Item id="object_multileader.aimleadereditadd" cmd="aimleadereditadd"/>
+    <Item id="object_multileader.aimleadereditremove" cmd="aimleadereditremove"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECT_ATTDEF" title="Attribute Definition Object"/>
+  <ShortcutMenu alias="OBJECT_TOLERANCE" title="Tolerance Object"/>
+  <ShortcutMenu alias="OBJECT_VIEWPORT" title="Viewport Object">
+    <Item id="object_viewport.vpmax" cmd="vpmax"/>
+    <Item id="object_viewport.vpclip" cmd="vpclip" label="Viewport Clip"/>
+  </ShortcutMenu>
+  <ShortcutMenu alias="OBJECTS_VIEWPORT" title="Viewport Objects"/>
   <Qat>
     <Tool id="qat.qnew" cmd="qnew"/>
     <Tool id="qat.open" cmd="open"/>

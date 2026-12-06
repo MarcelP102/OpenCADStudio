@@ -14,6 +14,7 @@
 //!     <Menu alias="file-recent" title="Recent">…</Menu>
 //!     <Separator/>
 //!   </Menu>
+//!   <ShortcutMenu alias="CMEDIT" title="Edit">…items, as a menu…</ShortcutMenu>
 //!   <Qat>…toolbar items…</Qat>
 //!   <ContextMenu><Hide key="ERASE"/><Add title="Hatch" command="HATCH"/></ContextMenu>
 //!   <RibbonPanel alias="mine" title="Mine">…see `ribbon.rs`…</RibbonPanel>
@@ -165,6 +166,7 @@ impl<'a, 'input> Reader<'a, 'input> {
                 "Command" => file.commands.push(self.command(node)?),
                 "Toolbar" => file.toolbars.push(self.toolbar(node)?),
                 "Menu" => file.menus.push(self.menu(node)?),
+                "ShortcutMenu" => file.shortcut_menus.push(self.menu(node)?),
                 "Qat" => {
                     file.qat = Some(QatDef {
                         items: self.toolbar_items(node, &mut Vec::new())?,
@@ -489,6 +491,9 @@ pub fn write(file: &CuiFile) -> String {
     for menu in &file.menus {
         write_menu(&mut out, menu, 1);
     }
+    for menu in &file.shortcut_menus {
+        write_menu_as(&mut out, "ShortcutMenu", menu, 1);
+    }
     if let Some(qat) = &file.qat {
         open(&mut out, 1, "Qat", &[], qat.items.is_empty());
         if !qat.items.is_empty() {
@@ -645,12 +650,18 @@ fn write_tool(out: &mut String, tag: &str, tool: &Tool, depth: usize) {
 }
 
 fn write_menu(out: &mut String, menu: &Menu, depth: usize) {
+    write_menu_as(out, "Menu", menu, depth);
+}
+
+/// `menu` as element `tag` (`Menu`, or `ShortcutMenu` for a right-click
+/// menu); its submenus are `Menu`s.
+fn write_menu_as(out: &mut String, tag: &str, menu: &Menu, depth: usize) {
     let mut attrs = vec![("alias", menu.alias.clone()), ("title", menu.title.clone())];
     if !menu.generated.is_empty() {
         attrs.push(("generated", menu.generated.clone()));
     }
     let empty = menu.items.is_empty() && menu.extra.is_empty();
-    open(out, depth, "Menu", &attrs, empty);
+    open(out, depth, tag, &attrs, empty);
     if empty {
         return;
     }
@@ -662,7 +673,7 @@ fn write_menu(out: &mut String, menu: &Menu, depth: usize) {
         }
     }
     write_extra(out, &menu.extra, depth + 1);
-    close(out, depth, "Menu");
+    close(out, depth, tag);
 }
 
 fn write_workspace(out: &mut String, workspace: &Workspace, depth: usize) {
