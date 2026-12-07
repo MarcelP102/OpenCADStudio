@@ -4139,7 +4139,7 @@ bg={bg_ms:.1}ms n={view_count}"
                             modemacro: if self.status_ui.modemacro.is_empty() {
                                 String::new()
                             } else {
-                                crate::app::commands::diesel(&tab.scene.session.document, &self.status_ui.modemacro)
+                                self.diesel(&self.status_ui.modemacro)
                             },
                         },
                         &self.status_ui.statusbar_config,
@@ -4995,6 +4995,7 @@ impl OpenCADStudio {
             is_start: self.tabs[self.active_tab].is_start,
             shown_toolbars: self.shown_toolbar_aliases(),
             set: &self.ribbon.menu_set,
+            diesel: self.menu_diesel(),
         }
     }
 

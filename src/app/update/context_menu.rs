@@ -131,6 +131,7 @@ impl OpenCADStudio {
                 index,
                 &self.command_aliases,
                 &self.shown_toolbar_aliases(),
+                &self.menu_diesel(),
                 open,
             )
         }) {

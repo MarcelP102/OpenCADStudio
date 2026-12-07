@@ -91,6 +91,59 @@ pub fn shown_title(title: &str) -> String {
     crate::t!(&plain).into_owned()
 }
 
+/// The labels of `menus` with DIESEL in them (`$(if,$(getvar,GRIDMODE),!.)&Grid`),
+/// each once: the app evaluates them for [`MenuContext::diesel`].
+pub fn diesel_labels(menus: &[cui::Menu]) -> Vec<String> {
+    fn walk(items: &[cui::MenuItem], out: &mut Vec<String>) {
+        for item in items {
+            let title = match item {
+                cui::MenuItem::Item(tool) => &tool.title,
+                cui::MenuItem::Sub(sub) => {
+                    walk(&sub.items, out);
+                    &sub.title
+                }
+                _ => continue,
+            };
+            if title.contains("$(") && !out.contains(title) {
+                out.push(title.clone());
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for menu in menus {
+        walk(&menu.items, &mut out);
+    }
+    out
+}
+
+/// A label as shown and its marks: its DIESEL's value when `diesel` has
+/// one (a value that could not be worked out leaves the DIESEL out), then
+/// `!.` before the text ticks the item and `~` greys it out.
+fn marked_title(title: &str, diesel: &[(String, String)]) -> (String, bool, bool) {
+    let value = diesel
+        .iter()
+        .find(|(raw, _)| raw == title)
+        .map(|(_, value)| value.as_str())
+        .filter(|value| !value.contains("$?"));
+    let mut rest = match value {
+        Some(value) => value.to_string(),
+        None => cui::xml::without_diesel(title).into_owned(),
+    };
+    let (mut ticked, mut greyed) = (false, false);
+    loop {
+        if let Some(after) = rest.strip_prefix("!.") {
+            ticked = true;
+            rest = after.to_string();
+        } else if let Some(after) = rest.strip_prefix('~') {
+            greyed = true;
+            rest = after.to_string();
+        } else {
+            break;
+        }
+    }
+    (shown_title(&rest), ticked, greyed)
+}
+
 /// Whether the Start tab keeps menu `menu`: it has no drawing for the
 /// others.
 fn start_menu(menu: &cui::Menu) -> bool {
@@ -123,6 +176,8 @@ pub struct MenuContext<'a> {
     pub shown_toolbars: Vec<String>,
     /// The menus in effect.
     pub set: &'a MenuSet,
+    /// The DIESEL labels (see [`diesel_labels`]) and their values now.
+    pub diesel: Vec<(String, String)>,
 }
 
 /// The menu bar, one pull-down per menu, as a row across the window.
@@ -138,7 +193,7 @@ pub fn view_inline<'a>(context: MenuContext<'_>) -> Element<'a, Message> {
 
 fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Message> {
     let set = context.set;
-    let menus = menu_rows(set, context.aliases, &context.shown_toolbars);
+    let menus = menu_rows(set, context.aliases, &context.shown_toolbars, &context.diesel);
     let roots = set
         .menus
         .iter()
@@ -258,10 +313,11 @@ pub fn keyboard_menu(
     index: usize,
     aliases: &rustc_hash::FxHashMap<String, String>,
     shown_toolbars: &[String],
+    diesel: &[(String, String)],
     open: Option<crate::ui::popup::context_menu::SubmenuId>,
 ) -> Option<crate::ui::popup::context_menu::ContextMenu> {
     use crate::ui::popup::context_menu::{menu_line_item, ContextMenu, MenuRow, SubmenuId};
-    let menus = menu_rows(set, aliases, shown_toolbars);
+    let menus = menu_rows(set, aliases, shown_toolbars, diesel);
     let rows = menus.get(index)?;
     fn item(row: &Row) -> Option<crate::ui::popup::context_menu::MenuItem> {
         let Row::Cmd {
@@ -317,6 +373,7 @@ fn menu_rows(
     set: &MenuSet,
     aliases: &rustc_hash::FxHashMap<String, String>,
     shown_toolbars: &[String],
+    diesel: &[(String, String)],
 ) -> std::rc::Rc<Vec<Vec<Row>>> {
     use std::hash::{Hash, Hasher};
     type Menus = std::rc::Rc<Vec<Vec<Row>>>;
@@ -333,6 +390,7 @@ fn menu_rows(
     let shown_print = {
         let mut hasher = rustc_hash::FxHasher::default();
         shown_toolbars.hash(&mut hasher);
+        diesel.hash(&mut hasher);
         hasher.finish()
     };
     let key = (
@@ -350,7 +408,9 @@ fn menu_rows(
         let menus: Menus = std::rc::Rc::new(
             set.menus
                 .iter()
-                .map(|menu| rows(&menu.items, &set.toolbars, shown_toolbars, &by_command))
+                .map(|menu| {
+                    rows(&menu.items, &set.toolbars, shown_toolbars, &by_command, diesel)
+                })
                 .collect(),
         );
         *cache = Some((key, menus.clone()));
@@ -530,6 +590,7 @@ fn rows(
     toolbars: &[(String, String)],
     shown: &[String],
     aliases: &rustc_hash::FxHashMap<String, Vec<String>>,
+    diesel: &[(String, String)],
 ) -> Vec<Row> {
     items
         .iter()
@@ -550,11 +611,16 @@ fn rows(
                     .filter(|part| !part.is_empty())
                     .collect::<Vec<_>>()
                     .join("   ");
+                let (label, ticked, greyed) = marked_title(&tool.title, diesel);
                 Row::Cmd {
-                    icon: item_icon(tool),
-                    label: shown_title(&tool.title),
+                    icon: if ticked {
+                        Some(crate::icon_assets::CHECK)
+                    } else {
+                        item_icon(tool)
+                    },
+                    label,
                     tail,
-                    on_press: implemented(command)
+                    on_press: (implemented(command) && !greyed)
                         .then(|| Box::new(Message::MenuCommand(command.to_string()))),
                 }
             }
@@ -579,8 +645,8 @@ fn rows(
                     .collect(),
             ),
             cui::MenuItem::Sub(sub) => Row::Sub(
-                shown_title(&sub.title),
-                rows(&sub.items, toolbars, shown, aliases),
+                marked_title(&sub.title, diesel).0,
+                rows(&sub.items, toolbars, shown, aliases, diesel),
             ),
         })
         .collect()
@@ -847,6 +913,7 @@ mod tests {
             is_start: false,
             shown_toolbars: Vec::new(),
             set: &set,
+            diesel: Vec::new(),
         };
         // In the title bar the menus take their own width, so the rest of
         // the row still moves the window; the row of its own spans it.
@@ -885,7 +952,7 @@ mod tests {
 
     #[test]
     fn the_edit_menu_has_cut_with_base_point() {
-        let rows = super::menu_rows(&super::MenuSet::default(), &Default::default(), &[]);
+        let rows = super::menu_rows(&super::MenuSet::default(), &Default::default(), &[], &[]);
         let main = crate::ui::cui::main_cui();
         let edit = main
             .menus
@@ -900,7 +967,7 @@ mod tests {
 
     #[test]
     fn the_toolbars_submenu_lists_the_toolbars() {
-        let rows = super::menu_rows(&super::MenuSet::default(), &Default::default(), &["draw".to_string()]);
+        let rows = super::menu_rows(&super::MenuSet::default(), &Default::default(), &["draw".to_string()], &[]);
         let toolbars = rows
             .iter()
             .flatten()
@@ -924,6 +991,38 @@ mod tests {
             row,
             super::Row::Cmd { label, .. } if label == "Circle"
         )));
+    }
+
+    /// A DIESEL label shows its value: `!.` ticks it, `~` greys it out; a
+    /// value that could not be worked out leaves the DIESEL out.
+    #[test]
+    fn a_diesel_label_shows_its_value_and_marks() {
+        let raw = "$(if,$(getvar,GRIDMODE),!.)&Grid";
+        let value = |v: &str| vec![(raw.to_string(), v.to_string())];
+        assert_eq!(
+            super::marked_title(raw, &value("!.&Grid")),
+            ("Grid".to_string(), true, false)
+        );
+        assert_eq!(
+            super::marked_title(raw, &value("&Grid")),
+            ("Grid".to_string(), false, false)
+        );
+        assert_eq!(
+            super::marked_title(raw, &value("~!.&Grid")),
+            ("Grid".to_string(), true, true)
+        );
+        assert_eq!(
+            super::marked_title(raw, &value("$?")),
+            ("Grid".to_string(), false, false)
+        );
+        let menus = vec![crate::ui::cui::Menu {
+            items: vec![crate::ui::cui::MenuItem::Item(crate::ui::cui::Tool {
+                title: raw.to_string(),
+                ..Default::default()
+            })],
+            ..Default::default()
+        }];
+        assert_eq!(super::diesel_labels(&menus), vec![raw.to_string()]);
     }
 
     #[test]

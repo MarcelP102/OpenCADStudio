@@ -74,7 +74,6 @@ mod group_display;
 mod hatch_dialogs;
 mod hatch_vars;
 mod modemacro;
-pub(in crate::app) use modemacro::diesel;
 mod layer_variable;
 mod log_file;
 mod mleader_layer;
@@ -377,8 +376,7 @@ impl OpenCADStudio {
         }
         // `$M=` macro: the DIESEL string's value is the macro that runs.
         if let Some(expr) = cmd.trim_start().strip_prefix("$M=") {
-            let i = self.active_tab;
-            let expanded = diesel(&self.tabs[i].scene.session.document, expr);
+            let expanded = self.diesel(expr);
             return self.dispatch_ribbon_command(&expanded);
         }
         if !cmd.contains(';') {

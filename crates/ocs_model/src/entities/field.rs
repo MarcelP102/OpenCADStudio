@@ -769,6 +769,57 @@ pub fn stamp_plot_fields(document: &mut Document) -> Vec<Handle> {
     document.stamp_plot_fields(&context)
 }
 
+/// The value of DIESEL string `expr` (`$(getvar,GRIDMODE)`…) in
+/// `document`, where `getvar` answers the system variables the application
+/// keeps before the drawing's own; `None` when it cannot be evaluated.
+pub fn diesel_with(
+    document: &Document,
+    expr: &str,
+    getvar: &dyn Fn(&str) -> Option<String>,
+) -> Option<String> {
+    let context = AppVarsContext {
+        base: OcsFieldContext(Some(document)),
+        getvar,
+    };
+    document::fields::evaluate_code(
+        document,
+        &format!("\\AcDiesel {expr}"),
+        &[],
+        None,
+        &context,
+    )
+}
+
+/// The field context with the application's system variables first.
+struct AppVarsContext<'a> {
+    base: OcsFieldContext<'a>,
+    getvar: &'a dyn Fn(&str) -> Option<String>,
+}
+
+impl FieldContext for AppVarsContext<'_> {
+    fn now_julian(&self) -> f64 {
+        self.base.now_julian()
+    }
+    fn file_times(&self) -> Option<(f64, f64)> {
+        self.base.file_times()
+    }
+    fn login(&self) -> Option<String> {
+        self.base.login()
+    }
+    fn getvar(&self, name: &str) -> Option<String> {
+        (self.getvar)(name).or_else(|| self.base.getvar(name))
+    }
+    fn file_size(&self) -> Option<u64> {
+        self.base.file_size()
+    }
+    fn date_locale(&self) -> document::fields::DateLocale {
+        self.base.date_locale()
+    }
+    fn getenv(&self, name: &str) -> Option<String> {
+        self.base.getenv(name)
+    }
+}
+
 /// The app context while a plot is produced.
 struct PlotContext<'a>(OcsFieldContext<'a>);
 

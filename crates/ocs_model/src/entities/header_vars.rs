@@ -413,6 +413,15 @@ fn parse_bool(s: &str) -> Option<bool> {
 }
 
 impl HeaderVar {
+    /// The value as SETVAR shows it: a number, or 0/1 for a switch.
+    pub fn read(&self, h: &Header) -> String {
+        match &self.value {
+            HeaderValue::Real { get, .. } => get(h).to_string(),
+            HeaderValue::Int { get, .. } => get(h).to_string(),
+            HeaderValue::Bool { get, .. } => u8::from(get(h)).to_string(),
+        }
+    }
+
     /// SETVAR on this variable: with a value, write it and say so (`true`:
     /// the drawing changed); without one, say what it is. The error is the
     /// refusal to show.
