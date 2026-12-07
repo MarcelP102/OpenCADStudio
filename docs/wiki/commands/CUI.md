@@ -8,7 +8,9 @@ web: Available in the web app.
 ## Usage
 Start the command, or right-click a toolbar and choose **Customize…** to open the window on that toolbar. **Customize…** at the bottom of the right-click menu in the drawing opens it on that menu, and **Customize…** in Interface Settings opens it on the ribbon or the toolbars, as the layout shows. **Customize…** in the ribbon's right-click menu opens it on your ribbon panels, with the panel of your tab on show picked.
 
-The tree on the left lists what you can customize: **Toolbars**, **Menus**, the **Quick Access Toolbar**, the **Shortcut Menus** (the right-click menus), your own ribbon **Tabs** and **Panels**, and the **Workspaces**. Beside it is the **Command List**; below both, the properties of what is picked. The **Keyboard** and **Aliases** tabs list the keyboard shortcuts and the command aliases instead (see below).
+The pages are listed in a column on the left: **Workspaces**, **Ribbon**, **Toolbars**, **Quick Access Toolbar**, **Menus**, **Right-click Menus**, **Keyboard Shortcuts** and **Command Aliases**. A page shows its tree, the **Command List** beside it, the properties of what is picked below them and, for toolbars and ribbon panels, a preview. The search box at the top finds commands; Enter (or F3) goes to the next match. Each partial customization file you loaded is a group of its own in the tree, under the main file's; right-click its name to unload it.
+
+A property you changed since the window opened shows its name in bold.
 
 Changes show in the window first. **Apply** puts them in effect and keeps them in your own customization file; **OK** does the same and closes the window. If you close the window with **Cancel**, ✕ or Esc while changes are not applied, it asks whether to apply them, close without them, or go back.
 
@@ -25,6 +27,7 @@ A command's properties are **Name**, **Command ID** (fixed), **Command** (the ma
 - **Add toolbar**: type a name and press Enter. The new toolbar floats and shows.
 - **Add tool**: pick a toolbar, type a command or macro (`LINE`, `ZOOM E`, `^C^C_LINE`) and press Enter. The tool goes after the picked item.
 - **Add flyout**, **Add control**, **Add separator**: put one after the picked item. Then pick the toolbar the flyout opens, or the kind of control, in its properties.
+- **Insert tool…**, **Insert flyout**, **Insert control**, **Insert separator**: the same, before the picked item.
 - **Move up**, **Move down**, **Delete**: change the picked item.
 - **Revert to default**: puts back a toolbar that comes with OCS as it was.
 
@@ -56,11 +59,13 @@ A command's macro is what it types, entry by entry:
 | `'` before the command | Run it in the middle of another command |
 | `*` at the start | Runs once (it does not repeat) |
 
-For example `^C^C_LINE;\;\;;` starts a line, waits for two points and ends the command. Command names are read in any case. A macro that switches menus or uses DIESEL (`$M=…`) does not run yet. Toolbars, menus, the ribbon, the Quick Access Toolbar and the right-click menus all run macros this way.
+For example `^C^C_LINE;\;\;;` starts a line, waits for two points and ends the command. Command names are read in any case. A macro that starts with `$M=` is DIESEL: its value is the macro that runs. Toolbars, menus, the ribbon, the Quick Access Toolbar and the right-click menus all run macros this way.
+
+A menu label may hold DIESEL too: `$(if,$(getvar,GRIDMODE),!.)&Grid` ticks **Grid** while the grid is on, and a value that starts with `~` greys the item out. `getvar` reads the drawing's system variables and those OCS keeps itself, such as `GRIDMODE`, `SNAPMODE`, `ORTHOMODE`, `TILEMODE`, `CTAB`, `CMDACTIVE`, `MENUBAR`, `STATUSBAR` and `WSCURRENT`. A label whose DIESEL cannot be worked out shows without it.
 
 ## Menus
 - **Add menu**: type a name and press Enter. The menu shows at the end of the menu bar.
-- Pick a menu or one of its items, then **Add item** (a command or macro), **Add submenu** or **Add separator**. The new entry goes after the picked one.
+- Pick a menu or one of its items, then **Add item** (a command or macro), **Add submenu** or **Add separator**. The new entry goes after the picked one; **Insert item…**, **Insert submenu…** and **Insert separator** put it before.
 - **Move up**, **Move down**, **Delete**, and **Revert to default** for a menu that comes with OCS.
 - A menu item has its own **Label** (empty: the command's name) and the **Shortcut** shown next to it, then its command's properties. An `&` before a letter of a label makes it the letter <kbd>Alt</kbd> opens it with.
 
@@ -111,11 +116,18 @@ Your panels are drawn like the ribbon's own: the same buttons and lists, a slide
 Right-click a ribbon button and choose **Add to My Tools** to put its command on the last panel of My Tools (a panel is made when there is none); choose it again to take it off your panels.
 
 ## Workspaces
-Pick a workspace to choose whether it shows the menu bar and the ribbon, the size of its toolbar buttons, which toolbars it shows and which of your ribbon tabs (**Ribbon tabs**). Changes to the workspace in use show once applied. Switch workspaces with [`WSCURRENT`](WSCURRENT-Command).
+Pick a workspace to choose whether it shows the menu bar and the ribbon, the size of its toolbar buttons, which toolbars it shows and which of your ribbon tabs (**Ribbon tabs**). Changes to the workspace in use show once applied. Switch workspaces with [`WSCURRENT`](WSCURRENT-Command), the Workspace Switching gear in the status bar or the workspace list in the Quick Access Toolbar; [`WSSAVE`](WSSAVE-Command) keeps what is on screen as a workspace.
 
 ## File menu
-- **Load partial customization file…** does what [`CUILOAD`](CUILOAD-Command) does.
-- **Save main customization file as…** saves a copy of the file OCS ships, to start a partial file from.
+The **File** button at the top right of the window:
+
+- **Load main customization file…** puts another customization file in place of the one OCS comes with; your own changes stay on top of it. **Use the main file that comes with OCS** puts it back.
+- **Save main customization file as…** saves a copy of the main file in use, to start a partial file from.
+- **Load partial customization file…** does what [`CUILOAD`](CUILOAD-Command) does; **New partial customization file…** starts an empty one.
+- **Import workspace(s)…** copies the workspaces of another customization file into yours.
+
+## Manage your customizations
+**Manage your customizations…** at the bottom of the window lists every change: the loaded files, and the workspaces, toolbars, menus, right-click menus, ribbon tabs and panels, Quick Access Toolbar and commands you added (green) or changed (blue). Pick one to see what changed, before and now. **Show positional changes** also lists toolbars that were only moved. Uncheck a change, or use **Revert to defaults**, to put it back when you press **OK**; **Retain** keeps them all.
 
 ## Notes
 - A toolbar that comes with OCS cannot be deleted; hide it from the toolbars' right-click menu or revert your changes.

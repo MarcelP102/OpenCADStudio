@@ -1,9 +1,10 @@
 ---
 summary: Switches to another workspace (Ribbon, Classic, 3D Modeling Classic, Civil Classic or one from a customization file), or lists them.
-related: RIBBON, MENUBAR, TOOLBAR, TOOLBUTTONSIZE, CUILOAD
+related: WSSAVE, WSSETTINGS, RIBBON, MENUBAR, TOOLBAR, TOOLBUTTONSIZE, CUILOAD
 ---
 
 ## Usage
+- Pick a workspace from the Workspace Switching gear in the status bar, or from the workspace list in the Quick Access Toolbar. **Display Workspace Label** in the gear's menu shows the workspace's name beside it.
 - Type `WSCURRENT` to see the current workspace and the ones you can pick.
 - Type `WSCURRENT <name>` as one line to switch, for example `WSCURRENT Classic`. Start the line with `>` so that Space does not end the entry (`>WSCURRENT 3D Modeling Classic`), or use it in a script.
 

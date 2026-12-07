@@ -41,7 +41,7 @@ WALL,   *MLINE
 
 <img src="images/icons/user_interface.svg" width="24" alt=""> `CUI` opens **Customize User Interface**. Its **Command List** holds each command once, with its name, macro, help and images: the toolbars, menus and your ribbon panels refer to it, so a change to a command shows everywhere it is used. On its **Ribbon** tab you build ribbon **panels** of your own, with rows, sub-panels, buttons in five styles, flyouts, lists and a slideout, see them in **Panel Preview**, and put them on **My Tools** or on tabs of your own. Workspaces choose which of your tabs show. Right-click a ribbon button and choose **Add to My Tools** to add its command to your panels. A command of your own can have a **Command name** to type it by, and a picture of your own; its macro (`^C^C_LINE;\;\;;`) types its entries one by one and waits at each `\` for your input.
 
-Customization files (`.cui`) use the layout the established DWG programs share, so partial files written for them load with [`CUILOAD`](CUILOAD-Command), and the commands are filed in the same command groups.
+Customization files (`.cui`) use the layout the established DWG programs share, so partial files written for them load with [`CUILOAD`](CUILOAD-Command), and the commands are filed in the same command groups. The window's **File** menu loads another main customization file, starts a partial file or imports workspaces, and **Manage your customizations…** lists every change you made, to keep or put back.
 
 Elsewhere:
 

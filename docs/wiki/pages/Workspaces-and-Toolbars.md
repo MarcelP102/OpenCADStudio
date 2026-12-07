@@ -11,7 +11,7 @@
 
 Type `WSCURRENT` alone to see the current workspace. To switch, give the choice on the same line: `>WSCURRENT C` for Classic, `>WSCURRENT R` for Ribbon (the leading `>` keeps the space in the line; see [Command Modifiers](Command-Modifiers#typing-a-whole-line-with-spaces)).
 
-In the Classic workspace, **Tools › Workspaces** in the menu bar switches between the two as well.
+In the Classic workspace, **Tools › Workspaces** in the menu bar switches between the two as well. The Workspace Switching gear in the status bar and the workspace list in the Quick Access Toolbar list every workspace, with **Save Current As…** ([`WSSAVE`](WSSAVE-Command)) to keep what is on screen as a workspace of your own, **Workspace Settings…** ([`WSSETTINGS`](WSSETTINGS-Command)) and **Customize…**.
 
 ## Toolbars
 
