@@ -204,6 +204,7 @@ impl OpenCADStudio {
 
     /// Close the window; edits not applied are dropped.
     fn close_cui_editor(&mut self) -> Task<Message> {
+        self.keep_cui_keys_and_aliases();
         self.cui_editor = None;
         self.update(Message::CloseModal)
     }
@@ -303,6 +304,7 @@ impl OpenCADStudio {
             }
             Msg::Apply => {
                 self.apply_cui_draft();
+                self.keep_cui_keys_and_aliases();
                 Task::none()
             }
             // Cancel, ✕ and Esc close the window, asking first when there
@@ -688,6 +690,24 @@ impl OpenCADStudio {
         let Some(node) = self.cui_editor.as_ref().map(|s| s.node) else {
             return Task::none();
         };
+        // The keys and the aliases: pages of rows of their own.
+        match msg {
+            Msg::Node(Node::Keyboard) => {
+                self.show_cui_keys();
+                return Task::none();
+            }
+            Msg::Node(Node::Aliases) => {
+                self.show_cui_aliases();
+                return Task::none();
+            }
+            Msg::SelectKey(n) => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.keys_selected = Some(n);
+                }
+                return Task::none();
+            }
+            _ => {}
+        }
         let msg = match node {
             Node::Menus => match self.update_cui_menus(msg) {
                 Ok(task) => return task,
@@ -709,7 +729,7 @@ impl OpenCADStudio {
                 Ok(task) => return task,
                 Err(msg) => msg,
             },
-            Node::Toolbars => msg,
+            Node::Toolbars | Node::Keyboard | Node::Aliases => msg,
         };
         let task = match self
             .update_cui_toolbar_edits(msg)
@@ -1686,7 +1706,9 @@ mod tests {
         editor(&mut app, Msg::AppendSeparator);
         editor(&mut app, Msg::AppendControl);
         let toolbar = app.cui.resolved().toolbar("my-toolbar").cloned().unwrap();
-        assert!(matches!(&toolbar.items[0], ToolbarItem::Tool(t) if t.command == "LINE"));
+        assert!(
+            matches!(&toolbar.items[0], ToolbarItem::Tool(t) if crate::ui::cui::command::same_macro(&t.command, "LINE"))
+        );
         assert!(matches!(&toolbar.items[1], ToolbarItem::Flyout(f) if f.target == "fly-zoom"));
         assert!(matches!(toolbar.items[2], ToolbarItem::Separator));
         assert!(matches!(toolbar.items[3], ToolbarItem::Control(_)));
@@ -1791,7 +1813,9 @@ mod tests {
         );
         editor(&mut app, Msg::DragEnd);
         let draw = app.cui.resolved().toolbar("draw").cloned().unwrap();
-        assert!(matches!(&draw.items[1], ToolbarItem::Tool(t) if t.command == "CIRCLE"));
+        assert!(
+            matches!(&draw.items[1], ToolbarItem::Tool(t) if crate::ui::cui::command::same_macro(&t.command, "CIRCLE"))
+        );
         let state = app.cui_editor.as_ref().unwrap();
         assert!(state.drag.is_none() && state.drag_at.is_none());
         // The available tools stay as shipped.
@@ -1801,8 +1825,49 @@ mod tests {
         editor(&mut app, Msg::DragTool(tool("ARC")));
         editor(&mut app, Msg::AddTool(tool("ARC")));
         let draw = app.cui.resolved().toolbar("draw").cloned().unwrap();
-        assert!(matches!(&draw.items[2], ToolbarItem::Tool(t) if t.command == "ARC"));
+        assert!(
+            matches!(&draw.items[2], ToolbarItem::Tool(t) if crate::ui::cui::command::same_macro(&t.command, "ARC"))
+        );
         let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
+
+    /// The Keyboard and Aliases tabs show the keys and the aliases in use
+    /// as rows, taken once; the trees come back on the other tabs.
+    #[test]
+    fn the_keys_and_the_aliases_are_tabs_of_the_window() {
+        let _file = crate::app::update::customization_file_lock();
+        use crate::ui::window::cui_editor::{Node, Tab};
+        let mut app = OpenCADStudio::new_for_test();
+        let _ = app.open_customize(None);
+
+        send(&mut app, Msg::Tab(Tab::Keyboard));
+        let state = app.cui_editor.as_ref().unwrap();
+        assert_eq!(state.node, Node::Keyboard);
+        assert!(state.keys_loaded && !state.aliases_loaded);
+        assert_eq!(
+            app.shortcut_editor.shortcut_editor_rows.len(),
+            app.shortcut_editor.shortcut_bindings.len()
+        );
+        send(&mut app, Msg::SelectKey(0));
+        assert_eq!(app.cui_editor.as_ref().unwrap().keys_selected, Some(0));
+        let _ = app.view_main();
+
+        send(&mut app, Msg::Tab(Tab::Aliases));
+        assert_eq!(app.cui_editor.as_ref().unwrap().node, Node::Aliases);
+        assert_eq!(
+            app.alias_editor.alias_editor_rows.len(),
+            app.command_aliases.len()
+        );
+        let _ = app.view_main();
+
+        // Back on the keys, the rows are as they were left.
+        app.shortcut_editor.shortcut_filter = "kept".into();
+        send(&mut app, Msg::Tab(Tab::Keyboard));
+        assert_eq!(app.shortcut_editor.shortcut_filter, "kept");
+        send(&mut app, Msg::Tab(Tab::Toolbars));
+        assert_eq!(app.cui_editor.as_ref().unwrap().node, Node::Toolbars);
+        send(&mut app, Msg::Cancel);
+        assert!(app.cui_editor.is_none());
     }
 
     /// The window's tabs, the tree's right-click menu, its dialogs, a tool
@@ -1869,9 +1934,9 @@ mod tests {
             (
                 ring.title.as_str(),
                 ring.help.as_str(),
-                ring.command.as_str()
+                crate::ui::cui::xml::macro_as_line(&ring.command).unwrap_or_default()
             ),
-            ("Ring", "A filled ring", "DONUT")
+            ("Ring", "A filled ring", "DONUT".to_string())
         );
         assert!(app.cui_editor.as_ref().unwrap().dialog.is_none());
 
@@ -2042,7 +2107,7 @@ mod tests {
             Msg::DropOn(TreeTarget::Menu(("file".into(), vec![0]))),
         );
         assert!(
-            matches!(&file(&app)[1], MenuItem::Item(t) if t.command == "PURGE" && t.title == "Purge")
+            matches!(&file(&app)[1], MenuItem::Item(t) if crate::ui::cui::command::same_macro(&t.command, "PURGE") && t.title == "Purge")
         );
 
         // The QAT.
@@ -2079,7 +2144,7 @@ mod tests {
         editor(&mut app, Msg::Move(true));
         let file = app.cui.resolved().menu("file").cloned().unwrap();
         assert!(
-            matches!(&file.items[last - 1], MenuItem::Item(t) if t.title == "&Round" && t.command == "CIRCLE")
+            matches!(&file.items[last - 1], MenuItem::Item(t) if t.title == "&Round" && crate::ui::cui::command::same_macro(&t.command, "CIRCLE"))
         );
         editor(&mut app, Msg::Revert);
         assert!(app.cui.user().menu("file").is_none());
@@ -2098,7 +2163,9 @@ mod tests {
         editor(&mut app, Msg::AddCommand("CIRCLE".into()));
         let qat = app.cui.resolved().qat.clone().unwrap();
         assert_eq!(qat.items.len(), before + 1);
-        assert!(matches!(&qat.items[1], ToolbarItem::Tool(t) if t.command == "CIRCLE"));
+        assert!(
+            matches!(&qat.items[1], ToolbarItem::Tool(t) if crate::ui::cui::command::same_macro(&t.command, "CIRCLE"))
+        );
         editor(&mut app, Msg::Delete);
         assert_eq!(app.cui.resolved().qat.as_ref().unwrap().items.len(), before);
         editor(&mut app, Msg::Revert);
@@ -2143,13 +2210,17 @@ mod tests {
                 .items
                 .clone()
         };
-        assert!(matches!(&menu(&app)[1], MenuItem::Item(t) if t.command == "CIRCLE"));
+        assert!(
+            matches!(&menu(&app)[1], MenuItem::Item(t) if crate::ui::cui::command::same_macro(&t.command, "CIRCLE"))
+        );
         editor(&mut app, Msg::SelectMenu((DEFAULT.into(), vec![1])));
         editor(
             &mut app,
             Msg::DropOn(TreeTarget::Menu((DEFAULT.into(), vec![0]))),
         );
-        assert!(matches!(&menu(&app)[0], MenuItem::Item(t) if t.command == "CIRCLE"));
+        assert!(
+            matches!(&menu(&app)[0], MenuItem::Item(t) if crate::ui::cui::command::same_macro(&t.command, "CIRCLE"))
+        );
         editor(&mut app, Msg::SelectMenu((DEFAULT.into(), Vec::new())));
         editor(&mut app, Msg::Revert);
         assert!(app.cui.user().shortcut_menu(DEFAULT).is_none());

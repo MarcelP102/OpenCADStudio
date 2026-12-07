@@ -218,8 +218,6 @@ pub enum Message {
     Shortcut(crate::ui::window::shortcuts::ShortcutMsg),
     /// The command alias editor.
     Alias(crate::ui::window::alias_editor::AliasMsg),
-    /// An edit in the window for the user's own commands, keys and aliases.
-    RibbonCustomize(crate::ui::window::ribbon_customize::Msg),
     /// A toolbar moved, reshaped, raised or closed.
     Toolbars(crate::ui::toolbars::Msg),
     /// A customization file loaded or changed (CUILOAD).

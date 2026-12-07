@@ -42,10 +42,14 @@ pub enum Node {
     RibbonTabs,
     RibbonPanels,
     Workspaces,
+    /// The keys that run commands.
+    Keyboard,
+    /// The short names typed for commands.
+    Aliases,
 }
 
 impl Node {
-    pub const ALL: [Node; 7] = [
+    pub const ALL: [Node; 9] = [
         Node::Toolbars,
         Node::Menus,
         Node::Qat,
@@ -53,6 +57,8 @@ impl Node {
         Node::RibbonTabs,
         Node::RibbonPanels,
         Node::Workspaces,
+        Node::Keyboard,
+        Node::Aliases,
     ];
 
     pub fn label(self) -> String {
@@ -64,6 +70,8 @@ impl Node {
             Node::RibbonTabs => crate::tr!("cui", "node-ribbon-tabs"),
             Node::RibbonPanels => crate::tr!("cui", "node-ribbon-panels"),
             Node::Workspaces => crate::tr!("cui", "node-workspaces"),
+            Node::Keyboard => crate::tr!("ribbon-customize", "shortcuts"),
+            Node::Aliases => crate::tr!("ribbon-customize", "aliases"),
         }
     }
 }
@@ -76,22 +84,33 @@ impl Node {
             Node::Toolbars | Node::Qat => Tab::Toolbars,
             Node::RibbonTabs | Node::RibbonPanels => Tab::Ribbon,
             Node::Workspaces => Tab::Workspaces,
+            Node::Keyboard => Tab::Keyboard,
+            Node::Aliases => Tab::Aliases,
         }
     }
 }
 
-/// The window's tabs. Keyboard, Mouse, Quad, Properties and Command
-/// aliases are not customized here yet, so they are left out.
+/// The window's tabs. Mouse, Quad and Properties are not customized here
+/// yet, so they are left out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Menus,
     Toolbars,
     Ribbon,
     Workspaces,
+    Keyboard,
+    Aliases,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 4] = [Tab::Menus, Tab::Toolbars, Tab::Ribbon, Tab::Workspaces];
+    pub const ALL: [Tab; 6] = [
+        Tab::Menus,
+        Tab::Toolbars,
+        Tab::Ribbon,
+        Tab::Workspaces,
+        Tab::Keyboard,
+        Tab::Aliases,
+    ];
 
     pub fn label(self) -> String {
         match self {
@@ -99,6 +118,8 @@ impl Tab {
             Tab::Toolbars => crate::tr!("cui", "node-toolbars"),
             Tab::Ribbon => crate::tr!("cui", "tab-ribbon"),
             Tab::Workspaces => crate::tr!("cui", "node-workspaces"),
+            Tab::Keyboard => crate::tr!("ribbon-customize", "shortcuts"),
+            Tab::Aliases => crate::tr!("ribbon-customize", "aliases"),
         }
     }
 
@@ -109,6 +130,8 @@ impl Tab {
             Tab::Toolbars => &[Node::Toolbars, Node::Qat],
             Tab::Ribbon => &[Node::RibbonTabs, Node::RibbonPanels],
             Tab::Workspaces => &[Node::Workspaces],
+            Tab::Keyboard => &[Node::Keyboard],
+            Tab::Aliases => &[Node::Aliases],
         }
     }
 }
@@ -315,6 +338,13 @@ pub struct State {
     pub ribbon_clip: Option<ribbon::RibbonClip>,
     /// A Ribbon tab property as typed, before Enter.
     pub ribbon_draft: Option<(ribbon::Field, String)>,
+    /// The Keyboard Shortcuts rows were taken from the keys in use; they
+    /// are kept as they were left until the window closes.
+    pub keys_loaded: bool,
+    /// The picked row of the Keyboard Shortcuts.
+    pub keys_selected: Option<usize>,
+    /// The Command Aliases rows were taken from the aliases in use.
+    pub aliases_loaded: bool,
 }
 
 /// What happens in the window.
@@ -415,6 +445,15 @@ pub enum Msg {
     Command(String),
     SmallImage(String),
     LargeImage(String),
+    /// The name a command is typed by.
+    Cli(String),
+    /// Pick row `n` of the Keyboard Shortcuts.
+    SelectKey(usize),
+    /// Browse… for command `id`'s small or large (`true`) picture.
+    BrowsePicture(String, bool),
+    /// The picture file picked for command `id` (its bytes), or why it
+    /// could not be read; `None` when none was picked.
+    PicturePicked(String, bool, Option<Result<Vec<u8>, String>>),
     FlyoutTarget(String),
     OwnIcon(bool),
     Control(ControlKind),
@@ -516,6 +555,12 @@ pub struct Ctx<'a> {
     /// The shipped and partial files merged, without the user's: what a
     /// toolbar or menu reverts to.
     pub below_user: &'a CuiFile,
+    /// The Keyboard Shortcuts rows, on that tab.
+    pub keys: Option<super::shortcuts::KeysView<'a>>,
+    /// The Command Aliases rows, on that tab.
+    pub aliases: Option<super::alias_editor::AliasView<'a>>,
+    /// What a command does, for the Keyboard Shortcuts.
+    pub does: Option<Box<dyn Fn(&str) -> String + 'a>>,
 }
 
 /// The toolbars' button size, flyout faces and controls, for the toolbar
@@ -603,13 +648,17 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         container(main_file).padding([0.0, km::FORM_LABEL_X]),
     ]
     .spacing(km::FORM_BUTTON_GAP);
-    let content = column![
-        row![tree, available]
-            .spacing(km::FORM_BUTTON_GAP)
-            .height(trees_h),
-        props,
-        error,
-    ]
+    let content = match page(&ctx, trees_h) {
+        // The keys and the aliases: a page of rows in place of the trees.
+        Some(page) => column![page, error],
+        None => column![
+            row![tree, available]
+                .spacing(km::FORM_BUTTON_GAP)
+                .height(trees_h),
+            props,
+            error,
+        ],
+    }
     .spacing(km::FORM_BUTTON_GAP)
     .height(fill_h);
     // In the kit's frame: the body inset, the tabs and the footer (under
@@ -659,7 +708,34 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         _ => none(),
     };
     let preview = drag_preview(state).unwrap_or_else(none);
-    iced::widget::stack![body, preview, menu].into()
+    // Reset all keys or aliases? over the window.
+    let ask = ctx
+        .keys
+        .as_ref()
+        .and_then(super::shortcuts::reset_popup)
+        .or_else(|| ctx.aliases.as_ref().and_then(super::alias_editor::reset_popup))
+        .unwrap_or_else(none);
+    iced::widget::stack![body, preview, menu, ask].into()
+}
+
+/// The Keyboard Shortcuts or Command Aliases page, on those tabs, as high
+/// as the trees and the properties together.
+fn page<'a>(ctx: &Ctx<'a>, trees_h: Length) -> Option<Element<'a, Message>> {
+    let height = match trees_h {
+        Length::Fixed(h) => Length::Fixed(h + PROPS_H + km::FORM_BUTTON_GAP),
+        other => other,
+    };
+    let page: Element<'a, Message> = match ctx.state.node {
+        Node::Keyboard => {
+            let keys = ctx.keys.as_ref()?;
+            let none = |_: &str| String::new();
+            let does: &dyn Fn(&str) -> String = ctx.does.as_deref().unwrap_or(&none);
+            super::shortcuts::page(keys, does, |n| msg(Msg::SelectKey(n)))
+        }
+        Node::Aliases => super::alias_editor::page(ctx.aliases.as_ref()?),
+        _ => return None,
+    };
+    Some(container(page).height(height).into())
 }
 
 /// The open dialog (Add tool, a title, Manage) over the whole main window,

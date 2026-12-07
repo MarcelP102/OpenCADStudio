@@ -31,6 +31,10 @@ pub struct CommandDef {
     /// The command group it is filed under in the Command List (the file's
     /// `MacroGroup`).
     pub group: String,
+    /// The name typed at the command line to run it (the file's
+    /// `CLICommand`), when it is not the command its macro starts: a
+    /// command of the user's own. Empty for most.
+    pub cli: String,
 }
 
 impl CommandDef {
@@ -44,7 +48,15 @@ impl CommandDef {
             small: tool.small.clone(),
             large: tool.large.clone(),
             group: String::new(),
+            cli: String::new(),
         }
+    }
+
+    /// The name typed to run it, when it has one of its own
+    /// ([`Self::cli`]), in capitals.
+    pub fn typed_name(&self) -> Option<String> {
+        let name = self.cli.trim().to_ascii_uppercase();
+        (!name.is_empty() && name != super::xml::cli_command(&self.macro_)).then_some(name)
     }
 }
 
@@ -204,13 +216,21 @@ pub struct Kept {
     pub id: String,
 }
 
+/// Whether two macros run the same: as written (ignoring case), or as the
+/// command line they stand for (`LINE` and `^C^C_LINE`).
+pub fn same_macro(a: &str, b: &str) -> bool {
+    a.trim().eq_ignore_ascii_case(b.trim())
+        || matches!(
+            (super::xml::macro_as_line(a), super::xml::macro_as_line(b)),
+            (Some(a), Some(b)) if a.eq_ignore_ascii_case(&b)
+        )
+}
+
 /// Whether `tool`'s help and pictures agree with `command`'s: the same, or
 /// left empty (then it shows the command's).
 fn agrees(tool: &Tool, command: &CommandDef) -> bool {
     let image = |own: &Option<Image>, theirs: &Option<Image>| own.is_none() || own == theirs;
-    tool.command
-        .trim()
-        .eq_ignore_ascii_case(command.macro_.trim())
+    same_macro(&tool.command, &command.macro_)
         && (tool.help.is_empty() || tool.help == command.help)
         && image(&tool.small, &command.small)
         && image(&tool.large, &command.large)
@@ -248,7 +268,7 @@ pub fn adopt(file: &mut CuiFile, base: &[CommandDef]) -> Vec<Kept> {
                 .enumerate()
                 .skip(made_from)
                 .find(|(_, c)| {
-                    tool.command.trim().eq_ignore_ascii_case(c.macro_.trim())
+                    same_macro(&tool.command, &c.macro_)
                         && (tool.help.is_empty() || c.help.is_empty() || tool.help == c.help)
                         && (tool.small.is_none() || c.small.is_none() || tool.small == c.small)
                         && (tool.large.is_none() || c.large.is_none() || tool.large == c.large)
@@ -276,7 +296,7 @@ pub fn adopt(file: &mut CuiFile, base: &[CommandDef]) -> Vec<Kept> {
                 let shares = own
                     .iter()
                     .chain(base)
-                    .any(|c| tool.command.trim().eq_ignore_ascii_case(c.macro_.trim()));
+                    .any(|c| same_macro(&tool.command, &c.macro_));
                 let id = id_for(&tool.command, |id| {
                     own.iter()
                         .chain(base)
@@ -371,4 +391,43 @@ pub fn places_of(file: &CuiFile, id: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// The commands of `file` the user typed a name for or gave a picture of
+/// their own, as the command line and the pictures know them
+/// ([`crate::ui::user_commands`]). One kept for its picture alone has no
+/// name.
+pub fn user_commands(file: &CuiFile) -> Vec<crate::ui::user_commands::UserCommand> {
+    file.commands
+        .iter()
+        .filter_map(|c| {
+            let name = c
+                .typed_name()
+                .filter(|name| crate::ui::user_commands::valid_name(name));
+            let icon = match c.small.as_ref().or(c.large.as_ref()) {
+                Some(Image::File(file)) => Some(file.clone()),
+                _ => None,
+            };
+            if name.is_none() && icon.is_none() {
+                return None;
+            }
+            Some(crate::ui::user_commands::UserCommand {
+                name: name.unwrap_or_default(),
+                label: plain_name(&c.name),
+                tooltip: c.help.clone(),
+                sequence: run_text(&c.macro_),
+                icon,
+            })
+        })
+        .collect()
+}
+
+/// A macro as the lines a typed name runs: without the `^C^C` that cancels
+/// what runs first.
+fn run_text(macro_: &str) -> String {
+    let mut text = macro_.trim();
+    while let Some(rest) = text.strip_prefix("^C").or_else(|| text.strip_prefix("^c")) {
+        text = rest;
+    }
+    text.to_string()
 }

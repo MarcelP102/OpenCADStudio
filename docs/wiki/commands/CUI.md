@@ -1,5 +1,5 @@
 ---
-summary: Opens the Customize window, where you change toolbars, menus, the Quick Access Toolbar and the right-click menus.
+summary: Opens the Customize window, where you change toolbars, menus, the Quick Access Toolbar, the right-click menus, keyboard shortcuts and command aliases.
 related: CUILOAD, CUIUNLOAD, TOOLBAR, WSCURRENT, ALIASEDIT
 ribbon: Manage tab › Customization panel
 web: Available in the web app.
@@ -8,7 +8,7 @@ web: Available in the web app.
 ## Usage
 Start the command, or right-click a toolbar and choose **Customize…** to open the window on that toolbar. **Customize…** at the bottom of the right-click menu in the drawing opens it on that menu, and **Customize…** in Interface Settings opens it on the ribbon or the toolbars, as the layout shows. **Customize…** in the ribbon's right-click menu opens it on your ribbon panels, with the panel of your tab on show picked.
 
-The tree on the left lists what you can customize: **Toolbars**, **Menus**, the **Quick Access Toolbar**, the **Shortcut Menus** (the right-click menus), your own ribbon **Tabs** and **Panels**, and the **Workspaces**. Beside it is the **Command List**; below both, the properties of what is picked.
+The tree on the left lists what you can customize: **Toolbars**, **Menus**, the **Quick Access Toolbar**, the **Shortcut Menus** (the right-click menus), your own ribbon **Tabs** and **Panels**, and the **Workspaces**. Beside it is the **Command List**; below both, the properties of what is picked. The **Keyboard** and **Aliases** tabs list the keyboard shortcuts and the command aliases instead (see below).
 
 Changes show in the window first. **Apply** puts them in effect and keeps them in your own customization file; **OK** does the same and closes the window. If you close the window with **Cancel**, ✕ or Esc while changes are not applied, it asks whether to apply them, close without them, or go back.
 
@@ -19,7 +19,7 @@ Each command is defined once: its name, macro, help and images. Toolbar buttons,
 - Click a command to see its properties. Drag it into the tree, or double-click it to add it after the picked row; the new button or menu item refers to that command.
 - **New command** makes a command of your own, in the group the list shows (else in **Custom**): give it a name and a macro in its properties, then drag it where you want it.
 
-A command's properties are **Name**, **Command ID** (fixed), **Command** (the macro), **Help**, **Small** and **Large image**, and **Used in** (the toolbars, menus and panels that use it). Changing them changes every place. A shipped command you changed has **Revert to default**; a command of your own has **Delete command**, which names the places that use it and removes them too. Picking a button or menu item in the tree shows its command's properties, with its own properties above them.
+A command's properties are **Name**, **Command ID** (fixed), **Command** (the macro), **Command name** (a name of its own to type it by at the command line; empty: it is typed as the command its macro starts), **Help**, **Small** and **Large image** (**Browse…** picks an SVG or PNG file of your own), and **Used in** (the toolbars, menus and panels that use it). Changing them changes every place. A shipped command you changed has **Revert to default**; a command of your own has **Delete command**, which names the places that use it and removes them too. Picking a button or menu item in the tree shows its command's properties, with its own properties above them.
 
 ## Toolbars
 - **Add toolbar**: type a name and press Enter. The new toolbar floats and shows.
@@ -42,7 +42,21 @@ The picked toolbar shows in **Toolbar Preview** as it floats on screen, also whi
 | Flyout | The toolbar it opens, Own icon (off: it shows the last tool picked) |
 | Control | Kind: Layer, Color, Linetype, Lineweight, the styles, Named view, UCS, Workspace, Viewport scale, Undo, Redo and more |
 
-An image is the name of a built-in icon (`draw/line`), or `file:` and the path of an SVG or PNG file. Leave it empty to use the command's own icon.
+An image is the name of a built-in icon (`draw/line`), or a picture of your own picked with **Browse…** (a copy is kept in your settings folder). Leave it empty to use the command's own icon.
+
+## Macros
+A command's macro is what it types, entry by entry:
+
+| Mark | Means |
+|---|---|
+| `^C^C` at the start | Cancel what runs first |
+| `;` or a space | Enter: two in a row type Enter alone |
+| `\` | Wait for your input (a point, a value), then go on |
+| `_` or `.` before a word | The word is OCS's own command or option name |
+| `'` before the command | Run it in the middle of another command |
+| `*` at the start | Runs once (it does not repeat) |
+
+For example `^C^C_LINE;\;\;;` starts a line, waits for two points and ends the command. Command names are read in any case. A macro that switches menus or uses DIESEL (`$M=…`) does not run yet. Toolbars, menus, the ribbon, the Quick Access Toolbar and the right-click menus all run macros this way.
 
 ## Menus
 - **Add menu**: type a name and press Enter. The menu shows at the end of the menu bar.
@@ -106,4 +120,5 @@ Pick a workspace to choose whether it shows the menu bar and the ribbon, the siz
 ## Notes
 - A toolbar that comes with OCS cannot be deleted; hide it from the toolbars' right-click menu or revert your changes.
 - Changing a toolbar that comes with OCS keeps your version of the whole toolbar: tools added to it by a later version of OCS show only after **Revert to default**.
-- The keyboard shortcuts are edited with [`SHORTCUTS`](SHORTCUTS-Command) and the command aliases with [`ALIASEDIT`](ALIASEDIT-Command).
+- **Keyboard** lists the keyboard shortcuts: pick a row, press the keys, add or remove a shortcut. **Aliases** lists the command aliases. Both keep their changes as you make them; [`SHORTCUTS`](SHORTCUTS-Command) and [`ALIASEDIT`](ALIASEDIT-Command) open the window on these tabs.
+- Commands you made in an earlier version are moved into your customization file once, as commands of your own in the **Custom** group, typed by the names they had.

@@ -182,9 +182,6 @@ pub enum ModalKind {
     DrawingUnits,
     /// The Customize window (CUI): toolbars, menus, the QAT.
     Cui,
-    /// The user's own commands, keyboard shortcuts, aliases and their
-    /// export: kept until the Customize window takes them over.
-    RibbonCustomize,
     BlockDefinition,
     PdfAttach,
     PointCloudAttach,

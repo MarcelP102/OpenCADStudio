@@ -237,7 +237,11 @@ pub struct RibbonLayout {
     pub toolbar_layout_seeded: bool,
     /// The user's own panels, shown on the My Tools tab.
     pub custom_panels: Vec<CustomPanel>,
-    /// The commands the user made. Panels and toolbars hold them by name.
+    /// The commands the user made, as the customization file has them
+    /// ([`crate::ui::cui::command::user_commands`]). Panels and toolbars
+    /// hold them by name. Read from an older settings file to move them
+    /// into the customization file; never written.
+    #[serde(skip_serializing)]
     pub user_commands: Vec<crate::ui::user_commands::UserCommand>,
     /// The tabs and the panels sit in the middle of the ribbon instead of
     /// at its left edge, closer to the pointer on a wide screen.

@@ -67,11 +67,18 @@ pub fn tool_icon(tool: &Tool) -> Option<&'static [u8]> {
     match &tool.small {
         // A name OCS has no picture for (a file from another program)
         // shows its command's.
-        Some(Image::Builtin(name)) => crate::ui::icons::builtin_icon(name)
-            .or_else(|| crate::modules::registry::command_icon(&tool.command)),
-        Some(Image::File(_)) => None,
-        None => crate::modules::registry::command_icon(&tool.command),
+        Some(Image::Builtin(name)) => {
+            crate::ui::icons::builtin_icon(name).or_else(|| command_icon(&tool.command))
+        }
+        Some(Image::File(file)) => crate::ui::user_commands::art_for_picture(file),
+        None => command_icon(&tool.command),
     }
+}
+
+/// The ribbon icon of the command a macro starts.
+pub fn command_icon(macro_: &str) -> Option<&'static [u8]> {
+    let verb = xml::macro_command(macro_)?;
+    crate::modules::registry::command_icon(verb.trim_start_matches('\''))
 }
 
 /// One customization file: a named group of toolbars, menus and the rest.

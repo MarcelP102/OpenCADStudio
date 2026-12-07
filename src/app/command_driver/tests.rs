@@ -718,8 +718,9 @@ mod menu_keyboard_tests {
         let rows = menu.selectable();
         assert!(rows.len() > 3);
         assert!(rows.iter().all(|row| row.mnemonic.is_some()));
-        assert!(rows.iter().any(|row| row.action == MenuAction::MenuLine("NEW".into())
-            || matches!(&row.action, MenuAction::MenuLine(line) if line.starts_with("NEW") || line.starts_with("QNEW"))));
+        assert!(rows.iter().any(|row| matches!(&row.action, MenuAction::MenuLine(line)
+            if crate::ui::cui::xml::macro_command(line)
+                .is_some_and(|verb| verb == "NEW" || verb == "QNEW"))));
         let _ = app.close_context_menu();
         assert!(app.menus.menu_bar_popup.is_none());
     }

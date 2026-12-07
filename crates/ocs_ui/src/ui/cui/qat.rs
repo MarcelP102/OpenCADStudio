@@ -54,7 +54,7 @@ pub fn to_ribbon(def: &QatDef, file: &super::CuiFile) -> Vec<QatItem> {
     def.items
         .iter()
         .filter_map(|item| match item {
-            ToolbarItem::Tool(tool) => Some(QatItem::Command(tool.command.clone())),
+            ToolbarItem::Tool(tool) => Some(QatItem::Command(ribbon_line(&tool.command))),
             ToolbarItem::Separator => Some(QatItem::Separator),
             ToolbarItem::Kept(_) => None,
             ToolbarItem::Control(kind) => builtin(*kind).map(QatItem::Builtin),
@@ -63,7 +63,9 @@ pub fn to_ribbon(def: &QatDef, file: &super::CuiFile) -> Vec<QatItem> {
                     .items
                     .iter()
                     .find_map(|item| match item {
-                        ToolbarItem::Tool(tool) => Some(QatItem::Command(tool.command.clone())),
+                        ToolbarItem::Tool(tool) => {
+                            Some(QatItem::Command(ribbon_line(&tool.command)))
+                        }
                         _ => None,
                     })
             }
@@ -104,6 +106,12 @@ pub fn from_ribbon(items: &[QatItem]) -> QatDef {
         })
         .collect();
     QatDef { items }
+}
+
+/// The command line the ribbon's QAT holds for a macro: `^C^C_QSAVE` →
+/// `QSAVE`; one with pauses or Enters stays as it is.
+fn ribbon_line(macro_: &str) -> String {
+    super::xml::macro_as_line(macro_).unwrap_or_else(|| macro_.trim().to_string())
 }
 
 #[cfg(test)]

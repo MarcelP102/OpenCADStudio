@@ -379,10 +379,8 @@ fn group_aliases(
 /// made it.
 pub fn implemented(line: &str) -> bool {
     built_in(line)
-        || line
-            .split_whitespace()
-            .next()
-            .is_some_and(crate::ui::user_commands::exists)
+        || cui::xml::macro_command(line)
+            .is_some_and(|verb| crate::ui::user_commands::exists(&verb))
 }
 
 /// Whether the command a line starts is one of OCS's own.
@@ -391,14 +389,11 @@ pub fn built_in(line: &str) -> bool {
         static KNOWN: rustc_hash::FxHashSet<&'static str> =
             crate::command::all_registered_command_names().into_iter().collect();
     }
-    let Some(line) = cui::xml::macro_line(line) else {
+    let Some(verb) = cui::xml::macro_command(line) else {
         return false;
     };
-    let Some(verb) = line.split_whitespace().next() else {
-        return false;
-    };
-    let verb = verb.trim_start_matches('\'').to_uppercase();
-    KNOWN.with(|known| known.contains(verb.as_str()))
+    let verb = verb.trim_start_matches('\'');
+    KNOWN.with(|known| known.contains(verb))
 }
 
 /// A menu item as the command search lists it.
@@ -419,7 +414,10 @@ pub fn entry_for_line(
 ) -> Option<(String, Option<&'static [u8]>)> {
     fn walk(items: &[cui::MenuItem], line: &str) -> Option<(String, Option<&'static [u8]>)> {
         items.iter().find_map(|item| match item {
-            cui::MenuItem::Item(tool) if tool.command.eq_ignore_ascii_case(line) => {
+            cui::MenuItem::Item(tool)
+                if cui::xml::macro_as_line(&tool.command)
+                    .is_some_and(|own| own.eq_ignore_ascii_case(line)) =>
+            {
                 Some((shown_title(&tool.title), item_icon(tool)))
             }
             cui::MenuItem::Sub(sub) => walk(&sub.items, line),
@@ -592,14 +590,15 @@ fn rows(
 fn item_icon(tool: &cui::Tool) -> Option<&'static [u8]> {
     match &tool.small {
         Some(cui::Image::Builtin(name)) => crate::ui::icons::builtin_icon(name),
-        Some(cui::Image::File(_)) => None,
+        Some(cui::Image::File(file)) => crate::ui::user_commands::art_for_picture(file),
         None => command_icon(&tool.command),
     }
 }
 
 /// The ribbon icon of the command a menu line starts.
 fn command_icon(line: &str) -> Option<&'static [u8]> {
-    crate::modules::registry::command_icon(line.split_whitespace().next()?)
+    let verb = cui::xml::macro_command(line)?;
+    crate::modules::registry::command_icon(verb.trim_start_matches('\''))
 }
 
 /// `content` with the plain pointer: a row that takes no click would let the

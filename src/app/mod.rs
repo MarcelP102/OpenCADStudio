@@ -844,9 +844,6 @@ pub(crate) struct MenuEditing {
     /// The menu-bar menu Alt+letter opened as a keyboard-driven shortcut
     /// menu; the shortcut menu shows it instead of its own rows.
     pub(super) menu_bar_popup: Option<usize>,
-    /// The window for the user's own commands, keys and aliases while it
-    /// is open.
-    ribbon_customize: Option<crate::ui::window::ribbon_customize::State>,
 }
 
 
@@ -1307,6 +1304,9 @@ pub(crate) struct ScriptRunner {
     pub(super) script_running: bool,
     /// The next row waits for an open or save to finish.
     pub(super) script_paused: bool,
+    /// A macro's pause (`\`): the next row waits for the user's input to
+    /// the command running.
+    pub(in crate::app) waits_for_user: bool,
     /// The user's commands whose rows are running, the outermost first.
     pub(in crate::app) user_runs: Vec<commands::UserRun>,
     /// The next Escape is the runner's own, which ends TEXT after its row:
@@ -2758,7 +2758,6 @@ impl OpenCADStudio {
                 command_names: crate::app::commands::command_names(),
                 object_menus: Vec::new(),
                 menu_bar_popup: None,
-                ribbon_customize: None,
             },
             interaction_index: InteractionIndexState {
                 active_interaction_index: None,
@@ -2967,6 +2966,7 @@ impl OpenCADStudio {
                 script_queue: std::collections::VecDeque::new(),
                 script_running: false,
                 script_paused: false,
+                waits_for_user: false,
                 user_runs: Vec::new(),
                 escape_keeps_rows: false,
             },

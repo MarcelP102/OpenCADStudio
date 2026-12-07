@@ -716,7 +716,10 @@ pub fn toggle_my_tools(
     panel_title: &str,
 ) -> Result<bool, EditError> {
     let command = command.trim();
-    let same = |tool: &Tool| tool.command.trim().eq_ignore_ascii_case(command);
+    let same = |tool: &Tool| {
+        super::xml::macro_as_line(&tool.command)
+            .is_some_and(|line| line.eq_ignore_ascii_case(command))
+    };
     fn holds(rows: &[PanelRow], same: &dyn Fn(&Tool) -> bool) -> bool {
         rows.iter()
             .flat_map(|r| r.items.iter())
@@ -1005,7 +1008,10 @@ mod tests {
             .expect("panel")
             .clone();
         assert_eq!(panel.tools().len(), 1);
-        assert!(panel.tools()[0].command.eq_ignore_ascii_case("line"));
+        assert!(crate::ui::cui::command::same_macro(
+            &panel.tools()[0].command,
+            "line"
+        ));
     }
 
     #[test]

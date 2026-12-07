@@ -193,9 +193,32 @@ impl OpenCADStudio {
                 Task::batch(tasks)
             }
             Message::MenuCommand(line) => {
-                // A macro from a customization file runs as the line it
-                // stands for (`^C^C_LINE` → `LINE`).
-                let line = crate::ui::cui::xml::macro_line(&line).unwrap_or(line);
+                // A macro of a customization file types its entries one by
+                // one (`^C^C_LINE;\;\;;`); one that types a single
+                // command runs as that command line.
+                let line = if crate::ui::cui::xml::is_macro(&line) {
+                    let Some(run) = crate::ui::cui::xml::macro_rows(&line) else {
+                        return Task::none();
+                    };
+                    // Pauses, Enters and LISP go through the runner, entry
+                    // by entry; answers alone follow their command on its
+                    // line.
+                    let one_line = run
+                        .rows
+                        .iter()
+                        .all(|row| !row.is_empty() && row != "\\" && !row.starts_with('('));
+                    if !one_line {
+                        return self.run_macro(&line, run);
+                    }
+                    if run.cancel && self.tabs[self.active_tab].active_cmd.is_some() {
+                        let _ = self.update(Message::CommandLine(
+                            crate::ui::command_line::CommandLineMsg::Escape,
+                        ));
+                    }
+                    run.rows.join(" ")
+                } else {
+                    line
+                };
                 let sweep = self.sync_active_field_if_any();
                 self.ribbon.close_dropdown();
                 // As a typed command does: the application menu, the
@@ -569,7 +592,6 @@ impl OpenCADStudio {
             // ── Command Alias Editor (ALIASEDIT) ──────────────────────────────
             Message::Alias(msg) => self.update_alias(msg),
             Message::HatchPanel(msg) => self.on_hatch_panel(msg),
-            Message::RibbonCustomize(msg) => self.on_ribbon_customize(msg),
             Message::Cui(msg) => self.update_cui(msg),
             Message::Toolbars(msg) => self.update_toolbars(msg),
             // ── Named Parameters (PARAMETERS) ─────────────────────────────────
@@ -811,29 +833,6 @@ impl OpenCADStudio {
                 #[cfg(target_arch = "wasm32")]
                 if self.active_modal == Some(super::super::ModalKind::AutosaveRestore) {
                     return self.update(Message::Web(WebMsg::AutosaveDefer));
-                }
-                // Customize User Interface saves as it goes: closing it
-                // applies the Keyboard shortcuts rows too, without asking.
-                if self.active_modal == Some(super::super::ModalKind::RibbonCustomize)
-                    && self
-                        .menus
-                        .ribbon_customize
-                        .as_ref()
-                        .is_some_and(|state| state.keys_loaded)
-                    && self.shortcut_editor_dirty()
-                {
-                    self.finish_shortcut_editor();
-                }
-                // ... and the Command aliases rows, a half-typed new row left out.
-                if self.active_modal == Some(super::super::ModalKind::RibbonCustomize)
-                    && self
-                        .menus
-                        .ribbon_customize
-                        .as_ref()
-                        .is_some_and(|state| state.aliases_loaded)
-                    && self.alias_editor_dirty()
-                {
-                    self.apply_alias_editor_rows();
                 }
                 // Closing the shortcut editor with un-applied rows needs an
                 // explicit discard; a second close attempt (or the overlay's

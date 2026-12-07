@@ -122,8 +122,6 @@ mod text_edit;
 mod text_layer;
 mod traverse;
 pub(crate) mod ucsfollow;
-mod cui_transfer;
-mod user_command_edit;
 mod user_commands;
 pub(in crate::app) use user_commands::UserRun;
 mod view;
@@ -213,13 +211,17 @@ pub(crate) fn starts_something(names: &std::collections::HashSet<String>, line: 
     // As written (after a leading `^C^C`), and without its `_`, `-` or `'`
     // prefix: either may be what a command, the ribbon or a point modifier
     // knows.
+    // A macro as the command line it stands for (`^C^C_MESH;_BOX` →
+    // `MESH BOX`).
+    let plain = crate::ui::cui::xml::macro_as_line(line).unwrap_or_default();
     let mut text = line.trim();
     while let Some(rest) = text.strip_prefix("^C").or_else(|| text.strip_prefix("^c")) {
         text = rest;
     }
     let raw = text.trim_start_matches('\'').to_ascii_uppercase();
     let bare = raw.trim_start_matches(['_', '\'', '-']).to_string();
-    [raw, bare].iter().any(|upper| {
+    let plain = plain.trim_start_matches('\'').to_ascii_uppercase();
+    [raw, bare, plain].iter().filter(|upper| !upper.is_empty()).any(|upper| {
         let verb = upper.split([' ', ';']).next().unwrap_or_default();
         names.contains(verb)
             || crate::modules::registry::ribbon_commands().contains_key(upper)

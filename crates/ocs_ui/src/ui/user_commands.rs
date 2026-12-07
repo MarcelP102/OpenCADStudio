@@ -1,8 +1,11 @@
 //! Commands the user made: a name, a label, a tooltip and the lines it types.
 //!
-//! They are kept in the ribbon's layout ([`super::ribbon::RibbonLayout`]);
-//! [`publish`] makes them known to everything that shows a command by its
-//! name (the ribbon, the toolbars, the command line).
+//! They are commands of the user's customization file, typed by a name of
+//! their own or drawn with a picture of the user's
+//! ([`super::cui::command::user_commands`]); the ribbon keeps them as its
+//! layout's ([`super::ribbon::RibbonLayout`]) and [`publish`] makes them
+//! known to everything that shows a command by its name or picture (the
+//! ribbon, the toolbars, the menus, the command line).
 
 use iced::widget::{container, text};
 use iced::{Border, Element, Theme};
@@ -149,8 +152,9 @@ impl Shown {
             // hundred bytes per new name or picture of a command.
             art: Box::leak(
                 format!(
-                    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" id=\"{}\"/>",
-                    command.name
+                    "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" id=\"{}{}\"/>",
+                    command.name,
+                    command.icon.as_deref().unwrap_or_default()
                 )
                 .into_bytes()
                 .into_boxed_slice(),
@@ -208,6 +212,10 @@ pub fn publish(commands: &[UserCommand]) {
 
 fn with<T>(name: &str, read: impl FnOnce(&Shown) -> T) -> Option<T> {
     let name = name.trim();
+    if name.is_empty() {
+        // A command kept for its picture alone has no name.
+        return None;
+    }
     SHOWN.with_borrow(|shown| {
         shown
             .iter()
@@ -218,7 +226,24 @@ fn with<T>(name: &str, read: impl FnOnce(&Shown) -> T) -> Option<T> {
 
 /// The names of the user's commands.
 pub fn names() -> Vec<String> {
-    SHOWN.with_borrow(|shown| shown.iter().map(|s| s.command.name.clone()).collect())
+    SHOWN.with_borrow(|shown| {
+        shown
+            .iter()
+            .map(|s| s.command.name.clone())
+            .filter(|name| !name.is_empty())
+            .collect()
+    })
+}
+
+/// What stands for the user's picture `file` where an icon's bytes are
+/// asked for: drawn by [`element`] wherever an icon is.
+pub fn art_for_picture(file: &str) -> Option<&'static [u8]> {
+    SHOWN.with_borrow(|shown| {
+        shown
+            .iter()
+            .find(|s| s.command.icon.as_deref() == Some(file))
+            .map(|s| s.art)
+    })
 }
 
 /// Whether `name` is a command of the user's.

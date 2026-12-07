@@ -234,7 +234,9 @@ fn the_qat_matches_the_ribbon_default() {
         .items
         .iter()
         .map(|item| match item {
-            ToolbarItem::Tool(tool) => QatItem::Command(tool.command.clone()),
+            ToolbarItem::Tool(tool) => QatItem::Command(
+                crate::ui::cui::xml::macro_as_line(&tool.command).unwrap_or_default(),
+            ),
             ToolbarItem::Control(ControlKind::UndoList) => QatItem::Builtin(QatBuiltin::Undo),
             ToolbarItem::Control(ControlKind::RedoList) => QatItem::Builtin(QatBuiltin::Redo),
             ToolbarItem::Separator => QatItem::Separator,

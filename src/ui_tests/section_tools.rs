@@ -23,7 +23,9 @@ fn the_model_tab_has_a_section_panel_that_runs_each_section_tool() {
             RibbonItem::Tool(tool)
             | RibbonItem::LabeledTool(tool)
             | RibbonItem::LargeTool(tool) => match &tool.event {
-                ModuleEvent::Command(command) => command.clone(),
+                ModuleEvent::Command(command) => {
+                    crate::ui::cui::xml::macro_command(command).unwrap_or_default()
+                }
                 _ => panic!("{} does not run a command", tool.id),
             },
             _ => panic!("the Section panel holds only buttons"),
@@ -65,7 +67,7 @@ fn the_draw_menu_offers_each_section_tool() {
     let lines: Vec<String> = crate::ui::menu_bar::search_entries(&menus)
         .into_iter()
         .filter(|entry| entry.path == path)
-        .map(|entry| entry.line)
+        .filter_map(|entry| crate::ui::cui::xml::macro_as_line(&entry.line))
         .collect();
     assert_eq!(lines, SECTION_TOOLS);
 }

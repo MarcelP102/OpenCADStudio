@@ -1542,7 +1542,7 @@ const WINDOW_SLACK: f32 = 8.0;
 #[cfg(not(target_arch = "wasm32"))]
 fn window_frame(kind: ModalKind) -> f32 {
     match kind {
-        ModalKind::RibbonCustomize | ModalKind::Options => 0.0,
+        ModalKind::Options => 0.0,
         _ => 2.0 * WINDOW_PAD + WINDOW_SLACK,
     }
 }

@@ -1272,10 +1272,9 @@ impl OpenCADStudio {
     /// once nothing is half done (a new row without alias or command waits,
     /// an alias used twice waits until one of them changes).
     fn autosave_cui_aliases(&mut self) {
-        if !self.dialog_open(super::super::ModalKind::RibbonCustomize)
+        if !self.dialog_open(super::super::ModalKind::Cui)
             || !self
-                .menus
-                .ribbon_customize
+                .cui_editor
                 .as_ref()
                 .is_some_and(|state| state.aliases_loaded)
         {
@@ -1376,7 +1375,7 @@ impl OpenCADStudio {
             AliasEffect::Imported(result) => {
                 // A picker can finish after the modal was dismissed.
                 if self.active_modal == Some(super::super::ModalKind::Aliases)
-                    || self.dialog_open(super::super::ModalKind::RibbonCustomize)
+                    || self.dialog_open(super::super::ModalKind::Cui)
                 {
                     match result {
                         Some(Ok(bytes)) => self.import_alias_pgp(&bytes),
@@ -1429,7 +1428,11 @@ impl OpenCADStudio {
     /// twice waits (the footer says so) until it is resolved.
     fn autosave_cui_keys(&mut self) {
         let editor = &self.shortcut_editor;
-        if !self.dialog_open(super::super::ModalKind::RibbonCustomize)
+        if !self.dialog_open(super::super::ModalKind::Cui)
+            || !self
+                .cui_editor
+                .as_ref()
+                .is_some_and(|state| state.keys_loaded)
             || editor.shortcut_pending_add
             || editor.shortcut_capture_row.is_some()
             || !self.shortcut_editor_dirty()
@@ -1461,7 +1464,7 @@ impl OpenCADStudio {
                 ])
             }
             ShortcutEffect::Close => {
-                if !self.dialog_open(super::super::ModalKind::RibbonCustomize) {
+                if !self.dialog_open(super::super::ModalKind::Cui) {
                     self.close_active_modal();
                 }
                 Task::none()
@@ -1470,7 +1473,7 @@ impl OpenCADStudio {
                 self.finish_shortcut_editor();
                 // Customize User Interface stays open: its keys page applies
                 // in place.
-                if close && !self.dialog_open(super::super::ModalKind::RibbonCustomize) {
+                if close && !self.dialog_open(super::super::ModalKind::Cui) {
                     self.close_active_modal();
                 }
                 Task::none()
@@ -1501,7 +1504,7 @@ impl OpenCADStudio {
             ShortcutEffect::Imported(result) => {
                 // A picker can finish after the modal was dismissed.
                 if self.dialog_open(super::super::ModalKind::Shortcuts)
-                    || self.dialog_open(super::super::ModalKind::RibbonCustomize)
+                    || self.dialog_open(super::super::ModalKind::Cui)
                 {
                     match result {
                         Some(Ok(bytes)) => self.import_shortcut_rows(&bytes),

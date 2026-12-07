@@ -15,24 +15,24 @@ use crate::ui::style::toolbar_metrics as tm;
 
 /// The message that runs `command` (a command line or a macro).
 ///
-/// A command the ribbon knows runs as the ribbon's button does; another
-/// line runs as a menu item does, a space separating the answers to its
-/// prompts. A macro's leading `^C^C` (cancel) is dropped: starting a
-/// command cancels the one running anyway.
+/// A command the ribbon knows, alone, runs as the ribbon's button does;
+/// anything else runs as a menu item does, the macro as it is
+/// ([`crate::ui::cui::xml::macro_rows`]).
 pub fn run_message(id: &str, command: &str) -> Message {
-    let mut line = command.trim();
-    while let Some(rest) = line.strip_prefix("^C").or_else(|| line.strip_prefix("^c")) {
-        line = rest.trim_start();
-    }
-    let line = line.trim().to_string();
-    if crate::modules::registry::ribbon_commands().contains_key(&line.to_ascii_uppercase()) {
-        Message::Ribbon(RibbonMsg::ToolClick {
+    let line = command.trim().to_string();
+    let single = match crate::ui::cui::xml::macro_rows(&line) {
+        Some(run) if run.rows.len() == 1 => run.rows.into_iter().next(),
+        _ => None,
+    };
+    if let Some(word) = single.filter(|word| {
+        crate::modules::registry::ribbon_commands().contains_key(&word.to_ascii_uppercase())
+    }) {
+        return Message::Ribbon(RibbonMsg::ToolClick {
             tool_id: id.to_string(),
-            event: ModuleEvent::Command(line),
-        })
-    } else {
-        Message::MenuCommand(line)
+            event: ModuleEvent::Command(word),
+        });
     }
+    Message::MenuCommand(line)
 }
 
 /// A shipped title translated; a user's title as typed.
@@ -74,7 +74,7 @@ pub const PLACEHOLDER: &str = "ui/tool_placeholder";
 pub fn tool_picture(tool: &Tool, own: Option<&Image>) -> &'static [u8] {
     let bytes = match own {
         Some(Image::Builtin(name)) => crate::ui::icons::builtin_icon(name),
-        Some(Image::File(_)) => None,
+        Some(Image::File(file)) => crate::ui::user_commands::art_for_picture(file),
         None => tool_icon(tool),
     };
     bytes.unwrap_or_else(placeholder_icon)

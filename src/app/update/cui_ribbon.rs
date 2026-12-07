@@ -645,6 +645,7 @@ impl OpenCADStudio {
             | RibbonEdit::ToolTitle(_)
             | RibbonEdit::Name(_)
             | RibbonEdit::Command(_)
+            | RibbonEdit::Cli(_)
             | RibbonEdit::Help(_)
             | RibbonEdit::SmallImage(_)
             | RibbonEdit::LargeImage(_) => {}
@@ -722,6 +723,7 @@ impl OpenCADStudio {
             }
             RibbonEdit::Name(text) => self.edit_picked_command(|command| command.name = text),
             RibbonEdit::Command(text) => self.edit_picked_command(|command| command.macro_ = text),
+            RibbonEdit::Cli(text) => self.edit_picked_command(|command| command.cli = text),
             RibbonEdit::Help(text) => self.edit_picked_command(|command| command.help = text),
             RibbonEdit::SmallImage(text) => {
                 self.edit_picked_command(|command| command.small = Image::from_attr(&text))
@@ -825,7 +827,7 @@ mod tests {
             .clone();
         assert!(matches!(
             &panel.rows[0].items[0],
-            PanelItem::Button { tool, style: ButtonStyle::SmallWithText } if tool.command == "CIRCLE"
+            PanelItem::Button { tool, style: ButtonStyle::SmallWithText } if crate::ui::cui::command::same_macro(&tool.command, "CIRCLE")
         ));
         assert_eq!(
             app.cui

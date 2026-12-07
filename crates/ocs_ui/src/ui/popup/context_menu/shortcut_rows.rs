@@ -246,7 +246,18 @@ impl Build<'_> {
 
     /// A tool's row now, or none (Repeat before any command ran).
     fn item(&self, tool: &Tool) -> Option<MenuItem> {
-        let macro_ = tool.command.trim();
+        // A macro that cancels and types one command is that command
+        // (`^C^C_OFFSET` → `OFFSET`); the rows below know it so. Point
+        // input such as `_endp` keeps its own form, and longer macros stay
+        // whole and run as macros.
+        let plain = match tool.command.trim() {
+            ";" | "^C" | "^C^C;" => None,
+            command if command.starts_with(['^', '*']) => {
+                cui::xml::macro_as_line(command).filter(|line| !line.contains(char::is_whitespace))
+            }
+            _ => None,
+        };
+        let macro_ = plain.as_deref().unwrap_or(tool.command.trim());
         let upper = macro_.to_ascii_uppercase();
         let (label, mnemonic) = label_of(&tool.title);
         let grip = match self.ctx {

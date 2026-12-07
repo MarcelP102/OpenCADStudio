@@ -236,6 +236,8 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             continue;
         }
         match node {
+            // Pages of rows of their own, without a tree.
+            Node::Keyboard | Node::Aliases => {}
             Node::Toolbars => {
                 for toolbar in &ctx.cui.toolbars {
                     toolbar_rows(ctx, toolbar, &mut rows);

@@ -273,7 +273,10 @@ fn write_command(out: &mut String, c: &CommandDef, depth: usize) {
             true,
         );
     }
-    let cli = cli_command(&c.macro_);
+    let cli = match c.cli.trim() {
+        "" => cli_command(&c.macro_),
+        own => own.to_ascii_uppercase(),
+    };
     if !cli.is_empty() {
         text_element(out, depth + 2, "CLICommand", &cli);
     }

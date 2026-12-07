@@ -61,7 +61,7 @@ pub fn draft_picture(tool: &ToolDraft) -> &'static [u8] {
         Some(crate::ui::cui::Image::Builtin(name)) => crate::ui::icons::builtin_icon(&name),
         _ => None,
     }
-    .or_else(|| crate::modules::registry::command_icon(&tool.command))
+    .or_else(|| crate::ui::cui::command_icon(&tool.command))
     .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon)
 }
 
@@ -165,7 +165,7 @@ pub fn rows<'a>(ctx: &Ctx<'a>, mode: Mode<'_>) -> Vec<Element<'a, Message>> {
                 .view(),
         );
         for tool in ctx.commands {
-            let bytes = crate::modules::registry::command_icon(&tool.command)
+            let bytes = crate::ui::cui::command_icon(&tool.command)
                 .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon);
             tool_row(tool.clone(), &all, bytes, &mut out);
         }

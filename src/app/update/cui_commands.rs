@@ -127,6 +127,7 @@ impl OpenCADStudio {
             // rows are no commands of the list.
             Msg::ToolTitle(_)
             | Msg::Command(_)
+            | Msg::Cli(_)
             | Msg::Help(_)
             | Msg::SmallImage(_)
             | Msg::LargeImage(_)
@@ -135,12 +136,15 @@ impl OpenCADStudio {
                 self.edit_picked_command(move |command| match msg {
                     Msg::ToolTitle(text) => command.name = text,
                     Msg::Command(text) => command.macro_ = text,
+                    Msg::Cli(text) => command.cli = text.trim().to_ascii_uppercase(),
                     Msg::Help(text) => command.help = text,
                     Msg::SmallImage(text) => command.small = Image::from_attr(&text),
                     Msg::LargeImage(text) => command.large = Image::from_attr(&text),
                     _ => {}
                 });
             }
+            Msg::BrowsePicture(id, large) => return Ok(browse_picture(id, large)),
+            Msg::PicturePicked(id, large, picked) => self.take_picture(&id, large, picked),
             // A row of the tree picked: its properties show, not the
             // command list's pick.
             Msg::SelectItem(..)
@@ -170,6 +174,37 @@ impl OpenCADStudio {
             iced::widget::Id::new(crate::ui::window::cui_editor::tools::LIST_ID),
             iced::widget::scrollable::RelativeOffset::START,
         )
+    }
+
+    /// A picture file picked for command `id`: a copy is kept in the
+    /// user's icon folder and the command shows it. One that cannot be
+    /// read says why in the window.
+    fn take_picture(&mut self, id: &str, large: bool, picked: Option<Result<Vec<u8>, String>>) {
+        let stored = match picked {
+            None => return,
+            Some(Ok(bytes)) => crate::ui::user_icons::store(&bytes)
+                .map_err(|refused| crate::i18n::plain(refused.text())),
+            Some(Err(error)) => Err(error),
+        };
+        match stored {
+            Ok(file) => {
+                let image = Some(Image::File(file));
+                self.edit_cui(|user, resolved| {
+                    edit_command::set_command(user, resolved, id, |command| {
+                        if large {
+                            command.large = image;
+                        } else {
+                            command.small = image;
+                        }
+                    })
+                });
+            }
+            Err(error) => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.error = Some(error);
+                }
+            }
+        }
     }
 
     /// The command the properties show: the Command List's pick, else the
@@ -232,7 +267,7 @@ impl OpenCADStudio {
                     _ => None,
                 }
             }
-            Node::Workspaces => None,
+            Node::Workspaces | Node::Keyboard | Node::Aliases => None,
         }
     }
 
@@ -275,7 +310,7 @@ impl OpenCADStudio {
                 });
             }
             Node::RibbonTabs | Node::RibbonPanels => self.edit_picked_tool(change, None),
-            Node::Workspaces => {}
+            Node::Workspaces | Node::Keyboard | Node::Aliases => {}
         }
     }
 }
@@ -506,4 +541,40 @@ mod tests {
         editor(&mut app, Msg::Search("line".into()));
         assert_eq!(app.cui_editor.as_ref().unwrap().list_view.0, 0.0);
     }
+}
+
+/// Ask for a picture file for command `id`'s small or `large` picture.
+#[cfg(not(target_arch = "wasm32"))]
+fn browse_picture(id: String, large: bool) -> Task<Message> {
+    use crate::ui::user_icons;
+    Task::perform(
+        async {
+            let handle = crate::sys::file_dialog()
+                .add_filter(
+                    crate::i18n::plain(crate::tr!("user-commands", "pictures")),
+                    user_icons::TYPES,
+                )
+                .pick_file()
+                .await?;
+            let path = crate::sys::handle_path(&handle);
+            // The size first: a file that is far too big is not read.
+            let size = std::fs::metadata(&path).map_or(0, |data| data.len());
+            if size > user_icons::MAX_BYTES as u64 {
+                return Some(Err(crate::i18n::plain(user_icons::Refused::TooBig.text())));
+            }
+            Some(std::fs::read(path).map_err(|error| error.to_string()))
+        },
+        move |picked| {
+            Message::Cui(crate::ui::cui::Msg::Editor(Msg::PicturePicked(
+                id.clone(),
+                large,
+                picked,
+            )))
+        },
+    )
+}
+
+#[cfg(target_arch = "wasm32")]
+fn browse_picture(_id: String, _large: bool) -> Task<Message> {
+    Task::none()
 }

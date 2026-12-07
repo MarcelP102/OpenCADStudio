@@ -1506,24 +1506,6 @@ impl OpenCADStudio {
                 });
                 Task::none()
             }
-            RibbonMsg::CommandsOpen => {
-                // Already open (from Options, ALIASEDIT, the ribbon): it
-                // comes forward as it was left.
-                if self.menus.ribbon_customize.is_some()
-                    && self.focus_dialog(crate::app::ModalKind::RibbonCustomize)
-                {
-                    return Task::none();
-                }
-                let selected = (!self.ribbon.custom_panels().is_empty()).then_some(0);
-                let own = self.reopened_command_editor();
-                self.menus.ribbon_customize = Some(crate::ui::window::ribbon_customize::State {
-                    selected,
-                    own,
-                    ..Default::default()
-                });
-                self.active_modal = Some(crate::app::ModalKind::RibbonCustomize);
-                Task::none()
-            }
             RibbonMsg::VisibleChanged(shown) => {
                 self.prefs.ribbon_closed = !shown;
                 self.persist_settings_if_changed();

@@ -104,19 +104,46 @@ pub fn without_diesel(label: &str) -> std::borrow::Cow<'_, str> {
     std::borrow::Cow::Owned(text.to_string())
 }
 
-/// The command line OCS runs for a macro: `^C^C_polysolid;_E;^S` →
-/// `POLYSOLID E`. The cancels, control codes and the `_` and `.` that mark
-/// an untranslated or built-in word go (a `'` stays: the command runs
-/// transparently); `;` and spaces separate answers; the line stops at
-/// the first pause (`\`), where OCS leaves the command at its prompt. A line
-/// without macro marks comes back as it is. `None` for a macro OCS cannot
-/// run as a line: a menu swap or DIESEL (`$M=…`), or only cancels.
-pub fn macro_line(macro_: &str) -> Option<String> {
-    let mut text = macro_.trim().trim_start_matches('*');
+/// What a macro types, entry by entry ([`macro_rows`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct MacroRun {
+    /// It starts with `^C`: what runs is cancelled first.
+    pub cancel: bool,
+    /// The entries, each answered with Enter: a command, an answer, an
+    /// empty entry (Enter alone), a LISP expression, or `\` (wait for the
+    /// user's input).
+    pub rows: Vec<String>,
+}
+
+/// Whether `line` is written as a macro (cancels, `;`, control codes, or a
+/// command marked `_`, `.`, `'` or `*`) rather than as a command line.
+pub fn is_macro(line: &str) -> bool {
+    let line = line.trim_start();
+    line.starts_with(['^', '*', '_', '.', '\'']) || line.contains([';', '^', '\n'])
+}
+
+/// A macro as the entries it types: `^C^C_LINE;\;\;;` → cancel, then
+/// `LINE`, a pause, a pause and Enter. `;` and `^M` end an entry (two in a
+/// row type an empty one: Enter alone); a space inside an entry is an
+/// Enter too, except where a command asks for text, as the script runner
+/// feeds it; `\` waits for the user's input; other control codes (`^P`,
+/// `^S`) are left out; a `*` in front runs it once. The `_` and `.` that
+/// mark an untranslated or built-in word go and the word is looked up in
+/// capitals, as is the command a macro starts (a `'` before it stays: it
+/// runs transparently). Quoted text and a LISP expression stay whole.
+/// `None` for what OCS cannot run: a menu swap or DIESEL (`$M=…`), or only
+/// cancels.
+pub fn macro_rows(macro_: &str) -> Option<MacroRun> {
+    let mut text = macro_.trim();
+    text = text.strip_prefix('*').unwrap_or(text);
+    let mut cancel = false;
     loop {
         let rest = text.trim_start();
         match rest.get(..2) {
-            Some(head) if head.eq_ignore_ascii_case("^C") => text = &rest[2..],
+            Some(head) if head.eq_ignore_ascii_case("^C") => {
+                cancel = true;
+                text = &rest[2..];
+            }
             _ => break,
         }
     }
@@ -124,41 +151,145 @@ pub fn macro_line(macro_: &str) -> Option<String> {
     if text.starts_with('$') {
         return None;
     }
-    if text.starts_with('(') {
-        return Some(text.to_string());
-    }
-    let text = text.split('\\').next().unwrap_or_default();
-    let mut plain = String::with_capacity(text.len());
+    let mut rows: Vec<String> = Vec::new();
+    let mut entry = String::new();
+    // A pause or a LISP expression stands alone: the end mark after it is
+    // not an Enter of its own.
+    let mut closed = false;
+    let mut quoted = false;
+    let mut depth = 0usize;
     let mut chars = text.chars();
+    let end = |entry: &mut String, rows: &mut Vec<String>| {
+        rows.push(std::mem::take(entry).trim().to_string());
+    };
     while let Some(c) = chars.next() {
-        match c {
-            // A control code: `^S` (select), `^P` (echo), `^M` (Enter).
-            '^' => match chars.next() {
-                Some('M' | 'm') => plain.push(' '),
+        if quoted {
+            entry.push(c);
+            quoted = c != '"';
+            continue;
+        }
+        if depth > 0 {
+            entry.push(c);
+            match c {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                '"' => quoted = true,
                 _ => {}
+            }
+            if depth == 0 {
+                end(&mut entry, &mut rows);
+                closed = true;
+            }
+            continue;
+        }
+        match c {
+            ';' | '\n' => {}
+            '\r' => continue,
+            '^' => match chars.next() {
+                Some('M' | 'm') => {}
+                _ => continue,
             },
-            ';' => plain.push(' '),
-            c => plain.push(c),
+            '\\' => {
+                if !entry.trim().is_empty() {
+                    end(&mut entry, &mut rows);
+                }
+                entry.clear();
+                rows.push("\\".to_string());
+                closed = true;
+                continue;
+            }
+            ' ' | '\t' if entry.trim().is_empty() => {
+                // Spaces after a pause or a LISP expression, or at the
+                // start of an entry.
+                continue;
+            }
+            '(' if entry.trim().is_empty() => {
+                entry.clear();
+                depth = 1;
+                entry.push(c);
+                continue;
+            }
+            c => {
+                if c == '"' {
+                    quoted = true;
+                }
+                closed = false;
+                entry.push(c);
+                continue;
+            }
+        }
+        // An end mark.
+        if closed && entry.trim().is_empty() {
+            closed = false;
+            entry.clear();
+        } else {
+            end(&mut entry, &mut rows);
         }
     }
-    let mut words = plain.split_whitespace();
-    let first = words.next()?;
-    let quote = if first.starts_with('\'') { "'" } else { "" };
-    let first = first.trim_start_matches(['_', '.', '\'']);
-    if first.is_empty() {
+    if !entry.trim().is_empty() {
+        end(&mut entry, &mut rows);
+    }
+    let mut first = true;
+    for row in &mut rows {
+        if row.is_empty() || row == "\\" || row.starts_with('(') {
+            continue;
+        }
+        *row = row
+            .split(' ')
+            .enumerate()
+            .map(|(i, word)| marked_word(word, first && i == 0))
+            .collect::<Vec<_>>()
+            .join(" ");
+        first = false;
+    }
+    rows.retain(|row| row != "'");
+    if rows.iter().all(String::is_empty) {
         return None;
     }
-    // Commands and the keywords marked `_` are looked up in capitals; other
-    // words (a layer's name) stay as written.
-    let first = format!("{quote}{}", first.to_ascii_uppercase());
-    let line = std::iter::once(first)
-        .chain(words.map(|word| match word.strip_prefix('_') {
-            Some(keyword) => keyword.to_ascii_uppercase(),
-            None => word.to_string(),
-        }))
-        .collect::<Vec<_>>()
-        .join(" ");
-    Some(line)
+    Some(MacroRun { cancel, rows })
+}
+
+/// A word of a macro as OCS reads it: one marked `_` or `.` (and the
+/// command, `command`) in capitals without the mark; a `'` before it stays.
+fn marked_word(word: &str, command: bool) -> String {
+    if word.starts_with('"') {
+        return word.to_string();
+    }
+    let quote = if word.starts_with('\'') { "'" } else { "" };
+    let bare_quote = word.trim_start_matches('\'');
+    let bare = bare_quote.trim_start_matches(['_', '.']);
+    if command || bare.len() != word.len() {
+        format!("{quote}{}", bare.to_ascii_uppercase())
+    } else {
+        word.to_string()
+    }
+}
+
+/// The command line a macro stands for when it types one command and its
+/// answers (`^C^C_ZOOM;_P` → `ZOOM P`); a command line comes back as it
+/// is. `None` for one with pauses, Enters or LISP.
+pub fn macro_as_line(macro_: &str) -> Option<String> {
+    if !is_macro(macro_) {
+        return Some(macro_.trim().to_string());
+    }
+    let run = macro_rows(macro_)?;
+    run.rows
+        .iter()
+        .all(|row| !row.is_empty() && row != "\\" && !row.starts_with('('))
+        .then(|| run.rows.join(" "))
+}
+
+/// The command a macro starts, as OCS looks it up: `^C^C_line` → `LINE`,
+/// `'_zoom` → `'ZOOM`.
+pub fn macro_command(macro_: &str) -> Option<String> {
+    if !is_macro(macro_) {
+        let verb = macro_.split_whitespace().next()?;
+        return Some(verb.to_ascii_uppercase());
+    }
+    macro_rows(macro_)?
+        .rows
+        .into_iter()
+        .find(|row| !row.is_empty() && row != "\\")
 }
 
 /// A shortcut as the file writes it: the modifiers (`Ctrl+Shift`), and

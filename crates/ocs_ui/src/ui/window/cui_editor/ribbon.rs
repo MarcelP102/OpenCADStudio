@@ -47,6 +47,8 @@ pub enum RibbonEdit {
     Name(String),
     ToolTitle(String),
     Command(String),
+    /// The name a button's command is typed by.
+    Cli(String),
     Help(String),
     SmallImage(String),
     LargeImage(String),
@@ -69,6 +71,7 @@ pub enum Field {
     Launcher,
     ToolTitle,
     Command,
+    Cli,
     Help,
     SmallImage,
     LargeImage,
@@ -84,6 +87,7 @@ impl Field {
             Field::Launcher => RibbonEdit::Launcher(text),
             Field::ToolTitle => RibbonEdit::ToolTitle(text),
             Field::Command => RibbonEdit::Command(text),
+            Field::Cli => RibbonEdit::Cli(text),
             Field::Help => RibbonEdit::Help(text),
             Field::SmallImage => RibbonEdit::SmallImage(text),
             Field::LargeImage => RibbonEdit::LargeImage(text),
@@ -535,6 +539,7 @@ fn tool_props<'a>(ctx: &Ctx<'a>, tool: &crate::ui::cui::Tool) -> Vec<Element<'a,
     let draft = |which: CmdField, value: &str| {
         let which = match which {
             CmdField::Name => Field::Name,
+            CmdField::Cli => Field::Cli,
             CmdField::Macro => Field::Command,
             CmdField::Help => Field::Help,
             CmdField::Small => Field::SmallImage,

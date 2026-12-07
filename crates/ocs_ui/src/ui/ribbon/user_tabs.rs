@@ -137,7 +137,7 @@ impl Ribbon {
             panel
                 .tools()
                 .iter()
-                .any(|tool| tool.command.trim().eq_ignore_ascii_case(command))
+                .any(|tool| crate::ui::cui::command::same_macro(&tool.command, command))
         })
     }
 

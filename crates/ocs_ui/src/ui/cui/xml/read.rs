@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::names::{control_from_name, is_shortcut_menu_alias, KeyCombo};
+use super::names::{cli_command, control_from_name, is_shortcut_menu_alias, KeyCombo};
 use super::{attr, child_text, yes, CuiError, Node, Reader};
 use crate::ui::cui::command::CommandDef;
 use crate::ui::cui::ribbon::{
@@ -123,14 +123,24 @@ impl<'a, 'input> Reader<'a, 'input> {
                 .and_then(|c| c.attribute(name))
                 .and_then(Image::from_attr)
         };
+        let macro_ = child_text(m, "Command");
+        // Kept only when it is not the command the macro starts: the
+        // name a command of the user's is typed by.
+        let cli = child_text(m, "CLICommand").trim().to_string();
+        let cli = if cli.eq_ignore_ascii_case(&cli_command(&macro_)) {
+            String::new()
+        } else {
+            cli
+        };
         Ok(CommandDef {
             id,
             name: child_text(m, "Name"),
-            macro_: child_text(m, "Command"),
+            macro_,
             help: child_text(m, "HelpString"),
             small: image("Image", "ID").or_else(|| image("SmallImage", "Name")),
             large: image("LargeImage", "Name"),
             group: group.to_string(),
+            cli,
         })
     }
 

@@ -3,7 +3,6 @@ use crate::command::SelectionGathering;
 use super::*;
 use crate::ui::window::alias_editor::AliasMsg;
 use crate::ui::window::options::OptionsMsg;
-use crate::ui::ribbon::RibbonMsg;
 use crate::ui::window::layout_manager::LayoutManagerMsg;
 use crate::ui::window::named_parameters::NamedParametersMsg;
 use crate::ui::messages::PluginMsg;
@@ -1886,7 +1885,6 @@ fn dialog_help_topic(kind: ModalKind) -> Option<&'static str> {
         ModalKind::LayerStateManager | ModalKind::LayerStateEditor => "LAYERSTATE",
         ModalKind::LayerTranslator => "LAYTRANS",
         ModalKind::DrawingUnits => "UNITS",
-        ModalKind::RibbonCustomize => "CUI",
         ModalKind::BlockDefinition => "BLOCK",
         ModalKind::PdfAttach => "PDFATTACH",
         ModalKind::PointCloudAttach => "POINTCLOUDATTACH",

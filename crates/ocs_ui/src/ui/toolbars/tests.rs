@@ -454,18 +454,27 @@ mod flyouts {
         let flyout = circle_flyout();
         let mut last = BTreeMap::new();
         assert_eq!(
-            flyout_face(main_cui(), &flyout, &last).unwrap().command,
+            crate::ui::cui::xml::macro_command(
+                &flyout_face(main_cui(), &flyout, &last).unwrap().command
+            )
+            .unwrap(),
             "CIRCLE"
         );
         last.insert(flyout.id.clone(), "fly-circle.circle-ttr".to_string());
         assert_eq!(
-            flyout_face(main_cui(), &flyout, &last).unwrap().command,
+            crate::ui::cui::xml::macro_command(
+                &flyout_face(main_cui(), &flyout, &last).unwrap().command
+            )
+            .unwrap(),
             "CIRCLE_TTR"
         );
         // A tool no longer there: the first again.
         last.insert(flyout.id.clone(), "gone".to_string());
         assert_eq!(
-            flyout_face(main_cui(), &flyout, &last).unwrap().command,
+            crate::ui::cui::xml::macro_command(
+                &flyout_face(main_cui(), &flyout, &last).unwrap().command
+            )
+            .unwrap(),
             "CIRCLE"
         );
     }

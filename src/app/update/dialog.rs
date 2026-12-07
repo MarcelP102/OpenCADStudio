@@ -165,6 +165,11 @@ impl OpenCADStudio {
                 {
                     return self.dispatch_ribbon_command("TOOLPALETTESCLOSE");
                 }
+                // A button of the user's runs its macro as a menu item does
+                // (the ribbon's own `_` commands run as they are).
+                if cmd.trim_start().starts_with(['^', '*']) || cmd.contains([';', '\\']) {
+                    return self.update(Message::MenuCommand(cmd));
+                }
                 return self.dispatch_ribbon_command(&cmd);
             }
             ModuleEvent::OpenFileDialog => {

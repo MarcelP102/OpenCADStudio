@@ -124,7 +124,11 @@ mod tests {
         let first = cui.resolved().ribbon_panel(&tab.panels[0]).expect("panel");
         assert_eq!(first.title, "Draw");
         assert_eq!(first.rows.len(), 1);
-        let commands: Vec<&str> = first.tools().iter().map(|t| t.command.as_str()).collect();
+        let commands: Vec<String> = first
+            .tools()
+            .iter()
+            .filter_map(|t| crate::ui::cui::xml::macro_as_line(&t.command))
+            .collect();
         assert_eq!(commands, ["LINE", "CIRCLE"]);
         assert!(first.rows[0].items.iter().all(|item| matches!(
             item,

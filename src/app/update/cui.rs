@@ -51,6 +51,7 @@ impl OpenCADStudio {
         self.cui = loaded.cui;
         self.migrate_qat();
         self.migrate_context_menu();
+        self.migrate_user_commands();
         self.migrate_ribbon_panels();
         self.cui_changed();
         for problem in loaded.problems {
@@ -66,6 +67,8 @@ impl OpenCADStudio {
             return;
         }
         self.ribbon.menu_set = self.ribbon.menu_set.next(self.cui.resolved());
+        self.ribbon
+            .set_user_commands(crate::ui::cui::command::user_commands(self.cui.resolved()));
         self.apply_cui_qat();
         self.show_user_ribbon();
     }
@@ -80,6 +83,62 @@ impl OpenCADStudio {
         self.ribbon.set_user_ribbon(&tabs, &panels, |alias| {
             workspace.as_ref().is_none_or(|w| w.shows_ribbon_tab(alias))
         });
+    }
+
+    /// The commands an older settings file kept move into the user's
+    /// customization file, once: each a command of its own, typed by its
+    /// name. One whose name a command of the file is typed by already
+    /// stays out.
+    fn migrate_user_commands(&mut self) {
+        use crate::ui::cui::command::{id_for, CommandDef};
+        let resolved = self.cui.resolved();
+        let typed: std::collections::HashSet<String> = resolved
+            .commands
+            .iter()
+            .filter_map(CommandDef::typed_name)
+            .collect();
+        let old: Vec<_> = self
+            .ribbon
+            .user_commands()
+            .iter()
+            .filter(|c| {
+                let name = c.name.trim().to_ascii_uppercase();
+                !name.is_empty() && !typed.contains(&name)
+            })
+            .cloned()
+            .collect();
+        if old.is_empty() {
+            return;
+        }
+        let mut user = self.cui.user().clone();
+        for command in old {
+            let id = id_for(&command.name, |id| {
+                resolved.command(id).is_some() || user.command(id).is_some()
+            });
+            // Each entry ends with `;`, Enter: an empty one is Enter alone.
+            let macro_: String = crate::ui::user_commands::sequence_rows(&command.sequence)
+                .iter()
+                .map(|row| format!("{row};"))
+                .collect();
+            let picture = command.icon.clone().map(crate::ui::cui::Image::File);
+            user.commands.push(CommandDef {
+                id,
+                name: command.title().to_string(),
+                macro_,
+                help: command.tooltip.clone(),
+                small: picture.clone(),
+                large: picture,
+                group: String::new(),
+                cli: command.name.trim().to_ascii_uppercase(),
+            });
+        }
+        // They work this session even when the file cannot be written.
+        if let Err(error) = crate::ui::cui::store::save_user(&user) {
+            self.command_line
+                .push_error(&crate::tr!("cui", "save-failed", error = error));
+        }
+        self.cui.set_user(user);
+        self.save_config();
     }
 
     /// The ribbon panels an older settings file kept move into the user's
@@ -235,17 +294,72 @@ mod tests {
             crate::ui::cui::shortcut::EDIT,
         ] {
             let menu = stored.cui.resolved().shortcut_menu(alias).expect(alias);
-            let commands: Vec<&str> = menu
+            let commands: Vec<String> = menu
                 .items
                 .iter()
                 .filter_map(|i| match i {
-                    crate::ui::cui::MenuItem::Item(t) => Some(t.command.as_str()),
+                    crate::ui::cui::MenuItem::Item(t) => {
+                        crate::ui::cui::xml::macro_as_line(&t.command)
+                    }
                     _ => None,
                 })
                 .collect();
-            assert!(commands.contains(&"HATCH"), "{alias}: {commands:?}");
-            assert!(!commands.contains(&"OPTIONS"), "{alias}: {commands:?}");
+            assert!(
+                commands.iter().any(|c| c == "HATCH"),
+                "{alias}: {commands:?}"
+            );
+            assert!(
+                !commands.iter().any(|c| c == "OPTIONS"),
+                "{alias}: {commands:?}"
+            );
         }
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
+
+    /// The commands an older settings file kept move into the user's
+    /// customization file once, typed by their names; the command line
+    /// knows them from there.
+    #[test]
+    fn old_user_commands_move_into_the_customization_file() {
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.ribbon
+            .set_user_commands(vec![crate::ui::user_commands::UserCommand {
+                name: "mark".into(),
+                label: "Mark it".into(),
+                tooltip: "Draws a mark.".into(),
+                sequence: "CIRCLE\n5,5\n2\n".into(),
+                icon: None,
+            }]);
+        app.load_customization();
+        let made: Vec<_> = app
+            .cui
+            .user()
+            .commands
+            .iter()
+            .filter(|c| c.cli == "MARK")
+            .cloned()
+            .collect();
+        assert_eq!(made.len(), 1);
+        assert_eq!(made[0].macro_, "CIRCLE;5,5;2;");
+        assert_eq!(made[0].name, "Mark it");
+        assert_eq!(made[0].help, "Draws a mark.");
+        let mirrored = app.ribbon.user_commands();
+        assert!(mirrored.iter().any(|c| c.name == "MARK"), "{mirrored:?}");
+
+        // Once: the next start finds it in the file.
+        app.load_customization();
+        let count = app
+            .cui
+            .user()
+            .commands
+            .iter()
+            .filter(|c| c.cli == "MARK")
+            .count();
+        assert_eq!(count, 1);
+        let stored = crate::ui::cui::store::load();
+        assert!(stored.cui.user().commands.iter().any(|c| c.cli == "MARK"));
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 }

@@ -1,5 +1,6 @@
 use super::names::{
-    cli_command, control_from_name, control_name, macro_line, without_diesel, KeyCombo,
+    cli_command, control_from_name, control_name, is_macro, macro_command, macro_rows,
+    without_diesel, KeyCombo,
 };
 use super::{read, write};
 use crate::ui::cui::ribbon::PanelItem;
@@ -25,23 +26,56 @@ fn shortcut_keys_read_back() {
 }
 
 #[test]
-fn a_macro_runs_as_the_line_it_stands_for() {
-    let line = |m: &str| macro_line(m);
-    assert_eq!(line("^C^C_polysolid"), Some("POLYSOLID".into()));
-    assert_eq!(line("^c^c_polysolid;_E;^S"), Some("POLYSOLID E".into()));
-    assert_eq!(line("*^C^C_.LINE"), Some("LINE".into()));
-    assert_eq!(line("^C^C_-layer _m walls"), Some("-LAYER M walls".into()));
-    assert_eq!(line("'_color"), Some("'COLOR".into()));
-    assert_eq!(line("^C^C_MOVE \\"), Some("MOVE".into()));
-    // OCS's own lines are left as they are.
-    assert_eq!(line("ZOOM E"), Some("ZOOM E".into()));
+fn a_macro_types_its_entries() {
+    let rows = |m: &str| macro_rows(m).map(|run| (run.cancel, run.rows));
+    let of = |cancel: bool, rows: &[&str]| {
+        Some((
+            cancel,
+            rows.iter().map(|r| r.to_string()).collect::<Vec<_>>(),
+        ))
+    };
+    assert_eq!(rows("^C^C_polysolid"), of(true, &["POLYSOLID"]));
+    assert_eq!(rows("^c^c_polysolid;_E;^S"), of(true, &["POLYSOLID", "E"]));
+    assert_eq!(rows("*^C^C_.LINE"), of(true, &["LINE"]));
+    // Words not marked keep their case (a layer's name).
+    assert_eq!(rows("^C^C_-layer _m walls"), of(true, &["-LAYER M walls"]));
+    assert_eq!(rows("'_color"), of(false, &["'COLOR"]));
     assert_eq!(
-        line("CUIUNLOAD my_tools"),
-        Some("CUIUNLOAD my_tools".into())
+        rows("_line;0,0;'_zoom;_e"),
+        of(false, &["LINE", "0,0", "'ZOOM", "E"])
     );
-    // What cannot run as a line.
-    assert_eq!(line("$M=$(if,$(getvar,tilemode),_MSPACE)"), None);
-    assert_eq!(line("^C^C"), None);
+    // `\` waits for the user; the end mark after it is no Enter of its own.
+    assert_eq!(rows("^C^C_MOVE \\"), of(true, &["MOVE", "\\"]));
+    assert_eq!(
+        rows("^C^C_LINE;\\;\\;;"),
+        of(true, &["LINE", "\\", "\\", ""])
+    );
+    // Two end marks in a row: Enter alone.
+    assert_eq!(
+        rows("_CIRCLE;5,5;2;;"),
+        of(false, &["CIRCLE", "5,5", "2", ""])
+    );
+    // A space stays in its entry: the runner reads it as Enter, but not
+    // where a command asks for text.
+    assert_eq!(
+        rows("_TEXT;0,0;2.5;0;Hello there;"),
+        of(false, &["TEXT", "0,0", "2.5", "0", "Hello there"])
+    );
+    // Quoted text and LISP are one entry each.
+    assert_eq!(
+        rows("^C^C(setq a \"x y\");_TEXT;\"hello world\""),
+        of(true, &["(setq a \"x y\")", "TEXT", "\"hello world\""])
+    );
+    // What cannot run.
+    assert_eq!(rows("$M=$(if,$(getvar,tilemode),_MSPACE)"), None);
+    assert_eq!(rows("^C^C"), None);
+
+    // A command line is no macro; a macro names the command it starts.
+    assert!(!is_macro("CUIUNLOAD my_tools") && !is_macro("ZOOM E"));
+    assert!(is_macro("^C^C_LINE") && is_macro("_LINE") && is_macro("LINE;0,0"));
+    assert_eq!(macro_command("^c^c_line;0,0").as_deref(), Some("LINE"));
+    assert_eq!(macro_command("zoom e").as_deref(), Some("ZOOM"));
+    assert_eq!(macro_command("'_zoom").as_deref(), Some("'ZOOM"));
 }
 
 #[test]
@@ -330,4 +364,46 @@ fn the_reference_programs_default_file_loads() {
     back.extra.sort();
     file.extra.sort();
     assert_eq!(back, file);
+}
+
+/// A command typed by a name of its own keeps it through a write and a
+/// read; one typed as the command its macro starts keeps none.
+#[test]
+fn a_typed_name_reads_back() {
+    use crate::ui::cui::command::{user_commands, CommandDef};
+    use crate::ui::cui::{CuiFile, Image};
+    let file = CuiFile {
+        group: "USER".into(),
+        commands: vec![
+            CommandDef {
+                id: "mark".into(),
+                name: "Mark".into(),
+                macro_: "^C^C_CIRCLE;5,5;2;".into(),
+                cli: "MARK".into(),
+                small: Some(Image::File("pic.svg".into())),
+                ..CommandDef::default()
+            },
+            CommandDef {
+                id: "line".into(),
+                name: "Line".into(),
+                macro_: "^C^C_LINE".into(),
+                ..CommandDef::default()
+            },
+        ],
+        ..CuiFile::default()
+    };
+    let text = write(&file);
+    assert!(text.contains("<CLICommand>MARK</CLICommand>"), "{text}");
+    assert!(text.contains("<CLICommand>LINE</CLICommand>"), "{text}");
+    let back = read(&text).expect("reads");
+    assert_eq!(back.command("mark").map(|c| c.cli.as_str()), Some("MARK"));
+    assert_eq!(back.command("line").map(|c| c.cli.as_str()), Some(""));
+
+    // The command line knows the first by its name, with its macro's
+    // lines and its picture; the second is no command of the user's.
+    let mine = user_commands(&back);
+    assert_eq!(mine.len(), 1);
+    assert_eq!(mine[0].name, "MARK");
+    assert_eq!(mine[0].sequence, "_CIRCLE;5,5;2;");
+    assert_eq!(mine[0].icon.as_deref(), Some("pic.svg"));
 }

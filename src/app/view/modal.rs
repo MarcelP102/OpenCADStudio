@@ -60,7 +60,6 @@ impl OpenCADStudio {
             Some(K::LayerTranslator) => crate::t!("Layer Translator").into_owned(),
             Some(K::DrawingUnits) => crate::t!("Drawing Units").into_owned(),
             Some(K::Cui) => crate::tr!("cui", "title"),
-            Some(K::RibbonCustomize) => crate::tr!("ribbon-customize", "window-title"),
             Some(K::BlockDefinition) => crate::t!("Block Definition").into_owned(),
             Some(K::PdfAttach) => match self.pdf_dialogs.pdf_attach.as_ref().map(|s| s.kind) {
                 Some(document::entities::UnderlayType::Dwf) => {
@@ -278,6 +277,11 @@ impl OpenCADStudio {
             ribbon: Some(&self.ribbon),
             base: cui.base_commands(),
             below_user: cui.below_user(),
+            keys: (state.node == crate::ui::window::cui_editor::Node::Keyboard)
+                .then(|| self.keys_view(state.keys_selected)),
+            aliases: (state.node == crate::ui::window::cui_editor::Node::Aliases)
+                .then(|| self.aliases_view()),
+            does: Some(Box::new(move |command: &str| self.command_does(command))),
             toolbar_look: Some(crate::ui::window::cui_editor::ToolbarLook {
                 size: self.toolbar_button_size(),
                 flyout_last: &self.prefs.flyout_last,
@@ -644,38 +648,6 @@ impl OpenCADStudio {
                     self.cui_ctx(sizing)
                         .map(crate::ui::window::cui_editor::view_window)
                         .unwrap_or_else(|| Space::new().into())
-                })
-            }
-            super::super::ModalKind::RibbonCustomize => {
-                let state = self.menus.ribbon_customize.as_ref()?;
-                let panels = self.ribbon.custom_panels();
-                let suggestions = crate::ui::window::ribbon_customize::suggestions(
-                    &state.draft,
-                    &self.command_line.dynamic_commands,
-                    &self.command_aliases,
-                );
-                let commands = self.ribbon.user_commands();
-                let taken: Vec<_> = commands
-                    .iter()
-                    .map(|command| self.taken_name_note(&command.name))
-                    .collect();
-                let width = crate::ui::window::ribbon_customize::DIALOG_WIDTH;
-                let height = crate::ui::window::ribbon_customize::DIALOG_HEIGHT;
-                let keys = state.keys.then(|| self.keys_view(state.keys_selected));
-                let aliases = state.aliases.then(|| self.aliases_view());
-                let does = |command: &str| self.command_does(command);
-                sized_flow_min(ex, width, height as u16, |flow| {
-                    crate::ui::window::ribbon_customize::view_window(
-                        state,
-                        &suggestions,
-                        panels,
-                        commands,
-                        &taken,
-                        keys.as_ref(),
-                        aliases.as_ref(),
-                        &does,
-                        flow,
-                    )
                 })
             }
             super::super::ModalKind::DrawingUnits => {

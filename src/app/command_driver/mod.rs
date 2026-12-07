@@ -475,12 +475,20 @@ impl OpenCADStudio {
             self.restore_add_selected_defaults();
             self.tabs[i].pending_pause_tokens = None;
         }
-        if pause_was_waiting
+        let task = if pause_was_waiting
             && self.tabs[i].active_cmd.is_some()
             && self.tabs[i].pending_pause_tokens.is_some()
         {
             let drain_task = self.drain_pending_pause_tokens(i);
             Task::batch([task, drain_task])
+        } else {
+            task
+        };
+        // A macro waiting at a pause goes on after the user's input.
+        if std::mem::take(&mut self.scripts.waits_for_user) {
+            task.chain(Task::done(Message::Script(
+                crate::ui::messages::ScriptMsg::Pump,
+            )))
         } else {
             task
         }

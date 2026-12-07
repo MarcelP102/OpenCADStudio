@@ -3409,9 +3409,6 @@ pub enum RibbonMsg {
     },
     /// Open Customize User Interface (CUI).
     CustomizeOpen,
-    /// Open the window for the user's own commands, keyboard shortcuts,
-    /// aliases and their export, until Customize takes them over.
-    CommandsOpen,
     /// Annotate > Text: the find box changed / was submitted.
     TextFind(String),
     TextFindSubmit,

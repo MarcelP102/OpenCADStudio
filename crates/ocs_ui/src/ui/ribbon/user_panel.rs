@@ -44,9 +44,9 @@ pub fn tab_module_id(alias: &str) -> String {
 /// The command a macro starts: `^C^C_LINE 0,0` gives `LINE`.
 pub fn command_verb(command: &str) -> &str {
     run_line(command)
-        .trim_start_matches(['_', '.'])
-        .split_whitespace()
-        .next()
+        .trim_start_matches(['_', '.', '\''])
+        .split([' ', '\t', '\n', ';', '\\'])
+        .find(|word| !word.is_empty())
         .unwrap_or("")
 }
 
@@ -197,7 +197,8 @@ impl Ribbon {
                 ""
             },
             icon: self.icon_of(tool, large),
-            event: ModuleEvent::Command(line.to_string()),
+            // The macro as it is: the runner reads its cancels and pauses.
+            event: ModuleEvent::Command(tool.command.trim().to_string()),
         }
     }
 
@@ -1194,7 +1195,7 @@ mod tests {
                     let command = crate::ui::cui::main_cui()
                         .commands
                         .iter()
-                        .find(|c| c.macro_.eq_ignore_ascii_case(&tool.command))
+                        .find(|c| crate::ui::cui::command::same_macro(&c.macro_, &tool.command))
                         .expect("a shipped command");
                     let mut bound = tool.clone();
                     crate::ui::cui::command::fill(&mut bound, command);
@@ -1255,6 +1256,8 @@ mod tests {
     #[test]
     fn a_macro_starts_its_command() {
         assert_eq!(command_verb("^C^C_LINE 0,0"), "LINE");
+        assert_eq!(command_verb("^C^C_LINE;\\;\\;;"), "LINE");
+        assert_eq!(command_verb("'_ZOOM;_E"), "ZOOM");
         assert_eq!(command_verb("  circle"), "circle");
         assert_eq!(command_verb(""), "");
     }

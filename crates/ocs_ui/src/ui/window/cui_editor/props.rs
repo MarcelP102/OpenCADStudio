@@ -31,6 +31,8 @@ fn image_text(image: &Option<Image>) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum CmdField {
     Name,
+    /// The name typed to run it.
+    Cli,
     Macro,
     Help,
     Small,
@@ -41,6 +43,7 @@ pub(super) enum CmdField {
 pub(super) fn instant_field<'a>(which: CmdField, value: &str) -> Element<'a, Message> {
     let to: fn(String) -> Msg = match which {
         CmdField::Name => Msg::ToolTitle,
+        CmdField::Cli => Msg::Cli,
         CmdField::Macro => Msg::Command,
         CmdField::Help => Msg::Help,
         CmdField::Small => Msg::SmallImage,
@@ -88,16 +91,29 @@ pub(super) fn command_props<'a>(
             field(CmdField::Macro, &command.macro_),
         ),
         kit::form::row(
+            crate::tr!("cui", "prop-cli"),
+            field(CmdField::Cli, &command.cli),
+        ),
+        kit::form::hint(crate::tr!("cui", "cli-hint"), false),
+        kit::form::row(
             crate::tr!("cui", "prop-help"),
             field(CmdField::Help, &command.help),
         ),
         kit::form::row(
             crate::tr!("cui", "prop-image-small"),
-            field(CmdField::Small, &image_text(&command.small)),
+            with_browse(
+                field(CmdField::Small, &image_text(&command.small)),
+                id,
+                false,
+            ),
         ),
         kit::form::row(
             crate::tr!("cui", "prop-image-large"),
-            field(CmdField::Large, &image_text(&command.large)),
+            with_browse(
+                field(CmdField::Large, &image_text(&command.large)),
+                id,
+                true,
+            ),
         ),
         kit::form::hint(crate::tr!("cui", "image-hint"), false),
         read_only(crate::tr!("cui", "used-in"), &used),
@@ -123,6 +139,24 @@ pub(super) fn command_props<'a>(
         );
     }
     out
+}
+
+/// A picture's field with Browse…, which keeps a copy of a picture file
+/// for the command `id`'s small or `large` picture.
+fn with_browse<'a>(field: Element<'a, Message>, id: &str, large: bool) -> Element<'a, Message> {
+    if cfg!(target_arch = "wasm32") {
+        return field;
+    }
+    iced::widget::row![
+        iced::widget::container(field).width(iced::Length::Fill),
+        kit::form::button(
+            crate::tr!("cui", "image-browse"),
+            msg(Msg::BrowsePicture(id.to_string(), large)),
+        ),
+    ]
+    .spacing(km::FORM_BUTTON_GAP)
+    .align_y(iced::alignment::Vertical::Center)
+    .into()
 }
 
 fn position_name(pos: ToolbarPos) -> String {
@@ -302,6 +336,8 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
         return kit::form::rows(parts).width(Length::Fill).into();
     }
     match state.node {
+        // Pages of rows of their own, without a tree.
+        Node::Keyboard | Node::Aliases => {}
         Node::Toolbars => {
             let toolbar = state
                 .toolbar

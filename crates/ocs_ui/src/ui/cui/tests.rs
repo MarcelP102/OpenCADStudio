@@ -72,6 +72,7 @@ fn sample() -> CuiFile {
                 small: Some(Image::File("/home/me/my icon.svg".into())),
                 large: Some(Image::File("C:\\icons\\big.png".into())),
                 group: String::new(),
+                cli: String::new(),
             },
             command_def("new", "New", "NEW", "File"),
             command_def("pdf", "PDF", "EXPORTPDF", "File"),
