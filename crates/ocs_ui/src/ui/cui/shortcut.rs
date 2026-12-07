@@ -89,7 +89,15 @@ pub fn kind_name(key: &str) -> &str {
 /// language (its command, else its action): what hidden and arranged rows
 /// were stored by.
 pub fn legacy_key(tool: &Tool) -> Option<String> {
-    let command = tool.command.trim().to_uppercase();
+    let raw = tool.command.trim();
+    // The shipped macro (`^C^C_ERASE`) stands for the command it types.
+    let command = match raw {
+        "^C^C;" => return None,
+        _ if raw.starts_with('^') => crate::ui::cui::xml::macro_as_line(raw)
+            .unwrap_or_else(|| raw.to_string())
+            .to_uppercase(),
+        _ => raw.to_uppercase(),
+    };
     let key = match command.as_str() {
         // The default row was never stored.
         "^C^C;" => return None,

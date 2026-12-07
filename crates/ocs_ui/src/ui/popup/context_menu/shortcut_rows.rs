@@ -246,15 +246,20 @@ impl Build<'_> {
 
     /// A tool's row now, or none (Repeat before any command ran).
     fn item(&self, tool: &Tool) -> Option<MenuItem> {
-        // A macro that cancels and types one command is that command
-        // (`^C^C_OFFSET` → `OFFSET`); the rows below know it so. Point
-        // input such as `_endp` keeps its own form, and longer macros stay
-        // whole and run as macros.
+        // A macro that cancels (or runs transparently) and types a command
+        // and its answers is that command line (`^C^C_OFFSET` → `OFFSET`,
+        // `'_ZOOM;_DYNAMIC` → `'ZOOM DYNAMIC`); the rows below know it so.
+        // Point input such as `_endp` keeps its own form, and a macro with
+        // pauses, LISP or spaces inside an answer runs whole as a macro.
         let plain = match tool.command.trim() {
             ";" | "^C" | "^C^C;" => None,
-            command if command.starts_with(['^', '*']) => {
-                cui::xml::macro_as_line(command).filter(|line| !line.contains(char::is_whitespace))
-            }
+            command if command.starts_with(['^', '*', '\'']) => cui::xml::macro_rows(command)
+                .filter(|run| {
+                    run.rows
+                        .iter()
+                        .all(|row| !row.contains(char::is_whitespace))
+                })
+                .and_then(|_| cui::xml::macro_as_line(command)),
             _ => None,
         };
         let macro_ = plain.as_deref().unwrap_or(tool.command.trim());

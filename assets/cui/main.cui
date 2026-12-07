@@ -189,7 +189,7 @@
       <MenuMacro UID="spell">
         <Macro>
           <Name>Check Spelling</Name>
-          <Command>SPELL</Command>
+          <Command>^C^C_SPELL</Command>
           <CLICommand>SPELL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -358,7 +358,7 @@
       <MenuMacro UID="tableexport">
         <Macro>
           <Name>Export Table...</Name>
-          <Command>TABLEEXPORT</Command>
+          <Command>^C^C_TABLEEXPORT</Command>
           <CLICommand>TABLEEXPORT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -395,7 +395,7 @@
       <MenuMacro UID="erase">
         <Macro>
           <Name>Erase</Name>
-          <Command>ERASE</Command>
+          <Command>^C^C_ERASE</Command>
           <CLICommand>ERASE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -444,7 +444,7 @@
       <MenuMacro UID="u">
         <Macro>
           <Name>Undo</Name>
-          <Command>U</Command>
+          <Command>^C^C_U</Command>
           <CLICommand>U</CLICommand>
         </Macro>
       </MenuMacro>
@@ -493,21 +493,21 @@
       <MenuMacro UID="rename">
         <Macro>
           <Name>Rename...</Name>
-          <Command>RENAME</Command>
+          <Command>^C^C_RENAME</Command>
           <CLICommand>RENAME</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="qselect">
         <Macro>
           <Name>Quick Select...</Name>
-          <Command>QSELECT</Command>
+          <Command>^C^C_QSELECT</Command>
           <CLICommand>QSELECT</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="selectsimilar">
         <Macro>
           <Name>Select Similar</Name>
-          <Command>SELECTSIMILAR</Command>
+          <Command>^C^C_SELECTSIMILAR</Command>
           <CLICommand>SELECTSIMILAR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -527,7 +527,7 @@
       <MenuMacro UID="redo">
         <Macro>
           <Name>Redo</Name>
-          <Command>REDO</Command>
+          <Command>^C^C_REDO</Command>
           <CLICommand>REDO</CLICommand>
         </Macro>
       </MenuMacro>
@@ -555,28 +555,28 @@
       <MenuMacro UID="count">
         <Macro>
           <Name>Count</Name>
-          <Command>COUNT</Command>
+          <Command>^C^C_COUNT</Command>
           <CLICommand>COUNT</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="invertselection">
         <Macro>
           <Name>Invert Selection</Name>
-          <Command>INVERTSELECTION</Command>
+          <Command>^C^C_INVERTSELECTION</Command>
           <CLICommand>INVERTSELECTION</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="deselect">
         <Macro>
           <Name>Deselect All</Name>
-          <Command>DESELECT</Command>
+          <Command>^C^C_DESELECT</Command>
           <CLICommand>DESELECT</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="count-c">
         <Macro>
           <Name>Count Selection</Name>
-          <Command>COUNT _C</Command>
+          <Command>^C^C_COUNT;_C</Command>
           <CLICommand>COUNT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -604,14 +604,14 @@
       <MenuMacro UID="bedit">
         <Macro>
           <Name>Block Editor</Name>
-          <Command>BEDIT</Command>
+          <Command>^C^C_BEDIT</Command>
           <CLICommand>BEDIT</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="refedit">
         <Macro>
           <Name>Edit Reference In-Place</Name>
-          <Command>REFEDIT</Command>
+          <Command>^C^C_REFEDIT</Command>
           <CLICommand>REFEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -653,14 +653,14 @@
       <MenuMacro UID="resetblock">
         <Macro>
           <Name>Reset Block</Name>
-          <Command>RESETBLOCK</Command>
+          <Command>^C^C_RESETBLOCK</Command>
           <CLICommand>RESETBLOCK</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="xopen">
         <Macro>
           <Name>Open Xref</Name>
-          <Command>XOPEN</Command>
+          <Command>^C^C_XOPEN</Command>
           <CLICommand>XOPEN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -669,7 +669,7 @@
       <MenuMacro UID="pan">
         <Macro>
           <Name>Pan</Name>
-          <Command>PAN</Command>
+          <Command>^C^C_PAN</Command>
           <CLICommand>PAN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -754,7 +754,7 @@
       <MenuMacro UID="zoom-extents">
         <Macro>
           <Name>Zoom Extents</Name>
-          <Command>ZOOM EXTENTS</Command>
+          <Command>^C^C_ZOOM;_EXTENTS</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
@@ -776,7 +776,7 @@
       <MenuMacro UID="vpclip">
         <Macro>
           <Name>Clip Viewport</Name>
-          <Command>VPCLIP</Command>
+          <Command>^C^C_VPCLIP</Command>
           <CLICommand>VPCLIP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -804,7 +804,7 @@
       <MenuMacro UID="vpmax">
         <Macro>
           <Name>Maximize Viewport</Name>
-          <Command>VPMAX</Command>
+          <Command>^C^C_VPMAX</Command>
           <CLICommand>VPMAX</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1028,7 +1028,7 @@
       <MenuMacro UID="zoom-dynamic">
         <Macro>
           <Name>Zoom</Name>
-          <Command>ZOOM DYNAMIC</Command>
+          <Command>^C^C_ZOOM;_DYNAMIC</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1051,7 +1051,7 @@
       <MenuMacro UID="properties">
         <Macro>
           <Name>Properties</Name>
-          <Command>PROPERTIES</Command>
+          <Command>^C^C_PROPERTIES</Command>
           <CLICommand>PROPERTIES</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1065,14 +1065,14 @@
       <MenuMacro UID="copy">
         <Macro>
           <Name>Copy</Name>
-          <Command>COPY</Command>
+          <Command>^C^C_COPY</Command>
           <CLICommand>COPY</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="mirror">
         <Macro>
           <Name>Mirror</Name>
-          <Command>MIRROR</Command>
+          <Command>^C^C_MIRROR</Command>
           <CLICommand>MIRROR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1086,14 +1086,14 @@
       <MenuMacro UID="move">
         <Macro>
           <Name>Move</Name>
-          <Command>MOVE</Command>
+          <Command>^C^C_MOVE</Command>
           <CLICommand>MOVE</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="rotate">
         <Macro>
           <Name>Rotate</Name>
-          <Command>ROTATE</Command>
+          <Command>^C^C_ROTATE</Command>
           <CLICommand>ROTATE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1107,7 +1107,7 @@
       <MenuMacro UID="scale">
         <Macro>
           <Name>Scale</Name>
-          <Command>SCALE</Command>
+          <Command>^C^C_SCALE</Command>
           <CLICommand>SCALE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1184,7 +1184,7 @@
       <MenuMacro UID="explode">
         <Macro>
           <Name>Explode</Name>
-          <Command>EXPLODE</Command>
+          <Command>^C^C_EXPLODE</Command>
           <CLICommand>EXPLODE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1226,14 +1226,14 @@
       <MenuMacro UID="hatchedit">
         <Macro>
           <Name>Edit Hatch</Name>
-          <Command>HATCHEDIT</Command>
+          <Command>^C^C_HATCHEDIT</Command>
           <CLICommand>HATCHEDIT</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="pedit">
         <Macro>
           <Name>Edit Polyline</Name>
-          <Command>PEDIT</Command>
+          <Command>^C^C_PEDIT</Command>
           <CLICommand>PEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1366,21 +1366,21 @@
       <MenuMacro UID="oleopen">
         <Macro>
           <Name>Edit OLE Object...</Name>
-          <Command>OLEOPEN</Command>
+          <Command>^C^C_OLEOPEN</Command>
           <CLICommand>OLEOPEN</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="ddedit">
         <Macro>
           <Name>Edit Text...</Name>
-          <Command>DDEDIT</Command>
+          <Command>^C^C_DDEDIT</Command>
           <CLICommand>DDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="txtexp">
         <Macro>
           <Name>Explode Text</Name>
-          <Command>TXTEXP</Command>
+          <Command>^C^C_TXTEXP</Command>
           <CLICommand>TXTEXP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1571,14 +1571,14 @@
       <MenuMacro UID="filter">
         <Macro>
           <Name>Filter...</Name>
-          <Command>FILTER</Command>
+          <Command>^C^C_FILTER</Command>
           <CLICommand>FILTER</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="selectall">
         <Macro>
           <Name>Select All</Name>
-          <Command>SELECTALL</Command>
+          <Command>^C^C_SELECTALL</Command>
           <CLICommand>SELECTALL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1627,7 +1627,7 @@
       <MenuMacro UID="options">
         <Macro>
           <Name>Options...</Name>
-          <Command>OPTIONS</Command>
+          <Command>^C^C_OPTIONS</Command>
           <CLICommand>OPTIONS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2734,35 +2734,35 @@
       <MenuMacro UID="dimreassociate">
         <Macro>
           <Name>Reassociate Dimensions</Name>
-          <Command>DIMREASSOCIATE</Command>
+          <Command>^C^C_DIMREASSOCIATE</Command>
           <CLICommand>DIMREASSOCIATE</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="dimstyle-save">
         <Macro>
           <Name>Save Dimension Style</Name>
-          <Command>-DIMSTYLE _SAVE</Command>
+          <Command>^C^C_-DIMSTYLE;_SAVE</Command>
           <CLICommand>DIMSTYLE</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="dimdisassociate">
         <Macro>
           <Name>Disassociate Dimensions</Name>
-          <Command>DIMDISASSOCIATE</Command>
+          <Command>^C^C_DIMDISASSOCIATE</Command>
           <CLICommand>DIMDISASSOCIATE</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="aimleadereditadd">
         <Macro>
           <Name>Add Leaders</Name>
-          <Command>AIMLEADEREDITADD</Command>
+          <Command>^C^C_AIMLEADEREDITADD</Command>
           <CLICommand>AIMLEADEREDITADD</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="aimleadereditremove">
         <Macro>
           <Name>Remove Leaders</Name>
-          <Command>AIMLEADEREDITREMOVE</Command>
+          <Command>^C^C_AIMLEADEREDITREMOVE</Command>
           <CLICommand>AIMLEADEREDITREMOVE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3576,7 +3576,7 @@
       <MenuMacro UID="eattedit">
         <Macro>
           <Name>Edit Attribute</Name>
-          <Command>EATTEDIT</Command>
+          <Command>^C^C_EATTEDIT</Command>
           <CLICommand>EATTEDIT</CLICommand>
         </Macro>
       </MenuMacro>
