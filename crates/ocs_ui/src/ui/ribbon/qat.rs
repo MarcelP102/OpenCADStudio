@@ -32,6 +32,17 @@ pub const QAT_LAYER_COMBO_ID: &str = "QAT_LAYER_COMBO";
 /// The Switch Windows and User Interface menus.
 pub const QAT_SWITCH_ID: &str = "QAT_SWITCH_WINDOWS";
 pub const QAT_UI_ID: &str = "QAT_USER_INTERFACE";
+/// The workspace list.
+pub const QAT_WORKSPACE_ID: &str = "QAT_WORKSPACE";
+/// What a workspace list offers under the workspaces: its label and the
+/// command it runs (the status bar's gear offers them too).
+pub fn workspace_actions() -> [(String, &'static str); 3] {
+    [
+        (crate::tr!("toolbar", "workspace-save-as"), "WSSAVE"),
+        (crate::tr!("toolbar", "workspace-settings"), "WSSETTINGS"),
+        (crate::tr!("toolbar", "workspace-customize"), "CUI"),
+    ]
+}
 /// The customize button and its menu, and More Commands.
 pub const QAT_CUSTOMIZE_ID: &str = "QAT_CUSTOMIZE";
 pub const QAT_PICKER_ID: &str = "QAT_MORE_COMMANDS";
@@ -455,6 +466,7 @@ impl Ribbon {
                 USER_INTERFACE_ICON,
                 crate::tr!("ribbon-menu", "user-interface"),
             ),
+            QatItem::Builtin(QatBuiltin::Workspace) => self.qat_workspace_button(),
             QatItem::Builtin(control) => self.qat_list(*control),
             QatItem::Separator => separator(),
         });
@@ -480,6 +492,7 @@ impl Ribbon {
                 | QatBuiltin::Undo
                 | QatBuiltin::Redo,
             ) => metrics::QAT_MENU_BUTTON_W,
+            QatItem::Builtin(QatBuiltin::Workspace) => metrics::QAT_WORKSPACE_W,
             QatItem::Builtin(_) => combo(metrics::QAT_STYLE_COMBO_W),
             QatItem::Command(_) => metrics::QAT_BUTTON,
         }
@@ -972,7 +985,8 @@ impl Ribbon {
             | QatBuiltin::Redo
             | QatBuiltin::LayerCombo
             | QatBuiltin::SwitchWindows
-            | QatBuiltin::UserInterface => return Space::new().into(),
+            | QatBuiltin::UserInterface
+            | QatBuiltin::Workspace => return Space::new().into(),
         };
         let open = self.open_dropdown.as_deref() == Some(id);
         // A layer list shows its layer's colour, or a blank for Use Current.
@@ -1204,8 +1218,59 @@ impl Ribbon {
                 .collect();
                 Some(self.qat_menu(QAT_UI_ID, rows, win))
             }
+            QAT_WORKSPACE_ID => {
+                let mut rows: Vec<(String, bool, Option<Message>)> = self
+                    .workspaces
+                    .iter()
+                    .map(|(name, title)| {
+                        (
+                            title.clone(),
+                            name.eq_ignore_ascii_case(&self.current_workspace),
+                            Some(Message::MenuCommand(format!("WSCURRENT {name}"))),
+                        )
+                    })
+                    .collect();
+                for (label, command) in workspace_actions() {
+                    rows.push((
+                        format!("{label}\u{2026}"),
+                        false,
+                        Some(Message::MenuCommand(command.to_string())),
+                    ));
+                }
+                Some(self.qat_menu(QAT_WORKSPACE_ID, rows, win))
+            }
             _ => None,
         }
+    }
+
+    /// The workspace list's button: the workspace in use, and ▾.
+    fn qat_workspace_button(&self) -> Element<'_, Message> {
+        let id = QAT_WORKSPACE_ID;
+        let open = self.open_dropdown.as_deref() == Some(id);
+        let title = self
+            .workspaces
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(&self.current_workspace))
+            .map_or_else(|| self.current_workspace.clone(), |(_, title)| title.clone());
+        let btn = button(
+            row![
+                iced::widget::text(title)
+                    .size(crate::ui::style::text::UI)
+                    .wrapping(iced::widget::text::Wrapping::None),
+                Space::new().width(Fill),
+                icons::dropdown_arrow()
+            ]
+            .spacing(metrics::QAT_ARROW_GAP)
+            .align_y(iced::Center),
+        )
+        .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())))
+        .style(move |theme: &Theme, status| top_hist_btn_style(theme, true, open, status))
+        .width(Length::Fixed(metrics::QAT_WORKSPACE_W))
+        .height(metrics::QAT_BUTTON)
+        .padding([0.0, metrics::SMALL_PAD]);
+        let btn = tipped(btn, crate::tr!("toolbar", "workspace-switch"), open);
+        let anchor = super::keytips::quick_access_anchor(id);
+        super::keytips::anchor_with(move || anchor, PosReport::new(id, btn))
     }
 
     /// A Quick Access menu of checkable `rows` under the button `id`.

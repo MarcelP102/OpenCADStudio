@@ -9772,6 +9772,13 @@ toolbar =
     .panel-hint = Şerit panelleri araç çubuğu değildir: bir paneli serbest bırakmak için şeritten dışarı sürükleyin.
     .list = Araç çubukları (● gösteriliyor):
     .not-found = TOOLBAR: "{ $name }" adlı araç çubuğu yok.
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = Araç Paletleri

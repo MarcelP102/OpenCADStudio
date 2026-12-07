@@ -4078,6 +4078,8 @@ bg={bg_ms:.1}ms n={view_count}"
                         selection_types,
                         selection_filter: &tab.scene.session.selection_set.selection_filter,
                         tooltip_hidden: self.status_ui.status_menu_tooltip_hidden,
+                        workspaces: &self.ribbon.workspaces,
+                        current_workspace: &self.ribbon.current_workspace,
                     };
                     self.status_bar.view(
                         &self.snapper,

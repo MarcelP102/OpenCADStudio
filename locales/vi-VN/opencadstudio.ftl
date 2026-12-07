@@ -9850,6 +9850,13 @@ toolbar =
     .panel-hint = Bảng trên ribbon không phải là thanh công cụ: kéo một bảng ra khỏi ribbon để làm nó nổi.
     .list = Thanh công cụ (● đang hiện):
     .not-found = TOOLBAR: không có thanh công cụ "{ $name }".
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = Bảng công cụ

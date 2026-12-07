@@ -73,7 +73,7 @@ pub use layout::{
     RibbonLayout, RibbonMinimize,
 };
 pub use minimize::{MinimizeMsg, Opener};
-pub use qat::{list_source as qat_list_source, toolbar_list_id, QAT_SWITCH_ID};
+pub use qat::{list_source as qat_list_source, toolbar_list_id, workspace_actions, QAT_SWITCH_ID};
 pub use qat::{QatMsg, QatOutcome, QAT_PICKER_INPUT};
 pub use ribbon_menu::{MenuTarget, RibbonMenuMsg, Submenu};
 pub use search::{results_scroll_id, SearchMsg, SearchOutcome, SEARCH_INPUT_ID};
@@ -379,6 +379,10 @@ pub struct Ribbon {
     pub closed: bool,
     /// ViewCube (NAVVCUBE) visibility — drives the View Cube button highlight.
     pub show_viewcube: bool,
+    /// The workspaces (name, title) the Quick Access Toolbar's workspace
+    /// list offers, and the one in use.
+    pub workspaces: Vec<(String, String)>,
+    pub current_workspace: String,
     /// UCS icon (UCSICON) visibility — drives the UCS Icon button highlight.
     pub show_ucs_icon: bool,
     /// VPHIGHLIGHT: the hovered Model viewport is outlined.
@@ -657,6 +661,8 @@ impl Ribbon {
             closed: false,
             ortho_mode: true,
             show_viewcube: true,
+            workspaces: Vec::new(),
+            current_workspace: String::new(),
             show_ucs_icon: true,
             show_viewport_highlight: true,
             show_properties: true,

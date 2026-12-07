@@ -9859,6 +9859,13 @@ toolbar =
     .panel-hint = Panely pásu karet nejsou panely nástrojů: přetažením panelu z pásu karet jej uvolníte.
     .list = Panely nástrojů (● zobrazené):
     .not-found = TOOLBAR: panel "{ $name }" neexistuje.
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = Palety nástrojů

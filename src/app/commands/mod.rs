@@ -1567,6 +1567,8 @@ inventory::submit!(crate::command::CommandRegistration {
         "TOOLBAR",
         "-TOOLBAR",
         "WSCURRENT",
+        "WSSAVE",
+        "WSSETTINGS",
         "COMMANDLINE",
         "COMMANDLINEHIDE",
         "COMMANDLINETOGGLE",

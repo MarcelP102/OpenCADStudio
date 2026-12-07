@@ -9852,6 +9852,13 @@ toolbar =
     .panel-hint = I gruppi della barra multifunzione non sono barre degli strumenti: trascina un gruppo fuori dalla barra per renderlo mobile.
     .list = Barre degli strumenti (● visibili):
     .not-found = TOOLBAR: nessuna barra chiamata "{ $name }".
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = Tavolozze strumenti

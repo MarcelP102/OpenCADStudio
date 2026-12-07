@@ -1,0 +1,13 @@
+---
+summary: Keeps what is on screen (the menu bar, the ribbon and the toolbars) as a workspace and makes it current.
+related: WSCURRENT, WSSETTINGS, CUI, TOOLBAR
+---
+
+## Usage
+- Type `WSSAVE` and enter a name, or pick **Save Current As…** in the status bar's Workspace Switching gear or the Quick Access Toolbar's workspace list.
+- Type `WSSAVE <name>` as one line to save without the prompt.
+
+## Notes
+- A new name makes a new workspace; the name of one that exists saves over it.
+- The workspace keeps whether the menu bar and the ribbon show, and which toolbars show and where.
+- It is saved in your customization file, so it shows in the Customize window's Workspaces page and in every workspace list.

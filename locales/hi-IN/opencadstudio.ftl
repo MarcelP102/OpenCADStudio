@@ -9841,6 +9841,13 @@ toolbar =
     .panel-hint = रिबन पैनल टूलबार नहीं हैं: किसी पैनल को रिबन से बाहर खींचकर फ़्लोट करें।
     .list = टूलबार (● दिख रहे):
     .not-found = TOOLBAR: "{ $name }" नाम का कोई टूलबार नहीं।
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = टूल पैलेट

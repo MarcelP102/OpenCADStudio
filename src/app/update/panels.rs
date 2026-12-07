@@ -552,6 +552,12 @@ impl OpenCADStudio {
                 self.status_ui.statusbar_menu_open = false;
                 Task::none()
             }
+            StatusBarMsg::ToggleWorkspaceLabel => {
+                let config = &mut self.status_ui.statusbar_config;
+                config.workspace_label = !config.workspace_label;
+                self.save_config();
+                Task::none()
+            }
             StatusBarMsg::ToggleStatusPill(pill) => {
                 // Keep the menu open so several pills can be toggled in a row.
                 self.status_ui.statusbar_config.toggle(pill);

@@ -9856,6 +9856,13 @@ toolbar =
     .panel-hint = لوحات الشريط ليست أشرطة أدوات: اسحب لوحة خارج الشريط لجعلها عائمة.
     .list = أشرطة الأدوات (● ظاهرة):
     .not-found = TOOLBAR: لا يوجد شريط باسم "{ $name }".
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = لوحات الأدوات

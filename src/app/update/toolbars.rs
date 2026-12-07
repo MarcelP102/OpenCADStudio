@@ -55,6 +55,37 @@ impl OpenCADStudio {
         self.save_config();
     }
 
+    /// WSSAVE: what is on screen now (the menu bar, the ribbon, the
+    /// toolbars and where they are) kept as workspace `title`, a new one or
+    /// the one of that name, and made current. Its name, or `None` for an
+    /// empty title.
+    pub(crate) fn save_workspace_as(&mut self, title: &str) -> Option<String> {
+        let title = title.trim().trim_matches('"').trim();
+        if title.is_empty() {
+            return None;
+        }
+        let name = self.find_workspace(title).unwrap_or_else(|| title.to_string());
+        let layout = self.toolbar_layout().into_owned();
+        let mut workspace = self
+            .cui
+            .resolved()
+            .workspace(&self.workspace_name())
+            .cloned()
+            .unwrap_or_default();
+        workspace.name = name.clone();
+        workspace.menubar = self.prefs.show_menu_bar;
+        workspace.ribbon = !self.ribbon.closed;
+        workspace.toolbars = layout.to_workspace();
+        self.edit_cui(|user, _| {
+            user.workspaces.retain(|w| !w.name.eq_ignore_ascii_case(&name));
+            user.workspaces.push(workspace);
+            Ok(())
+        })?;
+        self.prefs.toolbar_layouts.insert(name.clone(), layout);
+        self.set_workspace(&name);
+        Some(name)
+    }
+
     /// Reset toolbars: the current workspace's toolbars go back to the
     /// customization file's defaults.
     pub(crate) fn reseed_toolbars(&mut self) {
@@ -953,6 +984,32 @@ mod tests {
         let _ = app.dispatch_command("WSCURRENT 3d-modeling-classic");
         let _ = app.update_toolbars(Msg::Reset);
         assert!(app.toolbar_layout().is_shown("smooth-mesh"));
+    }
+
+    /// WSSAVE keeps what is on screen as a workspace of the user's and
+    /// makes it current; every workspace list offers it then.
+    #[test]
+    fn wssave_keeps_the_screen_as_a_workspace() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.dispatch_command("WSCURRENT 3D Modeling Classic");
+        app.hide_toolbar("smooth-mesh");
+        let _ = app.dispatch_command("WSSAVE My Space");
+        assert_eq!(app.workspace_name(), "My Space");
+        let saved = app.cui.user().workspace("My Space").cloned().expect("saved");
+        assert!(saved.menubar && !saved.ribbon);
+        assert!(saved.toolbars.iter().any(|t| t.alias == "modeling"));
+        assert!(!saved.toolbars.iter().any(|t| t.alias == "smooth-mesh"));
+        assert!(app.ribbon.workspaces.iter().any(|(name, _)| name == "My Space"));
+        assert_eq!(app.ribbon.current_workspace, "My Space");
+
+        // Another workspace and back: its toolbars are as saved.
+        let _ = app.dispatch_command("WSCURRENT R");
+        let _ = app.dispatch_command("WSCURRENT my space");
+        assert!(!app.toolbar_layout().is_shown("smooth-mesh"));
+        assert!(app.toolbar_layout().is_shown("modeling"));
+        let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
     /// The right-click menu shows and hides the bars and switches workspace.

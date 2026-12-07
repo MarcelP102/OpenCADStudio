@@ -9831,6 +9831,13 @@ toolbar =
     .panel-hint = リボン パネルはツールバーではありません。パネルをリボンからドラッグするとフローティングになります。
     .list = ツールバー (● 表示中):
     .not-found = TOOLBAR: 「{ $name }」というツールバーはありません。
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = ツールパレット

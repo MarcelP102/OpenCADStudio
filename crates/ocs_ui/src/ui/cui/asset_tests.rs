@@ -239,6 +239,9 @@ fn the_qat_matches_the_ribbon_default() {
             ),
             ToolbarItem::Control(ControlKind::UndoList) => QatItem::Builtin(QatBuiltin::Undo),
             ToolbarItem::Control(ControlKind::RedoList) => QatItem::Builtin(QatBuiltin::Redo),
+            ToolbarItem::Control(ControlKind::Workspace) => {
+                QatItem::Builtin(QatBuiltin::Workspace)
+            }
             ToolbarItem::Separator => QatItem::Separator,
             other => panic!("unexpected QAT item {other:?}"),
         })

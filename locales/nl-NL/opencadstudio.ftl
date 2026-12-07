@@ -9851,6 +9851,13 @@ toolbar =
     .panel-hint = Lintpanelen zijn geen werkbalken: sleep een paneel uit het lint om het te laten zweven.
     .list = Werkbalken (● getoond):
     .not-found = TOOLBAR: geen werkbalk met de naam "{ $name }".
+    .workspace-switch = Werkruimte wisselen
+    .workspace-save-as = Huidige opslaan als
+    .workspace-settings = Werkruimte-instellingen
+    .workspace-customize = Aanpassen
+    .workspace-show-label = Werkruimtelabel tonen
+    .workspace-saved = WSSAVE  werkruimte "{ $name }" opgeslagen en in gebruik genomen.
+    .workspace-bad-name = WSSAVE: geef de werkruimte een naam.
 
 tool-palettes =
     .title = Gereedschapspaletten

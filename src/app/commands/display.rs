@@ -2087,6 +2087,51 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
     start: start_wscurrent_args,
 });
 
+/// ── WSSAVE — what is on screen kept as a workspace: asks its name.
+fn start_wssave_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
+    let title = command_text.trim_start_matches("WSSAVE").trim();
+    match app.save_workspace_as(title) {
+        Some(name) => app.command_line.push_output(&crate::tr!(
+            "toolbar",
+            "workspace-saved",
+            name = crate::ui::cui::workspace_title(&name)
+        )),
+        None => app
+            .command_line
+            .push_error(&crate::tr!("toolbar", "workspace-bad-name")),
+    }
+    Some(Task::none())
+}
+
+inventory::submit!(crate::command::CommandStart {
+    names: &["WSSAVE"],
+    start: || {
+        Box::new(crate::command::FreeTextValuePromptCommand::new(
+            "WSSAVE",
+            "WSSAVE  Enter name of workspace to save:",
+        ))
+    },
+});
+
+inventory::submit!(crate::app::commands::AppCommandPrefix {
+    prefix: "WSSAVE ",
+    start: start_wssave_args,
+});
+
+/// ── WSSETTINGS — the workspaces, in the Customize window.
+fn start_wssettings(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
+    let task = app.open_customize(None);
+    let tab = app.update_cui_editor(crate::ui::window::cui_editor::Msg::Tab(
+        crate::ui::window::cui_editor::Tab::Workspaces,
+    ));
+    Some(Task::batch([task, tab]))
+}
+
+inventory::submit!(crate::app::commands::AppCommandStart {
+    names: &["WSSETTINGS"],
+    start: start_wssettings,
+});
+
 fn start_exportpdf_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
     let rest = cmd

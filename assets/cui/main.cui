@@ -11069,6 +11069,8 @@
             </ToolbarButton>
             <ToolbarControl Control="UndoListControl"/>
             <ToolbarControl Control="RedoListControl"/>
+            <ToolbarButton IsSeparator="true"/>
+            <ToolbarControl Control="WorkspaceControl"/>
           </QuickAccessToolbar>
         </QuickAccessToolbarRoot>
       </RibbonRoot>

@@ -74,6 +74,9 @@ pub const QAT_SEPARATOR_MARGIN: f32 = 4.0;
 /// The Quick Access menu buttons (Switch Windows, User Interface): icon
 /// and arrow.
 pub const QAT_MENU_BUTTON_W: f32 = QAT_BUTTON + QAT_SPLIT_ARROW_W;
+/// The Quick Access Toolbar's workspace list: room for a workspace's
+/// title and the ▾.
+pub const QAT_WORKSPACE_W: f32 = 150.0;
 /// The Quick Access Toolbar's own row below the ribbon: its height and
 /// the room at either end.
 pub const QAT_ROW_H: f32 = 26.0;

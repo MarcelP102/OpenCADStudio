@@ -9831,6 +9831,13 @@ toolbar =
     .panel-hint = A szalag panelei nem eszköztárak: húzzon ki egy panelt a szalagról, hogy lebegjen.
     .list = Eszköztárak (● látható):
     .not-found = TOOLBAR: nincs "{ $name }" nevű eszköztár.
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = Eszközpaletták

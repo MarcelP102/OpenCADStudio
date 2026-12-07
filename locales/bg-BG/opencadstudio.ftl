@@ -9853,6 +9853,13 @@ toolbar =
     .panel-hint = Панелите на лентата не са ленти с инструменти: изтеглете панел от лентата, за да стане плаващ.
     .list = Ленти с инструменти (● показани):
     .not-found = TOOLBAR: няма лента "{ $name }".
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = Палитри с инструменти

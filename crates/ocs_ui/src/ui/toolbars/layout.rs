@@ -41,6 +41,17 @@ impl Side {
         }
     }
 
+    /// The customization file's side for it.
+    pub fn to_pos(self) -> crate::ui::cui::ToolbarPos {
+        use crate::ui::cui::ToolbarPos;
+        match self {
+            Side::Top => ToolbarPos::Top,
+            Side::Bottom => ToolbarPos::Bottom,
+            Side::Left => ToolbarPos::Left,
+            Side::Right => ToolbarPos::Right,
+        }
+    }
+
     /// Whether its rows run left to right.
     pub fn horizontal(self) -> bool {
         matches!(self, Side::Top | Side::Bottom)
@@ -121,6 +132,31 @@ impl ToolbarLayout {
             layout.show(&shown.alias, placement);
         }
         layout
+    }
+
+    /// The shown toolbars as a workspace keeps them: the inverse of
+    /// [`ToolbarLayout::seed`].
+    pub fn to_workspace(&self) -> Vec<crate::ui::cui::WorkspaceToolbar> {
+        use crate::ui::cui::{ToolbarPos, WorkspaceToolbar};
+        self.shown
+            .iter()
+            .map(|(alias, at)| match *at {
+                Placement::Docked { side, row, offset } => WorkspaceToolbar {
+                    alias: alias.clone(),
+                    pos: side.to_pos(),
+                    row,
+                    offset,
+                    ..WorkspaceToolbar::default()
+                },
+                Placement::Floating { x, y, .. } => WorkspaceToolbar {
+                    alias: alias.clone(),
+                    pos: ToolbarPos::Floating,
+                    x,
+                    y,
+                    ..WorkspaceToolbar::default()
+                },
+            })
+            .collect()
     }
 
     /// Floating at `x`, `y` (window coordinates). A toolbar the

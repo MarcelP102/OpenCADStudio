@@ -62,6 +62,10 @@ pub struct StatusMenuData<'a> {
     pub selection_types: Arc<Vec<String>>,
     pub selection_filter: &'a rustc_hash::FxHashSet<String>,
     pub tooltip_hidden: bool,
+    /// The workspaces (name, title) and the one in use, for the Workspace
+    /// Switching gear.
+    pub workspaces: &'a [(String, String)],
+    pub current_workspace: &'a str,
 }
 
 /// Drawing/layout inputs used to build the status bar's layout and scale controls.
@@ -256,6 +260,8 @@ impl StatusBar {
             selection_types,
             selection_filter,
             tooltip_hidden,
+            workspaces,
+            current_workspace,
         } = menu_data;
 
         // Leftmost hamburger: opens a dropdown listing Model + every layout, so
@@ -734,6 +740,29 @@ impl StatusBar {
                 t!("Clean Screen\nHide ribbon and panels"),
             ));
         }
+        if vis(StatusPill::Workspace) {
+            let title = workspaces
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(current_workspace))
+                .map_or_else(|| current_workspace.to_string(), |(_, title)| title.clone());
+            pills.push(status_menu::menu_bar(
+                menu_tip(
+                    workspace_btn(config.workspace_label.then_some(title.clone())),
+                    format!(
+                        "{}\n{title}",
+                        crate::tr!("toolbar", "workspace-switch")
+                    )
+                    .into(),
+                    tooltip_hidden,
+                ),
+                statusbar_menu::workspace_entries(
+                    workspaces,
+                    current_workspace,
+                    config.workspace_label,
+                ),
+                220.0,
+            ));
+        }
         // Customization handle: opens the pill show/hide menu.
         pills.push(status_menu::menu_bar(
             menu_tip(
@@ -871,6 +900,23 @@ fn format_coords(
 }
 
 // ── Customization handle ──────────────────────────────────────────────────
+
+/// The Workspace Switching gear, with the workspace's name when it is
+/// shown.
+fn workspace_btn(label: Option<String>) -> Element<'static, Message> {
+    let mut content = iced::widget::Row::new()
+        .push(crate::ui::icons::themed_secondary(crate::ui::icons::GEAR, 16.0))
+        .spacing(4.0)
+        .align_y(iced::Center);
+    if let Some(label) = label {
+        content = content.push(text(label).size(11));
+    }
+    button(content)
+        .on_press(Message::Chrome(ChromeMsg::StatusMenuTooltipHidden(true)))
+        .style(button::subtle)
+        .padding([4, 8])
+        .into()
+}
 
 fn customize_btn() -> Element<'static, Message> {
     button(crate::ui::icons::themed_secondary(

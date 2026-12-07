@@ -9840,6 +9840,13 @@ toolbar =
     .panel-hint = 功能區面板不是工具列：將面板從功能區拖出即可使其浮動。
     .list = 工具列（● 已顯示）：
     .not-found = TOOLBAR：沒有名為「{ $name }」的工具列。
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = 工具選項板

@@ -38,6 +38,7 @@ pub enum StatusPill {
     SelCycle,
     Vp,
     CleanScreen,
+    Workspace,
 }
 
 impl StatusPill {
@@ -71,6 +72,7 @@ impl StatusPill {
         StatusPill::SelCycle,
         StatusPill::Vp,
         StatusPill::CleanScreen,
+        StatusPill::Workspace,
     ];
 
     /// Stable identifier used for persistence.
@@ -103,6 +105,7 @@ impl StatusPill {
             StatusPill::SelCycle => "selcycle",
             StatusPill::Vp => "vp",
             StatusPill::CleanScreen => "cleanscreen",
+            StatusPill::Workspace => "workspace",
         }
     }
 
@@ -136,6 +139,7 @@ impl StatusPill {
             StatusPill::SelCycle => "Selection Cycling",
             StatusPill::Vp => "Viewport Count",
             StatusPill::CleanScreen => "Clean Screen",
+            StatusPill::Workspace => "Workspace Switching",
         }
     }
 }
@@ -146,6 +150,8 @@ impl StatusPill {
 #[serde(default)]
 pub struct StatusBarConfig {
     hidden: HashSet<StatusPill>,
+    /// The workspace's name beside the Workspace Switching gear.
+    pub workspace_label: bool,
 }
 
 impl Default for StatusBarConfig {
@@ -167,7 +173,10 @@ impl Default for StatusBarConfig {
         ]
         .into_iter()
         .collect();
-        Self { hidden }
+        Self {
+            hidden,
+            workspace_label: false,
+        }
     }
 }
 

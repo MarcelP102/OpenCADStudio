@@ -9853,6 +9853,13 @@ toolbar =
     .panel-hint = Los paneles de la cinta no son barras de herramientas: arrastre un panel fuera de la cinta para que flote.
     .list = Barras de herramientas (● mostradas):
     .not-found = TOOLBAR: no hay ninguna barra llamada "{ $name }".
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = Paletas de herramientas

@@ -78,6 +78,8 @@ pub enum QatBuiltin {
     LayerCombo,
     SwitchWindows,
     UserInterface,
+    /// The workspace list: switch, save the current one, customize.
+    Workspace,
     /// The ribbon's other lists (Home > Properties, the Annotate styles
     /// and layers), each opening the same list as on the ribbon.
     Color,
@@ -110,8 +112,8 @@ fn lenient_qat<'de, D: serde::Deserializer<'de>>(
         .collect())
 }
 
-/// The toolbar a user with no saved one sees: the file commands, then Undo
-/// and Redo.
+/// The toolbar a user with no saved one sees: the file commands, Undo and
+/// Redo, then the workspace list.
 pub fn default_qat() -> Vec<QatItem> {
     let command = |cmd: &str| QatItem::Command(cmd.to_string());
     vec![
@@ -122,6 +124,8 @@ pub fn default_qat() -> Vec<QatItem> {
         command("PRINT"),
         QatItem::Builtin(QatBuiltin::Undo),
         QatItem::Builtin(QatBuiltin::Redo),
+        QatItem::Separator,
+        QatItem::Builtin(QatBuiltin::Workspace),
     ]
 }
 

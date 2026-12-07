@@ -9853,6 +9853,13 @@ toolbar =
     .panel-hint = Os painéis da faixa de opções não são barras de ferramentas: arraste um painel para fora da faixa para deixá-lo flutuante.
     .list = Barras de ferramentas (● exibidas):
     .not-found = TOOLBAR: nenhuma barra chamada "{ $name }".
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = Paletas de ferramentas

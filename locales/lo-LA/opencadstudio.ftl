@@ -9844,6 +9844,13 @@ toolbar =
     .panel-hint = ແຜງຣິບບອນບໍ່ແມ່ນແຖບເຄື່ອງມື: ລາກແຜງອອກຈາກຣິບບອນເພື່ອໃຫ້ມັນລອຍ.
     .list = ແຖບເຄື່ອງມື (● ສະແດງ):
     .not-found = TOOLBAR: ບໍ່ມີແຖບ "{ $name }".
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = ແຖບເຄື່ອງມື

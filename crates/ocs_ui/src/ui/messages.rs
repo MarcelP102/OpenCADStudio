@@ -1857,6 +1857,9 @@ pub enum StatusBarMsg {
     CloseStatusBarMenu,
     /// Show/hide a single status-bar pill.
     ToggleStatusPill(crate::ui::statusbar::statusbar_config::StatusPill),
+    /// Show or hide the workspace's name beside the Workspace Switching
+    /// gear.
+    ToggleWorkspaceLabel,
     /// Toggle whether entity transparency is shown on screen.
     ToggleTransparencyDisplay,
     /// Toggle the Quick Properties floating panel.

@@ -9853,6 +9853,13 @@ toolbar =
     .panel-hint = Οι πίνακες της κορδέλας δεν είναι γραμμές εργαλείων: σύρετε έναν πίνακα έξω από την κορδέλα για να αιωρείται.
     .list = Γραμμές εργαλείων (● εμφανείς):
     .not-found = TOOLBAR: δεν υπάρχει γραμμή "{ $name }".
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = Παλέτες εργαλείων

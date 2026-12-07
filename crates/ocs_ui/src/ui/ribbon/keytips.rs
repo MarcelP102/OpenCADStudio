@@ -1031,6 +1031,10 @@ impl Ribbon {
                     QatItem::Builtin(QatBuiltin::UserInterface) => {
                         (QAT_UI_ID.into(), open(QAT_UI_ID))
                     }
+                    QatItem::Builtin(QatBuiltin::Workspace) => {
+                        let id = super::qat::QAT_WORKSPACE_ID;
+                        (id.into(), open(id))
+                    }
                     // A list opens its dropdown.
                     QatItem::Builtin(control) => {
                         let (id, _) = super::qat::list_ids(*control)?;
@@ -1791,7 +1795,14 @@ mod tests {
     fn quick_access_codes_keep_the_reference_ones_and_number_the_rest() {
         assert_eq!(
             qat_codes(&default_qat()),
-            some(&["1", "2", "3", "4", "6", "7", "8"])
+            // A separator has none; the workspace list takes the first
+            // number left.
+            [
+                some(&["1", "2", "3", "4", "6", "7", "8"]),
+                vec![None],
+                some(&["5"])
+            ]
+            .concat()
         );
 
         // Others take 5, 9, then 01... in order; a separator takes none.
@@ -1802,7 +1813,7 @@ mod tests {
         items.push(QatItem::Command("ZOOM E".into()));
         let got = qat_codes(&items);
         assert_eq!(got[3], None);
-        assert_eq!(got[8..], some(&["5", "9", "01"]));
+        assert_eq!(got[9..], some(&["5", "9", "01", "02"]));
 
         // Without Save its 3 is free for the next item.
         let items = vec![

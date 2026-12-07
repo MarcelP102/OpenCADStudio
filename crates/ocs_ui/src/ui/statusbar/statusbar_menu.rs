@@ -22,6 +22,45 @@ pub fn customization_entries(config: &StatusBarConfig) -> Vec<Entry<'static>> {
         .collect()
 }
 
+/// The Workspace Switching gear's menu: the workspaces, the current one
+/// marked; Save Current As…, Workspace Settings…, Customize…; and whether
+/// the bar shows the workspace's name.
+pub fn workspace_entries<'a>(
+    workspaces: &[(String, String)],
+    current: &str,
+    label_shown: bool,
+) -> Vec<Entry<'a>> {
+    use crate::ui::kit::menu::{entry, Item, Mark};
+    let mut out: Vec<Entry<'a>> = workspaces
+        .iter()
+        .map(|(name, title)| {
+            Entry::close(entry(
+                Item::new(
+                    title.clone(),
+                    Message::MenuCommand(format!("WSCURRENT {name}")),
+                )
+                .mark(Mark::Radio(name.eq_ignore_ascii_case(current))),
+            ))
+        })
+        .collect();
+    out.push(Entry::stay(entry(Item::Separator)));
+    for (label, command) in crate::ui::ribbon::workspace_actions() {
+        out.push(Entry::close(entry(Item::new(
+            format!("{label}\u{2026}"),
+            Message::MenuCommand(command.to_string()),
+        ))));
+    }
+    out.push(Entry::stay(entry(Item::Separator)));
+    out.push(Entry::stay(entry(
+        Item::new(
+            crate::tr!("toolbar", "workspace-show-label"),
+            Message::StatusBar(StatusBarMsg::ToggleWorkspaceLabel),
+        )
+        .mark(Mark::Check(label_shown)),
+    )));
+    out
+}
+
 pub fn layout_entries<'a>(layouts: &[String], current: &str) -> Vec<Entry<'a>> {
     layouts
         .iter()

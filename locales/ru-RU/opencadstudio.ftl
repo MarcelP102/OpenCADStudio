@@ -9857,6 +9857,13 @@ toolbar =
     .panel-hint = Панели ленты не являются панелями инструментов: перетащите панель с ленты, чтобы сделать её плавающей.
     .list = Панели инструментов (● показаны):
     .not-found = TOOLBAR: нет панели «{ $name }».
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = Палитры инструментов

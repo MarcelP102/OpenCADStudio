@@ -141,6 +141,16 @@ impl OpenCADStudio {
     /// The ribbon shows the user's own tabs and panels the customization
     /// holds, those the current workspace lets through.
     pub(in crate::app) fn show_user_ribbon(&mut self) {
+        // The workspace lists (the Quick Access Toolbar's, the status
+        // bar's gear) follow too.
+        self.ribbon.workspaces = self
+            .cui
+            .resolved()
+            .workspaces
+            .iter()
+            .map(|w| (w.name.clone(), crate::ui::cui::workspace_title(&w.name)))
+            .collect();
+        self.ribbon.current_workspace = self.workspace_name();
         let resolved = self.cui.resolved();
         let workspace = resolved.workspace(&self.workspace_name()).cloned();
         let tabs = resolved.ribbon_tabs.clone();

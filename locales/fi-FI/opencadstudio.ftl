@@ -9850,6 +9850,13 @@ toolbar =
     .panel-hint = Valintanauhan paneelit eivät ole työkalurivejä: vedä paneeli pois valintanauhasta, niin se kelluu.
     .list = Työkalurivit (● näkyvissä):
     .not-found = TOOLBAR: työkaluriviä "{ $name }" ei ole.
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = Työkalupaletit

@@ -9842,6 +9842,13 @@ toolbar =
     .panel-hint = 리본 패널은 도구막대가 아닙니다. 패널을 리본 밖으로 끌면 떠 있는 패널이 됩니다.
     .list = 도구 막대 (● 표시됨):
     .not-found = TOOLBAR: "{ $name }" 도구 막대가 없습니다.
+    .workspace-switch = Workspace Switching
+    .workspace-save-as = Save Current As
+    .workspace-settings = Workspace Settings
+    .workspace-customize = Customize
+    .workspace-show-label = Display Workspace Label
+    .workspace-saved = WSSAVE  workspace "{ $name }" saved and made current.
+    .workspace-bad-name = WSSAVE: enter a name for the workspace.
 
 tool-palettes =
     .title = 도구 팔레트
