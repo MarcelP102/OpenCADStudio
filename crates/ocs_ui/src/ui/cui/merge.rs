@@ -34,6 +34,9 @@ pub struct Cui {
     /// The shipped and partial files merged, without the user's: what a
     /// revert goes back to.
     below_user: CuiFile,
+    /// The main file is one the user loaded, not the one that comes with
+    /// OCS.
+    replaced: bool,
 }
 
 impl Cui {
@@ -46,6 +49,7 @@ impl Cui {
             kept_apart: Vec::new(),
             base: Vec::new(),
             below_user: CuiFile::default(),
+            replaced: false,
         };
         for partial in partials {
             cui.add_partial(partial);
@@ -85,6 +89,28 @@ impl Cui {
 
     pub fn main(&self) -> &CuiFile {
         &self.main
+    }
+
+    /// Whether the main file is one the user loaded in place of the one
+    /// that comes with OCS.
+    pub fn main_replaced(&self) -> bool {
+        self.replaced
+    }
+
+    /// Put `main` in place of the main file (File ▸ Load main customization
+    /// file…), or the one that comes with OCS back (`None`). The partial
+    /// files and the user's own changes stay on top of it.
+    pub fn set_main(&mut self, main: Option<CuiFile>) {
+        self.replaced = main.is_some();
+        self.main = match main {
+            Some(mut main) => {
+                command::adopt(&mut main, &[]);
+                main
+            }
+            None => super::main_cui().clone(),
+        };
+        let user = std::mem::take(&mut self.user);
+        self.set_user(user);
     }
 
     pub fn user(&self) -> &CuiFile {

@@ -110,7 +110,7 @@ mod point_cloud;
 mod refedit;
 pub(crate) mod sheet_set;
 mod spell;
-mod toolbar;
+pub(in crate::app) mod toolbar;
 pub(crate) use spell::{
     custom_words, dictionary_languages, misspelled, read_word_file, spelling_suggestions,
     write_word_file,

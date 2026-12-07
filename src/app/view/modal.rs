@@ -271,6 +271,7 @@ impl OpenCADStudio {
                 .unwrap_or_default(),
             commands: &state.matches,
             current_workspace: self.workspace_name(),
+            main_replaced: cui.main_replaced(),
             changed: self.cui_draft_changed(),
             sizing,
             active: self.tool_active(super::super::ModalKind::Cui),

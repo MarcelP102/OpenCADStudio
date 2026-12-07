@@ -16,14 +16,31 @@ pub(in crate::app) fn read_partial(path: &str) -> Result<cui::CuiFile, String> {
     parse_partial(std::fs::read(path).map_err(|e| e.to_string())?)
 }
 
-/// A partial customization file from its bytes: a file read from disk, or
-/// one picked in the browser.
-fn parse_partial(bytes: Vec<u8>) -> Result<cui::CuiFile, String> {
+/// A customization file read from disk: what it holds, or why it cannot be
+/// read.
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::app) fn read_cui(path: &str) -> Result<cui::CuiFile, String> {
+    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
+    if size > cui::store::MAX_PARTIAL_BYTES as u64 {
+        return Err(crate::tr!("cui", "too-large"));
+    }
+    parse_cui(std::fs::read(path).map_err(|e| e.to_string())?)
+}
+
+/// A customization file from its bytes: a file read from disk, or one
+/// picked in the browser.
+pub(in crate::app) fn parse_cui(bytes: Vec<u8>) -> Result<cui::CuiFile, String> {
     if bytes.len() > cui::store::MAX_PARTIAL_BYTES {
         return Err(crate::tr!("cui", "too-large"));
     }
     let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
-    let file = cui::xml::read(&text).map_err(|e| e.to_string())?;
+    cui::xml::read(&text).map_err(|e| e.to_string())
+}
+
+/// A partial customization file from its bytes: a file read from disk, or
+/// one picked in the browser. It names its group.
+fn parse_partial(bytes: Vec<u8>) -> Result<cui::CuiFile, String> {
+    let file = parse_cui(bytes)?;
     if file.group.trim().is_empty() {
         return Err(crate::tr!("cui", "no-group"));
     }

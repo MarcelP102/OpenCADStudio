@@ -1,5 +1,6 @@
-//! Where the user's customization file and the loaded partial files are
-//! kept: `cui/user.cui` and `cui/partials/` in the config folder on the
+//! Where the user's customization file, a main file the user loaded and the
+//! loaded partial files are kept: `cui/user.cui`, `cui/main.cui` and
+//! `cui/partials/` in the config folder on the
 //! desktop, browser storage on the web. A partial file is kept as a copy,
 //! so it stays loaded when the original moves.
 
@@ -47,10 +48,24 @@ pub fn load() -> Loaded {
             }
         }
     }
-    Loaded {
-        cui: Cui::new(main_cui().clone(), partials, user),
-        problems,
+    let mut cui = Cui::new(main_cui().clone(), partials, user);
+    // A main file the user loaded in place of the shipped one.
+    if let Some(text) = read_main_text() {
+        match xml::read(&text) {
+            Ok(main) => cui.set_main(Some(main)),
+            Err(err) => {
+                keep_unread("main.cui", &text);
+                problems.push(format!("main.cui: {err}"));
+            }
+        }
     }
+    Loaded { cui, problems }
+}
+
+/// Keep the main file the user loaded, or drop it (`None`): the one that
+/// comes with OCS is used again.
+pub fn save_main(main: Option<&CuiFile>) -> Result<(), String> {
+    write_main_text(main.map(xml::write).as_deref())
 }
 
 /// Where the user's file is kept, as shown: its path on the desktop.
@@ -151,6 +166,27 @@ fn write_user_text(text: Option<&str>) -> Result<(), String> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+fn read_main_text() -> Option<String> {
+    std::fs::read_to_string(disk::folder()?.join("main.cui")).ok()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn write_main_text(text: Option<&str>) -> Result<(), String> {
+    let folder = disk::folder().ok_or("no config folder")?;
+    let path = folder.join("main.cui");
+    match text {
+        Some(text) => {
+            std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+            std::fs::write(&path, text).map_err(|e| e.to_string())
+        }
+        None => match std::fs::remove_file(&path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        },
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn read_partial_texts() -> Vec<(String, String)> {
     let Some(folder) = disk::folder() else {
         return Vec::new();
@@ -206,6 +242,7 @@ fn write_partial_texts(texts: &[(String, String)]) -> Result<(), String> {
 mod web {
     pub const USER_KEY: &str = "opencadstudio.cui.user";
     pub const PARTIALS_KEY: &str = "opencadstudio.cui.partials";
+    pub const MAIN_KEY: &str = "opencadstudio.cui.main";
 
     pub fn storage() -> Option<web_sys::Storage> {
         web_sys::window().and_then(|window| window.local_storage().ok().flatten())
@@ -232,6 +269,21 @@ fn write_user_text(text: Option<&str>) -> Result<(), String> {
     let done = match text {
         Some(text) => storage.set_item(web::USER_KEY, text),
         None => storage.remove_item(web::USER_KEY),
+    };
+    done.map_err(|_| "the browser storage is full".to_string())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn read_main_text() -> Option<String> {
+    web::storage()?.get_item(web::MAIN_KEY).ok().flatten()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn write_main_text(text: Option<&str>) -> Result<(), String> {
+    let storage = web::storage().ok_or("no browser storage")?;
+    let done = match text {
+        Some(text) => storage.set_item(web::MAIN_KEY, text),
+        None => storage.remove_item(web::MAIN_KEY),
     };
     done.map_err(|_| "the browser storage is full".to_string())
 }

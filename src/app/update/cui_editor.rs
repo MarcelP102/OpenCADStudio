@@ -145,7 +145,7 @@ impl OpenCADStudio {
     /// Run `edit` on the window's working copy: swapped in for what is in
     /// effect while it runs, so the window's edits read and change the
     /// customization and the toolbar layouts as ever, and swapped out after.
-    fn with_cui_draft<T>(&mut self, edit: impl FnOnce(&mut Self) -> T) -> T {
+    pub(super) fn with_cui_draft<T>(&mut self, edit: impl FnOnce(&mut Self) -> T) -> T {
         let Some(mut draft) = self
             .cui_editor
             .as_mut()
@@ -336,6 +336,15 @@ impl OpenCADStudio {
                     }
                     None => Task::none(),
                 }
+            }
+            // The main file that comes with OCS back, at once, in the
+            // working copy too.
+            Msg::RestoreMain => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.list = None;
+                }
+                self.set_main_cui(None);
+                Task::none()
             }
             // Loaded and unloaded at once, in the working copy too.
             Msg::UnloadPartial(group) => {
@@ -986,8 +995,27 @@ impl OpenCADStudio {
             }
             Msg::SaveMainAs => {
                 state.list = None;
-                return save_main_as();
+                // The main file in use: a loaded one, or the shipped one.
+                let text = if self.cui.main_replaced() {
+                    crate::ui::cui::xml::write(self.cui.main())
+                } else {
+                    crate::ui::cui::MAIN_CUI.to_string()
+                };
+                return save_main_as(text);
             }
+            Msg::LoadMain => {
+                state.list = None;
+                return pick_cui(|path, file| {
+                    Message::Cui(crate::ui::cui::Msg::MainRead(path, file))
+                });
+            }
+            Msg::ImportWorkspaces => {
+                state.list = None;
+                return pick_cui(|path, file| {
+                    Message::Cui(crate::ui::cui::Msg::WorkspacesRead(path, file))
+                });
+            }
+
             Msg::Search(text) => {
                 let mut matches = crate::ui::command_line::ranked_matches(
                     &text,
@@ -1036,6 +1064,7 @@ impl OpenCADStudio {
             | Msg::DialogField(..)
             | Msg::DialogOk
             | Msg::NewPartial
+            | Msg::RestoreMain
             | Msg::UnloadPartial(_)
             | Msg::ResetAll
             | Msg::ShowFile
@@ -1548,10 +1577,33 @@ fn new_partial() -> Task<Message> {
     )
 }
 
-/// File ▸ Save main customization file as…: a copy of the shipped file to
-/// start a partial file from.
-fn save_main_as() -> Task<Message> {
-    let text = crate::ui::cui::MAIN_CUI.to_string();
+/// File ▸ Load main customization file… and Import workspace(s)…: a
+/// customization file picked and read, handed to `done` with its path.
+fn pick_cui(done: fn(String, Result<CuiFile, String>) -> Message) -> Task<Message> {
+    let filter = crate::ui::cui::file_filter();
+    Task::perform(
+        async move {
+            let handle = crate::sys::file_dialog()
+                .add_filter(filter.as_str(), &["cui", "xml"])
+                .pick_file()
+                .await?;
+            let path = crate::sys::handle_path(&handle).display().to_string();
+            #[cfg(target_arch = "wasm32")]
+            let file = crate::app::commands::toolbar::parse_cui(handle.read().await);
+            #[cfg(not(target_arch = "wasm32"))]
+            let file = crate::app::commands::toolbar::read_cui(&path);
+            Some((path, file))
+        },
+        move |picked| match picked {
+            Some((path, file)) => done(path, file),
+            None => Message::Noop,
+        },
+    )
+}
+
+/// File ▸ Save main customization file as…: a copy of the main file in use
+/// (`text`), to start a partial file from.
+fn save_main_as(text: String) -> Task<Message> {
     #[cfg(target_arch = "wasm32")]
     {
         crate::sys::download_bytes("main.cui", text.as_bytes());

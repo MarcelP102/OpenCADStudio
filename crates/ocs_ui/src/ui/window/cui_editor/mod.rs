@@ -27,7 +27,6 @@ use iced::{Element, Length};
 use crate::ui::cui::{ControlKind, CuiFile, ToolbarPos};
 use crate::ui::kit;
 use crate::ui::message::Message;
-use crate::ui::style::form::field_style;
 use crate::ui::style::kit_metrics as km;
 use crate::ui::style::text as ui_text;
 
@@ -502,6 +501,13 @@ pub enum Msg {
     LoadPartial,
     /// File ▸ Save main customization file as… (export).
     SaveMainAs,
+    /// File ▸ Load main customization file…: another file in place of the
+    /// one that comes with OCS.
+    LoadMain,
+    /// File ▸ Use the main file that comes with OCS again.
+    RestoreMain,
+    /// File ▸ Import workspace(s)… from another customization file.
+    ImportWorkspaces,
     /// An edit on the Ribbon tab.
     Ribbon(ribbon::RibbonEdit),
     /// The command search, as typed.
@@ -577,6 +583,9 @@ pub struct Ctx<'a> {
     pub commands: &'a [ToolDraft],
     /// The workspace in use.
     pub current_workspace: String,
+    /// The main file is one the user loaded, not the one that comes with
+    /// OCS: File offers the shipped one back.
+    pub main_replaced: bool,
     /// The working copy differs from what is in effect: Apply is lit.
     pub changed: bool,
     pub sizing: crate::ui::modal::ModalSizing,
@@ -643,7 +652,7 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
             .width(Length::Fixed(SEARCH_W)),
         );
     }
-    let head = head.push(file_menu(state));
+    let head = head.push(file_menu(state, ctx.main_replaced));
     let tree = well(scrollable(tree::view(&ctx)).height(Length::Fill), trees_h);
     // The Command List's head stays put; its rows scroll, and only those in
     // view are built (see `tools::list`).
@@ -871,36 +880,26 @@ fn well<'a>(content: impl Into<Element<'a, Message>>, height: Length) -> Element
 
 /// The File menu: load a partial file, start a new one, save the main one
 /// as a copy.
-fn file_menu<'a>(state: &State) -> Element<'a, Message> {
+fn file_menu<'a>(state: &State, main_replaced: bool) -> Element<'a, Message> {
     use crate::ui::dropdown_list::DropdownList;
     const ID: &str = "file";
     let open = state.list == Some(ID);
-    let rows = vec![
-        kit::dropdown_option(
-            crate::tr!("cui", "save-main-as"),
-            "save",
-            msg(Msg::SaveMainAs),
-            false,
-        ),
-        kit::dropdown_option(
-            crate::tr!("cui", "load-partial"),
-            "load",
-            msg(Msg::LoadPartial),
-            false,
-        ),
-        kit::dropdown_option(
-            crate::tr!("cui", "new-partial"),
-            "new",
-            msg(Msg::NewPartial),
-            false,
-        ),
-        kit::dropdown_option(
-            crate::tr!("cui", "show-file"),
-            "folder",
-            msg(Msg::ShowFile),
-            false,
-        ),
+    let option = |label: String, key: &'static str, m: Msg| {
+        kit::dropdown_option(label, key, msg(m), false)
+    };
+    let mut rows = vec![
+        option(crate::tr!("cui", "load-main"), "main", Msg::LoadMain),
+        option(crate::tr!("cui", "save-main-as"), "save", Msg::SaveMainAs),
     ];
+    if main_replaced {
+        rows.push(option(crate::tr!("cui", "restore-main"), "shipped", Msg::RestoreMain));
+    }
+    rows.extend([
+        option(crate::tr!("cui", "load-partial"), "load", Msg::LoadPartial),
+        option(crate::tr!("cui", "new-partial"), "new", Msg::NewPartial),
+        option(crate::tr!("cui", "import-workspaces"), "workspaces", Msg::ImportWorkspaces),
+        option(crate::tr!("cui", "show-file"), "folder", Msg::ShowFile),
+    ]);
     let head = kit::form::button(crate::tr!("cui", "file"), msg(Msg::List((!open).then_some(ID))));
     kit::dropdown(
         head,
