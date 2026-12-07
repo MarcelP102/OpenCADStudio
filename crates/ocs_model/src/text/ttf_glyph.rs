@@ -370,6 +370,7 @@ pub fn glyph(family: &str, ch: char) -> Option<Arc<Glyph>> {
 /// glyph must use the same box, not the Latin cap height. Cap-height scaling
 /// makes ideographs ~1.3–1.5× too big (1 em ≈ 1.3–1.5 cap heights in CJK
 /// fonts), so every line of substituted Chinese text ran past its frame.
+#[cfg(not(target_arch = "wasm32"))]
 fn em_scale(face: &ttf_parser::Face) -> f32 {
     CAP_UNITS / face.units_per_em().max(1) as f32
 }
@@ -467,6 +468,7 @@ pub fn descent_ratio(family: &str) -> Option<f32> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg(not(target_arch = "wasm32"))]
 struct GlyphTopologyKey {
     font: cosmic_text::fontdb::ID,
     weight: u16,
@@ -476,11 +478,13 @@ struct GlyphTopologyKey {
 }
 
 #[derive(Clone)]
+#[cfg(not(target_arch = "wasm32"))]
 struct CachedTopology {
     pt_count: usize,
     indices: Option<Arc<[u32]>>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn glyph_topology_cache() -> &'static Mutex<LruCache<GlyphTopologyKey, CachedTopology>> {
     static CACHE: OnceLock<Mutex<LruCache<GlyphTopologyKey, CachedTopology>>> = OnceLock::new();
     CACHE.get_or_init(|| {
@@ -490,6 +494,7 @@ fn glyph_topology_cache() -> &'static Mutex<LruCache<GlyphTopologyKey, CachedTop
     })
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn contour_point_count(contours: &[Vec<[f32; 2]>]) -> usize {
     contours
         .iter()
@@ -498,6 +503,7 @@ fn contour_point_count(contours: &[Vec<[f32; 2]>]) -> usize {
         .sum()
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn triangulate_contours_cached(key: GlyphTopologyKey, contours: &[Vec<[f32; 2]>]) -> Vec<[f32; 2]> {
     if contours.is_empty() {
         return Vec::new();
@@ -1333,7 +1339,7 @@ fn shape_scratch() -> &'static Mutex<Option<(cosmic_text::Buffer, String)>> {
 #[cfg(not(target_arch = "wasm32"))]
 fn font_system() -> &'static Mutex<cosmic_text::FontSystem> {
     font_system_cell().get_or_init(|| {
-        let mut fs = cosmic_text::FontSystem::new();
+        let mut fs = crate::text::sysfont::new_font_system();
         let queued_bytes = {
             let mut guard = pending_shaper_bytes()
                 .lock()
@@ -1416,6 +1422,66 @@ pub fn fallback_glyph(ch: char) -> Option<Arc<Glyph>> {
     built
 }
 
+/// Factor from [`fallback_glyph`]'s size to the size `ch` takes in TrueType
+/// `family` text. The fallback sizes an ideograph for a stroke font, one text
+/// height tall like a big font; a TrueType face lacking it puts it on its own
+/// em box instead, as the shaper lays it out (`build_shaped`), so it stands
+/// taller than the Latin capitals (#4077). Everything else keeps the
+/// cap-height match.
+pub fn ttf_fallback_factor(family: &str, ch: char) -> f32 {
+    #[cfg(not(target_arch = "wasm32"))]
+    if is_full_width(ch) {
+        if let Some((upem, cap)) = cached_primary_metrics(family) {
+            if cap > 0.0 {
+                return upem / cap;
+            }
+        }
+    }
+    let _ = (family, ch);
+    1.0
+}
+
+type TtfFallbackCache = HashMap<(String, char), Option<Arc<Glyph>>>;
+
+fn ttf_fallback_cache() -> &'static Mutex<TtfFallbackCache> {
+    static CACHE: OnceLock<Mutex<TtfFallbackCache>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::default()))
+}
+
+/// [`fallback_glyph`] for a character TrueType `family` lacks, sized as
+/// [`ttf_fallback_factor`] says. Cached per `(family, ch)`.
+pub fn ttf_fallback_glyph(family: &str, ch: char) -> Option<Arc<Glyph>> {
+    let k = ttf_fallback_factor(family, ch);
+    if k == 1.0 {
+        return fallback_glyph(ch);
+    }
+    let key = (family.to_string(), ch);
+    if let Some(hit) = ttf_fallback_cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&key)
+    {
+        return hit.clone();
+    }
+    let built = fallback_glyph(ch).map(|g| {
+        let scale = |p: &[f32; 2]| [p[0] * k, p[1] * k];
+        Arc::new(Glyph {
+            strokes: g
+                .strokes
+                .iter()
+                .map(|s| s.iter().map(scale).collect())
+                .collect(),
+            advance: g.advance * k,
+            fill_tris: g.fill_tris.iter().map(scale).collect(),
+        })
+    });
+    ttf_fallback_cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(key, built.clone());
+    built
+}
+
 /// Drop the cached fallback glyphs so the next lookup re-resolves. The web
 /// build calls this when a per-script font finishes loading: glyphs that
 /// resolved to `None` while the font was still in flight then get a real
@@ -1427,6 +1493,7 @@ fn primary_metrics_cache() -> &'static Mutex<PrimaryMetricsCache> {
     CACHE.get_or_init(|| Mutex::new(HashMap::default()))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn cached_primary_metrics(family: &str) -> Option<(f32, f32)> {
     if let Some(&hit) = primary_metrics_cache()
         .lock()
@@ -1452,6 +1519,10 @@ pub fn clear_fallback_cache() {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clear();
+    ttf_fallback_cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
     shape_cache()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -1474,12 +1545,43 @@ pub fn clear_fallback_cache() {
         *shape_scratch().lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
     cache().lock().unwrap_or_else(|e| e.into_inner()).clear();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        *family_coverage().lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
     crate::text::sdf_atlas::reset_font_entries();
 }
 
 #[cfg(test)]
 mod fallback_tests {
     use super::*;
+
+    #[test]
+    fn codes_pack_into_runs() {
+        assert_eq!(
+            code_ranges(vec![66, 65, 67, 0x4E2D, 65, 70]),
+            vec![(65, 67), (70, 70), (0x4E2D, 0x4E2D)]
+        );
+        assert!(code_ranges(Vec::new()).is_empty());
+    }
+
+    /// Every family the full scan would draw `ch` with is listed by the cmap
+    /// index, so narrowing the search never loses a glyph.
+    #[test]
+    fn the_cmap_index_keeps_every_family_that_draws_the_character() {
+        for ch in ['A', 'Ğ', 'б', 'Ω', '中', '\u{E000}'] {
+            let listed = families_listing(ch);
+            for family in sysfont::families() {
+                let draws = sysfont::with_face_data(&family, |data, index| {
+                    let face = ttf_parser::Face::parse(data, index).ok()?;
+                    glyph_id(&face, ch)
+                })
+                .flatten()
+                .is_some();
+                assert!(!draws || listed.contains(&family), "{family} draws {ch:?}");
+            }
+        }
+    }
 
     /// A fallback that comes back with an id but no outline draws nothing while
     /// believing it drew something: the stroke fonts hand every letter they
@@ -1610,7 +1712,7 @@ fn installed_family_glyph(
     ch: char,
     with_source: bool,
 ) -> Option<(Arc<Glyph>, Option<GlyphSource>)> {
-    crate::text::sysfont::families()
+    families_listing(ch)
         .iter()
         .find_map(|family| {
             let (glyph, source) = sysfont::with_face_data(family, |data, index| {
@@ -1623,6 +1725,88 @@ fn installed_family_glyph(
             (!glyph.strokes.is_empty() || !glyph.fill_tris.is_empty())
                 .then(|| (Arc::new(glyph), source))
         })
+}
+
+/// The characters each installed family's cmap lists, read once. Without it a
+/// character no installed font draws read every font file again, once per such
+/// character (#2761); now only the families listing `ch` are opened.
+#[cfg(not(target_arch = "wasm32"))]
+type FamilyCoverage = Vec<(String, Vec<(u32, u32)>)>;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn family_coverage() -> &'static Mutex<Option<Arc<FamilyCoverage>>> {
+    static COVERAGE: OnceLock<Mutex<Option<Arc<FamilyCoverage>>>> = OnceLock::new();
+    COVERAGE.get_or_init(|| Mutex::new(None))
+}
+
+/// The installed families whose cmap lists `ch`, in [`sysfont::families`]
+/// order. A cmap may list a code it has no glyph for, so this narrows the
+/// search and the caller still checks the outline.
+#[cfg(not(target_arch = "wasm32"))]
+fn families_listing(ch: char) -> Vec<String> {
+    let families = sysfont::families();
+    let coverage = {
+        let mut slot = family_coverage().lock().unwrap_or_else(|e| e.into_inner());
+        match slot.as_ref() {
+            // Fonts registered since (a drawing's own) rebuild it.
+            Some(known) if known.len() == families.len() => Arc::clone(known),
+            _ => Arc::clone(slot.insert(Arc::new(read_family_coverage(families)))),
+        }
+    };
+    let code = u32::from(ch);
+    coverage
+        .iter()
+        .filter(|(_, ranges)| {
+            let at = ranges.partition_point(|&(_, end)| end < code);
+            ranges.get(at).is_some_and(|&(start, _)| start <= code)
+        })
+        .map(|(family, _)| family.clone())
+        .collect()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read_family_coverage(families: Vec<String>) -> FamilyCoverage {
+    families
+        .into_iter()
+        .map(|family| {
+            let ranges = sysfont::with_face_data(&family, |data, index| {
+                let mut codes = Vec::new();
+                let Ok(face) = ttf_parser::Face::parse(data, index) else {
+                    return codes;
+                };
+                for table in face.tables().cmap.into_iter().flat_map(|c| c.subtables) {
+                    // A symbol font keeps byte codes at U+F000 + code (`glyph_id`).
+                    let symbol = table.platform_id == ttf_parser::PlatformId::Windows
+                        && table.encoding_id == 0;
+                    table.codepoints(|code| {
+                        codes.push(code);
+                        if symbol && (0xF000..=0xF0FF).contains(&code) {
+                            codes.push(code - 0xF000);
+                        }
+                    });
+                }
+                codes
+            })
+            .map(code_ranges)
+            .unwrap_or_default();
+            (family, ranges)
+        })
+        .collect()
+}
+
+/// Sorted codes as inclusive `(start, end)` runs.
+#[cfg(not(target_arch = "wasm32"))]
+fn code_ranges(mut codes: Vec<u32>) -> Vec<(u32, u32)> {
+    codes.sort_unstable();
+    codes.dedup();
+    let mut ranges: Vec<(u32, u32)> = Vec::new();
+    for code in codes {
+        match ranges.last_mut() {
+            Some((_, end)) if *end + 1 == code => *end = code,
+            _ => ranges.push((code, code)),
+        }
+    }
+    ranges
 }
 
 /// Web: outline the glyph from the lazily-fetched per-script Noto subset that

@@ -1,3 +1,5 @@
+#[cfg(test)]
+use crate::command::SelectionGathering;
 use super::*;
 use crate::ui::window::alias_editor::AliasMsg;
 use crate::ui::window::options::OptionsMsg;
@@ -10,6 +12,7 @@ use crate::ui::window::about::AboutMsg;
 use crate::ui::messages::ShortcutsPanelMsg;
 use crate::ui::messages::SpaceMsg;
 use crate::ui::messages::RenderMenuMsg;
+use crate::ui::messages::ModalKind;
 
 // The system variables answered here, for HELP, the `VAR` badge and
 // `SETVAR ?` (`modules::registry::VariableNames`).
@@ -561,28 +564,6 @@ impl CadCommand for DrawOrderCommand {
         }
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        matches!(
-            self.step,
-            DrawOrderStep::SelectObjects | DrawOrderStep::PickReference { .. }
-        )
-    }
-
-    fn on_selection_complete(
-        &mut self,
-        handles: Vec<document::Handle>,
-    ) -> crate::command::CmdResult {
-        if matches!(self.step, DrawOrderStep::PickReference { .. }) {
-            self.references = handles
-                .into_iter()
-                .filter(|handle| !self.selected.contains(handle))
-                .collect();
-        } else {
-            self.selected = handles;
-        }
-        crate::command::CmdResult::NeedPoint
-    }
-
     fn on_enter(&mut self) -> crate::command::CmdResult {
         match self.step {
             DrawOrderStep::SelectObjects => {
@@ -685,6 +666,37 @@ impl CadCommand for DrawOrderCommand {
         crate::command::CmdResult::NeedPoint
     }
     fn on_point(&mut self, _pt: glam::DVec3) -> crate::command::CmdResult {
+        crate::command::CmdResult::NeedPoint
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for DrawOrderCommand {
+    fn is_selection_gathering(&self) -> bool {
+        matches!(
+            self.step,
+            DrawOrderStep::SelectObjects | DrawOrderStep::PickReference { .. }
+        )
+    }
+    fn on_selection_complete(
+        &mut self,
+        handles: Vec<document::Handle>,
+    ) -> crate::command::CmdResult {
+        if matches!(self.step, DrawOrderStep::PickReference { .. }) {
+            self.references = handles
+                .into_iter()
+                .filter(|handle| !self.selected.contains(handle))
+                .collect();
+        } else {
+            self.selected = handles;
+        }
         crate::command::CmdResult::NeedPoint
     }
 }
@@ -959,18 +971,18 @@ fn assign_back_group_keys(
 inventory::submit!(crate::command::CommandStart {
     names: &["CUIEXPORT"],
     start: || {
-        use crate::command::ValuePromptCommand;
-        Box::new(ValuePromptCommand::new("CUIEXPORT", "CUIEXPORT  file to save shortcuts to:"))
+        use crate::command::FreeTextValuePromptCommand;
+        Box::new(FreeTextValuePromptCommand::new("CUIEXPORT", "CUIEXPORT  file to save shortcuts to:"))
     },
 });
 
 fn start_donate(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     app.command_line
         .push_info(crate::t!("Opening Patreon page...").as_ref());
-    return Some(crate::sys::open_url(
+    Some(crate::sys::open_url(
         "https://patreon.com/HakanSeven12",
         app.windows.main_window,
-    ));
+    ))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -981,10 +993,10 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 fn start_webversion(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     app.command_line
         .push_info(crate::t!("Opening OCS Web...").as_ref());
-    return Some(crate::sys::open_url(
+    Some(crate::sys::open_url(
         "https://hakanseven12.github.io/OpenCADStudio/",
         app.windows.main_window,
-    ));
+    ))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1042,7 +1054,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 });
 
 fn start_about(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::About(AboutMsg::Open)));
+    Some(Task::done(Message::About(AboutMsg::Open)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1056,7 +1068,10 @@ fn start_popmenu(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Opt
     // The right-click menu at the cursor, as a right-click with nothing
     // running shows it.
     let i = app.active_tab;
-    let at = app.tabs[i].scene.selection.borrow().input.last_move_pos?;
+    // Before the pointer was ever over the drawing there is no place for it.
+    let Some(at) = app.tabs[i].scene.selection.borrow().input.last_move_pos else {
+        return Some(Task::none());
+    };
     app.tabs[i].scene.selection.borrow_mut().menu.open(at);
     app.note_object_menus();
     app.menus.menu_bar_popup = None;
@@ -1078,10 +1093,10 @@ fn start_checkforupdates(app: &mut OpenCADStudio, _command_text: &str, _i: usize
     }
     app.command_line
         .push_info(&crate::tr!("view", "checking-for-updates"));
-    return Some(Task::perform(
+    Some(Task::perform(
         crate::io::update_check::check_for_update(),
         |v0| Message::Update(UpdateMsg::CheckManual(v0)),
-    ));
+    ))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1090,7 +1105,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 });
 
 fn start_plugins(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Plugin(PluginMsg::ManagerOpen)));
+    Some(Task::done(Message::Plugin(PluginMsg::ManagerOpen)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1101,10 +1116,10 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 fn start_changelog(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     app.command_line
         .push_info(crate::t!("Opening release notes...").as_ref());
-    return Some(crate::sys::open_url(
+    Some(crate::sys::open_url(
         "https://github.com/HakanSeven12/OpenCADStudio/releases",
         app.windows.main_window,
-    ));
+    ))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1116,7 +1131,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// Opens the command-alias table editor (ocad.pgp). Keyboard
 /// key-bindings are edited separately via CUI (below).
 fn start_aliasedit(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Alias(AliasMsg::EditorOpen)));
+    Some(Task::done(Message::Alias(AliasMsg::EditorOpen)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1139,7 +1154,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// so typing either one answered "Unknown command" and the dialog
 /// could only be reached from the button on the start page.
 fn start_options(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Options(OptionsMsg::Open)));
+    Some(Task::done(Message::Options(OptionsMsg::Open)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1172,7 +1187,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// ── Layout Manager GUI ─────────────────────────────────────────
 fn start_layoutmanager(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::LayoutManager(LayoutManagerMsg::Open)));
+    Some(Task::done(Message::LayoutManager(LayoutManagerMsg::Open)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1291,7 +1306,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// ── MSPACE / PSPACE ───────────────────────────────────────────
 fn start_mspace(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Space(SpaceMsg::MspaceCommand)));
+    Some(Task::done(Message::Space(SpaceMsg::MspaceCommand)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1300,7 +1315,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 });
 
 fn start_pspace(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Space(SpaceMsg::PspaceCommand)));
+    Some(Task::done(Message::Space(SpaceMsg::PspaceCommand)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1519,14 +1534,14 @@ fn start_texttofront(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
         return Some(Task::none());
     }
     app.tabs[i].scene.replace_selection(handles);
-    return app.dispatch_families(
+    app.dispatch_families(
         if to_front {
             "DRAWORDER FRONT"
         } else {
             "DRAWORDER BACK"
         },
         i,
-    );
+    )
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1860,25 +1875,104 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
     start: start_visualstyles_args,
 });
 
-/// HELP opens the wiki; inside a command ('HELP or F1, which run
-/// transparently) it opens that command's page, and `HELP <name>`
-/// opens the page of a command or alias, or searches the wiki.
-fn start_help_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
-    let cmd = command_text;
-    let topic = match cmd.strip_prefix("HELP").map(str::trim) {
+/// The command a dialog belongs to, for its help page.
+fn dialog_help_topic(kind: ModalKind) -> Option<&'static str> {
+    Some(match kind {
+        ModalKind::Options => "OPTIONS",
+        ModalKind::Aliases => "ALIASEDIT",
+        ModalKind::Shortcuts => "SHORTCUTS",
+        ModalKind::Filter => "FILTER",
+        ModalKind::QuickSelect => "QSELECT",
+        ModalKind::LayerStateManager | ModalKind::LayerStateEditor => "LAYERSTATE",
+        ModalKind::LayerTranslator => "LAYTRANS",
+        ModalKind::DrawingUnits => "UNITS",
+        ModalKind::RibbonCustomize => "CUI",
+        ModalKind::BlockDefinition => "BLOCK",
+        ModalKind::PdfAttach => "PDFATTACH",
+        ModalKind::PointCloudAttach => "POINTCLOUDATTACH",
+        ModalKind::XrefAttach => "XATTACH",
+        ModalKind::WriteBlock => "WBLOCK",
+        ModalKind::GeometricTolerance => "TOLERANCE",
+        ModalKind::AttDef => "ATTDEF",
+        ModalKind::AttMan => "BATTMAN",
+        ModalKind::Field => "FIELD",
+        ModalKind::DraftingSettings => "DSETTINGS",
+        ModalKind::Plot | ModalKind::PlotPreview => "PLOT",
+        ModalKind::PrintAll => "PUBLISH",
+        ModalKind::MultiPlot => "PUBLISH",
+        ModalKind::LayoutManager => "PAGESETUP",
+        ModalKind::TextStyle => "STYLE",
+        ModalKind::TableStyle => "TABLESTYLE",
+        ModalKind::MlStyle => "MLSTYLE",
+        ModalKind::MLeaderStyle => "MLEADERSTYLE",
+        ModalKind::DimStyle => "DIMSTYLE",
+        ModalKind::LinetypeManager => "LINETYPE",
+        ModalKind::Rename => "RENAME",
+        ModalKind::DesignCenter => "ADCENTER",
+        ModalKind::Purge => "PURGE",
+        ModalKind::DrawingProperties => "DWGPROPS",
+        ModalKind::GeographicLocation => "GEOGRAPHICLOCATION",
+        ModalKind::SelectSimilarSettings => "SELECTSIMILAR",
+        ModalKind::FindReplace => "FIND",
+        ModalKind::Overkill => "OVERKILL",
+        ModalKind::PointStyle => "PTYPE",
+        ModalKind::AttributeEditor => "EATTEDIT",
+        ModalKind::VisualStyles => "VISUALSTYLES",
+        ModalKind::ScaleManager => "SCALELISTEDIT",
+        ModalKind::InsertTable => "TABLE",
+        ModalKind::DataLinkManager => "DATALINK",
+        ModalKind::DataExtraction => "DATAEXTRACTION",
+        ModalKind::Spell => "SPELL",
+        ModalKind::Txt2MtxtSettings => "TXT2MTXT",
+        ModalKind::MatchPropSettings => "MATCHPROP",
+        ModalKind::PluginManager => "PLUGINS",
+        _ => return None,
+    })
+}
+
+impl OpenCADStudio {
+    /// What F1 / HELP without a name is about: the dialog that is up, else the
+    /// running command, else the command or variable name typed on the
+    /// command line, else the focused tool window. `None` opens the help
+    /// home page.
+    pub(in crate::app) fn help_context(&self) -> Option<String> {
+        if let Some(topic) = self.active_modal.and_then(dialog_help_topic) {
+            return Some(topic.to_string());
+        }
+        if let Some(command) = self.tabs[self.active_tab].active_cmd.as_ref() {
+            return Some(command.name().to_string());
+        }
+        if let Some(typed) = self.command_line.input.split_whitespace().next() {
+            let typed = typed.to_ascii_uppercase();
+            return Some(self.resolve_alias(&typed).unwrap_or(typed));
+        }
+        self.tool_ui
+            .tool_focus
+            .and_then(dialog_help_topic)
+            .map(str::to_string)
+    }
+
+    /// Opens the help page of `topic` (the home page for `None`).
+    pub(in crate::app) fn open_help(&mut self, topic: Option<&str>) -> Task<Message> {
+        let url = help_url(topic);
+        self.command_line
+            .push_info(crate::tf!("Opening help: {}", url).as_ref());
+        crate::sys::open_url(&url, self.windows.main_window)
+    }
+}
+
+/// HELP opens the wiki; without a name (F1, which runs transparently) it
+/// opens the page of what is in hand ([`OpenCADStudio::help_context`]), and
+/// `HELP <name>` opens the page of a command or alias, or searches the wiki.
+fn start_help_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
+    let topic = match command_text.strip_prefix("HELP").map(str::trim) {
         Some(name) if !name.is_empty() => {
             let name = name.to_ascii_uppercase();
             Some(app.resolve_alias(&name).unwrap_or(name))
         }
-        _ => app.tabs[i]
-            .active_cmd
-            .as_ref()
-            .map(|command| command.name().to_string()),
+        _ => app.help_context(),
     };
-    let url = help_url(topic.as_deref());
-    app.command_line
-        .push_info(crate::tf!("Opening help: {}", url).as_ref());
-    Some(crate::sys::open_url(&url, app.windows.main_window))
+    Some(app.open_help(topic.as_deref()))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2105,6 +2199,7 @@ fn start_chspace_target_args(app: &mut OpenCADStudio, command_text: &str, i: usi
     let Some(frame) = scene
         .session.active_viewport
         .and_then(|vp| scene.viewport_frame(vp))
+        .filter(crate::scene::viewport_ref::ViewportFrame::is_plan)
     else {
         app.command_line.push_error(
             crate::t!("CHSPACE: No plan-view viewport to change space through.")
@@ -2268,7 +2363,7 @@ fn start_chspace(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
                 .and_then(|frames| frames.into_iter().next())
         }
     };
-    let Some(frame) = frame else {
+    let Some(frame) = frame.filter(crate::scene::viewport_ref::ViewportFrame::is_plan) else {
         app.command_line.push_error(
             crate::t!("CHSPACE: No plan-view viewport to change space through.")
                 .as_ref(),
@@ -2423,9 +2518,9 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// HIDE — hidden-line view of the active viewport.
 fn start_hide(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::RenderMenu(RenderMenuMsg::SetRenderMode(
+    Some(Task::done(Message::RenderMenu(RenderMenuMsg::SetRenderMode(
         document::entities::ViewportRenderMode::HiddenLine,
-    ))));
+    ))))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2494,7 +2589,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// matching VPORTS configuration so the Model/paper handling stays in
 /// one place.
 fn start_horizontal(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
-    return app.dispatch_families("VPORTS 2H", i);
+    app.dispatch_families("VPORTS 2H", i)
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2503,7 +2598,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 });
 
 fn start_vertical(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
-    return app.dispatch_families("VPORTS 2V", i);
+    app.dispatch_families("VPORTS 2V", i)
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2512,7 +2607,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 });
 
 fn start_vpjoin(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
-    return app.dispatch_families("VPORTS SINGLE", i);
+    app.dispatch_families("VPORTS SINGLE", i)
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2521,7 +2616,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 });
 
 fn start_cascade(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
-    return app.dispatch_families("VPORTS 4", i);
+    app.dispatch_families("VPORTS 4", i)
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2890,7 +2985,7 @@ fn start_colorscheme_prompt(app: &mut OpenCADStudio, _command_text: &str, i: usi
     ));
     app.command_line.push_info(&c.prompt());
     app.tabs[i].active_cmd = Some(Box::new(c));
-    return Some(Task::none());
+    Some(Task::none())
 }
 
 inventory::submit!(crate::app::commands::AppCommandMatch {
@@ -2962,7 +3057,7 @@ fn start_colorscheme_args(app: &mut OpenCADStudio, command_text: &str, _i: usize
         app.persist_settings_if_changed();
         app.command_line
             .push_output(crate::tf!("Color scheme set to '{name}'.").as_ref());
-        return Some(Task::none());
+        Some(Task::none())
     } else {
         app.command_line.push_error(
             crate::tf!(
@@ -2971,7 +3066,7 @@ fn start_colorscheme_args(app: &mut OpenCADStudio, command_text: &str, _i: usize
             )
             .as_ref(),
         );
-        return Some(Task::none());
+        Some(Task::none())
     }
 }
 
@@ -4356,7 +4451,7 @@ mod tests {
             .active_cmd
             .as_ref()
             .is_some_and(
-                |command| command.name() == "DRAWORDER" && command.is_selection_gathering()
+                |command| command.name() == "DRAWORDER" && command.selection_gathering().map_or(false, |cap| cap.is_selection_gathering())
             ));
     }
 }
@@ -4658,5 +4753,5 @@ mod viewport_highlight_tests {
 
 inventory::submit!(crate::command::CommandStart {
     names: &["CUIIMPORT"],
-    start: || Box::new(crate::command::ValuePromptCommand::new("CUIIMPORT", "CUIIMPORT  shortcuts file to load:")),
+    start: || Box::new(crate::command::FreeTextValuePromptCommand::new("CUIIMPORT", "CUIIMPORT  shortcuts file to load:")),
 });

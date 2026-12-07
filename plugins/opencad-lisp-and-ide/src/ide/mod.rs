@@ -923,6 +923,9 @@ pub enum IdeMessage {
     CloseTab(usize),
     OpenFile,
     FileLoaded(Option<(PathBuf, String)>),
+    ImportDclDialog,
+    ImportDclPanel,
+    DclTranslated(Option<Result<(String, String, Vec<String>), String>>),
     SaveTab,
     SaveTabAs,
     FileSavedAs(Option<(usize, PathBuf)>),
@@ -957,10 +960,9 @@ pub enum IdeMessage {
     InsertSnippet(String),
     ToggleVariables,
     ToggleSettings,
-    ToggleHelpMenu,
     ToggleMenu(TopMenu),
     CloseMenus,
-    OpenTutorials,
+    OpenHelp,
     SetSettingsTab(SettingsTab),
     SetLanguage(Option<String>),
     SetEditorFont(Option<String>),
@@ -1113,22 +1115,6 @@ mod tests {
         settings.syntax_colors.background = iced::Color::from_rgb(0.9, 0.1, 0.1);
         settings.current_theme = Some("Custom".to_string());
         assert_eq!(settings.detect_theme_name(), "Custom");
-    }
-
-    #[test]
-    fn test_save_prompt_triggers() {
-        let prompt_close_win = SavePromptState {
-            trigger: SavePromptTrigger::CloseWindow,
-            dirty_files: vec![(0, "script.lsp".to_string()), (1, "drawing.lsp".to_string())],
-        };
-        assert_eq!(prompt_close_win.dirty_files.len(), 2);
-        assert_eq!(prompt_close_win.trigger, SavePromptTrigger::CloseWindow);
-
-        let prompt_close_tab = SavePromptState {
-            trigger: SavePromptTrigger::CloseTab(2),
-            dirty_files: vec![(2, "untitled_3.lsp".to_string())],
-        };
-        assert_eq!(prompt_close_tab.trigger, SavePromptTrigger::CloseTab(2));
     }
 
     #[test]

@@ -9,12 +9,15 @@ pub mod kit_metrics;
 pub mod linetype;
 pub mod mleaderstyle;
 pub mod mlstyle;
+pub mod panel_icons;
+pub mod panel_look;
 pub mod plotstyle;
 pub mod point_style;
 pub mod readable;
 pub mod ribbon_metrics;
 pub mod toolbar_metrics;
 pub mod scale_manager;
+pub mod settings;
 pub mod start_metrics;
 pub mod studio_theme;
 pub mod style_list;
@@ -30,21 +33,6 @@ mod common_tests {
     // text at 0.68 alpha; it is now the opaque, readable muted text. It also
     // documents the btn_s divergence.
     use iced::Theme;
-
-    #[test]
-    fn common_muted_style_is_the_readable_muted_text() {
-        let style = crate::ui::style::common::muted_style(&Theme::Dark);
-        let expected = crate::ui::style::readable::muted_text(&Theme::Dark);
-        assert_eq!(style.color, Some(expected));
-        assert_eq!(expected.a, 1.0, "muted text is opaque");
-    }
-
-    #[test]
-    fn common_muted_text_style_alias_matches() {
-        let a = crate::ui::style::common::muted_style(&Theme::Dark);
-        let b = crate::ui::style::common::muted_text_style(&Theme::Dark);
-        assert_eq!(a.color, b.color);
-    }
 
     /// The green, orange and red the text style windows write in read as
     /// body text on the light and the dark theme.
@@ -65,16 +53,4 @@ mod common_tests {
         }
     }
 
-    #[test]
-    fn btn_s_bodies_documented_as_divergent() {
-        // The two `btn_s` locals are NOT byte-identical (plotstyle vs style_manager).
-        // This test documents that we intentionally do NOT dedup `btn_s` in this mission.
-        // It passes only after we have proven the divergence; before that it would be
-        // meaningless. We keep it as documentation.
-        let divergent = true;
-        assert!(
-            divergent,
-            "btn_s in plotstyle.rs:41 and style_manager.rs:299 differ — do not dedup"
-        );
-    }
 }

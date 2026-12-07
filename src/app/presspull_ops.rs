@@ -29,7 +29,7 @@ fn extrusion_history(
     if let EntityType::Region(region) = entity {
         let mut base = SolidHistoryNodeBase::new(1);
         base.transform = glam::DMat4::IDENTITY.to_cols_array();
-        return Some(SolidHistoryOperation::Extrusion(SolidHistorySweep {
+        return Some(SolidHistoryOperation::Extrusion(Box::new(SolidHistorySweep {
             base,
             operation_major: 1,
             sweep_entity: Some(EmbeddedEntity::Region(region.clone())),
@@ -42,7 +42,7 @@ fn extrusion_history(
             // Group 295: the profile frame is given (see extrusion_history).
             flags_294_296: [false, true, false],
             ..SolidHistorySweep::default()
-        }));
+        })));
     }
     sweep_model::extrusion_history(entity, None, direction.to_array(), 0.0, anchor.to_array())
 }
@@ -90,7 +90,7 @@ impl super::OpenCADStudio {
         match target {
             Ok(target) => {
                 if let Some(command) = self.tabs[i].active_cmd.as_mut() {
-                    command.presspull_mut().map(|c| c.on_presspull_target(target));
+                    if let Some(c) = command.presspull_mut() { c.on_presspull_target(target) }
                 }
                 self.tabs[i].scene.set_hover_highlight(None);
             }
@@ -267,7 +267,7 @@ impl super::OpenCADStudio {
             Err(error) => {
                 self.command_line.push_error(&error);
                 if let Some(command) = self.tabs[i].active_cmd.as_mut() {
-                    command.presspull_mut().map(|c| c.on_presspull_applied(false));
+                    if let Some(c) = command.presspull_mut() { c.on_presspull_applied(false) }
                 }
                 self.refresh_presspull_prompt();
                 return;
@@ -319,7 +319,7 @@ impl super::OpenCADStudio {
         self.tabs[i].scene.clear_preview_wire();
         self.tabs[i].snap_result = None;
         if let Some(command) = self.tabs[i].active_cmd.as_mut() {
-            command.presspull_mut().map(|c| c.on_presspull_applied(true));
+            if let Some(c) = command.presspull_mut() { c.on_presspull_applied(true) }
         }
         self.command_line.push_output(
             crate::tf!(

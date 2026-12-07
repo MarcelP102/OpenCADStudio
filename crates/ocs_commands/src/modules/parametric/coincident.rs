@@ -1,6 +1,8 @@
 //! Interactive Coincident input: ordered point/curve picks, repeated
 //! point-to-curve placement, and Coincident-only automatic inference.
 
+#[cfg(test)]
+use crate::command::SelectionGathering;
 use document::{EntityType, Handle};
 use glam::DVec3;
 
@@ -39,6 +41,8 @@ enum Step {
 pub struct CoincidentConstraintCommand {
     step: Step,
     picked_entity: Option<EntityType>,
+    /// The halos of the picks kept so far, until the command ends.
+    first_halo: Vec<crate::scene::model::wire_model::WireModel>,
 }
 
 impl Default for CoincidentConstraintCommand {
@@ -52,6 +56,7 @@ impl CoincidentConstraintCommand {
         Self {
             step: Step::First,
             picked_entity: None,
+            first_halo: Vec::new(),
         }
     }
 
@@ -189,14 +194,6 @@ impl CadCommand for CoincidentConstraintCommand {
         !matches!(&self.step, Step::AutoConstrain { .. })
     }
 
-    fn inject_before_entity_pick(&self) -> bool {
-        true
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked_entity = Some(entity);
-    }
-
     fn on_entity_pick(&mut self, handle: Handle, point: DVec3) -> CmdResult {
         if handle.is_null() {
             return CmdResult::NeedPoint;
@@ -206,7 +203,7 @@ impl CadCommand for CoincidentConstraintCommand {
             .as_ref()
             .is_some_and(|entity| Self::picked_constraint_point(entity, point));
         let is_curve = self.picked_entity.as_ref().is_some_and(Self::valid_curve);
-        self.picked_entity = None;
+        let entity = self.picked_entity.take();
 
         match self.step.clone() {
             Step::FirstObject if is_curve => {
@@ -214,10 +211,14 @@ impl CadCommand for CoincidentConstraintCommand {
                     curve: Self::curve_pick(handle, point),
                     multiple: false,
                 };
+                self.first_halo =
+                    entity.as_ref().and_then(|e| crate::command::pick_halo(e, point)).into_iter().collect();
                 CmdResult::NeedPoint
             }
             Step::First if is_point => {
                 self.step = Step::Second(Self::point_pick(Some(handle), point));
+                self.first_halo =
+                    entity.as_ref().and_then(|e| crate::command::pick_halo(e, point)).into_iter().collect();
                 CmdResult::NeedPoint
             }
             Step::First if is_curve => {
@@ -225,6 +226,8 @@ impl CadCommand for CoincidentConstraintCommand {
                     curve: Self::curve_pick(handle, point),
                     multiple: false,
                 };
+                self.first_halo =
+                    entity.as_ref().and_then(|e| crate::command::pick_halo(e, point)).into_iter().collect();
                 CmdResult::NeedPoint
             }
             Step::Second(first) if is_point => CmdResult::Edit(DocumentEdit::AddCoincidentConstraint {
@@ -249,17 +252,6 @@ impl CadCommand for CoincidentConstraintCommand {
             }
             _ => CmdResult::NeedPoint,
         }
-    }
-
-    fn is_selection_gathering(&self) -> bool {
-        matches!(&self.step, Step::AutoConstrain { .. })
-    }
-
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
-        if let Step::AutoConstrain { handles: selected } = &mut self.step {
-            *selected = handles;
-        }
-        CmdResult::NeedPoint
     }
 
     fn on_enter(&mut self) -> CmdResult {
@@ -289,12 +281,53 @@ impl CadCommand for CoincidentConstraintCommand {
         Some(self)
     }
 
+    fn preview_extras(&self) -> Option<&dyn crate::command::PreviewExtras> {
+        Some(self)
+    }
+
     fn entity_pick_options(&self) -> Option<&dyn crate::command::EntityPickOptions> {
         Some(self)
     }
 
     fn entity_pick_options_mut(&mut self) -> Option<&mut dyn crate::command::EntityPickOptions> {
         Some(self)
+    }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for CoincidentConstraintCommand {
+    fn is_selection_gathering(&self) -> bool {
+        matches!(&self.step, Step::AutoConstrain { .. })
+    }
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        if let Step::AutoConstrain { handles: selected } = &mut self.step {
+            *selected = handles;
+        }
+        CmdResult::NeedPoint
+    }
+}
+
+impl crate::command::PickInjection for CoincidentConstraintCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        true
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked_entity = Some(entity);
     }
 }
 
@@ -305,6 +338,9 @@ impl crate::command::EntityPickOptions for CoincidentConstraintCommand {
     fn entity_pick_highlights_hover(&self) -> bool {
         true
     }
+    fn entity_pick_part(&self) -> Option<crate::scene::sub_select::PartPick> {
+        Some(crate::scene::sub_select::PartPick::Segment)
+    }
 }
 
 impl crate::command::SelectionOptions for CoincidentConstraintCommand {
@@ -314,6 +350,12 @@ impl crate::command::SelectionOptions for CoincidentConstraintCommand {
 }
 
 // ── Autocomplete registry ─────────────────────────────────
+impl crate::command::PreviewExtras for CoincidentConstraintCommand {
+    fn persistent_preview_wires(&self) -> Vec<crate::scene::model::wire_model::WireModel> {
+        self.first_halo.clone()
+    }
+}
+
 inventory::submit!(crate::command::CommandRegistration {
     names: &["CCONSTRAINT", "GCCOINCIDENT"]
 });
@@ -330,10 +372,10 @@ mod tests {
             command.on_text_input("Object"),
             Some(CmdResult::NeedPoint)
         ));
-        command.inject_picked_entity(EntityType::Line(document::entities::Line::from_points(
+        command.pick_injection_mut().map(|c| c.inject_picked_entity(EntityType::Line(document::entities::Line::from_points(
             Vector3::ZERO,
             Vector3::UNIT_X,
-        )));
+        ))));
         let handle = Handle::new(7);
         assert!(matches!(
             command.on_entity_pick(handle, DVec3::ZERO),

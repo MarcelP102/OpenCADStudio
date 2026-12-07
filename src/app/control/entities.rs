@@ -265,6 +265,19 @@ impl OpenCADStudio {
                 })?
                 .as_slice(),
         };
+        let mut warnings: Vec<String> = Vec::new();
+        for (idx, spec) in list.iter().enumerate() {
+            if let Some(w) = spec["lineweight"].as_f64() {
+                if w.fract() == 0.0 && w >= i16::MIN as f64 && w <= i16::MAX as f64 {
+                    let raw = w as i16;
+                    if let Some((snapped, true)) = crate::entity_creation::snap_dxf_lineweight(raw) {
+                        warnings.push(format!(
+                            "entities[{idx}].lineweight: snapped non-standard DXF lineweight {raw} to nearest valid value {snapped}"
+                        ));
+                    }
+                }
+            }
+        }
         let built: Vec<document::EntityType> = {
             let document = &self.tabs[self.active_tab].scene.session.document;
             list.iter()
@@ -345,11 +358,15 @@ impl OpenCADStudio {
         };
         self.post_ref_op(i);
         let created = handles.len();
-        self.set_control_result(json!({
+        let mut res = json!({
             "handles": handles,
             "created": created,
             "layers_created": layers_created,
-        }));
+        });
+        if !warnings.is_empty() {
+            res["warnings"] = json!(warnings);
+        }
+        self.set_control_result(res);
         Ok(Task::none())
     }
 
@@ -617,29 +634,95 @@ impl OpenCADStudio {
     /// `entities_delete` — erase by handles. Every handle is
     /// checked up front; nothing is erased when one is missing.
     pub(super) fn control_entities_delete(&mut self, req: &Value) -> Result<Task<Message>, Value> {
-        let mut handles = hex_handles(req, "handles")?;
-        let mut seen = std::collections::HashSet::new();
-        handles.retain(|h| seen.insert(*h));
         let i = self.active_tab;
         let target_layout = super::sheets::optional_layout_target(&self.tabs[i].scene, req)?;
-        require_existing(&self.tabs[i].scene.session.document, &handles)?;
-        if let Some((ref layout_name, block_handle)) = target_layout {
-            let document = &self.tabs[i].scene.session.document;
-            for &handle in &handles {
-                if document
-                    .get_entity(handle)
-                    .is_some_and(|e| e.common().owner_handle != block_handle)
-                {
-                    return Err(failure(
-                        "wrong_layout",
-                        format!(
-                            "Entity {:X} does not belong to layout '{layout_name}'",
-                            handle.value()
-                        ),
-                    ));
+        let has_handles = req.get("handles").is_some_and(|v| !v.is_null());
+        let layer_filter = req
+            .get("layer")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        let layer_prefix = req
+            .get("layer_prefix")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .map(|s| s.trim_end_matches('*'))
+            .filter(|s| !s.is_empty());
+
+        let mut handles: Vec<document::Handle> = if has_handles {
+            if layer_filter.is_some() || layer_prefix.is_some() {
+                return Err(failure(
+                    "invalid_request",
+                    "Supply either handles or layer/layer_prefix filters, not both",
+                ));
+            }
+            let mut parsed = hex_handles(req, "handles")?;
+            let mut seen = std::collections::HashSet::new();
+            parsed.retain(|h| seen.insert(*h));
+            require_existing(&self.tabs[i].scene.session.document, &parsed)?;
+            if let Some((ref layout_name, block_handle)) = target_layout {
+                let document = &self.tabs[i].scene.session.document;
+                for &handle in &parsed {
+                    if document
+                        .get_entity(handle)
+                        .is_some_and(|e| e.common().owner_handle != block_handle)
+                    {
+                        return Err(failure(
+                            "wrong_layout",
+                            format!(
+                                "Entity {:X} does not belong to layout '{layout_name}'",
+                                handle.value()
+                            ),
+                        ));
+                    }
                 }
             }
+            parsed
+        } else if layer_filter.is_some() || layer_prefix.is_some() {
+            let space_owner = target_layout
+                .as_ref()
+                .map(|(_, h)| *h)
+                .unwrap_or_else(|| self.tabs[i].scene.current_layout_block_handle());
+            let prefix_lower = layer_prefix.map(str::to_ascii_lowercase);
+            self.tabs[i]
+                .scene
+                .session
+                .document
+                .entities()
+                .filter(|e| {
+                    if e.common().owner_handle != space_owner {
+                        return false;
+                    }
+                    if let Some(exact) = layer_filter {
+                        if !e.common().layer.eq_ignore_ascii_case(exact) {
+                            return false;
+                        }
+                    }
+                    if let Some(ref pfx) = prefix_lower {
+                        if !e.common().layer.to_ascii_lowercase().starts_with(pfx) {
+                            return false;
+                        }
+                    }
+                    true
+                })
+                .map(|e| e.common().handle)
+                .collect()
+        } else {
+            return Err(failure(
+                "handles_required",
+                "Supply handles, layer, or layer_prefix for entities_delete",
+            ));
+        };
+
+        if handles.is_empty() {
+            self.set_control_result(json!({
+                "requested": 0,
+                "erased": 0,
+                "skipped": [],
+            }));
+            return Ok(Task::none());
         }
+        handles.sort_by_key(|h| h.value());
         self.push_undo_snapshot(i, "ENTITIESDELETE");
         self.tabs[i].scene.erase_entities(&handles);
         // What the erase left in the drawing, and why.
@@ -877,6 +960,82 @@ impl OpenCADStudio {
             "affected": affected,
             "created": created,
             "skipped": skipped,
+        }));
+        Ok(Task::none())
+    }
+
+    /// `draworder` — reorder entity draw order (front, back, above, below) with
+    /// optional layout targeting.
+    pub(super) fn control_draworder(&mut self, req: &Value) -> Result<Task<Message>, Value> {
+        let handles = hex_handles(req, "handles")?;
+        if handles.is_empty() {
+            return Err(failure("handles_required", "Supply at least one entity handle"));
+        }
+        let position = string(req, "position")?.to_ascii_lowercase();
+        let (to_front_opt, above_opt) = match position.as_str() {
+            "front" => (Some(true), None),
+            "back" => (Some(false), None),
+            "above" => (None, Some(true)),
+            "below" => (None, Some(false)),
+            other => {
+                return Err(failure(
+                    "invalid_position",
+                    format!("Unknown draworder position '{other}'; use front, back, above, or below"),
+                ));
+            }
+        };
+        let mut ref_handles: Vec<document::Handle> = Vec::new();
+        if let Some(above) = above_opt {
+            if let Some(single) = req["reference"].as_str().filter(|s| !s.trim().is_empty()) {
+                let h = u64::from_str_radix(single.trim(), 16)
+                    .ok()
+                    .filter(|&v| v > 0)
+                    .map(document::Handle::new)
+                    .ok_or_else(|| failure("invalid_handle", format!("Invalid reference handle '{single}'")))?;
+                ref_handles.push(h);
+            }
+            if req.get("references").is_some() {
+                ref_handles.extend(hex_handles(req, "references")?);
+            }
+            if ref_handles.is_empty() {
+                let label = if above { "above" } else { "below" };
+                return Err(failure(
+                    "reference_required",
+                    format!("draworder position '{label}' requires 'reference' or 'references'"),
+                ));
+            }
+        }
+
+        let i = self.active_tab;
+        let target_layout = super::sheets::optional_layout_target(&self.tabs[i].scene, req)?;
+        require_existing(&self.tabs[i].scene.session.document, &handles)?;
+        if !ref_handles.is_empty() {
+            require_existing(&self.tabs[i].scene.session.document, &ref_handles)?;
+        }
+
+        self.push_undo_snapshot(i, "DRAWORDER");
+        let saved_layout = if let Some((ref layout_name, _)) = target_layout {
+            let prev = self.tabs[i].scene.session.current_layout.clone();
+            if !prev.eq_ignore_ascii_case(layout_name) {
+                self.tabs[i].scene.session.current_layout = layout_name.clone();
+                Some(prev)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let relative = above_opt.map(|above| (above, ref_handles.as_slice()));
+        let outcome = self.apply_draw_order(i, &handles, to_front_opt, relative);
+        if let Some(prev) = saved_layout {
+            self.tabs[i].scene.session.current_layout = prev;
+        }
+        let changed = outcome.is_some();
+        let affected: Vec<String> = handles.iter().map(|h| format!("{:X}", h.value())).collect();
+        self.set_control_result(json!({
+            "position": position,
+            "affected": affected,
+            "changed": changed,
         }));
         Ok(Task::none())
     }

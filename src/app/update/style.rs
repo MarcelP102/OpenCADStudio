@@ -119,7 +119,7 @@ impl OpenCADStudio {
     ) -> Option<&mut document::objects::TableStyle> {
         use document::objects::ObjectType;
         let name = self.table_style_manager.tablestyle_selected.clone();
-        self.tabs[tab]
+        (self.tabs[tab]
             .scene
             .session.document
             .objects
@@ -127,7 +127,7 @@ impl OpenCADStudio {
             .find_map(|o| match o {
                 ObjectType::TableStyle(s) if s.name == name => Some(s),
                 _ => None,
-            })
+            })).map(|b| &mut **b)
     }
 
     /// Gives the selected table style its named cell styles (a style made
@@ -472,17 +472,12 @@ impl OpenCADStudio {
         use crate::app::StyleKind;
         use crate::ui::style::textstyle::{Card, CardMsg};
         let i = self.active_tab;
+        let Some(message) =
+            crate::ui::style::textstyle::edit_card(&mut self.text_style_manager.textstyle_card, message)
+        else {
+            return Task::none();
+        };
         match message {
-            CardMsg::NewName(value) => {
-                if let Some(Card::New { name, .. }) = self.text_style_manager.textstyle_card.as_mut() {
-                    *name = value;
-                }
-                Task::none()
-            }
-            CardMsg::NewCancel => {
-                self.text_style_manager.textstyle_card = None;
-                Task::none()
-            }
             CardMsg::NewOk => {
                 let Some(Card::New { name, .. }) = self.text_style_manager.textstyle_card.clone() else {
                     return Task::none();
@@ -524,17 +519,6 @@ impl OpenCADStudio {
                 self.after_style_change(StyleKind::Text);
                 Task::none()
             }
-            CardMsg::NoticeClose => {
-                self.text_style_manager.textstyle_card = match self.text_style_manager.textstyle_card.take() {
-                    // A refused name goes back to the name being typed.
-                    Some(Card::New {
-                        name,
-                        notice: Some(_),
-                    }) => Some(Card::New { name, notice: None }),
-                    _ => None,
-                };
-                Task::none()
-            }
             CardMsg::DeleteAnswer(yes) => {
                 let card = self.text_style_manager.textstyle_card.take();
                 if let (true, Some(Card::DeleteAsk(name))) = (yes, card) {
@@ -554,6 +538,8 @@ impl OpenCADStudio {
                 }
                 self.text_style_continue(pending)
             }
+            // `edit_card` applied the rest.
+            _ => Task::none(),
         }
     }
 
@@ -874,7 +860,7 @@ impl OpenCADStudio {
                 template.insertion_point = document::types::Vector3::ZERO;
                 document
                     .objects
-                    .insert(handle, ObjectType::TableTemplate(template));
+                    .insert(handle, ObjectType::TableTemplate(Box::new(template)));
                 let old = match document.objects.get_mut(&style_handle) {
                     Some(ObjectType::TableStyle(style)) => {
                         let old = style.template();

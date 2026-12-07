@@ -604,7 +604,7 @@ fn split_mixed_polyline(
                 solid_normal: None,
                 render_instance: None,
                 dash_from_start: false,
-                name: name.to_string(),
+                name: name.to_string().into(),
                 color,
                 selected,
                 pattern_length,
@@ -739,7 +739,7 @@ fn split_mixed_polyline(
         };
         out.push(WireModel {
             bg_adapt: None,
-            point_marker,
+            point_marker: point_marker.map(Box::new),
             world_width: line_world_width,
             depth_override: None,
             display_visible: true,
@@ -750,7 +750,7 @@ fn split_mixed_polyline(
             solid_normal: None,
             render_instance: None,
             dash_from_start: false,
-            name: name.to_string(),
+            name: name.to_string().into(),
             color,
             selected,
             pattern_length,
@@ -793,7 +793,7 @@ fn split_mixed_polyline(
         if !bevels.is_empty() {
             let (fill_tris, fill_tris_low) = points_to_ds(bevels);
             out.push(WireModel {
-                name: name.to_string(),
+                name: name.to_string().into(),
                 color,
                 selected,
                 line_weight_px,
@@ -930,8 +930,12 @@ fn point_cloud_wires(
     let mut shown = true;
     let (mut pick_tris, mut pick_tris_low) = (Vec::new(), Vec::new());
     if let document::entities::ExtendedEntityData::PointCloudEx(data) = &extended.data {
-        // Its box shows too with every point hidden (the reference does).
-        shown = crate::scene::model::point_cloud::shows_no_points(document, data);
+        // Its box shows too with every point hidden (the reference does),
+        // and always with POINTCLOUDBOUNDARY 2 (measured: 1, the default,
+        // shows no box, selected or not).
+        let pc = crate::scene::model::point_cloud::setting("POINTCLOUDBOUNDARY");
+        let always = pc.is_some_and(|s| crate::scene::model::point_cloud::setting_value(document, s) == 2);
+        shown = always || crate::scene::model::point_cloud::shows_no_points(document, data);
         let c = document::entities::point_cloud_ex_corners(data).map(|c| [c.x, c.y, c.z]);
         let mut tris = Vec::with_capacity(36);
         for [a, b, d, e] in [
@@ -960,7 +964,7 @@ fn point_cloud_wires(
         solid_normal: None,
         render_instance: None,
         dash_from_start: false,
-        name: handle.value().to_string(),
+        name: handle.value().to_string().into(),
         color,
         selected,
         pattern_length: 0.0,
@@ -1257,7 +1261,7 @@ fn tessellate_wires(
                     solid_normal: None,
                     render_instance: None,
                     dash_from_start: false,
-                    name: name.clone(),
+                    name: name.clone().into(),
                     color: fill_color,
                     selected,
                     pattern_length: 0.0,
@@ -1331,7 +1335,7 @@ fn tessellate_wires(
                     dash_from_start: false,
                     element_linetype,
                     element_color: Some(l.color),
-                    name: name.clone(),
+                    name: name.clone().into(),
                     color: wcolor,
                     selected,
                     pattern_length,
@@ -1423,12 +1427,15 @@ fn tessellate_wires(
                 // Selection forces a single uniform colour — never split.
                 let split_by_color = !selected;
 
-                // Bins: key = (Some(rgb), bold). Bold strokes bin separately so
-                // the editor preview can draw them with a wider pen.
+                // Bins: key = (Some(rgb), bold, filled). Bold strokes bin
+                // separately so the editor preview can draw them with a wider
+                // pen; filled (TrueType) glyphs bin apart from pen strokes so
+                // their outlines skip the entity lineweight (#4111).
                 struct TextBin {
                     color: Option<[f32; 3]>,
                     by_layer: bool,
                     bold: bool,
+                    filled: bool,
                     pts: Vec<[f32; 3]>,
                     pts_low: Vec<[f32; 3]>,
                     fill_tris: Vec<[f32; 3]>,
@@ -1439,12 +1446,18 @@ fn tessellate_wires(
                 let find_or_make = |key: Option<[f32; 3]>,
                                     by_layer: bool,
                                     bold: bool,
+                                    filled: bool,
                                     bins: &mut Vec<TextBin>,
                                     firsts: &mut Vec<bool>|
                  -> usize {
                     if let Some(i) = bins
                         .iter()
-                        .position(|b| b.color == key && b.by_layer == by_layer && b.bold == bold)
+                        .position(|b| {
+                            b.color == key
+                                && b.by_layer == by_layer
+                                && b.bold == bold
+                                && b.filled == filled
+                        })
                     {
                         i
                     } else {
@@ -1452,6 +1465,7 @@ fn tessellate_wires(
                             color: key,
                             by_layer,
                             bold,
+                            filled,
                             pts: Vec::new(),
                             pts_low: Vec::new(),
                             fill_tris: Vec::new(),
@@ -1481,8 +1495,14 @@ fn tessellate_wires(
                     let bin_key = if split_by_color { group.color } else { None };
                     let bin_by_layer = split_by_color && group.by_layer;
                     let group_bold = group.run.as_ref().is_some_and(|r| r.bold);
-                    let bi =
-                        find_or_make(bin_key, bin_by_layer, group_bold, &mut bins, &mut bin_first);
+                    let bi = find_or_make(
+                        bin_key,
+                        bin_by_layer,
+                        group_bold,
+                        !group.fill_tris.is_empty(),
+                        &mut bins,
+                        &mut bin_first,
+                    );
 
                     // 1. Process outline strokes
                     for stroke in &group.strokes {
@@ -1732,7 +1752,7 @@ fn tessellate_wires(
                         field_background = Some(WireModel {
                             display_visible: true,
                             plot_visible: false,
-                            name: name.clone(),
+                            name: name.clone().into(),
                             color: crate::entities::field::BACKGROUND,
                             selected,
                             line_weight_px,
@@ -1817,7 +1837,7 @@ fn tessellate_wires(
                                         solid_normal: None,
                                         render_instance: None,
                                         dash_from_start: false,
-                                        name: name.clone(),
+                                        name: name.clone().into(),
                                         color: fill_color,
                                         selected,
                                         aci: 0,
@@ -1878,7 +1898,7 @@ fn tessellate_wires(
                                         solid_normal: None,
                                         render_instance: None,
                                         dash_from_start: false,
-                                        name: name.clone(),
+                                        name: name.clone().into(),
                                         color: entity_color,
                                         selected,
                                         aci: 0,
@@ -1941,7 +1961,7 @@ fn tessellate_wires(
                             solid_normal: None,
                             render_instance: None,
                             dash_from_start: false,
-                            name: name.clone(),
+                            name: name.clone().into(),
                             color: [1.0, 0.0, 1.0, 1.0],
                             selected,
                             pattern_length: 0.0,
@@ -1965,7 +1985,16 @@ fn tessellate_wires(
                         });
                     }
                     wires.push(WireModel {
-                        bg_adapt: None,
+                        // Glyphs adapted against the text's own fill colour
+                        // keep it under any background: say so, or the view
+                        // would swap them against the canvas.
+                        bg_adapt: explicit_mtext_background(entity).map(|fill| {
+                            Box::new(crate::display::wire_model::BgAdaptInputs {
+                                raw_color: color,
+                                contrast_bg: Some(fill),
+                                ..Default::default()
+                            })
+                        }),
                         point_marker: None,
                         world_width: 0.0,
                         depth_override: None,
@@ -1983,7 +2012,7 @@ fn tessellate_wires(
                         element_linetype: None,
                         element_color: None,
                         dash_closure: Default::default(),
-                        name,
+                        name: name.into(),
                         effective_layer: None,
                         block_member: None,
                         color,
@@ -2024,7 +2053,11 @@ fn tessellate_wires(
                     // draws them thicker (these stroke wires exist only when
                     // strokes are forced, i.e. the preview; the main render uses
                     // SDF where bold is a wider baked pen).
-                    let bin_lw = if bin.bold {
+                    // A filled glyph's outline only smooths the fill's edge;
+                    // TrueType text takes no lineweight, so it stays a hairline.
+                    let bin_lw = if bin.filled {
+                        0.0
+                    } else if bin.bold {
                         line_weight_px.max(1.0) * 2.4
                     } else {
                         line_weight_px
@@ -2054,7 +2087,7 @@ fn tessellate_wires(
                             solid_normal: None,
                             render_instance: None,
                             dash_from_start: false,
-                            name: name.clone(),
+                            name: name.clone().into(),
                             color: wire_color,
                             selected,
                             pattern_length: 0.0,
@@ -2103,7 +2136,7 @@ fn tessellate_wires(
                             solid_normal: None,
                             render_instance: None,
                             dash_from_start: false,
-                            name: name.clone(),
+                            name: name.clone().into(),
                             color: wire_color,
                             selected,
                             pattern_length: 0.0,
@@ -2161,7 +2194,7 @@ fn tessellate_wires(
                         element_linetype: None,
                         element_color: None,
                         dash_closure: Default::default(),
-                        name: name.clone(),
+                        name: name.clone().into(),
                         effective_layer: None,
                         block_member: None,
                         color,
@@ -2202,7 +2235,7 @@ fn tessellate_wires(
                         solid_normal: None,
                         render_instance: None,
                         dash_from_start: false,
-                        name,
+                        name: name.into(),
                         color,
                         selected,
                         pattern_length: 0.0,
@@ -2242,14 +2275,13 @@ fn tessellate_wires(
                             (position[1] - y as f64) as f32,
                             (position[2] - z as f64) as f32,
                         ];
-                        // A PDMODE=0 point is a single dot. Size its marker to
-                        // ~1 px so it reads as a dot rather than a large
-                        // world-space "+" in small drawings — otherwise the
-                        // dimension def-points on the Defpoints layer litter
-                        // the view with crosses. The tessellation cache keys on
+                        // A PDMODE=0 point is a single dot. Its two strokes are
+                        // a twentieth of a pixel long, so the shader draws one
+                        // round dot of the stroke's width rather than a "+"
+                        // (#139, #4108). The tessellation cache keys on
                         // world-per-pixel, so this re-sizes on zoom and stays a
-                        // constant on-screen size. (#139)
-                        let s = world_per_pixel.map(|w| (w * 0.75).max(1e-6)).unwrap_or(0.1);
+                        // constant on-screen size.
+                        let s = world_per_pixel.map(|w| (w * 0.05).max(1e-7)).unwrap_or(0.005);
                         let snap_pts = te.snap_pts;
                         let key_vertices: Vec<[f64; 3]> = te.key_vertices.into_iter().collect();
                         return vec![WireModel {
@@ -2265,7 +2297,7 @@ fn tessellate_wires(
                             solid_normal: None,
                             render_instance: None,
                             dash_from_start: false,
-                            name,
+                            name: name.into(),
                             color,
                             selected,
                             pattern_length: 0.0,
@@ -2429,7 +2461,7 @@ fn tessellate_wires(
                     } else {
                         out.push(WireModel {
                             bg_adapt: None,
-                            point_marker,
+                            point_marker: point_marker.map(Box::new),
                             world_width: polyline_band_width(entity, document.header.fill_mode),
                             depth_override: None,
                             display_visible: true,
@@ -2440,7 +2472,7 @@ fn tessellate_wires(
                             solid_normal: None,
                             render_instance: None,
                             dash_from_start: false,
-                            name: name.clone(),
+                            name: name.clone().into(),
                             color: edge_color,
                             selected,
                             pattern_length: edge_pattern_length,
@@ -2486,7 +2518,7 @@ fn tessellate_wires(
                         point_marker: None,
                         world_width: 0.0,
                         dash_from_start: false,
-                        name: name.clone(),
+                        name: name.clone().into(),
                         color,
                         selected,
                         pattern_length: 0.0,
@@ -2545,7 +2577,7 @@ fn tessellate_wires(
                         solid_normal: None,
                         render_instance: None,
                         dash_from_start: false,
-                        name,
+                        name: name.into(),
                         color,
                         selected,
                         pattern_length: 0.0,
@@ -2603,7 +2635,7 @@ fn tessellate_wires(
                     solid_normal: None,
                     render_instance: None,
                     dash_from_start: false,
-                    name,
+                    name: name.into(),
                     color,
                     selected,
                     pattern_length,
@@ -2758,7 +2790,7 @@ fn tessellate_wires(
                     solid_normal: None,
                     render_instance: None,
                     dash_from_start: false,
-                    name,
+                    name: name.into(),
                     color,
                     selected,
                     pattern_length,
@@ -2842,7 +2874,7 @@ fn tessellate_wires(
                     solid_normal: None,
                     render_instance: None,
                     dash_from_start: false,
-                    name,
+                    name: name.into(),
                     color,
                     selected,
                     pattern_length,
@@ -2952,7 +2984,7 @@ fn tessellate_wires(
         solid_normal: None,
         render_instance: None,
         dash_from_start: false,
-        name,
+        name: name.into(),
         color,
         selected,
         aci: 0,
@@ -3447,7 +3479,23 @@ fn fallback_geometry(entity: &EntityType) -> Geometry {
         | EntityType::Body(_)
         | EntityType::Surface(_) => {
             let mut snap = vec![];
-            if let Some(p) = crate::entities::solid3d::point_of_reference(entity) {
+            // The stored point only: deriving a deferred one parses the body,
+            // which the open path deliberately skips. A deferred point stays
+            // at the origin until resolved, so it gets no snap.
+            let stored = match entity {
+                EntityType::Solid3D(s) if !s.acis_data.reference_point_deferred => {
+                    Some(s.point_of_reference)
+                }
+                EntityType::Region(r) if !r.acis_data.reference_point_deferred => {
+                    Some(r.point_of_reference)
+                }
+                EntityType::Body(b) if !b.acis_data.reference_point_deferred => {
+                    Some(b.point_of_reference)
+                }
+                EntityType::Surface(s) => Some(s.point_of_reference),
+                _ => None,
+            };
+            if let Some(p) = stored {
                 snap.push((
                     Vec3::new((p.x) as f32, (p.y) as f32, (p.z) as f32),
                     SnapHint::Insertion,

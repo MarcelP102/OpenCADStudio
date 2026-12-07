@@ -86,20 +86,6 @@ impl CadCommand for MatchPropCommand {
 
     // ── Phase 2: destination selection gathering ──────────────────────────
 
-    fn is_selection_gathering(&self) -> bool {
-        self.phase1_done()
-    }
-
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
-        if handles.is_empty() {
-            return CmdResult::NeedPoint;
-        }
-        CmdResult::Edit(DocumentEdit::MatchProperties {
-            dest: handles,
-            src: self.src,
-        })
-    }
-
     fn options(&self) -> Vec<CmdOption> {
         if self.phase1_done() {
             vec![CmdOption::new(crate::t!("Settings").as_ref(), "S")]
@@ -154,6 +140,29 @@ impl CadCommand for MatchPropCommand {
     fn hover_entity_mut(&mut self) -> Option<&mut dyn crate::command::HoverEntity> {
         Some(self)
     }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for MatchPropCommand {
+    fn is_selection_gathering(&self) -> bool {
+        self.phase1_done()
+    }
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        if handles.is_empty() {
+            return CmdResult::NeedPoint;
+        }
+        CmdResult::Edit(DocumentEdit::MatchProperties {
+            dest: handles,
+            src: self.src,
+        })
+    }
 }
 
 impl crate::command::HoverEntity for MatchPropCommand {
@@ -200,11 +209,6 @@ impl crate::command::SelectionOptions for MatchPropCommand {
         preview
             .wires
             .extend(scene.matchprop_source_highlight_wires(self.src));
-        // A hatch source also glows over its fill; the source keeps its own
-        // fill underneath, so nothing is hidden for it.
-        preview
-            .hatches
-            .extend(scene.matchprop_source_highlight_hatches(self.src));
         if let Some(target) = hovered.filter(|target| *target != self.src) {
             if let Some((mut wires, hatches)) = scene.matchprop_target_preview(self.src, target) {
                 preview
@@ -233,7 +237,6 @@ mod tests {
     use super::*;
     use document::entities::{BoundaryEdge, BoundaryPath, Hatch, PolylineEdge};
     use document::types::Vector2;
-    use crate::scene::model::hatch_model::{HatchModel, HatchPattern};
     use document::EntityType;
 
     fn square_hatch(x0: f64, name: &str, scale: f64) -> EntityType {
@@ -298,41 +301,21 @@ mod tests {
         assert!(on_source.hatches.iter().all(|h| h.entity == Some(left)) && on_source.hidden.is_empty());
     }
 
+    /// The source shows by the selection halo around it; its fill keeps its
+    /// own look (no tinted copy over it).
     #[test]
-    fn picked_hatch_source_highlights_its_fill_not_only_its_outline() {
+    fn picked_hatch_source_gets_the_selection_halo_and_keeps_its_fill() {
         let (scene, left, _) = two_hatches();
         let cmd = MatchPropCommand::new(left);
         let preview = cmd
             .selection_options().and_then(|c| c.selection_hover_preview(&scene, None))
             .expect("destination phase previews");
-        assert!(!preview.hatches.is_empty(), "source fill must be highlighted");
-        assert!(preview.hatches.iter().all(|h| h.entity == Some(left)));
+        assert!(preview.hatches.is_empty(), "the fill keeps its look");
+        assert!(!preview.wires.is_empty());
+        assert!(preview
+            .wires
+            .iter()
+            .all(|wire| wire.is_halo() && wire.color == crate::scene::WireModel::SELECTED));
         assert!(preview.hidden.is_empty(), "the source keeps its own fill");
-    }
-
-    /// A pattern source glows along its pattern lines too (a faint halo under
-    /// a thin stroke), and its outline is lighter than a plain object's glow.
-    /// Geometry and strength are checked, not pixels.
-    #[test]
-    fn picked_hatch_source_pattern_lines_glow_and_the_outline_stays_light() {
-        let (scene, _, right) = two_hatches();
-        let cmd = MatchPropCommand::new(right);
-        let preview = cmd
-            .selection_options()
-            .and_then(|c| c.selection_hover_preview(&scene, None))
-            .expect("destination phase previews");
-        let alpha = |h: &&HatchModel| h.color[3];
-        let weight = |h: &&HatchModel| h.line_weight_px;
-        let max_alpha = preview.hatches.iter().map(|h| alpha(&h)).fold(0.0, f32::max);
-        assert!(
-            preview.hatches.iter().all(|h| matches!(h.pattern, HatchPattern::Pattern(_))),
-            "pattern lines glow, not a solid wash"
-        );
-        assert!(max_alpha <= 0.5, "pattern lines are lighter than a solid highlight: {max_alpha}");
-        let wide = preview.hatches.iter().map(|h| weight(&h)).fold(0.0, f32::max);
-        let thin = preview.hatches.iter().map(|h| weight(&h)).fold(f32::MAX, f32::min);
-        assert!(wide > thin, "a halo wider than the stroke: {wide} vs {thin}");
-        let boundary = preview.wires.iter().map(|w| w.color[3]).fold(0.0, f32::max);
-        assert!(boundary < 0.3, "outline glow is lighter than other sources' 0.48: {boundary}");
     }
 }

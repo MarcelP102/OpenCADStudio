@@ -172,6 +172,13 @@
           <CLICommand>PUBLISH</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="multiplot">
+        <Macro>
+          <Name>MultiPlot (Model Space)</Name>
+          <Command>MULTIPLOT</Command>
+          <CLICommand>MULTIPLOT</CLICommand>
+        </Macro>
+      </MenuMacro>
       <MenuMacro UID="ssmtoggle">
         <Macro>
           <Name>Sheet Set Manager</Name>
@@ -1438,6 +1445,13 @@
           <Name>Remove Bulge</Name>
           <Command>^C^C_PEDITEXT;_B;;^C</Command>
           <CLICommand>PEDITEXT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="flatshot">
+        <Macro>
+          <Name>Flatshot</Name>
+          <Command>FLATSHOT</Command>
+          <CLICommand>FLATSHOT</CLICommand>
         </Macro>
       </MenuMacro>
     </MacroGroup>
@@ -3267,6 +3281,29 @@
           <Name>Helix</Name>
           <Command>HELIX</Command>
           <CLICommand>HELIX</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="section">
+        <Macro>
+          <Name>Section</Name>
+          <Command>SECTION</Command>
+          <CLICommand>SECTION</CLICommand>
+        </Macro>
+      </MenuMacro>
+    </MacroGroup>
+    <MacroGroup Name="Sections">
+      <MenuMacro UID="sectionplane">
+        <Macro>
+          <Name>Section Plane</Name>
+          <Command>SECTIONPLANE</Command>
+          <CLICommand>SECTIONPLANE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="sectioncull">
+        <Macro>
+          <Name>Section Cull</Name>
+          <Command>SECTIONCULL</Command>
+          <CLICommand>SECTIONCULL</CLICommand>
         </Macro>
       </MenuMacro>
     </MacroGroup>
@@ -5299,6 +5336,12 @@
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>MultiPlot (Model Space)...</NameRef>
+            <MenuItem>
+              <MacroRef MenuMacroID="multiplot"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
             <MenuItem>
               <MacroRef MenuMacroID="viewplotdetails"/>
             </MenuItem>
@@ -5858,6 +5901,8 @@
               <MacroRef MenuMacroID="revcloud"/>
             </MenuItem>
           </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuRef pUID="draw-section"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuRef pUID="draw-text"/>
         </PopMenu>
@@ -7546,6 +7591,29 @@
           <PopMenuItem>
             <MenuItem>
               <MacroRef MenuMacroID="measure"/>
+            </MenuItem>
+          </PopMenuItem>
+        </PopMenu>
+        <PopMenu UID="draw-section">
+          <Name>Section</Name>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="sectionplane"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="section"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="sectioncull"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="flatshot"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>

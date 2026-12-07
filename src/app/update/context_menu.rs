@@ -82,6 +82,14 @@ impl OpenCADStudio {
                         .dynamic_definition_for_insert(*handle)
                         .is_some()
                 }),
+            single_ole: tab.scene.session.selection_set.selected.len() == 1
+                && tab.scene.session.selection_set.selected.iter().all(|handle| {
+                    matches!(
+                        tab.scene.session.document.get_entity(*handle),
+                        Some(document::EntityType::Ole2Frame(ole))
+                            if crate::io::ole_embed::extract_ole_file(ole).is_some()
+                    )
+                }),
             selected_constraint: tab.scene.session.selection_set.selected_constraint,
             isolation_active: tab.scene.has_hidden_objects(),
             recent_cmds: self
@@ -127,6 +135,9 @@ impl OpenCADStudio {
             )
         }) {
             return menu;
+        }
+        if self.tabs[self.active_tab].scene.selection.borrow().menu.drop {
+            return ContextMenu::from_rows(crate::ui::popup::context_menu::drop_rows());
         }
         let context = self.context_menu_context();
         let known = |line: &str| crate::app::commands::starts_something(&self.menus.command_names, line);
@@ -242,6 +253,53 @@ impl OpenCADStudio {
         Task::none()
     }
 
+    /// A right-button drag of the selection was dropped: MOVE has ended and
+    /// the menu of what to do with the selection opens at the cursor.
+    pub(in crate::app) fn open_drop_menu(&mut self, handles: Vec<Handle>, base: glam::DVec3, dest: glam::DVec3) -> Task<Message> {
+        let i = self.active_tab;
+        self.tabs[i].active_cmd = None;
+        self.tabs[i].snap_result = None;
+        self.tabs[i].scene.clear_preview_wire();
+        self.restore_pre_cmd_tangent();
+        let Some(at) = self.tabs[i].scene.selection.borrow().input.last_move_pos else {
+            return Task::none();
+        };
+        self.point_input.drop = Some((handles, base, dest));
+        {
+            let mut sel = self.tabs[i].scene.selection.borrow_mut();
+            sel.menu.open(at);
+            sel.menu.drop = true;
+        }
+        self.menus.menu_bar_popup = None;
+        self.unfocus_widgets()
+    }
+
+    /// Move Here / Copy Here / Paste as Block for a dropped selection: the
+    /// commands themselves run from the grab point to the drop point.
+    fn drop_selection(&mut self, action: MenuAction, dropped: Option<(Vec<Handle>, glam::DVec3, glam::DVec3)>) -> Task<Message> {
+        let Some((handles, base, dest)) = dropped else {
+            return Task::none();
+        };
+        let i = self.active_tab;
+        if action == MenuAction::DropBlock {
+            self.copy_entities_to_clipboard(i, &handles, base);
+            let started = self.update(Message::Command("PASTEBLOCK".into()));
+            return Task::batch([started, self.feed_command(StepInput::Point(dest))]);
+        }
+        self.tabs[i].scene.session.deselect_all();
+        self.tabs[i].scene.select_entities(&handles);
+        let command = if action == MenuAction::DropCopy { "COPY" } else { "MOVE" };
+        let mut tasks = vec![
+            self.update(Message::Command(command.into())),
+            self.feed_command(StepInput::Point(base)),
+            self.feed_command(StepInput::Point(dest)),
+        ];
+        if action == MenuAction::DropCopy {
+            tasks.push(self.feed_command(StepInput::Enter));
+        }
+        Task::batch(tasks)
+    }
+
     /// Run a picked row. The menu closes first so the action sees the same
     /// state a typed keyword / shortcut would (no menu open), then the action
     /// is routed through the existing message for that behaviour. Prompts
@@ -263,6 +321,7 @@ impl OpenCADStudio {
             return task;
         }
         let i = self.active_tab;
+        let dropped = self.point_input.drop.take();
         {
             let mut sel = self.tabs[i].scene.selection.borrow_mut();
             sel.menu.close();
@@ -319,6 +378,7 @@ impl OpenCADStudio {
             MenuAction::DrawOrderPickRef(above) => self.update(Message::SelectionEdit(SelectionEditMsg::DrawOrderPickRef(above))),
             MenuAction::ConstraintDelete(id) => self.update(Message::Prop(PropMsg::ConstraintDelete(id))),
             MenuAction::Grip(cmd) => self.on_grip_context_pick(cmd),
+            MenuAction::DropMove | MenuAction::DropCopy | MenuAction::DropBlock => self.drop_selection(action, dropped),
             MenuAction::ToggleSubmenu(_) | MenuAction::Customize => Task::none(),
         };
         Task::batch(vec![focus, task])
@@ -765,7 +825,7 @@ impl OpenCADStudio {
         let mut panels = quad_panels_for_target(
             &target,
             &self.quad_menu.quad_mru,
-            self.quad_menu.quad_width as usize,
+            self.prefs.quad_width as usize,
             &plugin_panels,
         );
         // Beside an object's own commands, the ones run last on anything.
@@ -893,11 +953,11 @@ impl OpenCADStudio {
                 self.prefs.quad_suppress_hover_when_selection = on
             }
             QuadOptionMsg::Width(width) => {
-                self.quad_menu.quad_width = crate::app::settings::clamp_quad_width(width)
+                self.prefs.quad_width = crate::app::settings::clamp_quad_width(width)
             }
             QuadOptionMsg::CommandLaunch(on) => self.prefs.quad_command_launch = on,
             QuadOptionMsg::HoverDelay(ms) => {
-                self.quad_menu.quad_hover_delay_ms = crate::app::settings::clamp_quad_hover_delay_ms(ms)
+                self.prefs.quad_hover_delay_ms = crate::app::settings::clamp_quad_hover_delay_ms(ms)
             }
         }
         // Turning the quad off must not leave an open quad behind.
@@ -1132,13 +1192,13 @@ impl OpenCADStudio {
         }
         let due = match self.quad_menu.quad_hover_since {
             Some(since) => {
-                (since.elapsed().as_millis() as u64).max(rest_ms) >= self.quad_menu.quad_hover_delay_ms
+                (since.elapsed().as_millis() as u64).max(rest_ms) >= self.prefs.quad_hover_delay_ms
             }
             // A fresh qualifying rest: the idle rollover itself only reports
             // after its own dwell, so an already-rested cursor can be due at
             // this first settle.
             None => {
-                let already_due = rest_ms >= self.quad_menu.quad_hover_delay_ms;
+                let already_due = rest_ms >= self.prefs.quad_hover_delay_ms;
                 self.quad_menu.quad_hover_since = Some(std::time::Instant::now());
                 already_due
             }
@@ -2508,9 +2568,9 @@ mod quad_tests {
         with_stack(|| {
             let (mut app, _) = quadded_line_app();
             let _ = app.update(Message::QuadOption(QuadOptionMsg::Width(99)));
-            assert_eq!(app.quad_menu.quad_width, crate::app::settings::clamp_quad_width(99));
+            assert_eq!(app.prefs.quad_width, crate::app::settings::clamp_quad_width(99));
             let _ = app.update(Message::QuadOption(QuadOptionMsg::HoverDelay(9_999)));
-            assert_eq!(app.quad_menu.quad_hover_delay_ms, 2_000);
+            assert_eq!(app.prefs.quad_hover_delay_ms, 2_000);
             let _ = app.update(Message::QuadOption(QuadOptionMsg::Quad(false)));
             assert!(!app.prefs.quad);
         });
@@ -2710,5 +2770,18 @@ mod quad_tests {
             assert!(app.quad_menu.quad_panels.is_empty());
             assert_eq!(active(&app), None, "the stale pick ran nothing");
         });
+    }
+}
+
+// ── context_menu_msg ──
+// How the application handles `ContextMenuMsg`, the messages of `crate::ui::messages`.
+
+impl OpenCADStudio {
+    pub(super) fn update_context_menu_msg(&mut self, msg: ContextMenuMsg) -> Task<Message> {
+        match msg {
+            ContextMenuMsg::Pick(action) => self.on_context_menu_pick(action),
+            ContextMenuMsg::SubmenuToggle(id) => self.on_context_menu_submenu_toggle(id),
+            ContextMenuMsg::Navigate(nav) => self.on_context_menu_navigate(nav),
+        }
     }
 }

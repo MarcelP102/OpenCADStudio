@@ -1,7 +1,6 @@
 use super::*;
 use crate::ui::messages::ImageMsg;
 use crate::command::result::DocumentEdit;
-use crate::ui::messages::ShortcutsPanelMsg;
 use crate::ui::messages::SelectionEditMsg;
 
 // The system variables answered here, for HELP, the `VAR` badge and
@@ -33,12 +32,12 @@ impl OpenCADStudio {
                     return Some(Task::done(Message::Image(ImageMsg::Pick)));
                 }
                 let path = std::path::PathBuf::from(rest.trim_matches('"'));
-                return Some(self.update(Message::Image(ImageMsg::PickResult(
+                Some(self.update(Message::Image(ImageMsg::PickResult(
                     crate::io::image_file_size(path),
-                ))));
+                ))))
             }
 
-            _ => return None,
+            _ => None,
         }
     }
 
@@ -356,11 +355,306 @@ impl OpenCADStudio {
             M::Annotative(on) => settings.annotative = on,
         }
         if let Some(command) = self.tabs[i].active_cmd.as_mut() {
-            command.hatch_panel_mut().map(|c| c.set_hatch_settings(settings));
+            if let Some(c) = command.hatch_panel_mut() { c.set_hatch_settings(settings) }
         }
         self.refresh_area_preview(i);
         self.refresh_hatch_panel_preview(i);
         Task::none()
+    }
+}
+
+impl OpenCADStudio {
+    /// An edit in Customize User Interface: the user's panels change and the
+    /// My Tools tab follows at once.
+    pub(in crate::app) fn on_ribbon_customize(
+        &mut self,
+        msg: crate::ui::window::ribbon_customize::Msg,
+    ) -> Task<Message> {
+        use crate::ui::window::ribbon_customize::Msg as M;
+        // Going to the Panels or My commands page leaves Keyboard shortcuts.
+        if matches!(
+            msg,
+            M::Own(crate::ui::window::user_command_editor::Msg::Show(_)) | M::EditCommand(_)
+        ) {
+            if let Some(state) = self.menus.ribbon_customize.as_mut() {
+                state.keys = false;
+                state.aliases = false;
+            }
+        }
+        // A delete runs once its popup is answered yes; any answer closes it.
+        if let Some(state) = self.menus.ribbon_customize.as_mut() {
+            match msg {
+                M::AskDelete(doomed) => {
+                    state.ask_delete = Some(doomed);
+                    return Task::none();
+                }
+                M::KeepIt => {
+                    state.ask_delete = None;
+                    return Task::none();
+                }
+                M::DeletePanel | M::Own(crate::ui::window::user_command_editor::Msg::Delete) => {
+                    state.ask_delete = None;
+                }
+                _ => {}
+            }
+        }
+        let msg = match msg {
+            M::Own(msg) => return self.on_user_command_edit(msg),
+            M::Shortcuts => {
+                self.open_cui_keys();
+                return Task::none();
+            }
+            M::Aliases => {
+                self.open_cui_aliases();
+                return Task::none();
+            }
+            M::SelectKey(row) => {
+                if let Some(state) = self.menus.ribbon_customize.as_mut() {
+                    state.keys_selected = Some(row);
+                }
+                return Task::none();
+            }
+            // A user's command picked on a panel opens on My commands.
+            M::EditCommand(name) => {
+                use crate::ui::window::user_command_editor::Msg as OwnMsg;
+                let Some(index) = self
+                    .ribbon
+                    .user_commands()
+                    .iter()
+                    .position(|command| command.name.eq_ignore_ascii_case(name.trim()))
+                else {
+                    return Task::none();
+                };
+                let _ = self.on_user_command_edit(OwnMsg::Filter(String::new()));
+                let _ = self.on_user_command_edit(OwnMsg::Show(true));
+                return self.on_user_command_edit(OwnMsg::Select(index));
+            }
+            M::Review(msg) => return self.on_import_review(msg),
+            M::Transfer(msg) => return self.on_cui_transfer(msg),
+            M::Export => {
+                self.open_cui_export();
+                return Task::none();
+            }
+            M::Import => return super::cui_transfer::pick_import(),
+            M::Imported(result) => {
+                let picked = result.map(|read| read.map(|text| (String::new(), text)));
+                return self.on_cui_transfer(
+                    crate::ui::window::cui_transfer::Msg::Picked(picked),
+                );
+            }
+            msg => msg,
+        };
+        let Some(state) = self.menus.ribbon_customize.as_mut() else {
+            return Task::none();
+        };
+        let mut panels = self.ribbon.custom_panels().to_vec();
+        let selected = state.selected.filter(|index| *index < panels.len());
+        match msg {
+            M::Select(index) => {
+                if state.selected != Some(index) {
+                    state.command = None;
+                    state.preview_offset = 0;
+                }
+                state.selected = Some(index);
+            }
+            M::PreviewShift(step) => {
+                let n = selected.and_then(|index| panels.get(index)).map_or(0, |p| p.commands.len());
+                state.preview_offset = if step < 0 {
+                    state.preview_offset.saturating_sub(1)
+                } else {
+                    (state.preview_offset + 1).min(n.saturating_sub(1))
+                };
+                return Task::none();
+            }
+            M::SelectCommand(index) => state.command = Some(index),
+            M::NewPanel => {
+                let title = (1..)
+                    .map(|n| crate::tr!("ribbon-customize", "default-title", n = n))
+                    .find(|title| !panels.iter().any(|panel| panel.title == *title))
+                    .unwrap_or_default();
+                panels.push(crate::ui::ribbon::CustomPanel {
+                    title,
+                    commands: Vec::new(),
+                });
+                state.selected = Some(panels.len() - 1);
+                state.command = None;
+            }
+            M::DeletePanel => {
+                if let Some(index) = selected {
+                    panels.remove(index);
+                    state.command = None;
+                    state.selected = (!panels.is_empty()).then(|| index.min(panels.len() - 1));
+                }
+            }
+            M::MovePanel(up) => {
+                if let Some(index) = selected {
+                    let other = if up {
+                        index.checked_sub(1)
+                    } else {
+                        Some(index + 1)
+                    };
+                    if let Some(other) = other.filter(|other| *other < panels.len()) {
+                        panels.swap(index, other);
+                        state.selected = Some(other);
+                    }
+                }
+            }
+            M::Title(title) => {
+                if let Some(panel) = selected.and_then(|index| panels.get_mut(index)) {
+                    panel.title = title;
+                }
+            }
+            M::Draft(text) => {
+                state.draft = text;
+                state.suggestions_hidden = false;
+                return Task::none();
+            }
+            M::HideSuggestions => {
+                state.suggestions_hidden = true;
+                return Task::none();
+            }
+            M::AddCommand => {
+                let typed = state.draft.trim().to_uppercase();
+                state.draft.clear();
+                if let (Some(panel), false) = (
+                    selected.and_then(|index| panels.get_mut(index)),
+                    typed.is_empty(),
+                ) {
+                    let command = self.resolve_alias(&typed).unwrap_or(typed);
+                    panel.commands.push(command);
+                }
+            }
+            M::PickSuggestion(name) => {
+                state.draft = name;
+                return self.on_ribbon_customize(M::AddCommand);
+            }
+            M::RemoveCommand => {
+                if let (Some(panel), Some(at)) =
+                    (selected.and_then(|index| panels.get_mut(index)), state.command)
+                {
+                    if at < panel.commands.len() {
+                        panel.commands.remove(at);
+                        // The next row (or the new last one) stays picked.
+                        state.command = (!panel.commands.is_empty())
+                            .then(|| at.min(panel.commands.len() - 1));
+                    }
+                }
+            }
+            M::MoveCommand(up) => {
+                if let (Some(panel), Some(at)) =
+                    (selected.and_then(|index| panels.get_mut(index)), state.command)
+                {
+                    let other = if up { at.checked_sub(1) } else { Some(at + 1) };
+                    if let Some(other) = other.filter(|other| *other < panel.commands.len()) {
+                        panel.commands.swap(at, other);
+                        state.command = Some(other);
+                    }
+                }
+            }
+            M::Own(_)
+            | M::Review(_)
+            | M::EditCommand(_)
+            | M::Transfer(_)
+            | M::Shortcuts
+            | M::Aliases
+            | M::SelectKey(_)
+            | M::AskDelete(_)
+            | M::KeepIt => return Task::none(),
+            // Handled above.
+            M::Export | M::Import | M::Imported(_) => return Task::none(),
+            M::Exported(result) => {
+                match result {
+                    Some(Ok(path)) => self.command_line.push_info(
+                        crate::tr!("ribbon-customize", "exported", path = path).as_ref(),
+                    ),
+                    Some(Err(error)) => self.command_line.push_error(
+                        crate::tr!("ribbon-customize", "export-failed", error = error).as_ref(),
+                    ),
+                    None => {}
+                }
+                return Task::none();
+            }
+        }
+        self.ribbon.set_custom_panels(panels);
+        self.save_config();
+        Task::none()
+    }
+}
+
+impl OpenCADStudio {
+    /// Customize User Interface, opened (or brought forward) on its
+    /// Keyboard shortcuts page: where Options and the old Keyboard
+    /// Shortcuts window lead now.
+    pub(in crate::app) fn open_cui_keys_page(&mut self) {
+        self.open_cui();
+        self.open_cui_keys();
+    }
+
+    /// Customize User Interface on its Command aliases page (ALIASEDIT).
+    pub(in crate::app) fn open_cui_aliases_page(&mut self) {
+        self.open_cui();
+        self.open_cui_aliases();
+    }
+
+    /// Customize User Interface, opened or brought forward as it is.
+    fn open_cui(&mut self) {
+        let _ = self.update(Message::Ribbon(crate::ui::ribbon::RibbonMsg::CommandsOpen));
+    }
+
+    /// Command aliases inside Customize User Interface: the first visit
+    /// loads the aliases in use into the editor's rows; later visits keep
+    /// the rows as they were left.
+    fn open_cui_aliases(&mut self) {
+        let Some(state) = self.menus.ribbon_customize.as_mut() else {
+            return;
+        };
+        state.aliases = true;
+        state.keys = false;
+        state.own.shown = false;
+        if std::mem::replace(&mut state.aliases_loaded, true) {
+            return;
+        }
+        let mut rows: Vec<(String, String)> = self
+            .command_aliases
+            .iter()
+            .map(|(alias, command)| (alias.clone(), command.clone()))
+            .collect();
+        rows.sort_by(|a, b| a.0.cmp(&b.0));
+        self.alias_editor = crate::ui::window::alias_editor::AliasEditor {
+            alias_editor_rows: rows,
+            ..Default::default()
+        };
+    }
+
+    /// Keyboard shortcuts inside Customize User Interface: the first visit
+    /// loads the saved keys into the editor's rows; later visits keep the
+    /// rows as they were left.
+    fn open_cui_keys(&mut self) {
+        let Some(state) = self.menus.ribbon_customize.as_mut() else {
+            return;
+        };
+        state.keys = true;
+        state.aliases = false;
+        state.own.shown = false;
+        if std::mem::replace(&mut state.keys_loaded, true) {
+            return;
+        }
+        state.keys_selected = None;
+        let mut rows: Vec<(String, String)> = self
+            .shortcut_editor
+            .shortcut_bindings
+            .iter()
+            .map(|(key, command)| (key.clone(), command.clone()))
+            .collect();
+        rows.sort_by(|a, b| a.0.cmp(&b.0));
+        let editor = &mut self.shortcut_editor;
+        editor.shortcut_editor_rows = rows;
+        editor.shortcut_filter.clear();
+        editor.shortcut_capture_row = None;
+        editor.shortcut_pending_add = false;
+        editor.shortcut_suggest = None;
+        editor.shortcut_reset_confirm = false;
+        editor.shortcut_close_confirm = false;
     }
 }
 
@@ -373,6 +667,20 @@ impl OpenCADStudio {
         i: usize,
         handles: &[document::Handle],
     ) {
+        // Faces picked on a solid (Ctrl+click) are deleted from it; the solid
+        // stays.
+        let mut handles = handles.to_vec();
+        self.picked_face_edits(i, &mut handles, |picks, handle| {
+            Some(crate::command::SolidEditRequest {
+                handle,
+                picks,
+                action: crate::command::SolidEditAction::DeleteFaces,
+            })
+        });
+        if handles.is_empty() {
+            return;
+        }
+        let handles = &handles[..];
         let remains: Vec<document::EntityType> = handles
             .iter()
             .filter_map(|h| self.tabs[i].scene.polyline_without_picked_segments(*h))
@@ -1731,6 +2039,10 @@ fn start_dcradius(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opti
             DimConstraintAxis::Radius
         },
         name,
+    )
+    .with_text_format(
+        app.tabs[i].scene.parametrics.constraint_name_format,
+        app.constraint_ui.constraint_form_annotational,
     );
     app.command_line.push_info(&command.prompt());
     app.tabs[i].active_cmd = Some(Box::new(command));
@@ -1801,7 +2113,11 @@ fn start_aconstraint(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
     // Both sides are picked inside the command.
     app.tabs[i].scene.session.deselect_all();
     let command = DimConstraintCommand::new(DimConstraintAxis::Angular, name)
-        .with_angle_decimals(decimals);
+        .with_angle_decimals(decimals)
+        .with_text_format(
+            app.tabs[i].scene.parametrics.constraint_name_format,
+            app.constraint_ui.constraint_form_annotational,
+        );
     app.command_line.push_info(&command.prompt());
     app.tabs[i].active_cmd = Some(Box::new(command));
     Some(app.finish_dispatch(command_text))
@@ -1961,7 +2277,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// SECTIONCULL — erase what lies outside a section object.
 fn start_sectioncull(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(app.section_cull());
+    Some(app.section_cull())
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1971,7 +2287,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// INTERFERE — non-destructive intersect: solid from the overlap.
 fn start_interfere(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(app.solid_interfere());
+    Some(app.solid_interfere())
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1981,22 +2297,12 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// FLATSHOT — flatten the selected solid's edges to 2D lines at Z=0.
 fn start_flatshot(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(app.solid_flatshot());
+    Some(app.solid_flatshot())
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
     names: &["FLATSHOT"],
     start: start_flatshot,
-});
-
-/// CONVTOSURFACE — convert the selected solid(s) to surface entities.
-fn start_convtosurface(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(app.solid_convtosurface());
-}
-
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CONVTOSURFACE"],
-    start: start_convtosurface,
 });
 
 fn start_polysolid(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
@@ -2030,7 +2336,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// SPLINEFIT — fit a smooth spline through the selected polyline's points.
 fn start_splinefit(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(app.fit_spline());
+    Some(app.fit_spline())
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2242,7 +2548,12 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
     start: start_wipeout_frames_args,
 });
 
-fn start_attdisp_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
+/// `ATTDISP <mode>`; the ATTMODE commands start it too.
+pub(super) fn start_attdisp_args(
+    app: &mut OpenCADStudio,
+    command_text: &str,
+    i: usize,
+) -> Option<Task<Message>> {
     let cmd = command_text;
     let mode = match cmd[8..].trim().to_ascii_uppercase().as_str() {
         "OFF" => 0,
@@ -2853,7 +3164,7 @@ fn start_dcconvertapply(app: &mut OpenCADStudio, command_text: &str, i: usize) -
         );
         app.tabs[i].scene.session.deselect_all();
         app.refresh_properties();
-        return None;
+        return Some(app.finish_dispatch(command_text));
     }
     let constraints_before = app.tabs[i]
         .scene
@@ -3612,7 +3923,10 @@ fn start_dclinear(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opti
     let name = next_dimensional_parameter_name(app.tabs[i].scene.named_parameters());
     // Both constraint points are picked inside the command.
     app.tabs[i].scene.session.deselect_all();
-    let command = DimConstraintCommand::new(axis, name);
+    let command = DimConstraintCommand::new(axis, name).with_text_format(
+        app.tabs[i].scene.parametrics.constraint_name_format,
+        app.constraint_ui.constraint_form_annotational,
+    );
     app.command_line.push_info(&command.prompt());
     app.tabs[i].active_cmd = Some(Box::new(command));
     Some(app.finish_dispatch(command_text))
@@ -4253,7 +4567,7 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
 });
 
 fn start_imageembed_args(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Image(ImageMsg::EmbedPick)));
+    Some(Task::done(Message::Image(ImageMsg::EmbedPick)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {

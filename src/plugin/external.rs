@@ -18,6 +18,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use crate::plugin_catalog::acadrust_source_compatible;
 
 /// `<config>/OpenCADStudio/plugins`, matching the settings/recent-files store.
@@ -1114,7 +1115,7 @@ mod loader {
         };
         let mut manager = MANAGER
             .with(|m| m.borrow_mut().take())
-            .unwrap_or_else(PluginManager::new);
+            .unwrap_or_default();
         manager.unload(&desc.id);
         let mut host = crate::app::plugin_host::HostSession::new(app, 0);
         let res = manager

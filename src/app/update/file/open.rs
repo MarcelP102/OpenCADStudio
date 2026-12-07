@@ -122,7 +122,18 @@ impl OpenCADStudio {
             None => None,
         };
         let Some(mut reader) = leased else {
-            return std::fs::read(path);
+            let mut options = std::fs::OpenOptions::new();
+            options.read(true);
+            #[cfg(target_os = "windows")]
+            {
+                use std::os::windows::fs::OpenOptionsExt;
+                // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+                options.share_mode(0x1 | 0x2 | 0x4);
+            }
+            let mut file = options.open(path)?;
+            let mut bytes = Vec::new();
+            file.read_to_end(&mut bytes)?;
+            return Ok(bytes);
         };
         reader.seek(SeekFrom::Start(0))?;
         let mut bytes = Vec::new();
@@ -886,8 +897,17 @@ impl OpenCADStudio {
         let prepared_geometry = caches.prepared_geometry.take();
         // Invalidate the wire cache so the new document is tessellated.
         self.tabs[i].scene.bump_geometry();
-        if let Some(prepared) = prepared_geometry {
+        let mut pending_sheet_job = None;
+        if let Some(mut prepared) = prepared_geometry {
+            let sheet_job = prepared.sheet_job.take();
+            let sheet_ready = prepared.sheet_ready.take();
             self.tabs[i].scene.install_prepared_open_geometry(prepared);
+            let scene = &self.tabs[i].scene;
+            let (epoch, block_epoch) = (scene.epochs.geometry_epoch, scene.epochs.block_epoch);
+            if let Some(ready) = sheet_ready {
+                scene.install_prepared_sheet(*ready, epoch, block_epoch);
+            }
+            pending_sheet_job = sheet_job.map(|job| (job, epoch, block_epoch));
         }
         self.tabs[i]
             .scene
@@ -982,6 +1002,9 @@ impl OpenCADStudio {
                 .state
                 .set(crate::app::OPEN_PHASE_FINALIZING, 10000, 1, 1);
         }
+        // While the load screen is still up: the fill pick index would
+        // otherwise be built by the first hover after the drawing appears.
+        self.tabs[i].scene.warm_interaction_caches();
         self.file_jobs.opening.take();
         // The part of the open that blocks the UI thread, kept apart from the
         // loader-thread phases so a slow handoff shows up on its own.
@@ -1004,7 +1027,7 @@ impl OpenCADStudio {
         // recovery dialog; the report is already written and the repairs
         // were on the command line.
         let recovery_report = recovery_report.filter(|_| {
-            !self.scripts.script_running && !crate::app::control::controlled_open_pending(self)
+            !self.script_answers() && !crate::app::control::controlled_open_pending(self)
         });
         let pending_open_task = if let Some(report) = recovery_report {
             self.file_jobs.recovery_report = Some(report);
@@ -1029,7 +1052,10 @@ impl OpenCADStudio {
                 // a network/download mutation from a read-only launch.
                 // A running script, or a user who turned the window off, gets
                 // them on the command line instead of a dialog.
-                if !missing.is_empty() && (self.scripts.script_running || !self.prefs.check_missing_fonts) {
+                let automated = self.control.enabled && self.control.automation_seen;
+                if !missing.is_empty()
+                    && (self.script_answers() || !self.prefs.check_missing_fonts || automated)
+                {
                     let list = format!("{}: {}", crate::t!("Missing fonts"), missing.join(", "));
                     self.command_line.push_warning(&list);
                 } else if !missing.is_empty() && self.prefs.check_missing_fonts && !self.lifecycle.read_only {
@@ -1050,12 +1076,40 @@ impl OpenCADStudio {
             Task::none()
         };
         let sheet_set_task = self.sheet_set_after_open(i);
+        // Started once the load is announced: the result is matched against
+        // the generation that opened it.
+        #[cfg(not(target_arch = "wasm32"))]
+        let sheet_prewarm_task = match pending_sheet_job {
+            Some((job, epoch, block_epoch)) => {
+                let (tab_id, generation) = (self.tabs[i].id, self.tabs[i].document_generation);
+                crate::app::update::background_task(
+                    "Sheet preparation",
+                    move || job.run(),
+                    move |prepared| {
+                        Message::Background(BackgroundMsg::SheetPrewarmed(Box::new((
+                            tab_id,
+                            generation,
+                            prepared,
+                            epoch,
+                            block_epoch,
+                        ))))
+                    },
+                )
+            }
+            None => Task::none(),
+        };
+        #[cfg(target_arch = "wasm32")]
+        let sheet_prewarm_task = {
+            let _ = pending_sheet_job;
+            Task::none()
+        };
         Task::batch([
             thumbs_task,
             pending_open_task,
             startup_script_task,
             sheet_set_task,
             enter_viewport_task,
+            sheet_prewarm_task,
         ])
     }
 }

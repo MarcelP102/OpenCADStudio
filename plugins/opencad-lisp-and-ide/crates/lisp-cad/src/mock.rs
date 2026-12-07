@@ -17,6 +17,8 @@ pub struct MockCadBridge {
     pub ldata: HashMap<(String, String), String>,
     pub mock_dialog_response: Option<String>,
     pub mock_dialog_actions: Vec<String>,
+    /// What the callback answered to each of `mock_dialog_actions`.
+    pub dialog_answers: std::sync::Arc<std::sync::Mutex<Vec<Result<String, String>>>>,
     pub shown_dialogs: Vec<String>,
     pub registered_panels: Vec<String>,
     pub updated_panels: Vec<(String, String)>,
@@ -226,7 +228,15 @@ impl CadBridge for MockCadBridge {
     }
 
     fn reg_app(&mut self, name: &str) -> Result<bool, String> {
-        Ok(self.registered_apps.insert(name.to_ascii_uppercase()))
+        let added = self.registered_apps.insert(name.to_ascii_uppercase());
+        if added && self.tbl_search("APPID", name).is_none() {
+            self.tables.entry("APPID".into()).or_default().push(vec![
+                (0, DxfValue::Str("APPID".into())),
+                (2, DxfValue::Str(name.into())),
+                (70, DxfValue::Int(0)),
+            ]);
+        }
+        Ok(added)
     }
 
     fn ent_get(&self, handle: u64, app_list: Option<&[String]>) -> Result<Vec<(i16, DxfValue)>, String> {
@@ -277,9 +287,6 @@ impl CadBridge for MockCadBridge {
         match app_list {
             None => Ok(elist.into_iter().filter(|(code, _)| *code != -3).collect()),
             Some(apps) => {
-                let match_all = apps.iter().any(|a| a == "*");
-                let app_names: std::collections::HashSet<String> =
-                    apps.iter().map(|a| a.to_ascii_uppercase()).collect();
                 let filtered = elist
                     .into_iter()
                     .filter_map(|(code, val)| {
@@ -288,7 +295,7 @@ impl CadBridge for MockCadBridge {
                                 let kept: Vec<_> = xapps
                                     .into_iter()
                                     .filter(|(name, _)| {
-                                        match_all || app_names.contains(&name.to_ascii_uppercase())
+                                        apps.iter().any(|p| crate::dxf::dxf_wildcard_match(name, p))
                                     })
                                     .collect();
                                 if !kept.is_empty() {
@@ -349,7 +356,7 @@ impl CadBridge for MockCadBridge {
                 DxfValue::Str(s) => Some(s.to_ascii_uppercase()),
                 _ => None,
             });
-        if matches!(obj_type.as_deref(), Some("DICTIONARY") | Some("XRECORD")) {
+        if matches!(obj_type.as_deref(), Some("DICTIONARY") | Some("XRECORD") | Some("DICTIONARYVAR")) {
             let handle = crate::activex::DICT_OBJ_PREFIX | self.next_dict_obj_seq;
             self.next_dict_obj_seq += 1;
             let mut record = Vec::with_capacity(elist.len() + 2);
@@ -427,8 +434,7 @@ impl CadBridge for MockCadBridge {
         for handle in candidate_handles {
             if let Some(elist) = self.entities.get(&handle) {
                 // 1. Spatial check
-                let bbox = crate::dxf::get_entity_bbox(elist);
-                if !crate::dxf::check_spatial(&mode_upper, points, bbox) {
+                if !crate::dxf::check_spatial_entity(&mode_upper, points, elist) {
                     continue;
                 }
 
@@ -574,6 +580,33 @@ impl CadBridge for MockCadBridge {
             let _ = callback(act);
         }
         Ok(self.mock_dialog_response.clone().unwrap_or_else(|| "\"Cancelled\"".to_string()))
+    }
+
+    fn begin_dialog(&mut self, dialog_json: &str) -> Result<Option<crate::bridge::DialogLoop>, String> {
+        self.shown_dialogs.push(dialog_json.to_string());
+        // A dialog opened by an action has its own events: none, unless the test sets them.
+        let actions = std::mem::take(&mut self.mock_dialog_actions);
+        let response = self.mock_dialog_response.clone().unwrap_or_else(|| "\"Cancelled\"".to_string());
+        let answers = self.dialog_answers.clone();
+        Ok(Some(Box::new(move |callback| {
+            for act in &actions {
+                let answer = callback(act);
+                let ended = match answer.as_deref() {
+                    Ok("\"Submit\"") => Some("{\"Submitted\":{}}"),
+                    Ok("\"Close\"") => Some("\"Cancelled\""),
+                    _ => None,
+                };
+                answers.lock().unwrap().push(answer);
+                if let Some(ended) = ended {
+                    return Ok(ended.to_string());
+                }
+            }
+            Ok(response)
+        })))
+    }
+
+    fn dialog_count(&self) -> u64 {
+        self.shown_dialogs.len() as u64
     }
 
     fn register_panel(&mut self, panel_json: &str) -> Result<bool, String> {

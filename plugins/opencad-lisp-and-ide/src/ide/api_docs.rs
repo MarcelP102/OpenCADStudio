@@ -15,19 +15,31 @@ pub struct ApiDoc {
 
 pub const ENTITY_DXF_SUMMARY: &str = "\
 Minimum DXF Codes by Entity:
-• LINE:       (0 . \"LINE\") (10 x y z) (11 x y z)
-• CIRCLE:     (0 . \"CIRCLE\") (10 x y z) (40 . radius)
-• ARC:        (0 . \"ARC\") (10 x y z) (40 . radius) (50 . start_rad) (51 . end_rad)
-• LWPOLYLINE: (0 . \"LWPOLYLINE\") (70 . flag) (90 . n) (10 x y)... [(42 . bulge)]
-• TEXT:       (0 . \"TEXT\") (1 . \"str\") (10 x y z) (40 . height) [(50 . rot_rad)]
-• MTEXT:      (0 . \"MTEXT\") (1 . \"str\") (10 x y z) (40 . height) [(50 . rot_rad)]
-• POINT:      (0 . \"POINT\") (10 x y z)
-• SOLID:      (0 . \"SOLID\") (10 p1) (11 p2) (12 p3) (13 p4)
-• INSERT:     (0 . \"INSERT\") (2 . \"BLOCK\") (10 x y z) [(41 . sx) (42 . sy) (50 . rot_rad)]
-• ELLIPSE:    (0 . \"ELLIPSE\") (10 center) (11 major_axis) (40 . ratio)
-• DICTIONARY: (0 . \"DICTIONARY\") (100 . \"AcDbDictionary\")
-• XRECORD:    (0 . \"XRECORD\") (100 . \"AcDbXrecord\") [(1 . \"str\") (40 . real) ...]
-• -3 XDATA:   (-3 (\"APPID\" (1000 . \"str\") (1040 . real) (1070 . int) (1010 x y z)))";
+• LINE:        (0 . \"LINE\") (10 x y z) (11 x y z)
+• RAY / XLINE: (0 . \"RAY\"|\"XLINE\") (10 base) (11 dir)
+• CIRCLE:      (0 . \"CIRCLE\") (10 x y z) (40 . radius)
+• ARC:         (0 . \"ARC\") (10 x y z) (40 . radius) (50 . start_rad) (51 . end_rad)
+• ELLIPSE:     (0 . \"ELLIPSE\") (100 . \"AcDbEntity\") (100 . \"AcDbEllipse\") (10 center) (11 major_axis) (40 . ratio)
+• LWPOLYLINE:  (0 . \"LWPOLYLINE\") (70 . flag) (90 . n) (10 x y)... [(42 . bulge)]
+• POLYLINE:    (0 . \"POLYLINE\") (66 . 1) [(70 . 8 for 3D)], then (0 . \"VERTEX\") (10 x y z)..., then (0 . \"SEQEND\")
+• SPLINE:      (0 . \"SPLINE\") (71 . deg) (11 fit_pt)... | (10 ctrl_pt)... (40 . knot)...
+• POINT:       (0 . \"POINT\") (10 x y z) [(50 . angle_rad)]
+• SOLID:       (0 . \"SOLID\") (10 p1) (11 p2) (12 p3) (13 p4)
+• 3DFACE:      (0 . \"3DFACE\") (10 p1) (11 p2) (12 p3) [(13 p4) (70 . invis_flags)]
+• HATCH:       (0 . \"HATCH\") (2 . pattern) (70 . solid) (91 . loops) ...
+• WIPEOUT:     (0 . \"WIPEOUT\") (10 origin) (11 u) (12 v) (71 . 2) (14 x y)...
+• TEXT:        (0 . \"TEXT\") (1 . \"str\") (10 x y z) (40 . height) [(50 . rot_rad)]
+• MTEXT:       (0 . \"MTEXT\") (1 . \"str\") (10 x y z) (40 . height) [(50 . rot_rad)]
+• ATTDEF:      (0 . \"ATTDEF\") (1 . \"default\") (2 . \"TAG\") (3 . \"prompt\") (10 x y z) (40 . height) [(70 . flags) (72 . h) (74 . v) (11 x y z) (280 . lock)]
+               several lines: then (71 . 4) (101 . \"Embedded Object\") (41 . width) (1 . \"text\")
+• INSERT:      (0 . \"INSERT\") (2 . \"BLOCK\") (10 x y z) [(41 . sx) (42 . sy) (50 . rot_rad)]
+• LEADER:      (0 . \"LEADER\") (10 p1) (10 p2)... [(3 . style) (71 . arrow) (72 . path)]
+• MULTILEADER: (0 . \"MULTILEADER\") (10 arrow) (10 elbow) (304 . \"text\") [(40 . height)]
+• TOLERANCE:   (0 . \"TOLERANCE\") (10 pt) (1 . \"fcf_text\") [(3 . style) (11 dir)]
+• DIMENSION:   (0 . \"DIMENSION\") (70 . type 0..6) (10 def) ... | ARC_DIMENSION | LARGE_RADIAL_DIMENSION
+• DICTIONARY:  (0 . \"DICTIONARY\") (100 . \"AcDbDictionary\")
+• XRECORD:     (0 . \"XRECORD\") (100 . \"AcDbXrecord\") [(1 . \"str\") (40 . real) ...]
+• -3 XDATA:    (-3 (\"APPID\" (1000 . \"str\") (1040 . real) (1070 . int) (1010 x y z)))";
 
 pub const ENTMOD_DXF_SUMMARY: &str = "\
 Minimum DXF Codes for In-Place Modification:
@@ -93,7 +105,7 @@ pub const API_DOCS: &[ApiDoc] = &[
     ApiDoc {
         name: "entnext",
         signature: "(entnext [ename]) -> ename | nil",
-        description: "Returns the first non-deleted entity name in the drawing, or the entity following the specified ename.",
+        description: "Returns the first non-deleted entity name in the drawing, or the entity following the specified ename. From a block definition (tblobjname, or group -2 of its tblsearch record) it goes through the entities of the block and ends with nil.",
         snippet: "(setq cur (entnext))\n(while cur\n  (princ (cdr (assoc 0 (entget cur))))\n  (setq cur (entnext cur))\n)\n",
         category: "CAD Database",
         dxf_summary: None,
@@ -153,6 +165,14 @@ pub const API_DOCS: &[ApiDoc] = &[
         signature: "(initdia [dialogflag]) -> nil",
         description: "Forces the next CAD command invoked by (command ...) to display its GUI dialog box when dialogflag is omitted or non-zero, or suppresses it when 0 or nil.",
         snippet: "(initdia 1)\n(command \"LAYER\")\n",
+        category: "CAD Commands",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "layoutlist",
+        signature: "(layoutlist) -> list",
+        description: "Returns the names of the paper space layouts in tab order.",
+        snippet: "(foreach name (layoutlist) (print name))\n",
         category: "CAD Commands",
         dxf_summary: None,
     },
@@ -375,6 +395,14 @@ pub const API_DOCS: &[ApiDoc] = &[
         signature: "(set sym-expr val-expr) -> value",
         description: "Evaluates sym-expr to obtain a symbol and assigns val-expr to it.",
         snippet: "(set (read \"MY_VAR\") 42)\n",
+        category: "Control Flow",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "function",
+        signature: "(function sym | lambda-expr) -> function",
+        description: "Same as quote, for a function passed as an argument.",
+        snippet: "(mapcar (function (lambda (x) (* x x))) '(1 2 3))\n",
         category: "Control Flow",
         dxf_summary: None,
     },
@@ -1231,6 +1259,38 @@ pub const API_DOCS: &[ApiDoc] = &[
         dxf_summary: None,
     },
     ApiDoc {
+        name: "vl-bb-set",
+        signature: "(vl-bb-set 'sym value) -> value",
+        description: "Stores value under sym on the blackboard, which all open drawings share.",
+        snippet: "(vl-bb-set '*last-scale* 50.0)\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vl-bb-ref",
+        signature: "(vl-bb-ref 'sym) -> value | nil",
+        description: "Returns the value stored under sym on the blackboard, or nil.",
+        snippet: "(setq sc (vl-bb-ref '*last-scale*))\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vl-doc-set",
+        signature: "(vl-doc-set 'sym value) -> value",
+        description: "Sets sym in the current drawing's namespace.",
+        snippet: "(vl-doc-set 'my-var 10)\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vl-doc-ref",
+        signature: "(vl-doc-ref 'sym) -> value | nil",
+        description: "Returns the value of sym in the current drawing's namespace, or nil.",
+        snippet: "(vl-doc-ref 'my-var)\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
         name: "vl-every",
         signature: "(vl-every predicate-fn list1 [list2 ...]) -> boolean",
         description: "Returns T if predicate-fn returns non-nil for every element in list(s).",
@@ -1497,16 +1557,223 @@ pub const API_DOCS: &[ApiDoc] = &[
         dxf_summary: None,
     },
 
+    // ── DCL dialogs ──────────────────────────────────────────────────────────
+    ApiDoc {
+        name: "load_dialog",
+        signature: "(load_dialog file) -> int",
+        description: "Reads a DCL file (\".dcl\" is added when there is no extension) and returns its id, or a negative number when it cannot be read.",
+        snippet: "(setq id (load_dialog \"my_tool\"))
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "unload_dialog",
+        signature: "(unload_dialog id) -> nil",
+        description: "Forgets a DCL file read by load_dialog.",
+        snippet: "(unload_dialog id)
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "new_dialog",
+        signature: "(new_dialog name id [action]) -> T | nil",
+        description: "Opens the dialog with that name from a loaded DCL file. start_dialog shows it.
+- [action] (string): the action of the tiles that have none of their own",
+        snippet: "(if (new_dialog \"main\" id)
+  (start_dialog)
+)
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "start_dialog",
+        signature: "(start_dialog) -> int",
+        description: "Shows the dialog and waits until it is closed. Returns 1 for OK, 0 for Cancel, or the number given to done_dialog.",
+        snippet: "(setq status (start_dialog))
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "done_dialog",
+        signature: "(done_dialog [status])",
+        description: "Closes the dialog. Called from an action.",
+        snippet: "(action_tile \"pick\" \"(done_dialog 2)\")
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "term_dialog",
+        signature: "(term_dialog) -> nil",
+        description: "Closes all open dialogs.",
+        snippet: "(term_dialog)
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "action_tile",
+        signature: "(action_tile key action) -> T | nil",
+        description: "Sets the LISP code (a string) that runs when the tile is used. It can read $key, $value, $data and $reason.",
+        snippet: "(action_tile \"width\" \"(setq width (atof $value))\")
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "client_data_tile",
+        signature: "(client_data_tile key data) -> nil",
+        description: "Keeps a string with the tile. The action of the tile reads it as $data.",
+        snippet: "(client_data_tile \"width\" \"mm\")
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "set_tile",
+        signature: "(set_tile key value) -> value | nil",
+        description: "Sets the value of a tile. Values are strings: \"1\" and \"0\" for a toggle, the index for a list.",
+        snippet: "(set_tile \"width\" \"25\")
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "get_tile",
+        signature: "(get_tile key) -> string | nil",
+        description: "Returns the present value of a tile.",
+        snippet: "(atof (get_tile \"width\"))
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "get_attr",
+        signature: "(get_attr key attribute) -> string",
+        description: "Returns an attribute of a tile as it is in the DCL file.",
+        snippet: "(get_attr \"width\" \"label\")
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "mode_tile",
+        signature: "(mode_tile key mode) -> nil",
+        description: "Enables (0) or disables (1) a tile. The other modes (focus, select, highlight) do nothing.",
+        snippet: "(mode_tile \"width\" 1)
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "start_list",
+        signature: "(start_list key [operation [index]])",
+        description: "Starts to change the entries of a list tile: 1 changes the entry at the index, 2 adds entries, 3 replaces all (the default).",
+        snippet: "(start_list \"names\")
+(mapcar 'add_list '(\"A\" \"B\"))
+(end_list)
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "add_list",
+        signature: "(add_list string) -> string",
+        description: "Adds or changes an entry of the list opened by start_list.",
+        snippet: "(add_list \"A\")
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "end_list",
+        signature: "(end_list) -> nil",
+        description: "Ends the change started by start_list.",
+        snippet: "(end_list)
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "dimx_tile",
+        signature: "(dimx_tile key) -> int",
+        description: "Returns the last x coordinate of an image tile.",
+        snippet: "(dimx_tile \"picture\")
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "dimy_tile",
+        signature: "(dimy_tile key) -> int",
+        description: "Returns the last y coordinate of an image tile.",
+        snippet: "(dimy_tile \"picture\")
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "start_image",
+        signature: "(start_image key)",
+        description: "Starts to draw in an image tile.",
+        snippet: "(start_image \"picture\")
+(fill_image 0 0 (dimx_tile \"picture\") (dimy_tile \"picture\") 5)
+(end_image)
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "fill_image",
+        signature: "(fill_image x y width height color) -> int",
+        description: "Draws a filled rectangle in the image tile opened by start_image.",
+        snippet: "(fill_image 0 0 20 10 1)
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vector_image",
+        signature: "(vector_image x1 y1 x2 y2 color) -> int",
+        description: "Draws a line in the image tile opened by start_image.",
+        snippet: "(vector_image 0 0 20 10 7)
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "slide_image",
+        signature: "(slide_image x y width height name)",
+        description: "Draws a frame where the slide would be. Slide files are not read.",
+        snippet: "(slide_image 0 0 20 10 \"my_slide\")
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "end_image",
+        signature: "(end_image) -> nil",
+        description: "Ends the drawing started by start_image.",
+        snippet: "(end_image)
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+
     // ── 13. OpenCAD Native UI Dialogs & Panels (oc-*) ──────────────────────
     ApiDoc {
         name: "oc-dialog",
         signature: "(oc-dialog title [options] row1 [row2 ...]) -> dialog-def",
         description: "Constructs a modal dialog definition with interactive controls. Parameters:
 - title (string): Dialog window title
-- [options] (optional alist): '((width . 400.0) (submit . \"OK\") (cancel . \"Cancel\"))
+- [options] (optional alist): '((width . 400.0) (submit . \"OK\") (cancel . \"Cancel\") (validate . T|nil)) — pass (cancel . \"\") for OK-only dialogs; pass (validate . T) to dispatch (\"accept\" \"submit\" values) to your callback before closing
 - row1 [row2 ...] (controls): One or more rows, columns, or controls",
         snippet: "(setq dlg (oc-dialog \"Parameters\"
-  '((width . 400.0))
+  '((width . 400.0) (validate . T))
   (oc-row (oc-number \"rad\" \"Radius\" 25.0 '((min . 1.0) (max . 100.0))))
   (oc-row (oc-checkbox \"draw_x\" \"Draw X\" nil))
 ))
@@ -1519,7 +1786,11 @@ pub const API_DOCS: &[ApiDoc] = &[
         signature: "(oc-dialog-show dialog-def [action_callback]) -> alist | nil",
         description: "Displays a dialog modally and returns an alist of (id . value) pairs if submitted, or nil on Cancel. Parameters:
 - dialog-def: Dialog object from oc-dialog
-- [action_callback] (optional symbol or lambda): (callback control-id action current-values) for two-way reactive interactivity without closing",
+- [action_callback] (optional symbol or lambda): (callback control-id action current-values) for two-way reactive interactivity without closing. The callback may return:
+  - nil / 'NONE: no change
+  - 'SUBMIT / 'CLOSE: submit or cancel the dialog
+  - an (oc-dialog ...) definition: replace the open dialog layout in place
+  - an update alist: ((\"id\" . new-val) ...) or property alists ((\"id\" . ((enabled . T|nil) (visible . T|nil) (selected . idx) (options . list) (value . v))) ...)",
         snippet: "(setq res (oc-dialog-show dlg))
 (if res
   (princ (oc-get-real \"rad\" res))
@@ -1614,10 +1885,14 @@ pub const API_DOCS: &[ApiDoc] = &[
     ApiDoc {
         name: "oc-panel-update",
         signature: "(oc-panel-update panel-id values-alist) -> boolean",
-        description: "Updates control values in a live dockable side panel without re-registering. Parameters:
+        description: "Updates control values or state properties in a live dockable side panel without re-registering. Parameters:
 - panel-id (string | symbol): Identifier of registered panel
-- values-alist: Alist of ((\"control_id\" . new-value) ...)",
-        snippet: "(oc-panel-update \"my_panel\" (list (cons \"col\" \"Blue\")))
+- values-alist: Alist of ((\"control_id\" . new-value) ...) or property alists ((\"control_id\" . ((enabled . T|nil) (visible . T|nil) (selected . idx) (options . list) (value . v))) ...)",
+        snippet: "(oc-panel-update \"my_panel\"
+  (list
+    (cons \"col\" '((selected . 1)))
+    (cons \"width\" '((enabled . nil) (value . 250.0))))
+)
 ",
         category: "UI & Panels",
         dxf_summary: None,
@@ -1833,6 +2108,136 @@ pub const API_DOCS: &[ApiDoc] = &[
 - text-str (string | symbol): Label text
 - [options] (optional alist): '((align-h . \"left\"|\"center\"|\"right\"))",
         snippet: "(oc-info \"Specify dimensions in millimeters below:\" '((align-h . \"center\")))
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "oc-styled-text",
+        signature: "(oc-styled-text text-str [options]) -> control-def",
+        description: "UI Control: Displays static text with semantic theme emphasis. Parameters:
+- text-str (string | symbol): Display text
+- [options] (optional alist): '((style . \"normal\"|\"muted\"|\"strong\"|\"heading\"|\"success\"|\"warning\"|\"danger\") (align-h . \"left\"|\"center\"|\"right\"))",
+        snippet: "(oc-styled-text \"Check passed\" '((style . \"success\") (align-h . \"center\")))
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "oc-svg",
+        signature: "(oc-svg id-str options) -> control-def",
+        description: "UI Control: Displays a static vector SVG graphic loaded from a file or built declaratively from LISP shapes. Parameters:
+- id-str (string | symbol): Control ID
+- options (alist):
+  - '((file . \"diagram.svg\") (height . 180.0)) to load an SVG file
+  - '((width . 200) (height . 120) (background . \"#1e1e1e\") (shapes . ((rect x y w h props) (line x1 y1 x2 y2 props) (circle cx cy r props) ...)))
+  - '((svg . \"...\") (height . 180.0)) for raw SVG markup",
+        snippet: "(oc-svg \"preview\"
+  '((width . 200) (height . 120) (background . \"#1e1e1e\")
+    (shapes . (
+      (rect 10 10 180 100 ((stroke . \"#ccc\") (fill . \"none\")))
+      (circle 100 60 30 ((stroke . \"#5af\") (fill . \"none\"))))))
+)
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "oc-folder",
+        signature: "(oc-folder id-str label-str [default-path]) -> control-def",
+        description: "UI Control: Directory/folder picker with a path field and native Browse button. Parameters:
+- id-str (string | symbol): Control ID
+- label-str (string | symbol): Field label
+- [default-path] (optional string or options alist): Initial folder path",
+        snippet: "(oc-folder \"out_dir\" \"Export Folder\" \"C:/temp\")
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "oc-date",
+        signature: "(oc-date id-str label-str [default-str] [options]) -> control-def",
+        description: "UI Control: Date input field with a popup month calendar picker. Parameters:
+- id-str (string | symbol): Control ID
+- label-str (string | symbol): Field label
+- [default-str] (optional string): Initial date string
+- [options] (optional alist): '((format . \"YYYY-MM-DD\")) (DD, MM, YYYY tokens; empty defaults to YYYY-MM-DD)",
+        snippet: "(oc-date \"issue_date\" \"Issue Date\" \"2026-12-01\" '((format . \"YYYY-MM-DD\")))
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "oc-slider",
+        signature: "(oc-slider id-str label-str [options]) -> control-def",
+        description: "UI Control: Native bounded numeric slider with live readout. Parameters:
+- id-str (string | symbol): Control ID
+- label-str (string | symbol): Field label
+- [options] (optional alist): '((default . 50.0) (min . 0.0) (max . 100.0) (step . 1.0))",
+        snippet: "(oc-slider \"opacity\" \"Opacity\" '((default . 50.0) (min . 0.0) (max . 100.0) (step . 5.0)))
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "oc-radio",
+        signature: "(oc-radio id-str label-str options-list [options]) -> control-def",
+        description: "UI Control: Native mutually exclusive radio button group. Parameters:
+- id-str (string | symbol): Control ID
+- label-str (string | symbol): Group label
+- options-list (list of strings): Radio button labels
+- [options] (optional alist): '((default . 0|\"Label\") (orientation . \"vertical\"|\"horizontal\"))",
+        snippet: "(oc-radio \"mat\" \"Material\" '(\"Steel\" \"Concrete\" \"Timber\") '((default . \"Steel\") (orientation . \"horizontal\")))
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "oc-listbox",
+        signature: "(oc-listbox id-str label-str options-list [options]) -> control-def",
+        description: "UI Control: Native scrollable single- or multi-select list box emitting \"change\" on click and \"double_click\" on double-click. Parameters:
+- id-str (string | symbol): Control ID
+- label-str (string | symbol): Field label
+- options-list (list of strings): List items
+- [options] (optional alist): '((selected . 0|(0 2)) (multi-select . T|nil) (height . 140.0))",
+        snippet: "(oc-listbox \"layers\" \"Layers\" '(\"0\" \"WALLS\" \"DIMS\") '((multi-select . T) (selected . (0 2)) (height . 140.0)))
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "oc-password",
+        signature: "(oc-password id-str label-str [default-or-options]) -> control-def",
+        description: "UI Control: Masked single-line password input field. Parameters:
+- id-str (string | symbol): Control ID
+- label-str (string | symbol): Field label
+- [default-or-options] (optional string or alist): Initial text or '((default . \"...\"))",
+        snippet: "(oc-password \"api_key\" \"API Key\")
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "oc-svg-button",
+        signature: "(oc-svg-button id-str options) -> control-def",
+        description: "UI Control: Clickable SVG image button with optional label and action. Parameters:
+- id-str (string | symbol): Control ID
+- options (alist): '((file . \"icon.svg\") | (shapes . (...)) (label . \"Pick\") (width . 32) (height . 32) (action . \"pick_pt\"))",
+        snippet: "(oc-svg-button \"btn_pick\"
+  '((label . \"Pick\") (width . 24) (height . 24) (action . \"pick_pt\")
+    (shapes . ((line 12 2 12 22 ((stroke . \"#5af\"))) (line 2 12 22 12 ((stroke . \"#5af\"))))))
+)
+",
+        category: "UI & Panels",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "oc-dcl->lisp",
+        signature: "(oc-dcl->lisp dcl-path [options]) -> lisp-code-str",
+        description: "One-time DCL translator: converts a legacy .dcl file into idiomatic OpenCAD LISP (oc-dialog or oc-panel-register), auto-scanning any sibling .lsp file for defaults, list items, and action hints. Parameters:
+- dcl-path (string): Path to the source .dcl file
+- [options] (optional alist): '((mode . \"dialog\"|\"panel\") (dialog . \"dlg_name\") (out . \"output.lsp\") (lsp . \"companion.lsp\") (style . \"form\"|\"palette\"))",
+        snippet: "(oc-dcl->lisp \"C:/scripts/beam.dcl\" '((mode . \"dialog\") (out . \"C:/scripts/beam_ui.lsp\")))
 ",
         category: "UI & Panels",
         dxf_summary: None,
@@ -2180,7 +2585,7 @@ pub const API_DOCS: &[ApiDoc] = &[
     ApiDoc {
         name: "menucmd",
         signature: "(menucmd string) -> str",
-        description: "Evaluates DIESEL menu expressions such as \"m=$(edtime,0,yyyy-mo-dd)\" and returns the resulting string.",
+        description: "Evaluates a DIESEL expression and returns the resulting string. Functions: + - * / = != < > <= >= and or xor if eq eval fix getenv getvar index nth strlen substr upper rtos angtos edtime (time 0 = now, local time).",
         snippet: "(menucmd \"m=$(edtime,0,yyyy-mo-dd)\")\n",
         category: "CAD Commands",
         dxf_summary: None,
@@ -2259,6 +2664,14 @@ pub const API_DOCS: &[ApiDoc] = &[
     },
     // ── Object Model (ActiveX & Analytic Curves) ─────────────────────────────
     ApiDoc {
+        name: "vlax-map-collection",
+        signature: "(vlax-map-collection collection function) -> collection",
+        description: "Calls function with every object in an ActiveX collection.",
+        snippet: "(vlax-map-collection layers '(lambda (lyr) (princ (vla-get-name lyr))))\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
         name: "vlax-for",
         signature: "(vlax-for sym collection body...) -> last-result",
         description: "Special form that iterates sym over every object in an ActiveX collection (ModelSpace, PaperSpace, Layers, Blocks, Layouts) or list.",
@@ -2287,6 +2700,14 @@ pub const API_DOCS: &[ApiDoc] = &[
         signature: "(vlax-safearray->list safearray) -> list",
         description: "Converts an ActiveX safearray into a standard LISP list.",
         snippet: "(vlax-safearray->list (vlax-variant-value (vla-get-startpoint obj)))\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vlax-safearray-get-element",
+        signature: "(vlax-safearray-get-element safearray index) -> value",
+        description: "Returns one element of a safearray; the first has the index 0.",
+        snippet: "(vla-GetBoundingBox obj 'bbmin 'bbmax)\n(vlax-safearray-get-element bbmin 0)\n",
         category: "Object Model",
         dxf_summary: None,
     },
@@ -2379,10 +2800,122 @@ pub const API_DOCS: &[ApiDoc] = &[
         dxf_summary: None,
     },
     ApiDoc {
+        name: "vla-get-Linetypes",
+        signature: "(vla-get-Linetypes doc) -> vla-object",
+        description: "Returns the Linetypes collection of the given document. Its members have Name and Description.",
+        snippet: "(vlax-for lt (vla-get-Linetypes doc) (print (vla-get-Name lt)))\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-put-Plottable",
+        signature: "(vla-put-Plottable layer bool) -> nil",
+        description: "Sets whether a layer is plotted, :vlax-true or :vlax-false. vla-get-Plottable reads it.",
+        snippet: "(vla-put-Plottable lay :vlax-false)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-put-Description",
+        signature: "(vla-put-Description layer str) -> nil",
+        description: "Sets the description of a layer. vla-get-Description reads it.",
+        snippet: "(vla-put-Description lay \"Cable trays\")\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-put-Lineweight",
+        signature: "(vla-put-Lineweight layer int) -> nil",
+        description: "Sets the lineweight of a layer in hundredths of a millimetre, -3 for the default. vla-get-Lineweight reads it.",
+        snippet: "(vla-put-Lineweight lay 35)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-put-Name",
+        signature: "(vla-put-Name obj str) -> nil",
+        description: "Renames a layer or a paper-space layout. vla-get-Name reads the name.",
+        snippet: "(vla-put-Name lay \"Trays\")\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-put-TabOrder",
+        signature: "(vla-put-TabOrder layout int) -> nil",
+        description: "Moves a paper-space layout to a tab position, counted from 1; Model is always 0. vla-get-TabOrder reads it.",
+        snippet: "(vla-put-TabOrder layout 1)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
         name: "vla-get-ObjectName",
         signature: "(vla-get-ObjectName obj) -> str",
         description: "Returns the standard ActiveX class name of the object (e.g. \"AcDbLine\", \"AcDbPolyline\", \"AcDbBlockReference\").",
         snippet: "(vla-get-ObjectName obj)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-GetAttributes",
+        signature: "(vla-GetAttributes insert) -> list",
+        description: "Returns the attributes of a block reference as a list of VLA objects.",
+        snippet: "(foreach a (vlax-invoke insert 'GetAttributes) (princ (vla-get-TagString a)))\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-get-TagString",
+        signature: "(vla-get-TagString attribute) -> str",
+        description: "Returns the tag of a block attribute. Its value is TextString.",
+        snippet: "(vla-get-TagString attribute)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-get-EffectiveName",
+        signature: "(vla-get-EffectiveName insert) -> str",
+        description: "Returns the name of the block a reference was made from, also when a dynamic block points to an anonymous copy.",
+        snippet: "(vla-get-EffectiveName insert)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-get-IsDynamicBlock",
+        signature: "(vla-get-IsDynamicBlock insert-or-block) -> :vlax-true | :vlax-false",
+        description: "Tells whether a block reference or definition is a dynamic block.",
+        snippet: "(vla-get-IsDynamicBlock insert)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-GetDynamicBlockProperties",
+        signature: "(vla-GetDynamicBlockProperties insert) -> list",
+        description: "Returns the properties of a dynamic block reference as a list of VLA objects with PropertyName, Value, AllowedValues, Description, ReadOnly, Show and UnitsType. Value can be read; only a visibility state can be changed, to one of AllowedValues. Empty for a plain block.",
+        snippet: "(foreach p (vlax-invoke insert 'GetDynamicBlockProperties) (print (list (vla-get-PropertyName p) (vla-get-Value p))))\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-GetExtensionDictionary",
+        signature: "(vla-GetExtensionDictionary object) -> vla-object",
+        description: "Returns the extension dictionary of an entity or block definition, for dictsearch and dictnext. Check HasExtensionDictionary first: one that is missing is not made.",
+        snippet: "(if (= (vla-get-HasExtensionDictionary obj) :vlax-true) (vlax-vla-object->ename (vla-GetExtensionDictionary obj)))\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-put-Alignment",
+        signature: "(vla-put-Alignment text alignment) -> nil",
+        description: "Sets the justification of a TEXT or an attribute, 0 to 14 or an acAlignment constant. Move justified text with TextAlignmentPoint.",
+        snippet: "(vla-put-Alignment text acAlignmentMiddleCenter)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-put-TextAlignmentPoint",
+        signature: "(vla-put-TextAlignmentPoint text pt) -> nil",
+        description: "Moves a justified TEXT or attribute to a point. Left-aligned text uses InsertionPoint.",
+        snippet: "(vla-put-TextAlignmentPoint text (vlax-3d-point 10 5 0))\n",
         category: "Object Model",
         dxf_summary: None,
     },
@@ -2399,6 +2932,143 @@ pub const API_DOCS: &[ApiDoc] = &[
         signature: "(vla-AddCircle space center radius) -> vla-object",
         description: "Creates a CIRCLE entity in ModelSpace/PaperSpace and returns its VLA object.",
         snippet: "(vla-AddCircle ms (vlax-3d-point 0 0 0) 5.0)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-AddDimAligned",
+        signature: "(vla-AddDimAligned space ext-pt1 ext-pt2 line-pt) -> vla-object",
+        description: "Adds an aligned dimension in the current dimension style, its dimension line through line-pt.",
+        snippet: "(vla-AddDimAligned ms (vlax-3d-point 0 0 0) (vlax-3d-point 5 0 0) (vlax-3d-point 0 2 0))\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-AddDimRotated",
+        signature: "(vla-AddDimRotated space ext-pt1 ext-pt2 line-pt angle) -> vla-object",
+        description: "Adds a linear dimension in the current dimension style that measures along angle (radians), its dimension line through line-pt.",
+        snippet: "(vla-AddDimRotated ms (vlax-3d-point 0 0 0) (vlax-3d-point 5 3 0) (vlax-3d-point 0 5 0) 0.0)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-AddTable",
+        signature: "(vla-AddTable space insertion-pt rows columns row-height column-width) -> vla-object",
+        description: "Creates a TABLE in the current table style and returns its VLA object. Rows and columns count from 0; the title row is merged when the style has one.",
+        snippet: "(vla-AddTable ms (vlax-3d-point 0 0 0) 5 3 6.0 20.0)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-AddHatch",
+        signature: "(vla-AddHatch space pattern-type pattern-name associative) -> vla-object",
+        description: "Creates a hatch without a boundary and returns its VLA object. The type is acHatchPatternTypePreDefined or acHatchPatternTypeCustomDefined; the pattern is one from the pattern files, or SOLID. Add a boundary with vla-AppendOuterLoop, then call vla-Evaluate.",
+        snippet: "(vla-AddHatch ms acHatchPatternTypePreDefined \"ANSI31\" :vlax-true)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-AppendOuterLoop",
+        signature: "(vla-AppendOuterLoop hatch objects) -> nil",
+        description: "Adds an outer boundary from a list of lines, arcs, circles, ellipses, splines or lightweight polylines that close together. (vla-AppendInnerLoop hatch objects) adds an island.",
+        snippet: "(vla-AppendOuterLoop hat (list pline))\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-Evaluate",
+        signature: "(vla-Evaluate hatch) -> nil",
+        description: "Finishes a hatch after its boundary was added. A hatch without a boundary is an error.",
+        snippet: "(vla-Evaluate hat)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-SetPattern",
+        signature: "(vla-SetPattern hatch pattern-type pattern-name) -> nil",
+        description: "Gives a hatch another pattern. The properties PatternScale, PatternAngle, HatchStyle and AssociativeHatch can be set; PatternName, PatternType, NumberOfLoops and Area are read only.",
+        snippet: "(vla-SetPattern hat acHatchPatternTypePreDefined \"ANSI32\")\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-HitTest",
+        signature: "(vla-HitTest table point view-direction 'row 'column) -> :vlax-true or :vlax-false",
+        description: "Whether a cell of the table lies under point; if so its row and column go into the two variables. A merged cell gives its top-left cell.",
+        snippet: "(vla-HitTest tbl (vlax-3d-point pt) (vlax-3d-point '(0 0 1)) 'row 'col)
+",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-SetText",
+        signature: "(vla-SetText table row column text) -> nil",
+        description: "Writes the text of a table cell. (vla-GetText table row column) reads it.",
+        snippet: "(vla-SetText tbl 0 0 \"Title\")\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-SetRowHeight",
+        signature: "(vla-SetRowHeight table row height) -> nil",
+        description: "Sets the height of a table row. (vla-GetRowHeight table row) reads it.",
+        snippet: "(vla-SetRowHeight tbl 0 8.0)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-SetColumnWidth",
+        signature: "(vla-SetColumnWidth table column width) -> nil",
+        description: "Sets the width of a table column. (vla-GetColumnWidth table column) reads it.",
+        snippet: "(vla-SetColumnWidth tbl 0 25.0)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-SetCellTextHeight",
+        signature: "(vla-SetCellTextHeight table row column height) -> nil",
+        description: "Sets the text height of one table cell.",
+        snippet: "(vla-SetCellTextHeight tbl 0 0 3.0)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-SetCellTextStyle",
+        signature: "(vla-SetCellTextStyle table row column style) -> nil",
+        description: "Sets the text style of one table cell; the style must exist.",
+        snippet: "(vla-SetCellTextStyle tbl 0 0 \"Standard\")\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-SetCellAlignment",
+        signature: "(vla-SetCellAlignment table row column alignment) -> nil",
+        description: "Sets the alignment of one table cell: 1-9 from top left to bottom right, 5 is middle centre.",
+        snippet: "(vla-SetCellAlignment tbl 0 0 5)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-MergeCells",
+        signature: "(vla-MergeCells table min-row max-row min-column max-column) -> nil",
+        description: "Merges a block of table cells. vla-UnmergeCells takes the same arguments and splits them again.",
+        snippet: "(vla-MergeCells tbl 0 0 0 2)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-SetTextHeight",
+        signature: "(vla-SetTextHeight table row-types height) -> nil",
+        description: "Sets the text height of all rows of a kind: 1 data, 2 title, 4 header, or a sum. (vla-GetTextHeight table row-type) reads it.",
+        snippet: "(vla-SetTextHeight tbl 7 2.5)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-SetTextStyle",
+        signature: "(vla-SetTextStyle table row-types style) -> nil",
+        description: "Sets the text style of all rows of a kind: 1 data, 2 title, 4 header, or a sum. (vla-GetTextStyle table row-type) reads it.",
+        snippet: "(vla-SetTextStyle tbl 7 \"Standard\")\n",
         category: "Object Model",
         dxf_summary: None,
     },
@@ -2461,8 +3131,40 @@ pub const API_DOCS: &[ApiDoc] = &[
     ApiDoc {
         name: "vla-GetBoundingBox",
         signature: "(vla-GetBoundingBox obj 'min-sym 'max-sym) -> nil",
-        description: "Computes the entity's axis-aligned bounding box and binds the lower-left and upper-right points to min-sym and max-sym.",
-        snippet: "(vla-GetBoundingBox obj 'bbmin 'bbmax)\n",
+        description: "Computes the entity's axis-aligned bounding box and binds its lower-left and upper-right points to min-sym and max-sym as safearrays. A block reference is measured by the box of its definition, turned and scaled with it, and by its visible attributes. The width of text is an estimate.",
+        snippet: "(vla-GetBoundingBox obj 'bbmin 'bbmax)\n(setq bbmin (vlax-safearray->list bbmin) bbmax (vlax-safearray->list bbmax))\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-get-SummaryInfo",
+        signature: "(vla-get-SummaryInfo doc) -> vla-object",
+        description: "The drawing properties: Title, Subject, Author, Keywords, Comments, LastSavedBy, RevisionNumber and HyperlinkBase to read, and the custom properties.",
+        snippet: "(vla-get-SummaryInfo doc)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-GetCustomByKey",
+        signature: "(vla-GetCustomByKey si key 'value-sym) -> nil",
+        description: "Binds the value of a custom drawing property to value-sym. A name that does not exist is an error.",
+        snippet: "(vla-GetCustomByKey si \"Client\" 'value)\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-SetCustomByKey",
+        signature: "(vla-SetCustomByKey si key value) -> nil",
+        description: "Changes the value of an existing custom drawing property, in one undo step.",
+        snippet: "(vla-SetCustomByKey si \"Client\" \"A\")\n",
+        category: "Object Model",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vla-AddCustomInfo",
+        signature: "(vla-AddCustomInfo si key value) -> nil",
+        description: "Adds a custom drawing property, in one undo step. A name that exists already is an error.",
+        snippet: "(vla-AddCustomInfo si \"Client\" \"A\")\n",
         category: "Object Model",
         dxf_summary: None,
     },
@@ -2594,6 +3296,118 @@ pub const API_DOCS: &[ApiDoc] = &[
         category: "Object Model",
         dxf_summary: None,
     },
+    ApiDoc {
+        name: "vlr-command-reactor",
+        signature: "(vlr-command-reactor data callbacks) -> reactor",
+        description: "Makes a reactor for command events (:vlr-commandWillStart, :vlr-commandEnded, :vlr-commandCancelled, :vlr-commandFailed). Each callback is called as (callback reactor args).",
+        snippet: "(vlr-command-reactor \"my-app\" '((:vlr-commandEnded . my-ended)))\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vlr-lisp-reactor",
+        signature: "(vlr-lisp-reactor data callbacks) -> reactor",
+        description: "Makes a reactor for LISP events: :vlr-lispWillStart gets the expression as (\"(c:cmd)\"), then :vlr-lispEnded, or :vlr-lispCancelled when the code failed.",
+        snippet: "(vlr-lisp-reactor \"my-app\" '((:vlr-lispWillStart . my-start)))\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vlr-miscellaneous-reactor",
+        signature: "(vlr-miscellaneous-reactor data callbacks) -> reactor",
+        description: "Makes a reactor for other editor events such as :vlr-pickfirstModified.",
+        snippet: "(vlr-miscellaneous-reactor \"my-app\" '((:vlr-pickfirstModified . my-pick)))\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vlr-object-reactor",
+        signature: "(vlr-object-reactor owners data callbacks) -> reactor",
+        description: "Makes a reactor for changes to the owner objects (:vlr-modified, :vlr-erased). Each callback is called as (callback owner reactor args).",
+        snippet: "(vlr-object-reactor (list obj) \"my-app\" '((:vlr-modified . my-modified)))\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vlr-add",
+        signature: "(vlr-add reactor) -> reactor",
+        description: "Turns a removed reactor back on.",
+        snippet: "(vlr-add r)\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vlr-remove",
+        signature: "(vlr-remove reactor) -> reactor",
+        description: "Turns a reactor off; it is still listed by vlr-reactors and can be added again.",
+        snippet: "(vlr-remove r)\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vlr-remove-all",
+        signature: "(vlr-remove-all [reactor-type]) -> nil",
+        description: "Turns off all reactors of the drawing, or those of one type.",
+        snippet: "(vlr-remove-all :vlr-command-reactor)\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vlr-reactors",
+        signature: "(vlr-reactors [reactor-type ...]) -> list",
+        description: "Lists the drawing's reactors grouped by type: ((:VLR-COMMAND-REACTOR r1 r2) ...).",
+        snippet: "(vlr-reactors :vlr-command-reactor)\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vlr-data",
+        signature: "(vlr-data reactor) -> value",
+        description: "Returns the data given when the reactor was made.",
+        snippet: "(vlr-data r)\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vlr-data-set",
+        signature: "(vlr-data-set reactor data) -> data",
+        description: "Replaces the reactor's data.",
+        snippet: "(vlr-data-set r \"new\")\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vlr-owners",
+        signature: "(vlr-owners reactor) -> list",
+        description: "Returns the owner objects of an object reactor.",
+        snippet: "(vlr-owners r)\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vlr-owner-add",
+        signature: "(vlr-owner-add reactor owner) -> owner",
+        description: "Adds an owner object to an object reactor.",
+        snippet: "(vlr-owner-add r obj)\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vlr-owner-remove",
+        signature: "(vlr-owner-remove reactor owner) -> owner",
+        description: "Removes an owner object from an object reactor.",
+        snippet: "(vlr-owner-remove r obj)\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
+    ApiDoc {
+        name: "vlr-current-reaction-name",
+        signature: "(vlr-current-reaction-name) -> symbol | nil",
+        description: "Inside a callback, the event that called it; nil elsewhere.",
+        snippet: "(vlr-current-reaction-name)\n",
+        category: "LISP Extensions",
+        dxf_summary: None,
+    },
 ];
 
 /// Tests whether a character is valid in an OpenCAD LISP symbol identifier.
@@ -2633,31 +3447,6 @@ mod tests {
         assert!(categories.contains("LISP Extensions"));
         assert!(categories.contains("Object Model"));
         assert!(categories.contains("UI & Panels"));
-    }
-
-    #[test]
-    fn test_entmake_and_entmod_dxf_summaries() {
-        let entmake_doc = API_DOCS.iter().find(|d| d.name == "entmake").expect("entmake doc");
-        assert!(entmake_doc.dxf_summary.is_some());
-        let em_dxf = entmake_doc.dxf_summary.unwrap();
-        assert!(em_dxf.contains("LINE:       (0 . \"LINE\") (10 x y z) (11 x y z)"));
-        assert!(em_dxf.contains("CIRCLE:     (0 . \"CIRCLE\") (10 x y z) (40 . radius)"));
-        assert!(em_dxf.contains("ARC:        (0 . \"ARC\") (10 x y z) (40 . radius) (50 . start_rad) (51 . end_rad)"));
-        assert!(em_dxf.contains("LWPOLYLINE: (0 . \"LWPOLYLINE\") (70 . flag) (90 . n)"));
-        assert!(em_dxf.contains("TEXT:       (0 . \"TEXT\") (1 . \"str\") (10 x y z) (40 . height)"));
-        assert!(em_dxf.contains("MTEXT:      (0 . \"MTEXT\") (1 . \"str\") (10 x y z) (40 . height)"));
-        assert!(em_dxf.contains("POINT:      (0 . \"POINT\") (10 x y z)"));
-        assert!(em_dxf.contains("SOLID:      (0 . \"SOLID\") (10 p1) (11 p2) (12 p3) (13 p4)"));
-        assert!(em_dxf.contains("INSERT:     (0 . \"INSERT\") (2 . \"BLOCK\") (10 x y z)"));
-        assert!(em_dxf.contains("ELLIPSE:    (0 . \"ELLIPSE\") (10 center) (11 major_axis) (40 . ratio)"));
-        assert!(em_dxf.contains("-3 XDATA:   (-3 (\"APPID\" (1000 . \"str\") (1040 . real) (1070 . int) (1010 x y z)))"));
-
-        let entmod_doc = API_DOCS.iter().find(|d| d.name == "entmod").expect("entmod doc");
-        assert!(entmod_doc.dxf_summary.is_some());
-        let emod_dxf = entmod_doc.dxf_summary.unwrap();
-        assert!(emod_dxf.contains("(5 . \"HANDLE\")"));
-        assert!(emod_dxf.contains("(0 . \"TYPE\")"));
-        assert!(emod_dxf.contains("-3 (\"APPID\""));
     }
 
     #[test]

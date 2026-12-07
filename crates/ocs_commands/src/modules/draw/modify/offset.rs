@@ -210,7 +210,7 @@ fn offset_lwpolylines(p: &LwPolyline, dist: f64, side_pt: Vec3) -> Vec<EntityTyp
         .collect()
 }
 
-#[cfg(any(test, feature = "test-hooks"))]
+#[cfg(test)]
 fn offset_lwpolyline(p: &LwPolyline, dist: f64, side_pt: Vec3) -> Option<EntityType> {
     offset_lwpolylines(p, dist, side_pt).into_iter().next()
 }
@@ -683,14 +683,6 @@ impl CadCommand for OffsetCommand {
         "OFFSET"
     }
 
-    /// The offset distance and the second point of a picked distance refuse
-    /// as a distance prompt with keywords (measured).
-    fn point_rejection(&self) -> Option<String> {
-        matches!(self.step, Step::Distance | Step::ReferenceSecond { .. }).then(|| {
-            t!("Requires numeric distance, two points, or option keyword.").into_owned()
-        })
-    }
-
     fn prompt(&self) -> String {
         match self.awaiting {
             Some(Await::Erase) => {
@@ -720,7 +712,7 @@ impl CadCommand for OffsetCommand {
                 let d = if THROUGH.get() {
                     "Through".to_owned()
                 } else {
-                    format!("{:.4}", defaults::get_offset_dist())
+                    crate::entities::prompt_values::length(defaults::get_offset_dist())
                 };
                 t!(
                     "OFFSET  Specify offset distance or [Through/Erase/Layer] <%{d}>:",
@@ -747,7 +739,7 @@ impl CadCommand for OffsetCommand {
                     std::borrow::Cow::Borrowed("")
                 };
                 if self.drag_start {
-                    let d = format!("{:.4}", defaults::get_offset_dist());
+                    let d = crate::entities::prompt_values::length(defaults::get_offset_dist());
                     return if *multiple {
                         t!(
                             "OFFSET%{n} Multiple  Click through point or type distance, negative for the other side [Erase/Layer] <%{d}>:",
@@ -800,7 +792,9 @@ impl CadCommand for OffsetCommand {
                 CmdOption::new("Through", "T"),
                 CmdOption::new("Erase", "E"),
                 CmdOption::new("Layer", "L"),
-                CmdOption::enter(&format!("{:.4}", defaults::get_offset_dist())),
+                CmdOption::enter(&crate::entities::prompt_values::length(
+                    defaults::get_offset_dist(),
+                )),
             ],
             Step::SelectObject { .. } => vec![
                 CmdOption::new("Exit", "E"),
@@ -814,9 +808,8 @@ impl CadCommand for OffsetCommand {
                 }
                 opts.push(CmdOption::new("Erase", "E"));
                 opts.push(CmdOption::new("Layer", "L"));
-                opts.push(CmdOption::enter(&format!(
-                    "{:.4}",
-                    defaults::get_offset_dist()
+                opts.push(CmdOption::enter(&crate::entities::prompt_values::length(
+                    defaults::get_offset_dist(),
                 )));
                 opts
             }
@@ -843,14 +836,6 @@ impl CadCommand for OffsetCommand {
 
     fn needs_entity_pick(&self) -> bool {
         matches!(self.step, Step::SelectObject { .. })
-    }
-
-    fn inject_before_entity_pick(&self) -> bool {
-        true
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked = Some(entity);
     }
 
     fn on_entity_pick(&mut self, handle: Handle, _pt: DVec3) -> CmdResult {
@@ -1103,6 +1088,37 @@ impl CadCommand for OffsetCommand {
     fn document_feedback_mut(&mut self) -> Option<&mut dyn crate::command::DocumentFeedback> {
         Some(self)
     }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn point_step_details(&self) -> Option<&dyn crate::command::PointStepDetails> {
+        Some(self)
+    }
+}
+
+impl crate::command::PointStepDetails for OffsetCommand {
+    /// The offset distance and the second point of a picked distance refuse
+    /// as a distance prompt with keywords (measured).
+    fn point_rejection(&self) -> Option<String> {
+        matches!(self.step, Step::Distance | Step::ReferenceSecond { .. }).then(|| {
+            t!("Requires numeric distance, two points, or option keyword.").into_owned()
+        })
+    }
+}
+
+impl crate::command::PickInjection for OffsetCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        true
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked = Some(entity);
+    }
 }
 
 impl crate::command::DocumentFeedback for OffsetCommand {
@@ -1126,12 +1142,9 @@ impl crate::command::HoverEntity for OffsetCommand {
         if let Some(entity) = self.entity_index.get(&self.all_entities, handle) {
             let pts = entity_wire_pts(entity);
             if !pts.is_empty() {
-                return vec![WireModel::solid(
-                    "offset_hover".into(),
-                    pts,
-                    WireModel::CYAN,
-                    false,
-                )];
+                return vec![
+                    WireModel::solid("offset_hover".into(), pts, WireModel::HOVER, false).into_halo(WireModel::HOVER),
+                ];
             }
         }
         vec![]

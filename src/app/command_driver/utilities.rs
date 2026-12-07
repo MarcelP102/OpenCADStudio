@@ -63,7 +63,7 @@ impl OpenCADStudio {
         let regions = self.tabs[i]
             .active_cmd
             .as_ref()
-            .and_then(|command| command.area_preview_regions());
+            .and_then(|command| command.host_display().and_then(|c| c.area_preview_regions()));
         if let Some(regions) = regions {
             self.tabs[i].scene.set_area_preview_regions(&regions);
         }
@@ -271,6 +271,36 @@ impl OpenCADStudio {
             .collect();
     }
 
+    /// Write a deferred rigid group drag into the document: the members
+    /// still sit where the document last had them, while the grip has been
+    /// carried to `last_world`. Afterwards the drag is an ordinary live one.
+    pub(in crate::app) fn flush_rigid_grip_drag(&mut self) {
+        if !self.grip_edit.grip_rigid_deferred {
+            return;
+        }
+        self.grip_edit.grip_rigid_deferred = false;
+        let i = self.active_tab;
+        let Some(grip) = self.tabs[i].active_grip.clone() else {
+            return;
+        };
+        let delta = grip.last_world - self.grip_edit.grip_rigid_doc_world;
+        self.grip_edit.grip_rigid_doc_world = grip.last_world;
+        if delta == glam::DVec3::ZERO {
+            return;
+        }
+        for target in &grip.targets {
+            let apply = if target.is_translate {
+                crate::scene::model::object::GripApply::Translate(delta)
+            } else {
+                crate::scene::model::object::GripApply::Absolute(target.last_world)
+            };
+            self.tabs[i].scene.apply_grip(target.handle, target.grip_id, apply);
+        }
+        self.solve_grip_constraints(i, &grip);
+        self.tabs[i].dirty = true;
+        self.refresh_selected_grips();
+    }
+
     pub(in crate::app) fn cancel_active_grip_edit(&mut self) -> bool {
         let i = self.active_tab;
         self.grip_edit.grip_engage_press = None;
@@ -394,6 +424,8 @@ impl OpenCADStudio {
         self.grip_edit.grip_reference_wires.clear();
         self.grip_edit.grip_text_verts.clear();
         self.grip_edit.grip_text_slide = false;
+        self.grip_edit.grip_rigid_translate = false;
+        self.grip_edit.grip_rigid_deferred = false;
         self.tabs[i].scene.clear_preview_wire();
         self.tabs[i].snap_result = None;
         self.refresh_selected_grips();
@@ -513,8 +545,8 @@ impl OpenCADStudio {
             };
             let tab = &mut self.tabs[i];
             if let Some(command) = tab.active_cmd.as_mut() {
-                command.scene_placement_mut().map(|c| c.set_point_pick_context(context));
-                command.insert_placement_mut().map(|c| c.refresh_point_pick_scene(&tab.scene));
+                if let Some(c) = command.scene_placement_mut() { c.set_point_pick_context(context) }
+                if let Some(c) = command.insert_placement_mut() { c.refresh_point_pick_scene(&tab.scene) }
             }
         }
     }
@@ -748,7 +780,7 @@ impl OpenCADStudio {
             || !self.tabs[i]
                 .active_cmd
                 .as_ref()
-                .is_some_and(|c| c.is_selection_gathering())
+                .is_some_and(|c| c.selection_gathering().is_some_and(|cap| cap.is_selection_gathering()))
         {
             return false;
         }
@@ -776,7 +808,7 @@ impl OpenCADStudio {
         // A pick belongs to this step only; never to a later one.
         let last_pick = self.point_input.last_pick.take();
         let command = self.tabs[self.active_tab].active_cmd.as_ref()?;
-        if !command.is_selection_gathering() {
+        if !command.selection_gathering().is_some_and(|cap| cap.is_selection_gathering()) {
             return None;
         }
         let key = &**command as *const dyn crate::command::CadCommand as *const () as usize;
@@ -867,7 +899,7 @@ impl OpenCADStudio {
             return false;
         }
         let tab = &self.tabs[self.active_tab];
-        let Some(command) = tab.active_cmd.as_ref().filter(|c| c.can_defer_viewport_selection()) else {
+        let Some(command) = tab.active_cmd.as_ref().filter(|c| c.selection_entities().is_some_and(|c| c.can_defer_viewport_selection())) else {
             return false;
         };
         let key = &**command as *const dyn crate::command::CadCommand as *const () as usize;
@@ -960,7 +992,7 @@ impl OpenCADStudio {
         report.deferred = false;
         let handles = self.command_selection_handles();
         if let Some(command) = self.tabs[i].active_cmd.as_mut() {
-            let _ = command.on_selection_complete(handles);
+            let _ = command.selection_gathering_mut().map_or(CmdResult::Cancel, |cap| cap.on_selection_complete(handles));
         }
     }
 
@@ -976,10 +1008,12 @@ impl OpenCADStudio {
         let ucs_face_pick = command.is_some_and(|command| {
             command.name() == "UCS" && command.entity_pick_options().is_some_and(|c| c.entity_pick_uses_surface_point())
         });
+        // Not while the command picks an object or a part of one: the face
+        // it would align to is a drawing command's first point's.
         let dynamic = self.prefs.dynamic_ucs
             && self.drafting_settings.dynamic_ucs_restore.is_none()
             && self.point_input.last_point.is_none()
-            && command.is_some_and(|command| dynamic_ucs_applies(command.name()));
+            && command.is_some_and(|command| dynamic_ucs_applies(command.name()) && !command.needs_entity_pick());
         let wanted = self.tabs[i].editing_model_space() && (ucs_face_pick || dynamic);
         let at = wanted.then(|| {
             let (vw, vh) = self.tabs[i].scene.selection.borrow().view.vp_size;
@@ -1071,6 +1105,16 @@ impl OpenCADStudio {
         input: StepInput,
         viewport_selection_before: Option<(u64, usize)>,
     ) -> (Task<Message>, bool) {
+        // A COGO point's name asked for the command (point creation settings).
+        if matches!(self.point_ui.point_name, crate::app::civil::PointName::Asking)
+            && self.tabs[self.active_tab].active_cmd.as_ref().is_some_and(|c| c.point_field().is_some())
+        {
+            match &input {
+                StepInput::Text(t) => return (self.take_point_name(&t.clone()), true),
+                StepInput::Enter => return (self.take_point_name(""), true),
+                _ => {}
+            }
+        }
         if matches!(input, StepInput::Point(_)) {
             let _ = self.apply_dynamic_ucs(None);
         }
@@ -1123,9 +1167,9 @@ impl OpenCADStudio {
             let tab = &mut self.tabs[i];
             if let Some(command) = tab.active_cmd.as_mut() {
                 let document = &tab.scene.session.document;
-                command.selection_options_mut().map(|c| c.inject_clipped(&|h| {
+                if let Some(c) = command.selection_options_mut() { c.inject_clipped(&|h| {
                     crate::scene::pick::xclip::filter_handle(document, h).is_some()
-                }));
+                }) }
             }
         }
         // Selection keywords (P / PREVIOUS, L / LAST) consume the token
@@ -1219,25 +1263,25 @@ impl OpenCADStudio {
                     .map(glam::DVec3::from_array)
             };
             if let Some(command) = self.tabs[i].active_cmd.as_mut() {
-                command.entity_pick_options_mut().map(|c| c.set_entity_pick_direction(direction));
+                if let Some(c) = command.entity_pick_options_mut() { c.set_entity_pick_direction(direction) }
             }
             if self.tabs[i]
                 .active_cmd
                 .as_ref()
-                .is_some_and(|command| command.inject_before_entity_pick())
+                .is_some_and(|command| command.pick_injection().is_some_and(|c| c.inject_before_entity_pick()))
             {
                 if let Some(entity) = self.tabs[i].scene.session.document.get_entity(*handle).cloned() {
                     let tab = &mut self.tabs[i];
                     if let Some(command) = tab.active_cmd.as_mut() {
-                        command.inject_picked_entity(entity);
-                        command.inject_picked_from(&tab.scene.session.document);
+                        if let Some(c) = command.pick_injection_mut() { c.inject_picked_entity(entity) }
+                        if let Some(c) = command.pick_injection_mut() { c.inject_picked_from(&tab.scene.session.document) }
                     }
                 }
             }
         }
         let selection_entities = match &input {
             StepInput::SelectionComplete(handles)
-                if self.tabs[i].active_cmd.as_ref().is_some_and(|command| command.needs_selection_entities()) => Some(handles),
+                if self.tabs[i].active_cmd.as_ref().is_some_and(|command| command.selection_entities().is_some_and(|c| c.needs_selection_entities())) => Some(handles),
             _ => None,
         };
         if let Some(handles) = selection_entities {
@@ -1267,7 +1311,7 @@ impl OpenCADStudio {
                     .collect()
             };
             if let Some(command) = self.tabs[i].active_cmd.as_mut() {
-                command.inject_selection_entities(entities);
+                if let Some(c) = command.selection_entities_mut() { c.inject_selection_entities(entities) }
             }
         }
         self.refresh_command_point_pick_context(i);
@@ -1286,8 +1330,8 @@ impl OpenCADStudio {
             let Some(cmd) = self.tabs[i].active_cmd.as_mut() else {
                 return (Task::none(), false);
             };
-            cmd.set_ctrl(ctrl);
-            cmd.set_shift(shift);
+            if let Some(c) = cmd.modifier_keys_mut() { c.set_ctrl(ctrl) }
+            if let Some(c) = cmd.modifier_keys_mut() { c.set_shift(shift) }
             let before = typed.then(|| crate::command::step_signature(cmd.as_ref()));
             let res = match input {
                 StepInput::Point(p) => Some(cmd.on_point(p)),
@@ -1298,7 +1342,7 @@ impl OpenCADStudio {
                 }
                 StepInput::EntityPick(h, p) => Some(cmd.on_entity_pick(h, p)),
                 StepInput::StructurePick(h, p) => Some(cmd.object_point_pick_mut().map_or(crate::command::CmdResult::Cancel, |c| c.on_structure_pick(h, p))),
-                StepInput::SelectionComplete(hs) => Some(cmd.on_selection_complete(hs)),
+                StepInput::SelectionComplete(hs) => Some(cmd.selection_gathering_mut().map_or(CmdResult::Cancel, |cap| cap.on_selection_complete(hs))),
                 StepInput::Tangent(o, p) => Some(crate::command::tangent_point(&mut **cmd, o, p)),
                 StepInput::EditorClosed(c) => Some(cmd.on_editor_closed(c)),
                 StepInput::Enter => Some(cmd.on_enter()),
@@ -1424,8 +1468,18 @@ impl OpenCADStudio {
     /// Whether a script may run this command line: the one denylist every
     /// script route (plugin `run_command`, `execute_command`, plugin scripts)
     /// checks. The alias is resolved first, as the dispatcher does, so a
-    /// user alias (`Q` for `QUIT`) cannot walk past it.
+    /// user alias (`Q` for `QUIT`) cannot walk past it, and so are the lines
+    /// of a command the user made.
     pub(in crate::app) fn check_script_command_allowed(&self, line: &str) -> Result<(), String> {
+        self.check_script_line_allowed(line, &mut Vec::new())
+    }
+
+    /// `within`: the user's commands whose lines are being checked.
+    fn check_script_line_allowed(
+        &self,
+        line: &str,
+        within: &mut Vec<String>,
+    ) -> Result<(), String> {
         fn normalize_script_verb(token: &str) -> String {
             let stripped = token.trim_start_matches(['\'', '_', '.']);
             let base = stripped.split(':').next().unwrap_or(stripped);
@@ -1496,6 +1550,21 @@ impl OpenCADStudio {
                 );
             }
         }
+        if !within.contains(&raw_verb) {
+            if let Some(rows) = self.user_command_rows(&raw_verb) {
+                within.push(raw_verb);
+                for row in rows {
+                    // Any word of a row may start the next command.
+                    let mut rest = row.as_str();
+                    while !rest.is_empty() {
+                        self.check_script_line_allowed(rest, within)?;
+                        rest = rest
+                            .split_once(char::is_whitespace)
+                            .map_or("", |(_, rest)| rest.trim_start());
+                    }
+                }
+            }
+        }
         Ok(())
     }
 
@@ -1519,6 +1588,18 @@ impl OpenCADStudio {
         chain: bool,
         script_restricted: bool,
     ) -> Task<Message> {
+        // A script or a user command row starts a command as typed; the
+        // command line uppercases the verb on Enter, so do the same here.
+        // An answer to a running command keeps its case.
+        let upper;
+        let starts = self.tabs[self.active_tab].active_cmd.is_none() && self.text_inline.is_none();
+        let cmd = match upper_verb(cmd).filter(|_| starts) {
+            Some(line) => {
+                upper = line;
+                upper.as_str()
+            }
+            None => cmd,
+        };
         if script_restricted {
             if !self.prefs.script_commands {
                 let err = "running commands from a script is turned off (SCRIPTCOMMANDS = 0); turn it on at the command line with SCRIPTCOMMANDS 1".to_owned();
@@ -1849,6 +1930,7 @@ impl OpenCADStudio {
                 // batch line is a complete unit, and leaving that repeat armed
                 // would make the *next* line get eaten as the next text position,
                 // so end the command here, exactly as Esc does in the GUI.
+                self.scripts.escape_keeps_rows = self.scripts.script_running;
                 tasks.push(Task::done(Message::CommandLine(CommandLineMsg::Escape)));
             }
             // On a failed commit the tokens stay unconsumed (assigned below), so
@@ -1878,7 +1960,7 @@ impl OpenCADStudio {
         let gathering = self.tabs[i]
             .active_cmd
             .as_ref()
-            .is_some_and(|c| c.is_selection_gathering());
+            .is_some_and(|c| c.selection_gathering().is_some_and(|cap| cap.is_selection_gathering()));
         if !gathering {
             return None;
         }
@@ -2126,49 +2208,8 @@ impl OpenCADStudio {
             return Some(Task::none());
         }
 
-        // The selectable objects of the current space: those drawn with wires,
-        // and fills (hatches have no wire of their own).
-        let space_objects = || -> Vec<Handle> {
-            let scene = &self.tabs[i].scene;
-            let space = scene.interaction_block_handle();
-            let mut handles: Vec<Handle> = scene
-                .entity_wires()
-                .iter()
-                .filter_map(|w| crate::scene::Scene::handle_from_wire_name(&w.name))
-                .collect();
-            let fills: Vec<Handle> = scene
-                .models.hatches
-                .keys()
-                .copied()
-                .filter(|h| {
-                    !handles.contains(h)
-                        && scene.session.document.get_entity(*h).is_some_and(|e| {
-                            let owner = e.common().owner_handle;
-                            owner == space || owner.is_null()
-                        })
-                })
-                .collect();
-            handles.extend(fills);
-            handles
-        };
-        let add: Vec<Handle> = match kw.as_str() {
-            // Every selectable object of the current space.
-            "ALL" => space_objects(),
-            "P" | "PREVIOUS" => self.tabs[i]
-                .prev_selection
-                .iter()
-                .copied()
-                .filter(|&h| self.tabs[i].scene.session.document.get_entity(h).is_some())
-                .collect(),
-            // Highest handle among the selectable wires of the current space —
-            // handles are handed out monotonically, so that is the most
-            // recently created object.
-            "L" | "LAST" => space_objects()
-                .into_iter()
-                .max_by_key(|h| h.value())
-                .into_iter()
-                .collect(),
-            _ => return None,
+        let Some(add) = self.resolve_selection_keyword_handles(i, &kw) else {
+            return None;
         };
         if add.is_empty() {
             self.command_line.push_info(
@@ -2203,15 +2244,70 @@ impl OpenCADStudio {
         Some(self.feed_command(StepInput::SelectionComplete(handles)))
     }
 
+    /// Resolve `ALL`, `L`/`LAST`, or `P`/`PREVIOUS` in tab `i`. Returns `None`
+    /// for any other token.
+    pub(in crate::app) fn resolve_selection_keyword_handles(
+        &self,
+        i: usize,
+        kw: &str,
+    ) -> Option<Vec<Handle>> {
+        // The selectable objects of the current space: those drawn with wires,
+        // and fills (hatches have no wire of their own).
+        let space_objects = || -> Vec<Handle> {
+            let scene = &self.tabs[i].scene;
+            let space = scene.interaction_block_handle();
+            let mut handles: Vec<Handle> = scene
+                .entity_wires()
+                .iter()
+                .filter_map(|w| crate::scene::Scene::handle_from_wire_name(&w.name))
+                .collect();
+            let fills: Vec<Handle> = scene
+                .models
+                .hatches
+                .keys()
+                .copied()
+                .filter(|h| {
+                    !handles.contains(h)
+                        && scene.session.document.get_entity(*h).is_some_and(|e| {
+                            let owner = e.common().owner_handle;
+                            owner == space || owner.is_null()
+                        })
+                })
+                .collect();
+            handles.extend(fills);
+            handles
+        };
+        match kw.trim().trim_start_matches('_').to_ascii_uppercase().as_str() {
+            // Every selectable object of the current space.
+            "ALL" => Some(space_objects()),
+            "P" | "PREVIOUS" => Some(
+                self.tabs[i]
+                    .prev_selection
+                    .iter()
+                    .copied()
+                    .filter(|&h| self.tabs[i].scene.session.document.get_entity(h).is_some())
+                    .collect(),
+            ),
+            // Highest handle among the selectable wires of the current space —
+            // handles are handed out monotonically, so that is the most
+            // recently created object.
+            "L" | "LAST" => Some(
+                space_objects()
+                    .into_iter()
+                    .max_by_key(|h| h.value())
+                    .into_iter()
+                    .collect(),
+            ),
+            _ => None,
+        }
+    }
+
     /// The prompt a box clicked in empty space shows while it waits for its
     /// opposite corner: the corner, or a Fence / WPolygon / CPolygon that
     /// starts from the clicked point.
     pub(in crate::app) fn push_box_corner_prompt(&mut self) {
-        self.command_line.push_info(&Self::box_corner_prompt());
-    }
-
-    fn box_corner_prompt() -> String {
-        crate::t!("Specify opposite corner or [Fence/WPolygon/CPolygon]:").into_owned()
+        self.command_line
+            .push_info(&crate::command::box_corner_prompt());
     }
 
     /// Whether a clicked box waits for its opposite corner where a Fence,
@@ -2233,7 +2329,7 @@ impl OpenCADStudio {
         };
         open && match tab.active_cmd.as_ref() {
             None => true,
-            Some(command) => command.name() == "SELECT" && command.is_selection_gathering(),
+            Some(command) => command.name() == "SELECT" && command.selection_gathering().is_some_and(|cap| cap.is_selection_gathering()),
         }
     }
 
@@ -2243,15 +2339,10 @@ impl OpenCADStudio {
     pub(in crate::app) fn box_corner_step(
         &self,
     ) -> Option<(String, Vec<crate::command::CmdOption>)> {
-        use crate::command::CmdOption;
         self.box_corner_prompt_pending().then(|| {
             (
-                Self::box_corner_prompt(),
-                vec![
-                    CmdOption::new(crate::t!("Fence").as_ref(), "F"),
-                    CmdOption::new(crate::t!("WPolygon").as_ref(), "WP"),
-                    CmdOption::new(crate::t!("CPolygon").as_ref(), "CP"),
-                ],
+                crate::command::box_corner_prompt(),
+                crate::command::box_corner_options(),
             )
         })
     }
@@ -2292,7 +2383,7 @@ impl OpenCADStudio {
             Some(command) => command,
             None => Box::new(SelectObjectsCommand::routed("SELECT", IMPLIED_PATH_DONE)),
         };
-        let started = command.on_text_input(&word).is_some() && !command.is_selection_gathering();
+        let started = command.on_text_input(&word).is_some() && !command.selection_gathering().is_some_and(|cap| cap.is_selection_gathering());
         if !started {
             if !implied {
                 self.tabs[i].active_cmd = Some(command);
@@ -2378,7 +2469,7 @@ impl OpenCADStudio {
     pub(in crate::app) fn subobject_mode(&self) -> bool {
         let i = self.active_tab;
         self.tabs[i].active_cmd.as_ref().is_some_and(|command| {
-            command.is_selection_gathering()
+            command.selection_gathering().is_some_and(|cap| cap.is_selection_gathering())
                 && self.selection_ui.selection_subobject
                     == Some(
                         &**command as *const dyn crate::command::CadCommand as *const () as usize,
@@ -2406,7 +2497,7 @@ impl OpenCADStudio {
         let i = self.active_tab;
         let (gathering, picks_entity, key, keep) = self.tabs[i].active_cmd.as_ref().map(|command| {
             (
-                command.is_selection_gathering(),
+                command.selection_gathering().is_some_and(|cap| cap.is_selection_gathering()),
                 command.needs_entity_pick()
                     && command.entity_pick_options().is_none_or(|c| c.typed_point_picks_entity()),
                 &**command as *const dyn crate::command::CadCommand as *const () as usize,
@@ -2456,7 +2547,7 @@ impl OpenCADStudio {
             // the most recently created object, as the selection's Last.
             let handle = self.tabs[i]
                 .scene
-                .entity_wires()
+                .whole_hit_test_wires()
                 .iter()
                 .filter_map(|w| crate::scene::Scene::handle_from_wire_name(&w.name))
                 .max_by_key(|h| h.value())
@@ -2565,7 +2656,7 @@ impl OpenCADStudio {
         if self.tabs[i]
             .active_cmd
             .as_ref()
-            .is_some_and(|c| c.needs_entity_pick() || c.is_selection_gathering())
+            .is_some_and(|c| c.needs_entity_pick() || c.selection_gathering().is_some_and(|cap| cap.is_selection_gathering()))
         {
             // Explicit `0x<HEX>` handles (emitted by LISP `(command ...)` for
             // enames and selection-set members) unambiguously refer to an entity
@@ -2762,6 +2853,7 @@ impl OpenCADStudio {
             let committed = self.text_inline_commit();
             let task = self.post_editor_closed(committed);
             return if committed {
+                self.scripts.escape_keeps_rows = self.scripts.script_running;
                 Task::batch([task, Task::done(Message::CommandLine(CommandLineMsg::Escape))])
             } else {
                 task
@@ -2783,6 +2875,7 @@ impl OpenCADStudio {
         // A bare LINETYPE keeps its prompts in a script, as a window has no
         // answers to read from the following lines.
         if self.tabs[i].active_cmd.is_none()
+            && (self.scripts.user_runs.is_empty() || self.script_answers())
             && (trimmed.eq_ignore_ascii_case("LINETYPE") || trimmed.eq_ignore_ascii_case("LT"))
         {
             return self.dispatch_command("LINETYPE PROMPT");
@@ -2815,6 +2908,24 @@ impl OpenCADStudio {
         // 4. No command is active: run as top-level command.
         self.run_command_line(trimmed)
     }
+}
+
+/// `line` with its first word in uppercase, as the command line sends it, or
+/// `None` when nothing changes. Arguments keep their case (names, paths,
+/// text), and a LISP expression or variable is left alone.
+fn upper_verb(line: &str) -> Option<String> {
+    let line = line.trim_start();
+    if line.starts_with(['(', '!']) {
+        return None;
+    }
+    let (verb, rest) = match line.split_once(char::is_whitespace) {
+        Some((verb, _)) => (verb, &line[verb.len()..]),
+        None => (line, ""),
+    };
+    if !verb.chars().any(char::is_lowercase) {
+        return None;
+    }
+    Some(format!("{}{rest}", verb.to_uppercase()))
 }
 
 /// The words of a command line, a `"double quoted"` run (a layer or style
@@ -2996,5 +3107,19 @@ mod quoted_word_tests {
             app.tabs[0].active_cmd.is_none(),
             "_.ZOOM _E should finish ZOOM EXTENTS rather than staying in ZOOM WINDOW"
         );
+    }
+}
+
+#[cfg(test)]
+mod upper_verb_tests {
+    use super::upper_verb;
+
+    #[test]
+    fn only_the_first_word_is_uppercased() {
+        assert_eq!(upper_verb("-layer New Ab").as_deref(), Some("-LAYER New Ab"));
+        assert_eq!(upper_verb("zoom").as_deref(), Some("ZOOM"));
+        assert_eq!(upper_verb("ZOOM e"), None);
+        assert_eq!(upper_verb("(setq a 1)"), None);
+        assert_eq!(upper_verb("!a"), None);
     }
 }

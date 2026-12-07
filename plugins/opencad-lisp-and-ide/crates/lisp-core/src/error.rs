@@ -50,6 +50,71 @@ pub enum LispError {
     UserExit,
 }
 
+impl LispError {
+    /// The text a script gets for this error from `vl-catch-all-error-message` and as the
+    /// argument of `*error*`, worded as the reference words it so that handlers matching on it
+    /// (`"*quit / exit abort*"`, `"bad argument type*"`) work.
+    pub fn reference_message(&self) -> String {
+        match self {
+            LispError::TypeError { expected, actual } => {
+                format!("bad argument type: {}{}", argument_test(expected), actual)
+            }
+            LispError::WrongArgCount { expected, actual } => {
+                let least = expected
+                    .split(|c: char| !c.is_ascii_digit())
+                    .find(|w| !w.is_empty())
+                    .and_then(|w| w.parse::<usize>().ok())
+                    .unwrap_or(0);
+                if *actual < least { "too few arguments" } else { "too many arguments" }.to_string()
+            }
+            LispError::UnboundSymbol(name) => format!("no function definition: {name}"),
+            LispError::DivisionByZero => "divide by zero".to_string(),
+            LispError::UserExit => "quit / exit abort".to_string(),
+            LispError::Syntax(msg)
+            | LispError::Eval(msg)
+            | LispError::Io(msg)
+            | LispError::Cad(msg)
+            | LispError::UserError(msg) => msg.clone(),
+            other => other.to_string(),
+        }
+    }
+}
+
+/// The reference's name for the test an argument failed, from what the primitive expected,
+/// with the separator the reference puts before the value.
+fn argument_test(expected: &str) -> &'static str {
+    let e = expected.to_ascii_lowercase();
+    if e == "cons" {
+        "consp "
+    } else if e.starts_with("list of") || e == "list" || e == "association list" {
+        "listp "
+    } else if e.contains("point") {
+        "2D/3D point: "
+    } else if e.contains("pickset") {
+        "lselsetp "
+    } else if e.contains("vla-object") {
+        "VLA-OBJECT "
+    } else if e.split(|c: char| !c.is_ascii_alphabetic()).any(|w| w == "ename" || w == "enames") {
+        "lentityp "
+    } else if e.contains("file descriptor") {
+        "streamp "
+    } else if e.contains("string or symbol") || e.contains("string/symbol") || e == "char set string" || e == "new string" {
+        "(or stringp symbolp): "
+    } else if e.contains("integer") {
+        "fixnump: "
+    } else if e.contains("number") || e.contains("real") || e.contains("angle") {
+        "numberp: "
+    } else if e.contains("symbol") {
+        "symbolp "
+    } else if e.contains("string") {
+        "stringp "
+    } else if e.contains("list") {
+        "listp "
+    } else {
+        ""
+    }
+}
+
 /// Represents a single user-function (`defun` / `lambda`) frame in an OpenCAD LISP call stack.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ErrorFrame {
@@ -160,22 +225,29 @@ impl ErrorDiagnostic {
 }
 
 #[derive(Default)]
-struct UnwindState {
+pub(crate) struct UnwindState {
     primitive: Option<String>,
     failing_expr: Option<String>,
     frames: Vec<ErrorFrame>,
 }
 
 #[derive(Clone)]
-struct ActiveCall {
+struct ActiveCallEntry {
     user_fn: Arc<UserFunction>,
-    args: Vec<Value>,
+    arg_start: usize,
+    arg_len: usize,
+}
+
+#[derive(Default)]
+struct ActiveCallStack {
+    frames: Vec<ActiveCallEntry>,
+    arg_values: Vec<Value>,
 }
 
 thread_local! {
     static UNWIND_STATE: RefCell<UnwindState> = RefCell::new(UnwindState::default());
     static LAST_DIAGNOSTIC: RefCell<Option<ErrorDiagnostic>> = const { RefCell::new(None) };
-    static ACTIVE_CALL_STACK: RefCell<Vec<ActiveCall>> = const { RefCell::new(Vec::new()) };
+    static ACTIVE_CALL_STACK: RefCell<ActiveCallStack> = RefCell::new(ActiveCallStack::default());
     static TRACED_FUNCTIONS: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
     static DEBUG_SEXPR_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static THREAD_DEBUG_ENABLED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -186,6 +258,15 @@ pub fn clear_unwind_state() {
     UNWIND_STATE.with(|s| {
         *s.borrow_mut() = UnwindState::default();
     });
+}
+
+/// Sets the in-flight unwind state aside while `*error*` runs.
+pub(crate) fn take_unwind_state() -> UnwindState {
+    UNWIND_STATE.with(|s| std::mem::take(&mut *s.borrow_mut()))
+}
+
+pub(crate) fn restore_unwind_state(state: UnwindState) {
+    UNWIND_STATE.with(|s| *s.borrow_mut() = state);
 }
 
 /// Records the built-in or special form name if none has been recorded for the current unwinding error.
@@ -246,33 +327,46 @@ pub fn get_last_error_diagnostic() -> Option<ErrorDiagnostic> {
 }
 
 /// Pushes an active call frame onto the live execution stack (used by `vl-bt` and `trace`).
+/// Stores argument values in a single contiguous thread-local buffer to avoid per-call `Vec` allocations.
+#[inline]
 pub fn push_active_call(user_fn: Arc<UserFunction>, args: &[Value]) {
     ACTIVE_CALL_STACK.with(|stack| {
-        stack.borrow_mut().push(ActiveCall {
+        let mut st = stack.borrow_mut();
+        let arg_start = st.arg_values.len();
+        st.arg_values.extend_from_slice(args);
+        st.frames.push(ActiveCallEntry {
             user_fn,
-            args: args.to_vec(),
+            arg_start,
+            arg_len: args.len(),
         });
     });
 }
 
 /// Pops the top call frame from the live execution stack.
+#[inline]
 pub fn pop_active_frame() {
     ACTIVE_CALL_STACK.with(|stack| {
-        stack.borrow_mut().pop();
+        let mut st = stack.borrow_mut();
+        if let Some(entry) = st.frames.pop() {
+            st.arg_values.truncate(entry.arg_start);
+        }
     });
 }
 
 /// Returns a snapshot of the current active call stack (from innermost to outermost).
 pub fn get_active_call_stack() -> Vec<ErrorFrame> {
     ACTIVE_CALL_STACK.with(|stack| {
-        stack
-            .borrow()
+        let st = stack.borrow();
+        st.frames
             .iter()
             .rev()
-            .map(|ac| ErrorFrame {
-                func_name: ac.user_fn.display_name().to_string(),
-                call_expr: ac.user_fn.format_call(&ac.args),
-                defun_source: ac.user_fn.format_defun(),
+            .map(|ac| {
+                let slice = &st.arg_values[ac.arg_start..ac.arg_start + ac.arg_len];
+                ErrorFrame {
+                    func_name: ac.user_fn.display_name().to_string(),
+                    call_expr: ac.user_fn.format_call(slice),
+                    defun_source: ac.user_fn.format_defun(),
+                }
             })
             .collect()
     })
@@ -280,7 +374,7 @@ pub fn get_active_call_stack() -> Vec<ErrorFrame> {
 
 /// Returns the current active call depth.
 pub fn active_call_depth() -> usize {
-    ACTIVE_CALL_STACK.with(|stack| stack.borrow().len())
+    ACTIVE_CALL_STACK.with(|stack| stack.borrow().frames.len())
 }
 
 /// Enables tracing for a function symbol (normalized uppercase).
@@ -304,6 +398,12 @@ pub fn untrace_all() -> Vec<String> {
         v.sort();
         v
     })
+}
+
+/// Fast check whether any function is currently being traced.
+#[inline]
+pub fn has_traced_functions() -> bool {
+    TRACED_FUNCTIONS.with(|set| !set.borrow().is_empty())
 }
 
 /// Checks whether a function symbol is currently traced.
@@ -508,6 +608,7 @@ pub fn check_debug_pause(
         let locals = Env::inspect_locals(env);
         let stack: Vec<(String, usize)> = ACTIVE_CALL_STACK.with(|s| {
             s.borrow()
+                .frames
                 .iter()
                 .rev()
                 .map(|ac| (ac.user_fn.display_name().to_string(), span.start_line as usize))

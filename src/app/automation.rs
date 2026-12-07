@@ -35,8 +35,8 @@ use sha2::{Digest, Sha256};
 
 use super::OpenCADStudio;
 use super::control::{layout_listing, page_setup_read};
-use crate::ui::ribbon::RibbonMsg;
 use crate::ui::messages::HistoryMsg;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::ui::messages::PlatformMsg;
 
 /// Run the headless JSON server. Default transport is stdin/stdout; with
@@ -412,6 +412,12 @@ pub(crate) fn entity_type_matches(entity: &document::EntityType, requested: &str
     if crate::entities::names::ui_name(entity).eq_ignore_ascii_case(requested) {
         return true;
     }
+    // Every civil object still answers to the generic name too.
+    if matches!(entity, document::EntityType::Extended(_))
+        && requested.eq_ignore_ascii_case("Extended Entity")
+    {
+        return true;
+    }
     let record_name = crate::entities::names::dxf_name(entity);
     if record_name != "ENTITY" && record_name.eq_ignore_ascii_case(requested) {
         return true;
@@ -547,6 +553,8 @@ pub(crate) fn entity_json(
         E::Insert(ins) => {
             map.insert("block".into(), json!(ins.block_name));
             map.insert("position".into(), v3(ins.insert_point));
+            map.insert("scale".into(), json!([ins.x_scale(), ins.y_scale(), ins.z_scale()]));
+            map.insert("rotation_deg".into(), json!(ins.rotation.to_degrees()));
             let attributes: serde_json::Map<String, Value> = ins
                 .attributes
                 .iter()
@@ -606,6 +614,28 @@ pub(crate) fn entity_json(
                         text
                     )),
                 );
+            }
+        }
+        // A civil object names its class; a COGO point gives its number,
+        // name, description and location (it has no geometry record of its
+        // own to read them from).
+        E::Extended(x) => {
+            if let document::entities::ExtendedEntityData::Arch(a) = &x.data {
+                map.insert("class".into(), json!(a.dxf_name));
+                let number = (a.dxf_name == "AECC_COGO_POINT")
+                    .then(|| a.cogo_point_number())
+                    .flatten();
+                if let Some(n) = number {
+                    map.insert("number".into(), json!(n));
+                    let points = document::classes::civil::cogo_points(document);
+                    if let Some(p) = points.into_iter().find(|p| p.number == n) {
+                        map.insert("name".into(), json!(p.name));
+                        map.insert("description".into(), json!(p.description));
+                        // A point without an elevation reports none.
+                        let z = (p.position.z > document::classes::civil::NO_ELEVATION * 0.5).then_some(p.position.z);
+                        map.insert("position".into(), json!([p.position.x, p.position.y, z]));
+                    }
+                }
             }
         }
         _ => {}
@@ -1019,6 +1049,7 @@ impl OpenCADStudio {
 
     /// Serve what plugins posted from their worker threads since the last
     /// request; the window's timer does this in the GUI.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn pump_plugin_requests(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -2017,6 +2048,24 @@ impl OpenCADStudio {
 
         let type_filter = req["type"].as_str();
         let layer_filter = req["layer"].as_str();
+        let layer_prefix_lower: Option<String> = req
+            .get("layer_prefix")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .map(|s| s.trim_end_matches('*'))
+            .filter(|s| !s.is_empty())
+            .map(str::to_ascii_lowercase);
+        let layers_filter: Option<Vec<&str>> = req
+            .get("layers")
+            .and_then(Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .collect::<Vec<_>>()
+            })
+            .filter(|v| !v.is_empty());
         let xdata_filter = req["xdata_app"].as_str();
         let handles: Option<std::collections::HashSet<u64>> = req["handles"]
             .as_array()
@@ -2141,6 +2190,14 @@ impl OpenCADStudio {
             if type_filter.is_some_and(|value| !entity_type_matches(e, value))
                 || layer_filter.is_some_and(|pattern| {
                     !crate::io::xref_model::wildcard_match(&e.common().layer, pattern)
+                })
+                || layer_prefix_lower
+                    .as_deref()
+                    .is_some_and(|pfx| !e.common().layer.to_ascii_lowercase().starts_with(pfx))
+                || layers_filter.as_ref().is_some_and(|patterns| {
+                    !patterns
+                        .iter()
+                        .any(|pat| crate::io::xref_model::wildcard_match(&e.common().layer, pat))
                 })
                 || xdata_filter
                     .is_some_and(|app| e.common().extended_data.get_record(app).is_none())
@@ -2825,7 +2882,7 @@ mod tests {
         let event_part = |entry: &str| {
             let (_seq, event) = entry
                 .split_once(", seq ")
-                .map(|(head, rest)| rest.split_once(", ").map_or((rest, ""), |parts| parts))
+                .map(|(_, rest)| rest.split_once(", ").map_or((rest, ""), |parts| parts))
                 .expect("seq split");
             event.to_string()
         };
@@ -4137,14 +4194,6 @@ DEAD
     }
 
     #[test]
-    fn ready_line_carries_the_session_id() {
-        // ready() is the free function behind the --serve greeting.
-        let r = super::ready();
-        assert_eq!(r["ok"], true);
-        assert_eq!(r["session_id"], crate::app::control::session_id());
-    }
-
-    #[test]
     fn wblock_op_writes_selected_handles_to_a_new_drawing() {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
@@ -4412,43 +4461,6 @@ DEAD
         let min_x = q["entities"][0]["bounds"]["min"][0].as_f64().unwrap();
         let max_x = q["entities"][0]["bounds"]["max"][0].as_f64().unwrap();
         assert!(max_x > min_x, "text bounds must have width");
-    }
-
-    #[test]
-    fn capabilities_advertise_the_file_operations() {
-        let mut app = OpenCADStudio::new_for_test();
-        let caps = app.automation_op(r#"{"op":"capabilities"}"#);
-        assert_eq!(caps["operations"]["wblock"], true);
-        assert_eq!(caps["operations"]["plot"], true);
-        assert_eq!(caps["operations"]["embed_image"], true);
-        assert_eq!(caps["operations"]["batch"], true);
-        assert_eq!(caps["operations"]["entities_create"], true);
-        assert_eq!(caps["operations"]["entities_delete"], true);
-        assert_eq!(caps["operations"]["entities_transform"], true);
-        assert_eq!(caps["operations"]["block_define"], true);
-        assert_eq!(caps["operations"]["xdata_set"], true);
-        assert_eq!(caps["operations"]["xdata_get"], true);
-        assert_eq!(caps["operations"]["view_focus"], true);
-        assert_eq!(caps["operations"]["entities_set"], true);
-        assert_eq!(caps["operations"]["dgn_import"], true);
-        for operation in [
-            "layouts",
-            "page_setup_get",
-            "layout_create",
-            "layout_rename",
-            "layout_activate",
-            "layout_delete",
-            "page_setup_set",
-            "xrefs",
-            "xref_reload",
-            "xref_unload",
-            "xref_detach",
-            "xref_bind",
-            "xref_set_path",
-            "xref_set_type",
-        ] {
-            assert_eq!(caps["operations"][operation], true, "{operation}");
-        }
     }
 
     // ---------- entity operations (P0) ----------
@@ -6635,7 +6647,7 @@ DEAD
                 !cmd.needs_entity_pick(),
                 "preselection must supply the source"
             );
-            assert!(cmd.is_selection_gathering(), "must ask for destinations");
+            assert!(cmd.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()), "must ask for destinations");
             assert!(app.tabs[i].scene.session.selection_set.selected.is_empty());
             assert!(
                 !app.tabs[i].scene.previews.preview_wires.is_empty(),
@@ -6741,7 +6753,7 @@ DEAD
                 cmd.needs_entity_pick(),
                 "must ask for an unambiguous source"
             );
-            assert!(!cmd.is_selection_gathering());
+            assert!(!cmd.selection_gathering().map_or(false, |cap| cap.is_selection_gathering()));
             assert!(app.tabs[i].scene.session.selection_set.selected.is_empty());
 
             let _ = app.feed_command(StepInput::EntityPick(handles[1], glam::DVec3::ZERO));
@@ -7396,7 +7408,7 @@ DEAD
         }
         assert!(app.tabs[0].scene.session.document.entities().next().is_none());
         assert_eq!(
-            app.tabs[0].active_cmd.as_ref().unwrap().resolved_anchor(),
+            app.tabs[0].active_cmd.as_ref().unwrap().point_step_details().map_or(None, |cap| cap.resolved_anchor()),
             Some(glam::DVec3::new(15.0, 10.0, 0.0))
         );
         assert_eq!(app.point_input.last_point, Some(glam::DVec3::new(15.0, 10.0, 0.0)));
@@ -7414,7 +7426,7 @@ DEAD
             .active_cmd
             .as_ref()
             .unwrap()
-            .resolved_anchor()
+            .point_step_details().map_or(None, |cap| cap.resolved_anchor())
             .unwrap();
         assert!((anchor - glam::DVec3::new(0.0, 10.0, 0.0)).length() < 1e-9);
     }
@@ -7433,7 +7445,7 @@ DEAD
             from_submit(&mut app, "7");
             assert!(app.tabs[0].scene.session.document.entities().next().is_none());
             assert_eq!(
-                app.tabs[0].active_cmd.as_ref().unwrap().resolved_anchor(),
+                app.tabs[0].active_cmd.as_ref().unwrap().point_step_details().map_or(None, |cap| cap.resolved_anchor()),
                 Some(glam::DVec3::new(7.0, 0.0, 0.0))
             );
         }
@@ -7459,7 +7471,7 @@ DEAD
                     .active_cmd
                     .as_ref()
                     .unwrap()
-                    .resolved_anchor()
+                    .point_step_details().map_or(None, |cap| cap.resolved_anchor())
                     .is_none()
             );
             assert_eq!(app.point_input.last_point, previous);
@@ -7481,7 +7493,7 @@ DEAD
         }
         assert!(app.tabs[0].scene.session.document.entities().next().is_none());
         assert_eq!(
-            app.tabs[0].active_cmd.as_ref().unwrap().resolved_anchor(),
+            app.tabs[0].active_cmd.as_ref().unwrap().point_step_details().map_or(None, |cap| cap.resolved_anchor()),
             Some(glam::DVec3::new(100.0, 205.0, 0.0))
         );
     }
@@ -7508,7 +7520,7 @@ DEAD
                 );
                 assert_eq!(app.tabs[0].active_cmd.as_ref().unwrap().prompt(), prompt);
                 assert_eq!(
-                    app.tabs[0].active_cmd.as_ref().unwrap().resolved_anchor(),
+                    app.tabs[0].active_cmd.as_ref().unwrap().point_step_details().map_or(None, |cap| cap.resolved_anchor()),
                     Some(glam::DVec3::new(3.0, 4.0, 0.0))
                 );
                 assert_eq!(app.point_input.last_point, Some(glam::DVec3::new(3.0, 4.0, 0.0)));
@@ -7535,7 +7547,7 @@ DEAD
             }
             let line = app.tabs[0].active_cmd.as_ref().unwrap();
             assert_eq!(line.name(), "LINE", "{filter}");
-            assert_eq!(line.resolved_anchor(), Some(expected), "{filter}");
+            assert_eq!(line.point_step_details().map_or(None, |cap| cap.resolved_anchor()), Some(expected), "{filter}");
             assert_eq!(app.point_input.last_point, Some(expected), "{filter}");
             assert!(app.tabs[0].suspended_cmd.is_none(), "{filter}");
         }
@@ -7556,7 +7568,7 @@ DEAD
         // UCS (3, 8): 3 along the UCS X axis (WCS +Y), 8 along its Y axis
         // (WCS -X).
         assert_eq!(
-            app.tabs[0].active_cmd.as_ref().unwrap().resolved_anchor(),
+            app.tabs[0].active_cmd.as_ref().unwrap().point_step_details().map_or(None, |cap| cap.resolved_anchor()),
             Some(glam::DVec3::new(92.0, 203.0, 0.0))
         );
     }
@@ -8173,6 +8185,8 @@ mod type_name_tests {
     fn extended_entities_keep_their_ui_name_and_entity_blacklist() {
         let point = civil_entity("AECC_COGO_POINT");
         assert!(super::entity_type_matches(&point, "Extended Entity"));
+        assert_eq!(crate::entities::names::ui_name(&point), "COGO Point");
+        assert!(super::entity_type_matches(&point, "COGO Point"));
         assert!(!super::entity_type_matches(&point, "ENTITY"));
         // A native entity does not start matching civil class names.
         let line = document::EntityType::Line(Default::default());

@@ -768,7 +768,7 @@ impl OpenCADStudio {
                 panel
                     .owner_plugin_id
                     .as_deref()
-                    .map(|owner| visible(owner))
+                    .map(&visible)
                     .unwrap_or(true)
             });
             self.panel_surfaces.retain_owners(|owner| visible(owner));
@@ -923,8 +923,6 @@ impl OpenCADStudio {
         }
         self.plugins.plugin_grip_descriptor_drag = Some(crate::plugin::grip_points::DescriptorGripDrag {
             plugin,
-            class_id: binding.class_id,
-            design_record: binding.design_record,
             chain,
             tolerance,
             handles,

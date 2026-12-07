@@ -8,6 +8,7 @@ use std::collections::HashMap;
 
 use crate::io::model_import::{self, ModelFormat};
 use crate::io::picture_import::{self, PictureFormat, PictureRead};
+#[cfg(test)]
 use crate::ui::ribbon::RibbonMsg;
 use crate::ui::messages::FileImportMsg;
 
@@ -905,7 +906,7 @@ impl OpenCADStudio {
                     }
                     document
                         .objects
-                        .insert(handle, ObjectType::Material(material));
+                        .insert(handle, ObjectType::Material(Box::new(material)));
                     handle
                 }
             };

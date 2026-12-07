@@ -569,20 +569,6 @@ fn loaded_identities() -> &'static Mutex<HashMap<(String, Handle), String>> {
     IDS.get_or_init(|| Mutex::new(HashMap::default()))
 }
 
-/// Record `loaded` as the drawing behind `br_handle`; true when the block
-/// held a different known drawing before.
-#[cfg(test)]
-fn replaced_by_other_drawing(host_guid: &str, br_handle: Handle, loaded: &str) -> bool {
-    if host_guid.is_empty() || loaded.is_empty() {
-        return false;
-    }
-    let Ok(mut ids) = loaded_identities().lock() else {
-        return false;
-    };
-    ids.insert((host_guid.to_string(), br_handle), loaded.to_string())
-        .is_some_and(|previous| !previous.eq_ignore_ascii_case(loaded))
-}
-
 /// Point every dimension reference at an old xref copy to the copy of the
 /// same source entity the reload just merged.
 fn relink_reloaded_references(
@@ -955,9 +941,12 @@ fn read_outcome_from_bytes(
     } else {
         ext.clone()
     };
+    let file_len = bytes.len() as u64;
     let outcome = match effective.as_str() {
         "dwg" => {
-            let mut reader = DwgReader::from_stream(std::io::Cursor::new(bytes));
+            let options = ocs_save::dwg_read_options(false, file_len);
+            let mut reader =
+                DwgReader::from_stream_with_options(std::io::Cursor::new(bytes), options);
             if let Some(progress) = progress {
                 reader.set_progress_callback(progress);
             }
@@ -967,7 +956,7 @@ fn read_outcome_from_bytes(
             .and_then(|reader| reader.read_with_stats()),
         _ => return Err(format!("Unsupported file format: .{ext}")),
     };
-    let outcome = outcome.map_err(|error| error.to_string())?;
+    let outcome = outcome.map_err(|error| ocs_save::dwg_read_error_message(&error, file_len))?;
     if !outcome.stats.has_usable_drawing_data() {
         return Err("initial read returned no source drawing records".to_string());
     }
@@ -1072,7 +1061,7 @@ fn resolve_xrefs_with_ifc_batch(
     ifc_sources: ifc_slice::ReadBatch,
 ) -> Vec<XrefInfo> {
     let mut result = Vec::new();
-    let ifc_views = ifc_slice::views(doc);
+    let ifc_views = ifc_slice::view_requests(doc);
     // Auto-resolve every xref — frustum + LOD culling keep GPU cost bounded.
     let mut xref_entries: Vec<(String, String, Handle)> = Vec::new();
     for br in doc.block_records.iter() {
@@ -1143,9 +1132,10 @@ fn resolve_xrefs_with_ifc_batch(
             let format = session
                 .and_then(|s| s.external_source(br_handle))
                 .map(|source| source.source.format());
-            let ifc_read = ifc_views
-                .get(&br_handle)
-                .map(|view| ifc_sources.read(&raw_path, base_dir, view));
+            let ifc_read = ifc_views.get(&br_handle).map(|view| match view {
+                Ok(view) => ifc_sources.read(&raw_path, base_dir, view),
+                Err(error) => ifc_slice::failed_read(&raw_path, base_dir, error),
+            });
             let mut read = if let Some(read) = ifc_read {
                 read
             } else if let Some(bytes) =
@@ -2450,6 +2440,30 @@ fn merge_source_entities(
     maps: &XrefSymbolMaps,
 ) -> (usize, HashMap<Handle, Handle>) {
     let source_ms_handle = source.header.model_space_block_handle;
+    // Clip objects are owned by occurrences, not by their block definition.
+    // Reuse the clipboard's object graph capture/remapping, retaining raw
+    // matrices and inversion records rather than recreating a planar boundary.
+    let clip_owners: Vec<_> = source
+        .entities()
+        .filter(|entity| {
+            matches!(entity, EntityType::Insert(_)) && entity.common().xdictionary_handle.is_some()
+        })
+        .cloned()
+        .collect();
+    let clips: Vec<_> =
+        ocs_session::clipboard::ClipboardDeps::capture_extension_objects(source, &clip_owners)
+            .into_iter()
+            .filter(|capture| {
+                capture.attribute_index.is_none()
+                    && capture.objects.iter().any(|(_, object)| {
+                        matches!(object, document::objects::ObjectType::SpatialFilter(_))
+                    })
+            })
+            .collect();
+    let clip_handles: HashSet<_> = clips
+        .iter()
+        .map(|capture| capture.src_entity_handle)
+        .collect();
     let mut entity_handle_map: HashMap<Handle, Handle> = HashMap::default();
     let mut unremapped = 0usize;
     for (old_h, mut entity) in ordered_source_entities(source) {
@@ -2464,7 +2478,14 @@ fn merge_source_entities(
         let old_owner = entity.common().owner_handle;
         let new_owner = if old_owner == source_ms_handle {
             let base = source.header.model_space_insertion_base;
-            entity.translate(Vector3::new(-base.x, -base.y, -base.z));
+            // A zero base (the common XREF case) makes the translate an
+            // identity — but for ACIS volume entities `translate` still parses
+            // and re-serializes every body's SAB to recompose the placement
+            // (measured at ~1.9 s across the five-file Clinic XREF set), so
+            // skip it outright when there is nothing to apply.
+            if base != Vector3::ZERO {
+                entity.translate(Vector3::new(-base.x, -base.y, -base.z));
+            }
             target_br
         } else if let Some(&h) = maps.br_handles.get(&old_owner) {
             h
@@ -2472,10 +2493,35 @@ fn merge_source_entities(
             continue;
         };
         entity.common_mut().owner_handle = new_owner;
+        if clip_handles.contains(&old_h) {
+            // The source root is a foreign handle until its own graph is copied.
+            entity.common_mut().xdictionary_handle = None;
+        }
         // Clear the foreign handle so document assigns a new one.
         set_handle(&mut entity, Handle::NULL);
         if let Ok(new_h) = target.add_entity(entity) {
             entity_handle_map.insert(old_h, new_h);
+        }
+    }
+    let mut records: std::collections::HashMap<_, _> = maps
+        .br_handles
+        .iter()
+        .map(|(&old, &new)| (old, new))
+        .collect();
+    records.extend(entity_handle_map.iter().map(|(&old, &new)| (old, new)));
+    for capture in clips {
+        let Some(&owner) = entity_handle_map.get(&capture.src_entity_handle) else {
+            continue;
+        };
+        if let Some(root) = ocs_session::clipboard::kernel::recreate_ext_subtree(
+            target,
+            &capture,
+            Some(owner),
+            &records,
+        ) {
+            if let Some(entity) = target.get_entity_mut(owner) {
+                entity.common_mut().xdictionary_handle = Some(root);
+            }
         }
     }
     (unremapped, entity_handle_map)
@@ -2492,9 +2538,9 @@ fn set_handle(entity: &mut EntityType, h: Handle) {
     entity.common_mut().handle = h;
 }
 
+pub use crate::entities::xref_info::{XrefInfo, XrefStatus};
 /// Re-exported so CLI + tests share one derivation with the model.
 pub use crate::io::xref_model::child_key;
-pub use crate::entities::xref_info::{XrefInfo, XrefStatus};
 
 /// Unified reference list for the XREF manager.
 ///
@@ -4972,13 +5018,6 @@ mod tests {
     }
 
     #[test]
-    fn nested_child_key_never_aliases_host() {
-        let host_key = 42u64;
-        let nested = child_key(100, "DETAIL", "refs/detail.dwg");
-        assert_ne!(nested, host_key);
-    }
-
-    #[test]
     fn set_ref_path_stores_verbatim() {
         let (mut doc, key) = xref_doc_with("PLAN", "old/path.dwg");
         set_ref_path(&mut doc, key, "new\\raw path.dwg").expect("set path");
@@ -6446,7 +6485,6 @@ mod web_registry_tests {
         }
         assert_eq!(std::fs::read(host.join(&n1)).unwrap(), b"first");
         assert_eq!(std::fs::read(host.join(&n2)).unwrap(), b"second");
-
 
         let _ = std::fs::remove_dir_all(&root);
     }

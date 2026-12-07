@@ -1,3 +1,10 @@
+/// What `CadBridge::set_var` answers for a value the variable does not take; setvar turns it
+/// into the reference's message with the name and the value.
+pub const SETVAR_REJECTED: &str = "variable setting rejected";
+/// What `ent_mod` returns for a change it refused without an error:
+/// `entmod` then gives nil, as in the reference.
+pub const ENTMOD_REFUSED: &str = "entmod refused";
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum GrReadEvent {
     Key(i64),
@@ -16,6 +23,113 @@ pub enum DxfValue {
     XData(Vec<(String, Vec<(i16, DxfValue)>)>),
 }
 
+/// A colour for [`CadBridge::vp_layer_color`]: an index 1-255 or RGB.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum VpColor {
+    Index(u8),
+    Rgb([u8; 3]),
+}
+
+/// A change to a TABLE for [`CadBridge::table_edit`]. Rows and columns count
+/// from 0; `rows` is a sum of row kinds (1 data, 2 title, 4 header).
+#[derive(Debug, Clone, PartialEq)]
+pub enum TableEdit {
+    Text { row: usize, col: usize, text: String },
+    RowHeight { row: usize, height: f64 },
+    ColumnWidth { col: usize, width: f64 },
+    CellTextHeight { row: usize, col: usize, height: f64 },
+    CellTextStyle { row: usize, col: usize, name: String },
+    /// 1-9, top left to bottom right.
+    CellAlignment { row: usize, col: usize, alignment: i32 },
+    Merge { min_row: usize, max_row: usize, min_col: usize, max_col: usize },
+    Unmerge { min_row: usize, max_row: usize, min_col: usize, max_col: usize },
+    KindTextStyle { rows: i64, name: String },
+    KindTextHeight { rows: i64, height: f64 },
+    HorzMargin(f64),
+    VertMargin(f64),
+    Style(String),
+    InsertionPoint([f64; 3]),
+}
+
+/// A change to a HATCH for [`CadBridge::hatch_edit`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum HatchEdit {
+    /// A closed boundary from these objects; `flags` as in group 92.
+    Loop {
+        flags: u32,
+        objects: Vec<u64>,
+    },
+    Evaluate,
+    Scale(f64),
+    Angle(f64),
+    /// `kind` as in group 76.
+    Pattern {
+        kind: i64,
+        name: String,
+    },
+    Associative(bool),
+    /// As in group 75.
+    Style(i64),
+    Transform([[f64; 4]; 4]),
+}
+
+/// Runs an open dialog: hands each event to the callback and returns the response.
+pub type DialogLoop = Box<dyn FnOnce(&mut dyn FnMut(&str) -> Result<String, String>) -> Result<String, String>>;
+
+/// A value of a TABLE for [`CadBridge::table_get`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TableQuery {
+    Rows,
+    Columns,
+    Width,
+    Height,
+    HorzMargin,
+    VertMargin,
+    Style,
+    InsertionPoint,
+    Text { row: usize, col: usize },
+    RowHeight(usize),
+    ColumnWidth(usize),
+    KindTextStyle(i64),
+    KindTextHeight(i64),
+}
+
+/// One value a dynamic block lets the user choose on an insert.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DynamicProperty {
+    /// The parameter object it comes from; one parameter can give two properties.
+    pub parameter: u64,
+    pub name: String,
+    pub description: String,
+    /// 0 none, 1 angle in radians, 2 distance, 3 area.
+    pub units: i16,
+    pub show: bool,
+    pub read_only: bool,
+    pub value: DxfValue,
+    /// The choices; empty when any value goes.
+    pub allowed: Vec<DxfValue>,
+}
+
+/// Block definition settings; `None` = not stated, or leave as it is.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BlockProps {
+    /// Insertion units, an INSUNITS code.
+    pub units: Option<i16>,
+    pub description: Option<String>,
+    pub explodable: Option<bool>,
+    pub scale_uniformly: Option<bool>,
+}
+
+/// Layer settings beyond colour and state; `None` = not stated, or leave as it is.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LayerProps {
+    pub plottable: Option<bool>,
+    pub description: Option<String>,
+    pub linetype: Option<String>,
+    /// Hundredths of a millimetre, -3 = default.
+    pub lineweight: Option<i16>,
+}
+
 pub trait CadBridge: Send + Sync {
     fn execute_command(&mut self, cmd: &str) -> Result<(), String>;
     fn execute_command_args(&mut self, args: &[String]) -> Result<(), String> {
@@ -25,10 +139,170 @@ pub trait CadBridge: Send + Sync {
     fn reg_app(&mut self, _name: &str) -> Result<bool, String> {
         Ok(true)
     }
+    /// Per-viewport layer colour (VPLAYER COLOR) for every layer matching the
+    /// comma-separated patterns `layers`, in the floating viewports of
+    /// `layout` (every paper-space layout when `None`) minus `except`, in one
+    /// undo step.
+    fn vp_layer_color(
+        &mut self,
+        _layers: &str,
+        _color: VpColor,
+        _layout: Option<&str>,
+        _except: &[u64],
+    ) -> Result<(), String> {
+        Err("per-viewport layer colour is not available in this host".into())
+    }
+
+    /// A standard drawing property by its upper-case ActiveX name (`TITLE`, `AUTHOR`, ...).
+    fn drawing_property(&self, _name: &str) -> Option<String> {
+        None
+    }
+
+    /// The custom drawing properties as `(name, value)`, in order.
+    fn custom_properties(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
+
+    /// Set the value of a custom drawing property, or append the property when it is new.
+    fn set_custom_property(&mut self, _name: &str, _value: &str) -> Result<(), String> {
+        Err("custom drawing properties are not available in this host".into())
+    }
+
+    /// Set standard drawing properties (`(upper-case ActiveX name, value)`) and,
+    /// when given, replace the whole custom property list, in one step.
+    fn set_drawing_properties(
+        &mut self,
+        _standard: &[(String, String)],
+        _custom: Option<Vec<(String, String)>>,
+    ) -> Result<(), String> {
+        Err("drawing properties cannot be changed in this host".into())
+    }
+
+    fn hatch_edit(&mut self, _handle: u64, _edit: &HatchEdit) -> Result<(), String> {
+        Err("hatches cannot be changed in this host".into())
+    }
+
+    /// Copy a hatch, mirrored about the line through two points when they are given.
+    fn hatch_copy(
+        &mut self,
+        _handle: u64,
+        _mirror: Option<([f64; 3], [f64; 3])>,
+    ) -> Result<u64, String> {
+        Err("hatches cannot be copied in this host".into())
+    }
+
+    fn hatch_area(&self, _handle: u64) -> Result<f64, String> {
+        Err("the area of a hatch is not known in this host".into())
+    }
+
+    /// Settings of a block definition, every field filled; `None` when there is no such block.
+    fn block_props(&self, _name: &str) -> Option<BlockProps> {
+        None
+    }
+
+    /// Lower and upper corner of the box around an entity, an error when it has none; `None`
+    /// when the host leaves it to the groups `ent_get` returns.
+    #[allow(clippy::type_complexity)]
+    fn entity_extents(&self, _handle: u64) -> Option<Result<([f64; 3], [f64; 3]), String>> {
+        None
+    }
+
+    /// The entities of a block definition in order; `None` when there is no such block.
+    fn block_members(&self, _name: &str) -> Option<Vec<u64>> {
+        None
+    }
+
+    /// Handle of the table record of a block definition.
+    fn block_record(&self, _name: &str) -> Option<u64> {
+        None
+    }
+
+    /// Name of the block definition whose table record is `record`.
+    fn block_record_name(&self, _record: u64) -> Option<String> {
+        None
+    }
+
+    fn block_is_dynamic(&self, _name: &str) -> bool {
+        false
+    }
+
+    /// The properties of an insert made from the dynamic block `definition`.
+    fn dynamic_properties(
+        &self,
+        _definition: &str,
+        _insert: u64,
+    ) -> Result<Vec<DynamicProperty>, String> {
+        Ok(Vec::new())
+    }
+
+    /// Give an insert one of the states of its visibility parameter.
+    fn set_visibility_state(
+        &mut self,
+        _insert: u64,
+        _parameter: u64,
+        _state: &str,
+    ) -> Result<(), String> {
+        Err("Visibility states cannot be changed in this host".into())
+    }
+
+    /// Extension dictionary of an entity or of a block's table record.
+    fn extension_dictionary(&self, _owner: u64) -> Option<u64> {
+        None
+    }
+
+    /// Make a block definition without entities, its base point at 0,0,0.
+    fn block_make(&mut self, _name: &str) -> Result<(), String> {
+        Err("blocks cannot be made in this host".into())
+    }
+
+    fn block_delete(&mut self, _name: &str) -> Result<(), String> {
+        Err("blocks cannot be deleted in this host".into())
+    }
+
+    /// Put the entities `ent_make` makes from now on into a block definition, `None`: into the
+    /// drawing again.
+    fn block_target(&mut self, _name: Option<&str>) {}
+
+    /// Change the stated settings of a block definition.
+    fn set_block_props(&mut self, _name: &str, _props: BlockProps) -> Result<(), String> {
+        Err("block settings cannot be changed in this host".into())
+    }
+
+    /// A new TABLE in the current table style, its title row merged.
+    fn table_make(
+        &mut self,
+        _point: [f64; 3],
+        _rows: usize,
+        _cols: usize,
+        _row_height: f64,
+        _col_width: f64,
+    ) -> Result<u64, String> {
+        Err("tables are not available in this host".into())
+    }
+    fn table_edit(&mut self, _handle: u64, _edit: &TableEdit) -> Result<(), String> {
+        Err("tables are not available in this host".into())
+    }
+    fn table_get(&self, _handle: u64, _query: TableQuery) -> Result<DxfValue, String> {
+        Err("tables are not available in this host".into())
+    }
+    /// The cell of table `handle` under `point` seen along the table's normal, as
+    /// (row, column); a merged cell answers with its top-left cell. `None`: no cell there.
+    fn table_hit_test(&self, _handle: u64, _point: [f64; 3]) -> Result<Option<(usize, usize)>, String> {
+        Err("tables are not available in this host".into())
+    }
+
+    /// The paper-space layouts in tab order, without `Model`.
+    fn layout_names(&self) -> Vec<String> {
+        Vec::new()
+    }
 
     fn ent_get(&self, handle: u64, app_list: Option<&[String]>) -> Result<Vec<(i16, DxfValue)>, String>;
     fn ent_mod(&mut self, elist: &[(i16, DxfValue)]) -> Result<(), String>;
     fn ent_make(&mut self, elist: &[(i16, DxfValue)]) -> Result<u64, String>;
+    /// Name of the block the last `ent_make` of an ENDBLK defined (`entmake` returns it, as in AutoLISP).
+    fn take_made_block_name(&mut self) -> Option<String> {
+        None
+    }
     fn ent_del(&mut self, handle: u64) -> Result<(), String>;
     fn ent_next(&self, handle: Option<u64>) -> Option<u64>;
     fn ent_last(&self) -> Option<u64>;
@@ -78,6 +352,16 @@ pub trait CadBridge: Send + Sync {
         Err("Dialogs not supported by this CAD host".to_string())
     }
 
+    /// The RGB of colour number `index` (1-255). `None`: the host has no colour table.
+    fn aci_rgb(&self, _index: u8) -> Option<[u8; 3]> {
+        None
+    }
+
+    /// The colour number (1-255) nearest to `rgb`. `None`: the host has no colour table.
+    fn nearest_aci(&self, _rgb: [u8; 3]) -> Option<u8> {
+        None
+    }
+
     fn show_dialog_interactive(
         &mut self,
         dialog_json: &str,
@@ -85,6 +369,18 @@ pub trait CadBridge: Send + Sync {
     ) -> Result<String, String> {
         let _ = callback;
         self.show_dialog(dialog_json)
+    }
+
+    /// A dialog whose callback may use the bridge: the caller runs the loop after
+    /// it has let go of the bridge. `None` when the host has only
+    /// `show_dialog_interactive`.
+    fn begin_dialog(&mut self, _dialog_json: &str) -> Result<Option<DialogLoop>, String> {
+        Ok(None)
+    }
+
+    /// How many dialogs the host has shown so far.
+    fn dialog_count(&self) -> u64 {
+        0
     }
 
     fn register_panel(&mut self, _panel_json: &str) -> Result<bool, String> {
@@ -162,6 +458,12 @@ pub trait CadBridge: Send + Sync {
         "Drawing1.dwg".to_string()
     }
 
+    /// Name of the block definition an INSERT was made from. A dynamic block with changed
+    /// values points to an anonymous copy; this is the name of the original.
+    fn effective_block_name(&self, _insert: u64) -> Option<String> {
+        None
+    }
+
     fn document_full_name(&self) -> String {
         String::new()
     }
@@ -179,6 +481,83 @@ pub trait CadBridge: Send + Sync {
         _off: Option<bool>,
     ) -> Result<(), String> {
         Ok(())
+    }
+
+    fn layer_props(&self, _name: &str) -> Option<LayerProps> {
+        None
+    }
+
+    fn set_layer_props(&mut self, _name: &str, _props: LayerProps) -> Result<(), String> {
+        Err("these layer properties are not available in this host".into())
+    }
+
+    fn rename_layer(&mut self, _from: &str, _to: &str) -> Result<(), String> {
+        Err("layers cannot be renamed in this host".into())
+    }
+
+    fn rename_layout(&mut self, _from: &str, _to: &str) -> Result<(), String> {
+        Err("layouts cannot be renamed in this host".into())
+    }
+
+    /// Put the paper-space layouts in this order; `names` lists each of them once.
+    fn set_layout_order(&mut self, _names: &[String]) -> Result<(), String> {
+        Err("layout tabs cannot be reordered in this host".into())
+    }
+
+    /// Add an empty paper-space layout called `name`, as the last tab.
+    fn add_layout(&mut self, _name: &str) -> Result<(), String> {
+        Err("layouts cannot be added in this host".into())
+    }
+
+    /// Name of the block that holds the entities of a layout (`Model` too).
+    fn layout_block_name(&self, _layout: &str) -> Option<String> {
+        None
+    }
+
+    /// Give paper-space layout `to` the sheet size, rotation and plot scale of `from`.
+    fn copy_page_setup(&mut self, _from: &str, _to: &str) -> Result<(), String> {
+        Err("page setups cannot be copied in this host".into())
+    }
+
+    /// Copy an entity, with what it owns (attributes), into the layout whose block is called
+    /// `block`; returns the copy.
+    fn copy_entity_to_layout_block(&mut self, _handle: u64, _block: &str) -> Result<u64, String> {
+        Err("entities cannot be copied to another layout in this host".into())
+    }
+
+    /// The names of the drawing's named groups.
+    fn group_names(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The entities of group `name`, in order; `None` when there is no such group.
+    fn group_members(&self, _name: &str) -> Option<Vec<u64>> {
+        None
+    }
+
+    /// Add an empty named group.
+    fn add_group(&mut self, _name: &str) -> Result<(), String> {
+        Err("groups cannot be added in this host".into())
+    }
+
+    /// Append these entities to group `name`; those already in it stay once.
+    fn append_to_group(&mut self, _name: &str, _handles: &[u64]) -> Result<(), String> {
+        Err("groups cannot be changed in this host".into())
+    }
+
+    /// Take these entities out of group `name`.
+    fn remove_from_group(&mut self, _name: &str, _handles: &[u64]) -> Result<(), String> {
+        Err("groups cannot be changed in this host".into())
+    }
+
+    /// Delete group `name`; its entities stay.
+    fn delete_group(&mut self, _name: &str) -> Result<(), String> {
+        Err("groups cannot be changed in this host".into())
+    }
+
+    /// Save the drawing to `path`, which then is its file.
+    fn save_document_as(&mut self, _path: &str) -> Result<(), String> {
+        Err("the drawing cannot be saved from LISP in this host".into())
     }
 
     // Transient graphics & low-level input (redraw / grdraw / grvecs / grread)

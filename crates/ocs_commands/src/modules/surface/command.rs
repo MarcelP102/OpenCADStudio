@@ -2,6 +2,7 @@
 //! surfaces, points, values, and a closing prompt whose options set values — collected here
 //! into one [`SurfaceRequest`] the app carries out with Solidcore.
 
+use crate::command::SelectionGathering;
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
@@ -134,6 +135,35 @@ pub enum Step {
     Value { prompt: &'static str, key: &'static str, default: f64 },
     /// The closing prompt: Enter carries the command out; an option sets its value first.
     Accept { prompt: &'static str, options: &'static [Opt] },
+}
+
+impl Step {
+    /// The part of an object a pick step names (its hover and selection ring
+    /// that part alone); `None` for a pick of a whole object or a place.
+    pub fn part(self) -> Option<crate::scene::sub_select::PartPick> {
+        use crate::scene::sub_select::PartPick;
+        let Step::Picks { prompt, .. } = self else {
+            return None;
+        };
+        match prompt {
+            "Select first surface edge to blend:"
+            | "Select second surface edge to blend:"
+            | "Select surface edges to extend:"
+            | "Select crease to remove:"
+            | "Select connecting mesh edges to create a new mesh face:" => Some(PartPick::Edge),
+            "Select face:"
+            | "Select a surface or solid face to project onto:"
+            | "Select mesh faces to extrude:"
+            | "Select a mesh face to split:"
+            | "Select adjacent mesh faces to merge:"
+            | "Select first triangular mesh face to spin:"
+            | "Select second adjacent triangular mesh face to spin:" => Some(PartPick::Face),
+            "Select mesh edges or faces to crease:" | "Select mesh face or edge to collapse:" => {
+                Some(PartPick::EdgeOrFace)
+            }
+            _ => None,
+        }
+    }
 }
 
 impl SurfaceRequest {
@@ -452,29 +482,6 @@ impl CadCommand for SurfaceCommand {
         }
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        self.asking.is_none() && matches!(self.step(), Some(Step::Objects { .. }))
-    }
-
-    fn needs_selection_entities(&self) -> bool {
-        true
-    }
-
-    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
-        if let Some(Step::Objects { filter, slot, .. }) = self.step() {
-            let keeps = filter.keeps();
-            self.request.objects[slot] = entities
-                .into_iter()
-                .filter(|e| keeps(&e.entity))
-                .map(|e| e.handle)
-                .collect();
-        }
-    }
-
-    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
-        CmdResult::NeedPoint
-    }
-
     fn needs_entity_pick(&self) -> bool {
         self.asking.is_none() && matches!(self.step(), Some(Step::Picks { .. }))
     }
@@ -525,6 +532,47 @@ impl CadCommand for SurfaceCommand {
     fn entity_pick_options_mut(&mut self) -> Option<&mut dyn crate::command::EntityPickOptions> {
         Some(self)
     }
+
+    fn selection_entities(&self) -> Option<&dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_entities_mut(&mut self) -> Option<&mut dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for SurfaceCommand {
+    fn is_selection_gathering(&self) -> bool {
+        self.asking.is_none() && matches!(self.step(), Some(Step::Objects { .. }))
+    }
+    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
+        CmdResult::NeedPoint
+    }
+}
+
+impl crate::command::SelectionEntities for SurfaceCommand {
+    fn needs_selection_entities(&self) -> bool {
+        true
+    }
+    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
+        if let Some(Step::Objects { filter, slot, .. }) = self.step() {
+            let keeps = filter.keeps();
+            self.request.objects[slot] = entities
+                .into_iter()
+                .filter(|e| keeps(&e.entity))
+                .map(|e| e.handle)
+                .collect();
+        }
+    }
 }
 
 impl crate::command::EntityPickOptions for SurfaceCommand {
@@ -536,6 +584,19 @@ impl crate::command::EntityPickOptions for SurfaceCommand {
     }
     fn entity_pick_highlights_hover(&self) -> bool {
         true
+    }
+    fn entity_pick_part(&self) -> Option<crate::scene::sub_select::PartPick> {
+        self.asking.is_none().then(|| self.step().and_then(Step::part)).flatten()
+    }
+    fn entity_picked_parts(&self) -> Vec<(Handle, DVec3, crate::scene::sub_select::PartPick)> {
+        let mut parts = Vec::new();
+        for step in &self.steps[..=self.at.min(self.steps.len().saturating_sub(1))] {
+            if let (Step::Picks { slot, .. }, Some(part)) = (step, step.part()) {
+                let picks = self.request.picks.get(*slot).map_or(&[][..], |picks| &picks[..]);
+                parts.extend(picks.iter().map(|&(handle, point)| (handle, point, part)));
+            }
+        }
+        parts
     }
 }
 

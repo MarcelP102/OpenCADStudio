@@ -100,6 +100,14 @@ pub(crate) const APP_VARS: &[AppVar] = &[
         run: setvar_hpassoc,
     },
     AppVar {
+        names: &["XREFNOTIFY"],
+        run: setvar_xrefnotify,
+    },
+    AppVar {
+        names: &["XNOTIFYTIME"],
+        run: setvar_xnotifytime,
+    },
+    AppVar {
         names: &["HPGAPTOL"],
         run: setvar_hpgaptol,
     },
@@ -511,7 +519,7 @@ fn setvar_quadwidth(
         Some(v) => match v.parse::<u8>() {
             Ok(width) => {
                 let width = crate::app::settings::clamp_quad_width(width);
-                app.quad_menu.quad_width = width;
+                app.prefs.quad_width = width;
                 Ok((format!("QUADWIDTH = {width}"), true))
             }
             _ => Err(format!(
@@ -520,7 +528,7 @@ fn setvar_quadwidth(
                 crate::app::settings::QUAD_WIDTH_MAX
             )),
         },
-        None => Ok((format!("QUADWIDTH = {}", app.quad_menu.quad_width), false)),
+        None => Ok((format!("QUADWIDTH = {}", app.prefs.quad_width), false)),
     }
 }
 
@@ -817,6 +825,40 @@ fn setvar_hpassoc(
             format!("HPASSOC = {}", u8::from(app.prefs.hatch_associative)),
             false,
         )),
+    }
+}
+
+/// XREFNOTIFY: 0 off, 1 and 2 report changed references.
+fn setvar_xrefnotify(
+    app: &mut OpenCADStudio,
+    _i: usize,
+    _name: &String,
+    value: &Option<String>,
+) -> Outcome {
+    match value.as_deref().map(|v| v.trim().parse::<u8>()) {
+        Some(Ok(v @ 0..=2)) => {
+            app.prefs.xref_notify = v;
+            Ok((format!("XREFNOTIFY = {v}"), true))
+        }
+        Some(_) => Err("SETVAR: 0, 1 or 2 required.".into()),
+        None => Ok((format!("XREFNOTIFY = {}", app.prefs.xref_notify), false)),
+    }
+}
+
+/// XNOTIFYTIME: minutes between the checks for changed references.
+fn setvar_xnotifytime(
+    app: &mut OpenCADStudio,
+    _i: usize,
+    _name: &String,
+    value: &Option<String>,
+) -> Outcome {
+    match value.as_deref().map(|v| v.trim().parse::<u32>()) {
+        Some(Ok(v @ 1..=10080)) => {
+            app.prefs.xref_notify_minutes = v;
+            Ok((format!("XNOTIFYTIME = {v}"), true))
+        }
+        Some(_) => Err("SETVAR: 1 to 10080 required.".into()),
+        None => Ok((format!("XNOTIFYTIME = {}", app.prefs.xref_notify_minutes), false)),
     }
 }
 
@@ -1661,6 +1703,10 @@ pub(crate) const COMMAND_VARS: &[CommandVar] = &[
         run: setvar_cetransparency,
     },
     CommandVar {
+        names: &["CELWEIGHT"],
+        run: setvar_celweight,
+    },
+    CommandVar {
         names: &["PDFIMPORTMODE", "PDFIMPORTFILTER", "PDFIMPORTLAYERS"],
         run: setvar_pdfimportmode,
     },
@@ -1881,7 +1927,7 @@ fn setvar_cannoscale(
     value: &Option<String>,
     _cmd: &str,
 ) -> Option<Task<Message>> {
-    Some(app.annotation_setvar(i, &name, value.as_deref()))
+    Some(app.annotation_setvar(i, name, value.as_deref()))
 }
 
 /// GROUPDISPLAYMODE.
@@ -1904,7 +1950,7 @@ fn setvar_logfilemode(
     value: &Option<String>,
     cmd: &str,
 ) -> Option<Task<Message>> {
-    app.log_file_setvar(&name, value.as_deref());
+    app.log_file_setvar(name, value.as_deref());
     Some(app.finish_dispatch(cmd))
 }
 
@@ -1991,15 +2037,60 @@ fn setvar_xdwgfadectl(
                 app.command_line
                     .push_rejection("Requires an integer between -90 and 90.");
                 app.command_line.push_output(
-                    &crate::ui::command_line::value_prompt(&name, &current),
+                    &crate::ui::command_line::value_prompt(name, &current),
                 );
                 app.pending.pending_setvar = Some(name.clone());
             }
         }
     } else {
         app.command_line.push_output(
-            &crate::ui::command_line::value_prompt(&name, &current),
+            &crate::ui::command_line::value_prompt(name, &current),
         );
+        app.pending.pending_setvar = Some(name.clone());
+    }
+    Some(app.finish_dispatch(cmd))
+}
+
+/// A CELWEIGHT value: -1 ByLayer, -2 ByBlock, -3 Default, or one of the
+/// standard lineweights in hundredths of a millimetre.
+fn parse_celweight(value: &str) -> Option<i16> {
+    let v = value.trim().parse::<i16>().ok()?;
+    match v {
+        -3..=-1 => Some(v),
+        0.. => crate::ui::window::attman_dialog::parse_lineweight(&format!("{}", f64::from(v) / 100.0))
+            .filter(|weight| weight.value() == v)
+            .map(|_| v),
+        _ => None,
+    }
+}
+
+/// CELWEIGHT: the lineweight new objects get.
+fn setvar_celweight(
+    app: &mut OpenCADStudio,
+    i: usize,
+    name: &String,
+    value: &Option<String>,
+    cmd: &str,
+) -> Option<Task<Message>> {
+    let current = app.tabs[i].scene.session.document.header.current_line_weight;
+    if let Some(value) = &value {
+        match parse_celweight(value) {
+            Some(weight) => {
+                if current != weight {
+                    app.push_undo_snapshot(i, name);
+                    app.tabs[i].scene.session.document.header.current_line_weight = weight;
+                    app.tabs[i].dirty = true;
+                    app.refresh_properties();
+                }
+                app.command_line.push_output(&format!("CELWEIGHT = {weight}"));
+            }
+            None => app.command_line.push_rejection(
+                "CELWEIGHT: expected ByLayer (-1), ByBlock (-2), Default (-3) or a standard lineweight in hundredths of a millimetre.",
+            ),
+        }
+    } else {
+        app.command_line
+            .push_output(&crate::ui::command_line::value_prompt("CELWEIGHT", &current.to_string()));
         app.pending.pending_setvar = Some(name.clone());
     }
     Some(app.finish_dispatch(cmd))
@@ -2086,7 +2177,7 @@ fn setvar_pdfimportmode(
     } else {
         app.command_line
             .push_output(&crate::ui::command_line::value_prompt(
-                &name, &current,
+                name, &current,
             ));
         app.pending.pending_setvar = Some(name.clone());
     }
@@ -2177,13 +2268,13 @@ fn setvar_pdfshxlayer(
                 crate::t!("Requires 0 or 1 only, or option keyword.").as_ref(),
             );
             app.command_line.push_output(
-                &crate::ui::command_line::value_prompt(&name, &current),
+                &crate::ui::command_line::value_prompt(name, &current),
             );
             app.pending.pending_setvar = Some(name.clone());
         }
         None => {
             app.command_line.push_output(
-                &crate::ui::command_line::value_prompt(&name, &current),
+                &crate::ui::command_line::value_prompt(name, &current),
             );
             app.pending.pending_setvar = Some(name.clone());
         }
@@ -2224,13 +2315,13 @@ fn setvar_ucsortho(
             app.command_line
                 .push_rejection(crate::t!("Requires 0 or 1 only.").as_ref());
             app.command_line.push_output(
-                &crate::ui::command_line::value_prompt(&name, &current),
+                &crate::ui::command_line::value_prompt(name, &current),
             );
             app.pending.pending_setvar = Some(name.clone());
         }
         None => {
             app.command_line.push_output(
-                &crate::ui::command_line::value_prompt(&name, &current),
+                &crate::ui::command_line::value_prompt(name, &current),
             );
             app.pending.pending_setvar = Some(name.clone());
         }
@@ -2296,7 +2387,7 @@ fn setvar_surfaceassociativity(
     value: &Option<String>,
     cmd: &str,
 ) -> Option<Task<Message>> {
-    use crate::scene::model::sweep_model;
+    
     let current = i16::from(app.prefs.surface_associativity);
     match value
         .as_deref()
@@ -2717,7 +2808,7 @@ fn setvar_pdfosnap(
     } else {
         app.command_line
             .push_output(&crate::ui::command_line::value_prompt(
-                &name, &current,
+                name, &current,
             ));
         app.pending.pending_setvar = Some(name.clone());
     }
@@ -3526,7 +3617,7 @@ fn setvar_frame(
                 app.pending.pending_setvar = Some(name.clone());
             }
         }
-        return Some(app.finish_dispatch(cmd));
+        Some(app.finish_dispatch(cmd))
     
 }
 
@@ -3770,7 +3861,7 @@ fn setvar_pellipse(
 ) -> Option<Task<Message>> {
     let name = name.clone();
     let value = value.clone();
-    if !(name == "PELLIPSE") {
+    if name != "PELLIPSE" {
         return None;
     }
     use crate::modules::draw::defaults;
@@ -3958,7 +4049,7 @@ fn setvar_view_grid(
             .command_line
             .push_rejection(crate::t!("Requires 0 or 1").as_ref()),
     }
-    return Some(Task::none());
+    Some(Task::none())
 }
 
 /// COLORSCHEME, the interface theme (`commands::view`).

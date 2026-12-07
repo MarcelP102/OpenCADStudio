@@ -470,15 +470,6 @@ impl CadCommand for DashBlockCommand {
         }
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        matches!(self.step, BlockStep::Objects)
-    }
-
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
-        self.handles = handles;
-        CmdResult::NeedPoint
-    }
-
     fn on_enter(&mut self) -> CmdResult {
         match self.step {
             BlockStep::Name => CmdResult::ReportError("Invalid block name.".to_string()),
@@ -498,6 +489,24 @@ impl CadCommand for DashBlockCommand {
 
     fn on_escape(&mut self) -> CmdResult {
         CmdResult::Cancel
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for DashBlockCommand {
+    fn is_selection_gathering(&self) -> bool {
+        matches!(self.step, BlockStep::Objects)
+    }
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        self.handles = handles;
+        CmdResult::NeedPoint
     }
 }
 
@@ -733,15 +742,6 @@ impl CadCommand for DashWblockCommand {
         CmdResult::NeedPoint
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        matches!(self.step, WblockStep::Objects)
-    }
-
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
-        self.handles = handles;
-        CmdResult::NeedPoint
-    }
-
     fn on_enter(&mut self) -> CmdResult {
         match self.step {
             WblockStep::File => CmdResult::Cancel,
@@ -767,6 +767,24 @@ impl CadCommand for DashWblockCommand {
 
     fn on_escape(&mut self) -> CmdResult {
         CmdResult::Cancel
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for DashWblockCommand {
+    fn is_selection_gathering(&self) -> bool {
+        matches!(self.step, WblockStep::Objects)
+    }
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        self.handles = handles;
+        CmdResult::NeedPoint
     }
 }
 
@@ -903,7 +921,8 @@ enum AttsyncStep {
 pub struct AttsyncCommand {
     step: AttsyncStep,
     table: BlockTable,
-    /// Block name of each block reference, for picks.
+    /// Block name of each block reference, for picks: a dynamic block's
+    /// reference carries its definition's name, not its anonymous `*U` copy.
     reference_blocks: rustc_hash::FxHashMap<Handle, String>,
     picked: String,
 }
@@ -922,18 +941,25 @@ impl AttsyncCommand {
         format!("Attributed blocks: {}", self.table.attributed.join(", "))
     }
 
+    /// Sync the attributed blocks `name` names; `*`, `?` and commas match
+    /// several, so `*` syncs every attributed block.
     fn sync(&self, name: &str) -> CmdResult {
-        match self
+        let blocks: Vec<&str> = self
             .table
             .attributed
             .iter()
-            .find(|n| n.eq_ignore_ascii_case(name))
-        {
-            Some(block) => CmdResult::Dispatch(format!("_ATTSYNCBLOCK {block}")),
-            None => CmdResult::Measurement(format!(
+            .filter(|n| {
+                name.split(',')
+                    .any(|p| crate::io::xref_model::wildcard_match(n, p.trim()))
+            })
+            .map(String::as_str)
+            .collect();
+        if blocks.is_empty() {
+            return CmdResult::Measurement(format!(
                 "Block table contains no attributed block named {name}."
-            )),
+            ));
         }
+        CmdResult::Dispatch(format!("_ATTSYNCBLOCK {}", blocks.join("\t")))
     }
 }
 
@@ -1056,21 +1082,48 @@ impl CadCommand for AttsyncCommand {
 #[derive(Clone, Debug)]
 enum BlockReplaceStep {
     Old,
+    /// The block to replace is taken from a reference picked in the drawing.
+    OldPick,
     New(String),
+    NewPick(String),
+    Purge(String, String),
 }
 
-/// BLOCKREPLACE — ask for the old block, then the new one, and hand the pair
-/// to the app, which retargets every reference and rebuilds its attributes.
+/// BLOCKREPLACE — ask for the old block, then the new one (typed, or taken
+/// from a picked reference), then whether to purge the old definition, and
+/// hand them to the app, which retargets every reference and rebuilds its
+/// attributes. With block references preselected, only those are replaced
+/// (they may show different blocks) and the old block is not asked for.
 pub struct BlockReplaceCommand {
     step: BlockReplaceStep,
     table: BlockTable,
+    /// The block each reference in the drawing shows.
+    reference_blocks: rustc_hash::FxHashMap<Handle, String>,
+    /// The preselected references to replace; empty = every reference of
+    /// the named block.
+    selected: Vec<Handle>,
 }
 
 impl BlockReplaceCommand {
-    pub fn new(table: BlockTable) -> Self {
+    pub fn new(
+        table: BlockTable,
+        reference_blocks: rustc_hash::FxHashMap<Handle, String>,
+        preselected: &[Handle],
+    ) -> Self {
+        let selected: Vec<Handle> = preselected
+            .iter()
+            .copied()
+            .filter(|handle| reference_blocks.contains_key(handle))
+            .collect();
         Self {
-            step: BlockReplaceStep::Old,
+            step: if selected.is_empty() {
+                BlockReplaceStep::Old
+            } else {
+                BlockReplaceStep::New(String::new())
+            },
             table,
+            reference_blocks,
+            selected,
         }
     }
 
@@ -1090,6 +1143,20 @@ impl BlockReplaceCommand {
             .find(|(block, _)| block.eq_ignore_ascii_case(name))
             .map(|(block, _)| block.clone())
     }
+
+    fn picking(&self) -> bool {
+        matches!(self.step, BlockReplaceStep::OldPick | BlockReplaceStep::NewPick(_))
+    }
+
+    /// The step after `block` was named or picked.
+    fn take(&mut self, block: String) -> CmdResult {
+        self.step = match &self.step {
+            BlockReplaceStep::Old | BlockReplaceStep::OldPick => BlockReplaceStep::New(block),
+            BlockReplaceStep::New(old) | BlockReplaceStep::NewPick(old) => BlockReplaceStep::Purge(old.clone(), block),
+            BlockReplaceStep::Purge(..) => return CmdResult::NeedPoint,
+        };
+        CmdResult::NeedPoint
+    }
 }
 
 impl CadCommand for BlockReplaceCommand {
@@ -1099,27 +1166,67 @@ impl CadCommand for BlockReplaceCommand {
 
     fn prompt(&self) -> String {
         match &self.step {
-            BlockReplaceStep::Old => "Enter name of the block to replace or [?]:".to_string(),
+            BlockReplaceStep::Old => "Enter name of the block to replace or [?/Pick]:".to_string(),
+            BlockReplaceStep::OldPick | BlockReplaceStep::NewPick(_) => "Select a block reference:".to_string(),
+            BlockReplaceStep::New(_) if !self.selected.is_empty() => format!(
+                "Enter name of the block to replace the {} selected reference(s) with or [?/Pick]:",
+                self.selected.len()
+            ),
             BlockReplaceStep::New(old) => {
-                format!("Enter name of the block to replace {old} with or [?]:")
+                format!("Enter name of the block to replace {old} with or [?/Pick]:")
             }
+            BlockReplaceStep::Purge(..) => "Purge unreferenced items when finished? [Yes/No] <Yes>:".to_string(),
         }
     }
 
     fn options(&self) -> Vec<CmdOption> {
-        vec![CmdOption::new("?", "?")]
+        match self.step {
+            BlockReplaceStep::Old | BlockReplaceStep::New(_) => vec![CmdOption::new("?", "?"), CmdOption::new("Pick", "P")],
+            BlockReplaceStep::Purge(..) => vec![CmdOption::new("Yes", "Y"), CmdOption::new("No", "N")],
+            BlockReplaceStep::OldPick | BlockReplaceStep::NewPick(_) => Vec::new(),
+        }
     }
 
     fn wants_text_input(&self) -> bool {
-        true
+        !self.picking()
     }
 
     fn input_kind(&self) -> InputKind {
-        InputKind::FreeText
+        match self.step {
+            BlockReplaceStep::OldPick | BlockReplaceStep::NewPick(_) => InputKind::Point,
+            BlockReplaceStep::Purge(..) => InputKind::SingleToken,
+            _ => InputKind::FreeText,
+        }
+    }
+
+    fn needs_entity_pick(&self) -> bool {
+        self.picking()
+    }
+
+    fn on_entity_pick(&mut self, handle: Handle, _pt: DVec3) -> CmdResult {
+        match self.reference_blocks.get(&handle).cloned() {
+            Some(block) => self.take(block),
+            None => CmdResult::ReportError("The object is not a block reference.".to_string()),
+        }
     }
 
     fn on_text_input(&mut self, text: &str) -> Option<CmdResult> {
         let name = text.trim();
+        if let BlockReplaceStep::Purge(old, new) = &self.step {
+            let purge = match name.to_ascii_uppercase().as_str() {
+                "" | "Y" | "YES" => "Y",
+                "N" | "NO" => "N",
+                _ => return Some(CmdResult::ReportError("Invalid option keyword.".to_string())),
+            };
+            let handles: Vec<String> = self.selected.iter().map(|h| format!("{:X}", h.value())).collect();
+            return Some(CmdResult::Dispatch(format!(
+                "_BLOCKREPLACE_APPLY {old}\t{new}\t{purge}\t{}",
+                handles.join(" ")
+            )));
+        }
+        if self.picking() {
+            return None;
+        }
         if name == "?" {
             return Some(CmdResult::ReportMeasurement(format!(
                 "Blocks: {}",
@@ -1130,29 +1237,31 @@ impl CadCommand for BlockReplaceCommand {
             return Some(CmdResult::Cancel);
         }
         let Some(block) = self.resolve(name) else {
+            if matches!(name.to_ascii_uppercase().as_str(), "P" | "PICK") {
+                self.step = match &self.step {
+                    BlockReplaceStep::New(old) => BlockReplaceStep::NewPick(old.clone()),
+                    _ => BlockReplaceStep::OldPick,
+                };
+                return Some(CmdResult::NeedPoint);
+            }
             return Some(CmdResult::ReportError(format!(
                 "Block table contains no block named {name}."
             )));
         };
-        match &self.step {
-            BlockReplaceStep::Old => {
-                self.step = BlockReplaceStep::New(block);
-                Some(CmdResult::NeedPoint)
-            }
-            BlockReplaceStep::New(old) => {
-                let old = old.clone();
-                Some(CmdResult::Dispatch(format!(
-                    "_BLOCKREPLACE_APPLY {old}\t{block}"
-                )))
-            }
-        }
+        Some(self.take(block))
     }
 
     fn on_point(&mut self, _pt: DVec3) -> CmdResult {
+        if self.picking() {
+            return CmdResult::ReportError("Error selecting entity.".to_string());
+        }
         CmdResult::NeedPoint
     }
 
     fn on_enter(&mut self) -> CmdResult {
+        if self.picking() {
+            return CmdResult::Cancel;
+        }
         self.on_text_input("").unwrap_or(CmdResult::Cancel)
     }
 }

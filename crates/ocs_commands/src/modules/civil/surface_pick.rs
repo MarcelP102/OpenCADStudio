@@ -42,16 +42,17 @@ fn outline(kind: &str, points: &[[f64; 2]]) -> CmdResult {
 }
 
 /// The vertices of a closed polyline, `None` for anything else.
-fn closed_outline(entity: &EntityType) -> Option<Vec<[f64; 2]>> {
+pub(crate) fn closed_outline(entity: &EntityType) -> Option<Vec<[f64; 2]>> {
     match entity {
         EntityType::LwPolyline(p) if p.is_closed && p.vertices.len() >= 3 => Some(p.vertices.iter().map(|v| [v.location.x, v.location.y]).collect()),
         EntityType::Polyline3D(p) if p.is_closed() && p.vertices.len() >= 3 => Some(p.vertices.iter().map(|v| [v.position.x, v.position.y]).collect()),
+        EntityType::Polyline2D(p) if p.is_closed() && p.vertices.len() >= 3 => Some(p.vertices.iter().map(|v| [v.location.x, v.location.y]).collect()),
         _ => None,
     }
 }
 
 /// Whether `p` lies inside the outline (even-odd).
-fn inside(o: &[[f64; 2]], p: [f64; 2]) -> bool {
+pub fn inside(o: &[[f64; 2]], p: [f64; 2]) -> bool {
     let mut c = false;
     for k in 0..o.len() {
         let (a, b) = (o[k], o[(k + 1) % o.len()]);
@@ -89,20 +90,6 @@ impl CadCommand for CropAreaCommand {
 
     fn input_kind(&self) -> InputKind {
         InputKind::Point
-    }
-
-    // Object: a full object selection (picks, windows, Last, ...) until
-    // Enter; only closed outlines bound an area.
-    fn is_selection_gathering(&self) -> bool {
-        self.mode == Mode::Object && !self.in_point
-    }
-
-    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
-        self.outlines = entities.iter().filter_map(|e| closed_outline(&e.entity)).collect();
-    }
-
-    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
-        CmdResult::NeedPoint
     }
 
     fn on_text_input(&mut self, text: &str) -> Option<CmdResult> {
@@ -158,5 +145,38 @@ impl CadCommand for CropAreaCommand {
 
     fn on_escape(&mut self) -> CmdResult {
         CmdResult::Dispatch(format!("{CROP_AREA_PICKED} cancel"))
+    }
+
+    fn selection_entities(&self) -> Option<&dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_entities_mut(&mut self) -> Option<&mut dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for CropAreaCommand {
+    // Object: a full object selection (picks, windows, Last, ...) until
+    // Enter; only closed outlines bound an area.
+    fn is_selection_gathering(&self) -> bool {
+        self.mode == Mode::Object && !self.in_point
+    }
+    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
+        CmdResult::NeedPoint
+    }
+}
+
+impl crate::command::SelectionEntities for CropAreaCommand {
+    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
+        self.outlines = entities.iter().filter_map(|e| closed_outline(&e.entity)).collect();
     }
 }

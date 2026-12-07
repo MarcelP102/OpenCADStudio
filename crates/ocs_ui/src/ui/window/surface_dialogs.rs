@@ -2,7 +2,7 @@
 //! layer list and Name Template steps), Select Grading Group and Create
 //! Corridor Surfaces.
 
-use iced::widget::{Space, button, checkbox, column, container, pick_list, row, scrollable, text, text_input};
+use iced::widget::{Space, button, column, container, pick_list, row, scrollable, text, text_input};
 use iced::{Background, Border, Element, Fill, Length, Theme};
 
 use crate::ui::message::Message;
@@ -129,6 +129,115 @@ pub enum Purpose {
     Create,
     /// A static copy of a grading group's surface (the group's record).
     Detach(u64),
+    /// A TIN surface from the points of the drawing's point clouds.
+    PointCloud,
+}
+
+/// How Create Surface from Point Cloud weeds out the points off the ground.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudFilter {
+    PlanarAverage,
+    Kriging,
+    None,
+}
+
+/// What a row of Create Surface from Point Cloud takes its points from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudArea {
+    Cloud,
+    Window,
+    Polygon,
+    Polyline,
+}
+
+impl CloudArea {
+    pub fn label(self) -> &'static str {
+        match self {
+            CloudArea::Cloud => "Point cloud",
+            CloudArea::Window => "Window area",
+            CloudArea::Polygon => "Polygon area",
+            CloudArea::Polyline => "Polyline area",
+        }
+    }
+}
+
+/// One selection of Create Surface from Point Cloud: a cloud (with its
+/// name) or an area over every cloud, its points (placed), each point's
+/// octree node and place in it, the distance between points it is thinned
+/// to and the points that leaves.
+#[derive(Debug, Clone)]
+pub struct CloudRow {
+    pub area: CloudArea,
+    pub cloud: String,
+    pub points: std::sync::Arc<Vec<[f64; 3]>>,
+    /// Per point: its node (in `nodes`) and its rank among the node's
+    /// points (coarse level first).
+    pub ranks: std::sync::Arc<Vec<(u32, u32)>>,
+    pub nodes: std::sync::Arc<Vec<crate::scene::model::point_cloud::OctreeNode>>,
+    pub distance: String,
+    pub kept: std::sync::Arc<Vec<[f64; 3]>>,
+}
+
+impl CloudRow {
+    /// Measured: a selection starts at the finest spacing of its clouds,
+    /// with every point it holds.
+    pub fn new(area: CloudArea, cloud: String, points: Vec<[f64; 3]>, ranks: Vec<(u32, u32)>, nodes: std::sync::Arc<Vec<crate::scene::model::point_cloud::OctreeNode>>) -> Self {
+        // Only the nodes its points come from: a cloud's row starts at that
+        // cloud's spacing, not the finest of every cloud in the drawing.
+        let mut used = vec![false; nodes.len()];
+        for (node, _) in &ranks {
+            if let Some(u) = used.get_mut(*node as usize) {
+                *u = true;
+            }
+        }
+        let spacing = nodes.iter().zip(&used).filter(|(n, u)| **u && !n.range.is_empty()).map(|(n, _)| n.spacing()).fold(f64::MAX, f64::min);
+        let points = std::sync::Arc::new(points);
+        CloudRow {
+            area,
+            cloud,
+            kept: points.clone(),
+            points,
+            ranks: std::sync::Arc::new(ranks),
+            nodes,
+            distance: if spacing < f64::MAX { spacing.to_string() } else { String::new() },
+        }
+    }
+
+    /// The distance typed: a positive number thins the points again, each
+    /// octree node keeping its coarsest points.
+    pub fn set_distance(&mut self, text: String) {
+        if let Some(d) = text.trim().parse::<f64>().ok().filter(|d| *d > 0.0) {
+            let keep: Vec<usize> = self.nodes.iter().map(|n| n.kept(d)).collect();
+            self.kept = std::sync::Arc::new(
+                self.points.iter().zip(self.ranks.iter()).filter(|(_, (node, rank))| keep.get(*node as usize).is_some_and(|k| (*rank as usize) < *k)).map(|(p, _)| *p).collect(),
+            );
+        }
+        self.distance = text;
+    }
+
+    /// The share of its points the row keeps, as the reference writes it
+    /// ("3.468597849312", "100").
+    pub fn percentage(&self) -> String {
+        let p = self.kept.len() as f64 * 100.0 / self.points.len().max(1) as f64;
+        let s = format!("{p:.12}");
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    }
+}
+
+/// The selections Create Surface from Point Cloud makes the surface of,
+/// and the one picked in its list.
+#[derive(Debug, Clone, Default)]
+pub struct CloudSelection {
+    pub rows: Vec<CloudRow>,
+    pub selected: Option<usize>,
+}
+
+impl CloudSelection {
+    /// Every row's points; rows that overlap count (and give) theirs each
+    /// (measured: the total is the rows' sum).
+    pub fn points(&self) -> Vec<[f64; 3]> {
+        self.rows.iter().flat_map(|r| r.kept.iter().copied()).collect()
+    }
 }
 
 /// Create Surface.
@@ -165,6 +274,9 @@ pub struct CreateSurfaceWindow {
     pub fill: String,
     pub layer_step: Option<ObjectLayerStep>,
     pub name_step: Option<NameStep>,
+    /// Create Surface from Point Cloud's points and filter.
+    pub cloud: CloudSelection,
+    pub filter: CloudFilter,
     pub error: Option<String>,
 }
 
@@ -281,6 +393,16 @@ impl CropSurfaceWindow {
 #[derive(Debug, Clone)]
 pub enum SurfaceDialogMsg {
     Kind(SurfaceKind),
+    Filter(CloudFilter),
+    /// A point cloud selection's row picked, its distance typed, a cloud or
+    /// an area added, the picked row removed.
+    CloudRowPick(usize),
+    CloudDistance(usize, String),
+    CloudAddCloud,
+    CloudAddArea,
+    CloudRemove,
+    /// The DEM file picked for Create Surface from DEM.
+    DemFile(String),
     Description(String),
     Style(String),
     Material(String),
@@ -464,6 +586,65 @@ fn segmented<'a>(options: Vec<(String, bool, Option<Message>)>) -> Element<'a, M
         .into()
 }
 
+/// The selections, each with its points, share and distance; buttons add a
+/// cloud or an area and remove the picked row; the total under them.
+fn cloud_rows<'a>(selection: &'a CloudSelection) -> Element<'a, Message> {
+    let tool = |label: String, m: Option<SurfaceDialogMsg>| button(small(label)).on_press_maybe(m.map(msg)).style(button_style(false)).padding([4, 10]);
+    let tools = row![
+        tool(t!("Add point cloud").into_owned(), Some(SurfaceDialogMsg::CloudAddCloud)),
+        tool(t!("Add area").into_owned(), Some(SurfaceDialogMsg::CloudAddArea)),
+        tool(t!("Remove").into_owned(), selection.selected.map(|_| SurfaceDialogMsg::CloudRemove)),
+    ]
+    .spacing(6);
+    let mut rows = column![row![
+        small(t!("Selection").into_owned()).width(95),
+        small(t!("Point Cloud Name").into_owned()).width(Fill),
+        small(t!("Points Selected").into_owned()).width(80),
+        small(t!("Percentage to Import").into_owned()).width(115),
+        small(t!("Distance Between Points").into_owned()).width(110),
+    ]
+    .spacing(8)]
+    .spacing(4);
+    for (k, r) in selection.rows.iter().enumerate() {
+        // The whole name, wrapped within its column so it never runs into
+        // the point count.
+        let name = match r.cloud.is_empty() {
+            true => String::new(),
+            false => format!("<{}>", r.cloud),
+        };
+        let line = row![
+            small(t!(r.area.label()).into_owned()).width(95),
+            small(name).width(Fill).wrapping(iced::widget::text::Wrapping::WordOrGlyph),
+            small(r.kept.len().to_string()).width(80),
+            small(format!("{}%", r.percentage())).width(115),
+        ]
+        .spacing(8)
+        .align_y(iced::Center);
+        let picked = selection.selected == Some(k);
+        rows = rows.push(
+            row![
+                button(line).on_press(msg(SurfaceDialogMsg::CloudRowPick(k))).style(button_style(picked)).padding([2, 4]).width(Fill),
+                text_input("", &r.distance).size(11).padding([3, 6]).width(110).style(field_style).on_input(move |s| msg(SurfaceDialogMsg::CloudDistance(k, s))),
+            ]
+            .spacing(8)
+            .align_y(iced::Center),
+        );
+    }
+    let total: usize = selection.rows.iter().map(|r| r.kept.len()).sum();
+    column![tools, rows, small(format!("{} {total}", t!("Total number of points selected:")))].spacing(8).into()
+}
+
+/// The filters; only No filter is made so far.
+// ponytail: planar average and kriging remove points under the surface by
+// rules not worked out yet; offer them once they are.
+fn cloud_filter<'a>(current: CloudFilter) -> Element<'a, Message> {
+    segmented(vec![
+        (t!("Planar average").into_owned(), current == CloudFilter::PlanarAverage, None),
+        (t!("Kriging interpolation").into_owned(), current == CloudFilter::Kriging, None),
+        (t!("No filter").into_owned(), current == CloudFilter::None, Some(msg(SurfaceDialogMsg::Filter(CloudFilter::None)))),
+    ])
+}
+
 pub fn view_create<'a>(state: &'a CreateSurfaceWindow, sizing: crate::ui::modal::ModalSizing) -> Element<'a, Message> {
     if let Some(step) = &state.layer_step {
         return match &step.list {
@@ -481,12 +662,14 @@ pub fn view_create<'a>(state: &'a CreateSurfaceWindow, sizing: crate::ui::modal:
             .map(|k| (t!(k.label()).into_owned(), k == state.kind, Some(msg(SurfaceDialogMsg::Kind(k)))))
             .collect(),
     );
-    let layer = row![
-        container(small(state.layer.clone())).padding([4, 8]).width(Fill).style(crate::ui::window::pdf_dialogs::well_style),
-        button(crate::ui::icons::themed(LAYER_ICON, 13.0)).on_press(msg(SurfaceDialogMsg::OpenLayer)).style(button_style(false)).padding([3, 7]),
-    ]
-    .spacing(6)
-    .align_y(iced::Center);
+    let cloud = state.purpose == Purpose::PointCloud;
+    let mut layer = row![container(small(state.layer.clone())).padding([4, 8]).width(Fill).style(crate::ui::window::pdf_dialogs::well_style)]
+        .spacing(6)
+        .align_y(iced::Center);
+    // Measured: the point cloud surface's layer is shown, not picked.
+    if !cloud {
+        layer = layer.push(button(crate::ui::icons::themed(LAYER_ICON, 13.0)).on_press(msg(SurfaceDialogMsg::OpenLayer)).style(button_style(false)).padding([3, 7]));
+    }
     let style = state.styles.get(state.style).map(|s| s.0.clone()).unwrap_or_default();
     let material = state.materials.get(state.material).map(|m| t!(m.0.as_str()).into_owned()).unwrap_or_default();
     let information = column![
@@ -499,12 +682,21 @@ pub fn view_create<'a>(state: &'a CreateSurfaceWindow, sizing: crate::ui::modal:
         ),
     ]
     .spacing(6);
-    let mut body = column![
-        heading(t!("Create Surface").into_owned(), t!("Selecting OK will create a new surface.").into_owned()),
-        card(t!("Type").into_owned(), kinds),
-        card(t!("Surface layer").into_owned(), layer),
-        card(t!("Information").into_owned(), information),
-    ]
+    let mut body = match cloud {
+        true => column![
+            heading(t!("Create TIN Surface from Point Cloud").into_owned(), t!("The surface is made of the points the picked area holds.").into_owned()),
+            card(t!("Surface layer").into_owned(), layer),
+            card(t!("Information").into_owned(), information),
+            card(t!("Point Cloud Selection").into_owned(), cloud_rows(&state.cloud)),
+            card(t!("Non-Ground Point Filtering").into_owned(), cloud_filter(state.filter)),
+        ],
+        false => column![
+            heading(t!("Create Surface").into_owned(), t!("Selecting OK will create a new surface.").into_owned()),
+            card(t!("Type").into_owned(), kinds),
+            card(t!("Surface layer").into_owned(), layer),
+            card(t!("Information").into_owned(), information),
+        ],
+    }
     .spacing(10);
     if state.kind.is_grid() {
         body = body.push(card(

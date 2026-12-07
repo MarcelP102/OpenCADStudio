@@ -265,11 +265,13 @@ pub fn properties(ins: &Insert) -> Vec<PropSection> {
     let attrs: Vec<Property> = ins
         .attributes
         .iter()
-        .map(|a| Property {
+        .enumerate()
+        .map(|(i, a)| Property {
             label: a.tag.clone(),
             field: "attr",
             value: PropValue::AttrText {
                 tag: a.tag.clone(),
+                nth: ins.attributes[..i].iter().filter(|b| b.tag == a.tag).count(),
                 value: a.value.clone(),
             },
         })
@@ -501,7 +503,7 @@ pub fn block_base_point_parameter(
         .iter()
         .find_map(|node| match document.objects.get(&node.expression) {
             Some(ObjectType::DynamicBlock(object)) if object.owner == graph => match &object.data {
-                DynamicBlockData::BasePointParameter(p) => Some((object.handle, p)),
+                DynamicBlockData::BasePointParameter(p) => Some((object.handle, &**p)),
                 _ => None,
             },
             _ => None,
@@ -519,12 +521,6 @@ mod tests {
         let mut att = AttributeEntity::new(tag.to_string(), format!("{tag}-value"));
         att.insertion_point = Vector3::new(x, y, 0.0);
         att.alignment_point = Vector3::new(x, y, 0.0);
-        att
-    }
-
-    fn one_character_attribute(tag: &str, x: f64) -> AttributeEntity {
-        let mut att = attribute(tag, x, 0.0);
-        att.value = "X".into();
         att
     }
 

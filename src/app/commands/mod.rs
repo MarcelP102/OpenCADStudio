@@ -12,6 +12,8 @@ mod attman;
 mod block_cmdline;
 mod blocks;
 pub(crate) mod blockvars;
+#[cfg(test)]
+mod celweight_tests;
 pub(crate) mod center_vars;
 pub(crate) mod purge;
 #[cfg(test)]
@@ -76,19 +78,20 @@ pub(in crate::app) use modemacro::diesel;
 mod layer_variable;
 mod log_file;
 mod mleader_layer;
-pub(crate) use log_file::write_line as write_log_line;
 pub(crate) use log_file::{
-    log_file_folder_setting, log_file_mode, set_log_file_folder, set_log_file_mode,
+    set_log_file_folder, set_log_file_mode,
 };
 mod anno_scale_prompt;
 mod surface_list;
+mod import_points;
 pub(super) mod point_tools;
 pub(super) mod surfaces;
+mod dem_files;
 mod hyperlink;
 mod inquiry;
 pub(crate) mod layer_file_reads;
 mod layerprops;
-mod layers;
+pub(in crate::app) mod layers;
 mod model_import;
 #[doc(hidden)]
 #[cfg(any(test, not(target_arch = "wasm32")))]
@@ -117,7 +120,12 @@ pub(in crate::app) mod table_cells;
 mod table_style_var;
 mod text_edit;
 mod text_layer;
+mod traverse;
 pub(crate) mod ucsfollow;
+mod cui_transfer;
+mod user_command_edit;
+mod user_commands;
+pub(in crate::app) use user_commands::UserRun;
 mod view;
 mod view_presets;
 mod xclip;
@@ -320,6 +328,14 @@ impl OpenCADStudio {
         if let Some(task) = self.dispatch_text_editor_tool(cmd) {
             return task;
         }
+        // Another command ends the in-place text editor, keeping what was
+        // typed (#4160); a transparent command leaves it open.
+        if self.text_inline.is_some() && !cmd.trim_start().starts_with('\'') {
+            let i = self.active_tab;
+            self.text_inline_commit();
+            self.tabs[i].suspended_cmd = None;
+            self.pending.pending_command_editor_text = None;
+        }
         self.remember_selection_before_command(cmd);
         let task = self.dispatch_command_inner(cmd, false);
         self.ask_annotation_scale_if_first();
@@ -424,6 +440,9 @@ impl OpenCADStudio {
             .unwrap_or_else(|| {
                 self.command_line
                     .push_error(crate::tf!("Unknown command: {cmd}").as_ref());
+                // The rows after it were meant as that command's answers;
+                // typed as commands of their own they would do something else.
+                self.stop_user_commands();
                 self.finish_dispatch(cmd)
             })
     }
@@ -537,6 +556,11 @@ impl OpenCADStudio {
             Some(rest) => (rest.trim(), true),
             None => (cmd, false),
         };
+        // A dispatched command starts a new undo step; a transparent one
+        // belongs to the command it runs inside.
+        if !quoted {
+            self.tabs[i].history.begin_command_run();
+        }
         let resolved = self.resolve_alias(cmd);
         let cmd = resolved.as_deref().unwrap_or(cmd);
         if let Some(task) = self.dispatch_anno_scaling(cmd, i) {
@@ -796,6 +820,10 @@ impl OpenCADStudio {
         }
         self.reset_command_start_state(i);
 
+        if let Some(rows) = self.user_command_rows(cmd) {
+            return Some(self.run_user_command(cmd, rows));
+        }
+
         if let Some(path_str) = cmd.strip_prefix("OPEN_RECENT:") {
             let path = PathBuf::from(path_str);
             let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
@@ -949,6 +977,8 @@ impl OpenCADStudio {
     /// `finish_dispatch`), or `None` to defer to the next — equivalent to one
     /// sequential `match` over all arms.
     pub(in crate::app) fn dispatch_families(&mut self, cmd: &str, i: usize) -> Option<Task<Message>> {
+        // A new command's first point has no name asked yet.
+        self.point_ui.point_name = Default::default();
         // Commands started by their name alone (crate::command::CommandStart).
         if let Some(start) = crate::command::command_start(cmd) {
             let command = (start.start)();
@@ -1051,6 +1081,7 @@ pub fn is_transparent(cmd: &str) -> bool {
                 | "POLAR"
                 | "OSNAP"
                 | "DSETTINGS"
+                | "DRAFTINGSETTINGS"
                 | "BAUTHORPALETTE"
                 | "BAUTHORPALETTECLOSE"
                 | "BPARAMETERS"
@@ -1171,6 +1202,7 @@ inventory::submit!(crate::command::CommandRegistration {
         "CLEANSCREEN",
         "CUI",
         "DSETTINGS",
+        "DRAFTINGSETTINGS",
         "PARAMETERS",
         "PARAMETERSCLOSE",
         "TOOLPALETTES",
@@ -1200,6 +1232,7 @@ inventory::submit!(crate::command::CommandRegistration {
         "EXPORTDWF",
         "PRINTALL",
         "PUBLISH",
+        "MULTIPLOT",
         "DDIM",
         // Inquiry: list the whole drawing database.
         "DBLIST",

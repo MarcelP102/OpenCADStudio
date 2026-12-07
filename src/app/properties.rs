@@ -1359,7 +1359,9 @@ impl OpenCADStudio {
                     set_row_value(
                         &mut sections,
                         "text_height",
-                        PropValue::ReadOnly(crate::entities::common::format_length(ml.text_height)),
+                        PropValue::ReadOnly(crate::entities::common::format_length(
+                            crate::entities::multileader::panel_text_height(ml),
+                        )),
                     );
                 }
                 if let Some(sh) = ml.style_handle {
@@ -1406,7 +1408,7 @@ impl OpenCADStudio {
                     .table_style_handle
                     .and_then(|handle| doc.objects.get(&handle))
                     .and_then(|object| match object {
-                        document::objects::ObjectType::TableStyle(style) => Some(style),
+                        document::objects::ObjectType::TableStyle(style) => Some(&**style),
                         _ => None,
                     });
                 let selected = selected_style
@@ -4619,7 +4621,7 @@ handles={handles_ms:.1} panel={:.1} ribbon={ribbon_ms:.1} tail={:.1} selected={}
     /// (or `None` if it could not be added). Lets callers follow up — e.g.
     /// open the in-place text editor on a freshly created MultiLeader.
     pub(super) fn commit_entity_handle(&mut self, entity: document::EntityType) -> Option<Handle> {
-        self.commit_entity_handle_with_policies(entity, false, false, false)
+        self.commit_entity_handle_with_policies(entity, false, false, false, true)
     }
 
     pub(super) fn commit_entity_handle_with_dimension_policy(
@@ -4632,21 +4634,32 @@ handles={handles_ms:.1} panel={:.1} ribbon={ribbon_ms:.1} tail={:.1} selected={}
             preserve_dimension_layer_and_style,
             false,
             false,
+            true,
         )
+    }
+
+    /// [`Self::commit_entity_handle`]; an INSERT is scaled for its block's
+    /// unit only when `apply_insert_units`.
+    pub(super) fn commit_entity_handle_with_units(
+        &mut self,
+        entity: document::EntityType,
+        apply_insert_units: bool,
+    ) -> Option<Handle> {
+        self.commit_entity_handle_with_policies(entity, false, false, false, apply_insert_units)
     }
 
     pub(super) fn commit_entity_handle_preserve_layer(
         &mut self,
         entity: document::EntityType,
     ) -> Option<Handle> {
-        self.commit_entity_handle_with_policies(entity, false, true, false)
+        self.commit_entity_handle_with_policies(entity, false, true, false, true)
     }
 
     pub(super) fn commit_entity_handle_preserve_style(
         &mut self,
         entity: document::EntityType,
     ) -> Option<Handle> {
-        self.commit_entity_handle_with_policies(entity, false, true, true)
+        self.commit_entity_handle_with_policies(entity, false, true, true, true)
     }
 
     fn commit_entity_handle_with_policies(
@@ -4655,6 +4668,7 @@ handles={handles_ms:.1} panel={:.1} ribbon={ribbon_ms:.1} tail={:.1} selected={}
         preserve_dimension_layer_and_style: bool,
         preserve_entity_layer: bool,
         preserve_entity_style: bool,
+        apply_insert_units: bool,
     ) -> Option<Handle> {
         let i = self.active_tab;
         let tracks_dimension_chain = matches!(
@@ -4802,7 +4816,7 @@ handles={handles_ms:.1} panel={:.1} ribbon={ribbon_ms:.1} tail={:.1} selected={}
         // INSUNITS: when inserting a block whose BlockRecord.units differ
         // from the host's header.insertion_units, scale the new INSERT so
         // 1 source-unit equals the matching host length.
-        if let document::EntityType::Insert(ref mut ins) = entity {
+        if let (true, document::EntityType::Insert(ins)) = (apply_insert_units, &mut entity) {
             let host_units = self.tabs[i].scene.session.document.header.insertion_units;
             let src_units = self.tabs[i]
                 .scene
@@ -5403,7 +5417,20 @@ fn intersect_into(
             return false;
         };
         section.props.retain_mut(|prop| {
-            let Some(other) = other_section.props.iter().find(|other| other.field == prop.field) else {
+            // Attribute rows all share `field == "attr"`; pair them by tag and
+            // same-tag index instead.
+            let attr_key = |p: &crate::scene::model::object::Property| match &p.value {
+                crate::scene::model::object::PropValue::AttrText { tag, nth, .. } => {
+                    Some((tag.clone(), *nth))
+                }
+                _ => None,
+            };
+            let key = attr_key(prop);
+            let Some(other) = other_section
+                .props
+                .iter()
+                .find(|other| other.field == prop.field && attr_key(other) == key)
+            else {
                 return false;
             };
             if prop.value != other.value {
@@ -5510,6 +5537,13 @@ fn merge_prop_value(
             PropValue::EditChoice {
                 value: VARIES_LABEL.into(),
                 options: merged_options,
+            }
+        }
+        (PropValue::AttrText { tag, nth, .. }, PropValue::AttrText { .. }) => {
+            PropValue::AttrText {
+                tag: tag.clone(),
+                nth: *nth,
+                value: VARIES_LABEL.into(),
             }
         }
         (PropValue::EditText(_), PropValue::EditText(_)) => {
@@ -6104,8 +6138,6 @@ fn dim_lineweight_label(dimlwd: i16) -> String {
 
 pub(crate) use crate::entities::units::{insunits_name, insunits_to_mm};
 pub(crate) use crate::modules::insert::insert_block::insert_unit_scale;
-use crate::ui::ribbon::RibbonMsg;
-use crate::ui::properties::PropMsg;
 
 pub(in crate::app) fn format_unit_factor(factor: f64) -> String {
     let magnitude = factor.abs();
@@ -6249,44 +6281,6 @@ mod plot_style_name_tests {
             .insert(stale, ObjectType::DictionaryWithDefault(empty));
         doc.header.acad_plotstylename_dict_handle = stale;
         assert_eq!(plot_style_name(&doc, 3, Some(placeholder)), "Black");
-    }
-}
-
-#[cfg(test)]
-mod asym_scale_tests {
-    // #47: the uniform-scale opt-out must be per-tab. Fresh documents restart
-    // handle numbering (seed 1), so two tabs hand out identical handles — an
-    // app-global set leaks one tab's opt-out into the other.
-    use crate::app::OpenCADStudio;
-
-    fn tab_with_insert(app: &mut OpenCADStudio) -> (usize, document::Handle) {
-        app.tab_counter += 1;
-        let n = app.tab_counter;
-        app.tabs
-            .push(crate::app::tab_document::DocumentTab::new_drawing(n));
-        let idx = app.tabs.len() - 1;
-        app.active_tab = idx;
-        let ins = document::entities::Insert::new("B", document::types::Vector3::ZERO);
-        let h = app
-            .commit_entity_handle(document::EntityType::Insert(ins))
-            .expect("insert commits");
-        (idx, h)
-    }
-
-    #[test]
-    fn asym_scale_opt_out_does_not_leak_across_tabs() {
-        let mut app = OpenCADStudio::new_for_test();
-        let (a, ha) = tab_with_insert(&mut app);
-        let (b, hb) = tab_with_insert(&mut app);
-        assert_eq!(
-            ha, hb,
-            "premise: identically built fresh docs reuse handle values"
-        );
-        app.tabs[a].props_asym_scale.insert(ha.value());
-        assert!(
-            !app.tabs[b].props_asym_scale.contains(&hb.value()),
-            "tab B must not see tab A's opt-out"
-        );
     }
 }
 

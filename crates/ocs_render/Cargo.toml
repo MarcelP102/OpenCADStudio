@@ -3,7 +3,7 @@ name = "ocs_render"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "Open CAD Studio's scene and renderer: tessellation, the render caches, the GPU pipeline, picking and object snaps, on the drawing model and the file code, without the commands or the UI."
+description = "Open CAD Studio's scene and renderer: tessellation, the render caches, the GPU pipeline, picking and object snaps, on the drawing model and the session, without the commands or the UI."
 publish = false
 
 [features]
@@ -11,7 +11,7 @@ publish = false
 performance-audit = []
 # Set by the application's dev-dependency on this crate: the helpers its
 # tests share with the scene's own tests become part of the build.
-test-hooks = ["ocs_model/test-hooks", "ocs_io/test-hooks", "ocs_session/test-hooks"]
+test-hooks = ["ocs_model/test-hooks", "ocs_session/test-hooks"]
 
 [lints]
 workspace = true
@@ -19,14 +19,13 @@ workspace = true
 [dependencies]
 ocs_base = { path = "../ocs_base" }
 ocs_model = { path = "../ocs_model" }
-ocs_io = { path = "../ocs_io" }
 ocs_session = { path = "../ocs_session" }
 ocs_geom = { path = "../ocs_geom" }
 ocs_solid = { path = "../ocs_solid" }
 ocs_constraints = { path = "../ocs_constraints" }
-document = { package = "opencaddocument", git = "https://github.com/HakanSeven12/opencaddocument.git", rev = "48adef804d24ba7ac3c3fb2f28442a42e7d7bd16", features = ["serde", "mline-pilot"] }
+document = { package = "opencaddocument", git = "https://github.com/HakanSeven12/opencaddocument.git", rev = "2b9c8db176d2c5145f3eebc1358a75ab90df0cd1", features = ["serde", "mline-pilot"] }
 graph = { package = "opencadgraph", git = "https://github.com/HakanSeven12/opencadgraph.git", rev = "5e4dc20c50d1280bed312598fb757ecf71513b54" }
-solidcore-ops = { git = "https://github.com/tangency-labs/solidcore.git", rev = "8d1db5092898f2f7a8e51ca631b390e8365dea5a" }
+solidcore-ops = { git = "https://github.com/tangency-labs/solidcore.git", rev = "f607981467a73a0d2858946322e35db7d9c547e5" }
 iced = { git = "https://github.com/iced-rs/iced.git", rev = "23604ff22ab0aad9e00b9327cb7b8546ed84db39", features = ["image", "svg", "advanced", "canvas", "smol", "markdown"] }
 bytemuck = { version = "1.25", features = ["derive"] }
 glam = { version = "0.34", features = ["bytemuck"] }

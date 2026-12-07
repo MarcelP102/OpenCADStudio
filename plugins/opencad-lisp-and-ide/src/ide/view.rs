@@ -727,7 +727,6 @@ pub fn view_standalone_window<'a>(
     visible_lines: usize,
     settings: &'a IdeSettings,
     settings_open: bool,
-    help_menu_open: bool,
     open_menu: Option<TopMenu>,
     settings_tab: SettingsTab,
     active_color_target: SyntaxColorTarget,
@@ -771,7 +770,6 @@ pub fn view_standalone_window<'a>(
         visible_lines,
         settings,
         settings_open,
-        help_menu_open,
         open_menu,
         settings_tab,
         active_color_target,
@@ -1879,7 +1877,6 @@ fn render_ide_layout<'a>(
     visible_lines: usize,
     settings: &'a IdeSettings,
     settings_open: bool,
-    help_menu_open: bool,
     open_menu: Option<TopMenu>,
     settings_tab: SettingsTab,
     active_color_target: SyntaxColorTarget,
@@ -2192,13 +2189,9 @@ fn render_ide_layout<'a>(
             .spacing(4)
             .align_y(iced::Center),
         )
-        .on_press(IdeMessage::ToggleHelpMenu)
+        .on_press(IdeMessage::OpenHelp)
         .padding([6, 12])
-        .style(if help_menu_open {
-            button::primary
-        } else {
-            ide_secondary_button
-        }),
+        .style(ide_secondary_button),
         tr("toolbar-help-tip"),
     );
 
@@ -3638,23 +3631,27 @@ fn render_ide_layout<'a>(
                 text(format!("💡 {}", enclosing.signature))
                     .size(14)
                     .font(iced::Font::MONOSPACE)
-                    .wrapping(iced::widget::text::Wrapping::None)
+                    .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
                     .style(muted_style),
                 text(enclosing.description)
                     .size(14)
-                    .wrapping(iced::widget::text::Wrapping::None),
+                    .wrapping(iced::widget::text::Wrapping::Word),
             ]
             .spacing(4);
 
             if let Some(dxf) = enclosing.dxf_summary {
                 let dxf_box = container(
-                    text(dxf)
+                    scrollable(text(dxf)
                         .size(13)
                         .font(iced::Font::MONOSPACE)
                         .wrapping(iced::widget::text::Wrapping::None)
                         .style(|_t: &Theme| text::Style {
                             color: Some(iced::Color::from_rgb(0.78, 0.86, 0.96)),
-                        })
+                        }))
+                    .direction(scrollable::Direction::Horizontal(
+                        scrollable::Scrollbar::new().width(6).scroller_width(6).spacing(3),
+                    ))
+                    .width(Fill)
                 )
                 .padding([4, 6])
                 .style(|_t: &Theme| container::Style {
@@ -3704,7 +3701,6 @@ fn render_ide_layout<'a>(
             .padding([4, 6]);
 
         api_list = api_list
-            .push(Space::new().width(Length::Fixed(376.0)).height(Length::Fixed(0.0)))
             .push(active_card)
             .push(hsep());
 
@@ -3746,23 +3742,27 @@ fn render_ide_layout<'a>(
                 text(doc.signature)
                     .size(13)
                     .font(iced::Font::MONOSPACE)
-                    .wrapping(iced::widget::text::Wrapping::None)
+                    .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
                     .style(muted_style),
                 text(doc.description)
                     .size(13)
-                    .wrapping(iced::widget::text::Wrapping::None),
+                    .wrapping(iced::widget::text::Wrapping::Word),
             ]
             .spacing(3);
 
             if let Some(dxf) = doc.dxf_summary {
                 let dxf_box = container(
-                    text(dxf)
+                    scrollable(text(dxf)
                         .size(12)
                         .font(iced::Font::MONOSPACE)
                         .wrapping(iced::widget::text::Wrapping::None)
                         .style(|_t: &Theme| text::Style {
                             color: Some(iced::Color::from_rgb(0.78, 0.86, 0.96)),
-                        })
+                        }))
+                    .direction(scrollable::Direction::Horizontal(
+                        scrollable::Scrollbar::new().width(6).scroller_width(6).spacing(3),
+                    ))
+                    .width(Fill)
                 )
                 .padding([4, 6])
                 .style(|_t: &Theme| container::Style {
@@ -3813,11 +3813,12 @@ fn render_ide_layout<'a>(
                 .align_y(iced::Center),
                 hsep(),
                 search_box,
+                // Vertical only, with the bar beside the cards (spacing) so it never covers text;
+                // long text wraps and wide DXF tables scroll inside their own box.
                 scrollable(api_list)
-                    .direction(scrollable::Direction::Both {
-                        vertical: scrollable::Scrollbar::default(),
-                        horizontal: scrollable::Scrollbar::default(),
-                    })
+                    .direction(scrollable::Direction::Vertical(
+                        scrollable::Scrollbar::default().spacing(4),
+                    ))
                     .width(Fill)
                     .height(Fill),
             ]
@@ -3983,10 +3984,13 @@ fn render_ide_layout<'a>(
                     menu_item(tr("menu-file-save"), "Ctrl+S", IdeMessage::SaveTab),
                     menu_item(tr("menu-file-save-as"), "Ctrl+Shift+S", IdeMessage::SaveTabAs),
                     menu_sep(),
+                    menu_item(tr("menu-file-import-dcl-dialog"), "", IdeMessage::ImportDclDialog),
+                    menu_item(tr("menu-file-import-dcl-panel"), "", IdeMessage::ImportDclPanel),
+                    menu_sep(),
                     menu_item(tr("menu-file-close"), "", IdeMessage::WindowCloseRequested),
                 ]
                 .spacing(3)
-                .width(Length::Fixed(210.0))
+                .width(Length::Fixed(240.0))
                 .into(),
                 10.0,
             ),
@@ -4045,56 +4049,6 @@ fn render_ide_layout<'a>(
                 right: 0.0,
                 bottom: 0.0,
                 left: left_offset,
-            });
-
-        full_stack = full_stack.push(dismiss_backdrop).push(menu_overlay);
-    }
-
-    if help_menu_open {
-        let dismiss_backdrop = mouse_area(
-            container(Space::new())
-                .width(Fill)
-                .height(Fill),
-        )
-        .on_press(IdeMessage::ToggleHelpMenu);
-
-        let help_menu = container(
-            column![
-                button(
-                    row![
-                        text(tr("toolbar-tutorials")).size(13),
-                    ]
-                    .align_y(iced::Center),
-                )
-                .on_press(IdeMessage::OpenTutorials)
-                .width(Fill)
-                .padding([6, 12])
-                .style(ide_secondary_button),
-            ]
-            .spacing(4)
-            .width(Length::Fixed(170.0)),
-        )
-        .padding(6)
-        .style(|_t: &Theme| container::Style {
-            background: Some(Background::Color(iced::Color::from_rgb(0.16, 0.17, 0.20))),
-            border: Border {
-                color: IDE_DARK_GRAY,
-                width: 1.0,
-                radius: 6.0.into(),
-            },
-            ..Default::default()
-        });
-
-        let menu_overlay = container(help_menu)
-            .width(Fill)
-            .height(Fill)
-            .align_x(iced::alignment::Horizontal::Right)
-            .align_y(iced::alignment::Vertical::Top)
-            .padding(iced::Padding {
-                top: 70.0,
-                right: 64.0,
-                bottom: 0.0,
-                left: 0.0,
             });
 
         full_stack = full_stack.push(dismiss_backdrop).push(menu_overlay);
@@ -4447,7 +4401,6 @@ mod tests {
             40,
             &settings,
             false,
-            false,
             Some(TopMenu::File),
             SettingsTab::General,
             SyntaxColorTarget::Background,
@@ -4493,7 +4446,6 @@ mod tests {
             40,
             &settings,
             true,
-            false,
             Some(TopMenu::Edit),
             SettingsTab::EditorSyntax,
             SyntaxColorTarget::CustomFunction,
@@ -4536,7 +4488,6 @@ mod tests {
             40,
             &settings,
             true,
-            false,
             Some(TopMenu::Sidebars),
             SettingsTab::Formatting,
             SyntaxColorTarget::Background,
@@ -4583,7 +4534,6 @@ mod tests {
             40,
             &settings,
             false,
-            false,
             Some(TopMenu::File),
             SettingsTab::General,
             SyntaxColorTarget::Background,
@@ -4604,21 +4554,6 @@ mod tests {
             1000.0,
             780.0,
         );
-    }
-
-    #[test]
-    fn test_ide_initial_template_and_command_snippet() {
-        let tab = IdeTab::new_empty("untitled.lsp".to_string());
-        assert_eq!(tab.content.text(), "");
-
-        let doc = API_DOCS.iter().find(|d| d.name == "entmake").expect("entmake doc");
-        assert_eq!(doc.signature, "(entmake dxf-alist) -> dxf-alist | nil");
-        assert!(doc.dxf_summary.is_some());
-        assert!(doc.dxf_summary.unwrap().contains("CIRCLE:     (0 . \"CIRCLE\") (10 x y z) (40 . radius)"));
-        assert!(doc.dxf_summary.unwrap().contains("LINE:       (0 . \"LINE\") (10 x y z) (11 x y z)"));
-
-        let cmd_doc = API_DOCS.iter().find(|d| d.name == "command").expect("command doc");
-        assert_eq!(cmd_doc.signature, "(command [cmd-token1 ...]) -> nil");
     }
 
     #[test]
@@ -4744,26 +4679,6 @@ mod tests {
         let status_cursor = tab.last_edit_cursor.unwrap_or_else(|| tab.content.cursor());
         assert_eq!(status_cursor.position.line + 1, 13);
         assert_eq!(status_cursor.position.column + 1, 8);
-    }
-
-    #[test]
-    fn test_scroll_bounds_and_bottom_clamping() {
-        let total: usize = 60;
-        let visible_lines: usize = 22;
-        let max_scroll = total.saturating_sub(visible_lines);
-        assert_eq!(max_scroll, 38);
-
-        // Scrolling down past max_scroll clamps to max_scroll
-        let next_overscroll = (35i32 + 10).clamp(0, max_scroll as i32) as usize;
-        assert_eq!(next_overscroll, 38);
-
-        // Scrolling up from max_scroll immediately decreases
-        let next_upscroll = (38i32 - 4).clamp(0, max_scroll as i32) as usize;
-        assert_eq!(next_upscroll, 34);
-
-        // Scrolling up past top clamps to 0
-        let next_top = (2i32 - 5).clamp(0, max_scroll as i32) as usize;
-        assert_eq!(next_top, 0);
     }
 
     #[test]

@@ -22,6 +22,8 @@ struct TangentPick {
 pub struct TangentConstraintCommand {
     first: Option<TangentPick>,
     picked_entity: Option<EntityType>,
+    /// The first pick\'s selection halo, kept until the command ends.
+    first_halo: Vec<crate::scene::model::wire_model::WireModel>,
 }
 
 impl Default for TangentConstraintCommand {
@@ -35,6 +37,7 @@ impl TangentConstraintCommand {
         Self {
             first: None,
             picked_entity: None,
+            first_halo: Vec::new(),
         }
     }
 
@@ -120,14 +123,6 @@ impl CadCommand for TangentConstraintCommand {
         true
     }
 
-    fn inject_before_entity_pick(&self) -> bool {
-        true
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked_entity = Some(entity);
-    }
-
     fn on_entity_pick(&mut self, handle: Handle, point: DVec3) -> CmdResult {
         if handle.is_null() {
             return CmdResult::NeedPoint;
@@ -140,6 +135,7 @@ impl CadCommand for TangentConstraintCommand {
         };
         let Some(first) = self.first else {
             self.first = Some(pick);
+            self.first_halo = crate::command::pick_halo(&entity, point).into_iter().collect();
             return CmdResult::NeedPoint;
         };
         if first.reference == pick.reference || !Self::pair_supported(first.operand, pick.operand) {
@@ -164,6 +160,10 @@ impl CadCommand for TangentConstraintCommand {
         CmdResult::Cancel
     }
 
+    fn preview_extras(&self) -> Option<&dyn crate::command::PreviewExtras> {
+        Some(self)
+    }
+
     fn entity_pick_options(&self) -> Option<&dyn crate::command::EntityPickOptions> {
         Some(self)
     }
@@ -171,11 +171,37 @@ impl CadCommand for TangentConstraintCommand {
     fn entity_pick_options_mut(&mut self) -> Option<&mut dyn crate::command::EntityPickOptions> {
         Some(self)
     }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+}
+
+impl crate::command::PickInjection for TangentConstraintCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        true
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked_entity = Some(entity);
+    }
 }
 
 impl crate::command::EntityPickOptions for TangentConstraintCommand {
     fn entity_pick_highlights_hover(&self) -> bool {
         true
+    }
+    fn entity_pick_part(&self) -> Option<crate::scene::sub_select::PartPick> {
+        Some(crate::scene::sub_select::PartPick::Segment)
+    }
+}
+
+impl crate::command::PreviewExtras for TangentConstraintCommand {
+    fn persistent_preview_wires(&self) -> Vec<crate::scene::model::wire_model::WireModel> {
+        self.first_halo.clone()
     }
 }
 
@@ -190,18 +216,18 @@ mod tests {
         let first = Handle::new(11);
         let second = Handle::new(13);
         let mut command = TangentConstraintCommand::new();
-        command.inject_picked_entity(EntityType::Line(Line::from_points(
+        command.pick_injection_mut().map(|c| c.inject_picked_entity(EntityType::Line(Line::from_points(
             Vector3::ZERO,
             Vector3::new(4.0, 0.0, 0.0),
-        )));
+        ))));
         assert!(matches!(
             command.on_entity_pick(first, DVec3::ZERO),
             CmdResult::NeedPoint
         ));
-        command.inject_picked_entity(EntityType::Circle(Circle::from_center_radius(
+        command.pick_injection_mut().map(|c| c.inject_picked_entity(EntityType::Circle(Circle::from_center_radius(
             Vector3::new(2.0, 3.0, 0.0),
             1.0,
-        )));
+        ))));
         let CmdResult::Edit(DocumentEdit::AddTangentConstraint {
             first: first_ref,
             second: second_ref,

@@ -263,8 +263,12 @@ impl Sub {
     pub fn arc_prompt(self, tangent: Option<Vec2>) -> Option<String> {
         if self.is_chord_step() {
             let t = tangent.map_or(DVec2::X, |t| t.as_dvec2());
-            let default = format!("{:.4}", t.y.atan2(t.x).to_degrees().rem_euclid(360.0));
-            let default = default.trim_end_matches('0').trim_end_matches('.');
+            // The typed chord is read as a plain angle from the X axis
+            // (`parse_typed_angle`, no ANGBASE), so the default is written
+            // the same way: as an angle, not a direction.
+            let default = crate::entities::prompt_values::angle(
+                t.y.atan2(t.x).rem_euclid(std::f64::consts::TAU),
+            );
             return Some(
                 crate::t!(
                     "Specify direction of chord for arc (hold Ctrl to switch direction) <%{default}>:",
@@ -965,41 +969,6 @@ impl CadCommand for PlineCommand {
         "PLINE"
     }
 
-    /// Each prompt's own refusal (measured): the next point and arc endpoint
-    /// ask for a 2D point or keyword, the arc's center and second point for a
-    /// 2D point, its angle and tangent direction for an angle, its radius for
-    /// a distance or two points, a line length and a width for a distance.
-    fn point_rejection(&self) -> Option<String> {
-        if self.vertices.is_empty() {
-            return None;
-        }
-        let line = match self.sub {
-            Sub::None
-            | Sub::ArcAngleEnd { .. }
-            | Sub::ArcCenterEnd { .. }
-            | Sub::ArcRadiusEnd { .. } => t!("2D point or option keyword required."),
-            Sub::ArcCenter
-            | Sub::ArcAngleCenter { .. }
-            | Sub::ArcSecond
-            | Sub::ArcSecondEnd { .. }
-            | Sub::ArcDirectionEnd { .. } => t!("Invalid 2D point."),
-            Sub::ArcAngle
-            | Sub::ArcCenterAngle { .. }
-            | Sub::ArcRadiusAngle { .. }
-            | Sub::ArcDirection
-            | Sub::ArcAngleRadiusDir { .. }
-            | Sub::ArcRadiusAngleDir { .. } => t!("Requires valid numeric angle or second point."),
-            Sub::ArcRadius | Sub::ArcAngleRadius { .. } => {
-                t!("Requires numeric distance or two points.")
-            }
-            Sub::Length
-            | Sub::WidthStart { .. }
-            | Sub::WidthEnd { .. }
-            | Sub::ArcCenterLength { .. } => t!("Requires numeric distance or second point."),
-        };
-        Some(line.into_owned())
-    }
-
     fn prompt(&self) -> String {
         if self.vertices.is_empty() {
             return t!("PLINE  Specify start point:").into_owned();
@@ -1418,6 +1387,47 @@ impl CadCommand for PlineCommand {
 
     fn document_feedback_mut(&mut self) -> Option<&mut dyn crate::command::DocumentFeedback> {
         Some(self)
+    }
+
+    fn point_step_details(&self) -> Option<&dyn crate::command::PointStepDetails> {
+        Some(self)
+    }
+}
+
+impl crate::command::PointStepDetails for PlineCommand {
+    /// Each prompt's own refusal (measured): the next point and arc endpoint
+    /// ask for a 2D point or keyword, the arc's center and second point for a
+    /// 2D point, its angle and tangent direction for an angle, its radius for
+    /// a distance or two points, a line length and a width for a distance.
+    fn point_rejection(&self) -> Option<String> {
+        if self.vertices.is_empty() {
+            return None;
+        }
+        let line = match self.sub {
+            Sub::None
+            | Sub::ArcAngleEnd { .. }
+            | Sub::ArcCenterEnd { .. }
+            | Sub::ArcRadiusEnd { .. } => t!("2D point or option keyword required."),
+            Sub::ArcCenter
+            | Sub::ArcAngleCenter { .. }
+            | Sub::ArcSecond
+            | Sub::ArcSecondEnd { .. }
+            | Sub::ArcDirectionEnd { .. } => t!("Invalid 2D point."),
+            Sub::ArcAngle
+            | Sub::ArcCenterAngle { .. }
+            | Sub::ArcRadiusAngle { .. }
+            | Sub::ArcDirection
+            | Sub::ArcAngleRadiusDir { .. }
+            | Sub::ArcRadiusAngleDir { .. } => t!("Requires valid numeric angle or second point."),
+            Sub::ArcRadius | Sub::ArcAngleRadius { .. } => {
+                t!("Requires numeric distance or two points.")
+            }
+            Sub::Length
+            | Sub::WidthStart { .. }
+            | Sub::WidthEnd { .. }
+            | Sub::ArcCenterLength { .. } => t!("Requires numeric distance or second point."),
+        };
+        Some(line.into_owned())
     }
 }
 

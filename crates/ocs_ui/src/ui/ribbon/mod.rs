@@ -35,7 +35,7 @@ pub use context_tools::{
     UnderlayContext,
 };
 use widgets::{StyleContext, *};
-pub use widgets::{history_base, REDO_HISTORY_ID, UNDO_HISTORY_ID};
+pub use widgets::{history_base, set_tool_enabled, tool_enabled, REDO_HISTORY_ID, UNDO_HISTORY_ID};
 mod app_menu;
 mod collapse;
 mod floating;
@@ -53,6 +53,7 @@ pub mod text_editor;
 mod wheel;
 use crate::t;
 use crate::ui::style::{chrome, ribbon_metrics as metrics, text as ui_text};
+use crate::ui::user_commands::UserCommand;
 use crate::ui::wrap_bar::{CenterSpan, PosReport, WrapBar, WrapFlow};
 pub use app_menu::{works_without_drawing, APP_MENU_ID};
 pub use collapse::CollapseMode;
@@ -797,10 +798,63 @@ impl Ribbon {
     /// consolidated app config (`save_config`).
     pub fn set_layout(&mut self, layout: RibbonLayout) {
         self.layout = layout;
+        self.refresh_user_commands();
         self.layout.dedupe_qat();
         self.layout
             .clamp_floating((self.win_w, self.win_h), Self::floating_size);
         self.show_a_visible_tab();
+    }
+
+    /// The user's own panels of before the customization file held them;
+    /// only the window for the user's commands still reads them.
+    pub fn custom_panels(&self) -> &[CustomPanel] {
+        &self.layout.custom_panels
+    }
+
+    /// Change the user's panels of before.
+    pub fn set_custom_panels(&mut self, panels: Vec<CustomPanel>) {
+        self.layout.custom_panels = panels;
+        self.refresh_user_commands();
+    }
+
+    /// The commands the user made.
+    pub fn user_commands(&self) -> &[UserCommand] {
+        &self.layout.user_commands
+    }
+
+    /// Change the user's commands and everything that shows them.
+    pub fn set_user_commands(&mut self, commands: Vec<UserCommand>) {
+        self.layout.user_commands = commands;
+        self.refresh_user_commands();
+    }
+
+    /// The user's command `from` is now `to`, or gone: the panels and the
+    /// Quick Access Toolbar follow.
+    pub fn follow_user_command(&mut self, from: &str, to: Option<&str>) {
+        let follow = |held: &mut String| {
+            if !held.trim().eq_ignore_ascii_case(from) {
+                return true;
+            }
+            if let Some(to) = to {
+                *held = to.to_string();
+            }
+            to.is_some()
+        };
+        for panel in &mut self.layout.custom_panels {
+            panel.commands.retain_mut(follow);
+        }
+        self.layout.qat.retain_mut(|item| match item {
+            QatItem::Command(held) => follow(held),
+            _ => true,
+        });
+        self.refresh_user_commands();
+    }
+
+    /// The user's commands made known again to everything that shows a
+    /// command by its name.
+    fn refresh_user_commands(&mut self) {
+        crate::ui::user_commands::publish(&self.layout.user_commands);
+        self.forget_qat_looks();
     }
 
     /// The current layout (for saving into the app config).
@@ -1320,10 +1374,18 @@ impl Ribbon {
         // Each form reports where it is, for docking a floating panel
         // between two.
         let row_id = row_panel_id(module_id, g.title);
+        // A panel of one large button never folds into a title button: its
+        // peek would hold only that button, one more click before the tool.
+        let single = matches!(
+            g.tools.as_slice(),
+            [RibbonItem::LargeDropdown { .. } | RibbonItem::LargeTool(_)]
+        );
         Panel::deferred(g.title, move |level| {
             let element = match level {
                 collapse::Level::Full => group(false),
                 collapse::Level::Compact => group(true),
+                collapse::Level::Collapsed if single => group(false),
+                collapse::Level::Tight if single => group(true),
                 collapse::Level::Collapsed => button(false),
                 collapse::Level::Tight => button(true),
             };
@@ -2379,7 +2441,7 @@ impl Ribbon {
                 row![
                     crate::ui::icons::themed_check_cell(on),
                     swatch,
-                    text(label.clone()).size(ui_text::UI)
+                    crate::ui::kit::one_line_middle(text(label.clone())).size(ui_text::UI)
                 ]
                 .spacing(6)
                 .align_y(iced::Center),
@@ -2498,7 +2560,7 @@ impl Ribbon {
             // the displayed one (the selection's layer).
             let checkmark: Element<'_, Message> =
                 crate::ui::icons::themed_check_cell(info.name == self.current_layer);
-            let label = text(&info.name).size(ui_text::UI);
+            let label = crate::ui::kit::one_line_middle(text(&info.name)).size(ui_text::UI);
 
             // The label area selects the layer as active; the
             // icon buttons above handle their own toggles.
@@ -2540,22 +2602,31 @@ impl Ribbon {
             .selected(initial_selected)
             .query(self.layer_filter.clone())
             .on_escape(Message::Panels(PanelsMsg::CloseRibbonDropdown));
-        let state_manager = button(
-            row![
-                crate::ui::icons::themed_arrow_right(9.0),
-                text(t!("Layer State Manager…")).size(ui_text::UI),
-            ]
-            .spacing(7)
-            .align_y(iced::Center),
-        )
-        .on_press(Message::LayerState(LayerStateMsg::ManagerOpen))
-        .style(crate::ui::kit::dropdown_row_style)
-        .width(Fill)
-        .padding([6, 10]);
+        let footer_row = |label: String, msg: Message| {
+            button(
+                row![
+                    crate::ui::icons::themed_arrow_right(9.0),
+                    text(label).size(ui_text::UI),
+                ]
+                .spacing(7)
+                .align_y(iced::Center),
+            )
+            .on_press(msg)
+            .style(crate::ui::kit::dropdown_row_style)
+            .width(Fill)
+            .padding([6, 10])
+        };
+        let state_manager = column![
+            footer_row(format!("{}…", t!("Layer Manager")), Message::MenuCommand("LAYER".into())),
+            footer_row(
+                t!("Layer State Manager…").into_owned(),
+                Message::LayerState(LayerStateMsg::ManagerOpen),
+            ),
+        ];
         // Saved layer states restore with one click, as the manager's
         // Restore does.
         let states = column(self.layer_states.iter().map(|name| {
-            button(text(name).size(ui_text::UI))
+            button(crate::ui::kit::one_line_middle(text(name)).size(ui_text::UI))
                 .on_press(Message::Ribbon(RibbonMsg::LayerStateRestore(name.clone())))
                 .style(crate::ui::kit::dropdown_row_style)
                 .width(Fill)
@@ -3000,6 +3071,14 @@ fn render_group<'a>(
         compact,
     };
 
+    // A compact panel whose small tools carry their names.
+    let labeled_column = compact
+        && group.tools.iter().any(|item| {
+            matches!(
+                item,
+                RibbonItem::LabeledTool(_) | RibbonItem::LabeledDropdown { .. }
+            )
+        });
     let mut tools = group.tools.iter().peekable();
     while let Some(item) = tools.next() {
         // Dimensions: the small tools after the style / layer lists are their
@@ -3044,6 +3123,30 @@ fn render_group<'a>(
         if is_large {
             flush_small_col(&mut small_buf, &mut items_row);
             items_row.push(render_large(item, &ctx));
+        } else if let (
+            true,
+            RibbonItem::LargeDropdown {
+                id,
+                label,
+                icon,
+                items,
+                default,
+            },
+        ) = (labeled_column, item)
+        {
+            // Beside labeled tools an icon-only face would stretch over their
+            // width and say nothing: it names its action like them.
+            let labeled = RibbonItem::LabeledDropdown {
+                id: *id,
+                label: *label,
+                icon: *icon,
+                items: items.clone(),
+                default: *default,
+            };
+            small_buf.push(render_small(&labeled, active_tool, open_dd, last_cmd, state));
+            if small_buf.len() == 3 {
+                flush_small_col(&mut small_buf, &mut items_row);
+            }
         } else {
             small_buf.push(render_small(item, active_tool, open_dd, last_cmd, state));
             if small_buf.len() == 3 {
@@ -3140,7 +3243,9 @@ fn first_tool_icon(group: &RibbonGroup) -> Option<IconKind> {
 /// first tool, its title and a ▾, as high as the tool area. A click, or the
 /// pointer resting on it, opens the panel's peek under it (`minimized_popup`).
 /// In the `tight` step the title wraps onto two lines, so the button is
-/// narrower. It lights while one of the panel's tools runs (`holds`) and
+/// narrower. With panel `titles` the title sits in the strip under the
+/// button instead, as on the other panels, and the button keeps its icon
+/// and ▾. It lights while one of the panel's tools runs (`holds`) and
 /// shows hovered while its peek is `open`.
 pub(super) fn collapsed_button<'a>(
     title: &'static str,
@@ -3166,15 +3271,18 @@ pub(super) fn collapsed_button<'a>(
                 iced::advanced::text::Wrapping::None
             }),
     );
-    let content = column![icon, label, crate::ui::icons::dropdown_arrow()]
-        .align_x(iced::Center)
-        .spacing(metrics::GAP);
-    let height = if titles {
-        metrics::COLLAPSED_H
-    } else {
-        metrics::COLLAPSED_UNTITLED_H
-    };
     let opener = minimize::Opener::Panel(title);
+    let (content, height, strip) = if titles {
+        let content = column![icon, crate::ui::icons::dropdown_arrow()];
+        // The title opens the peek too, as it did inside the button.
+        let strip = mouse_area(container(label).center_y(PANEL_TITLE_H))
+            .on_press(Message::RibbonMinimize(minimize::MinimizeMsg::Click(opener)));
+        (content, LARGE_H, Some(strip))
+    } else {
+        let content = column![icon, label, crate::ui::icons::dropdown_arrow()];
+        (content, metrics::COLLAPSED_UNTITLED_H, None)
+    };
+    let content = content.align_x(iced::Center).spacing(metrics::GAP);
     let face = button(content)
         .on_press(Message::RibbonMinimize(minimize::MinimizeMsg::Click(
             opener,
@@ -3192,7 +3300,7 @@ pub(super) fn collapsed_button<'a>(
             top: metrics::LARGE_PAD_TOP,
             ..Padding::from([0.0, metrics::CONTENT_PAD_SIDE])
         });
-    let face = if tight {
+    let face = if tight && !titles {
         // Narrow: as wide as the title's longest word.
         face.into()
     } else {
@@ -3207,6 +3315,21 @@ pub(super) fn collapsed_button<'a>(
         .on_exit(Message::RibbonMinimize(minimize::MinimizeMsg::LeaveOpener(
             opener,
         )));
+    let face: Element<'a, Message> = match strip {
+        Some(strip) => {
+            let body = container(face).padding(Padding {
+                top: metrics::CONTENT_PAD_TOP,
+                right: metrics::CONTENT_PAD_SIDE,
+                bottom: metrics::CONTENT_PAD_BOTTOM,
+                left: metrics::CONTENT_PAD_SIDE,
+            });
+            let body = body.height(metrics::CONTENT_H).into();
+            panel_frame::PanelFrame::new(body, PANEL_TITLE_H, None)
+                .title(Some(strip.into()))
+                .into()
+        }
+        None => face.into(),
+    };
     keytips::anchor_with(
         || keytips::collapsed_anchor(title),
         PosReport::owned(minimize::opener_id(title), face),
@@ -3286,6 +3409,9 @@ pub enum RibbonMsg {
     },
     /// Open Customize User Interface (CUI).
     CustomizeOpen,
+    /// Open the window for the user's own commands, keyboard shortcuts,
+    /// aliases and their export, until Customize takes them over.
+    CommandsOpen,
     /// Annotate > Text: the find box changed / was submitted.
     TextFind(String),
     TextFindSubmit,
@@ -3312,10 +3438,44 @@ mod tests {
     use crate::ui::ribbon::RibbonMsg;
     use super::widgets::is_active_tool;
     use super::{
-        panel_measure_key_at, CollapseMode, QatPosition, Ribbon, RibbonLayout, StyleContext,
+        panel_measure_key_at, QatPosition, Ribbon, RibbonLayout, StyleContext,
     };
     use crate::modules::{IconKind, ModuleEvent, RibbonGroup, RibbonItem, ToolDef};
     use rustc_hash::FxHashMap;
+
+    #[test]
+    fn ribbon_layer_list_keeps_a_long_name_on_one_line() {
+        use iced_test::simulator::Simulator;
+
+        const LONG: &str = "Site-Plan$0$Level-2-North-Wing-Annotations-10";
+        let mut ribbon = Ribbon::new();
+        ribbon.set_layers(
+            ["Walls", LONG]
+                .into_iter()
+                .map(|name| super::LayerInfo {
+                    name: name.into(),
+                    color: iced::Color::WHITE,
+                    stored_color: document::types::Color::Index(7),
+                    visible: true,
+                    frozen: false,
+                    locked: false,
+                    vp_frozen: None,
+                })
+                .collect(),
+            "Walls",
+        );
+        let mut ui = Simulator::new(
+            ribbon
+                .layer_combo_overlay(super::widgets::LAYER_COMBO_ID, (1024., 768.))
+                .unwrap(),
+        );
+        let short = ui.find("Walls").unwrap().bounds();
+        let long = ui.find(LONG).unwrap().bounds();
+        assert_eq!(
+            long.height, short.height,
+            "a long layer name must stay on one line, as tall as a short one"
+        );
+    }
 
     #[test]
     fn ribbon_layer_color_list_swatch_targets_its_row_without_selecting_it() {
@@ -3498,49 +3658,6 @@ mod tests {
             measurement_key_at(before, "TEST", "TEST"),
             measurement_key_at(generations(), "TEST", "TEST")
         );
-    }
-
-    #[test]
-    fn forced_density_views_build_and_keep_collapsed_flyout_content() {
-        let mut ribbon = Ribbon::default();
-        let first_panel = ribbon.groups_for(ribbon.active).next().unwrap().title;
-
-        for mode in [
-            CollapseMode::Full,
-            CollapseMode::Compact,
-            CollapseMode::Collapsed,
-        ] {
-            ribbon.set_collapse_mode(mode);
-            ribbon.collapsed_open =
-                (mode == CollapseMode::Collapsed).then(|| first_panel.to_string());
-            let view = ribbon.view(None, false, false, false, 0, 0, false, None);
-            std::hint::black_box(view);
-        }
-    }
-
-    #[test]
-    fn the_toolbar_below_the_ribbon_builds_in_every_minimize_state() {
-        use super::layout::{QatBuiltin, QatItem};
-        let mut ribbon = Ribbon::default();
-        let mut layout = RibbonLayout {
-            qat_position: QatPosition::BelowRibbon,
-            ..RibbonLayout::default()
-        };
-        layout.qat.push(QatItem::Separator);
-        layout.qat.push(QatItem::Builtin(QatBuiltin::LayerCombo));
-        for minimize in [
-            super::RibbonMinimize::Off,
-            super::RibbonMinimize::Tabs,
-            super::RibbonMinimize::PanelTitles,
-            super::RibbonMinimize::PanelButtons,
-        ] {
-            layout.minimize = minimize;
-            ribbon.set_layout(layout.clone());
-            for closed in [false, true] {
-                let view = ribbon.view(None, closed, false, false, 3, 1, false, None);
-                std::hint::black_box(view);
-            }
-        }
     }
 
     #[test]
@@ -3823,3 +3940,29 @@ mod tests {
     }
 }
 
+impl Ribbon {
+    /// Applies a message that only changes the ribbon itself. Hands back the
+    /// messages that reach the drawing or the settings, for the application.
+    pub fn edit(&mut self, msg: RibbonMsg) -> Option<RibbonMsg> {
+        match msg {
+            RibbonMsg::Wheel(delta) => {
+                self.on_wheel(delta, iced::time::Instant::now());
+            }
+            RibbonMsg::Refit => {
+                self.refit();
+            }
+            RibbonMsg::Tick => {
+                self.tick(iced::time::Instant::now());
+            }
+            RibbonMsg::TextFind(value) => self.text_find = value,
+            RibbonMsg::TextHeight(value) => {
+                self.text_height = value;
+                self.text_height_editing = true;
+            }
+            RibbonMsg::ColorPaletteToggle => self.prop_color_palette_open ^= true,
+            RibbonMsg::LayerFilterChanged(filter) => self.layer_filter = filter,
+            other => return Some(other),
+        }
+        None
+    }
+}

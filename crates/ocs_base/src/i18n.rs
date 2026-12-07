@@ -276,7 +276,7 @@ fn language_to_index(language: Language) -> u8 {
         .unwrap_or(0) as u8
 }
 
-fn active_language() -> Language {
+pub fn active_language() -> Language {
     let idx = ACTIVE_LANGUAGE.load(Ordering::Acquire) as usize;
     Language::ALL.get(idx).copied().unwrap_or(Language::System)
 }
@@ -623,6 +623,7 @@ pub fn ribbon_module_title(id: &str, fallback: &str) -> String {
         "insert" => crate::tr!("ribbon-tab", "insert"),
         "model" => crate::tr!("ribbon-tab", "model"),
         "surface" => crate::tr!("ribbon-tab", "surface"),
+        "mesh" => crate::tr!("ribbon-tab", "mesh"),
         "civil" => crate::tr!("ribbon-tab", "civil"),
         "layout" => crate::tr!("ribbon-tab", "layout"),
         "manage" => crate::tr!("ribbon-tab", "manage"),
@@ -1135,6 +1136,10 @@ mod tests {
             "remove-from-my-tools",
             "add-separator",
             "remove-separator",
+            "qat-move-to-start",
+            "qat-move-left",
+            "qat-move-right",
+            "qat-move-to-end",
             "qat-show-below",
             "qat-in-title-bar",
             "qat-before-tabs",

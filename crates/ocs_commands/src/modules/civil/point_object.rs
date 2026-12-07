@@ -384,6 +384,14 @@ impl ObjectPointCommand {
 const DISTANCE_RANGE: &str = "Please enter a value greater than or equal to 2.220446E-16 and  less than or equal to 1.000000E+24";
 
 impl CadCommand for ObjectPointCommand {
+    fn point_field(&self) -> Option<crate::command::PointField> {
+        match self.step {
+            Step::Description => Some(crate::command::PointField::Description),
+            Step::Elevation(_) => Some(crate::command::PointField::Elevation),
+            _ => None,
+        }
+    }
+
     fn name(&self) -> &'static str {
         self.kind.name()
     }
@@ -436,31 +444,6 @@ impl CadCommand for ObjectPointCommand {
 
     fn needs_entity_pick(&self) -> bool {
         matches!(self.step, Step::Object) && !matches!(self.kind, Kind::Automatic | Kind::Resection)
-    }
-
-    fn inject_before_entity_pick(&self) -> bool {
-        self.needs_entity_pick()
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked = Some(entity);
-    }
-
-    fn is_selection_gathering(&self) -> bool {
-        matches!(self.step, Step::Object) && self.kind == Kind::Automatic
-    }
-
-    fn needs_selection_entities(&self) -> bool {
-        true
-    }
-
-    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
-        self.picked_set = entities.into_iter().map(|e| (e.handle, e.entity)).collect();
-    }
-
-    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
-        // The set keeps growing until Enter, as the reference's does.
-        CmdResult::NeedPoint
     }
 
     fn on_entity_pick(&mut self, _handle: Handle, pick: DVec3) -> CmdResult {
@@ -670,6 +653,58 @@ impl CadCommand for ObjectPointCommand {
     fn selection_options_mut(&mut self) -> Option<&mut dyn crate::command::SelectionOptions> {
         Some(self)
     }
+
+    fn selection_entities(&self) -> Option<&dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_entities_mut(&mut self) -> Option<&mut dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for ObjectPointCommand {
+    fn is_selection_gathering(&self) -> bool {
+        matches!(self.step, Step::Object) && self.kind == Kind::Automatic
+    }
+    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
+        // The set keeps growing until Enter, as the reference's does.
+        CmdResult::NeedPoint
+    }
+}
+
+impl crate::command::PickInjection for ObjectPointCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        self.needs_entity_pick()
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked = Some(entity);
+    }
+}
+
+impl crate::command::SelectionEntities for ObjectPointCommand {
+    fn needs_selection_entities(&self) -> bool {
+        true
+    }
+    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
+        self.picked_set = entities.into_iter().map(|e| (e.handle, e.entity)).collect();
+    }
 }
 
 impl crate::command::SelectionOptions for ObjectPointCommand {
@@ -718,7 +753,7 @@ mod tests {
 
     fn picked(kind: Kind, at: f64) -> ObjectPointCommand {
         let mut c = ObjectPointCommand::new(kind);
-        c.inject_picked_entity(line());
+        c.pick_injection_mut().map(|c| c.inject_picked_entity(line()));
         c.on_entity_pick(Handle::NULL, DVec3::new(at, 0.0, 0.0));
         c
     }

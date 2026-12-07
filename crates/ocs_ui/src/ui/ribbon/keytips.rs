@@ -568,6 +568,10 @@ const CODES: &[(&str, &str, &str)] = &[
     ("SOLIDEDIT_BODY", "SOLIDEDIT BODY CHECK", "CK"),
     ("model", "FILLETEDGE", "ED"),
     ("model", "CHAMFEREDGE", "CE"),
+    ("model", "SECTIONPLANE", "SP"),
+    ("model", "SECTION", "SN"),
+    ("model", "SECTIONCULL", "SC"),
+    ("model", "FLATSHOT", "FS"),
     // Insert.
     ("insert", "Block", "BK"),
     ("insert", "INSERT_GALLERY", "BI"),
@@ -1196,6 +1200,26 @@ impl Ribbon {
             });
         }
         tips
+    }
+
+    /// Whether a button of any tab has tool id `id`.
+    pub fn has_tool(&self, id: &str) -> bool {
+        (0..self.modules.len()).any(|index| self.module_tips(index).iter().any(|tip| tip.target == id))
+    }
+
+    /// What clicking button `button` (its anchor or target, as the `all`
+    /// state lists them, coded or not) on tab `tab` sends: a tool runs, a
+    /// dropdown or panel opens. For automation.
+    pub fn press_message(&self, tab: &str, button: &str) -> Option<Message> {
+        let index = self.modules.iter().position(|module| module.id() == tab)?;
+        let tip = self
+            .module_tips(index)
+            .into_iter()
+            .find(|tip| tip.anchor == button || tip.target == button)?;
+        match tip.action {
+            Action::Run(message) | Action::Open(message) => Some(message),
+            Action::Tab(_) => None,
+        }
     }
 
     /// The state for automation: level, path, and the codes with whether

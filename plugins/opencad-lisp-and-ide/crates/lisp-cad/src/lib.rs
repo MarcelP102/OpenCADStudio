@@ -1,12 +1,32 @@
 pub mod activex;
+mod activex_dim;
+mod activex_hatch;
+mod activex_mtext;
+mod activex_polyline;
+mod activex_mleader;
+mod activex_table;
 pub mod bridge;
+mod activex_items;
+mod activex_layouts;
+mod activex_groups;
 pub mod cad_builtins;
+mod color_dialog;
 pub mod curve;
+pub mod param_curve;
+pub mod dcl;
+pub mod diesel;
 pub mod dxf;
 pub mod mock;
+pub mod reactors;
 pub mod registry;
 pub mod ui_builtins;
 pub mod ui_types;
+pub mod variants;
+
+mod activex_attdef;
+mod activex_block;
+mod activex_dynamic;
+mod activex_prefs;
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -14,7 +34,7 @@ use std::sync::{Arc, Mutex};
 
 pub use bridge::{CadBridge, DxfValue, GrReadEvent};
 pub use cad_builtins::register_cad_builtins;
-pub use dxf::{check_spatial, dxf_to_lisp, dxf_wildcard_match, eval_dxf_filter, get_entity_bbox, lisp_to_dxf};
+pub use dxf::{check_spatial, check_spatial_entity, dxf_to_lisp, dxf_wildcard_match, eval_dxf_filter, get_entity_bbox, lisp_to_dxf};
 pub use mock::MockCadBridge;
 pub use ui_builtins::register_ui_builtins;
 pub use ui_types::*;
@@ -115,7 +135,7 @@ mod tests {
 
         // entget with app list should return the -3 group
         let xdata_val = eval_str(
-            r#"(cdr (assoc 1000 (car (cdr (assoc -3 (entget e '("TEST_APP")))))))"#,
+            r#"(cdr (assoc 1000 (cdadr (assoc -3 (entget e '("TEST_APP"))))))"#,
             &mut env,
         )
         .unwrap();
@@ -164,6 +184,19 @@ mod tests {
         "#;
         let updated_layer = eval_str(mut_code, &mut env).unwrap();
         assert_eq!(updated_layer, Value::Str("ROOF".into()));
+    }
+
+    #[test]
+    fn vlax_map_collection_calls_the_function_for_each_item() {
+        let mock = Arc::new(Mutex::new(MockCadBridge::new()));
+        let mut env = create_cad_env(mock);
+        let code = r#"
+            (setq n nil line (entmakex '((0 . "LINE") (10 0.0 0.0 0.0) (11 1.0 0.0 0.0))))
+            (setq layers (vla-get-layers (vla-get-document (vlax-ename->vla-object line))))
+            (vlax-map-collection layers (function (lambda (x) (setq n (cons (vla-get-name x) n)))))
+            (list (= (length n) (vla-get-count layers)) (not (null (member "0" n))))
+        "#;
+        assert_eq!(eval_str(code, &mut env).unwrap().to_string(), "(T T)");
     }
 
     #[test]
@@ -314,6 +347,198 @@ mod tests {
 
         assert_eq!(br.toggled_panels.len(), 1);
         assert_eq!(br.toggled_panels[0], ("wall_tool".to_string(), Some(true)));
+    }
+
+    #[test]
+    fn test_oc_phase1_controls_and_property_alist_updates() {
+        use crate::ui_builtins::lisp_to_action_response;
+        use crate::ui_types::{DialogActionResponse, DialogControl, HorizontalAlign, TextStyle};
+
+        let mock = Arc::new(Mutex::new(MockCadBridge::new()));
+        let mut env = create_cad_env(mock.clone());
+
+        // Write a tiny temp SVG file to test (file . path) loading
+        let tmp_svg = std::env::temp_dir().join("ocs_phase1_test_icon.svg");
+        std::fs::write(
+            &tmp_svg,
+            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>"#,
+        )
+        .unwrap();
+        let tmp_svg_lisp = tmp_svg.to_string_lossy().replace('\\', "/");
+
+        let code = format!(
+            r##"
+            (setq dlg
+              (oc-dialog "Phase 1 Controls"
+                (oc-styled-text "Invalid width" '((style . "danger") (align-h . "center")))
+                (oc-svg "svg_shapes"
+                  '((width . 200) (height . 120) (background . "#1e1e1e")
+                    (shapes . (
+                      (rect 10 10 180 100 ((stroke . "#ccc") (fill . "none")))
+                      (line 10 60 190 60 ((stroke . "#f55")))
+                      ((type . circle) (cx . 100) (cy . 60) (r . 30) (stroke . "#5af"))
+                      (text 100 20 "A & B <1>" ((anchor . "middle") (font-size . 12)))))))
+                (oc-svg "svg_file" '((file . "{tmp_svg_lisp}") (height . 64.0)))
+                (oc-folder "out_dir" "Output Folder" "C:/temp")
+                (oc-date "due" "Due Date" "2026-12-01" '((format . "DD/MM/YYYY")))))
+            (oc-dialog-show dlg)
+            "##
+        );
+
+        let _ = eval_str(&code, &mut env).unwrap();
+        let _ = std::fs::remove_file(&tmp_svg);
+
+        let def: DialogDef = {
+            let br = mock.lock().unwrap();
+            serde_json::from_str(&br.shown_dialogs[0]).unwrap()
+        };
+        assert_eq!(def.rows.len(), 5);
+
+        match &def.rows[0].controls[0] {
+            DialogControl::StyledText {
+                text,
+                style,
+                align_h,
+            } => {
+                assert_eq!(text, "Invalid width");
+                assert_eq!(*style, TextStyle::Danger);
+                assert_eq!(*align_h, Some(HorizontalAlign::Center));
+            }
+            other => panic!("Expected StyledText, got {other:?}"),
+        }
+
+        match &def.rows[1].controls[0] {
+            DialogControl::Svg { id, svg, height } => {
+                assert_eq!(id, "svg_shapes");
+                assert_eq!(*height, Some(120.0));
+                assert!(svg.contains("viewBox=\"0 0 200 120\""));
+                assert!(svg.contains("<rect x=\"10\" y=\"10\" width=\"180\" height=\"100\""));
+                assert!(svg.contains("<line x1=\"10\" y1=\"60\" x2=\"190\" y2=\"60\""));
+                assert!(svg.contains("<circle cx=\"100\" cy=\"60\" r=\"30\""));
+                assert!(svg.contains("A &amp; B &lt;1&gt;"));
+            }
+            other => panic!("Expected Svg (shapes), got {other:?}"),
+        }
+
+        match &def.rows[2].controls[0] {
+            DialogControl::Svg { id, svg, height } => {
+                assert_eq!(id, "svg_file");
+                assert_eq!(*height, Some(64.0));
+                assert!(svg.contains("<circle cx=\"5\" cy=\"5\" r=\"4\"/>"));
+            }
+            other => panic!("Expected Svg (file), got {other:?}"),
+        }
+
+        match &def.rows[3].controls[0] {
+            DialogControl::FolderPicker {
+                id,
+                label,
+                default_path,
+            } => {
+                assert_eq!(id, "out_dir");
+                assert_eq!(label, "Output Folder");
+                assert_eq!(default_path, "C:/temp");
+            }
+            other => panic!("Expected FolderPicker, got {other:?}"),
+        }
+
+        match &def.rows[4].controls[0] {
+            DialogControl::Date {
+                id,
+                label,
+                default,
+                format,
+            } => {
+                assert_eq!(id, "due");
+                assert_eq!(label, "Due Date");
+                assert_eq!(default, "2026-12-01");
+                assert_eq!(format, "DD/MM/YYYY");
+            }
+            other => panic!("Expected Date, got {other:?}"),
+        }
+
+        // Test property-alist updates in lisp_to_action_response
+        let update_val = eval_str(
+            r#"
+            (list
+              (cons "txt_name" "Beam A")
+              (cons "eb_width" '((enabled . nil) (visible . T) (value . 250.0)))
+              (cons "cmb_idx"  '((selected . 2)))
+              (cons "cmb_mat"  '((options . ("Steel" "Concrete" "Timber"))
+                                 (selected . "Concrete")
+                                 (enabled . T))))
+            "#,
+            &mut env,
+        )
+        .unwrap();
+        match lisp_to_action_response(&update_val).unwrap() {
+            DialogActionResponse::UpdateValues(map) => {
+                assert_eq!(map.get("txt_name"), Some(&DialogValue::Text("Beam A".into())));
+                assert_eq!(map.get("eb_width:enabled"), Some(&DialogValue::Enabled(false)));
+                assert_eq!(map.get("eb_width:visible"), Some(&DialogValue::Visible(true)));
+                assert_eq!(map.get("eb_width"), Some(&DialogValue::Number(250.0)));
+                assert_eq!(
+                    map.get("cmb_idx"),
+                    Some(&DialogValue::Choice {
+                        index: 2,
+                        text: String::new()
+                    })
+                );
+                assert_eq!(
+                    map.get("cmb_mat"),
+                    Some(&DialogValue::ChoiceOptions {
+                        options: vec!["Steel".into(), "Concrete".into(), "Timber".into()],
+                        selected_index: 1,
+                    })
+                );
+                assert_eq!(map.get("cmb_mat:enabled"), Some(&DialogValue::Enabled(true)));
+            }
+            other => panic!("Expected UpdateValues, got {other:?}"),
+        }
+
+        // Test ReplaceDialog via direct (oc-dialog ...) return from callback
+        let replace_val = eval_str(
+            r#"(oc-dialog "Step 2" (oc-styled-text "All set" '((style . "success"))))"#,
+            &mut env,
+        )
+        .unwrap();
+        match lisp_to_action_response(&replace_val).unwrap() {
+            DialogActionResponse::ReplaceDialog(new_def) => {
+                assert_eq!(new_def.title, "Step 2");
+                assert_eq!(new_def.rows.len(), 1);
+            }
+            other => panic!("Expected ReplaceDialog, got {other:?}"),
+        }
+
+        // Test property-alist updates in (oc-panel-update ...)
+        eval_str(
+            r#"
+            (oc-panel-update "wall_tool"
+              (list
+                (cons "thickness" '((enabled . nil) (value . "12.0")))
+                (cons "cmb_mat"   '((selected . 1)))))
+            "#,
+            &mut env,
+        )
+        .unwrap();
+        let br = mock.lock().unwrap();
+        let last_panel_update: std::collections::HashMap<String, DialogValue> =
+            serde_json::from_str(&br.updated_panels.last().unwrap().1).unwrap();
+        assert_eq!(
+            last_panel_update.get("thickness:enabled"),
+            Some(&DialogValue::Enabled(false))
+        );
+        assert_eq!(
+            last_panel_update.get("thickness"),
+            Some(&DialogValue::Text("12.0".into()))
+        );
+        assert_eq!(
+            last_panel_update.get("cmb_mat"),
+            Some(&DialogValue::Choice {
+                index: 1,
+                text: String::new()
+            })
+        );
     }
 }
 

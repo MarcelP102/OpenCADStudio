@@ -85,7 +85,7 @@ fn a_restricted_build_matches_the_full_build_for_its_handles() {
                 only,
             )
             .into_iter()
-            .map(|wire| (wire.name, std::sync::Arc::unwrap_or_clone(wire.geom).points))
+            .map(|wire| (wire.name.to_string(), std::sync::Arc::unwrap_or_clone(wire.geom).points))
             .collect();
         wires.sort_by(|a, b| a.0.cmp(&b.0));
         wires
@@ -140,7 +140,11 @@ fn memoized_plain_line_matches_fresh_background() {
     s.view_state.paper_bg_color = [1.0; 4];
     s.session.document.add_layout("Review").unwrap();
     s.set_current_layout("Review".to_string());
-    let cached = build(&s);
+    // The set may be the one built under the Model background (sets are
+    // shared across backgrounds): the view resolves its colours, as
+    // `resolve_rules_for_bg` does on the CPU.
+    let mut cached = vec![build(&s)];
+    crate::scene::view::render::resolve_rules_for_bg(&mut cached, [1.0; 4]);
     s.tessellation.resident_tess_memo.borrow_mut().clear();
     let fresh = build(&s);
     assert_ne!(
@@ -148,7 +152,7 @@ fn memoized_plain_line_matches_fresh_background() {
         "fixture must depend on background"
     );
     assert_eq!(
-        cached.color, fresh.color,
+        cached[0].color, fresh.color,
         "memo hit should match fresh tessellation on a white background"
     );
 }
@@ -168,13 +172,13 @@ fn model_extents_reuse_resident_geometry_in_every_layout() {
             &s.session.document,
             &s.session.document.header.current_annotation_scale,
         );
-        let source = s.resident_wires_for(
+        let source = s.resident_wires_for(&s.view_spec(
             s.model_space_block_handle(),
             Some(s.display_settings.annotation_scale),
             scale,
             None,
             None,
-        );
+        ));
         let generation = s.tessellation.last_model_wire_gen.get();
         let bounds = s.model_space_extents().unwrap();
         assert_eq!(bounds.0, glam::Vec3::new(1_000_000.0, 2_000_000.0, 30.0));
@@ -743,4 +747,36 @@ fn scale_pill_model_layout_unchanged() {
         scene.session.document.header.current_annotation_scale
     );
     assert!(scene.viewport_annotation_scale_synced().is_none());
+}
+
+/// An entity whose owner is another sheet's block goes to that sheet, not to
+/// the current one; an unowned one still goes to the current sheet.
+#[test]
+fn an_entity_owned_by_another_sheet_goes_there() {
+    let mut scene = Scene::new();
+    scene.add_layout("P1").unwrap();
+    scene.add_layout("P2").unwrap();
+    scene.session.current_layout = "P1".to_string();
+    let block_of = |scene: &Scene, name: &str| {
+        scene
+            .session
+            .document
+            .objects
+            .values()
+            .find_map(|o| match o {
+                ObjectType::Layout(l) if l.name == name => Some(l.block_record),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let p2 = block_of(&scene, "P2");
+    let mut line = document::entities::Line::default();
+    line.end.x = 1.0;
+    line.common.owner_handle = p2;
+    let owned = scene.add_entity(document::EntityType::Line(line.clone()));
+    line.common.owner_handle = Handle::NULL;
+    let unowned = scene.add_entity(document::EntityType::Line(line));
+    let owner = |h| scene.session.document.get_entity(h).unwrap().common().owner_handle;
+    assert_eq!(owner(owned), p2);
+    assert_eq!(owner(unowned), block_of(&scene, "P1"));
 }

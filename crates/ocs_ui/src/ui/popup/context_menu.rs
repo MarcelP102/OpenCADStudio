@@ -112,6 +112,11 @@ pub enum MenuAction {
     ToggleSubmenu(SubmenuId),
     /// Edit this menu in place: hide rows, add commands.
     Customize,
+    /// A selection dropped by a right-button drag: move it, copy it, or
+    /// paste it as a block at the drop point.
+    DropMove,
+    DropCopy,
+    DropBlock,
 }
 
 /// One selectable row.
@@ -425,6 +430,8 @@ pub enum MenuContext {
         /// Exactly one block reference is selected; `Some(true)` when it is
         /// a dynamic block (Reset Block applies).
         single_block: Option<bool>,
+        /// Exactly one OLE object carrying an extractable document or table is selected.
+        single_ole: bool,
         selected_constraint: Option<ConstraintId>,
         isolation_active: bool,
         /// Recently run commands, newest first.
@@ -737,6 +744,7 @@ mod tests {
             has_selection,
             object_menus: Vec::new(),
             single_block: None,
+            single_ole: false,
             selected_constraint: None,
             isolation_active: false,
             recent_cmds: vec!["LINE".into(), "CIRCLE".into()],
@@ -1020,6 +1028,19 @@ pub struct MenuCustomization {
 
 /// The command a user's entry carries when it is a separator line.
 pub const MENU_SEPARATOR: &str = "--";
+
+/// The menu a selection dropped by a right-button drag opens.
+pub fn drop_rows() -> Vec<MenuRow> {
+    let mut rows = vec![
+        MenuRow::Item(MenuItem::new(t!("Move Here").into_owned(), MenuAction::DropMove).command_icon("MOVE").default()),
+        MenuRow::Item(MenuItem::new(t!("Copy Here").into_owned(), MenuAction::DropCopy).command_icon("COPY")),
+        MenuRow::Item(MenuItem::new(t!("Paste as Block").into_owned(), MenuAction::DropBlock).command_icon("PASTEBLOCK")),
+        MenuRow::Separator,
+        MenuRow::Item(MenuItem::new(t!("Cancel").into_owned(), MenuAction::Cancel).hint("Esc")),
+    ];
+    give_mnemonics(&mut rows);
+    rows
+}
 
 /// No separator leads, ends or doubles up.
 fn tidy_separators(rows: Vec<MenuRow>) -> Vec<MenuRow> {

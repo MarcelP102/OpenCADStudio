@@ -150,9 +150,9 @@ impl OpenCADStudio {
                 // established uppercase normalization.
                 let preserve_case = self.tabs[i].active_cmd.is_none()
                     || self.is_free_text_active()
-                    || self.command_line.literal_spaces
-                    || self.command_line.input.starts_with('>')
-                    || s.starts_with('>');
+                    || self.command_line.allows_literal_spaces()
+                    || s.starts_with('>')
+                    || s.trim_start().starts_with('(');
                 if preserve_case {
                     self.command_line.input.push_str(&s);
                 } else {
@@ -164,8 +164,8 @@ impl OpenCADStudio {
                 let i = self.active_tab;
                 let (should_update, opts, prompt, suggestions) =
                     if let Some(cmd) = self.tabs[i].active_cmd.as_mut() {
-                        let changed = cmd.on_live_input(&live);
-                        let suggestions = cmd.text_suggestions(&live);
+                        let changed = cmd.command_line_assist_mut().is_some_and(|c| c.on_live_input(&live));
+                        let suggestions = cmd.command_line_assist().map_or(Vec::new(), |c| c.text_suggestions(&live));
                         if changed {
                             (true, cmd.options(), cmd.prompt(), suggestions)
                         } else {
@@ -237,7 +237,7 @@ impl OpenCADStudio {
             let i = self.active_tab;
             let (should_update, opts, prompt) = if let Some(cmd) = self.tabs[i].active_cmd.as_mut()
             {
-                if cmd.on_live_input(&live) {
+                if cmd.command_line_assist_mut().is_some_and(|c| c.on_live_input(&live)) {
                     (true, cmd.options(), cmd.prompt())
                 } else {
                     (false, Vec::new(), String::new())
@@ -264,6 +264,13 @@ impl OpenCADStudio {
     /// prompt on: that is taken too, or the same text was read again by the
     /// next step — ARRAYPOLAR's item count became its angle (#1571).
     fn offer_typed_text(&mut self, i: usize, text: &str) -> Option<Task<Message>> {
+        // A COGO point's name asked for the command (point creation
+        // settings) takes the typed text, as on the feed path.
+        if matches!(self.point_ui.point_name, crate::app::civil::PointName::Asking)
+            && self.tabs[i].active_cmd.as_ref().is_some_and(|c| c.point_field().is_some())
+        {
+            return Some(self.take_point_name(text));
+        }
         self.push_ucs_to_cmd(i);
         let command = self.tabs[i].active_cmd.as_mut()?;
         let before = crate::command::step_signature(command.as_ref());
@@ -352,7 +359,7 @@ impl OpenCADStudio {
             let anchor = self.tabs[i]
                 .active_cmd
                 .as_ref()
-                .and_then(|c| c.resolved_anchor())
+                .and_then(|c| c.point_step_details().and_then(|cap| cap.resolved_anchor()))
                 .or(self.tabs[i].dyn_anchor)
                 .or(self.point_input.last_point)?;
             let w = self.tabs[i].last_cursor_world;
@@ -569,6 +576,9 @@ impl OpenCADStudio {
     }
 
     pub(in crate::app) fn on_command_escape(&mut self) -> Task<Message> {
+        if !std::mem::take(&mut self.scripts.escape_keeps_rows) {
+            self.stop_user_commands();
+        }
         // Escape asks a plugin command running beside the window to stop.
         if self.plugin_running() {
             self.cancel_plugin_run();

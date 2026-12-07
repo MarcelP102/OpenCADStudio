@@ -32,11 +32,15 @@ pub fn parse_script_path_arg(rest: &str) -> &str {
 }
 
 pub fn dispatch_command(host: &mut dyn HostApi, cmd: &str) -> bool {
+    crate::rust_lisp::apply_deferred_edits(host);
     crate::rust_lisp::ensure_tab_initialized(host);
     crate::rust_lisp::sync_pending_ide_scripts_for_tab(host);
     let mut trimmed = cmd.trim();
     if trimmed.is_empty() {
         return false;
+    }
+    if trimmed.eq_ignore_ascii_case(crate::rust_lisp::FLUSH_OUTPUT_COMMAND) {
+        return true;
     }
     if let Some((name, ticket)) = trimmed.split_once(' ') {
         if name.eq_ignore_ascii_case(crate::rust_lisp::FLUSH_OUTPUT_COMMAND) {
@@ -230,6 +234,7 @@ pub fn launch_ide() {
     if crate::ide::server::focus_or_check_alive() {
         return;
     }
+    crate::ide::server::start_ide_server();
 
     let mut exe_candidates = Vec::new();
     if let Ok(path) = std::env::var("OCS_PLUGIN_CDYLIB_PATH") {
@@ -241,10 +246,18 @@ pub fn launch_ide() {
     }
     if let Ok(curr) = std::env::current_exe() {
         if let Some(dir) = curr.parent() {
+            let bundled = dir.join("plugins").join(crate::paths::PLUGIN_ID);
+            exe_candidates.push(bundled.join("opencad_lisp_ide.exe"));
+            exe_candidates.push(bundled.join("opencad_lisp_ide"));
             exe_candidates.push(dir.join("opencad_lisp_ide.exe"));
             exe_candidates.push(dir.join("opencad_lisp_ide"));
         }
     }
+    // A copy in the user's plugin folder only after the one shipped with
+    // the app: an older external install there must not shadow it.
+    let data_dir = crate::paths::plugin_data_dir();
+    exe_candidates.push(data_dir.join("opencad_lisp_ide.exe"));
+    exe_candidates.push(data_dir.join("opencad_lisp_ide"));
     exe_candidates.push(std::path::PathBuf::from("opencad_lisp_ide.exe"));
     exe_candidates.push(std::path::PathBuf::from("opencad_lisp_ide"));
 

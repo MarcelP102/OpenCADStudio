@@ -90,9 +90,11 @@ pub(crate) fn property_json(p: &crate::scene::model::object::Property) -> Value 
                 .map(|v| v.0.value())
                 .collect::<Vec<_>>()),
         ),
-        PropValue::AttrText { tag, value } => {
-            ("attribute", json!({"tag":tag,"value":value}), Value::Null)
-        }
+        PropValue::AttrText { tag, nth, value } => (
+            "attribute",
+            json!({"tag":tag,"index":nth,"value":value}),
+            Value::Null,
+        ),
         PropValue::BlockNumber { value, .. } => ("number", json!(value), Value::Null),
         PropValue::BlockChoice {
             selected, options, ..
@@ -123,133 +125,10 @@ pub(crate) fn property_json(p: &crate::scene::model::object::Property) -> Value 
     }
     row
 }
-pub(super) const NAMES: &[&str] = &[
-    "close_modal",
-    "recovery_accept",
-    "conversion_loss_save_anyway",
-    "conversion_loss_back",
-    // Native-only: the "changed outside" dialog does not exist in the web
-    // build, so neither does its action set.
-    #[cfg(not(target_arch = "wasm32"))]
-    "external_change_reload",
-    #[cfg(not(target_arch = "wasm32"))]
-    "external_change_overwrite",
-    #[cfg(not(target_arch = "wasm32"))]
-    "external_change_save_as",
-    #[cfg(not(target_arch = "wasm32"))]
-    "external_change_cancel",
-    "pdf_dialog_ok",
-    "txt2mtxt_settings",
-    "matchprop_settings",
-    "view_background",
-    "image_adjust",
-    "import_file_dialog",
-    "pdf_import_pick",
-    "pdf_import_dialog",
-    "dgn_import_dialog",
-    "tds_import_dialog",
-    "tds_material_dialog",
-    "tds_map_dialog",
-    "hatch_panel",
-    "hatch_boundary_warning",
-    "extraction_outdated",
-    "print_all",
-    "data_link_manager",
-    "data_extraction",
-    "refedit_dialog",
-    "pdf_password_dialog",
-    "dim_inspect_dialog",
-    "table_cell_dialog",
-    "table_cell_warning",
-    "table_cell_entry",
-    "hyperlink_dialog",
-    "object_scale_dialog",
-    "mleader_style_dialog",
-    "dimstyle_dialog",
-    "anno_scale_prompt",
-    "points_pallet",
-    "points_settings",
-    "points_tool_dialog",
-    "surface_list_dialog",
-    "surface_dialog",
-    "mtext_dialog",
-    "text_style_dialog",
-    "scale_list_dialog",
-    "spell_dialog",
-    "find_replace_dialog",
-    "table_cell_tab",
-    "command_submit",
-    "command_type",
-    "pdf_shx_settings",
-    "pdf_layer_toggle",
-    "pc_manager_toggle",
-    "pc_manager",
-    "count_palette",
-    "blocks_palette",
-    "pdf_page_select",
-    "pc_colormap",
-    "pc_section",
-    "ribbon_tab",
-    "customize_ribbon",
-    // The Customize window on toolbar `value`; `item=<n>` picks its n-th
-    // item and unfolds it when it is a flyout.
-    "customize_toolbar",
-    // The open right-click menu's Customize row: the Customize window on
-    // that menu.
-    "context_menu_customize",
-    "ribbon_dropdown",
-    "plugin_install",
-    "plugin_search",
-    "keytips",
-    "dialog_ok",
-    "dialog_answer",
-    // The attribute form's page steppers: `page=next|previous`.
-    "dialog_page",
-    "dialog_discard",
-    "dialog_cancel",
-    "block_def_dialog",
-    // The Write Block dialog's fields: `source=block|entire|objects`,
-    // `block=<name>`, `object_mode=retain|convert|delete`,
-    // `base_point=x,y[,z]`, `file=<path>` and `unit=<code|meters|mm|feet>`.
-    "wblock_dialog",
-    "table_insert_dialog",
-    "table_style_dialog",
-    "attdef_dialog",
-    // The enhanced attribute editor: `tab=attribute|text|properties`,
-    // `row=<n>`, `value=`, `style=`, `justify=`, `height=`, `rotation=`,
-    // `width=`, `oblique=`, `boundary=`, `backwards=0|1`, `upside_down=0|1`,
-    // `annotative=0|1`,
-    // `layer=`, `linetype=`, `color=`, `apply`, `ok`, `cancel`, `help`,
-    // `select_block`, `answer=save|discard|stay`, `dismiss`, `edit_value`,
-    // `insert_field`.
-    "attr_editor",
-    "field_dialog",
-    "attman_dialog",
-    "sheet_set",
-    "close_document",
-    "toggle_properties",
-    "toggle_layers",
-    "toggle_grid",
-    "toggle_snap",
-    "toggle_ortho",
-    "grip_menu_pick",
-    "mtext_insert",
-    "mtext_commit",
-    "mtext_cancel",
-    "text_input",
-    "text_commit",
-    "command_escape",
-    "layer_visible",
-    "layer_locked",
-    "layer_frozen",
-    "layer_current",
-    "view_home",
-    "zoom_extents",
-    "undo",
-    "redo",
-];
+pub(super) use ocs_commands::automation::ACTION_NAMES as NAMES;
 
 /// Parse the `at` placement point for `embed_image`: `[x,y]` or `[x,y,z]`.
+#[cfg(not(target_arch = "wasm32"))]
 fn embed_point(req: &Value) -> Result<document::types::Vector3, Value> {
     let values = req["at"]
         .as_array()
@@ -264,6 +143,7 @@ fn embed_point(req: &Value) -> Result<document::types::Vector3, Value> {
     }
     Ok(document::types::Vector3::new(p[0], p[1], p[2]))
 }
+#[cfg(not(target_arch = "wasm32"))]
 fn parse_point_2d(val: &Value) -> Result<[f64; 2], Value> {
     let arr = val
         .as_array()
@@ -280,6 +160,7 @@ fn parse_point_2d(val: &Value) -> Result<[f64; 2], Value> {
     Ok([x, y])
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn parse_calibrate(
     cal: &Value,
     pixel_width: u32,
@@ -392,6 +273,7 @@ use crate::ui::messages::UnsavedDialogMsg;
 use crate::ui::command_line::CommandLineMsg;
 use crate::ui::messages::TextInlineMsg;
 use crate::ui::messages::HistoryMsg;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::ui::messages::BackgroundMsg;
 use crate::ui::messages::ContextMenuMsg;
 
@@ -1233,6 +1115,26 @@ impl OpenCADStudio {
         self.refresh_properties();
         json!({"ok":true,"sections":self.tabs[self.active_tab].properties.sections.iter().map(|s|json!({"title":s.title,"properties":s.props.iter().map(property_json).collect::<Vec<_>>()})).collect::<Vec<_>>()})
     }
+    /// Read-only view of the open Design Center: its source list, the current
+    /// content kind and the items/pick shown in the window.
+    pub(super) fn control_design_center(&self) -> Value {
+        use crate::ui::window::design_center::KINDS;
+        let Some(state) = self.dialogs.design_center.as_ref() else {
+            return failure("no_modal", "Design Center is not open");
+        };
+        json!({
+            "ok": true,
+            "sources": state.sources.iter().enumerate().map(|(index, (label, _))| json!({
+                "index": index,
+                "label": label,
+                "selected": index == state.source,
+            })).collect::<Vec<_>>(),
+            "kind": KINDS.get(state.kind).copied().unwrap_or(""),
+            "items": state.items,
+            "picked": state.picked,
+        })
+    }
+
     /// The grips of the current selection, as the viewport shows them.
     pub(super) fn control_grips(&self) -> Value {
         let tab = &self.tabs[self.active_tab];
@@ -1493,7 +1395,9 @@ impl OpenCADStudio {
         control_id: &str,
     ) -> Option<String> {
         Self::panel_control(controls, control_id).and_then(|control| match control {
-            ocs_plugin_api::dialog::DialogControl::Button { action, .. } => action.clone(),
+            ocs_plugin_api::dialog::DialogControl::Button { action, .. }
+            | ocs_plugin_api::dialog::DialogControl::StyledButton { action, .. }
+            | ocs_plugin_api::dialog::DialogControl::ImageButton { action, .. } => action.clone(),
             _ => None,
         })
     }
@@ -1516,6 +1420,7 @@ impl OpenCADStudio {
                 other => {
                     let id = match other {
                         ocs_plugin_api::dialog::DialogControl::Button { id, .. }
+                        | ocs_plugin_api::dialog::DialogControl::StyledButton { id, .. }
                         | ocs_plugin_api::dialog::DialogControl::Text { id, .. }
                         | ocs_plugin_api::dialog::DialogControl::Number { id, .. }
                         | ocs_plugin_api::dialog::DialogControl::Checkbox { id, .. }
@@ -1524,6 +1429,11 @@ impl OpenCADStudio {
                         | ocs_plugin_api::dialog::DialogControl::FilePicker { id, .. }
                         | ocs_plugin_api::dialog::DialogControl::FolderPicker { id, .. }
                         | ocs_plugin_api::dialog::DialogControl::Date { id, .. }
+                        | ocs_plugin_api::dialog::DialogControl::Slider { id, .. }
+                        | ocs_plugin_api::dialog::DialogControl::RadioGroup { id, .. }
+                        | ocs_plugin_api::dialog::DialogControl::ListBox { id, .. }
+                        | ocs_plugin_api::dialog::DialogControl::Password { id, .. }
+                        | ocs_plugin_api::dialog::DialogControl::ImageButton { id, .. }
                         | ocs_plugin_api::dialog::DialogControl::Fields { id, .. }
                         | ocs_plugin_api::dialog::DialogControl::Table { id, .. }
                         | ocs_plugin_api::dialog::DialogControl::Label { id, .. }
@@ -1558,7 +1468,7 @@ impl OpenCADStudio {
         let bad_kind = |expected: &str| {
             failure(
                 "invalid_request",
-                &format!("control {control_id} needs action '{expected}'"),
+                format!("control {control_id} needs action '{expected}'"),
             )
         };
         let panel = self
@@ -1576,17 +1486,32 @@ impl OpenCADStudio {
             // A plain (action-less) button: its click is the plugin event
             // itself — the host's bulk keywords and declared commands run
             // through panel_button / dispatch instead.
-            (DialogControl::Button { action: None, .. }, "click") => Ok(
+            (
+                DialogControl::Button { action: None, .. }
+                | DialogControl::StyledButton { action: None, .. }
+                | DialogControl::ImageButton { action: None, .. },
+                "click",
+            ) => Ok(
                 self.update(Message::PluginPanel(PluginPanelMsg::ButtonClick(
                     panel_id.to_string(),
                     control_id.to_string(),
                     None,
                 ))),
             ),
-            (DialogControl::Button { .. }, "click") => Err(bad_kind(
-                "panel_button (this button declares a command)",
-            )),
-            (DialogControl::Button { .. }, _) => Err(bad_kind("click")),
+            (
+                DialogControl::Button { .. }
+                | DialogControl::StyledButton { .. }
+                | DialogControl::ImageButton { .. },
+                "click",
+            ) => Err(bad_kind("panel_button (this button declares a command)")),
+            (
+                DialogControl::Button { .. }
+                | DialogControl::StyledButton { .. }
+                | DialogControl::ImageButton { .. },
+                _,
+            ) => {
+                Err(bad_kind("click"))
+            }
             (DialogControl::Checkbox { .. }, "change") => {
                 // The schema contract is the RAW shape (a plain boolean);
                 // the tagged `{"Bool": …}` DialogValue JSON is tolerated.
@@ -1603,7 +1528,11 @@ impl OpenCADStudio {
                     checked,
                 ))))
             }
-            (DialogControl::Choice { options, .. }, "change") => {
+            (
+                DialogControl::Choice { options, .. }
+                | DialogControl::RadioGroup { options, .. },
+                "change",
+            ) => {
                 // RAW: `{index, text?}`; text defaults to options[index],
                 // exactly like the rendered widget's selection. Tagged
                 // `{"Choice": …}` DialogValue JSON is tolerated.
@@ -1629,7 +1558,10 @@ impl OpenCADStudio {
                 ))))
             }
             (
-                DialogControl::Text { .. } | DialogControl::Number { .. } | DialogControl::Date { .. },
+                DialogControl::Text { .. }
+                | DialogControl::Password { .. }
+                | DialogControl::Number { .. }
+                | DialogControl::Date { .. },
                 "change",
             ) => {
                 // RAW: a plain string or finite number (the widget sends
@@ -1653,6 +1585,37 @@ impl OpenCADStudio {
                     panel_id.to_string(),
                     control_id.to_string(),
                     text,
+                ))))
+            }
+            (DialogControl::Slider { .. }, "change") => {
+                let pick = req["value"].get("Number").unwrap_or(&req["value"]);
+                let Some(val) = pick.as_f64().filter(|n| n.is_finite()) else {
+                    return Err(failure(
+                        "invalid_request",
+                        "slider change needs finite number `value`",
+                    ));
+                };
+                Ok(self.update(Message::PluginPanel(PluginPanelMsg::SliderChange(
+                    panel_id.to_string(),
+                    control_id.to_string(),
+                    val,
+                ))))
+            }
+            (DialogControl::ListBox { .. }, "change") => {
+                let pick = req["value"].get("Choice").unwrap_or(&req["value"]);
+                let Some(index) = pick["index"].as_u64().or_else(|| pick.as_u64()) else {
+                    return Err(failure(
+                        "invalid_request",
+                        "listbox change needs index or {\"index\": <n>}",
+                    ));
+                };
+                let Ok(index) = usize::try_from(index) else {
+                    return Err(failure("invalid_request", "index out of range"));
+                };
+                Ok(self.update(Message::PluginPanel(PluginPanelMsg::ListSelect(
+                    panel_id.to_string(),
+                    control_id.to_string(),
+                    index,
                 ))))
             }
             (DialogControl::Color { .. }, "change") => Err(bad_kind(
@@ -1808,6 +1771,15 @@ impl OpenCADStudio {
                 "dragging_grip":tab.active_grip.is_some(),
             }));
         }
+        // The cursor rests: the rollover it would show after the dwell is
+        // picked now, while the modifier keys are still down.
+        if outcome.is_ok() && req["settle"].as_bool() == Some(true) {
+            if let Some(dwell) = self.pointer_pulses.hover_dwell.as_mut() {
+                dwell.last_move_at = iced::time::Instant::now()
+                    - std::time::Duration::from_millis(crate::app::HOVER_DWELL_MS as u64 + 1);
+                tasks.push(self.on_hover_dwell_tick());
+            }
+        }
         (self.keys.ctrl_down, self.keys.shift_down) = saved;
         outcome?;
         self.set_control_result(json!({"steps":steps}));
@@ -1828,7 +1800,7 @@ impl OpenCADStudio {
         let base = key.rsplit('+').next().unwrap_or("");
         let modifier = matches!(base, "CTRL" | "CMD" | "ALT" | "SHIFT");
         if modifier || !(is_named_key(base) || base.chars().count() == 1) {
-            return Err(failure("unknown_key", &format!("Unknown key name: {name}")));
+            return Err(failure("unknown_key", format!("Unknown key name: {name}")));
         }
         let task = self.update(Message::Shortcut(ShortcutMsg::Pressed(key.clone())));
         self.set_control_result(json!({"key": key}));
@@ -1843,7 +1815,20 @@ impl OpenCADStudio {
             .sections
             .iter()
             .flat_map(|s| &s.props)
-            .find(|p| row_id(p) == field)
+            .find(|p| {
+                if row_id(p) != field {
+                    return false;
+                }
+                // Attribute rows share one id; pick by `value.tag` and
+                // `value.index` (default 0) when the request names them.
+                match (&p.value, req["value"].get("tag").and_then(Value::as_str)) {
+                    (crate::scene::model::object::PropValue::AttrText { tag, nth, .. }, Some(want)) => {
+                        tag == want
+                            && *nth as u64 == req["value"].get("index").and_then(Value::as_u64).unwrap_or(0)
+                    }
+                    _ => true,
+                }
+            })
             .cloned()
             .ok_or_else(|| {
                 failure(
@@ -1913,12 +1898,19 @@ impl OpenCADStudio {
                     Task::none()
                 }
             }
-            PropValue::AttrText { tag, .. } => {
+            PropValue::AttrText { tag, nth, .. } => {
+                // An attribute row's protocol value is `{tag, index, value}`;
+                // a bare string still writes the row as before.
+                let value = match raw.get("value") {
+                    Some(v) => v.as_str().map(str::to_owned).unwrap_or_else(|| v.to_string()),
+                    None => value,
+                };
                 let input = self.update(Message::Prop(PropMsg::AttrInput {
                     tag: tag.clone(),
+                    nth,
                     value,
                 }));
-                let commit = self.update(Message::Prop(PropMsg::AttrCommit(tag)));
+                let commit = self.update(Message::Prop(PropMsg::AttrCommit(tag, nth)));
                 Task::batch([input, commit])
             }
             PropValue::ColorChoice(_)
@@ -2036,11 +2028,21 @@ impl OpenCADStudio {
             "conversion_loss_save_anyway" => Message::SaveWarning(SaveWarningMsg::ConversionLossProceed),
             "conversion_loss_back" => Message::SaveWarning(SaveWarningMsg::ConversionLossBack),
             // Show a layout (or "Model"), as clicking its tab does.
-            "layout_switch" => Message::Layout(LayoutMsg::Switch(string(req, "value")?.into())),
+            // A name with no layout would become the current layout.
+            "layout_switch" => {
+                let name = super::sheets::canonical_layout_name(
+                    &self.tabs[self.active_tab].scene,
+                    string(req, "value")?,
+                )?;
+                Message::Layout(LayoutMsg::Switch(name))
+            }
             // Pick the Plot dialog's output device: a printer name, "pdf", "svg"
             // or "image".
             "plot_printer" => {
                 use crate::ui::window::plot::{PlotDlgMsg, OUT_IMAGE, OUT_PDF, OUT_SVG};
+                if !self.focus_dialog(crate::app::ModalKind::Plot) {
+                    return Err(failure("no_dialog", "The Plot dialog is not open"));
+                }
                 let device = match string(req, "value")? {
                     "pdf" => OUT_PDF.to_string(),
                     "svg" => OUT_SVG.to_string(),
@@ -2053,8 +2055,12 @@ impl OpenCADStudio {
             "context_menu_customize" => {
                 Message::ContextMenu(ContextMenuMsg::Pick(crate::ui::popup::context_menu::MenuAction::Customize))
             }
-            // The Plot dialog's Plot / Export button.
+            // The Plot dialog's Plot / Export button. With the dialog closed,
+            // a commit would still plot its last settings and save them.
             "plot_commit" => {
+                if !self.focus_dialog(crate::app::ModalKind::Plot) {
+                    return Err(failure("no_dialog", "The Plot dialog is not open"));
+                }
                 Message::Plot(PlotMsg::Dlg(crate::ui::window::plot::PlotDlgMsg::Commit))
             }
             // The Plugin Manager's Install button for `owner/repo`.
@@ -2559,8 +2565,8 @@ impl OpenCADStudio {
                 }
             }
             // The open Block Definition dialog: `name=…`, `open_in_editor=0|1`,
-            // `base_on_screen=0|1`, `objects_on_screen=0|1`, `create_empty`,
-            // `select_objects`.
+            // `base_on_screen=0|1`, `base_x=…`, `base_y=…`, `base_z=…`,
+            // `objects_on_screen=0|1`, `create_empty`, `select_objects`.
             "block_def_dialog" => {
                 if self.block_dialogs.block_definition.is_none() {
                     return Err(failure(
@@ -2575,6 +2581,12 @@ impl OpenCADStudio {
                     "name" => Message::BlockDef(BlockDefMsg::NameSelect(v.to_string())),
                     "open_in_editor" => Message::BlockDef(BlockDefMsg::OpenInEditor(on)),
                     "base_on_screen" => Message::BlockDef(BlockDefMsg::BaseOnScreen(on)),
+                    // A typed base coordinate is authoritative: the single
+                    // message clears the on-screen pick and stores the value
+                    // atomically, so field order no longer changes the result.
+                    "base_x" => Message::BlockDef(BlockDefMsg::BaseX(v.to_string())),
+                    "base_y" => Message::BlockDef(BlockDefMsg::BaseY(v.to_string())),
+                    "base_z" => Message::BlockDef(BlockDefMsg::BaseZ(v.to_string())),
                     "objects_on_screen" => Message::BlockDef(BlockDefMsg::ObjectsOnScreen(on)),
                     "create_empty" => Message::BlockDef(BlockDefMsg::CreateEmpty),
                     "select_objects" => Message::BlockDef(BlockDefMsg::SelectObjects),
@@ -2958,7 +2970,12 @@ impl OpenCADStudio {
                         F::SsScaleFormat(index(document::fields::PLOT_SCALE_FORMATS.len())?)
                     }
                     "placeholder" => F::PlaceholderProperty(index(
-                        document::fields::BLOCK_PLACEHOLDER_PROPERTIES.len(),
+                        document::fields::BLOCK_PLACEHOLDER_PROPERTIES.len()
+                            + self
+                                .field_dialogs
+                                .field_dialog
+                                .as_ref()
+                                .map_or(0, |state| state.placeholder_parameters.len()),
                     )?),
                     "table_function" => F::TableFunction(
                         ["Average", "Sum", "Count", "Cell"]
@@ -3224,6 +3241,105 @@ impl OpenCADStudio {
                 })
             }
             "ribbon_dropdown" => Message::Panels(PanelsMsg::ToggleRibbonDropdown(string(req, "value")?.into())),
+            // The open plugin dialog, one change per call: `<control id>=<value>`
+            // (the text of a text, number, password, date, file or folder
+            // field; `1`/`0` for a checkbox; an option's text or index for a
+            // choice, radio group or list box; a number for a slider; `r,g,b`
+            // for a colour), `button=<id>`, `submit` or `cancel`. The `state`
+            // read lists its rows and values under `plugin_dialog`.
+            "plugin_dialog" => {
+                use crate::ui::window::plugin_dialog::PluginDialogMsg as D;
+                use ocs_plugin_api::dialog::DialogControl as C;
+                fn find<'a>(controls: &'a [C], id: &str) -> Option<&'a C> {
+                    controls.iter().find_map(|control| match control {
+                        C::Fields { controls, .. } | C::Row { controls, .. } | C::Column { controls, .. }
+                            if control.id() != Some(id) =>
+                        {
+                            find(controls, id)
+                        }
+                        _ => (control.id() == Some(id)).then_some(control),
+                    })
+                }
+                if !self.focus_dialog(crate::app::ModalKind::PluginDialog) {
+                    return Err(failure("no_dialog", "No plugin dialog is open"));
+                }
+                let spec = string(req, "value")?;
+                let invalid = || failure("invalid_value", spec);
+                let state = self
+                    .plugins
+                    .plugin_dialog_state
+                    .as_ref()
+                    .ok_or_else(|| failure("no_dialog", "No plugin dialog is open"))?;
+                Message::PluginDialog(match spec {
+                    "submit" => D::Submit,
+                    "cancel" => D::Cancel,
+                    _ => {
+                        let (key, value) = spec.split_once('=').ok_or_else(invalid)?;
+                        let button = key == "button";
+                        let id = if button { value } else { key };
+                        let control = state
+                            .def
+                            .rows
+                            .iter()
+                            .find_map(|row| find(&row.controls, id))
+                            .ok_or_else(|| failure("no_control", format!("The dialog has no control {id}")))?;
+                        let index = |options: &[String]| {
+                            options
+                                .iter()
+                                .position(|option| option == value)
+                                .or_else(|| value.parse().ok().filter(|i| *i < options.len()))
+                                .ok_or_else(invalid)
+                        };
+                        let id = id.to_owned();
+                        match control {
+                            C::Button { action, .. }
+                            | C::StyledButton { action, .. }
+                            | C::ImageButton { action, .. }
+                                if button =>
+                            {
+                                D::ButtonClick(id, action.clone())
+                            }
+                            _ if button => return Err(invalid()),
+                            C::Checkbox { .. } => D::BoolToggle(
+                                id,
+                                match value {
+                                    "1" | "true" => true,
+                                    "0" | "false" => false,
+                                    _ => return Err(invalid()),
+                                },
+                            ),
+                            C::Choice { options, .. } | C::RadioGroup { options, .. } => {
+                                D::ChoiceSelect(id, index(options.as_slice())?)
+                            }
+                            C::ListBox { options, .. } => D::ListSelect(id, index(options.as_slice())?),
+                            C::Slider { .. } => {
+                                D::SliderChange(id, value.parse().map_err(|_| invalid())?)
+                            }
+                            C::Color { .. } => {
+                                let rgb: Vec<u8> =
+                                    value.split(',').filter_map(|v| v.trim().parse().ok()).collect();
+                                D::ColorChange(id, rgb.try_into().map_err(|_| invalid())?)
+                            }
+                            C::FilePicker { .. } | C::FolderPicker { .. } => {
+                                D::FileTextChange(id, value.to_owned())
+                            }
+                            C::Text { .. } | C::Number { .. } | C::Password { .. } | C::Date { .. } => {
+                                D::TextChange(id, value.to_owned())
+                            }
+                            _ => return Err(invalid()),
+                        }
+                    }
+                })
+            }
+            "ribbon_press" => {
+                let spec = string(req, "value")?;
+                let (tab, button) = spec
+                    .split_once('/')
+                    .ok_or_else(|| failure("invalid_value", "Use <tab>/<button>"))?;
+                self.ribbon
+                    .press_message(tab, button)
+                    .ok_or_else(|| failure("no_button", "No such button on that ribbon tab"))?
+            }
             // The Password Protected PDF window, one field per call:
             // "password=<text>", "show=0|1", "remember=0|1", "ok", "cancel" or
             // "help".
@@ -3747,7 +3863,9 @@ impl OpenCADStudio {
             // "layer_new=<name>", "layer_list_ok", "layer_list_cancel",
             // "layer_ok", "layer_cancel", "grid_x=", "grid_y=",
             // "orientation=", "base=<surface>", "comparison=<surface>",
-            // "cut=", "fill=", "ok". Select Grading Group: "site=<name>",
+            // "cut=", "fill=", "ok"; from a point cloud also "cloud_add",
+            // "area_add", "row=<k>", "row_remove", "distance=<k>:<d>".
+            // Select Grading Group: "site=<name>",
             // "group=<name>", "description=", "ok". Create Corridor
             // Surfaces: "pick=<k>:0|1", "select_all=on|off" (or "all="),
             // "filter=all|selected", "search=", "style=<k>:<style>",
@@ -3759,10 +3877,15 @@ impl OpenCADStudio {
             // "new_name=", "new_description=", "style=", "layer=",
             // "layer_open", "layer_source=source|target", "layer_pick=",
             // "layer_new=", "layer_list_ok", "layer_list_cancel", "ok".
-            // "cancel" closes any of them.
+            // "cancel" closes any of them. "dem=<path>" runs Create Surface
+            // from DEM on the file (no window).
             "surface_dialog" => {
                 use crate::app::ModalKind as K;
                 use crate::ui::window::surface_dialogs::{Modifier, SurfaceDialogMsg as D, SurfaceKind};
+                // Create Surface from DEM with the file given (no window).
+                if let Some(path) = string(req, "value")?.strip_prefix("dem=") {
+                    return Ok(self.on_surface_dialog(D::DemFile(path.into())));
+                }
                 let kind = [K::CreateSurface, K::GradingGroupSelect, K::CorridorSurfaces, K::CropSurface]
                     .into_iter()
                     .find(|k| self.active_modal == Some(*k) || self.focus_dialog(*k))
@@ -3781,6 +3904,15 @@ impl OpenCADStudio {
                             "tin_volume" => SurfaceKind::TinVolume,
                             _ => return Err(bad()),
                         }),
+                        // Create Surface from Point Cloud's selections.
+                        (K::CreateSurface, "cloud_add") => D::CloudAddCloud,
+                        (K::CreateSurface, "area_add") => D::CloudAddArea,
+                        (K::CreateSurface, "row") => D::CloudRowPick(value.parse().map_err(|_| bad())?),
+                        (K::CreateSurface, "row_remove") => D::CloudRemove,
+                        (K::CreateSurface, "distance") => {
+                            let (k, d) = value.split_once(':').ok_or_else(bad)?;
+                            D::CloudDistance(k.parse().map_err(|_| bad())?, d.into())
+                        }
                         (K::CreateSurface, "name_open") => D::OpenName,
                         (K::CreateSurface, "name") => D::NameText(value.into()),
                         (K::CreateSurface, "insert_counter") => D::InsertCounter,
@@ -3890,6 +4022,21 @@ impl OpenCADStudio {
                     })
                 }
             }
+            // The large-surface question: "reduce", "keep", "dont_ask=on|off".
+            "surface_detail_dialog" => {
+                use crate::ui::window::surface_detail::SurfaceDetailMsg as D;
+                if !self.focus_dialog(crate::app::ModalKind::SurfaceDetail) {
+                    return Err(failure("no_dialog", "The surface detail question is not open"));
+                }
+                let spec = string(req, "value")?;
+                Message::SurfaceDetail(match spec {
+                    "reduce" => D::Reduce,
+                    "keep" => D::Keep,
+                    "dont_ask=on" => D::DontAsk(true),
+                    "dont_ask=off" => D::DontAsk(false),
+                    _ => return Err(failure("invalid_value", spec)),
+                })
+            }
             "surface_list_dialog" => {
                 use crate::ui::window::surface_list::SurfaceListMsg as S;
                 if !self.focus_dialog(crate::app::ModalKind::SurfaceList) {
@@ -3909,6 +4056,228 @@ impl OpenCADStudio {
                     "pick_in_drawing" => Message::SurfaceList(S::FromDrawing),
                     "cancel" => Message::CloseModal,
                     _ => return Err(failure("invalid_value", spec)),
+                }
+            }
+            // The Traverse Editor pallet, one "key=value" per call: "new",
+            // "open", "load" (Load from entity), "save", "save_as",
+            // "balance", "balance_path=<file>" (its save to a new file),
+            // "balance_keep" (its save cancelled), "settings", "help", "close",
+            // "open_path=<file>",
+            // "save_path=<file>", "cell=<row>:<column>:<text>" (columns
+            // side, occupied, angle, distance, radial, radius, delta,
+            // length, name, description), "commit", "select=<row>",
+            // "side=<row>:<Point|Line|Chord Arc|Radial Arc|Side Shot>",
+            // "row=<row>:<insert_before|insert_after|delete|move_up|
+            // move_down|renumber|copy|copy_selected>",
+            // "draw=both|points|lines", "zoom=extents|row|none",
+            // "arcs=on|off", "pick=<row>", "unsaved=save|discard|cancel";
+            // Traverse Editor Settings: "set=<auto_scale|decimal_dms|
+            // overwrite|erase_new|erase_open|erase_load|erase_close>:on|off",
+            // "settings_ok", "settings_cancel".
+            "traverse_editor" => {
+                use crate::modules::civil::traverse::{AngleFormat, Cell, Side};
+                use crate::ui::traverse_editor::{DrawMode, RowAction, SettingsMsg as SM, TraverseMsg as T, UnsavedAnswer as U, ZoomMode};
+                let spec = string(req, "value")?;
+                let (key, value) = spec.split_once('=').unwrap_or((spec, ""));
+                let bad = || failure("invalid_value", spec);
+                let on = |v: &str| matches!(v, "on" | "1" | "yes" | "true");
+                let row = |v: &str| v.parse::<usize>().map_err(|_| bad());
+                match key {
+                    "new" => Message::Traverse(T::New),
+                    "open" => Message::Traverse(T::Open),
+                    "load" => Message::Traverse(T::LoadFromEntity),
+                    "save" => Message::Traverse(T::Save),
+                    "save_as" => Message::Traverse(T::SaveAs),
+                    "balance" => Message::Traverse(T::Balance),
+                    "balance_path" => Message::Traverse(T::BalancePath(Some(value.into()))),
+                    "balance_keep" => Message::Traverse(T::BalancePath(None)),
+                    "settings" => Message::Traverse(T::Settings),
+                    "erase" => Message::Traverse(T::Erase),
+                    "help" => Message::Traverse(T::Help),
+                    "dock" => Message::Traverse(T::Dock(match value {
+                        "bottom" => true,
+                        "float" => false,
+                        _ => return Err(bad()),
+                    })),
+                    "close" => Message::Dock(crate::ui::dock::DockMsg::Close(crate::ui::dock::PanelId::TraverseEditor)),
+                    "open_path" => Message::Traverse(T::OpenPath(value.into())),
+                    "save_path" => Message::Traverse(T::SavePath(value.into())),
+                    "commit" => Message::Traverse(T::Commit),
+                    "select" => Message::Traverse(T::Select(row(value)?)),
+                    // "focus=<row>:<cell>": the row selected and that cell open for editing.
+                    "focus" => {
+                        let (k, c) = value.split_once(':').ok_or_else(bad)?;
+                        let c = match c {
+                            "occupied" => Cell::Occupied,
+                            "angle" => Cell::Angle,
+                            "distance" => Cell::Distance,
+                            "radial" => Cell::Radial,
+                            "radius" => Cell::Radius,
+                            "delta" => Cell::Delta,
+                            "length" => Cell::Length,
+                            "name" => Cell::Name,
+                            "description" => Cell::Description,
+                            _ => return Err(bad()),
+                        };
+                        Message::Traverse(T::Focus(row(k)?, c))
+                    }
+                    "pick" => Message::Traverse(T::PickPoint(row(value)?)),
+                    "cell" => {
+                        let mut it = value.splitn(3, ':');
+                        let k = row(it.next().unwrap_or(""))?;
+                        let c = match it.next().unwrap_or("") {
+                            "side" => Cell::Side,
+                            "occupied" => Cell::Occupied,
+                            "angle" => Cell::Angle,
+                            "distance" => Cell::Distance,
+                            "radial" => Cell::Radial,
+                            "radius" => Cell::Radius,
+                            "delta" => Cell::Delta,
+                            "length" => Cell::Length,
+                            "name" => Cell::Name,
+                            "description" => Cell::Description,
+                            _ => return Err(bad()),
+                        };
+                        Message::Traverse(T::Edit(k, c, it.next().unwrap_or("").to_string()))
+                    }
+                    "side" => {
+                        let (k, name) = value.split_once(':').ok_or_else(bad)?;
+                        Message::Traverse(T::SetSide(row(k)?, Side::from_name(name).ok_or_else(bad)?))
+                    }
+                    "row" => {
+                        let (k, a) = value.split_once(':').ok_or_else(bad)?;
+                        let a = match a {
+                            "insert_before" => RowAction::InsertBefore,
+                            "insert_after" => RowAction::InsertAfter,
+                            "delete" => RowAction::Delete,
+                            "move_up" => RowAction::MoveUp,
+                            "move_down" => RowAction::MoveDown,
+                            "renumber" => RowAction::Renumber,
+                            "copy" => RowAction::Copy,
+                            "copy_selected" => RowAction::CopySelected,
+                            _ => return Err(bad()),
+                        };
+                        Message::Traverse(T::Row(row(k)?, a))
+                    }
+                    "draw" => Message::Traverse(T::Draw(match value {
+                        "both" => DrawMode::PointsAndLines,
+                        "points" => DrawMode::Points,
+                        "lines" => DrawMode::Lines,
+                        _ => return Err(bad()),
+                    })),
+                    "zoom" => Message::Traverse(T::Zoom(match value {
+                        "extents" => ZoomMode::Extents,
+                        "row" => ZoomMode::CurrentRow,
+                        "none" => ZoomMode::None,
+                        _ => return Err(bad()),
+                    })),
+                    "arcs" => Message::Traverse(T::Arcs(on(value))),
+                    "unsaved" => Message::TraverseUnsaved(match value {
+                        "save" => U::Save,
+                        "discard" => U::Discard,
+                        "cancel" => U::Cancel,
+                        _ => return Err(bad()),
+                    }),
+                    "set" => {
+                        let (f, v) = value.split_once(':').ok_or_else(bad)?;
+                        let v = on(v);
+                        Message::TraverseSettings(match f {
+                            "auto_scale" => SM::AutoScale(v),
+                            "decimal_dms" => SM::Format(if v { AngleFormat::DecimalDms } else { AngleFormat::Decimal }),
+                            "overwrite" => SM::Overwrite(v),
+                            "erase_new" => SM::EraseOnNew(v),
+                            "erase_open" => SM::EraseOnOpen(v),
+                            "erase_load" => SM::EraseOnLoad(v),
+                            "erase_close" => SM::EraseOnClose(v),
+                            _ => return Err(bad()),
+                        })
+                    }
+                    "settings_ok" => Message::TraverseSettings(SM::Ok),
+                    "settings_cancel" => self.to_open_tool(crate::app::ModalKind::TraverseSettings, Message::CloseModal),
+                    _ => return Err(bad()),
+                }
+            }
+            // Traverse Adjustment, one "key=value" per call: "source=<file>",
+            // "start=|end=|closure=<point>" (typed and left),
+            // "pick=start|end|closure", "observed=|closure_direction=<bearing
+            // or degrees>" (typed and left), "pick_direction=observed|closure",
+            // "angular=on|off",
+            // "apply=Compass|Transit|Crandall|Grant Line", "row=<n>",
+            // "report=<file>" (current method) or "report_all=<file>",
+            // "apply_path=<file>" (Apply Adjustment), "settings", "done";
+            // COGO Adjustment Settings: "include=<0-3>:on|off",
+            // "default=<0-3>", "color=<0-3>:<r>,<g>,<b>",
+            // "angular_color=<r>,<g>,<b>", "curves=chord|pi",
+            // "settings_ok", "settings_apply", "settings_cancel".
+            "traverse_adjust" => {
+                use crate::modules::civil::traverse::{CurveMode, Method};
+                use crate::ui::window::traverse_adjust::{AdjustMsg as A, AdjustSettingsMsg as S, PointField as F};
+                let spec = string(req, "value")?;
+                let (key, value) = spec.split_once('=').unwrap_or((spec, ""));
+                let bad = || failure("invalid_value", spec);
+                let rgb = |v: &str| -> Result<[u8; 3], _> {
+                    let p: Vec<u8> = v.split(',').filter_map(|c| c.trim().parse().ok()).collect();
+                    (p.len() == 3).then(|| [p[0], p[1], p[2]]).ok_or_else(bad)
+                };
+                let field = |v: &str| match v {
+                    "start" => Ok(F::Start),
+                    "end" => Ok(F::End),
+                    "closure" => Ok(F::Closure),
+                    _ => Err(bad()),
+                };
+                if key.starts_with("settings") || matches!(key, "include" | "default" | "color" | "angular_color" | "curves" | "extend_tangents") {
+                    if key == "settings" {
+                        Message::TraverseAdjust(A::Settings)
+                    } else if key == "settings_cancel" {
+                        self.to_open_tool(crate::app::ModalKind::TraverseAdjustSettings, Message::CloseModal)
+                    } else {
+                        Message::TraverseAdjustSettings(match key {
+                            "include" => {
+                                let (k, v) = value.split_once(':').ok_or_else(bad)?;
+                                S::Include(k.parse().ok().filter(|k: &usize| *k < 4).ok_or_else(bad)?, v == "on")
+                            }
+                            "default" => S::Default(value.parse().ok().filter(|k: &usize| *k < 4).ok_or_else(bad)?),
+                            "color" => {
+                                let (k, v) = value.split_once(':').ok_or_else(bad)?;
+                                S::Color(k.parse().ok().filter(|k: &usize| *k < 4).ok_or_else(bad)?, rgb(v)?)
+                            }
+                            "angular_color" => S::AngularColor(rgb(value)?),
+                            "curves" => S::Curves(if value == "pi" { CurveMode::AtPi } else { CurveMode::AcrossChord }),
+                            "extend_tangents" => S::ExtendTangents(value == "on"),
+                            "settings_ok" => S::Ok,
+                            "settings_apply" => S::Apply,
+                            _ => return Err(bad()),
+                        })
+                    }
+                } else {
+                    match key {
+                        "source" => Message::TraverseAdjust(A::SourcePath(value.into())),
+                        "start" | "end" | "closure" => {
+                            let f = field(key)?;
+                            let set = match f {
+                                F::Start => A::Start(value.to_string()),
+                                F::End => A::End(value.to_string()),
+                                F::Closure => A::Closure(value.to_string()),
+                            };
+                            let _ = self.on_traverse_adjust(set);
+                            Message::TraverseAdjust(A::Commit(f))
+                        }
+                        "pick" => Message::TraverseAdjust(A::Pick(field(value)?)),
+                        "observed" | "closure_direction" => {
+                            let set = if key == "observed" { A::Observed(value.to_string()) } else { A::ClosureDirection(value.to_string()) };
+                            let _ = self.on_traverse_adjust(set);
+                            Message::TraverseAdjust(A::CommitDirections)
+                        }
+                        "pick_direction" => Message::TraverseAdjust(A::PickDirection(value == "observed")),
+                        "angular" => Message::TraverseAdjust(A::Angular(value == "on")),
+                        "apply" => Message::TraverseAdjust(A::Apply(Method::ALL.into_iter().find(|m| m.name().eq_ignore_ascii_case(value)).ok_or_else(bad)?)),
+                        "row" => Message::TraverseAdjust(A::SelectRow(value.parse().map_err(|_| bad())?)),
+                        "report" => Message::TraverseAdjust(A::ReportPath(value.into(), false)),
+                        "report_all" => Message::TraverseAdjust(A::ReportPath(value.into(), true)),
+                        "apply_path" => Message::TraverseAdjust(A::ApplyPath(value.into())),
+                        "done" => Message::TraverseAdjust(A::Done),
+                        _ => return Err(bad()),
+                    }
                 }
             }
             // The Create Points pallet: "expand=<n>" folds command group n
@@ -5693,6 +6062,7 @@ impl OpenCADStudio {
             "toggle_layers" => Message::Panels(PanelsMsg::ToggleLayers),
             "toggle_grid" => Message::StatusBar(StatusBarMsg::ToggleGrid),
             "toggle_snap" => Message::StatusBar(StatusBarMsg::ToggleSnapEnabled),
+            "drafting_settings" => Message::StatusBar(StatusBarMsg::ToggleSnapPopup),
             "toggle_ortho" => Message::StatusBar(StatusBarMsg::ToggleOrtho),
             // Choose an entry of the open multi-functional grip menu by its
             // position (0 = first), as a click on it does.
@@ -5798,8 +6168,30 @@ impl OpenCADStudio {
                 ))
             }
         };
+        // A dialog's message goes through its window as its buttons' do:
+        // after each message an open dialog parks as a tool window, and
+        // only a message routed to it closes its window.
+        let msg = match &msg {
+            Message::TraverseSettings(_) => self.to_open_tool(crate::app::ModalKind::TraverseSettings, msg),
+            Message::TraverseUnsaved(_) => self.to_open_tool(crate::app::ModalKind::TraverseUnsaved, msg),
+            // A file chosen for the window arrives from its file dialog,
+            // outside the window.
+            Message::TraverseAdjust(a) if !matches!(a, crate::ui::window::traverse_adjust::AdjustMsg::ApplyPath(_) | crate::ui::window::traverse_adjust::AdjustMsg::ReportPath(..) | crate::ui::window::traverse_adjust::AdjustMsg::SourcePath(_)) => self.to_open_tool(crate::app::ModalKind::TraverseAdjust, msg),
+            Message::TraverseAdjustSettings(_) => self.to_open_tool(crate::app::ModalKind::TraverseAdjustSettings, msg),
+            _ => msg,
+        };
         let task = self.update(msg);
         (self.keys.ctrl_down, self.keys.shift_down) = modifiers;
         Ok(task)
+    }
+
+    /// `m` sent through the window of dialog `kind` while it is open but
+    /// parked (not the active modal), as a click in that window is.
+    fn to_open_tool(&self, kind: crate::app::ModalKind, m: Message) -> Message {
+        if self.active_modal != Some(kind) && self.tool_open(kind) {
+            Message::ToolWindow(kind, Box::new(m))
+        } else {
+            m
+        }
     }
 }

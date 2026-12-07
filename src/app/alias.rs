@@ -23,8 +23,10 @@ use rustc_hash::FxHashMap;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 pub(crate) use crate::command::aliases::{
-    default_alias_rows, default_map, parse_pgp, pgp, DEFAULT_ALIASES_PGP,
+    default_alias_rows, default_map, parse_pgp, pgp,
 };
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use crate::command::aliases::DEFAULT_ALIASES_PGP;
 
 /// Path to the user's alias file, `<config>/ocad.pgp`. `None` when the platform
 /// config base can't be resolved (headless, no `HOME`).
@@ -81,7 +83,7 @@ const WEB_ALIAS_KEY: &str = "opencadstudio.aliases";
 /// MLR / MLAL / QL dropped); version 15 TS (TABLESTYLE) and CT (CTABLESTYLE);
 /// version 16 dropped WO (WIPEOUT has no alias); version 17 DDLTYPE
 /// (LINETYPE); version 19 DST, DDIM and DIMSTY (DIMSTYLE).
-const DEFAULT_ALIASES_VERSION: u32 = 19;
+const DEFAULT_ALIASES_VERSION: u32 = 22;
 
 #[cfg(target_arch = "wasm32")]
 const WEB_ALIAS_VERSION_KEY: &str = "opencadstudio.aliases.version";
@@ -121,6 +123,9 @@ fn introduced_at(version: u32) -> &'static [(&'static str, &'static str)] {
         15 => &[("TS", "TABLESTYLE"), ("CT", "CTABLESTYLE")],
         17 => &[("DDLTYPE", "LINETYPE")],
         19 => &[("DST", "DIMSTYLE"), ("DDIM", "DIMSTYLE"), ("DIMSTY", "DIMSTYLE")],
+        20 => &[("-HATCH", "HATCH")],
+        21 => &[("-MTEXT", "MTEXT")],
+        22 => &[("-TEXT", "TEXT")],
         _ => &[],
     }
 }

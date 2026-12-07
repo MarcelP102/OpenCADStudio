@@ -73,10 +73,7 @@ impl OpenCADStudio {
         if let Some(task) = self.dispatch_layer_group(cmd, i) {
             return Some(task);
         }
-        match cmd {
-
-            _ => return None,
-        }
+        None
     }
 }
 
@@ -933,12 +930,20 @@ impl OpenCADStudio {
     fn apply_layiso(&mut self, i: usize, selected_layers: rustc_hash::FxHashSet<String>) {
         let mode = self.tabs[i].layiso_mode;
         let layiso_history_before = self.tabs[i].layiso_state.clone();
+        // The current layer is isolated like any other: when none of the
+        // selected objects is on it, one of the isolated layers becomes
+        // current and LAYUNISO gives the old one back.
         let current_layer = self.tabs[i].active_layer.clone();
+        let previous_current = if selected_layers.contains(&current_layer) {
+            None
+        } else {
+            selected_layers.iter().min().cloned().and_then(|layer| {
+                self.set_current_layer_name(i, &layer).ok().map(|()| current_layer.clone())
+            })
+        };
         let before: Vec<_> = self.tabs[i].scene.session.document.layers.iter()
             .filter(|layer| {
                 !selected_layers.contains(&layer.name)
-                    && layer.name != current_layer
-                    && layer.name != "0"
                     && match mode {
                         crate::app::tab_document::LayisoMode::Off => !layer.is_off(),
                         crate::app::tab_document::LayisoMode::LockAndFade => !layer.is_locked(),
@@ -970,6 +975,7 @@ impl OpenCADStudio {
         let layiso_history_after = Some(crate::app::tab_document::LayisoState {
             mode,
             layers: snapshots,
+            previous_current,
         });
         self.tabs[i].layiso_state = layiso_history_after.clone();
 
@@ -993,13 +999,42 @@ impl OpenCADStudio {
             .push_info(crate::tf!("LAYISO: isolated {} layer(s).", selected_layers.len()).as_ref());
     }
 
-    /// Restore the saved layer state `name`, returning how many layers it
-    /// touched. Inside a layout viewport the state applies to that viewport
-    /// alone: its frozen layers become the viewport's freezes, and colour,
-    /// linetype, lineweight and transparency become viewport overrides where
-    /// they differ from the layer. Layers the state turns off are frozen in
-    /// the viewport; lock and plot have no per-viewport form and apply to the
-    /// drawing.
+    /// Give `layer` (by name) its own linetype, lineweight or transparency
+    /// in the viewport of the Layer Manager's column `vp`.
+    pub(in crate::app) fn set_layer_viewport_style(&mut self, layer: &str, vp: usize, style: LayerVpStyle) {
+        use document::objects::{KnownXRecordKind as Kind, XRecordValue as Value};
+        let i = self.active_tab;
+        let Some(viewport) = self.tabs[i].layers.vp_cols.get(vp).map(|c| c.handle) else {
+            return;
+        };
+        let doc = &self.tabs[i].scene.session.document;
+        let Some(layer) = doc.layers.get(layer).map(|l| l.handle) else {
+            return;
+        };
+        let (kind, value, label) = match style {
+            LayerVpStyle::Linetype(name) => {
+                let Some(lt) = doc.line_types.iter().find(|l| l.name.eq_ignore_ascii_case(&name)) else {
+                    return;
+                };
+                (Kind::LayerViewportLinetypeOverride, Value::Handle(lt.handle), "VP Linetype")
+            }
+            LayerVpStyle::Lineweight(lw) => (Kind::LayerViewportLineweightOverride, Value::Int32(lw.value() as i32), "VP Lineweight"),
+            LayerVpStyle::Transparency(percent) => {
+                // The opacity byte under the "by alpha" method, as the format packs it.
+                let alpha = document::types::Transparency::from_percent(f64::from(percent.clamp(0, 90)) / 100.0).alpha();
+                (Kind::LayerViewportAlphaOverride, Value::Int32((0x0200_0000u32 | (255 - alpha) as u32) as i32), "VP Transparency")
+            }
+        };
+        self.push_undo_snapshot(i, label.to_string());
+        let scene = &mut self.tabs[i].scene;
+        scene.session.document.set_layer_viewport_override(layer, kind, viewport, value);
+        scene.bump_geometry();
+        self.tabs[i].dirty = true;
+        let doc_layers = self.tabs[i].scene.session.document.layers.clone();
+        let vp_info = self.tabs[i].scene.viewport_list();
+        self.tabs[i].layers.sync_with_viewports(&doc_layers, vp_info);
+    }
+
     /// Give `layer` its own `color` in the layout viewport `viewport`.
     pub(in crate::app) fn set_layer_viewport_color(
         &mut self,
@@ -1038,6 +1073,13 @@ impl OpenCADStudio {
             .sync_with_viewports(&doc_layers, vp_info);
     }
 
+    /// Restore the saved layer state `name`, returning how many layers it
+    /// touched. Inside a layout viewport the state applies to that viewport
+    /// alone: its frozen layers become the viewport's freezes, and colour,
+    /// linetype, lineweight and transparency become viewport overrides where
+    /// they differ from the layer. Layers the state turns off are frozen in
+    /// the viewport; lock and plot have no per-viewport form and apply to the
+    /// drawing.
     pub(in crate::app) fn restore_layer_state_here(&mut self, i: usize, name: &str) -> usize {
         self.restore_layer_state_filtered(i, name, None)
     }
@@ -2082,7 +2124,9 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
 fn start_layoff(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let selected = app.tabs[i].scene.selected_entities();
     if selected.is_empty() {
-        let cmd = crate::modules::draw::layers::layoff::LayerOffCommand::default();
+        // Gather a selection (picks and windows, as LAYFRZ does); Enter
+        // comes back here with it. (#4273)
+        let cmd = crate::modules::draw::select::SelectObjectsCommand::new("LAYOFF");
         app.command_line.push_info(&cmd.prompt());
         app.tabs[i].active_cmd = Some(Box::new(cmd));
         return Some(app.command_interaction_index_task());
@@ -2494,6 +2538,10 @@ fn start_layuniso(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opti
         app.tabs[i].dirty = true;
     }
     app.tabs[i].layiso_state = None;
+    if let Some(layer) = &state.previous_current {
+        // The layer may have been deleted or renamed since LAYISO.
+        let _ = app.set_current_layer_name(i, layer);
+    }
     app.commit_layer_undo(i, undo);
     app.record_layiso_history(i, history_len, layiso_history_before, None);
     app.refresh_layer_flags(&changed);
@@ -2750,7 +2798,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// maps every name the two drawings share and translates at once,
 /// which is what most drawings coming from outside need. (#624)
 fn start_laytrans(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(app.open_layer_translator(None));
+    Some(app.open_layer_translator(None))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2765,7 +2813,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// The `-LAYERSTATE` spelling is the scriptable one and never opens
 /// the manager dialog.
 fn start_layerstate(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::LayerState(LayerStateMsg::ManagerOpen)));
+    Some(Task::done(Message::LayerState(LayerStateMsg::ManagerOpen)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2777,7 +2825,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// command: a second LAYWALK closes the one it just opened, the way
 /// the ribbon button toggles it.
 fn start_laywalk(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(app.toggle_layer_walk());
+    Some(app.toggle_layer_walk())
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2808,7 +2856,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// The Groups panel's Group Selection button.
 fn start_togglegroups(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(app.run_action("TOGGLEGROUPS"));
+    Some(app.run_action("TOGGLEGROUPS"))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2830,7 +2878,7 @@ fn start_laytrans_any_case(app: &mut OpenCADStudio, command_text: &str, _i: usiz
         .split_once(char::is_whitespace)
         .map(|(_, tail)| tail.trim())
         .unwrap_or("");
-    return Some(app.layer_translate_scripted(rest));
+    Some(app.layer_translate_scripted(rest))
 }
 
 inventory::submit!(crate::app::commands::AppCommandMatch {
@@ -3056,3 +3104,11 @@ inventory::submit!(crate::app::commands::AppCommandFamily {
     order: 150,
     dispatch: |app, cmd, i| app.dispatch_layers(cmd, i),
 });
+
+/// A layer's per-viewport style the Layer Manager sets.
+pub(in crate::app) enum LayerVpStyle {
+    Linetype(String),
+    Lineweight(document::types::LineWeight),
+    /// Percent, 0–90.
+    Transparency(i32),
+}

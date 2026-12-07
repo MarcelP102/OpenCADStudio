@@ -1,5 +1,6 @@
 use crate::app::{Message, OpenCADStudio};
 use crate::ui::messages::ShortcutsPanelMsg;
+use crate::ui::ribbon::RibbonMsg;
 
 fn text_bounds(app: &OpenCADStudio, size: iced::Size, label: &str) -> iced::Rectangle {
     let mut ui = iced_test::Simulator::with_size(
@@ -10,7 +11,7 @@ fn text_bounds(app: &OpenCADStudio, size: iced::Size, label: &str) -> iced::Rect
     ui.find(label.to_string())
         .unwrap_or_else(|_| panic!("{label} not found"))
         .visible_bounds()
-        .unwrap_or_else(|| panic!("{label} not visible"))
+        .unwrap_or_else(|| panic!("{label} not visible at {size:?}"))
 }
 
 /// Every label has the height of `one_line` and sits on its row.
@@ -49,5 +50,14 @@ fn the_shortcuts_footer_is_one_row_at_the_default_and_the_smallest_size() {
             "Apply",
             &["Apply & Exit", "Reset to default", "Export...", "Import..."],
         );
+    }
+}
+
+#[test]
+fn the_customize_footer_is_one_row_at_the_default_and_the_smallest_size() {
+    let mut app = OpenCADStudio::new_for_test();
+    let _ = app.update(Message::Ribbon(RibbonMsg::CommandsOpen));
+    for size in SIZES {
+        assert_one_row(&app, size, "Close", &["Export…", "Import…"]);
     }
 }

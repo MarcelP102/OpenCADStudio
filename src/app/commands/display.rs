@@ -1,5 +1,6 @@
 use super::*;
 use crate::ui::window::print_all::PrintMsg;
+use crate::ui::window::multiplot::MultiPlotMsg;
 use crate::ui::window::plot::PlotMsg;
 use crate::ui::window::drafting_settings::DraftingMsg;
 use crate::ui::window::annotation_data::DataLinkMsg;
@@ -756,7 +757,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// ── NAVVCUBE — toggle ViewCube visibility ────────────────────────────
 fn start_navvcube(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Panels(PanelsMsg::ToggleViewCube)));
+    Some(Task::done(Message::Panels(PanelsMsg::ToggleViewCube)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -766,7 +767,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// ── PROPERTIES — toggle Properties panel visibility ──────────────────
 fn start_properties(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Panels(PanelsMsg::ToggleProperties)));
+    Some(Task::done(Message::Panels(PanelsMsg::ToggleProperties)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -776,7 +777,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// ── GRAPHICATTRIBUTES — toggle Graphic Attributes palette ───────────
 fn start_graphicattributes(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Panels(PanelsMsg::ToggleGraphicAttributes)));
+    Some(Task::done(Message::Panels(PanelsMsg::ToggleGraphicAttributes)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -786,7 +787,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// ── FILETAB — toggle file/document tabs ──────────────────────────────
 fn start_filetab(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Panels(PanelsMsg::ToggleFileTabs)));
+    Some(Task::done(Message::Panels(PanelsMsg::ToggleFileTabs)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -796,7 +797,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// ── LAYOUTTAB — toggle layout/paper-space tabs ───────────────────────
 fn start_layouttab(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Panels(PanelsMsg::ToggleLayoutTabs)));
+    Some(Task::done(Message::Panels(PanelsMsg::ToggleLayoutTabs)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -847,6 +848,10 @@ fn start_regen(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option
     // A regen is a field evaluation event (FIELDEVAL bit 16).
     app.tabs[i].scene.update_fields(16, None);
     app.tabs[i].scene.populate_meshes_from_document();
+    // Temporary graphics do not survive it; an open Traverse Editor draws
+    // its labels again (measured).
+    app.tabs[i].scene.clear_temp_graphics();
+    app.traverse_after_regen();
     app.command_line
         .push_output(crate::t!("REGEN: regenerated model.").as_ref());
     Some(Task::none())
@@ -861,7 +866,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// reachable by name from the command line. ─────────────────────────
 /// GRID — show / hide the reference grid.
 fn start_grid(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::StatusBar(StatusBarMsg::ToggleGrid)));
+    Some(Task::done(Message::StatusBar(StatusBarMsg::ToggleGrid)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -871,7 +876,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// SNAP — toggle cursor snapping to the grid.
 fn start_snap(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::StatusBar(StatusBarMsg::ToggleGridSnap)));
+    Some(Task::done(Message::StatusBar(StatusBarMsg::ToggleGridSnap)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -881,7 +886,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// POLAR — toggle polar tracking.
 fn start_polar(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::StatusBar(StatusBarMsg::TogglePolar)));
+    Some(Task::done(Message::StatusBar(StatusBarMsg::TogglePolar)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -892,21 +897,21 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// DSETTINGS / OSNAP — open the drafting-settings popup, which is OCS's
 /// settings surface (the persisted DYN/ORTHO/POLAR/OSNAP prefs).
 fn start_dsettings(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::StatusBar(StatusBarMsg::ToggleSnapPopup)));
+    Some(Task::done(Message::StatusBar(StatusBarMsg::ToggleSnapPopup)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DSETTINGS"],
+    names: &["DSETTINGS", "DRAFTINGSETTINGS"],
     start: start_dsettings,
 });
 
 /// OSNAP opens it on the Object Snap tab.
 fn start_osnap(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::StatusBar(StatusBarMsg::ToggleSnapPopup)).chain(Task::done(
+    Some(Task::done(Message::StatusBar(StatusBarMsg::ToggleSnapPopup)).chain(Task::done(
         Message::Drafting(DraftingMsg::SettingsTabChanged(
             crate::ui::window::drafting_settings::DraftingSettingsTab::ObjectSnap,
         )),
-    )));
+    )))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -918,7 +923,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// status-bar button covers the length format alone; everything else
 /// about how this drawing writes numbers is here.
 fn start_units(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::DrawingUnits(DrawingUnitsMsg::OpenDrawingUnits)));
+    Some(Task::done(Message::DrawingUnits(DrawingUnitsMsg::OpenDrawingUnits)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -928,7 +933,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// ── INTERFACESETTINGS — the Interface Settings popover ──────────────
 fn start_interfacesettings(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(app.on_interface(crate::ui::interface_settings::InterfaceMsg::Open));
+    Some(app.on_interface(crate::ui::interface_settings::InterfaceMsg::Open))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -938,7 +943,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// ── QUICKPROPERTIES — toggle the floating quick-properties readout ───
 fn start_quickproperties(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::StatusBar(StatusBarMsg::ToggleQuickProperties)));
+    Some(Task::done(Message::StatusBar(StatusBarMsg::ToggleQuickProperties)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1198,7 +1203,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// ── OBJ import ───────────────────────────────────────────────
 fn start_importobj(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::ModelExchange(ModelExchangeMsg::ObjImport)));
+    Some(Task::done(Message::ModelExchange(ModelExchangeMsg::ObjImport)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1208,7 +1213,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// ── STL export ────────────────────────────────────────────────
 fn start_stlout(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::ModelExchange(ModelExchangeMsg::StlExport)));
+    Some(Task::done(Message::ModelExchange(ModelExchangeMsg::StlExport)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1218,7 +1223,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// FBXEXPORT — export 3D meshes to FBX for visualisation tools
 fn start_fbxexport(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::ModelExchange(ModelExchangeMsg::FbxExport)));
+    Some(Task::done(Message::ModelExchange(ModelExchangeMsg::FbxExport)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1228,7 +1233,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// ── Plot Style Editor GUI ─────────────────────────────────────
 fn start_plotstylepanel(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Plot(PlotMsg::StylePanelOpen)));
+    Some(Task::done(Message::Plot(PlotMsg::StylePanelOpen)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1300,7 +1305,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 });
 
 fn start_pagesetup(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Plot(PlotMsg::DialogOpen)));
+    Some(Task::done(Message::Plot(PlotMsg::DialogOpen)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1963,6 +1968,7 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
     start: start_annoautoscale_args,
 });
 
+#[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
 fn start_datalink_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
     let path = cmd.trim_start_matches("DATALINK").trim();
@@ -3195,7 +3201,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// ISOPLANE — cycle the isometric drafting axis pair (F5).
 fn start_isoplane(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::StatusBar(StatusBarMsg::CycleIsoPlane)));
+    Some(Task::done(Message::StatusBar(StatusBarMsg::CycleIsoPlane)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -3205,7 +3211,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// ISODRAFT — enable or disable isometric drafting.
 fn start_isodraft(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::StatusBar(StatusBarMsg::ToggleIsometricDrafting)));
+    Some(Task::done(Message::StatusBar(StatusBarMsg::ToggleIsometricDrafting)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -3253,12 +3259,22 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// PUBLISH: the layouts of the drawing, each with its own page
 /// setup, into one multi-page PDF or to the printer.
 fn start_printall(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Print(PrintMsg::AllOpen)));
+    Some(Task::done(Message::Print(PrintMsg::AllOpen)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
     names: &["PRINTALL", "PUBLISH"],
     start: start_printall,
+});
+
+/// MULTIPLOT: automatically detect Model Space drawing frames and batch export PDFs.
+fn start_multiplot(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
+    Some(Task::done(Message::MultiPlot(MultiPlotMsg::Open)))
+}
+
+inventory::submit!(crate::app::commands::AppCommandStart {
+    names: &["MULTIPLOT"],
+    start: start_multiplot,
 });
 
 /// PRINTERS — what the system reports about printing, on the
@@ -3464,7 +3480,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// Import from File reads the station/offset file first.
 fn start_createpointimportfromfile(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::perform(
+    Some(Task::perform(
         async {
             let handle = crate::sys::file_dialog()
                 .set_title(crate::t!("Import Alignment Station and Offset File").as_ref())
@@ -3474,7 +3490,7 @@ fn start_createpointimportfromfile(_app: &mut OpenCADStudio, _command_text: &str
             Some(String::from_utf8_lossy(&handle.read().await).into_owned())
         },
         |v0| Message::FileImport(FileImportMsg::AlignmentPointFilePicked(v0)),
-    ));
+    ))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -3630,7 +3646,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// Reachable now that the immediate "add current scale" quick action
 /// moved to the explicit `OBJECTSCALE ADD` keyword above.
 fn start_objectscale(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::AnnoObject(AnnoObjectMsg::ScaleOpen)));
+    Some(Task::done(Message::AnnoObject(AnnoObjectMsg::ScaleOpen)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -3725,16 +3741,7 @@ fn start_createpointmanual(app: &mut OpenCADStudio, command_text: &str, i: usize
         "CREATEPOINTDEFLECTION" => Mode::Deflection,
         _ => Mode::Manual,
     };
-    // The drawing's point creation settings say what is asked.
-    let prompts = document::classes::civil::point_creation_settings(&app.tabs[i].scene.session.document).map_or_else(Default::default, |s| {
-        crate::modules::civil::point_manual::Prompts {
-            description: s.prompt_descriptions,
-            elevation: s.prompt_elevations,
-            default_description: s.default_description,
-            default_elevation: s.default_elevation,
-        }
-    });
-    let c = CreatePointManualCommand::with_mode(mode).with_prompts(prompts);
+    let c = CreatePointManualCommand::with_mode(mode);
     app.command_line.push_info(&c.prompt());
     app.tabs[i].active_cmd = Some(Box::new(c));
     Some(app.finish_dispatch(command_text))
@@ -4085,6 +4092,35 @@ inventory::submit!(crate::app::commands::AppCommandStart {
     start: start_createcropsurface,
 });
 
+fn start_createsurfacefrompointcloud(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
+    app.start_cloud_surface();
+    Some(app.finish_dispatch(command_text))
+}
+
+inventory::submit!(crate::app::commands::AppCommandStart {
+    names: &["CREATESURFACEFROMPOINTCLOUD", "SURFACEFROMPOINTCLOUD"],
+    start: start_createsurfacefrompointcloud,
+});
+
+fn start_cloud_area_picked(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
+    app.cloud_area_picked(&command_text[crate::modules::civil::cloud_pick::CLOUD_AREA_PICKED.len()..]);
+    Some(app.finish_dispatch(command_text))
+}
+
+inventory::submit!(crate::app::commands::AppCommandPrefix {
+    prefix: crate::modules::civil::cloud_pick::CLOUD_AREA_PICKED,
+    start: start_cloud_area_picked,
+});
+
+fn start_createsurfacegridfromdem(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
+    Some(app.start_dem_surface())
+}
+
+inventory::submit!(crate::app::commands::AppCommandStart {
+    names: &["CREATESURFACEGRIDFROMDEM"],
+    start: start_createsurfacegridfromdem,
+});
+
 fn start_createblocksfrompoints(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
     app.open_point_blocks();
     Some(app.finish_dispatch(command_text))
@@ -4156,7 +4192,7 @@ fn start_preview_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) ->
         }
         Err(error) => app.command_line.push_error(&error),
     }
-    return Some(Task::none());
+    Some(Task::none())
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -4301,7 +4337,7 @@ fn start_objectscale_add_args(app: &mut OpenCADStudio, command_text: &str, i: us
         )
         .as_ref(),
     );
-    return Some(Task::none());
+    Some(Task::none())
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -4337,7 +4373,7 @@ fn start_stepout_any_case(app: &mut OpenCADStudio, command_text: &str, _i: usize
             return Some(Task::none());
         }
     }
-    return Some(Task::done(Message::ModelExchange(ModelExchangeMsg::StepExport)));
+    Some(Task::done(Message::ModelExchange(ModelExchangeMsg::StepExport)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandMatch {
@@ -4366,7 +4402,7 @@ fn start_annoupdate_any_case(app: &mut OpenCADStudio, _command_text: &str, i: us
         return Some(Task::none());
     }
     app.apply_annoupdate(i, handles);
-    return Some(Task::none());
+    Some(Task::none())
 }
 
 inventory::submit!(crate::app::commands::AppCommandMatch {
@@ -4942,7 +4978,7 @@ mod landxml_read_tests {
 
 inventory::submit!(crate::command::CommandStart {
     names: &["LANDXMLIMPORT"],
-    start: || Box::new(crate::command::ValuePromptCommand::new("LANDXMLIMPORT", "LANDXMLIMPORT  path to the .xml file:")),
+    start: || Box::new(crate::command::FreeTextValuePromptCommand::new("LANDXMLIMPORT", "LANDXMLIMPORT  path to the .xml file:")),
 });
 
 inventory::submit!(crate::command::CommandStart {

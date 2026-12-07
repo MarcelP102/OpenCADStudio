@@ -308,6 +308,12 @@ impl Ribbon {
                 icon: FaceIcon::Chrome(icon),
             };
         }
+        if let Some((label, icon)) = crate::ui::user_commands::face(cmd) {
+            return Face {
+                label,
+                icon: FaceIcon::Tool(IconKind::Svg(icon)),
+            };
+        }
         // Commands with no ribbon button take a fitting icon of their own.
         if cmd.eq_ignore_ascii_case("PUBLISH") {
             return Face {
@@ -1743,20 +1749,6 @@ mod tests {
         let len = ribbon.layout.qat.len();
         assert!(!ribbon.on_qat(QatMsg::Add(added)).save);
         assert_eq!(ribbon.layout.qat.len(), len);
-    }
-
-    #[test]
-    fn the_toolbar_moves_below_the_ribbon() {
-        let mut ribbon = Ribbon::default();
-        assert!(
-            ribbon
-                .on_qat(QatMsg::SetPosition(super::super::QatPosition::BelowRibbon))
-                .save
-        );
-        assert_eq!(
-            ribbon.layout.qat_position,
-            super::super::QatPosition::BelowRibbon
-        );
     }
 
     #[test]

@@ -611,6 +611,16 @@ pub(crate) fn window_event_with_context(
                 {
                     return Some(Message::OsWindow(OsWindowMsg::Key(win_id, value.to_ascii_uppercase())));
                 }
+                // Ctrl+A and F2 of a pallet's list (the Layer manager selects
+                // every row, renames the current one); a text field keeps them.
+                keyboard::Key::Character(ref value)
+                    if status == Status::Ignored
+                        && modifiers.command()
+                        && value.eq_ignore_ascii_case("a") =>
+                {
+                    "CTRL+A"
+                }
+                keyboard::Key::Named(keyboard::key::Named::F2) if status == Status::Ignored => "F2",
                 keyboard::Key::Named(keyboard::key::Named::Escape) => "ESCAPE",
                 keyboard::Key::Named(keyboard::key::Named::Enter) if status == Status::Ignored => {
                     "ENTER"
@@ -1578,11 +1588,25 @@ bg={bg_ms:.1}ms n={view_count}"
                             }
                         }
                     }
-                    let markers = screen_grips
+                    // Zoomed out, a short segment's midpoint grip would cover
+                    // its end grips: it is left out, as the pick leaves it.
+                    let crowded = crate::scene::pick::grip::crowded_segment_mids(
+                        &screen_grips
+                            .iter()
+                            .map(|(_, screen, mid, shape, _)| {
+                                (
+                                    (screen.x.is_finite() && screen.y.is_finite()).then_some(*screen),
+                                    crate::scene::pick::grip::is_segment_mid(*shape, *mid),
+                                )
+                            })
+                            .collect::<Vec<_>>(),
+                    );
+                    let mut markers: Vec<crate::ui::overlay::GripMarker> = screen_grips
                         .into_iter()
                         .enumerate()
-                        .filter(|(_, (_, screen, _, _, _))| {
-                            screen.x.is_finite()
+                        .filter(|(index, (_, screen, _, _, _))| {
+                            !crowded[*index]
+                                && screen.x.is_finite()
                                 && screen.y.is_finite()
                                 && screen.x >= -bounds.width
                                 && screen.x <= bounds.width * 2.0
@@ -1622,6 +1646,8 @@ bg={bg_ms:.1}ms n={view_count}"
                             }
                         })
                         .collect();
+                    // End and vertex grips draw over midpoint grips.
+                    markers.sort_by_key(|m| m.shape != crate::scene::model::object::GripShape::Rectangle);
                     (markers, boxes)
                 } else {
                     (vec![], vec![])
@@ -2019,7 +2045,7 @@ bg={bg_ms:.1}ms n={view_count}"
                 || tab
                     .active_cmd
                     .as_ref()
-                    .is_some_and(|cmd| !cmd.needs_entity_pick() && !cmd.is_selection_gathering());
+                    .is_some_and(|cmd| !cmd.needs_entity_pick() && !cmd.selection_gathering().is_some_and(|cap| cap.is_selection_gathering()));
             let constraint_cursor_badge = if is_paper {
                 None
             } else {
@@ -2351,6 +2377,18 @@ bg={bg_ms:.1}ms n={view_count}"
                     isometric: self.prefs.isometric_drafting,
                     iso_plane: self.prefs.iso_plane,
                     snap_angle_deg: self.prefs.snap_angle_deg,
+                    ucs_angles: {
+                        let (_, ux, uy, uz) = tab.ucs_xform().axes();
+                        let axes = (ux.as_vec3(), uy.as_vec3(), uz.as_vec3());
+                        if let Some((vp_cam, full)) = tab.scene.viewport_edit_frame((vw, vh)) {
+                            crate::ui::overlay::ucs_crosshair_angles(vp_cam.view_proj_rte(full), full, axes)
+                        } else if !is_paper {
+                            let cam = tab.scene.view_state.camera.borrow();
+                            crate::ui::overlay::ucs_crosshair_angles(cam.view_proj_rte(vp_bounds), vp_bounds, axes)
+                        } else {
+                            None
+                        }
+                    },
                     pick_pending: self.pending_pick_label().is_some(),
                     matchprop_source_pick: tab
                         .active_cmd
@@ -2365,7 +2403,7 @@ bg={bg_ms:.1}ms n={view_count}"
                     hide_arms: tab
                         .active_cmd
                         .as_ref()
-                        .is_some_and(|c| c.needs_entity_pick() || c.is_selection_gathering()),
+                        .is_some_and(|c| c.needs_entity_pick() || c.selection_gathering().is_some_and(|cap| cap.is_selection_gathering())),
                     // An infinite-line preview runs along the arms; keep them
                     // short so the preview stays visible past them (#1437)
                     // without hiding the cursor itself.
@@ -2682,7 +2720,10 @@ bg={bg_ms:.1}ms n={view_count}"
             let mut prompt = tab
                 .active_cmd
                 .as_ref()
-                .map(|c| c.prompt())
+                .map(|c| match (&self.point_ui.point_name, c.point_field()) {
+                    (crate::app::civil::PointName::Asking, Some(_)) => crate::t!("Enter a point name:").into_owned(),
+                    _ => c.prompt(),
+                })
                 .unwrap_or_default();
             // Dynamic input shows only the current prompt, not preceding
             // informational lines that also belong in command-line history.
@@ -2715,6 +2756,35 @@ bg={bg_ms:.1}ms n={view_count}"
                 prompt,
                 tracking_hint,
             ))
+        } else if self.prefs.dyn_input
+            && self.prefs.command_line_hidden
+            && tab.scene.drawing_feedback_shown()
+            && (tab.active_cmd.is_some() || !self.command_line.input.is_empty())
+        {
+            // The command line is hidden (Ctrl+9): Dynamic Input stands in for
+            // it. A step without value boxes (a keyword, a selection, a name)
+            // shows its prompt at the cursor, and what is typed, a command
+            // name included, shows there too.
+            let prompt = tab.active_cmd.as_ref().map(|c| c.prompt()).unwrap_or_default();
+            let prompt = prompt
+                .lines()
+                .rev()
+                .find(|line| !line.trim().is_empty())
+                .unwrap_or("")
+                .trim();
+            let prompt = format!("{prompt} {}", self.command_line.input).trim().to_owned();
+            (!prompt.is_empty()).then(|| {
+                crate::ui::overlay::dynamic_input_overlay(
+                    tab.last_cursor_screen,
+                    None,
+                    None,
+                    None,
+                    tab.dyn_guide,
+                    Vec::new(),
+                    prompt,
+                    None,
+                )
+            })
         } else {
             None
         };
@@ -3586,7 +3656,7 @@ bg={bg_ms:.1}ms n={view_count}"
                         viewport_stack = viewport_stack.push(viewport_quad_overlay(
                             &quad,
                             &self.quad_menu.quad_panels,
-                            self.quad_menu.quad_width as usize,
+                            self.prefs.quad_width as usize,
                             command_line_inset,
                         ));
                     }
@@ -3647,8 +3717,8 @@ bg={bg_ms:.1}ms n={view_count}"
                             let shown = x.x.hypot(x.y) * ed.height_value() as f32;
                             if shown < overlay::MTEXT_READABLE_BELOW_PX {
                                 let k = overlay::MTEXT_READABLE_PX / shown.max(1e-9);
-                                x = x * k;
-                                y = y * k;
+                                x *= k;
+                                y *= k;
                             }
                         }
                         let angle = overlay::editor_angle(ed);
@@ -3768,7 +3838,12 @@ bg={bg_ms:.1}ms n={view_count}"
         } else {
             viewport
         };
+        // Under a pallet docked along the bottom the command bar has a band
+        // of its own below the drawing (`command_line_band`); one prompt
+        // line floats over the drawing's bottom.
+        let band = if !thumbnail_capture_clean && tab.dock_inset.is_some_and(|d| d.2 > 0.0) { self.command_line_band() } else { 0.0 };
         let command_line = self.command_line.view(
+            (band > 0.0).then_some(1),
             allow_autocomplete,
             dyn_capturing,
             &self.command_line_ui.history_content,
@@ -3781,6 +3856,11 @@ bg={bg_ms:.1}ms n={view_count}"
         let center: Element<'_, Message> = if thumbnail_capture_clean {
             center
         } else {
+            let center: Element<'_, Message> = if band > 0.0 {
+                column![center, iced::widget::Space::new().width(Fill).height(band)].width(Fill).height(Fill).into()
+            } else {
+                center
+            };
             // The command line floats over the bottom of the drawing area
             // between the docks (not over a docked pallet, #3367), on the
             // Start page as over a drawing, so no band runs under it.
@@ -3804,7 +3884,7 @@ bg={bg_ms:.1}ms n={view_count}"
                     .padding(iced::Padding {
                         top: 0.0,
                         right: (-2.0 * off.x).max(0.0),
-                        bottom: (2.0 - off.y).max(0.0),
+                        bottom: if band > 0.0 { 2.0 } else { (2.0 - off.y).max(0.0) },
                         left: (2.0 * off.x).max(0.0),
                     })
             };
@@ -3820,6 +3900,14 @@ bg={bg_ms:.1}ms n={view_count}"
             parts.push(e);
         }
         let center_stack: Element<'_, Message> = row(parts).width(Fill).height(Fill).into();
+        // A pallet docked along the bottom (the Traverse Editor) takes its
+        // height from the drawing: the drawing ends above it.
+        let bottom = tab.dock_inset.map_or(0.0, |d| d.2) - band;
+        let center_stack: Element<'_, Message> = if bottom > 0.0 {
+            iced::widget::column![center_stack, iced::widget::Space::new().width(Fill).height(bottom)].width(Fill).height(Fill).into()
+        } else {
+            center_stack
+        };
         // Floating pallets draw over the command line, so the bottom rows of
         // a tall one (Layer Manager with many layers) are not hidden by it.
         let center_stack = self.dock_overlay(center_stack, tab);
@@ -4019,6 +4107,7 @@ bg={bg_ms:.1}ms n={view_count}"
                                 .geo_data()
                                 .map(crate::entities::object_data::geo_system_label),
                             plugin_busy: self.plugin_busy(),
+                            plugin_status: self.plugins.plugin_status.values().map(String::as_str).collect(),
                         },
                         crate::ui::statusbar::StatusBarModes {
                             grid: self.panels_shown.show_grid,
@@ -4093,13 +4182,15 @@ bg={bg_ms:.1}ms n={view_count}"
         let open_history = open_dropdown.map(crate::ui::ribbon::history_base);
         let undo_labels: Vec<String> = if open_history == Some(crate::ui::ribbon::UNDO_HISTORY_ID)
         {
-            history_dropdown_labels(&self.tabs[self.active_tab].history.undo_stack)
+            let i = self.active_tab;
+            history_dropdown_labels(&self.tabs[i].history.undo_stack, self.open_command_run(i))
         } else {
             Vec::new()
         };
         let redo_labels: Vec<String> = if open_history == Some(crate::ui::ribbon::REDO_HISTORY_ID)
         {
-            history_dropdown_labels(&self.tabs[self.active_tab].history.redo_stack)
+            let i = self.active_tab;
+            history_dropdown_labels(&self.tabs[i].history.redo_stack, self.open_command_run(i))
         } else {
             Vec::new()
         };
@@ -4602,6 +4693,17 @@ impl OpenCADStudio {
         } else {
             every(std::time::Duration::from_millis(50)).map(|_| Message::Noop)
         };
+        // Attached references changed on disk are reported (XREFNOTIFY).
+        let xref_notify = if self.prefs.xref_notify > 0
+            && self.tabs.iter().any(|tab| !tab.xref_stat_cache.0.is_empty())
+        {
+            every(std::time::Duration::from_secs(
+                u64::from(self.prefs.xref_notify_minutes.max(1)) * 60,
+            ))
+            .map(|_| Message::Background(BackgroundMsg::XrefNotifyPoll))
+        } else {
+            Subscription::none()
+        };
         // Embedded documents open in their own program are looked at for a save.
         let ole_edits = if self.ole_edits.is_empty() {
             Subscription::none()
@@ -4657,9 +4759,9 @@ impl OpenCADStudio {
         let single_instance = crate::io::single_instance::subscribe().map(|v0| Message::FileOpen(FileOpenMsg::OpenExternal(v0)));
         #[cfg(target_arch = "wasm32")]
         let single_instance = Subscription::none();
-        // Drain plugin-to-host requests on a timer when any plugin is loaded.
-        // This lets long-lived plugin sessions (e.g. the Python REPL) mutate the
-        // host document without requiring a user-generated message.
+        // Bound the rate of plugin work on the main thread. An iced message
+        // redraws the window even if the queue was empty, so idle V4 runners
+        // only send a drain message when their reader or output pump signals.
         #[cfg(not(target_arch = "wasm32"))]
         let plugin_drain = if crate::plugin::external::with_manager(|mgr| !mgr.ids().is_empty()) {
             let interval = if self.plugins.plugin_dialog_state.is_some() {
@@ -4667,8 +4769,19 @@ impl OpenCADStudio {
             } else {
                 std::time::Duration::from_millis(100)
             };
-            every(interval)
-                .map(|_| Message::Platform(PlatformMsg::DrainPluginRequests))
+            let ticks = every(interval);
+            if self.plugins.plugin_restart_pending
+                || crate::plugin::external::with_manager(|mgr| mgr.has_legacy_runners())
+            {
+                // Wait for dialogs/commands to finish before a language
+                // restart, and keep checking liveness for legacy runners.
+                ticks.map(|_| Message::Platform(PlatformMsg::DrainPluginRequests))
+            } else {
+                ticks.filter_map(|_| {
+                    ocs_plugin_api::process::take_background_work()
+                        .then_some(Message::Platform(PlatformMsg::DrainPluginRequests))
+                })
+            }
         } else {
             Subscription::none()
         };
@@ -4786,6 +4899,7 @@ impl OpenCADStudio {
             flyout_hold,
             plugin_spinner,
             ole_edits,
+            xref_notify,
             web_fonts,
             autosave,
             plugin_drain,
@@ -6346,6 +6460,27 @@ pub(super) fn recent_files_panel<'a>(
             RecentView::Preview,
             crate::tr!("start", "view-preview"),
         ),
+        iced::widget::tooltip(
+            button(crate::ui::icons::themed(crate::ui::icons::CLOSE, 13.0))
+                .on_press_maybe(
+                    (recents.len() > pinned).then_some(Message::Recent(RecentMsg::ClearUnpinned)),
+                )
+                .padding([3, 5])
+                .style(|theme: &Theme, status| button::Style {
+                    background: matches!(status, button::Status::Hovered)
+                        .then_some(Background::Color(crate::ui::style::chrome::hover(theme))),
+                    text_color: crate::ui::style::chrome::text(theme),
+                    border: Border {
+                        radius: 3.0.into(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                }),
+            container(text(crate::tr!("start", "clear-unpinned")).size(crate::ui::style::text::UI))
+                .padding(crate::ui::style::start_metrics::CHIP_PAD)
+                .style(container::rounded_box),
+            iced::widget::tooltip::Position::Bottom,
+        ),
     ]
     .spacing(crate::ui::style::start_metrics::GAP_XS)
     .align_y(iced::Center);
@@ -6395,39 +6530,22 @@ pub(super) fn recent_files_panel<'a>(
                 dir
             };
 
-            // Leading DWG preview thumbnail (fixed box keeps rows aligned even
-            // when a file has no readable preview).
-            let thumb: Element<'a, Message> = match thumbs.get(path).and_then(|o| o.as_ref()) {
-                Some(h) => container(
-                    iced::widget::image(h.clone())
-                        .content_fit(iced::ContentFit::Contain)
-                        .width(Fill)
-                        .height(Fill),
-                )
-                .width(crate::ui::style::start_metrics::THUMB_W)
-                .height(crate::ui::style::start_metrics::THUMB_H)
-                .into(),
-                None => iced::widget::Space::new()
-                    .width(crate::ui::style::start_metrics::THUMB_W)
-                    .height(crate::ui::style::start_metrics::THUMB_H)
-                    .into(),
-            };
-
+            // Text only, from the left edge: the Preview view shows the
+            // thumbnails. Name and folder stay on one line, cut in the middle
+            // to the row's width, so they never run under the pin and remove
+            // buttons.
             let path_for_open = path.clone();
             let open_btn = button(
-                row![
-                    thumb,
-                    column![
-                        text(crate::ui::text_util::elide(&name, 28))
-                            .size(crate::ui::style::text::UI_LARGE),
-                        text(crate::ui::text_util::elide(&dir, 38))
-                            .size(crate::ui::style::text::UI_SMALL)
-                            .style(start_muted_style),
-                    ]
-                    .spacing(crate::ui::style::start_metrics::GAP_XS),
+                column![
+                    crate::ui::kit::one_line_middle(text(name))
+                        .size(crate::ui::style::text::UI_LARGE)
+                        .width(Fill),
+                    crate::ui::kit::one_line_middle(text(dir))
+                        .size(crate::ui::style::text::UI_SMALL)
+                        .style(start_muted_style)
+                        .width(Fill),
                 ]
-                .spacing(crate::ui::style::start_metrics::GAP_M)
-                .align_y(iced::Center),
+                .spacing(crate::ui::style::start_metrics::GAP_XS),
             )
             .on_press(Message::FileOpen(FileOpenMsg::OpenRecent(path_for_open)))
             .padding([6, 12])

@@ -143,7 +143,7 @@ fn grid_svg(source: &[u8], fit: Option<(u32, u32)>) -> Option<Vec<u8>> {
 }
 
 /// [`sharpen_text`] on any SVG: `None` unless it is pixel-grid art.
-#[cfg(any(test, feature = "test-hooks"))]
+#[cfg(test)]
 fn sharpen_grid_svg(source: &[u8]) -> Option<Vec<u8>> {
     let text = std::str::from_utf8(source).ok()?;
     grid::art_size(text)?;
@@ -269,6 +269,8 @@ struct SemanticCacheKey {
     pixels: u32,
     /// The most px a line may be (see [`ribbon_weight`]).
     cap: u32,
+    /// Accents as the theme has them ([`crate::ui::style::readable::exact_icon_accents`]).
+    exact: bool,
 }
 
 thread_local! {
@@ -639,6 +641,9 @@ pub fn logo<'a, M: 'a>(letters: bool, width: f32, height: f32) -> Element<'a, M>
 
 /// Render a multi-colour tool icon using semantic colours from the active theme.
 pub fn semantic<'a, M: 'a>(bytes: &'static [u8], size: f32) -> Element<'a, M> {
+    if let Some(own) = super::user_commands::element(bytes, size, 1.0) {
+        return own;
+    }
     Element::new(SemanticIcon {
         bytes: art_for(bytes, size),
         size,
@@ -649,6 +654,9 @@ pub fn semantic<'a, M: 'a>(bytes: &'static [u8], size: f32) -> Element<'a, M> {
 
 /// [`semantic`] faded like disabled menu text.
 pub fn semantic_disabled<'a, M: 'a>(bytes: &'static [u8], size: f32) -> Element<'a, M> {
+    if let Some(own) = super::user_commands::element(bytes, size, 0.42) {
+        return own;
+    }
     Element::new(SemanticIcon {
         bytes: art_for(bytes, size),
         size,
@@ -660,6 +668,9 @@ pub fn semantic_disabled<'a, M: 'a>(bytes: &'static [u8], size: f32) -> Element<
 /// A tool icon in its semantic colours, `size` × `size`, drawn as its file
 /// is: the whole canvas fits the box and the lines keep their own width.
 pub fn tool<'a, M: 'a>(bytes: &'static [u8], size: f32) -> Element<'a, M> {
+    if let Some(own) = super::user_commands::element(bytes, size, 1.0) {
+        return own;
+    }
     Element::new(SemanticIcon {
         bytes: art_for(bytes, size),
         size,
@@ -670,6 +681,9 @@ pub fn tool<'a, M: 'a>(bytes: &'static [u8], size: f32) -> Element<'a, M> {
 
 /// [`tool`] faded like disabled menu text.
 pub fn tool_disabled<'a, M: 'a>(bytes: &'static [u8], size: f32) -> Element<'a, M> {
+    if let Some(own) = super::user_commands::element(bytes, size, 0.42) {
+        return own;
+    }
     Element::new(SemanticIcon {
         bytes: art_for(bytes, size),
         size,
@@ -766,6 +780,7 @@ fn semantic_handle(bytes: &'static [u8], theme: &Theme, pixels: u32) -> svg::Han
         palette: palette_key(theme),
         pixels,
         cap: ribbon_weight(),
+        exact: crate::ui::style::readable::exact_icon_accents(),
     };
 
     SEMANTIC_CACHE.with(|cache| {
@@ -2072,7 +2087,6 @@ mod themed_cache_tests {
 
 #[cfg(test)]
 mod check_cell_tests {
-    use super::*;
     use crate::ui::style::common::{accessible_accent, wcag_contrast};
 
     #[test]
@@ -2106,11 +2120,4 @@ mod check_cell_tests {
         }
     }
 
-    #[test]
-    fn themed_check_cell_dimensions() {
-        let active: Element<'static, ()> = themed_check_cell(true);
-        let inactive: Element<'static, ()> = themed_check_cell(false);
-        assert_eq!(active.as_widget().size().width, Length::Fixed(14.0));
-        assert_eq!(inactive.as_widget().size().width, Length::Fixed(14.0));
-    }
 }

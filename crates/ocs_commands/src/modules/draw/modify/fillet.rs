@@ -881,11 +881,15 @@ fn lwpoly_pts(poly: &LwPolyline) -> Vec<[f32; 3]> {
 
 /// Wire points highlighting the polyline segment nearest to `click`.
 fn lwpoly_seg_hover_pts(poly: &LwPolyline, click: [f64; 2]) -> Vec<[f32; 3]> {
+    lwpoly_seg_at_pts(poly, lwpoly_nearest_seg(poly, click))
+}
+
+/// The wire points of segment `seg` of `poly`.
+fn lwpoly_seg_at_pts(poly: &LwPolyline, seg: usize) -> Vec<[f32; 3]> {
     let n = poly.vertices.len();
-    if n < 2 {
+    if n < 2 || seg >= n {
         return vec![];
     }
-    let seg = lwpoly_nearest_seg(poly, click);
     let v0 = &poly.vertices[seg];
     let v1 = &poly.vertices[(seg + 1) % n];
     let mut pts = Vec::new();
@@ -1019,6 +1023,14 @@ impl FilletEntity {
             poly: poly.clone(),
             handle,
             seg_idx,
+        }
+    }
+
+    /// The points the pick's halo rings: a polyline's picked segment alone.
+    fn halo_pts(&self) -> Vec<[f32; 3]> {
+        match self {
+            Self::LwPoly { poly, seg_idx, .. } => lwpoly_seg_at_pts(poly, *seg_idx),
+            other => entity_pts(&other.to_entity_type()),
         }
     }
 
@@ -1314,7 +1326,16 @@ fn compute_fillet_entities(
             };
             let et = EntityType::LwPolyline(new_poly);
             // Return same rebuilt poly for both slots; caller uses only h1.
-            Some((et.clone(), et, None))
+            // The arc is already in the polyline as a bulge; it is handed
+            // back on its own for No trim, which adds only the arc.
+            let arc = maybe_arc.map(|arc| match arc {
+                EntityType::Arc(mut a) => {
+                    a.normal = p1.normal;
+                    EntityType::Arc(a)
+                }
+                other => other,
+            });
+            Some((et.clone(), et, arc))
         }
         // ── LwPoly × LwPoly (different entities) ──────────────────────────
         (
@@ -2173,16 +2194,18 @@ impl CadCommand for FilletCommand {
     fn prompt(&self) -> String {
         match &self.step {
             FilletStep::First => crate::tf!(
-                "FILLET  Select first object or [Polyline/Radius]  [R={:.4}]:",
-                self.radius
+                "FILLET  Select first object or [Polyline/Radius]  [R={}]:",
+                crate::entities::prompt_values::length(self.radius)
             )
             .into_owned(),
-            FilletStep::Polyline => {
-                crate::tf!("FILLET  Select 2D polyline  [R={:.4}]:", self.radius).into_owned()
-            }
+            FilletStep::Polyline => crate::tf!(
+                "FILLET  Select 2D polyline  [R={}]:",
+                crate::entities::prompt_values::length(self.radius)
+            )
+            .into_owned(),
             FilletStep::WaitingForRadius => crate::tf!(
-                "FILLET  Specify fillet radius or first point <{:.4}>:",
-                self.radius
+                "FILLET  Specify fillet radius or first point <{}>:",
+                crate::entities::prompt_values::length(self.radius)
             )
             .into_owned(),
 
@@ -2196,8 +2219,8 @@ impl CadCommand for FilletCommand {
             }
             .into_owned(),
             FilletStep::Second { .. } => crate::tf!(
-                "FILLET  Select second object (Line/Arc/LwPolyline)  [R={:.4}]:",
-                self.radius
+                "FILLET  Select second object (Line/Arc/LwPolyline)  [R={}]:",
+                crate::entities::prompt_values::length(self.radius)
             )
             .into_owned(),
         }
@@ -2459,7 +2482,8 @@ impl CadCommand for FilletCommand {
                             let new_e1 = restore_infinite(original1.as_ref(), new_e1);
                             let new_e2 = restore_infinite(original2.as_ref(), new_e2);
                             let mut first_replacements = vec![new_e1];
-                            if let Some(arc) = maybe_arc {
+                            // A polyline corner carries its fillet as a bulge.
+                            if let Some(arc) = maybe_arc.filter(|_| !same_entity) {
                                 first_replacements.push(arc);
                             }
                             let replacements = if same_entity {
@@ -2516,6 +2540,10 @@ impl CadCommand for FilletCommand {
     }
 
     fn dynamic_input(&self) -> Option<&dyn crate::command::DynamicInput> {
+        Some(self)
+    }
+
+    fn preview_extras(&self) -> Option<&dyn crate::command::PreviewExtras> {
         Some(self)
     }
 
@@ -2586,6 +2614,47 @@ impl crate::command::CommitPreferences for FilletCommand {
 
 impl crate::command::HoverEntity for FilletCommand {
     fn on_hover_entity(&mut self, handle: Handle, pt: DVec3) -> Vec<WireModel> {
+        let mut wires = self.hover_preview(handle, pt);
+        // The first pick keeps a selection halo until the second one; the
+        // candidate under the cursor gets the hover halo.
+        wires.extend(crate::command::PreviewExtras::persistent_preview_wires(self));
+        if let FilletStep::Second { .. } = &self.step {
+            if !handle.is_null() {
+                let click = [pt.x, pt.y];
+                let pts = self.entity_index.get(&self.all_entities, handle).and_then(|e| match e {
+                    EntityType::LwPolyline(p) => Some(lwpoly_seg_hover_pts(p, click)),
+                    _ => FilletEntity::from_entity(e).map(|fe| entity_pts(&fe.to_entity_type())),
+                });
+                if let Some(pts) = pts {
+                    wires.push(
+                        WireModel::solid("fillet_candidate".into(), pts, WireModel::HOVER, false)
+                            .into_halo(WireModel::HOVER),
+                    );
+                }
+            }
+        }
+        wires
+    }
+}
+
+impl crate::command::PreviewExtras for FilletCommand {
+    /// The first pick's selection halo, kept until the second pick.
+    fn persistent_preview_wires(&self) -> Vec<WireModel> {
+        match &self.step {
+            FilletStep::Second { e1, .. } => vec![WireModel::solid(
+                "fillet_first".into(),
+                e1.halo_pts(),
+                WireModel::SELECTED,
+                false,
+            )
+            .into_halo(WireModel::SELECTED)],
+            _ => vec![],
+        }
+    }
+}
+
+impl FilletCommand {
+    fn hover_preview(&mut self, handle: Handle, pt: DVec3) -> Vec<WireModel> {
         if handle.is_null() {
             return vec![];
         }
@@ -2624,12 +2693,8 @@ impl crate::command::HoverEntity for FilletCommand {
                                 .map(|fe| entity_pts(&fe.to_entity_type())),
                         });
                 if let Some(pts) = pts {
-                    vec![WireModel::solid(
-                        "fillet_hover".into(),
-                        pts,
-                        WireModel::CYAN,
-                        false,
-                    )]
+                    vec![WireModel::solid("fillet_hover".into(), pts, WireModel::HOVER, false)
+                        .into_halo(WireModel::HOVER)]
                 } else {
                     vec![]
                 }
@@ -2691,7 +2756,7 @@ impl crate::command::HoverEntity for FilletCommand {
                                 false,
                             ));
                         }
-                        if let Some(arc) = maybe_arc {
+                        if let Some(arc) = maybe_arc.filter(|_| !self.trim || handle != h1) {
                             out.push(WireModel::solid(
                                 "fillet_arc".into(),
                                 entity_pts(&arc),
@@ -2948,8 +3013,8 @@ impl CadCommand for ChamferCommand {
     fn prompt(&self) -> String {
         match &self.step {
             ChamferStep::First => {
-                let d1 = format!("{:.4}", self.dist1);
-                let d2 = format!("{:.4}", self.dist2);
+                let d1 = crate::entities::prompt_values::length(self.dist1);
+                let d2 = crate::entities::prompt_values::length(self.dist2);
                 t!(
                     "CHAMFER  Select first line  [D1=%{d1} D2=%{d2}]:",
                     d1 = d1,
@@ -2958,16 +3023,16 @@ impl CadCommand for ChamferCommand {
                 .into_owned()
             }
             ChamferStep::WaitingForDist1 => {
-                let d1 = format!("{:.4}", self.dist1);
+                let d1 = crate::entities::prompt_values::length(self.dist1);
                 t!("CHAMFER  Enter first chamfer distance <%{d1}>:", d1 = d1).into_owned()
             }
             ChamferStep::WaitingForDist2 => {
-                let d2 = format!("{:.4}", self.dist2);
+                let d2 = crate::entities::prompt_values::length(self.dist2);
                 t!("CHAMFER  Enter second chamfer distance <%{d2}>:", d2 = d2).into_owned()
             }
             ChamferStep::Second { .. } => {
-                let d1 = format!("{:.4}", self.dist1);
-                let d2 = format!("{:.4}", self.dist2);
+                let d1 = crate::entities::prompt_values::length(self.dist1);
+                let d2 = crate::entities::prompt_values::length(self.dist2);
                 t!(
                     "CHAMFER  Select second line  [D1=%{d1} D2=%{d2}]:",
                     d1 = d1,
@@ -2976,8 +3041,8 @@ impl CadCommand for ChamferCommand {
                 .into_owned()
             }
             ChamferStep::SecondPoly { .. } => {
-                let d1 = format!("{:.4}", self.dist1);
-                let d2 = format!("{:.4}", self.dist2);
+                let d1 = crate::entities::prompt_values::length(self.dist1);
+                let d2 = crate::entities::prompt_values::length(self.dist2);
                 t!(
                     "CHAMFER  Select the adjacent polyline segment  [D1=%{d1} D2=%{d2}]:",
                     d1 = d1,
@@ -2986,8 +3051,8 @@ impl CadCommand for ChamferCommand {
                 .into_owned()
             }
             ChamferStep::Polyline => {
-                let d1 = format!("{:.4}", self.dist1);
-                let d2 = format!("{:.4}", self.dist2);
+                let d1 = crate::entities::prompt_values::length(self.dist1);
+                let d2 = crate::entities::prompt_values::length(self.dist2);
                 t!(
                     "CHAMFER  Select 2D polyline  [D1=%{d1} D2=%{d2}]:",
                     d1 = d1,
@@ -3302,6 +3367,10 @@ impl CadCommand for ChamferCommand {
         Some(self)
     }
 
+    fn preview_extras(&self) -> Option<&dyn crate::command::PreviewExtras> {
+        Some(self)
+    }
+
     fn hover_entity(&self) -> Option<&dyn crate::command::HoverEntity> {
         Some(self)
     }
@@ -3369,6 +3438,44 @@ impl crate::command::CommitPreferences for ChamferCommand {
 
 impl crate::command::HoverEntity for ChamferCommand {
     fn on_hover_entity(&mut self, handle: Handle, pt: DVec3) -> Vec<WireModel> {
+        let mut wires = self.hover_preview(handle, pt);
+        // The first pick keeps a selection halo until the second one; the
+        // candidate under the cursor gets the hover halo.
+        wires.extend(crate::command::PreviewExtras::persistent_preview_wires(self));
+        if matches!(self.step, ChamferStep::Second { .. } | ChamferStep::SecondPoly { .. }) {
+            if !handle.is_null() {
+                let click = [pt.x, pt.y];
+                let pts = self.entity_index.get(&self.all_entities, handle).and_then(|e| match e {
+                    EntityType::LwPolyline(p) => Some(lwpoly_seg_hover_pts(p, click)),
+                    other => line_or_infinite(other).map(|l| line_pts(&l)),
+                });
+                if let Some(pts) = pts {
+                    wires.push(
+                        WireModel::solid("chamfer_candidate".into(), pts, WireModel::HOVER, false)
+                            .into_halo(WireModel::HOVER),
+                    );
+                }
+            }
+        }
+        wires
+    }
+}
+
+impl crate::command::PreviewExtras for ChamferCommand {
+    /// The first pick's selection halo, kept until the second pick.
+    fn persistent_preview_wires(&self) -> Vec<WireModel> {
+        let first = match &self.step {
+            ChamferStep::Second { l1, .. } => line_pts(l1),
+            ChamferStep::SecondPoly { poly, click1, .. } => lwpoly_seg_hover_pts(poly, *click1),
+            _ => return vec![],
+        };
+        vec![WireModel::solid("chamfer_first".into(), first, WireModel::SELECTED, false)
+            .into_halo(WireModel::SELECTED)]
+    }
+}
+
+impl ChamferCommand {
+    fn hover_preview(&mut self, handle: Handle, pt: DVec3) -> Vec<WireModel> {
         if handle.is_null() {
             return vec![];
         }
@@ -3400,12 +3507,8 @@ impl crate::command::HoverEntity for ChamferCommand {
                         other => line_or_infinite(other).map(|l| line_pts(&l)),
                     });
                 if let Some(pts) = pts {
-                    vec![WireModel::solid(
-                        "chamfer_hover".into(),
-                        pts,
-                        WireModel::CYAN,
-                        false,
-                    )]
+                    vec![WireModel::solid("chamfer_hover".into(), pts, WireModel::HOVER, false)
+                        .into_halo(WireModel::HOVER)]
                 } else {
                     vec![]
                 }
@@ -4002,7 +4105,12 @@ mod tests {
             command.trim = trim;
             command.on_entity_pick(Handle::new(1), DVec3::new(5.0, 0.0, 0.0));
             assert!(matches!(command.step, ChamferStep::Second { .. }));
-            command.hover_entity_mut().map_or(vec![], |c| c.on_hover_entity(Handle::new(2), DVec3::new(0.0, 5.0, 0.0)))
+            let wires = command
+                .hover_entity_mut()
+                .map_or(vec![], |c| c.on_hover_entity(Handle::new(2), DVec3::new(0.0, 5.0, 0.0)));
+            // The first pick and the candidate are halos; the rest previews the cut.
+            assert!(wires.iter().any(|w| w.is_halo() && w.color == WireModel::SELECTED));
+            wires.into_iter().filter(|w| !w.is_halo()).collect::<Vec<_>>()
         };
         assert_eq!(
             wire_names(&preview(0.0, true)),

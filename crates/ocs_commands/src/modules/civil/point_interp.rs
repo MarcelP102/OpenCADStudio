@@ -387,6 +387,13 @@ fn entity_ends(e: &EntityType) -> Option<(DVec2, DVec2)> {
 }
 
 impl CadCommand for InterpolatePointCommand {
+    fn point_field(&self) -> Option<crate::command::PointField> {
+        match self.step {
+            Step::Description => Some(crate::command::PointField::Description),
+            _ => None,
+        }
+    }
+
     fn name(&self) -> &'static str {
         self.kind.name()
     }
@@ -442,14 +449,6 @@ impl CadCommand for InterpolatePointCommand {
 
     fn needs_entity_pick(&self) -> bool {
         matches!(self.step, Step::PickPoint { .. } | Step::Entity)
-    }
-
-    fn inject_before_entity_pick(&self) -> bool {
-        self.needs_entity_pick()
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked = Some(entity);
     }
 
     fn on_entity_pick(&mut self, handle: Handle, _pick: DVec3) -> CmdResult {
@@ -552,7 +551,7 @@ impl CadCommand for InterpolatePointCommand {
                 if typed.is_empty() {
                     return Some(CmdResult::NeedPoint);
                 }
-                CmdResult::ReportError(format!("{}\n{}", t("*Invalid selection*"), t("Expects a point or Points]:")))
+                CmdResult::ReportError(format!("{}\n{}", t("*Invalid selection*"), t("Expects a point or [Points]:")))
             }
             Step::FirstElevation => {
                 let z = if typed.is_empty() { Some(self.a.z) } else { number(typed) };
@@ -737,6 +736,23 @@ impl CadCommand for InterpolatePointCommand {
             return CmdResult::ReportMessage(t("*Cancel*"));
         }
         CmdResult::Cancel
+    }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+}
+
+impl crate::command::PickInjection for InterpolatePointCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        self.needs_entity_pick()
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked = Some(entity);
     }
 }
 

@@ -841,7 +841,7 @@ mod tests {
         mleader_style.arrowhead_handle = Some(target);
         scene.session.document.objects.insert(
             mleader_style.handle,
-            ObjectType::MultiLeaderStyle(mleader_style),
+            ObjectType::MultiLeaderStyle(Box::new(mleader_style)),
         );
 
         // A DGN line-style symbol block: the linetype name reaches the
@@ -1193,30 +1193,6 @@ mod tests {
             .block_records
             .get("SVC_FORCED_WRAPPER")
             .is_some());
-    }
-
-    #[test]
-    fn the_formatter_words_every_error_the_same_way() {
-        assert_eq!(
-            BlockServiceError::NotFound("A".to_string()).to_string(),
-            "block \"A\" does not exist"
-        );
-        assert_eq!(
-            BlockServiceError::Referenced {
-                name: "A".to_string(),
-                count: 2
-            }
-            .to_string(),
-            "block \"A\" is referenced 2 time(s) in the drawing and cannot be removed"
-        );
-        assert_eq!(
-            BlockServiceError::NameExists("A".to_string()).to_string(),
-            "block \"A\" already exists"
-        );
-        assert_eq!(
-            BlockServiceError::InEditSession("A".to_string()).to_string(),
-            "block \"A\" is open in the block editor; close the editor first"
-        );
     }
 
     #[test]

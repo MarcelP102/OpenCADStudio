@@ -18,7 +18,7 @@ use crate::snap::deferred::{
     point_in_direction, resolve_deferred_line, DeferredCurve, DeferredMode, LineEnd,
 };
 use glam::DVec3;
-#[cfg(any(test, feature = "test-hooks"))]
+#[cfg(test)]
 use glam::DVec2;
 use crate::command::result::DocumentEdit;
 
@@ -70,6 +70,21 @@ impl LineCommand {
                 axis_y: DVec3::Y,
                 radius,
             },
+            TangentObject::Arc {
+                center,
+                axis_x,
+                axis_y,
+                radius,
+                start_angle,
+                end_angle,
+            } => DeferredCurve::Arc {
+                center,
+                axis_x,
+                axis_y,
+                radius,
+                start: start_angle,
+                end: end_angle,
+            },
             TangentObject::Ellipse {
                 center,
                 major_axis,
@@ -82,6 +97,21 @@ impl LineCommand {
                 minor_axis_ratio,
                 start: 0.0,
                 end: 0.0,
+            },
+            TangentObject::EllipseArc {
+                center,
+                major_axis,
+                normal,
+                minor_axis_ratio,
+                start_param,
+                end_param,
+            } => DeferredCurve::Ellipse {
+                center,
+                major_axis,
+                normal,
+                minor_axis_ratio,
+                start: start_param,
+                end: end_param,
             },
             TangentObject::Line { .. } => return None,
         };
@@ -249,10 +279,6 @@ impl CadCommand for LineCommand {
         Some(CmdResult::Edit(DocumentEdit::CommitEntity(Self::line_between(start, end))))
     }
 
-    fn resolved_anchor(&self) -> Option<DVec3> {
-        self.points.last().copied()
-    }
-
     fn on_enter(&mut self) -> CmdResult {
         CmdResult::Cancel
     }
@@ -364,6 +390,16 @@ impl CadCommand for LineCommand {
     fn tangent_input_mut(&mut self) -> Option<&mut dyn crate::command::TangentInput> {
         Some(self)
     }
+
+    fn point_step_details(&self) -> Option<&dyn crate::command::PointStepDetails> {
+        Some(self)
+    }
+}
+
+impl crate::command::PointStepDetails for LineCommand {
+    fn resolved_anchor(&self) -> Option<DVec3> {
+        self.points.last().copied()
+    }
 }
 
 impl crate::command::TangentInput for LineCommand {
@@ -393,18 +429,19 @@ inventory::submit!(crate::command::CommandStart {
 // ── Tangent geometry (f64) ────────────────────────────────────────────────
 
 #[derive(Clone, Copy, Debug)]
-#[cfg(any(test, feature = "test-hooks"))]
+#[cfg(test)]
 struct Curve3D {
     center: DVec3,
     axis_a: DVec3,
     axis_b: DVec3,
 }
 
-#[cfg(any(test, feature = "test-hooks"))]
+#[cfg(test)]
 impl Curve3D {
     fn from_tangent_object(obj: TangentObject) -> Option<Self> {
         match obj {
-            TangentObject::Circle { center, radius } => {
+            TangentObject::Circle { center, radius }
+            | TangentObject::Arc { center, radius, .. } => {
                 if radius < 1e-9 {
                     return None;
                 }
@@ -419,6 +456,13 @@ impl Curve3D {
                 major_axis,
                 normal,
                 minor_axis_ratio,
+            }
+            | TangentObject::EllipseArc {
+                center,
+                major_axis,
+                normal,
+                minor_axis_ratio,
+                ..
             } => {
                 let a = major_axis.length();
                 if a < 1e-9 {
@@ -444,7 +488,7 @@ impl Curve3D {
 
 /// The two points on a curve (Circle or Ellipse) where a line from external point `p`
 /// touches tangentially, or `None` when `p` is inside or on the curve.
-#[cfg(any(test, feature = "test-hooks"))]
+#[cfg(test)]
 fn point_target_tangents(p: DVec3, target: TangentObject) -> Option<(DVec3, DVec3)> {
     let curve = Curve3D::from_tangent_object(target)?;
     let d = p - curve.center;
@@ -475,14 +519,14 @@ fn point_target_tangents(p: DVec3, target: TangentObject) -> Option<(DVec3, DVec
     Some((pt0, pt1))
 }
 
-#[cfg(any(test, feature = "test-hooks"))]
+#[cfg(test)]
 fn point_circle_tangents(p: DVec3, center: DVec3, radius: f64) -> Option<(DVec3, DVec3)> {
     point_target_tangents(p, TangentObject::Circle { center, radius })
 }
 
 /// Common tangent lines between any two curves (Circle-Circle, Circle-Ellipse, Ellipse-Ellipse).
 /// Each tangent is returned as (tangent point on curve 1, tangent point on curve 2).
-#[cfg(any(test, feature = "test-hooks"))]
+#[cfg(test)]
 fn common_curve_tangents(target1: TangentObject, target2: TangentObject) -> Vec<(DVec3, DVec3)> {
     let c1 = match Curve3D::from_tangent_object(target1) {
         Some(c) => c,
@@ -584,7 +628,7 @@ fn common_curve_tangents(target1: TangentObject, target2: TangentObject) -> Vec<
     results
 }
 
-#[cfg(any(test, feature = "test-hooks"))]
+#[cfg(test)]
 fn circle_circle_tangents(c1: DVec3, r1: f64, c2: DVec3, r2: f64) -> Vec<(DVec3, DVec3)> {
     common_curve_tangents(
         TangentObject::Circle {

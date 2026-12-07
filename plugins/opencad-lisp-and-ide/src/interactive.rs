@@ -21,6 +21,8 @@ pub enum InteractiveResponse {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InteractionMode {
     Point,
+    /// `grread`: a point, or Enter as a key.
+    GrRead,
     EntityPick,
     Selection,
     Text { free_text: bool },
@@ -101,6 +103,111 @@ fn dist_to_segment(px: f64, py: f64, x1: f64, y1: f64, x2: f64, y2: f64) -> f64 
     ((px - proj_x).powi(2) + (py - proj_y).powi(2)).sqrt()
 }
 
+/// Points along an arc from `start` over the signed angle `sweep`, both ends included.
+fn arc_points(center: [f64; 3], radius: f64, start: f64, sweep: f64) -> Vec<[f64; 3]> {
+    let steps = ((sweep.abs() / 10f64.to_radians()).ceil() as usize).max(1);
+    (0..=steps)
+        .map(|i| {
+            let a = start + sweep * i as f64 / steps as f64;
+            [center[0] + radius * a.cos(), center[1] + radius * a.sin(), center[2]]
+        })
+        .collect()
+}
+
+/// Points of the polyline segment from `a` to `b` without `a`, following its bulge.
+fn bulge_points(a: [f64; 3], b: [f64; 3], bulge: f64) -> Vec<[f64; 3]> {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    if bulge.abs() < 1e-9 || dx.hypot(dy) < 1e-12 {
+        return vec![b];
+    }
+    let k = (1.0 - bulge * bulge) / (4.0 * bulge);
+    let center = [(a[0] + b[0]) / 2.0 - dy * k, (a[1] + b[1]) / 2.0 + dx * k, a[2]];
+    let (rx, ry) = (a[0] - center[0], a[1] - center[1]);
+    let mut pts = arc_points(center, rx.hypot(ry), ry.atan2(rx), 4.0 * bulge.atan());
+    pts.remove(0);
+    pts
+}
+
+/// Outline of an entity as preview wires (lines, circles, arcs, polylines; INSERTs through their
+/// block's entities). Shapes without an outline here (text, hatches, ...) add nothing.
+pub fn entity_preview_wires(
+    ent: &EntityType,
+    doc: Option<&CadDocument>,
+    depth: u32,
+    out: &mut Vec<PreviewWire>,
+) {
+    match ent {
+        EntityType::Line(l) => out.push(PreviewWire::line(
+            [l.start.x, l.start.y, l.start.z],
+            [l.end.x, l.end.y, l.end.z],
+            None,
+        )),
+        EntityType::Circle(c) => out.push(PreviewWire::circle([c.center.x, c.center.y, c.center.z], c.radius, None)),
+        EntityType::Arc(a) => out.push(PreviewWire::arc(
+            [a.center.x, a.center.y, a.center.z],
+            a.radius,
+            a.start_angle,
+            a.end_angle,
+            None,
+        )),
+        EntityType::LwPolyline(p) => {
+            let at = |i: usize| {
+                let v = &p.vertices[i % p.vertices.len()];
+                [v.location.x, v.location.y, p.elevation]
+            };
+            let n = p.vertices.len();
+            let segments = if p.is_closed { n } else { n.saturating_sub(1) };
+            let mut pts: Vec<[f64; 3]> = Vec::new();
+            for i in 0..segments {
+                if i == 0 {
+                    pts.push(at(0));
+                }
+                pts.extend(bulge_points(at(i), at(i + 1), p.vertices[i].bulge));
+            }
+            if pts.len() >= 2 {
+                out.push(PreviewWire::new(pts));
+            }
+        }
+        EntityType::Insert(ins) => {
+            let Some(doc) = doc else { return };
+            if depth >= 3 {
+                return;
+            }
+            let Some(rec) = doc.block_records.get(&ins.block_name) else { return };
+            let mut inner = Vec::new();
+            for h in &rec.entity_handles {
+                if let Some(e) = doc.get_entity(*h) {
+                    entity_preview_wires(e, Some(doc), depth + 1, &mut inner);
+                }
+            }
+            let base = &rec.base_point;
+            let (sx, sy, sz) = (ins.x_scale(), ins.y_scale(), ins.z_scale());
+            let (sin, cos) = ins.rotation.sin_cos();
+            let (ox, oy, oz) = (ins.insert_point.x, ins.insert_point.y, ins.insert_point.z);
+            let xf = |p: [f64; 3]| -> [f64; 3] {
+                let (x, y) = ((p[0] - base.x) * sx, (p[1] - base.y) * sy);
+                [ox + x * cos - y * sin, oy + x * sin + y * cos, oz + (p[2] - base.z) * sz]
+            };
+            // Curves go through as points, so a mirrored or stretched insert keeps its shape.
+            for w in inner {
+                let (points, color) = match w {
+                    PreviewWire::Polyline { points, color } => (points, color),
+                    PreviewWire::Circle { center, radius, color } => {
+                        (arc_points(center, radius, 0.0, std::f64::consts::TAU), color)
+                    }
+                    PreviewWire::Arc { center, radius, start_angle_rad, end_angle_rad, color } => {
+                        let turn = (end_angle_rad - start_angle_rad).rem_euclid(std::f64::consts::TAU);
+                        let sweep = if turn < 1e-12 { std::f64::consts::TAU } else { turn };
+                        (arc_points(center, radius, start_angle_rad, sweep), color)
+                    }
+                };
+                out.push(PreviewWire::Polyline { points: points.into_iter().map(xf).collect(), color });
+            }
+        }
+        _ => {}
+    }
+}
+
 fn distance_to_entity(entity: &EntityType, pt: [f64; 3]) -> f64 {
     let px = pt[0];
     let py = pt[1];
@@ -158,6 +265,8 @@ pub struct InteractiveCoordinator {
     ack_tx: Mutex<Sender<()>>,
     ack_rx: Mutex<Receiver<()>>,
     pub pending_entities: Mutex<Vec<EntityType>>,
+    /// Handle -> index accelerator for `pending_entities` (always locked after `pending_entities`).
+    pending_index: Mutex<std::collections::HashMap<Handle, usize>>,
     pub doc_snapshot: Arc<Mutex<Option<CadDocument>>>,
     pub rubber_band: Mutex<RubberBandSpec>,
     pub modal_dialog: Mutex<Option<ocs_plugin_api::dialog::DialogDef>>,
@@ -166,9 +275,27 @@ pub struct InteractiveCoordinator {
     pub is_single_selection: AtomicBool,
     pub is_reject_locked: AtomicBool,
     pub is_point_only: AtomicBool,
+    /// The user ended the command with Esc.
+    cancelled: AtomicBool,
+    /// Transient vectors the host shows (last committed frame).
     pub gr_vectors: Mutex<Vec<PreviewWire>>,
+    /// Vectors the worker is building for the next frame (`redraw` clears, `grdraw`/`grvecs` add).
+    /// They become visible together at the worker's next input wait, so the host never sees the
+    /// half-built frame between `(redraw)` and `(grvecs ...)`.
+    pub gr_staging: Mutex<Vec<PreviewWire>>,
+    /// Outline wires of the entities the worker holds pending, as of the last committed frame.
+    pub gr_entity_wires: Mutex<Vec<PreviewWire>>,
+    /// Counts committed frames; a cursor move waits for it to advance so the preview matches the cursor.
+    pub gr_frame: AtomicU64,
     pub gr_track_cursor: AtomicBool,
+    /// The worker's last answer was a cursor move, which the host awaits no step for.
+    answered_move: AtomicBool,
+    /// How long one host event waits for the worker to reach its next input prompt (ms).
+    step_timeout_ms: std::sync::atomic::AtomicU64,
 }
+
+/// Default wait for the worker's next prompt. Kept under the host's 30 s request timeout.
+const DEFAULT_STEP_TIMEOUT_MS: u64 = 20_000;
 
 impl InteractiveCoordinator {
     pub fn new(
@@ -193,6 +320,7 @@ impl InteractiveCoordinator {
             ack_tx: Mutex::new(ack_tx),
             ack_rx: Mutex::new(ack_rx),
             pending_entities: Mutex::new(Vec::new()),
+            pending_index: Mutex::new(std::collections::HashMap::new()),
             doc_snapshot,
             rubber_band: Mutex::new(RubberBandSpec::None),
             modal_dialog: Mutex::new(None),
@@ -201,21 +329,55 @@ impl InteractiveCoordinator {
             is_single_selection: AtomicBool::new(false),
             is_reject_locked: AtomicBool::new(false),
             is_point_only: AtomicBool::new(false),
+            cancelled: AtomicBool::new(false),
             gr_vectors: Mutex::new(Vec::new()),
+            gr_staging: Mutex::new(Vec::new()),
+            gr_entity_wires: Mutex::new(Vec::new()),
+            gr_frame: AtomicU64::new(0),
             gr_track_cursor: AtomicBool::new(false),
+            answered_move: AtomicBool::new(false),
+            step_timeout_ms: std::sync::atomic::AtomicU64::new(DEFAULT_STEP_TIMEOUT_MS),
         }
     }
 
+    pub fn set_step_timeout(&self, d: Duration) {
+        self.step_timeout_ms.store(d.as_millis() as u64, Ordering::SeqCst);
+    }
+
     pub fn push_gr_vector(&self, wire: PreviewWire) {
-        if let Ok(mut vecs) = self.gr_vectors.lock() {
+        if let Ok(mut vecs) = self.gr_staging.lock() {
             vecs.push(wire);
         }
     }
 
     pub fn clear_gr_vectors(&self) {
-        if let Ok(mut vecs) = self.gr_vectors.lock() {
+        if let Ok(mut vecs) = self.gr_staging.lock() {
             vecs.clear();
         }
+    }
+
+    /// Publish the staged vectors and the pending entities' outlines as the frame the host draws.
+    /// Called when the worker waits for input.
+    pub fn commit_gr_frame(&self) {
+        let staged = self.gr_staging.lock().map(|v| v.clone()).unwrap_or_default();
+        if let Ok(mut vis) = self.gr_vectors.lock() {
+            *vis = staged;
+        }
+        let ents: Vec<EntityType> = self
+            .pending_entities
+            .lock()
+            .map(|l| l.clone())
+            .unwrap_or_default();
+        let mut wires = Vec::new();
+        if let Ok(guard) = self.doc_snapshot.lock() {
+            for e in &ents {
+                entity_preview_wires(e, guard.as_ref(), 0, &mut wires);
+            }
+        }
+        if let Ok(mut w) = self.gr_entity_wires.lock() {
+            *w = wires;
+        }
+        self.gr_frame.fetch_add(1, Ordering::SeqCst);
     }
 
     pub fn set_modal_dialog(&self, dialog: Option<ocs_plugin_api::dialog::DialogDef>) {
@@ -226,6 +388,10 @@ impl InteractiveCoordinator {
 
     pub fn get_modal_dialog(&self) -> Option<ocs_plugin_api::dialog::DialogDef> {
         self.modal_dialog.lock().ok().and_then(|d| d.clone())
+    }
+
+    pub fn has_modal_dialog(&self) -> bool {
+        self.modal_dialog.lock().ok().is_some_and(|d| d.is_some())
     }
 
     pub fn handle_dialog_action(&self, event: ocs_plugin_api::dialog::DialogEvent) -> ocs_plugin_api::dialog::DialogActionResponse {
@@ -242,7 +408,7 @@ impl InteractiveCoordinator {
 
     pub fn handle_dialog_response(&self, response: ocs_plugin_api::dialog::DialogResponse) -> CommandStep {
         if self.is_done() || self.get_error().is_some() {
-            return CommandStep::Cancel;
+            return self.ended_step();
         }
         if let Ok(mut d) = self.modal_dialog.lock() {
             *d = None;
@@ -259,9 +425,20 @@ impl InteractiveCoordinator {
     }
 
     pub fn generate_preview_wires(&self, pt: [f64; 3]) -> Vec<PreviewWire> {
-        if self.gr_track_cursor.swap(false, Ordering::SeqCst) {
+        let tracking = self.gr_track_cursor.swap(false, Ordering::SeqCst);
+        if tracking {
+            let frame0 = self.gr_frame.load(Ordering::SeqCst);
             if let Ok(tx) = self.tx.lock() {
                 let _ = tx.send(InteractiveResponse::CursorMove(pt));
+            }
+            // Let the worker run its loop body for this move and reach its next grread, so the
+            // vectors and entities drawn below belong to this cursor position.
+            let deadline = std::time::Instant::now() + Duration::from_millis(60);
+            while self.gr_frame.load(Ordering::SeqCst) == frame0
+                && std::time::Instant::now() < deadline
+                && !self.is_done()
+            {
+                std::thread::sleep(Duration::from_millis(1));
             }
         }
         let spec = if let Ok(rb) = self.rubber_band.lock() {
@@ -369,6 +546,11 @@ impl InteractiveCoordinator {
         if let Ok(vecs) = self.gr_vectors.lock() {
             out.extend(vecs.iter().cloned());
         }
+        if tracking {
+            if let Ok(w) = self.gr_entity_wires.lock() {
+                out.extend(w.iter().cloned());
+            }
+        }
         out
     }
 
@@ -386,6 +568,97 @@ impl InteractiveCoordinator {
             if let Ok(mut s) = self.selection_buffer.lock() {
                 s.clear();
             }
+        }
+    }
+
+    /// The entities not committed yet, when the command has to end with a dispatch: a step
+    /// commits entities or dispatches, not both, so the dispatch adds them.
+    pub fn take_entities_for_dispatch(&self, has_edits: bool) -> Vec<EntityType> {
+        let has_commands = self.queued_commands.lock().is_ok_and(|cmds| !cmds.is_empty());
+        if !has_edits && !has_commands {
+            return Vec::new();
+        }
+        let taken = self
+            .pending_entities
+            .lock()
+            .map(|mut list| {
+                if let Ok(mut idx) = self.pending_index.lock() {
+                    idx.clear();
+                }
+                std::mem::take(&mut *list)
+            })
+            .unwrap_or_default();
+        taken
+    }
+
+    /// Resolves `handle` in `pending_entities` in O(1) amortized time using `pending_index`.
+    fn lookup_pending_slot(
+        list: &[EntityType],
+        index: &mut std::collections::HashMap<Handle, usize>,
+        handle: Handle,
+    ) -> Option<usize> {
+        if let Some(&pos) = index.get(&handle) {
+            if list.get(pos).is_some_and(|e| e.common().handle == handle) {
+                return Some(pos);
+            }
+        }
+        if index.len() != list.len() {
+            index.clear();
+            for (i, e) in list.iter().enumerate() {
+                index.insert(e.common().handle, i);
+            }
+            return index.get(&handle).copied();
+        }
+        None
+    }
+
+    pub fn find_pending_entity(&self, handle: Handle) -> Option<EntityType> {
+        let list = self.pending_entities.lock().ok()?;
+        let mut index = self.pending_index.lock().ok()?;
+        let pos = Self::lookup_pending_slot(&list, &mut index, handle)?;
+        list.get(pos).cloned()
+    }
+
+    pub fn update_pending_entity(&self, handle: Handle, ent: EntityType) -> bool {
+        let Ok(mut list) = self.pending_entities.lock() else {
+            return false;
+        };
+        let Ok(mut index) = self.pending_index.lock() else {
+            return false;
+        };
+        if let Some(pos) = Self::lookup_pending_slot(&list, &mut index, handle) {
+            list[pos] = ent;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn remove_pending_entity(&self, handle: Handle) -> bool {
+        let Ok(mut list) = self.pending_entities.lock() else {
+            return false;
+        };
+        let Ok(mut index) = self.pending_index.lock() else {
+            return false;
+        };
+        let Some(pos) = Self::lookup_pending_slot(&list, &mut index, handle) else {
+            return false;
+        };
+        index.remove(&handle);
+        if pos + 1 == list.len() {
+            list.pop();
+        } else {
+            list.remove(pos);
+            for (i, e) in list.iter().enumerate().skip(pos) {
+                index.insert(e.common().handle, i);
+            }
+        }
+        true
+    }
+
+    pub fn queue_command_first(&self, cmd: String) {
+        if let Ok(mut cmds) = self.queued_commands.lock() {
+            cmds.insert(0, cmd);
         }
     }
 
@@ -516,7 +789,9 @@ impl InteractiveCoordinator {
                         }
                     } else {
                         non_debug_elapsed += poll_interval;
-                        if non_debug_elapsed >= Duration::from_secs(3) {
+                        if non_debug_elapsed
+                            >= Duration::from_millis(self.step_timeout_ms.load(Ordering::SeqCst))
+                        {
                             break Err(std::sync::mpsc::RecvTimeoutError::Timeout);
                         }
                     }
@@ -551,29 +826,13 @@ impl InteractiveCoordinator {
                     CommandStep::NeedPoint
                 }
             }
-            Ok(WorkerInteractiveState::Finished) => {
-                if self.get_error().is_some() {
-                    return CommandStep::Cancel;
-                }
-                let mut entities = self.pending_entities.lock().unwrap_or_else(|e| e.into_inner());
-                let list = std::mem::take(&mut *entities);
-                if list.len() > 1 {
-                    dbg_trace(&format!("wait_for_step: returning CommitManyAndEnd({})", list.len()));
-                    CommandStep::CommitManyAndEnd(list)
-                } else if let Some(first) = list.into_iter().next() {
-                    dbg_trace("wait_for_step: returning CommitAndEnd(1)");
-                    CommandStep::CommitAndEnd(first)
-                } else {
-                    let mut cmds = self.queued_commands.lock().unwrap_or_else(|e| e.into_inner());
-                    if !cmds.is_empty() {
-                        let joined = cmds.drain(..).collect::<Vec<_>>().join("\n");
-                        dbg_trace(&format!("wait_for_step: returning Dispatch: {}", joined));
-                        CommandStep::Dispatch(joined)
-                    } else {
-                        dbg_trace("wait_for_step: returning Done");
-                        CommandStep::Done
-                    }
-                }
+            Ok(WorkerInteractiveState::Finished) => self.finished_step(),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) if !self.is_done() => {
+                // The worker is alive but has not reached its next prompt yet (slow host
+                // round trips, a long computation). Ending the command here would drop it
+                // while the worker still waits for input; keep the session open instead.
+                dbg_trace("wait_for_step: worker still busy, keeping the step open");
+                CommandStep::NeedPoint
             }
             Err(e) => {
                 dbg_trace(&format!("wait_for_step: worker status channel {:?}, concluding step cleanly", e));
@@ -593,11 +852,57 @@ impl InteractiveCoordinator {
         }
     }
 
+    /// The step of a routine that ended.
+    fn finished_step(&self) -> CommandStep {
+        if self.get_error().is_some() {
+            return CommandStep::Cancel;
+        }
+        let mut entities = self.pending_entities.lock().unwrap_or_else(|e| e.into_inner());
+        let list = std::mem::take(&mut *entities);
+        if list.len() > 1 {
+            dbg_trace(&format!("wait_for_step: returning CommitManyAndEnd({})", list.len()));
+            CommandStep::CommitManyAndEnd(list)
+        } else if let Some(first) = list.into_iter().next() {
+            dbg_trace("wait_for_step: returning CommitAndEnd(1)");
+            CommandStep::CommitAndEnd(first)
+        } else {
+            let mut cmds = self.queued_commands.lock().unwrap_or_else(|e| e.into_inner());
+            if !cmds.is_empty() {
+                let joined = cmds.drain(..).collect::<Vec<_>>().join("\n");
+                dbg_trace(&format!("wait_for_step: returning Dispatch: {}", joined));
+                CommandStep::Dispatch(joined)
+            } else {
+                dbg_trace("wait_for_step: returning Done");
+                CommandStep::Done
+            }
+        }
+    }
+
+    /// The step for an input that came after the routine ended. A routine that ended on a
+    /// cursor move has not given its result to the host yet.
+    fn ended_step(&self) -> CommandStep {
+        if self.get_error().is_some() {
+            return CommandStep::Cancel;
+        }
+        let rx = self.status_rx.lock().unwrap_or_else(|e| e.into_inner());
+        loop {
+            match rx.recv_timeout(Duration::from_millis(50)) {
+                Ok(WorkerInteractiveState::Finished) => return self.finished_step(),
+                Ok(WorkerInteractiveState::WaitingForInput) => {}
+                Err(_) => return CommandStep::Cancel,
+            }
+        }
+    }
+
     pub fn handle_point(&self, pt: [f64; 3]) -> CommandStep {
         dbg_trace(&format!("handle_point: called with pt={:?}", pt));
         if self.is_done() || self.get_error().is_some() {
             dbg_trace(&format!("handle_point: early cancel, is_done={}, error={:?}", self.is_done(), self.get_error()));
-            return CommandStep::Cancel;
+            return self.ended_step();
+        }
+        if self.has_modal_dialog() {
+            dbg_trace("handle_point: ignored while modal dialog is open");
+            return CommandStep::NeedPoint;
         }
         let mode = {
             if let Ok(m) = self.mode.lock() {
@@ -607,7 +912,7 @@ impl InteractiveCoordinator {
             }
         };
 
-        if mode == InteractionMode::Point {
+        if matches!(mode, InteractionMode::Point | InteractionMode::GrRead) {
             let tx = self.tx.lock().unwrap_or_else(|e| e.into_inner());
             let _ = tx.send(InteractiveResponse::Point(pt));
             dbg_trace("handle_point: sent InteractiveResponse::Point to worker");
@@ -688,7 +993,11 @@ impl InteractiveCoordinator {
         dbg_trace(&format!("handle_object_pick: called with handle={:X}, pt={:?}", handle.value(), pt));
         if self.is_done() || self.get_error().is_some() {
             dbg_trace("handle_object_pick: is_done or error, returning Cancel");
-            return CommandStep::Cancel;
+            return self.ended_step();
+        }
+        if self.has_modal_dialog() {
+            dbg_trace("handle_object_pick: ignored while modal dialog is open");
+            return CommandStep::NeedPoint;
         }
 
         let mode = {
@@ -732,7 +1041,7 @@ impl InteractiveCoordinator {
                 }
                 CommandStep::NeedPoint
             }
-            InteractionMode::Point => {
+            InteractionMode::Point | InteractionMode::GrRead => {
                 let tx = self.tx.lock().unwrap_or_else(|e| e.into_inner());
                 let _ = tx.send(InteractiveResponse::Point(pt));
                 self.wait_for_step()
@@ -745,7 +1054,7 @@ impl InteractiveCoordinator {
         dbg_trace(&format!("handle_selection_complete: received {} handles from host", handles.len()));
         if self.is_done() || self.get_error().is_some() {
             dbg_trace("handle_selection_complete: is_done or error, returning Cancel");
-            return CommandStep::Cancel;
+            return self.ended_step();
         }
 
         let mut should_finish = false;
@@ -781,7 +1090,11 @@ impl InteractiveCoordinator {
         dbg_trace("handle_enter: called");
         if self.is_done() || self.get_error().is_some() {
             dbg_trace("handle_enter: is_done or error, returning Cancel");
-            return CommandStep::Cancel;
+            return self.ended_step();
+        }
+        if self.has_modal_dialog() {
+            dbg_trace("handle_enter: ignored while modal dialog is open");
+            return CommandStep::NeedPoint;
         }
 
         let mode = {
@@ -804,7 +1117,7 @@ impl InteractiveCoordinator {
                 dbg_trace(&format!("handle_enter: sending Selection with {} items to worker", list.len()));
                 let _ = tx.send(InteractiveResponse::Selection(list));
             }
-            InteractionMode::Text { .. } => {
+            InteractionMode::Text { .. } | InteractionMode::GrRead => {
                 dbg_trace("handle_enter: sending Enter to worker");
                 let _ = tx.send(InteractiveResponse::Enter);
             }
@@ -831,7 +1144,11 @@ impl InteractiveCoordinator {
     pub fn handle_text_input(&self, text: &str) -> CommandStep {
         dbg_trace(&format!("handle_text_input: called with text={:?}", text));
         if self.is_done() || self.get_error().is_some() {
-            return CommandStep::Cancel;
+            return self.ended_step();
+        }
+        if self.has_modal_dialog() {
+            dbg_trace("handle_text_input: ignored while modal dialog is open");
+            return CommandStep::NeedPoint;
         }
         let is_text = matches!(
             self.mode.lock().ok().map(|m| *m),
@@ -916,6 +1233,7 @@ impl InteractiveCommand for CoordinatorProxy {
 impl Drop for CoordinatorProxy {
     fn drop(&mut self) {
         if !self.0.is_done() {
+            self.0.cancelled.store(true, Ordering::SeqCst);
             let tx = self.0.tx.lock().unwrap_or_else(|e| e.into_inner());
             let _ = tx.send(InteractiveResponse::Cancelled);
             self.0.notify_finished();
@@ -929,6 +1247,10 @@ pub struct LispInteractiveBridge {
     has_started: Mutex<bool>,
     base_handle: u64,
     next_offset: AtomicU64,
+    /// `next_offset` when the host last gave out handles itself.
+    host_offset: AtomicU64,
+    /// The dialog event whose handler runs now: the host waits for the answer.
+    dialog_reply: Mutex<Option<Sender<ocs_plugin_api::dialog::DialogActionResponse>>>,
     pub doc_snapshot: Arc<Mutex<Option<CadDocument>>>,
 }
 
@@ -958,6 +1280,8 @@ impl LispInteractiveBridge {
             has_started: Mutex::new(false),
             base_handle,
             next_offset: AtomicU64::new(0),
+            host_offset: AtomicU64::new(0),
+            dialog_reply: Mutex::new(None),
             doc_snapshot: snapshot_arc,
         });
         (bridge, Box::new(CoordinatorProxy(coordinator)))
@@ -987,6 +1311,8 @@ impl LispInteractiveBridge {
             has_started: Mutex::new(false),
             base_handle,
             next_offset: AtomicU64::new(0),
+            host_offset: AtomicU64::new(0),
+            dialog_reply: Mutex::new(None),
             doc_snapshot: snapshot_arc,
         });
         (bridge, Box::new(CoordinatorProxy(coordinator)))
@@ -1024,14 +1350,52 @@ impl LispInteractiveBridge {
         Handle::new(self.base_handle.saturating_add(offset))
     }
 
+    /// Whether entities were given handles the host does not know about yet.
+    pub fn has_uncommitted_handles(&self) -> bool {
+        self.next_offset.load(Ordering::SeqCst) != self.host_offset.load(Ordering::SeqCst)
+    }
+
+    /// The host gave out handles up to `next` itself: continue from there.
+    pub fn reserve_handles_below(&self, next: u64) {
+        let offset = next.saturating_sub(self.base_handle);
+        self.next_offset.fetch_max(offset, Ordering::SeqCst);
+        self.host_offset.store(self.next_offset.load(Ordering::SeqCst), Ordering::SeqCst);
+    }
+
     pub fn add_pending_entity(&self, mut entity: EntityType) -> u64 {
+        // An INSERT's attributes take handles from the same reserved range: the host
+        // gave them its next free handles, which the later pending entities already
+        // held (IncArray copies: ATTRIB and INSERT with one handle). They and the
+        // SEQEND (the writer reused the first attribute's handle) are allocated
+        // before the INSERT: the host moves its handle seed past a committed
+        // entity's own handle only, so the INSERT has to hold the highest one, or
+        // objects made later (the scale list on save) reused the SEQEND's handle.
+        if let EntityType::Insert(ins) = &mut entity {
+            for a in ins.attributes.iter_mut() {
+                let ah = self.allocate_handle();
+                if !ah.is_null() {
+                    a.common.handle = ah;
+                }
+            }
+            if !ins.attributes.is_empty() {
+                let sh = self.allocate_handle();
+                if !sh.is_null() {
+                    ins.seqend_handle = Some(sh);
+                }
+            }
+        }
         let handle = self.allocate_handle();
         if !handle.is_null() {
             entity.as_entity_mut().set_handle(handle);
         }
         let val = entity.common().handle.value();
         if let Ok(mut list) = self.coordinator.pending_entities.lock() {
+            let idx = list.len();
+            let ent_handle = entity.common().handle;
             list.push(entity.clone());
+            if let Ok(mut map) = self.coordinator.pending_index.lock() {
+                map.insert(ent_handle, idx);
+            }
         }
         if let Ok(mut guard) = self.doc_snapshot.lock() {
             if let Some(doc) = guard.as_mut() {
@@ -1049,6 +1413,10 @@ impl LispInteractiveBridge {
 
 
     fn check_advance_step(&self) {
+        self.coordinator.commit_gr_frame();
+        if self.coordinator.answered_move.swap(false, Ordering::SeqCst) {
+            return;
+        }
         let mut started = self.has_started.lock().unwrap_or_else(|e| e.into_inner());
         if *started {
             self.coordinator.notify_waiting_for_input();
@@ -1079,6 +1447,30 @@ impl LispInteractiveBridge {
         self.coordinator.set_rubber_band(spec);
     }
 
+    /// The user's answer. After Esc there is nobody left to ask.
+    fn receive(
+        &self,
+        rx: &Receiver<InteractiveResponse>,
+    ) -> Result<InteractiveResponse, std::sync::mpsc::RecvError> {
+        if self.coordinator.cancelled.load(Ordering::SeqCst) {
+            return Ok(InteractiveResponse::Cancelled);
+        }
+        // The host cannot ask for input while it waits for a dialog event's answer.
+        if self.dialog_reply().is_some() {
+            return Ok(InteractiveResponse::Cancelled);
+        }
+        rx.recv()
+    }
+
+    /// The error a script gets when the user pressed Esc at its prompt.
+    pub fn check_cancelled(&self) -> Result<(), String> {
+        if self.coordinator.cancelled.load(Ordering::SeqCst) {
+            Err(lisp_core::FUNCTION_CANCELLED.to_string())
+        } else {
+            Ok(())
+        }
+    }
+
     pub fn get_point(&self, prompt: Option<&str>) -> Option<[f64; 3]> {
         self.get_point_with_rubber_band(prompt, None)
     }
@@ -1100,7 +1492,7 @@ impl LispInteractiveBridge {
         dbg_trace(&format!("get_point_with_rubber_band: prompt={:?}, waiting on rx.recv()...", prompt));
         let debug_active = self.switch_focus_to_cad_for_input();
         let rx = self.rx.lock().unwrap_or_else(|e| e.into_inner());
-        let res = match rx.recv() {
+        let res = match self.receive(&rx) {
             Ok(InteractiveResponse::Point(pt)) => {
                 dbg_trace(&format!("get_point_with_rubber_band: got Point({:?})", pt));
                 Some(pt)
@@ -1125,7 +1517,7 @@ impl LispInteractiveBridge {
 
         let debug_active = self.switch_focus_to_cad_for_input();
         let rx = self.rx.lock().unwrap_or_else(|e| e.into_inner());
-        let res = match rx.recv() {
+        let res = match self.receive(&rx) {
             Ok(InteractiveResponse::EntityPick { handle, pt }) => Some((handle, pt)),
             _ => None,
         };
@@ -1144,7 +1536,7 @@ impl LispInteractiveBridge {
         dbg_trace(&format!("get_selection: prompt={:?}, waiting on rx.recv()...", prompt));
         let debug_active = self.switch_focus_to_cad_for_input();
         let rx = self.rx.lock().unwrap_or_else(|e| e.into_inner());
-        let res = match rx.recv() {
+        let res = match self.receive(&rx) {
             Ok(InteractiveResponse::Selection(list)) => {
                 dbg_trace(&format!("get_selection: got Selection with {} items", list.len()));
                 Some(list)
@@ -1163,35 +1555,81 @@ impl LispInteractiveBridge {
         res
     }
 
+    fn dialog_reply(&self) -> std::sync::MutexGuard<'_, Option<Sender<ocs_plugin_api::dialog::DialogActionResponse>>> {
+        self.dialog_reply.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     pub fn show_dialog_interactive<F>(
         &self,
-        dialog: ocs_plugin_api::dialog::DialogDef,
+        mut dialog: ocs_plugin_api::dialog::DialogDef,
         mut action_handler: F,
     ) -> ocs_plugin_api::dialog::DialogResponse
     where
         F: FnMut(ocs_plugin_api::dialog::DialogEvent) -> ocs_plugin_api::dialog::DialogActionResponse,
     {
-        self.coordinator.set_modal_dialog(Some(dialog));
-        self.check_advance_step();
+        use ocs_plugin_api::dialog::{DialogActionResponse, DialogResponse};
+        DIALOGS_SHOWN.fetch_add(1, Ordering::SeqCst);
+        // Opened by another dialog's handler: this dialog takes that one's place in
+        // the host, as the answer to the event.
+        let outer = self.dialog_reply().take();
+        if let Some(reply) = outer {
+            let _ = reply.send(DialogActionResponse::ReplaceDialog(Box::new(dialog.clone())));
+        } else {
+            self.coordinator.set_modal_dialog(Some(dialog.clone()));
+            self.check_advance_step();
+        }
 
         let debug_active = self.switch_focus_to_cad_for_input();
-        let rx = self.rx.lock().unwrap_or_else(|e| e.into_inner());
         let res = loop {
-            match rx.recv() {
+            let received = {
+                let rx = self.rx.lock().unwrap_or_else(|e| e.into_inner());
+                self.receive(&rx)
+            };
+            match received {
                 Ok(InteractiveResponse::DialogAction { event, resp_tx }) => {
+                    let values = event.current_values.clone();
+                    *self.dialog_reply() = Some(resp_tx);
                     let resp = action_handler(event);
-                    let _ = resp_tx.send(resp);
+                    let reply = self.dialog_reply().take();
+                    match &resp {
+                        DialogActionResponse::UpdateValues(new) => set_dialog_defaults(&mut dialog, new),
+                        DialogActionResponse::ReplaceDialog(new) => dialog = (**new).clone(),
+                        _ => {}
+                    }
+                    if let Some(reply) = reply {
+                        let _ = reply.send(resp);
+                        continue;
+                    }
+                    // The handler showed a dialog of its own, and the host has closed
+                    // it: this one is no longer on screen.
+                    match resp {
+                        DialogActionResponse::Submit => break DialogResponse::Submitted(values),
+                        DialogActionResponse::Close => break DialogResponse::Cancelled,
+                        DialogActionResponse::ReplaceDialog(_) => {}
+                        DialogActionResponse::UpdateValues(new) => {
+                            set_dialog_defaults(&mut dialog, &values);
+                            set_dialog_defaults(&mut dialog, &new);
+                        }
+                        DialogActionResponse::None => set_dialog_defaults(&mut dialog, &values),
+                    }
+                    self.coordinator.set_modal_dialog(Some(dialog.clone()));
+                    self.check_advance_step();
                 }
                 Ok(InteractiveResponse::Dialog(resp)) => break resp,
-                _ => break ocs_plugin_api::dialog::DialogResponse::Cancelled,
+                Ok(InteractiveResponse::Cancelled) | Err(_) => break DialogResponse::Cancelled,
+                Ok(_) => {
+                    // Ignore stray non-dialog inputs while a modal dialog is active.
+                }
             }
         };
-        drop(rx);
         self.restore_focus_to_ide_after_input(debug_active);
         res
     }
 
-    pub fn show_dialog(&self, dialog: ocs_plugin_api::dialog::DialogDef) -> ocs_plugin_api::dialog::DialogResponse {
+    pub fn show_dialog(&self, mut dialog: ocs_plugin_api::dialog::DialogDef) -> ocs_plugin_api::dialog::DialogResponse {
+        // Without a reactive callback there is no validator to return Submit,
+        // so clear validate_on_submit to prevent OK from stalling the dialog.
+        dialog.validate_on_submit = false;
         self.show_dialog_interactive(dialog, |_| ocs_plugin_api::dialog::DialogActionResponse::None)
     }
 
@@ -1205,7 +1643,7 @@ impl LispInteractiveBridge {
         dbg_trace(&format!("get_text: prompt={:?}, free_text={}, waiting on rx.recv()...", prompt, free_text));
         let debug_active = self.switch_focus_to_cad_for_input();
         let rx = self.rx.lock().unwrap_or_else(|e| e.into_inner());
-        let res = match rx.recv() {
+        let res = match self.receive(&rx) {
             Ok(InteractiveResponse::Text(text)) => Some(text),
             Ok(InteractiveResponse::Enter) => Some(String::new()),
             _ => None,
@@ -1256,13 +1694,17 @@ impl LispInteractiveBridge {
     }
 
     pub fn gr_read(&self, track: bool) -> Option<lisp_cad::GrReadEvent> {
-        self.coordinator.set_mode(InteractionMode::Point);
+        self.coordinator.set_prompt(String::new());
+        self.coordinator.set_mode(InteractionMode::GrRead);
         self.coordinator.gr_track_cursor.store(track, Ordering::SeqCst);
         self.check_advance_step();
         let debug_active = self.switch_focus_to_cad_for_input();
         let rx = self.rx.lock().unwrap_or_else(|e| e.into_inner());
-        let res = match rx.recv() {
-            Ok(InteractiveResponse::CursorMove(pt)) => Some(lisp_cad::GrReadEvent::CursorMove(pt)),
+        let res = match self.receive(&rx) {
+            Ok(InteractiveResponse::CursorMove(pt)) => {
+                self.coordinator.answered_move.store(true, Ordering::SeqCst);
+                Some(lisp_cad::GrReadEvent::CursorMove(pt))
+            }
             Ok(InteractiveResponse::Point(pt)) => Some(lisp_cad::GrReadEvent::PointClick(pt)),
             Ok(InteractiveResponse::Enter) => Some(lisp_cad::GrReadEvent::Key(13)),
             Ok(InteractiveResponse::Text(t)) => {
@@ -1275,6 +1717,75 @@ impl LispInteractiveBridge {
         drop(rx);
         self.restore_focus_to_ide_after_input(debug_active);
         res
+    }
+}
+
+static DIALOGS_SHOWN: AtomicU64 = AtomicU64::new(0);
+
+/// How many dialogs scripts have shown.
+pub fn dialogs_shown() -> u64 {
+    DIALOGS_SHOWN.load(Ordering::SeqCst)
+}
+
+/// Write `values` into the dialog's definition, for when it is opened again.
+fn set_dialog_defaults(
+    dialog: &mut ocs_plugin_api::dialog::DialogDef,
+    values: &std::collections::HashMap<String, ocs_plugin_api::dialog::DialogValue>,
+) {
+    for row in &mut dialog.rows {
+        set_control_defaults(&mut row.controls, values);
+    }
+}
+
+fn set_control_defaults(
+    controls: &mut [ocs_plugin_api::dialog::DialogControl],
+    values: &std::collections::HashMap<String, ocs_plugin_api::dialog::DialogValue>,
+) {
+    use ocs_plugin_api::dialog::{DialogControl as C, DialogValue as V};
+    for control in controls {
+        match control {
+            C::Row { controls, .. } | C::Column { controls, .. } => {
+                set_control_defaults(controls, values);
+                continue;
+            }
+            C::Fields { id, controls, .. } => {
+                set_control_defaults(controls, values);
+                if let Some(V::Fields(inner)) = values.get(id) {
+                    set_control_defaults(controls, inner);
+                }
+                continue;
+            }
+            _ => {}
+        }
+        let Some(value) = control.id().and_then(|id| values.get(id)) else { continue };
+        match (control, value) {
+            (C::Text { default, .. } | C::Password { default, .. }, V::Text(v)) => default.clone_from(v),
+            (C::Label { text, .. }, V::Text(v)) => text.clone_from(v),
+            (C::Number { default, .. } | C::Slider { default, .. }, V::Number(v)) => *default = *v,
+            (C::Checkbox { default, .. }, V::Bool(v)) => *default = *v,
+            (C::Color { default, .. }, V::Color(v)) => *default = *v,
+            (C::FilePicker { default_path, .. } | C::FolderPicker { default_path, .. }, V::FilePath(v)) => {
+                default_path.clone_from(v)
+            }
+            (C::Table { rows, .. }, V::Table(v)) => rows.clone_from(v),
+            (C::Choice { default_index, .. } | C::RadioGroup { default_index, .. }, V::Choice { index, .. }) => {
+                *default_index = *index
+            }
+            (
+                C::Choice { options, default_index, .. } | C::RadioGroup { options, default_index, .. },
+                V::ChoiceOptions { options: new, selected_index },
+            ) => {
+                options.clone_from(new);
+                *default_index = *selected_index;
+            }
+            (C::ListBox { default_selected, .. }, V::Choice { index, .. }) => *default_selected = vec![*index],
+            (C::ListBox { default_selected, .. }, V::MultiChoice { indices, .. }) => default_selected.clone_from(indices),
+            (C::ListBox { options, default_selected, .. }, V::ChoiceOptions { options: new, selected_index }) => {
+                options.clone_from(new);
+                *default_selected = vec![*selected_index];
+            }
+            _ => {}
+        }
     }
 }
 
@@ -1293,6 +1804,45 @@ pub fn get_cached_selection() -> Vec<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_slow_worker_step_keeps_session_open() {
+        // A worker that needs longer than the step wait to reach its next prompt (nested host
+        // round trips between two inputs) must not end the command: the host would drop it
+        // while the worker still waits for input (bug 247).
+        let (bridge, _cmd_box) = LispInteractiveBridge::new(
+            "Pick point: ".to_string(),
+            InteractionMode::Point,
+            100,
+            None,
+        );
+        bridge.coordinator.set_step_timeout(Duration::from_millis(300));
+        let worker = Arc::clone(&bridge);
+        let handle = std::thread::spawn(move || {
+            let first = worker.get_point(Some("First: "));
+            std::thread::sleep(Duration::from_millis(1500));
+            let second = worker.get_point(Some("Second: "));
+            (first, second)
+        });
+        // The worker's first prompt
+        assert!(matches!(bridge.coordinator.wait_for_step(), CommandStep::NeedPoint));
+        let step = bridge.coordinator.handle_point([1.0, 2.0, 0.0]);
+        assert!(
+            matches!(step, CommandStep::NeedPoint),
+            "slow worker must keep the session open, got {:?}",
+            match step {
+                CommandStep::Done => "Done",
+                CommandStep::Cancel => "Cancel",
+                _ => "Other",
+            }
+        );
+        // The session is still alive: the next point reaches the worker.
+        let step = bridge.coordinator.handle_point([3.0, 4.0, 0.0]);
+        assert!(!matches!(step, CommandStep::Cancel | CommandStep::Done));
+        let (first, second) = handle.join().unwrap();
+        assert_eq!(first, Some([1.0, 2.0, 0.0]));
+        assert_eq!(second, Some([3.0, 4.0, 0.0]));
+    }
 
     #[test]
     fn test_wait_for_step_does_not_timeout_while_debug_paused() {
@@ -1326,5 +1876,214 @@ mod tests {
                 _ => "Other",
             }
         );
+    }
+
+    /// IncArray copies blocks with entmakex INSERT/ATTRIB/SEQEND inside a command: the
+    /// attributes and SEQEND of each pending INSERT must take handles of their own, not ones
+    /// the next pending INSERT already holds (ATTRIB and INSERT shared a handle).
+    #[test]
+    fn test_pending_insert_attributes_and_seqend_get_unique_handles() {
+        use ocs_plugin_api::host::codec::entities::{AttributeEntity, Insert};
+        let (bridge, _cmd) = LispInteractiveBridge::new(String::new(), InteractionMode::Point, 100, None);
+        let mut seen = std::collections::HashSet::new();
+        for _ in 0..3 {
+            let mut ins = Insert::new("B", ocs_plugin_api::host::codec::types::Vector3::new(0.0, 0.0, 0.0));
+            ins.attributes.push(AttributeEntity::new("N".into(), "1".into()));
+            ins.attributes.push(AttributeEntity::new("P".into(), "5 kW".into()));
+            let h = bridge.add_pending_entity(EntityType::Insert(ins));
+            assert!(seen.insert(h), "INSERT handle {h:x} used twice");
+        }
+        let list = bridge.coordinator.pending_entities.lock().unwrap().clone();
+        for e in &list {
+            let EntityType::Insert(ins) = e else { panic!("not an INSERT") };
+            for a in &ins.attributes {
+                let v = a.common.handle.value();
+                assert!(v != 0 && seen.insert(v), "attribute handle {v:x} null or used twice");
+            }
+            let sq = ins.seqend_handle.map(|h| h.value()).unwrap_or(0);
+            assert!(sq != 0 && seen.insert(sq), "SEQEND handle {sq:x} null or used twice");
+            // The host moves its seed past the INSERT's own handle only.
+            let top = ins.common.handle.value();
+            assert!(
+                ins.attributes.iter().all(|a| a.common.handle.value() < top) && sq < top,
+                "INSERT {top:x} must hold the highest handle of its attributes and SEQEND"
+            );
+        }
+    }
+
+    /// Drives one `(grread t)` loop the way IncArray does: per move `redraw`, a new pending copy,
+    /// a `grvecs` guide, then the next grread. The host's cursor move must get the copy outline and
+    /// the guide of THAT move, and never a frame where the guide is missing.
+    #[test]
+    fn test_grread_loop_preview_shows_pending_entities_and_guide_without_flicker() {
+        use ocs_plugin_api::host::codec::entities::Line;
+        let (bridge, cmd_box) = LispInteractiveBridge::new(String::new(), InteractionMode::Point, 100, None);
+        let worker = Arc::clone(&bridge);
+        let t = std::thread::spawn(move || {
+            let mut n = 0;
+            loop {
+                match worker.gr_read(true) {
+                    Some(lisp_cad::GrReadEvent::CursorMove(p)) => {
+                        worker.clear_gr_vectors();
+                        // The previous copy is deleted and a new one made (entdel + entmakex).
+                        if let Ok(mut l) = worker.coordinator.pending_entities.lock() {
+                            l.clear();
+                        }
+                        worker.add_pending_entity(EntityType::Line(Line::from_coords(0.0, 0.0, 0.0, p[0], p[1], 0.0)));
+                        n += 1;
+                        // Slow enough to expose a host that reads the vectors without waiting.
+                        std::thread::sleep(Duration::from_millis(15));
+                        worker.push_gr_vector(PreviewWire::line([0.0; 3], [p[0], p[1], 0.0], Some([0.35, 0.65, 1.0, 1.0])));
+                    }
+                    _ => return n,
+                }
+            }
+        });
+        let mut cmd = cmd_box;
+        // Wait for the worker's first grread.
+        let t0 = std::time::Instant::now();
+        while bridge.coordinator.gr_frame.load(Ordering::SeqCst) == 0 && t0.elapsed() < Duration::from_secs(2) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        for i in 1..=5 {
+            let x = i as f64 * 10.0;
+            let wires = cmd.on_cursor_move([x, 0.0, 0.0]);
+            let ends: Vec<[f64; 3]> = wires
+                .iter()
+                .filter_map(|w| match w {
+                    PreviewWire::Polyline { points, .. } if points.len() == 2 => Some(points[1]),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(ends.len(), 2, "move {i}: guide vector and copy outline expected, got {wires:?}");
+            assert!(ends.iter().all(|e| (e[0] - x).abs() < 1e-9), "move {i}: stale frame {ends:?}");
+        }
+        // End the worker's grread loop with an Enter key, then wait for it with a limit so that a
+        // regression fails the test instead of blocking it.
+        if let Ok(tx) = bridge.coordinator.tx.lock() {
+            let _ = tx.send(InteractiveResponse::Enter);
+        }
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !t.is_finished() && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(t.is_finished(), "worker did not leave its grread loop");
+        assert_eq!(t.join().unwrap(), 5);
+        drop(cmd);
+    }
+
+    /// A worker that previews one line per move in a `(grread t)` loop, as array routines do, and
+    /// ends on a click, on Enter, or (`end_on_move`) on a move beyond x = 100.
+    fn preview_until_click(
+        end_on_move: bool,
+    ) -> (Arc<LispInteractiveBridge>, Box<dyn InteractiveCommand>, std::thread::JoinHandle<Option<lisp_cad::GrReadEvent>>) {
+        use ocs_plugin_api::host::codec::entities::Line;
+        let (bridge, cmd) = LispInteractiveBridge::new("Old prompt: ".into(), InteractionMode::Point, 100, None);
+        let worker = Arc::clone(&bridge);
+        let thread = std::thread::spawn(move || {
+            worker.get_point(Some("Old prompt: "));
+            let last = loop {
+                match worker.gr_read(true) {
+                    Some(lisp_cad::GrReadEvent::CursorMove(p)) => {
+                        if let Ok(mut l) = worker.coordinator.pending_entities.lock() {
+                            l.clear();
+                        }
+                        worker.add_pending_entity(EntityType::Line(Line::from_coords(0.0, 0.0, 0.0, p[0], p[1], 0.0)));
+                        if end_on_move && p[0] > 100.0 {
+                            break None;
+                        }
+                    }
+                    other => break other,
+                }
+            };
+            worker.finish();
+            last
+        });
+        (bridge, cmd, thread)
+    }
+
+    #[test]
+    fn the_click_that_ends_a_grread_preview_ends_the_command() {
+        let (_bridge, mut cmd, thread) = preview_until_click(false);
+        assert!(matches!(cmd.on_point([0.0; 3]), CommandStep::NeedPoint));
+        assert_eq!(cmd.prompt(), "", "grread has no prompt of its own");
+        for i in 1..=5 {
+            cmd.on_cursor_move([i as f64 * 10.0, 0.0, 0.0]);
+        }
+        let step = cmd.on_point([50.0, 0.0, 0.0]);
+        assert!(matches!(step, CommandStep::CommitAndEnd(_)), "the end click was answered with an earlier move's step");
+        assert!(matches!(thread.join().unwrap(), Some(lisp_cad::GrReadEvent::PointClick(_))));
+    }
+
+    #[test]
+    fn enter_reaches_grread_as_a_key() {
+        let (_bridge, mut cmd, thread) = preview_until_click(false);
+        cmd.on_point([0.0; 3]);
+        cmd.on_cursor_move([10.0, 0.0, 0.0]);
+        assert!(matches!(cmd.on_enter(), CommandStep::CommitAndEnd(_)));
+        assert!(matches!(thread.join().unwrap(), Some(lisp_cad::GrReadEvent::Key(13))));
+    }
+
+    /// The host asks for no step on a move, so the next input gets the result of a routine
+    /// that ended on one.
+    #[test]
+    fn a_routine_that_ends_on_a_move_keeps_its_result() {
+        let (_bridge, mut cmd, thread) = preview_until_click(true);
+        cmd.on_point([0.0; 3]);
+        cmd.on_cursor_move([200.0, 0.0, 0.0]);
+        thread.join().unwrap();
+        assert!(matches!(cmd.on_point([200.0, 0.0, 0.0]), CommandStep::CommitAndEnd(_)));
+        assert!(matches!(cmd.on_point([200.0, 0.0, 0.0]), CommandStep::Cancel));
+    }
+
+    #[test]
+    fn test_preview_follows_bulge_base_point_and_mirror() {
+        use ocs_plugin_api::host::codec::entities::{Arc as ArcEntity, Insert, LwPolyline};
+        use ocs_plugin_api::host::codec::types::{Vector2, Vector3};
+        use ocs_plugin_api::host::codec::tables::BlockRecord;
+        let points = |e: &EntityType, doc: Option<&CadDocument>| {
+            let mut out = Vec::new();
+            entity_preview_wires(e, doc, 0, &mut out);
+            match out.as_slice() {
+                [PreviewWire::Polyline { points, .. }] => points.clone(),
+                other => panic!("one polyline expected, got {other:?}"),
+            }
+        };
+        let near = |p: &[f64; 3], x: f64, y: f64| (p[0] - x).abs() < 1e-9 && (p[1] - y).abs() < 1e-9;
+
+        // A bulge of 1 from (0,0) to (10,0) is the half circle below the chord.
+        let mut pl = LwPolyline::new();
+        pl.add_point_with_bulge(Vector2::new(0.0, 0.0), 1.0);
+        pl.add_point(Vector2::new(10.0, 0.0));
+        let pts = points(&EntityType::LwPolyline(pl), None);
+        assert!(near(&pts[0], 0.0, 0.0) && near(pts.last().unwrap(), 10.0, 0.0), "{pts:?}");
+        assert!(pts.iter().any(|p| near(p, 5.0, -5.0)), "{pts:?}");
+
+        // A quarter arc in a block with a base point, inserted mirrored in X.
+        let mut doc = CadDocument::new();
+        let mut rec = BlockRecord::new("B");
+        rec.base_point = Vector3::new(1.0, 2.0, 0.0);
+        rec.handle = doc.allocate_handle();
+        let owner = rec.handle;
+        doc.block_records.add(rec).unwrap();
+        let mut arc = ArcEntity::new();
+        arc.center = Vector3::new(1.0, 2.0, 0.0);
+        arc.radius = 5.0;
+        arc.start_angle = 0.0;
+        arc.end_angle = std::f64::consts::FRAC_PI_2;
+        arc.common.owner_handle = owner;
+        doc.add_entity(EntityType::Arc(arc)).unwrap();
+        let mut ins = Insert::new("B", Vector3::new(100.0, 50.0, 0.0));
+        ins.set_x_scale(-1.0);
+        let pts = points(&EntityType::Insert(ins), Some(&doc));
+        assert!(near(&pts[0], 95.0, 50.0) && near(pts.last().unwrap(), 100.0, 55.0), "{pts:?}");
+    }
+
+    #[test]
+    fn test_negative_grvecs_colour_is_highlight_blue() {
+        let hi = crate::rust_lisp::gr_vector_rgba_for_test(-3, 0);
+        let plain = crate::rust_lisp::gr_vector_rgba_for_test(3, 0);
+        assert_ne!(hi, plain);
+        assert!(hi[2] > hi[0] && hi[2] > 0.9, "highlight should be blue-ish: {hi:?}");
     }
 }

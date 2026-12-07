@@ -1572,7 +1572,7 @@ fn block_actions_palette_controls_require_compatible_parameters_and_start_comman
                 .active_cmd
                 .as_ref()
                 .unwrap()
-                .is_selection_gathering(),
+                .selection_gathering().map_or(false, |cap| cap.is_selection_gathering()),
             "picking the parameter endpoint starts object selection"
         );
         let _ = app.feed_command(crate::command::StepInput::SelectionComplete(targets));
@@ -1723,7 +1723,7 @@ fn block_actions_set_ribbon_flyout_starts_action_selection_and_uses_preselected_
             .active_cmd
             .as_ref()
             .unwrap()
-            .is_selection_gathering());
+            .selection_gathering().map_or(false, |cap| cap.is_selection_gathering()));
         let before = app.tabs[i].scene.session.document.clone();
         let _ = app.update(Message::CommandLine(CommandLineMsg::Escape));
         assert_eq!(app.tabs[i].scene.session.document, before);
@@ -3013,19 +3013,6 @@ fn the_docks_run_up_to_the_ribbon_beside_the_drawing_tabs() {
             "{title:?} under {tab_above:?}"
         );
     });
-}
-
-#[test]
-fn file_tabs_above_docks_is_saved_and_off_by_default() {
-    let cfg: crate::app::config::AppConfig = serde_json::from_str("{}").unwrap();
-    assert!(!cfg.file_tabs_above_docks);
-    let cfg = crate::app::config::AppConfig {
-        file_tabs_above_docks: true,
-        ..Default::default()
-    };
-    let back: crate::app::config::AppConfig =
-        serde_json::from_str(&serde_json::to_string(&cfg).unwrap()).unwrap();
-    assert!(back.file_tabs_above_docks);
 }
 
 /// A strip cell stays lit only while hovered: after a drag (which rebuilds

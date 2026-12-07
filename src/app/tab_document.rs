@@ -35,6 +35,9 @@ pub(super) struct LayisoLayerSnapshot {
 pub(super) struct LayisoState {
     pub(super) mode: LayisoMode,
     pub(super) layers: Vec<LayisoLayerSnapshot>,
+    /// The current layer before LAYISO made an isolated layer current;
+    /// LAYUNISO makes it current again.
+    pub(super) previous_current: Option<String>,
 }
 
 // ── Dynamic input ──────────────────────────────────────────────────────────
@@ -324,7 +327,7 @@ pub(super) struct DocumentTab {
     pub(super) history: HistoryState,
     /// Drawing history is suspended while `history` belongs to BEDIT.
     pub(super) block_edit_history: Option<super::block_editor::BlockEditHistory>,
-    pub(super) block_test: Option<super::block_test::BlockTestSession>,
+    pub(super) block_test: Option<Box<super::block_test::BlockTestSession>>,
     pub(super) active_layer: String,
     /// Block references whose properties panel shows per-axis Scale X/Y/Z even
     /// though the three factors are currently equal — the user unchecked the
@@ -350,7 +353,7 @@ pub(super) struct DocumentTab {
     /// Custom paper-space background color.  `None` = default off-white grey.
     pub(super) paper_bg_color: Option<[f32; 4]>,
     /// Active REFEDIT session, if any.
-    pub(super) refedit_session: Option<RefEditSession>,
+    pub(super) refedit_session: Option<Box<RefEditSession>>,
     /// Sessions closed by REFCLOSE, reopened by undoing it.
     pub(super) refedit_closed: Vec<RefEditSession>,
     /// Sessions ended by undoing REFEDIT, reopened by redoing it.
@@ -375,6 +378,10 @@ pub(super) struct DocumentTab {
     /// Load-time mtimes per reference key (Task 8b). Written on every
     /// palette refresh; `Stale` is detectable from the second refresh on.
     pub(super) xref_stat_cache: crate::io::xref_model::RefStatCache,
+    /// References already reported as changed on disk (XREFNOTIFY), until
+    /// they are current again.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub(super) xref_notified: rustc_hash::FxHashSet<u64>,
     /// NotFound count from the last file-open xref resolution (Task 8b).
     /// The palette renders a neutral "open EXTERNALREFERENCES" notice while non-zero;
     /// never auto-opens a modal. Cleared by a clean palette refresh.
@@ -393,7 +400,7 @@ pub(super) struct DocumentTab {
     /// this drawing was last on screen, and the window size then. A dock
     /// change pans the view by the difference so the drawing stays put,
     /// and either change sets the viewport's new size right away.
-    pub(super) dock_inset: Option<(f32, f32, (f32, f32))>,
+    pub(super) dock_inset: Option<(f32, f32, f32, (f32, f32))>,
     /// Interactive PAN mode (the PAN command / tool). While active, a left-
     /// button drag pans the view instead of selecting — the only pan path on a
     /// device with no middle mouse button (a trackpad / web client). Exited
@@ -819,6 +826,8 @@ impl DocumentTab {
                     h.model_space_ucs_name.clear();
                 }
             }
+            let ucs = self.active_ucs.clone();
+            self.scene.session.set_active_vport_ucs(ucs.as_ref());
         } else {
             let (origin, x_axis, y_axis, elevation, ortho, named, base) = match &self.active_ucs {
                 Some(ucs) => (
@@ -995,6 +1004,7 @@ impl DocumentTab {
             xref_unloaded: crate::io::xref_model::UnloadSet::default(),
             xref_relative_on_save: rustc_hash::FxHashSet::default(),
             xref_stat_cache: crate::io::xref_model::RefStatCache::default(),
+            xref_notified: rustc_hash::FxHashSet::default(),
             xref_missing: 0,
             xref_report: Vec::new(),
             is_start: false,
@@ -1514,6 +1524,14 @@ pub(super) struct HistoryState {
     pub(super) redo_stack: super::history::memory::HistoryStack,
     pub(super) budget: Option<super::history::memory::HistoryBudget>,
     pub(super) pending: Option<PendingHistorySnapshot>,
+    /// The command run that the entries pushed now belong to: a typed or
+    /// picked command opens one, and it closes once no command runs.
+    pub(super) command_run: Option<u64>,
+    /// The number of command runs opened on this tab; the next run's id.
+    pub(super) runs_started: u64,
+    /// The command that the open run belongs to, from the first entry made
+    /// in the run.
+    pub(super) command_run_name: Option<&'static str>,
 }
 
 pub(super) struct PendingHistorySnapshot {

@@ -1,19 +1,10 @@
 //! The application's message: what every view, subscription and task asks
 //! the application to do. Its payloads are ui-level types or below.
 
-use document::types::Color as AcadColor;
 use iced::time::Instant;
 use crate::ui::messages::ContextMenuNav;
 use crate::ui::messages::ModalKind;
-use crate::ui::messages::PasteFocus;
-use crate::ui::messages::RecentView;
-use crate::ui::messages::SystemClipboardText;
 use crate::ui::messages::ArrowKey;
-use crate::ui::messages::ColorPickTarget;
-use iced::Point;
-use iced::Theme;
-use iced::window;
-use std::path::PathBuf;
 
 
 #[derive(Debug, Clone)]
@@ -227,6 +218,8 @@ pub enum Message {
     Shortcut(crate::ui::window::shortcuts::ShortcutMsg),
     /// The command alias editor.
     Alias(crate::ui::window::alias_editor::AliasMsg),
+    /// An edit in the window for the user's own commands, keys and aliases.
+    RibbonCustomize(crate::ui::window::ribbon_customize::Msg),
     /// A toolbar moved, reshaped, raised or closed.
     Toolbars(crate::ui::toolbars::Msg),
     /// A customization file loaded or changed (CUILOAD).
@@ -298,6 +291,8 @@ pub enum Message {
     Plot(crate::ui::window::plot::PlotMsg),
     /// Printing to a printer and the Print All dialog.
     Print(crate::ui::window::print_all::PrintMsg),
+    /// Automatic Model Space frame detection and batch PDF MultiPlot dialog.
+    MultiPlot(crate::ui::window::multiplot::MultiPlotMsg),
     /// An edit inside the docked Insert Block panel.
     BlockPalette(crate::ui::window::block_palette::BlockPaletteMsg),
     /// A dock chrome interaction (grab/resize/pin/hover/dock move) on a side
@@ -353,9 +348,20 @@ pub enum Message {
     TableCellDialog(crate::ui::window::table_cell_dialog::TableCellDialogMsg),
     AnnoScalePrompt(crate::ui::window::anno_scale_prompt::AnnoScaleMsg),
     SurfaceList(crate::ui::window::surface_list::SurfaceListMsg),
+    SurfaceDetail(crate::ui::window::surface_detail::SurfaceDetailMsg),
     PointGroup(crate::ui::window::point_group::PointGroupMsg),
     PointTool(crate::ui::window::point_tools::PointToolMsg),
     PointSettings(crate::ui::window::point_settings::PointSettingsMsg),
+    /// The civil Traverse Editor pallet.
+    Traverse(crate::ui::traverse_editor::TraverseMsg),
+    /// Traverse Editor Settings.
+    TraverseSettings(crate::ui::traverse_editor::SettingsMsg),
+    /// The Traverse Editor's unsaved changes question.
+    TraverseUnsaved(crate::ui::traverse_editor::UnsavedAnswer),
+    /// The Traverse Adjustment window.
+    TraverseAdjust(crate::ui::window::traverse_adjust::AdjustMsg),
+    /// COGO Adjustment Settings.
+    TraverseAdjustSettings(crate::ui::window::traverse_adjust::AdjustSettingsMsg),
     /// An edit in a window of the Surfaces menu.
     SurfaceDialog(crate::ui::window::surface_dialogs::SurfaceDialogMsg),
     MTextDialog(crate::ui::window::mtext_dialogs::MTextDialogMsg),

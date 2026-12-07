@@ -107,7 +107,8 @@ pub fn tangent_object_local(object: TangentObject, plane: WorkingPlane) -> Tange
             p1: plane.to_local(p1),
             p2: plane.to_local(p2),
         },
-        TangentObject::Circle { center, radius } => TangentObject::Circle {
+        TangentObject::Circle { center, radius }
+        | TangentObject::Arc { center, radius, .. } => TangentObject::Circle {
             center: plane.to_local(center),
             radius,
         },
@@ -116,6 +117,13 @@ pub fn tangent_object_local(object: TangentObject, plane: WorkingPlane) -> Tange
             major_axis,
             normal,
             minor_axis_ratio,
+        }
+        | TangentObject::EllipseArc {
+            center,
+            major_axis,
+            normal,
+            minor_axis_ratio,
+            ..
         } => TangentObject::Ellipse {
             center: plane.to_local(center),
             major_axis: plane.vector_to_local(major_axis),
@@ -155,7 +163,7 @@ impl CircleCommand {
 
     /// The prompt of the current step as HATCH's Circle asks it.
     pub fn hatch_prompt(&self) -> String {
-        let format = |value: f64| format!("{value:.4}");
+        let format = crate::entities::prompt_values::length;
         match self.step {
             StepCR::Center => crate::tr!("hatch-cmd", "circle-center"),
             StepCR::Radius(_) => {
@@ -183,17 +191,13 @@ impl CadCommand for CircleCommand {
         "CIRCLE"
     }
 
-    fn point_rejection(&self) -> Option<String> {
-        matches!(self.step, StepCR::Radius(_))
-            .then(|| t!("Requires numeric radius, point on circumference, or \"D\".").into_owned())
-    }
     fn prompt(&self) -> String {
         match &self.step {
             StepCR::Center => t!("CIRCLE  Specify center point:").into_owned(),
             StepCR::Radius(c) => {
-                let r = format!("{:.4}", self.default_r);
-                let cx = format!("{:.3}", c.x);
-                let cy = format!("{:.3}", c.y);
+                let r = crate::entities::prompt_values::length(self.default_r);
+                let cx = crate::entities::prompt_values::length(c.x);
+                let cy = crate::entities::prompt_values::length(c.y);
                 t!(
                     "CIRCLE  Specify radius or type value  <%{r}>  [center (%{cx},%{cy})]:",
                     r = r,
@@ -202,9 +206,11 @@ impl CadCommand for CircleCommand {
                 )
                 .into_owned()
             }
-            StepCR::Diameter(_) => {
-                crate::tf!("CIRCLE  Specify diameter  <{:.4}>:", self.default_r * 2.0).into_owned()
-            }
+            StepCR::Diameter(_) => crate::tf!(
+                "CIRCLE  Specify diameter  <{}>:",
+                crate::entities::prompt_values::length(self.default_r * 2.0)
+            )
+            .into_owned(),
         }
     }
 
@@ -320,6 +326,17 @@ impl CadCommand for CircleCommand {
     fn dynamic_input(&self) -> Option<&dyn crate::command::DynamicInput> {
         Some(self)
     }
+
+    fn point_step_details(&self) -> Option<&dyn crate::command::PointStepDetails> {
+        Some(self)
+    }
+}
+
+impl crate::command::PointStepDetails for CircleCommand {
+    fn point_rejection(&self) -> Option<String> {
+        matches!(self.step, StepCR::Radius(_))
+            .then(|| t!("Requires numeric radius, point on circumference, or \"D\".").into_owned())
+    }
 }
 
 impl crate::command::DynamicInput for CircleCommand {
@@ -385,10 +402,10 @@ impl CadCommand for CircleCDCommand {
         match &self.step {
             StepCR::Center => t!("CIRCLE CD  Specify center point:").into_owned(),
             StepCR::Diameter(c) => crate::tf!(
-                "CIRCLE CD  Specify diameter or type value  <{:.4}>  [center ({:.3},{:.3})]:",
-                self.default_d,
-                c.x,
-                c.y
+                "CIRCLE CD  Specify diameter or type value  <{}>  [center ({},{})]:",
+                crate::entities::prompt_values::length(self.default_d),
+                crate::entities::prompt_values::length(c.x),
+                crate::entities::prompt_values::length(c.y)
             )
             .into_owned(),
             StepCR::Radius(_) => unreachable!(),
@@ -507,7 +524,8 @@ impl Circle2PCommand {
         let hit = self.plane.to_local(hit);
         let q = match object {
             TangentObject::Line { .. } => closest_point_on_obj(&object, p, 0.0),
-            TangentObject::Circle { center, radius } => {
+            TangentObject::Circle { center, radius }
+            | TangentObject::Arc { center, radius, .. } => {
                 let dir = DVec3::new(p.x - center.x, p.y - center.y, 0.0).try_normalize()?;
                 let (a, b) = (center + dir * radius, center - dir * radius);
                 if a.distance(hit) <= b.distance(hit) {
@@ -516,7 +534,7 @@ impl Circle2PCommand {
                     b
                 }
             }
-            TangentObject::Ellipse { .. } => return None,
+            TangentObject::Ellipse { .. } | TangentObject::EllipseArc { .. } => return None,
         };
         let q = DVec3::new(q.x, q.y, p.z);
         let radius = p.distance(q) * 0.5;
@@ -602,7 +620,12 @@ impl crate::command::TangentInput for Circle2PCommand {
         tangent: Option<TangentObject>,
     ) -> Option<CmdResult> {
         let tangent = tangent
-            .filter(|t| !matches!(t, TangentObject::Ellipse { .. }))
+            .filter(|t| {
+                !matches!(
+                    t,
+                    TangentObject::Ellipse { .. } | TangentObject::EllipseArc { .. }
+                )
+            })
             .map(|t| tangent_object_local(t, self.plane));
         let circle = match (self.p1, self.tan1, tangent) {
             (None, _, Some(object)) => {
@@ -792,7 +815,12 @@ impl crate::command::TangentInput for Circle3PCommand {
         tangent: Option<TangentObject>,
     ) -> Option<CmdResult> {
         let tangent = tangent
-            .filter(|t| !matches!(t, TangentObject::Ellipse { .. }))
+            .filter(|t| {
+                !matches!(
+                    t,
+                    TangentObject::Ellipse { .. } | TangentObject::EllipseArc { .. }
+                )
+            })
             .map(|t| tangent_object_local(t, self.plane));
         if tangent.is_none() && !self.has_tangent() {
             return None;
@@ -891,6 +919,11 @@ fn closest_point_on_obj(obj: &TangentObject, pt: DVec3, radius: f64) -> DVec3 {
         TangentObject::Circle {
             center,
             radius: r_obj,
+        }
+        | TangentObject::Arc {
+            center,
+            radius: r_obj,
+            ..
         } => {
             let dx = pt.x - center.x;
             let dy = pt.y - center.y;
@@ -920,6 +953,13 @@ fn closest_point_on_obj(obj: &TangentObject, pt: DVec3, radius: f64) -> DVec3 {
             major_axis,
             normal,
             minor_axis_ratio,
+        }
+        | TangentObject::EllipseArc {
+            center,
+            major_axis,
+            normal,
+            minor_axis_ratio,
+            ..
         } => {
             let ell = Ellipse2D::new(
                 DVec2::new(center.x, center.y),
@@ -964,6 +1004,11 @@ fn object_side_alignment(obj: &TangentObject, c: DVec3, target: DVec3) -> f64 {
         TangentObject::Circle {
             center,
             radius: r_obj,
+        }
+        | TangentObject::Arc {
+            center,
+            radius: r_obj,
+            ..
         } => {
             let dc = DVec2::new(c.x - center.x, c.y - center.y);
             let dt = DVec2::new(target.x - center.x, target.y - center.y);
@@ -986,6 +1031,13 @@ fn object_side_alignment(obj: &TangentObject, c: DVec3, target: DVec3) -> f64 {
             major_axis,
             normal,
             minor_axis_ratio,
+        }
+        | TangentObject::EllipseArc {
+            center,
+            major_axis,
+            normal,
+            minor_axis_ratio,
+            ..
         } => {
             let ell = Ellipse2D::new(
                 DVec2::new(center.x, center.y),
@@ -1078,11 +1130,18 @@ fn tangent_curve(object: TangentObject) -> KernelCurve {
             start: [p1.x, p1.y],
             end: [p2.x, p2.y],
         }),
-        TangentObject::Circle { center, radius } => KernelCurve::Circle(KernelCircle {
+        TangentObject::Circle { center, radius }
+        | TangentObject::Arc { center, radius, .. } => KernelCurve::Circle(KernelCircle {
             centre: [center.x, center.y],
             radius,
         }),
         TangentObject::Ellipse {
+            center,
+            major_axis,
+            minor_axis_ratio,
+            ..
+        }
+        | TangentObject::EllipseArc {
             center,
             major_axis,
             minor_axis_ratio,
@@ -1242,7 +1301,12 @@ fn ttr_ellipse_candidates(ell: &Ellipse2D, other: TangentObject, radius: f64) ->
                     }
                 }
             }
-            TangentObject::Circle { center, radius: r2 } => {
+            TangentObject::Circle { center, radius: r2 }
+            | TangentObject::Arc {
+                center,
+                radius: r2,
+                ..
+            } => {
                 let c2_2d = DVec2::new(center.x, center.y);
 
                 for &is_int in &[false, true] {
@@ -1265,7 +1329,7 @@ fn ttr_ellipse_candidates(ell: &Ellipse2D, other: TangentObject, radius: f64) ->
                     }
                 }
             }
-            TangentObject::Ellipse { .. } => {
+            TangentObject::Ellipse { .. } | TangentObject::EllipseArc { .. } => {
                 if let Some(ell2) = &other_ell {
                     for &is_enclosing in &[false, true] {
                         let eval = |t: f64| -> Option<f64> {
@@ -1578,7 +1642,7 @@ impl CircleTTRCommand {
             StepTTR::Radius { .. } => crate::tr!(
                 "hatch-cmd",
                 "circle-ttr-radius",
-                radius = format!("{:.4}", self.default_r)
+                radius = crate::entities::prompt_values::length(self.default_r)
             ),
         }
     }
@@ -1611,10 +1675,9 @@ impl CadCommand for CircleTTRCommand {
             StepTTR::Second { .. } => {
                 crate::t!("CIRCLE TTR  Select second tangent object:").into_owned()
             }
-            StepTTR::Radius { .. } => format!(
-                "{} <{:.4}>",
-                crate::t!("CIRCLE TTR  Specify radius:"),
-                self.default_r
+            StepTTR::Radius { .. } => crate::entities::prompt_values::with_default(
+                &crate::t!("CIRCLE TTR  Specify radius:"),
+                &crate::entities::prompt_values::length(self.default_r),
             ),
         }
     }
@@ -1847,6 +1910,50 @@ mod tests {
 
     fn has_candidate(cands: &[DVec3], want: DVec3) -> bool {
         cands.iter().any(|c| c.distance(want) < 1e-6)
+    }
+
+    /// Defaults and the center readout use the drawing's units, not `{:.4}`.
+    #[test]
+    fn prompts_show_defaults_in_the_drawing_units() {
+        use crate::entities::common::{set_unit_context, unit_context, UnitContext};
+        let saved = unit_context();
+        set_unit_context(UnitContext {
+            lunits: 4,
+            luprec: 4,
+            ..saved
+        });
+        let mut command = CircleCommand {
+            step: StepCR::Radius(DVec3::new(30.0, 6.0, 0.0)),
+            default_r: 9.0,
+            plane: WorkingPlane::default(),
+        };
+        let radius = command.prompt();
+        command.step = StepCR::Diameter(DVec3::ZERO);
+        let diameter = command.prompt();
+        let ttr = CircleTTRCommand {
+            step: StepTTR::Radius {
+                hit1: DVec3::ZERO,
+                hit2: DVec3::ZERO,
+                obj1: TangentObject::Circle {
+                    center: DVec3::ZERO,
+                    radius: 1.0,
+                },
+                obj2: TangentObject::Circle {
+                    center: DVec3::X * 3.0,
+                    radius: 1.0,
+                },
+            },
+            default_r: 0.5,
+            ..CircleTTRCommand::new()
+        }
+        .prompt();
+        set_unit_context(saved);
+        assert_eq!(
+            radius,
+            "CIRCLE  Specify radius or type value  <9\">  [center (2'-6\",6\")]:"
+        );
+        assert_eq!(diameter, "CIRCLE  Specify diameter  <1'-6\">:");
+        assert_eq!(ttr, "CIRCLE TTR  Specify radius <0 1/2\">:");
     }
 
     /// #814: include circles that enclose both tangent objects.
@@ -2094,6 +2201,49 @@ mod tests {
                 center.y > 10.0,
                 "circle should stay externally tangent above circles for r={r}, but got {center:?}"
             );
+        }
+    }
+
+    #[test]
+    fn circle_3p_deferred_dispatch_with_direct_tangent() {
+        let mut cmd = Circle3PCommand::new();
+        let line1 = TangentObject::Line {
+            p1: DVec3::new(-20.0, 0.0, 0.0),
+            p2: DVec3::new(20.0, 0.0, 0.0),
+        };
+        let line2 = TangentObject::Line {
+            p1: DVec3::new(0.0, -20.0, 0.0),
+            p2: DVec3::new(0.0, 20.0, 0.0),
+        };
+        let line3 = TangentObject::Line {
+            p1: DVec3::new(10.0, -20.0, 0.0),
+            p2: DVec3::new(10.0, 20.0, 0.0),
+        };
+
+        assert!(matches!(
+            cmd.on_point_with_deferred(DVec3::new(5.0, 0.0, 0.0), Some(line1), None),
+            Some(CmdResult::NeedPoint)
+        ));
+        assert!(matches!(
+            cmd.on_point_with_deferred(DVec3::new(0.0, 5.0, 0.0), Some(line2), None),
+            Some(CmdResult::NeedPoint)
+        ));
+        let preview =
+            cmd.on_preview_wires_with_deferred(DVec3::new(10.0, 5.0, 0.0), Some(line3), None);
+        assert!(
+            !preview.is_empty(),
+            "Circle3P live preview via on_preview_wires_with_deferred must emit circle preview"
+        );
+        let res = cmd
+            .on_point_with_deferred(DVec3::new(10.0, 5.0, 0.0), Some(line3), None)
+            .expect("Circle3P must commit via on_point_with_deferred");
+        match res {
+            CmdResult::Edit(DocumentEdit::CommitAndExit(EntityType::Circle(c))) => {
+                assert!((c.radius - 5.0).abs() < 1e-3, "expected R=5, got {}", c.radius);
+                assert!((c.center.x - 5.0).abs() < 1e-3, "expected cx=5, got {}", c.center.x);
+                assert!((c.center.y - 5.0).abs() < 1e-3, "expected cy=5, got {}", c.center.y);
+            }
+            _ => panic!("expected CommitAndExit Circle"),
         }
     }
 }

@@ -30,7 +30,7 @@ pub fn dxf_to_lisp(records: &[(i16, DxfValue)]) -> Value {
                 pairs.push(Value::cons(code_val, Value::Real(*r)));
             }
             DxfValue::Handle(h) => {
-                if matches!(*code, -1 | 330 | 340 | 350 | 360) {
+                if matches!(*code, -2 | -1 | 330..=333 | 340 | 350 | 360) {
                     pairs.push(Value::cons(code_val, Value::Ename(*h)));
                 } else {
                     pairs.push(Value::cons(code_val, Value::Str(format!("{:X}", h))));
@@ -92,12 +92,12 @@ pub fn lisp_to_dxf(val: &Value) -> Result<Vec<(i16, DxfValue)>, LispError> {
     for item in items {
         match item {
             // Point list format: (10 x y [z])
-            Value::Cons(c_rc) => {
-                let car = c_rc.borrow().car.clone();
-                let cdr = c_rc.borrow().cdr.clone();
+            Value::Cons(c) => {
+                let car = &c.car;
+                let cdr = &c.cdr;
 
                 let code = match car {
-                    Value::Int(n) => n as i16,
+                    Value::Int(n) => *n as i16,
                     other => {
                         return Err(LispError::TypeError {
                             expected: "integer DXF group code",
@@ -120,13 +120,12 @@ pub fn lisp_to_dxf(val: &Value) -> Result<Vec<(i16, DxfValue)>, LispError> {
                                 };
                                 let mut app_records = Vec::new();
                                 for elem in &app_elements[1..] {
-                                    if let Value::Cons(elem_rc) = elem {
-                                        let elem_car = elem_rc.borrow().car.clone();
-                                        let elem_cdr = elem_rc.borrow().cdr.clone();
-                                        let elem_code = match elem_car {
+                                    if let Value::Cons(elem_c) = elem {
+                                        let elem_code = match elem_c.car {
                                             Value::Int(n) => n as i16,
                                             _ => continue,
                                         };
+                                        let elem_cdr = &elem_c.cdr;
                                         if let Some(pt_coords) = elem_cdr.to_vec() {
                                             if pt_coords.len() >= 2 {
                                                 let x = match pt_coords.first() {
@@ -149,9 +148,9 @@ pub fn lisp_to_dxf(val: &Value) -> Result<Vec<(i16, DxfValue)>, LispError> {
                                             }
                                         }
                                         let sub_val = match elem_cdr {
-                                            Value::Str(s) => DxfValue::Str(s),
-                                            Value::Int(n) => DxfValue::Int(n),
-                                            Value::Real(r) => DxfValue::Real(r),
+                                            Value::Str(s) => DxfValue::Str(s.clone()),
+                                            Value::Int(n) => DxfValue::Int(*n),
+                                            Value::Real(r) => DxfValue::Real(*r),
                                             other => DxfValue::Str(other.to_string()),
                                         };
                                         app_records.push((elem_code, sub_val));
@@ -166,34 +165,55 @@ pub fn lisp_to_dxf(val: &Value) -> Result<Vec<(i16, DxfValue)>, LispError> {
                 }
 
                 // Check if cdr is a proper list (point) or a scalar (dotted pair)
-                if let Some(coords) = cdr.to_vec() {
-                    if coords.len() >= 2 {
-                        let x = match coords.first() {
-                            Some(Value::Real(r)) => *r,
-                            Some(Value::Int(n)) => *n as f64,
+                if let Value::Cons(p0) = cdr {
+                    if let Value::Cons(p1) = &p0.cdr {
+                        let as_f64 = |v: &Value| match v {
+                            Value::Real(r) => *r,
+                            Value::Int(n) => *n as f64,
                             _ => 0.0,
                         };
-                        let y = match coords.get(1) {
-                            Some(Value::Real(r)) => *r,
-                            Some(Value::Int(n)) => *n as f64,
-                            _ => 0.0,
+                        let (is_proper_pt, z) = match &p1.cdr {
+                            Value::Nil => (true, 0.0),
+                            Value::Cons(p2) if p2.cdr.is_nil() => (true, as_f64(&p2.car)),
+                            _ => (false, 0.0),
                         };
-                        let z = match coords.get(2) {
-                            Some(Value::Real(r)) => *r,
-                            Some(Value::Int(n)) => *n as f64,
-                            _ => 0.0,
-                        };
-                        records.push((code, DxfValue::Point([x, y, z])));
-                        continue;
+                        if is_proper_pt {
+                            records.push((
+                                code,
+                                DxfValue::Point([as_f64(&p0.car), as_f64(&p1.car), z]),
+                            ));
+                            continue;
+                        }
+                    }
+                    if let Some(coords) = cdr.to_vec() {
+                        if coords.len() >= 2 {
+                            let x = match coords.first() {
+                                Some(Value::Real(r)) => *r,
+                                Some(Value::Int(n)) => *n as f64,
+                                _ => 0.0,
+                            };
+                            let y = match coords.get(1) {
+                                Some(Value::Real(r)) => *r,
+                                Some(Value::Int(n)) => *n as f64,
+                                _ => 0.0,
+                            };
+                            let z = match coords.get(2) {
+                                Some(Value::Real(r)) => *r,
+                                Some(Value::Int(n)) => *n as f64,
+                                _ => 0.0,
+                            };
+                            records.push((code, DxfValue::Point([x, y, z])));
+                            continue;
+                        }
                     }
                 }
 
                 // Scalar dotted pair: (code . value)
                 let dxf_val = match cdr {
-                    Value::Str(s) => DxfValue::Str(s),
-                    Value::Int(n) => DxfValue::Int(n),
-                    Value::Real(r) => DxfValue::Real(r),
-                    Value::Ename(h) => DxfValue::Handle(h),
+                    Value::Str(s) => DxfValue::Str(s.clone()),
+                    Value::Int(n) => DxfValue::Int(*n),
+                    Value::Real(r) => DxfValue::Real(*r),
+                    Value::Ename(h) => DxfValue::Handle(*h),
                     other => DxfValue::Str(other.to_string()),
                 };
 
@@ -216,7 +236,8 @@ pub fn dxf_wildcard_match(actual: &str, pattern: &str) -> bool {
     if pattern == "*" {
         return true;
     }
-    for sub_pat in pattern.split(',') {
+    let mut has_positive = false;
+    for sub_pat in lisp_core::builtins::string::split_wc_patterns(pattern) {
         let sub = sub_pat.trim();
         if sub.is_empty() {
             continue;
@@ -231,44 +252,140 @@ pub fn dxf_wildcard_match(actual: &str, pattern: &str) -> bool {
             if matched {
                 return false;
             }
-        } else if matched {
-            return true;
+        } else {
+            has_positive = true;
+            if matched {
+                return true;
+            }
         }
     }
-    false
+    // A pattern made only of negations accepts everything it does not exclude.
+    !has_positive
 }
 
 fn glob_match(actual: &str, pattern: &str) -> bool {
-    let a_chars: Vec<char> = actual.to_uppercase().chars().collect();
-    let p_chars: Vec<char> = pattern.to_uppercase().chars().collect();
-    glob_match_slices(&a_chars, &p_chars)
+    // Filters read the full wildcard set (`#`, `@`, `.`, `[...]`, backquote),
+    // ignoring case.
+    lisp_core::builtins::string::wc_single(actual, pattern, true)
 }
 
-fn glob_match_slices(a: &[char], p: &[char]) -> bool {
-    let mut i = 0;
-    let mut j = 0;
-    let mut star_j = None;
-    let mut match_i = 0;
-    while i < a.len() {
-        if j < p.len() && (p[j] == '?' || p[j] == a[i]) {
-            i += 1;
-            j += 1;
-        } else if j < p.len() && p[j] == '*' {
-            star_j = Some(j);
-            j += 1;
-            match_i = i;
-        } else if let Some(sj) = star_j {
-            j = sj + 1;
-            match_i += 1;
-            i = match_i;
+/// Like [`dxf_wildcard_match`], but with the case kept: the reference compares the
+/// text of an entity (group 1) as written, and names without case.
+fn dxf_wildcard_match_case(actual: &str, pattern: &str) -> bool {
+    let pattern = pattern.trim();
+    if pattern == "*" {
+        return true;
+    }
+    let mut has_positive = false;
+    for sub_pat in lisp_core::builtins::string::split_wc_patterns(pattern) {
+        let sub = sub_pat.trim();
+        if sub.is_empty() {
+            continue;
+        }
+        let (negated, pat_body) = match sub.strip_prefix('~') {
+            Some(rest) => (true, rest),
+            None => (false, sub),
+        };
+        let matched = lisp_core::builtins::string::wc_single(actual, pat_body, false);
+        if negated {
+            if matched {
+                return false;
+            }
         } else {
-            return false;
+            has_positive = true;
+            if matched {
+                return true;
+            }
         }
     }
-    while j < p.len() && p[j] == '*' {
-        j += 1;
+    !has_positive
+}
+
+/// The value the reference filters on when an entity does not list a group: it
+/// leaves out a colour, linetype, lineweight, linetype scale, visibility or space
+/// that has its default value.
+fn default_group(code: i16) -> Option<DxfValue> {
+    match code {
+        62 => Some(DxfValue::Int(256)),
+        6 => Some(DxfValue::Str("BYLAYER".into())),
+        370 => Some(DxfValue::Int(-1)),
+        48 => Some(DxfValue::Real(1.0)),
+        60 | 67 => Some(DxfValue::Int(0)),
+        _ => None,
     }
-    j == p.len()
+}
+
+/// One filter group against an entity list.
+fn group_matches(elist: &[(i16, DxfValue)], code: i16, op: &str, target: &DxfValue) -> bool {
+    if let (-3, DxfValue::XData(wanted)) = (code, target) {
+        // Each application named in the filter (wildcards allowed) must have xdata
+        // on the entity; the values in the filter are not compared.
+        let apps: Vec<&str> = elist
+            .iter()
+            .filter_map(|(c, v)| match (c, v) {
+                (-3, DxfValue::XData(have)) => Some(have.iter().map(|(n, _)| n.as_str())),
+                _ => None,
+            })
+            .flatten()
+            .collect();
+        return wanted.iter().all(|(pattern, _)| apps.iter().any(|a| dxf_wildcard_match(a, pattern)));
+    }
+    let compare = |v: &DxfValue| match (code, v, target) {
+        (1, DxfValue::Str(a), DxfValue::Str(t)) if op == "=" || op.is_empty() => dxf_wildcard_match_case(a, t),
+        (1, DxfValue::Str(a), DxfValue::Str(t)) if matches!(op, "!=" | "/=" | "<>") => !dxf_wildcard_match_case(a, t),
+        _ => compare_dxf_values(v, op, target),
+    };
+    let mut listed = false;
+    for (c, v) in elist {
+        if *c == code {
+            listed = true;
+            if compare(v) {
+                return true;
+            }
+        }
+    }
+    !listed && default_group(code).is_some_and(|d| compare(&d))
+}
+
+/// Whether the `-4` groupings of a filter are well formed, as the reference needs
+/// them: each `<AND`/`<OR`/`<XOR`/`<NOT` closed by its own closer, NOT around one
+/// test, XOR around two, AND and OR around at least one. A filter that is not
+/// selects nothing.
+pub fn filter_is_well_formed(filter: &[(i16, DxfValue)]) -> bool {
+    let mut open: Vec<(String, usize)> = Vec::new();
+    for (code, val) in filter {
+        if *code == -4 {
+            let s = match val {
+                DxfValue::Str(s) => s.trim().to_ascii_uppercase(),
+                _ => return false,
+            };
+            if let Some(kind) = s.strip_prefix('<').filter(|k| matches!(*k, "AND" | "OR" | "XOR" | "NOT")) {
+                open.push((kind.to_string(), 0));
+                continue;
+            }
+            if let Some(kind) = s.strip_suffix('>').filter(|k| matches!(*k, "AND" | "OR" | "XOR" | "NOT")) {
+                let Some((was, n)) = open.pop() else { return false };
+                let fits = match kind {
+                    "NOT" => n == 1,
+                    "XOR" => n == 2,
+                    _ => n >= 1,
+                };
+                if was != kind || !fits {
+                    return false;
+                }
+                if let Some((_, m)) = open.last_mut() {
+                    *m += 1;
+                }
+                continue;
+            }
+            // A relational operator: it belongs to the group after it.
+            continue;
+        }
+        if let Some((_, m)) = open.last_mut() {
+            *m += 1;
+        }
+    }
+    open.is_empty()
 }
 
 fn compare_point_coords(a: [f64; 3], op: &str, t: [f64; 3]) -> bool {
@@ -337,6 +454,9 @@ pub fn eval_dxf_filter(elist: &[(i16, DxfValue)], filter: &[(i16, DxfValue)]) ->
     if filter.is_empty() {
         return true;
     }
+    if !filter_is_well_formed(filter) {
+        return false;
+    }
     eval_filter_slice(elist, filter, 0).0
 }
 
@@ -376,10 +496,13 @@ fn eval_filter_slice(
         let op = current_op.clone();
         current_op = "=".to_string();
 
-        let matched = elist
-            .iter()
-            .any(|(c, v)| *c == *code && compare_dxf_values(v, &op, val));
-        results.push(matched);
+        // The reference ignores subclass markers in a filter: every entity passes them.
+        if *code == 100 {
+            idx += 1;
+            continue;
+        }
+
+        results.push(group_matches(elist, *code, &op, val));
         idx += 1;
     }
 
@@ -424,10 +547,13 @@ fn eval_filter_block(
         let op = current_op.clone();
         current_op = "=".to_string();
 
-        let matched = elist
-            .iter()
-            .any(|(c, v)| *c == *code && compare_dxf_values(v, &op, val));
-        results.push(matched);
+        // The reference ignores subclass markers in a filter: every entity passes them.
+        if *code == 100 {
+            idx += 1;
+            continue;
+        }
+
+        results.push(group_matches(elist, *code, &op, val));
         idx += 1;
     }
 
@@ -448,10 +574,31 @@ fn combine_results(results: &[bool], mode: &str) -> bool {
 }
 
 pub fn get_entity_bbox(elist: &[(i16, DxfValue)]) -> Option<[f64; 4]> {
+    let elist = crate::activex_attdef::own_groups(elist);
+    if elist
+        .iter()
+        .any(|(c, v)| *c == 0 && matches!(v, DxfValue::Str(s) if s.eq_ignore_ascii_case("HATCH")))
+    {
+        return crate::activex_hatch::boundary_box(elist)
+            .map(|(min, max)| [min[0], min[1], max[0], max[1]]);
+    }
     let mut points: Vec<[f64; 3]> = Vec::new();
     let mut p10 = None;
     let mut rad = None;
     let mut etype = "";
+    // Left text on the baseline has no alignment point: its group 11 stays at 0,0,0.
+    let is_text = elist.iter().any(|(code, val)| {
+        *code == 0
+            && matches!(val, DxfValue::Str(s) if ["TEXT", "ATTRIB", "ATTDEF"].iter().any(|t| s.eq_ignore_ascii_case(t)))
+    });
+    // Group 73 is the vertical alignment of TEXT, but the field length of the other two.
+    let is_plain_text = elist.iter().any(|(code, val)| {
+        *code == 0 && matches!(val, DxfValue::Str(s) if s.eq_ignore_ascii_case("TEXT"))
+    });
+    let vertical = if is_plain_text { 73 } else { 74 };
+    let justified = elist.iter().any(|(code, val)| {
+        (*code == 72 || *code == vertical) && matches!(val, DxfValue::Int(n) if *n != 0)
+    });
 
     for (code, val) in elist {
         match (*code, val) {
@@ -462,6 +609,7 @@ pub fn get_entity_bbox(elist: &[(i16, DxfValue)]) -> Option<[f64; 4]> {
                 }
                 points.push(*p);
             }
+            (11, _) if is_text && !justified => {}
             (11..=16, DxfValue::Point(p)) => points.push(*p),
             (40, DxfValue::Real(r)) => rad = Some(*r),
             (40, DxfValue::Int(n)) => rad = Some(*n as f64),
@@ -472,7 +620,7 @@ pub fn get_entity_bbox(elist: &[(i16, DxfValue)]) -> Option<[f64; 4]> {
     let is_radial = etype.eq_ignore_ascii_case("CIRCLE")
         || etype.eq_ignore_ascii_case("ARC")
         || (points.len() == 1
-            && !etype.eq_ignore_ascii_case("TEXT")
+            && !is_text
             && !etype.eq_ignore_ascii_case("MTEXT")
             && !etype.eq_ignore_ascii_case("DIMENSION")
             && !etype.eq_ignore_ascii_case("ARC_DIMENSION")
@@ -498,6 +646,214 @@ pub fn get_entity_bbox(elist: &[(i16, DxfValue)]) -> Option<[f64; 4]> {
             max_y = max_y.max(p[1]);
         }
         Some([min_x, min_y, max_x, max_y])
+    }
+}
+
+/// The drawn outline of an entity as polylines in plan (a point is a one-point
+/// polyline), for fence, window and polygon selection. Lines, circles, arcs,
+/// light polylines and points use their own shape; other entities their box.
+pub fn entity_outline(elist: &[(i16, DxfValue)]) -> Vec<Vec<[f64; 2]>> {
+    let kind = elist.iter().find_map(|(c, v)| match (c, v) {
+        (0, DxfValue::Str(s)) => Some(s.to_ascii_uppercase()),
+        _ => None,
+    });
+    let point = |code: i16| {
+        elist.iter().find_map(|(c, v)| match (c, v) {
+            (c, DxfValue::Point(p)) if *c == code => Some([p[0], p[1]]),
+            _ => None,
+        })
+    };
+    let real = |code: i16| {
+        elist.iter().find_map(|(c, v)| match (c, v) {
+            (c, DxfValue::Real(r)) if *c == code => Some(*r),
+            (c, DxfValue::Int(n)) if *c == code => Some(*n as f64),
+            _ => None,
+        })
+    };
+    let arc = |c: [f64; 2], r: f64, a0: f64, sweep: f64| -> Vec<[f64; 2]> {
+        let n = ((sweep.abs() / std::f64::consts::TAU) * 96.0).ceil().max(8.0) as usize;
+        (0..=n)
+            .map(|k| {
+                let a = a0 + sweep * k as f64 / n as f64;
+                [c[0] + r * a.cos(), c[1] + r * a.sin()]
+            })
+            .collect()
+    };
+    match kind.as_deref() {
+        Some("LINE") => {
+            if let (Some(a), Some(b)) = (point(10), point(11)) {
+                return vec![vec![a, b]];
+            }
+        }
+        Some("POINT") => {
+            if let Some(a) = point(10) {
+                return vec![vec![a]];
+            }
+        }
+        Some("CIRCLE") => {
+            if let (Some(c), Some(r)) = (point(10), real(40)) {
+                return vec![arc(c, r, 0.0, std::f64::consts::TAU)];
+            }
+        }
+        Some("ARC") => {
+            if let (Some(c), Some(r), Some(a0), Some(a1)) = (point(10), real(40), real(50), real(51)) {
+                let sweep = (a1 - a0).rem_euclid(std::f64::consts::TAU);
+                let sweep = if sweep == 0.0 { std::f64::consts::TAU } else { sweep };
+                return vec![arc(c, r, a0, sweep)];
+            }
+        }
+        Some("LWPOLYLINE") => {
+            let mut verts: Vec<([f64; 2], f64)> = Vec::new();
+            for (c, v) in elist {
+                match (c, v) {
+                    (10, DxfValue::Point(p)) => verts.push(([p[0], p[1]], 0.0)),
+                    (42, DxfValue::Real(b)) => {
+                        if let Some(last) = verts.last_mut() {
+                            last.1 = *b;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let closed = elist
+                .iter()
+                .any(|(c, v)| *c == 70 && matches!(v, DxfValue::Int(n) if n & 1 == 1));
+            if !verts.is_empty() {
+                let count = if closed { verts.len() } else { verts.len() - 1 };
+                let mut out = vec![verts[0].0];
+                for i in 0..count {
+                    let (p1, bulge) = verts[i];
+                    let p2 = verts[(i + 1) % verts.len()].0;
+                    if bulge.abs() < 1e-12 {
+                        out.push(p2);
+                        continue;
+                    }
+                    // The arc of a bulge: its sweep is 4 atan(bulge), its centre on the
+                    // chord's normal.
+                    let theta = 4.0 * bulge.atan();
+                    let (dx, dy) = (p2[0] - p1[0], p2[1] - p1[1]);
+                    let half = (dx * dx + dy * dy).sqrt() / 2.0;
+                    if half < 1e-12 {
+                        continue;
+                    }
+                    let h = half / (theta / 2.0).tan();
+                    let (nx, ny) = (-dy / (2.0 * half), dx / (2.0 * half));
+                    let c = [(p1[0] + p2[0]) / 2.0 + nx * h, (p1[1] + p2[1]) / 2.0 + ny * h];
+                    let r = ((p1[0] - c[0]).powi(2) + (p1[1] - c[1]).powi(2)).sqrt();
+                    let a0 = (p1[1] - c[1]).atan2(p1[0] - c[0]);
+                    out.extend(arc(c, r, a0, theta).into_iter().skip(1));
+                }
+                return vec![out];
+            }
+        }
+        _ => {}
+    }
+    match get_entity_bbox(elist) {
+        Some([x0, y0, x1, y1]) => vec![vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]],
+        None => Vec::new(),
+    }
+}
+
+fn segments_touch(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
+    const EPS: f64 = 1e-9;
+    let cross = |o: [f64; 2], p: [f64; 2], q: [f64; 2]| (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]);
+    let on = |o: [f64; 2], p: [f64; 2], q: [f64; 2]| {
+        q[0] >= o[0].min(p[0]) - EPS && q[0] <= o[0].max(p[0]) + EPS && q[1] >= o[1].min(p[1]) - EPS && q[1] <= o[1].max(p[1]) + EPS
+    };
+    let (d1, d2, d3, d4) = (cross(c, d, a), cross(c, d, b), cross(a, b, c), cross(a, b, d));
+    if ((d1 > EPS && d2 < -EPS) || (d1 < -EPS && d2 > EPS)) && ((d3 > EPS && d4 < -EPS) || (d3 < -EPS && d4 > EPS)) {
+        return true;
+    }
+    (d1.abs() <= EPS && on(c, d, a))
+        || (d2.abs() <= EPS && on(c, d, b))
+        || (d3.abs() <= EPS && on(a, b, c))
+        || (d4.abs() <= EPS && on(a, b, d))
+}
+
+fn inside_polygon(p: [f64; 2], poly: &[[f64; 2]]) -> bool {
+    let mut inside = false;
+    let mut j = poly.len() - 1;
+    for i in 0..poly.len() {
+        let (a, b) = (poly[i], poly[j]);
+        if (a[1] > p[1]) != (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0] {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+/// Each segment of the polylines (a one-point polyline gives a point segment).
+fn outline_segments(outline: &[Vec<[f64; 2]>]) -> Vec<([f64; 2], [f64; 2])> {
+    let mut segs = Vec::new();
+    for line in outline {
+        if line.len() == 1 {
+            segs.push((line[0], line[0]));
+        }
+        for w in line.windows(2) {
+            segs.push((w[0], w[1]));
+        }
+    }
+    segs
+}
+
+/// Spatial test of `ssget` on the entity's own shape, as the reference does: a
+/// window or window polygon wants the whole outline inside, a crossing box or
+/// polygon any part of it inside or on the edge, a fence any part on the fence.
+/// Two points without a mode are a window, whichever way they are given.
+pub fn check_spatial_entity(mode_upper: &str, points: Option<&[[f64; 3]]>, elist: &[(i16, DxfValue)]) -> bool {
+    let pts: Vec<[f64; 2]> = match points {
+        Some(p) if !p.is_empty() => p.iter().map(|p| [p[0], p[1]]).collect(),
+        _ => return true,
+    };
+    let rect = |pts: &[[f64; 2]]| {
+        let (a, b) = (pts[0], pts[1]);
+        vec![[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]]
+    };
+    enum Test {
+        Window(Vec<[f64; 2]>),
+        Crossing(Vec<[f64; 2]>),
+        Fence,
+    }
+    let test = if mode_upper.contains("WP") {
+        Test::Window(pts.clone())
+    } else if mode_upper.contains("CP") {
+        Test::Crossing(pts.clone())
+    } else if mode_upper.contains('W') && pts.len() >= 2 {
+        Test::Window(rect(&pts))
+    } else if mode_upper.contains('C') && pts.len() >= 2 {
+        Test::Crossing(rect(&pts))
+    } else if mode_upper.contains('F') {
+        Test::Fence
+    } else if pts.len() >= 2 {
+        Test::Window(rect(&pts))
+    } else {
+        return check_spatial(mode_upper, points, get_entity_bbox(elist));
+    };
+    let outline = entity_outline(elist);
+    if outline.is_empty() {
+        return true;
+    }
+    let segs = outline_segments(&outline);
+    let edges = |poly: &[[f64; 2]]| -> Vec<([f64; 2], [f64; 2])> {
+        (0..poly.len()).map(|i| (poly[i], poly[(i + 1) % poly.len()])).collect()
+    };
+    match test {
+        Test::Fence => {
+            let fence: Vec<_> = pts.windows(2).map(|w| (w[0], w[1])).collect();
+            segs.iter().any(|(a, b)| fence.iter().any(|(c, d)| segments_touch(*a, *b, *c, *d)))
+        }
+        Test::Window(poly) if poly.len() >= 3 => {
+            let edges = edges(&poly);
+            outline.iter().flatten().all(|p| inside_polygon(*p, &poly))
+                && !segs.iter().any(|(a, b)| edges.iter().any(|(c, d)| segments_touch(*a, *b, *c, *d)))
+        }
+        Test::Crossing(poly) if poly.len() >= 3 => {
+            let edges = edges(&poly);
+            outline.iter().flatten().any(|p| inside_polygon(*p, &poly))
+                || segs.iter().any(|(a, b)| edges.iter().any(|(c, d)| segments_touch(*a, *b, *c, *d)))
+        }
+        _ => false,
     }
 }
 
@@ -578,6 +934,50 @@ mod tests {
     use super::*;
 
     #[test]
+    fn filter_groupings_must_be_well_formed() {
+        let g = |s: &str| (-4, DxfValue::Str(s.into()));
+        let line = (0, DxfValue::Str("LINE".into()));
+        let text = (0, DxfValue::Str("TEXT".into()));
+        assert!(filter_is_well_formed(&[g("<NOT"), line.clone(), g("NOT>")]));
+        assert!(filter_is_well_formed(&[g("<xor"), line.clone(), text.clone(), g("xor>")]));
+        assert!(filter_is_well_formed(&[g("<OR"), g("<AND"), line.clone(), g("AND>"), text.clone(), g("OR>")]));
+        assert!(filter_is_well_formed(&[g(">"), (40, DxfValue::Real(1.0))]));
+        assert!(!filter_is_well_formed(&[g("<NOT"), line.clone(), text.clone(), g("NOT>")]));
+        assert!(!filter_is_well_formed(&[g("<XOR"), line.clone(), g("XOR>")]));
+        assert!(!filter_is_well_formed(&[g("<OR"), line.clone()]));
+        assert!(!filter_is_well_formed(&[g("<AND"), line.clone(), g("OR>")]));
+        assert!(!filter_is_well_formed(&[g("<AND"), g("AND>")]));
+    }
+
+    #[test]
+    fn filter_reads_defaults_case_and_xdata_names() {
+        let ent = vec![
+            (0, DxfValue::Str("TEXT".into())),
+            (1, DxfValue::Str("Abc".into())),
+            (-3, DxfValue::XData(vec![("MYAPP".into(), vec![])])),
+        ];
+        let f = |code: i16, v: DxfValue| eval_dxf_filter(&ent, &[(code, v)]);
+        assert!(f(62, DxfValue::Int(256)));
+        assert!(f(6, DxfValue::Str("ByLayer".into())));
+        assert!(!f(62, DxfValue::Int(1)));
+        assert!(f(1, DxfValue::Str("Abc".into())));
+        assert!(!f(1, DxfValue::Str("abc".into())));
+        assert!(f(0, DxfValue::Str("text".into())));
+        assert!(f(-3, DxfValue::XData(vec![("MY*".into(), vec![])])));
+        assert!(!f(-3, DxfValue::XData(vec![("OTHER".into(), vec![])])));
+    }
+
+    #[test]
+    fn test_negated_only_pattern_matches_everything_else() {
+        assert!(dxf_wildcard_match("INSERT", "~VIEWPORT"));
+        assert!(!dxf_wildcard_match("VIEWPORT", "~VIEWPORT"));
+        assert!(dxf_wildcard_match("LINE", "~VIEWPORT,~TEXT"));
+        assert!(!dxf_wildcard_match("TEXT", "~VIEWPORT,~TEXT"));
+        assert!(dxf_wildcard_match("LINE", "LINE,~TEXT"));
+        assert!(!dxf_wildcard_match("CIRCLE", "LINE,~TEXT"));
+    }
+
+    #[test]
     fn test_dxf_roundtrip() {
         let records = vec![
             (0, DxfValue::Str("LINE".into())),
@@ -603,6 +1003,55 @@ mod tests {
         let parsed = lisp_to_dxf(&lisp_val).unwrap();
 
         assert_eq!(records, parsed);
+    }
+
+    #[test]
+    fn spatial_selection_uses_the_shape_not_the_box() {
+        let pt = |x: f64, y: f64| [x, y, 0.0];
+        let ty = |t: &str| (0, DxfValue::Str(t.into()));
+        let line = vec![ty("LINE"), (10, DxfValue::Point(pt(0.0, 0.0))), (11, DxfValue::Point(pt(10.0, 10.0)))];
+        let circle = vec![ty("CIRCLE"), (10, DxfValue::Point(pt(30.0, 0.0))), (40, DxfValue::Real(5.0))];
+        let arc = vec![
+            ty("ARC"),
+            (10, DxfValue::Point(pt(60.0, 0.0))),
+            (40, DxfValue::Real(5.0)),
+            (50, DxfValue::Real(0.0)),
+            (51, DxfValue::Real(std::f64::consts::PI)),
+        ];
+        // A half circle above the chord (0,0)-(10,0) as one bulge.
+        let bulged = vec![
+            ty("LWPOLYLINE"),
+            (70, DxfValue::Int(0)),
+            (10, DxfValue::Point(pt(0.0, 0.0))),
+            (42, DxfValue::Real(-1.0)),
+            (10, DxfValue::Point(pt(10.0, 0.0))),
+        ];
+        let f = |mode: &str, pts: &[[f64; 3]], e: &[(i16, DxfValue)]| check_spatial_entity(mode, Some(pts), e);
+
+        // Fence: the line itself, not its box; the circle's curve, not its box.
+        assert!(f("F", &[pt(-1.0, 11.0), pt(11.0, -1.0)], &line));
+        assert!(!f("F", &[pt(-1.0, -1.0), pt(11.0, 30.0)], &line));
+        assert!(!f("F", &[pt(25.5, 4.5), pt(26.0, 5.0)], &circle));
+        assert!(f("F", &[pt(24.0, 0.0), pt(36.0, 0.0)], &circle));
+        assert!(!f("F", &[pt(60.0, -1.0), pt(60.0, -4.0)], &arc));
+        assert!(f("F", &[pt(60.0, 1.0), pt(60.0, 6.0)], &arc));
+        assert!(f("F", &[pt(5.0, 2.0), pt(5.0, 8.0)], &bulged));
+        assert!(!f("F", &[pt(5.0, -2.0), pt(5.0, -8.0)], &bulged));
+
+        // Crossing polygon inside a circle touches no part of it.
+        assert!(!f("CP", &[pt(28.0, -2.0), pt(32.0, -2.0), pt(32.0, 2.0), pt(28.0, 2.0)], &circle));
+        assert!(f("CP", &[pt(6.0, 4.0), pt(9.0, 4.0), pt(9.0, 6.0), pt(6.0, 6.0)], &line));
+        assert!(!f("C", &[pt(55.0, -4.0), pt(65.0, -1.0)], &arc));
+
+        // Window polygon: a notch that cuts the line leaves it out.
+        let square = [pt(-1.0, -1.0), pt(11.0, -1.0), pt(11.0, 11.0), pt(-1.0, 11.0)];
+        let notched = [pt(-1.0, -1.0), pt(11.0, -1.0), pt(0.5, 5.0), pt(11.0, 11.0), pt(-1.0, 11.0)];
+        assert!(f("WP", &square, &line));
+        assert!(!f("WP", &notched, &line));
+
+        // Two points without a mode are a window, whichever way they are given.
+        assert!(f("", &[pt(11.0, 11.0), pt(-1.0, -1.0)], &line));
+        assert!(!f("", &[pt(36.0, 6.0), pt(26.0, -1.0)], &circle));
     }
 
     #[test]

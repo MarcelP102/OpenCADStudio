@@ -13,6 +13,7 @@ use crate::filter::QSelectTarget;
 use crate::filter::dialog_state::FilterBucket;
 use crate::filter::dialog_state::FilterRow;
 use crate::filter::dialog_state::FilterSeed;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::filter::Filter;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -181,6 +182,9 @@ pub enum ModalKind {
     DrawingUnits,
     /// The Customize window (CUI): toolbars, menus, the QAT.
     Cui,
+    /// The user's own commands, keyboard shortcuts, aliases and their
+    /// export: kept until the Customize window takes them over.
+    RibbonCustomize,
     BlockDefinition,
     PdfAttach,
     PointCloudAttach,
@@ -200,9 +204,21 @@ pub enum ModalKind {
     AnnotationScalePrompt,
     /// The surface list of a Create Points > Surface command.
     SurfaceList,
+    /// The question a drawing with large surfaces asks as it opens.
+    SurfaceDetail,
     PointGroup,
     /// The Create Points pallet's Point Creation Settings.
     PointSettings,
+    /// Traverse Editor Settings.
+    TraverseSettings,
+    /// The Traverse Editor's unsaved changes question.
+    TraverseUnsaved,
+    /// Load Balance Tool could not start (a message and OK).
+    TraverseNotice,
+    /// The Traverse Adjustment window.
+    TraverseAdjust,
+    /// COGO Adjustment Settings of Traverse Adjustment.
+    TraverseAdjustSettings,
     CorridorPoints,
     /// Create Surface (also the second step of Create Surface from Grading).
     CreateSurface,
@@ -247,6 +263,7 @@ pub enum ModalKind {
     /// The Plot dialog's Preview: the sheet as it will plot.
     PlotPreview,
     PrintAll,
+    MultiPlot,
     LayoutManager,
     Plotstyle,
     TextStyle,
@@ -450,8 +467,12 @@ pub enum FilterMsg {
     Apply,
     /// Load a saved filter from the drawing.
     Saved(String),
-    /// Save over the loaded saved filter.
+    /// Save under the name typed, or over the loaded saved filter.
     Save,
+    /// Save a copy under a new name (the typed one, or the loaded name + 2).
+    SaveCopy,
+    /// The start state: nothing loaded, a name to be typed.
+    NewFilter,
     /// Start (`Some("")`), type (`Some(name)`) or drop (`None`) a new name.
     SaveAs(Option<String>),
     SaveAsCommit,
@@ -487,9 +508,9 @@ pub enum FilterMsg {
     ObjectsOnLayers,
     /// Tick or untick a picked object's property.
     SampleToggle(usize),
-    /// The ticked properties become rows.
-    SampleAdd,
-    SampleCancel,
+    /// Done with the picked object's properties: the list closes, the rows
+    /// ticked stay.
+    SampleDone,
 }
 
 /// A change to one row.
@@ -804,6 +825,12 @@ impl ModalKind {
         }
     }
 
+    /// A question or notice: not resizable, its frame has only the close
+    /// button.
+    pub fn message_box(self) -> bool {
+        self.fixed_size() && self != ModalKind::TraverseAdjust
+    }
+
     /// A question or a notice: its window opens at the size of its content,
     /// whatever size was remembered, and cannot be made smaller (#3241):
     /// shrinking it clips the buttons.
@@ -823,6 +850,9 @@ impl ModalKind {
             | K::TableCellEntry
             | K::PdfPassword
             | K::PluginConsent
+            | K::TraverseNotice
+            | K::TraverseUnsaved
+            | K::TraverseAdjust
             | K::DataExtractionUnsaved => true,
             #[cfg(not(target_arch = "wasm32"))]
             K::FileInUse | K::ExternalChange => true,
@@ -1716,6 +1746,8 @@ pub enum UpdateMsg {
 pub enum RecentMsg {
     /// Drop a path from the recent-documents list.
     Remove(std::path::PathBuf),
+    /// Drop every unpinned document from the recent list.
+    ClearUnpinned,
     /// Pin a recent document to the top of the list, or unpin it.
     TogglePin(std::path::PathBuf),
     /// Live edit of the recent-limit input box (not applied until Enter).
@@ -2220,6 +2252,8 @@ pub enum FileImportMsg {
     ),
     /// ATTOUT text and the picked output file.
     AttOutSave(String, Option<std::path::PathBuf>),
+    /// OLEEXPORT bytes (native file bytes, optional CSV export bytes) and the picked output file.
+    OleExportSave(Vec<u8>, Option<Vec<u8>>, Option<std::path::PathBuf>),
     /// ATTIN file contents, `None` when the picker was cancelled.
     AttInPicked(Option<String>),
     /// Import from File (alignment points): the picked file's text.
@@ -2291,6 +2325,10 @@ pub enum BackgroundMsg {
     /// rasters: the drawing it was started for, that document's generation,
     /// and the rasters.
     UnderlayRastersDrawn(u64, u64, Box<crate::scene::ReseedDone>),
+    /// The end of the worker that drew a just-opened drawing's first sheet:
+    /// the drawing, that document's generation, what it built, and the
+    /// geometry and block epochs the copy it drew from was taken at.
+    SheetPrewarmed(Box<(u64, u64, crate::scene::PreparedSheet, u64, u64)>),
     PointCloudRead(crate::scene::model::point_cloud::ReadDone),
     /// The end of the worker that read an automation `embed_image` picture:
     /// the drawing it was started for, that document's generation, and the
@@ -2305,6 +2343,8 @@ pub enum BackgroundMsg {
     },
     /// Look for embedded documents saved in their own program.
     OleEditPoll,
+    /// Look for attached references changed on disk (XREFNOTIFY).
+    XrefNotifyPoll,
     /// An embedded document drawn again after a save: tab id, object.
     OleEditRendered(
         u64,

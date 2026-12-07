@@ -132,7 +132,7 @@ impl OpenCADStudio {
         let table_cell = self.tabs[i]
             .active_cmd
             .as_ref()
-            .and_then(|c| c.table_cell());
+            .and_then(|c| c.host_display().and_then(|c| c.table_cell()));
         self.push_undo_snapshot(i, label);
         for (handle, entities) in replacements {
             self.replace_command_entity(i, handle, entities);
@@ -150,9 +150,7 @@ impl OpenCADStudio {
                     .bump_entities(&[(table, crate::scene::ChangeKind::Modified)]);
             }
         }
-        for entity in additions {
-            self.tabs[i].scene.add_entity(entity);
-        }
+        self.tabs[i].scene.add_entities(additions);
         self.tabs[i].dirty = true;
         self.tabs[i].scene.clear_preview_wire();
         self.tabs[i].active_cmd = None;
@@ -264,9 +262,9 @@ impl OpenCADStudio {
             Vec::new()
         };
         if let Some(cmd) = &mut self.tabs[i].active_cmd {
-            cmd.document_feedback_mut().map(|c| c.on_entity_replaced(handle, &new_handles));
+            if let Some(c) = cmd.document_feedback_mut() { c.on_entity_replaced(handle, &new_handles) }
             for entity in pedit_entities {
-                cmd.inject_picked_entity(entity);
+                if let Some(c) = cmd.pick_injection_mut() { c.inject_picked_entity(entity) }
             }
         }
         self.tabs[i].dirty = true;
@@ -1330,7 +1328,7 @@ mod paste_entities_kernel_tests {
             .insert(xdict, ObjectType::Dictionary(dictionary));
         seed.objects.insert(record, ObjectType::XRecord(roundtrip));
         seed.objects
-            .insert(content, ObjectType::TableContent(table_content));
+            .insert(content, ObjectType::TableContent(Box::new(table_content)));
         if let Some(entity) = seed.get_entity_mut(table) {
             entity.common_mut().xdictionary_handle = Some(xdict);
         }
@@ -1449,7 +1447,7 @@ mod paste_entities_kernel_tests {
         unresolved.attribute_definition_handle = Some(Handle::new(0xFFFFFF));
         m.block_attributes.push(unresolved);
         seed.objects
-            .insert(style.handle, ObjectType::MultiLeaderStyle(style));
+            .insert(style.handle, ObjectType::MultiLeaderStyle(Box::new(style)));
         let source = seed
             .add_entity(document::EntityType::MultiLeader(Box::new(m)))
             .unwrap();
@@ -1476,7 +1474,7 @@ mod paste_entities_kernel_tests {
         let target_handle = target_style.handle;
         if existing {
             dst.objects
-                .insert(target_handle, ObjectType::MultiLeaderStyle(target_style));
+                .insert(target_handle, ObjectType::MultiLeaderStyle(Box::new(target_style)));
         }
         let (handles, _) = paste_entities_kernel(
             &mut dst,
@@ -1686,7 +1684,7 @@ mod paste_entities_kernel_tests {
         // The TABLECONTENT copy of the cells follows the same map.
         let mut content = document::entities::Table::new(document::types::Vector3::ZERO, 2, 2);
         content.rows[0].cells[0].contents = vec![document::entities::CellContent::block(block)];
-        let mut object = ObjectType::TableContent(content);
+        let mut object = ObjectType::TableContent(Box::new(content));
         let remap = std::collections::HashMap::from([(block, target)]);
         remap_object(&mut object, Handle::new(0x500), &remap);
         let ObjectType::TableContent(content) = &object else {
@@ -2396,7 +2394,7 @@ mod paste_assoc_array_tests {
         d_coll.owner = att_mgr;
         d_coll.add_entry("*A1", att_leaf);
 
-        let leaf = ObjectType::ObjectContextData(ObjectContextData {
+        let leaf = ObjectType::ObjectContextData(Box::new(ObjectContextData {
             handle: att_leaf,
             owner_handle: att_coll,
             reactors: vec![att_coll],
@@ -2414,7 +2412,7 @@ mod paste_assoc_array_tests {
                 enable_context: false,
                 context: None,
             }),
-        });
+        }));
 
         src_doc
             .objects

@@ -80,6 +80,7 @@ use crate::command::{CmdResult, SelectionEntity, StepInput};
 use document::Handle;
 use iced::Task;
 
+#[cfg(test)]
 mod autolisp_tests;
 pub(super) mod clipboard;
 mod constraint;
@@ -93,6 +94,7 @@ mod mtext_preview_tests;
 mod parameters;
 mod property_match;
 mod solid3d;
+#[cfg(test)]
 mod tests;
 mod text_edit;
 mod transform;
@@ -117,9 +119,33 @@ impl OpenCADStudio {
     /// pick-first selector relaunching MOVE on the picked set works this way).
     /// Pure-selection commands (SELECTALL, QSELECT, …) run without an active
     /// command, so `was_active` is false and their selection is preserved.
-    pub(super) fn apply_cmd_result(&mut self, result: CmdResult) -> Task<Message> {
+    pub(super) fn apply_cmd_result(&mut self, mut result: CmdResult) -> Task<Message> {
+        // A plugin command may show a dialog after a prompt. The dialog asks
+        // now, so the prompt that was answered is not printed again.
+        if self.result_depth == 0 && self.open_dialog_after_prompt(&result) {
+            if let CmdResult::NeedPoint = result {
+                result = CmdResult::NeedPointQuiet;
+            }
+        }
+        // A plugin dialog goes with the command that opened it. The dialog
+        // is a tool window, so it may be parked (not the active modal).
+        let dialog_cmd_running = |app: &Self| {
+            app.dialog_open(crate::app::ModalKind::PluginDialog)
+                && app
+                    .tabs
+                    .get(app.dialog_target_tab_index())
+                    .is_some_and(|t| t.active_cmd.is_some())
+        };
+        let dialog_tab_had_cmd = dialog_cmd_running(self);
         let task = self.apply_cmd_result_outer(result);
         if self.result_depth == 0 {
+            if dialog_tab_had_cmd
+                && self.dialog_open(crate::app::ModalKind::PluginDialog)
+                && !dialog_cmd_running(self)
+                && self.focus_dialog(crate::app::ModalKind::PluginDialog)
+            {
+                self.close_active_modal();
+            }
             self.absorb_command_settings();
             self.ask_annotation_scale_after_first_point();
             self.open_surface_list_if_asked();
@@ -127,8 +153,104 @@ impl OpenCADStudio {
         task
     }
 
+    /// Open the dialog the active plugin command asks for in a step that keeps
+    /// the command running. True when one opened.
+    fn open_dialog_after_prompt(&mut self, result: &CmdResult) -> bool {
+        let keeps_running = matches!(
+            result,
+            CmdResult::NeedPoint
+                | CmdResult::Edit(DocumentEdit::CommitEntity(_) | DocumentEdit::CommitEntities(_))
+        );
+        if !keeps_running || self.dialog_open(crate::app::ModalKind::PluginDialog) {
+            return false;
+        }
+        let tab = self.active_tab;
+        let dialog = self.tabs[tab]
+            .active_cmd
+            .as_ref()
+            .filter(|c| c.plugin_command().is_some())
+            .and_then(|c| c.dialog_command())
+            .and_then(|c| c.modal_dialog());
+        let Some(dialog) = dialog else {
+            return false;
+        };
+        self.open_plugin_dialog_on_tab(tab, dialog, None);
+        true
+    }
+
+    /// Run a plugin command's deferred step (`CmdResult::PluginStep`) with
+    /// tab `i` behind it, and return the step's result. The command is taken
+    /// out of the tab meanwhile; a stand-in keeps the command run open.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn run_plugin_step(&mut self, i: usize) -> CmdResult {
+        let Some(mut command) = self.tabs[i].active_cmd.take() else {
+            return CmdResult::Cancel;
+        };
+        self.tabs[i].active_cmd = Some(Box::new(
+            crate::app::plugin_host::PluginStepStandIn::of(command.as_ref()),
+        ));
+        let result = {
+            let mut host = crate::app::plugin_host::HostSession::new(self, i);
+            command
+                .plugin_command_mut()
+                .map_or(CmdResult::Cancel, |c| c.run_step(&mut host))
+        };
+        self.tabs[i].active_cmd = Some(command);
+        result
+    }
+
+    /// A control event of the plugin dialog's command on tab `i`, with the tab
+    /// behind it when the command takes one. Returns the dialog's answer and the
+    /// panel updates the command buffered; `None` when the tab has no command.
+    pub(crate) fn run_dialog_action(
+        &mut self,
+        i: usize,
+        event: ocs_plugin_api::dialog::DialogEvent,
+    ) -> Option<(
+        ocs_plugin_api::dialog::DialogActionResponse,
+        Vec<(
+            String,
+            std::collections::HashMap<String, ocs_plugin_api::dialog::DialogValue>,
+        )>,
+    )> {
+        let mut command = self.tabs.get_mut(i)?.active_cmd.take()?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let hosted = if command.plugin_command().is_some_and(|c| c.is_plugin_command()) {
+            self.tabs[i].active_cmd = Some(Box::new(
+                crate::app::plugin_host::PluginStepStandIn::of(command.as_ref()),
+            ));
+            let mut host = crate::app::plugin_host::HostSession::new(self, i);
+            command
+                .plugin_command_mut()
+                .and_then(|c| c.dialog_action_hosted(&mut host, event.clone()))
+        } else {
+            None
+        };
+        #[cfg(target_arch = "wasm32")]
+        let hosted = None;
+        let response = hosted.unwrap_or_else(|| {
+            command.dialog_command_mut().map_or(
+                ocs_plugin_api::dialog::DialogActionResponse::None,
+                |c| c.on_dialog_action(event),
+            )
+        });
+        let updates = command
+            .plugin_command_mut()
+            .map_or(Vec::new(), |c| c.take_pending_panel_updates());
+        self.tabs[i].active_cmd = Some(command);
+        Some((response, updates))
+    }
+
     fn apply_cmd_result_outer(&mut self, mut result: CmdResult) -> Task<Message> {
         let i = self.active_tab;
+        // Words queued behind a pause wait for the user's next input. A
+        // queue that this result sets up (a script line with `\`) is not
+        // answered by the same result.
+        let pause_was_waiting = self.tabs[i].pending_pause_tokens.is_some();
+        #[cfg(not(target_arch = "wasm32"))]
+        if matches!(result, CmdResult::PluginStep) {
+            result = self.run_plugin_step(i);
+        }
         // Text a plugin command printed while the host served its step comes
         // before whatever the step's result adds to the command line.
         #[cfg(not(target_arch = "wasm32"))]
@@ -156,6 +278,10 @@ impl OpenCADStudio {
                 let next_res = suspended.on_point(pt);
                 self.tabs[i].active_cmd = Some(suspended);
                 result = next_res;
+                #[cfg(not(target_arch = "wasm32"))]
+                if matches!(result, CmdResult::PluginStep) {
+                    result = self.run_plugin_step(i);
+                }
             } else {
                 self.tabs[i].active_cmd = None;
                 self.tabs[i].snap_result = None;
@@ -261,6 +387,8 @@ impl OpenCADStudio {
                 | CmdResult::SelectByPath { .. }
                 | CmdResult::Request(HostRequest::QSelectSample { .. })
                 | CmdResult::Request(HostRequest::FilterSample { .. })
+                | CmdResult::Request(HostRequest::MultiPlotFramePick(..))
+                | CmdResult::Request(HostRequest::MultiPlotWindowPick(..))
                 | CmdResult::Edit(DocumentEdit::SolidEdgeBlend { .. })
                 | CmdResult::Edit(DocumentEdit::SolidSubtract { .. })
                 | CmdResult::Edit(DocumentEdit::SliceEntities { .. })
@@ -347,7 +475,10 @@ impl OpenCADStudio {
             self.restore_add_selected_defaults();
             self.tabs[i].pending_pause_tokens = None;
         }
-        if self.tabs[i].active_cmd.is_some() && self.tabs[i].pending_pause_tokens.is_some() {
+        if pause_was_waiting
+            && self.tabs[i].active_cmd.is_some()
+            && self.tabs[i].pending_pause_tokens.is_some()
+        {
             let drain_task = self.drain_pending_pause_tokens(i);
             Task::batch([task, drain_task])
         } else {
@@ -390,7 +521,7 @@ impl OpenCADStudio {
                             .objects
                             .get(&style_handle)
                             .and_then(|object| match object {
-                                document::objects::ObjectType::TableStyle(style) => Some(style),
+                                document::objects::ObjectType::TableStyle(style) => Some(&**style),
                                 _ => None,
                             })
                     });
@@ -411,7 +542,7 @@ impl OpenCADStudio {
                 .objects
                 .get(&style_handle)
                 .and_then(|object| match object {
-                    document::objects::ObjectType::TableStyle(style) => Some(style),
+                    document::objects::ObjectType::TableStyle(style) => Some(&**style),
                     _ => None,
                 })
         });
@@ -428,7 +559,7 @@ impl OpenCADStudio {
         if hit.locked {
             return TableCellEditStart::LockedCell;
         }
-        if !self.scripts.script_running && !self.table_edit_ui.table_edit_command_line {
+        if !self.script_answers() && !self.table_edit_ui.table_edit_command_line {
             return if self.open_table_cell_editor(handle, hit.row, hit.column) {
                 TableCellEditStart::Started
             } else {
@@ -582,7 +713,7 @@ impl OpenCADStudio {
             .active_cmd
             .as_ref()
             .filter(|c| matches!(c.name(), "FROM" | "TRACKING"))
-            .and_then(|c| c.resolved_anchor())
+            .and_then(|c| c.point_step_details().and_then(|cap| cap.resolved_anchor()))
             .or(self.point_input.last_point)
     }
 
@@ -695,12 +826,19 @@ impl OpenCADStudio {
                 ));
             }
             CmdResult::Request(HostRequest::TableTemplatePick(handle)) => self.table_template_pick_done(handle),
+            CmdResult::Request(HostRequest::MultiPlotFramePick(handle)) => self.finish_multiplot_frame_pick(handle),
+            CmdResult::Request(HostRequest::MultiPlotWindowPick(corners)) => self.finish_multiplot_window_pick(corners),
+            CmdResult::Request(HostRequest::DropMenu { handles, base, dest }) => {
+                dispatched = self.open_drop_menu(handles, base, dest);
+            }
             CmdResult::Edit(DocumentEdit::SetLayerOn { layer, on }) => self.set_layer_on_from_command(i, &layer, on),
             CmdResult::Request(HostRequest::OpenTxt2MtxtSettings) => self.open_txt2mtxt_settings(),
             CmdResult::Request(HostRequest::OpenMatchPropSettings(src)) => self.open_matchprop_settings(src),
             CmdResult::Request(HostRequest::OpenAutoConstrainSettings) => {
                 self.handle_open_auto_constrain_settings();
             }
+            // Resolved by `apply_cmd_result_outer` before it gets here.
+            CmdResult::PluginStep => {}
             CmdResult::NeedPoint => {
                 if let Some(task) = self.handle_need_point() {
                     return task;
@@ -794,7 +932,7 @@ impl OpenCADStudio {
                 if let Some(base) = self.tabs[i]
                     .active_cmd
                     .as_ref()
-                    .and_then(|c| c.resolved_anchor())
+                    .and_then(|c| c.point_step_details().and_then(|cap| cap.resolved_anchor()))
                 {
                     self.point_input.last_point = Some(base);
                 }
@@ -1494,29 +1632,18 @@ impl OpenCADStudio {
                 self.handle_set_plot_window(p1, p2);
             }
             CmdResult::Request(HostRequest::QuickPrint(handles)) => return self.handle_quick_print(handles),
-            CmdResult::Request(HostRequest::StretchWindow {
-                handles,
-                windows,
-                excluded_points,
-                subtract_window,
-                removed_handles,
-            }) => {
-                self.handle_stretch_window(
-                    handles,
-                    windows,
-                    excluded_points,
-                    subtract_window,
-                    removed_handles,
-                );
+            CmdResult::Request(HostRequest::StretchWindow { state, action }) => {
+                self.handle_stretch_window(state, action);
             }
             CmdResult::Edit(DocumentEdit::StretchEntities {
                 handles,
-                windows,
+                whole,
+                areas,
                 excluded_points,
                 delta,
             }) => {
                 if let Some(task) =
-                    self.handle_stretch_entities(handles, windows, excluded_points, delta)
+                    self.handle_stretch_entities(handles, whole, areas, excluded_points, delta)
                 {
                     return task;
                 }
@@ -1682,6 +1809,9 @@ impl OpenCADStudio {
 
     /// [`Self::handle_need_point`], leaving the prompt unprinted when `quiet`.
     fn handle_need_point_quietly(&mut self, quiet: bool) -> Option<Task<Message>> {
+        if let Some(task) = self.answer_point_field(quiet) {
+            return Some(task);
+        }
         let i = self.active_tab;
         // ATTEDIT finished its entity pick: hand the chosen block off to
         // the attribute editor dialog and end the command (open_attribute
@@ -1734,7 +1864,7 @@ impl OpenCADStudio {
             self.command_line.push_info(&h);
         }
         let prompt = self.tabs[i].active_cmd.as_ref().map(|c| c.prompt());
-        if let Some(p) = prompt.filter(|_| !quiet) {
+        if let Some(p) = prompt.filter(|p| !quiet && !p.is_empty()) {
             self.command_line.push_info(&p);
         }
         let opts = self.tabs[i]
@@ -1843,7 +1973,7 @@ impl OpenCADStudio {
             if let Some(point) = self.tabs[i]
                 .active_cmd
                 .as_ref()
-                .and_then(|c| c.modifier_restore_point())
+                .and_then(|c| c.point_step_details().and_then(|cap| cap.modifier_restore_point()))
             {
                 self.point_input.last_point = point;
                 self.reset_tracking_after_point();
@@ -1975,6 +2105,22 @@ impl OpenCADStudio {
         closed: bool,
         crossing: bool,
     ) -> Vec<Handle> {
+        let pts_3d: Vec<glam::DVec3> = path
+            .iter()
+            .map(|p| glam::DVec3::new(p[0], p[1], 0.0))
+            .collect();
+        self.path_pick_handles_3d(i, &pts_3d, closed, crossing)
+    }
+
+    /// 3D world-space counterpart of [`Self::path_pick_handles`], preserving
+    /// Z coordinates when picking in an active UCS or 3D plane.
+    pub(super) fn path_pick_handles_3d(
+        &mut self,
+        i: usize,
+        path: &[glam::DVec3],
+        closed: bool,
+        crossing: bool,
+    ) -> Vec<Handle> {
         let canvas = self.tabs[i].scene.selection.borrow().view.vp_size;
         let bounds = iced::Rectangle {
             x: 0.0,
@@ -1989,14 +2135,7 @@ impl OpenCADStudio {
         let (view_rot, eye, all_wires) = self.pick_view(i, &edit_cam, bounds);
         let screen: Vec<iced::Point> = path
             .iter()
-            .map(|p| {
-                crate::scene::pick::hit_test::world_to_screen(
-                    glam::DVec3::new(p[0], p[1], 0.0),
-                    view_rot,
-                    eye,
-                    bounds,
-                )
-            })
+            .map(|&p| crate::scene::pick::hit_test::world_to_screen(p, view_rot, eye, bounds))
             .collect();
         let all_wires = if screen.iter().all(|point| bounds.contains(*point)) {
             all_wires
@@ -2028,17 +2167,26 @@ impl OpenCADStudio {
         let bit = if path.implied { 1 } else { 2 };
         let navigating =
             self.tabs[i].orbit_mode || self.tabs[i].pan_mode || self.tabs[i].zoom_dynamic_mode;
-        let mut points = path.points;
-        points.push([cursor.x, cursor.y]);
+        let mut points_3d = if !path.points_3d.is_empty() {
+            path.points_3d
+        } else {
+            path.points
+                .iter()
+                .map(|p| glam::DVec3::new(p[0], p[1], 0.0))
+                .collect()
+        };
+        points_3d.push(cursor);
         let enough = if path.closed { 3 } else { 2 };
-        if self.theme.model_space.selection_preview & bit == 0 || navigating || points.len() < enough {
+        if self.theme.model_space.selection_preview & bit == 0 || navigating || points_3d.len() < enough
+        {
             self.tabs[i].scene.set_box_hover_highlights(&[]);
             return;
         }
         if path.closed {
-            points.push(points[0]);
+            points_3d.push(points_3d[0]);
         }
-        let mut handles = self.path_pick_handles(i, &points, path.closed, path.crossing);
+        let mut handles =
+            self.path_pick_handles_3d(i, &points_3d, path.closed, path.crossing);
         handles.retain(|&h| self.tabs[i].scene.passes_selection_filter(h));
         self.filter_handles_reject_locked(i, &mut handles);
         self.tabs[i].scene.set_box_hover_highlights_limited(
@@ -2297,7 +2445,9 @@ impl OpenCADStudio {
     fn handle_undo_document(&mut self) {
         let i = self.active_tab;
         let active = self.tabs[i].active_cmd.take();
-        self.undo_active_tab();
+        // The command's own Undo option takes back its last change only,
+        // never the whole step of an earlier command.
+        self.undo_entries_reported(1, true);
         self.tabs[i].active_cmd = active;
         if self.tabs[i]
             .active_cmd
@@ -2307,14 +2457,14 @@ impl OpenCADStudio {
             let entities: Vec<_> = self.tabs[i].scene.session.document.entities().cloned().collect();
             if let Some(command) = self.tabs[i].active_cmd.as_mut() {
                 for entity in entities {
-                    command.inject_picked_entity(entity);
+                    if let Some(c) = command.pick_injection_mut() { c.inject_picked_entity(entity) }
                 }
             }
         }
         {
             let tab = &mut self.tabs[i];
             if let Some(command) = tab.active_cmd.as_mut() {
-                command.document_feedback_mut().map(|c| c.on_document_undone(&tab.scene.session.document));
+                if let Some(c) = command.document_feedback_mut() { c.on_document_undone(&tab.scene.session.document) }
             }
         }
         let prompt = self.tabs[i].active_cmd.as_ref().map(|c| c.prompt());
@@ -2406,7 +2556,7 @@ impl OpenCADStudio {
                             .objects
                             .get(&style_handle)
                             .and_then(|object| match object {
-                                document::objects::ObjectType::TableStyle(style) => Some(style),
+                                document::objects::ObjectType::TableStyle(style) => Some(&**style),
                                 _ => None,
                             })
                     });

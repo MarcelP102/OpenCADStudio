@@ -77,10 +77,15 @@ mod tests {
             other => panic!("expected Hatch, got {other:?}"),
         }
 
-        let bad_lw = json!({"type":"Line","start":[0,0],"end":[1,0],"lineweight":12});
+        let snapped_lw = json!({"type":"Line","start":[0,0],"end":[1,0],"lineweight":12});
+        let entity = build_entity(&snapped_lw, None).expect("non-standard 12 should snap to 13");
+        assert_eq!(
+            entity.common().line_weight,
+            document::types::LineWeight::from_value(13)
+        );
+        let bad_lw = json!({"type":"Line","start":[0,0],"end":[1,0],"lineweight":999});
         let err = build_entity(&bad_lw, None).unwrap_err();
         assert_eq!(err["code"], "invalid_lineweight");
-        assert!(err["error"].as_str().unwrap().contains("13"), "{err}");
     }
 
     #[test]
@@ -161,7 +166,9 @@ mod tests {
         let dashed = json!({"type":"Line","start":[0,0],"end":[1,0],"linetype":"NOSUCH"});
         assert_eq!(build_entity(&dashed, Some(&document)).unwrap_err()["code"], "invalid_linetype");
         let heavy = json!({"type":"Line","start":[0,0],"end":[1,0],"lineweight":33});
-        assert!(validate_entity(&heavy, "").is_err());
+        assert!(validate_entity(&heavy, "").is_ok());
+        let out_of_range = json!({"type":"Line","start":[0,0],"end":[1,0],"lineweight":500});
+        assert!(validate_entity(&out_of_range, "").is_err());
     }
 
     #[test]
@@ -288,6 +295,7 @@ pub const TYPES: &[&str] = &[
     "PolyfaceMesh",
     "Face3D",
     "Table",
+    "MLeader",
 ];
 
 /// Lineweights a drawing can store, in hundredths of a millimetre, with
@@ -296,6 +304,29 @@ const LINEWEIGHTS: [i16; 27] = [
     -3, -2, -1, 0, 5, 9, 13, 15, 18, 20, 25, 30, 35, 40, 50, 53, 60, 70, 80, 90, 100, 106, 120,
     140, 158, 200, 211,
 ];
+
+/// Validate or snap a DXF lineweight (in hundredths of a mm).
+/// Exact values in `LINEWEIGHTS` return `Some((v, false))`; non-standard values
+/// in `0..=211` snap to the nearest valid DXF lineweight (`Some((snapped, true))`);
+/// values outside `-3..=211` return `None`.
+pub fn snap_dxf_lineweight(raw: i16) -> Option<(i16, bool)> {
+    if LINEWEIGHTS.contains(&raw) {
+        return Some((raw, false));
+    }
+    if !(0..=211).contains(&raw) {
+        return None;
+    }
+    let mut best = 0i16;
+    let mut best_dist = i16::MAX;
+    for &cand in &LINEWEIGHTS[3..] {
+        let dist = (cand - raw).abs();
+        if dist < best_dist || (dist == best_dist && cand > best) {
+            best = cand;
+            best_dist = dist;
+        }
+    }
+    Some((best, true))
+}
 
 /// Justification keywords as TEXT and ATTDEF take them.
 const JUSTIFY: [&str; 15] = [
@@ -309,6 +340,8 @@ fn point(min: usize, max: usize) -> Value {
 fn canonical_type(name: &str) -> Option<&'static str> {
     let lookup = if name.eq_ignore_ascii_case("Polyline") {
         "LwPolyline"
+    } else if name.eq_ignore_ascii_case("MultiLeader") {
+        "MLeader"
     } else {
         name
     };
@@ -324,6 +357,8 @@ pub fn schema(name: &str) -> Result<Value, String> {
     static CONTRACTS: OnceLock<Vec<Value>> = OnceLock::new();
     let name = if name.eq_ignore_ascii_case("Polyline") {
         "LwPolyline"
+    } else if name.eq_ignore_ascii_case("MultiLeader") {
+        "MLeader"
     } else {
         name
     };
@@ -341,6 +376,8 @@ pub fn schema(name: &str) -> Result<Value, String> {
 fn build_schema(name: &str) -> Result<Value, String> {
     let name = if name.eq_ignore_ascii_case("Polyline") {
         "LwPolyline"
+    } else if name.eq_ignore_ascii_case("MultiLeader") {
+        "MLeader"
     } else {
         name
     };
@@ -356,6 +393,12 @@ fn build_schema(name: &str) -> Result<Value, String> {
             "^({}|{})$",
             case_pattern(canonical),
             case_pattern("Polyline")
+        )
+    } else if *canonical == "MLeader" {
+        format!(
+            "^({}|{})$",
+            case_pattern(canonical),
+            case_pattern("MultiLeader")
         )
     } else {
         format!("^{}$", case_pattern(canonical))
@@ -382,7 +425,7 @@ fn build_schema(name: &str) -> Result<Value, String> {
             "maxItems":3,
             "description":"Explicit 24-bit RGB TrueColor [r, g, b] (0..255)."
         },
-        "lineweight":{"type":"integer","enum":LINEWEIGHTS,"description":"Hundredths of a millimetre (25 = 0.25 mm); -1 ByLayer, -2 ByBlock, -3 Default."},
+        "lineweight":{"type":"integer","minimum":-3,"maximum":211,"description":"Hundredths of a millimetre (25 = 0.25 mm); -1 ByLayer, -2 ByBlock, -3 Default. Standard DXF values: -3,-2,-1,0,5,9,13,15,18,20,25,30,35,40,50,53,60,70,80,90,100,106,120,140,158,200,211. Non-standard values in 0..=211 snap to the nearest valid DXF lineweight with a warning."},
         "linetype":{"type":"string","description":"Nonempty linetype names must exist in the target document; empty or ByLayer keeps ByLayer."}
     });
     let justify = json!({"type":"string","enum":JUSTIFY,"description":"L (default), A(lign), F(it), C, M, R, TL…BR. Except L, position is the justification point; A and F also take second_point."});
@@ -423,7 +466,31 @@ fn build_schema(name: &str) -> Result<Value, String> {
             (vec!["location"], json!({"type":"Point","location":[0,0]}))
         }
         "LwPolyline" => {
-            properties["vertices"] = json!({"type":"array","minItems":2,"items":point(2,3),"description":"XY coordinates; optional Z is ignored."});
+            properties["vertices"] = json!({
+                "type":"array",
+                "minItems":2,
+                "items":{
+                    "anyOf":[
+                        point(2,3),
+                        {
+                            "type":"object",
+                            "required":["x","y"],
+                            "additionalProperties":false,
+                            "properties":{
+                                "x":{"type":"number"},
+                                "y":{"type":"number"},
+                                "bulge":{"type":"number","description":"Vertex arc bulge (tan(sweep/4)); 0 for straight segment."}
+                            }
+                        }
+                    ]
+                },
+                "description":"XY coordinates [x,y] (optional Z ignored) or {x, y, bulge} vertex objects."
+            });
+            properties["bulges"] = json!({
+                "type":"array",
+                "items":{"type":"number"},
+                "description":"Optional per-vertex bulge values parallel to vertices (tan(sweep/4); 0 = straight segment)."
+            });
             properties["closed"] = boolean.clone();
             properties["constant_width"] = number.clone();
             (
@@ -442,6 +509,7 @@ fn build_schema(name: &str) -> Result<Value, String> {
                 properties["second_point"] = point(2, 3);
             }
             if *canonical == "MText" {
+                properties["value"] = json!({"type":"string","minLength":1,"description":"Text content; newline characters (\\n) are automatically converted to CAD paragraph breaks (\\P)."});
                 properties["width"] = json!({"type":"number","description":"Positive values set rectangle width; otherwise default."});
                 properties["attachment"] = json!({"type":"string","description":"Attachment point: TopLeft (default), TopCenter, TopRight, MiddleLeft, MiddleCenter, MiddleRight, BottomLeft, BottomCenter, BottomRight, or short codes TL..BR / L, C, M, R."});
                 properties["justify"] = json!({"type":"string","description":"Alias for attachment (TopLeft..BottomRight or TL..BR / L, C, M, R)."});
@@ -479,6 +547,7 @@ fn build_schema(name: &str) -> Result<Value, String> {
         }
         "Hatch" => {
             properties["boundary"] = json!({"type":"array","minItems":3,"items":point(2,3),"description":"Closed XY boundary; optional Z is ignored."});
+            properties["islands"] = json!({"type":"array","items":{"type":"array","minItems":3,"items":point(2,3)},"description":"Optional inner island/cutout loops; each loop is a closed XY polygon (>= 3 points)."});
             properties["solid"] = boolean.clone();
             properties["pattern"] = string.clone();
             properties["pattern_scale"] = json!({"type":"number","default":1,"description":"Absolute value, clamped to at least 0.000001."});
@@ -567,6 +636,30 @@ fn build_schema(name: &str) -> Result<Value, String> {
                     "rows":[["Item","Qty"],["Wall",12]],
                     "column_widths":[40,20],
                     "row_height":8
+                }),
+            )
+        }
+        "MLeader" => {
+            properties["points"] = json!({
+                "type":"array",
+                "minItems":2,
+                "items":point(2,3),
+                "description":"Leader vertices from arrowhead (first point) to landing/elbow (last point)."
+            });
+            properties["text"] = json!({"type":"string","minLength":1,"description":"Callout text content."});
+            properties["text_height"] = json!({"type":"number","exclusiveMinimum":0,"default":2.5,"description":"Text height in drawing units."});
+            properties["arrowhead_size"] = json!({"type":"number","minimum":0,"default":2.5,"description":"Arrowhead size in drawing units."});
+            properties["dogleg_length"] = json!({"type":"number","minimum":0,"default":2.5,"description":"Horizontal landing (dogleg) length."});
+            properties["landing_gap"] = json!({"type":"number","minimum":0,"default":0.9,"description":"Gap between landing end and text."});
+            properties["scale"] = json!({"type":"number","exclusiveMinimum":0,"default":1.0,"description":"Display scale multiplier for text, arrowhead, dogleg, and landing gap."});
+            properties["style"] = json!({"type":"string","description":"Optional existing MLeaderStyle name."});
+            (
+                vec!["points", "text"],
+                json!({
+                    "type":"MLeader",
+                    "points":[[0,0],[10,10]],
+                    "text":"NOTE 1",
+                    "text_height":2.5
                 }),
             )
         }
@@ -823,16 +916,17 @@ fn apply_common_properties(
         }
     }
     if let Some(weight) = spec["lineweight"].as_f64() {
-        let weight = Some(weight)
-            .filter(|w| w.fract() == 0.0 && LINEWEIGHTS.contains(&(*w as i16)))
+        let (snapped, _) = Some(weight)
+            .filter(|w| w.fract() == 0.0 && *w >= i16::MIN as f64 && *w <= i16::MAX as f64)
+            .and_then(|w| snap_dxf_lineweight(w as i16))
             .ok_or_else(|| {
                 failure_at(
                     "invalid_lineweight",
                     "/lineweight",
-                    format!("lineweight must be one of {LINEWEIGHTS:?}"),
+                    format!("lineweight must be in -3..=211 (standard DXF values: {LINEWEIGHTS:?})"),
                 )
             })?;
-        entity.common_mut().line_weight = document::types::LineWeight::from_value(weight as i16);
+        entity.common_mut().line_weight = document::types::LineWeight::from_value(snapped);
     }
     if let Some(linetype) = spec["linetype"].as_str().filter(|name| !name.is_empty()) {
         if !linetype.eq_ignore_ascii_case("ByLayer")
@@ -1130,14 +1224,78 @@ pub fn build_entity(
                 .filter(|v| v.len() >= 2)
                 .ok_or_else(|| failure("invalid_vertices", "polyline needs vertices:[[x,y],…]"))?;
             let mut pline = LwPolyline::new();
-            for point in vertices {
-                let x = point[0].as_f64().filter(|v| v.is_finite()).ok_or_else(|| {
-                    failure("invalid_vertices", "polyline vertices must be finite [x,y]")
-                })?;
-                let y = point[1].as_f64().filter(|v| v.is_finite()).ok_or_else(|| {
-                    failure("invalid_vertices", "polyline vertices must be finite [x,y]")
-                })?;
+            for (idx, point) in vertices.iter().enumerate() {
+                let (x, y, bulge) = if let Some(obj) = point.as_object() {
+                    let x = obj
+                        .get("x")
+                        .and_then(Value::as_f64)
+                        .filter(|v| v.is_finite())
+                        .ok_or_else(|| {
+                            failure_at(
+                                "invalid_vertices",
+                                &format!("/vertices/{idx}/x"),
+                                "polyline vertex object requires finite x",
+                            )
+                        })?;
+                    let y = obj
+                        .get("y")
+                        .and_then(Value::as_f64)
+                        .filter(|v| v.is_finite())
+                        .ok_or_else(|| {
+                            failure_at(
+                                "invalid_vertices",
+                                &format!("/vertices/{idx}/y"),
+                                "polyline vertex object requires finite y",
+                            )
+                        })?;
+                    let bulge = match obj.get("bulge") {
+                        None | Some(Value::Null) => 0.0,
+                        Some(v) => v.as_f64().filter(|b| b.is_finite()).ok_or_else(|| {
+                            failure_at(
+                                "invalid_vertices",
+                                &format!("/vertices/{idx}/bulge"),
+                                "polyline vertex bulge must be a finite number",
+                            )
+                        })?,
+                    };
+                    (x, y, bulge)
+                } else {
+                    let x = point[0].as_f64().filter(|v| v.is_finite()).ok_or_else(|| {
+                        failure("invalid_vertices", "polyline vertices must be finite [x,y]")
+                    })?;
+                    let y = point[1].as_f64().filter(|v| v.is_finite()).ok_or_else(|| {
+                        failure("invalid_vertices", "polyline vertices must be finite [x,y]")
+                    })?;
+                    (x, y, 0.0)
+                };
                 pline.add_point(document::types::Vector2::new(x, y));
+                if bulge != 0.0 {
+                    if let Some(v) = pline.vertices.last_mut() {
+                        v.bulge = bulge;
+                    }
+                }
+            }
+            if let Some(bulges_val) = spec.get("bulges").filter(|v| !v.is_null()) {
+                let bulges = bulges_val.as_array().ok_or_else(|| {
+                    failure_at("invalid_bulges", "/bulges", "bulges must be an array of numbers")
+                })?;
+                if bulges.len() > pline.vertices.len() {
+                    return Err(failure_at(
+                        "invalid_bulges",
+                        "/bulges",
+                        "bulges cannot have more entries than vertices",
+                    ));
+                }
+                for (idx, bval) in bulges.iter().enumerate() {
+                    let b = bval.as_f64().filter(|v| v.is_finite()).ok_or_else(|| {
+                        failure_at(
+                            "invalid_bulges",
+                            &format!("/bulges/{idx}"),
+                            "bulges entries must be finite numbers",
+                        )
+                    })?;
+                    pline.vertices[idx].bulge = b;
+                }
             }
             if spec["closed"].as_bool().unwrap_or(false) {
                 pline.close();
@@ -1190,10 +1348,11 @@ pub fn build_entity(
             EntityType::Text(text)
         }
         "MTEXT" => {
-            let value = spec["value"].as_str().unwrap_or("");
-            if value.is_empty() {
+            let raw_value = spec["value"].as_str().unwrap_or("");
+            if raw_value.is_empty() {
                 return Err(failure("invalid_text", "mtext needs a non-empty value"));
             }
+            let value = raw_value.replace("\r\n", "\\P").replace('\n', "\\P");
             let mut mtext = MText::with_value(value, point_field(spec, "position")?)
                 .with_height(spec["height"].as_f64().unwrap_or(2.5).abs().max(1e-6));
             if let Some(width) = spec["width"].as_f64().filter(|w| *w > 0.0) {
@@ -1350,6 +1509,38 @@ pub fn build_entity(
             let mut path = BoundaryPath::external();
             path.add_edge(BoundaryEdge::Polyline(PolylineEdge::new(vertices, true)));
             hatch.paths.push(path);
+            if let Some(islands) = spec["islands"].as_array() {
+                for (island_idx, loop_val) in islands.iter().enumerate() {
+                    let loop_pts = loop_val.as_array().filter(|v| v.len() >= 3).ok_or_else(|| {
+                        failure_at(
+                            "invalid_islands",
+                            &format!("/islands/{island_idx}"),
+                            "each hatch island loop needs at least 3 [x,y] points",
+                        )
+                    })?;
+                    let mut island_verts = Vec::with_capacity(loop_pts.len());
+                    for (pt_idx, pt) in loop_pts.iter().enumerate() {
+                        let x = pt[0].as_f64().filter(|v| v.is_finite()).ok_or_else(|| {
+                            failure_at(
+                                "invalid_islands",
+                                &format!("/islands/{island_idx}/{pt_idx}"),
+                                "hatch island points must be finite [x,y]",
+                            )
+                        })?;
+                        let y = pt[1].as_f64().filter(|v| v.is_finite()).ok_or_else(|| {
+                            failure_at(
+                                "invalid_islands",
+                                &format!("/islands/{island_idx}/{pt_idx}"),
+                                "hatch island points must be finite [x,y]",
+                            )
+                        })?;
+                        island_verts.push(document::types::Vector2::new(x, y));
+                    }
+                    let mut hole = BoundaryPath::new();
+                    hole.add_edge(BoundaryEdge::Polyline(PolylineEdge::new(island_verts, true)));
+                    hatch.paths.push(hole);
+                }
+            }
             EntityType::Hatch(Box::new(hatch))
         }
         "ATTDEF" => {
@@ -1483,6 +1674,109 @@ pub fn build_entity(
                 }
             }
             EntityType::Table(Box::new(table))
+        }
+        "MLEADER" | "MULTILEADER" => {
+            let raw_pts = spec["points"]
+                .as_array()
+                .filter(|v| v.len() >= 2)
+                .ok_or_else(|| {
+                    failure_at(
+                        "invalid_points",
+                        "/points",
+                        "MLeader needs at least 2 points ([arrowhead, ..., elbow])",
+                    )
+                })?;
+            let pts: Vec<Vector3> = raw_pts
+                .iter()
+                .enumerate()
+                .map(|(idx, v)| point_value(Some(v), &format!("points[{idx}]"), "invalid_points"))
+                .collect::<Parsed<_>>()?;
+            let text = spec["text"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| failure_at("invalid_text", "/text", "MLeader needs non-empty text"))?;
+
+            let arrow_pt = pts[0];
+            let elbow_pt = *pts.last().expect("validated len >= 2");
+            let leader_vertices = pts[..pts.len() - 1].to_vec();
+            let mut ml = MultiLeader::with_text(text, elbow_pt, leader_vertices);
+            if let Some(style_name) = spec["style"].as_str().filter(|s| !s.trim().is_empty()) {
+                if let Some(doc) = document {
+                    let found = doc
+                        .objects
+                        .values()
+                        .find_map(|obj| match obj {
+                            document::objects::ObjectType::MultiLeaderStyle(st)
+                                if st.name.eq_ignore_ascii_case(style_name.trim()) =>
+                            {
+                                Some(st)
+                            }
+                            _ => None,
+                        });
+                    if let Some(st) = found {
+                        crate::scene::annotative::apply_mleader_style(&mut ml, st);
+                    } else {
+                        return Err(failure_at(
+                            "invalid_mleader_style",
+                            "/style",
+                            format!("Unknown MLeaderStyle '{style_name}'"),
+                        ));
+                    }
+                }
+            } else {
+                ml.text_height = 2.5;
+                ml.context.text_height = 2.5;
+                ml.arrowhead_size = 2.5;
+                ml.context.arrowhead_size = 2.5;
+                ml.dogleg_length = 2.5;
+            }
+            if let Some(th) = spec["text_height"].as_f64().filter(|v| v.is_finite() && *v > 0.0) {
+                ml.text_height = th;
+            }
+            if let Some(ah) = spec["arrowhead_size"].as_f64().filter(|v| v.is_finite() && *v >= 0.0) {
+                ml.arrowhead_size = ah;
+            }
+            if let Some(dl) = spec["dogleg_length"].as_f64().filter(|v| v.is_finite() && *v >= 0.0) {
+                ml.dogleg_length = dl;
+            }
+            if let Some(lg) = spec["landing_gap"].as_f64().filter(|v| v.is_finite() && *v >= 0.0) {
+                ml.context.landing_gap = lg;
+            }
+            let display_scale = spec["scale"]
+                .as_f64()
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .unwrap_or(1.0);
+            let landing_distance = ml.dogleg_length * display_scale;
+            let landing_gap = ml.context.landing_gap * display_scale;
+            ml.context.scale_factor = display_scale;
+            ml.context.text_height = ml.text_height * display_scale;
+            ml.context.arrowhead_size = ml.arrowhead_size * display_scale;
+            ml.context.landing_gap = landing_gap;
+
+            let to_right = elbow_pt.x >= arrow_pt.x;
+            let sign = if to_right { 1.0 } else { -1.0 };
+            crate::entities::multileader::set_mleader_text_side(&mut ml, to_right);
+            ml.context.text_rotation = 0.0;
+            ml.context.text_direction = Vector3::new(1.0, 0.0, 0.0);
+            if let Some(root) = ml.context.leader_roots.first_mut() {
+                root.direction = Vector3::new(sign, 0.0, 0.0);
+                root.connection_point = elbow_pt;
+                root.landing_distance = landing_distance;
+            }
+            let top = crate::entities::multileader::text_top_offset(&ml);
+            let text_location = Vector3::new(
+                elbow_pt.x + sign * (landing_distance + landing_gap),
+                elbow_pt.y + top,
+                elbow_pt.z,
+            );
+            let base = Vector3::new(
+                elbow_pt.x + sign * landing_distance,
+                elbow_pt.y,
+                elbow_pt.z,
+            );
+            ml.context.text_location = text_location;
+            ml.context.content_base_point = base;
+            EntityType::MultiLeader(Box::new(ml))
         }
         other => {
             return Err(failure(

@@ -27,6 +27,8 @@ enum Step {
 pub struct EqualConstraintCommand {
     step: Step,
     picked_entity: Option<EntityType>,
+    /// The first pick\'s selection halo, kept until the command ends.
+    first_halo: Vec<crate::scene::model::wire_model::WireModel>,
 }
 
 impl Default for EqualConstraintCommand {
@@ -50,6 +52,7 @@ impl EqualConstraintCommand {
         Self {
             step: Step::First { multiple: false },
             picked_entity: None,
+            first_halo: Vec::new(),
         }
     }
 
@@ -165,14 +168,6 @@ impl CadCommand for EqualConstraintCommand {
         true
     }
 
-    fn inject_before_entity_pick(&self) -> bool {
-        true
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked_entity = Some(entity);
-    }
-
     fn on_entity_pick(&mut self, handle: Handle, point: DVec3) -> CmdResult {
         if handle.is_null() {
             return Self::report(Self::NO_OBJECT);
@@ -186,10 +181,12 @@ impl CadCommand for EqualConstraintCommand {
         match self.step {
             Step::First { multiple: false } => {
                 self.step = Step::Second(reference);
+                self.first_halo = crate::command::pick_halo(&entity, point).into_iter().collect();
                 CmdResult::NeedPoint
             }
             Step::First { multiple: true } => {
                 self.step = Step::Others(reference);
+                self.first_halo = crate::command::pick_halo(&entity, point).into_iter().collect();
                 CmdResult::NeedPoint
             }
             Step::Second(first) | Step::Others(first) if first == reference => {
@@ -217,12 +214,33 @@ impl CadCommand for EqualConstraintCommand {
         CmdResult::Cancel
     }
 
+    fn preview_extras(&self) -> Option<&dyn crate::command::PreviewExtras> {
+        Some(self)
+    }
+
     fn entity_pick_options(&self) -> Option<&dyn crate::command::EntityPickOptions> {
         Some(self)
     }
 
     fn entity_pick_options_mut(&mut self) -> Option<&mut dyn crate::command::EntityPickOptions> {
         Some(self)
+    }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+}
+
+impl crate::command::PickInjection for EqualConstraintCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        true
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked_entity = Some(entity);
     }
 }
 
@@ -236,6 +254,15 @@ impl crate::command::EntityPickOptions for EqualConstraintCommand {
     fn entity_pick_highlights_hover(&self) -> bool {
         true
     }
+    fn entity_pick_part(&self) -> Option<crate::scene::sub_select::PartPick> {
+        Some(crate::scene::sub_select::PartPick::Segment)
+    }
+}
+
+impl crate::command::PreviewExtras for EqualConstraintCommand {
+    fn persistent_preview_wires(&self) -> Vec<crate::scene::model::wire_model::WireModel> {
+        self.first_halo.clone()
+    }
 }
 
 inventory::submit!(crate::command::CommandRegistration {
@@ -245,6 +272,7 @@ inventory::submit!(crate::command::CommandRegistration {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::command::PreviewExtras;
     use document::entities::Line;
     use document::types::Vector3;
 
@@ -258,12 +286,12 @@ mod tests {
     #[test]
     fn two_picks_make_the_second_follow_the_first() {
         let mut command = EqualConstraintCommand::new();
-        command.inject_picked_entity(line());
+        command.pick_injection_mut().map(|c| c.inject_picked_entity(line()));
         assert!(matches!(
             command.on_entity_pick(Handle::new(7), DVec3::ZERO),
             CmdResult::NeedPoint
         ));
-        command.inject_picked_entity(line());
+        command.pick_injection_mut().map(|c| c.inject_picked_entity(line()));
         let CmdResult::Edit(DocumentEdit::AddEqualConstraint {
             first,
             others,
@@ -279,15 +307,27 @@ mod tests {
     }
 
     #[test]
+    fn the_first_pick_keeps_a_selection_halo() {
+        let mut command = EqualConstraintCommand::new();
+        assert!(command.persistent_preview_wires().is_empty());
+        command.pick_injection_mut().map(|c| c.inject_picked_entity(line()));
+        command.on_entity_pick(Handle::new(7), DVec3::ZERO);
+        let halos = command.persistent_preview_wires();
+        assert_eq!(halos.len(), 1);
+        assert!(halos[0].is_halo());
+        assert_eq!(halos[0].color, crate::scene::model::wire_model::WireModel::SELECTED);
+    }
+
+    #[test]
     fn multiple_applies_each_pick_and_ends_on_enter() {
         let mut command = EqualConstraintCommand::new();
         assert!(matches!(
             command.on_text_input("M"),
             Some(CmdResult::NeedPoint)
         ));
-        command.inject_picked_entity(line());
+        command.pick_injection_mut().map(|c| c.inject_picked_entity(line()));
         command.on_entity_pick(Handle::new(7), DVec3::ZERO);
-        command.inject_picked_entity(line());
+        command.pick_injection_mut().map(|c| c.inject_picked_entity(line()));
         let CmdResult::Edit(DocumentEdit::AddEqualConstraint {
             others, multiple, ..
         }) = command.on_entity_pick(Handle::new(8), DVec3::ZERO)

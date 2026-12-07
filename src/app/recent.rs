@@ -10,7 +10,7 @@ use crate::ui::messages::RecentMsg;
 /// Bounds and default for how many recent files are kept.
 pub(super) const RECENT_MIN: usize = 5;
 pub(super) const RECENT_MAX: usize = 100;
-pub(super) const RECENT_DEFAULT: usize = 20;
+pub(super) use ocs_prefs::config::RECENT_DEFAULT;
 
 impl OpenCADStudio {
     /// Record a freshly opened file at the top of the recents list. Returns
@@ -110,6 +110,16 @@ impl OpenCADStudio {
         }
         self.recent_thumbs.remove(path);
         remove_cached_copies([path.to_path_buf()]);
+        self.save_config();
+    }
+
+    /// Drop every unpinned file from the recents list; pinned ones stay.
+    pub(super) fn clear_unpinned_recent(&mut self) {
+        let cleared = self.recent.recent_files.split_off(self.recent.recent_pinned.min(self.recent.recent_files.len()));
+        for path in &cleared {
+            self.recent_thumbs.remove(path);
+        }
+        remove_cached_copies(cleared);
         self.save_config();
     }
 

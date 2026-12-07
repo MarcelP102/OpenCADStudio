@@ -82,6 +82,22 @@ impl OpenCADStudio {
         Some((base, target))
     }
 
+    /// Whether ORTHO locks the point drawn from the last point. Holding
+    /// Shift turns it off for as long as it is held; with ortho off it is
+    /// the axis lock instead (`active_axis_lock`). A dimension's location is
+    /// not drawn from the last point either: locked to the line through the
+    /// second extension-line origin, it would put the dimension line on the
+    /// edge the dimension measures (#4230).
+    pub(in crate::app) fn drafting_ortho(&self, tab: usize) -> bool {
+        self.effective_ortho_mode()
+            && !self.keys.shift_down
+            && !self.tabs[tab].active_cmd.as_ref().is_some_and(|command| {
+                command
+                    .dimension_input()
+                    .is_some_and(|dimension| dimension.dimension_placement_pending())
+            })
+    }
+
     /// Ortho / polar from `base`, for the cursor, the click and grip drags
     /// alike. In-plane the point keeps `base`'s elevation, so the band runs
     /// parallel to the UCS XY plane. In a view that shows the UCS Z axis,
@@ -100,10 +116,14 @@ impl OpenCADStudio {
         eye: glam::DVec3,
         bounds: iced::Rectangle,
     ) -> Option<(glam::DVec3, bool)> {
-        // Holding Shift turns ortho off for as long as it is held; with
-        // ortho off it is the axis lock instead (`active_axis_lock`).
-        let ortho = self.effective_ortho_mode() && !self.keys.shift_down;
+        let ortho = self.drafting_ortho(tab);
         if !ortho && !self.prefs.polar {
+            return None;
+        }
+        // A rectangle's opposite corner stays free, or it flattens (#4280).
+        if self.tabs[tab].active_cmd.as_ref().is_some_and(|command| {
+            command.point_step_details().is_some_and(|c| c.picks_rectangle_corner())
+        }) {
             return None;
         }
         let xf = self.tabs[tab].ucs_xform();
@@ -276,7 +296,7 @@ impl OpenCADStudio {
             step,
             base,
             required_crossing_ray,
-            self.effective_ortho_mode() && !self.keys.shift_down && drafting,
+            self.drafting_ortho(tab) && drafting,
             ucs_x.as_dvec3(),
             ucs_y.as_dvec3(),
             self.otrack.otrack_active,
@@ -622,7 +642,7 @@ impl OpenCADStudio {
         let enabled = match tab.active_cmd.as_ref() {
             None => self.theme.model_space.selection_preview & 1 != 0,
             Some(command) => {
-                command.is_selection_gathering() && self.theme.model_space.selection_preview & 2 != 0
+                command.selection_gathering().is_some_and(|cap| cap.is_selection_gathering()) && self.theme.model_space.selection_preview & 2 != 0
             }
         };
         let selection = tab.scene.selection.borrow();
@@ -688,7 +708,7 @@ impl OpenCADStudio {
         let enabled = match self.tabs[i].active_cmd.as_ref() {
             None => self.theme.model_space.selection_preview & 1 != 0,
             Some(command) => {
-                command.is_selection_gathering() && self.theme.model_space.selection_preview & 2 != 0
+                command.selection_gathering().is_some_and(|cap| cap.is_selection_gathering()) && self.theme.model_space.selection_preview & 2 != 0
             }
         };
         let navigating =
@@ -822,6 +842,7 @@ impl OpenCADStudio {
                 }
             }
         }
+        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let (mut raw_hits, timing, mut ordered_hits) = match cached_hits {
             Some(cached) => cached,
             None => {

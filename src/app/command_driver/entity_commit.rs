@@ -148,7 +148,7 @@ impl OpenCADStudio {
             .filter_map(|handle| self.tabs[i].scene.session.document.get_entity(*handle).cloned())
             .collect();
         if let Some(command) = self.tabs[i].active_cmd.as_mut() {
-            command.document_feedback_mut().map(|c| c.on_entities_committed(&entities));
+            if let Some(c) = command.document_feedback_mut() { c.on_entities_committed(&entities) }
         }
     }
 
@@ -410,9 +410,7 @@ impl OpenCADStudio {
                 );
                 let delta_safe = pieces.iter().all(|piece| self.delta_add_safe(i, piece));
                 let pending = self.begin_undo(i, label, pieces.len(), delta_safe);
-                for piece in pieces {
-                    self.tabs[i].scene.add_entity(piece);
-                }
+                self.tabs[i].scene.add_entities(pieces);
                 pending
             } else {
                 let mut entity = entity;
@@ -572,9 +570,7 @@ impl OpenCADStudio {
             }
             let delta_safe = pieces.iter().all(|piece| self.delta_add_safe(i, piece));
             let pending = self.begin_undo(i, "QDIM", pieces.len(), delta_safe);
-            for piece in pieces {
-                self.tabs[i].scene.add_entity(piece);
-            }
+            self.tabs[i].scene.add_entities(pieces);
             pending
         } else {
             let delta_safe = dimensions
@@ -698,18 +694,33 @@ impl OpenCADStudio {
         }
 
         self.tabs[i].dirty = true;
+        // Commit while the command still runs, so the entity joins its run.
+        if let Some(pd) = pending {
+            self.commit_undo_delta(i, pd);
+        }
+        let run = self.tabs[i].history.command_run;
         self.tabs[i].scene.clear_preview_wire();
         self.tabs[i].active_cmd = None;
         self.tabs[i].snap_result = None;
         self.restore_pre_cmd_tangent();
         self.ribbon.deactivate_tool();
-        if let Some(pd) = pending {
-            self.commit_undo_delta(i, pd);
-        }
         if let Some(h) = handle {
-            return Some(self.begin_text_edit(h));
+            return Some(self.begin_text_edit_in_run(h, run));
         }
         None
+    }
+
+    /// [`Self::begin_text_edit`] for an entity that the command of `run`
+    /// made as it ended. The editor's text joins that run, so one UNDO takes
+    /// back the entity and its text together.
+    fn begin_text_edit_in_run(&mut self, handle: Handle, run: Option<u64>) -> Task<Message> {
+        let task = self.begin_text_edit(handle);
+        if let Some(editor) = self.mtext_editor.as_mut() {
+            if editor.editing == Some(handle) {
+                editor.joins_run = run;
+            }
+        }
+        task
     }
 
     pub(super) fn handle_commit_many_and_edit_text(
@@ -740,17 +751,19 @@ impl OpenCADStudio {
             self.tabs[i].scene.link_leader_annotation(lh, ah);
         }
         self.tabs[i].dirty = true;
+        // Commit while the command still runs, so the entities join its run.
+        if let Some(pd) = pending {
+            self.commit_undo_delta(i, pd);
+        }
+        let run = self.tabs[i].history.command_run;
         self.tabs[i].scene.clear_preview_wire();
         self.tabs[i].active_cmd = None;
         self.tabs[i].snap_result = None;
         self.restore_pre_cmd_tangent();
         self.ribbon.deactivate_tool();
-        if let Some(pd) = pending {
-            self.commit_undo_delta(i, pd);
-        }
         if open_editor {
             if let Some(h) = edit_handle {
-                return Some(self.begin_text_edit(h));
+                return Some(self.begin_text_edit_in_run(h, run));
             }
         }
         None
@@ -1309,7 +1322,7 @@ impl OpenCADStudio {
         {
             let tab = &mut self.tabs[i];
             if let Some(cmd) = tab.active_cmd.as_mut() {
-                cmd.attribute_request_mut().map(|c| c.attreq_set_document(&tab.scene.session.document));
+                if let Some(c) = cmd.attribute_request_mut() { c.attreq_set_document(&tab.scene.session.document) }
             }
         }
         // Collect the full AttributeDefinitions owned by this block
@@ -1401,7 +1414,7 @@ impl OpenCADStudio {
                 &block_name,
             );
             if let Some(cmd) = self.tabs[i].active_cmd.as_mut() {
-                cmd.attribute_request_mut().map(|c| c.attreq_set_block_base(block_base));
+                if let Some(c) = cmd.attribute_request_mut() { c.attreq_set_block_base(block_base) }
             }
             // A control client answers the attribute prompts itself; a form
             // would sit over the command it feeds.
@@ -1474,7 +1487,7 @@ impl OpenCADStudio {
             // by UpdateLiveEntity when the command completes.
             self.defer_live_entity_history_after(i, h);
             if let Some(cmd) = self.tabs[i].active_cmd.as_mut() {
-                cmd.document_feedback_mut().map(|c| c.set_live_handle(h));
+                if let Some(c) = cmd.document_feedback_mut() { c.set_live_handle(h) }
             }
         }
         let prompt = self.tabs[i].active_cmd.as_ref().map(|c| c.prompt());

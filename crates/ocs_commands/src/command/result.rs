@@ -39,6 +39,19 @@ pub enum HostRequest {
     /// The Table Style window's starting-table pick ended: the picked
     /// object, or none when the pick was left with Enter or Esc.
     TableTemplatePick(Option<document::Handle>),
+    /// MultiPlot's sample-frame pick ended: the picked entity handle, or none
+    /// when cancelled with Enter or Esc.
+    MultiPlotFramePick(Option<document::Handle>),
+    /// MultiPlot's manual window pick ended: the two picked corners, or none
+    /// when cancelled with Enter or Esc.
+    MultiPlotWindowPick(Option<(glam::DVec3, glam::DVec3)>),
+    /// A selection dragged with the right button was dropped: the menu of
+    /// what to do with it (move, copy, paste as a block) opens at the cursor.
+    DropMenu {
+        handles: Vec<document::Handle>,
+        base: glam::DVec3,
+        dest: glam::DVec3,
+    },
     /// Persist the quick-dimension extension-origin priority while keeping the
     /// active command at its current prompt (0 = endpoints, 1 = intersections).
     SetQuickDimensionSnapPriority(u8),
@@ -177,18 +190,10 @@ pub enum HostRequest {
     /// STRETCH crossing-window selection. The command can accumulate several
     /// independent crossing windows before Enter ends the selection stage.
     StretchWindow {
-        /// Handles already gathered by previous crossing windows / preselection.
-        handles: Vec<document::Handle>,
-        /// Every crossing window gathered so far.
-        windows: Vec<(glam::DVec3, glam::DVec3)>,
-        /// Previously selected vertices removed with Shift+click or Shift+window.
-        excluded_points: Vec<(document::Handle, glam::DVec3)>,
-        /// A Shift+window excludes points inside this area without adding a
-        /// new crossing window or subtracting whole entities.
-        subtract_window: Option<(glam::DVec3, glam::DVec3)>,
-        /// Objects taken out with Shift+click. They stay out when the crossing
-        /// windows are queried again for this command.
-        removed_handles: Vec<document::Handle>,
+        /// Everything needed to resolve and highlight the current stretch set.
+        state: StretchSelectionState,
+        /// Deferred action: a Shift+window subtraction or a new selection.
+        action: Option<StretchAction>,
     },
     /// Resolve a profile, bounded area, or solid face for PRESSPULL.
     PresspullPick {
@@ -933,13 +938,15 @@ pub enum DocumentEdit {
         operation: HatchEditOperation,
     },
     /// Stretch entities: move only vertices/endpoints inside any gathered
-    /// crossing window.
+    /// crossing area.
     StretchEntities {
         handles: Vec<document::Handle>,
-        /// Independent crossing windows that define the points to move.
-        windows: Vec<(glam::DVec3, glam::DVec3)>,
+        /// Entities that move as a whole, bypassing the vertex-inside test.
+        whole: Vec<document::Handle>,
+        /// Plane-aware areas; a vertex moves if inside any of them.
+        areas: Vec<StretchArea>,
         /// Vertices explicitly removed from this operation using Shift+click.
-        excluded_points: Vec<(document::Handle, glam::DVec3)>,
+        excluded_points: Vec<crate::entities::transform::StretchExclusion>,
         /// Translation vector applied once to every selected point.
         delta: glam::DVec3,
     },

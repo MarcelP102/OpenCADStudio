@@ -68,11 +68,45 @@ pub(super) fn remove_cache(
     Ok(())
 }
 
+/// The visibility state's name in the reference's saved state record.
+pub fn saved_visibility_name(doc: &Document, insert: Handle, id: i32) -> Option<&str> {
+    let handle = cache(doc, insert, id).ok()??;
+    let Some(ObjectType::XRecord(record)) = doc.objects.get(&handle) else {
+        return None;
+    };
+    record.entries.iter().find_map(|e| match &e.value {
+        XRecordValue::String(value) if e.code == 1 => Some(value.as_str()),
+        _ => None,
+    })
+}
+
 /// Write a visibility state's name into the reference's saved state record,
 /// the code 1 string other readers take the current state from. A reference
-/// with no saved record reads the first state and has nothing to update.
-pub fn save_visibility_name(doc: &mut Document, insert: Handle, id: i32, name: &str) {
-    let Ok(Some(handle)) = cache(doc, insert, id) else {
+/// with no saved record reads as the first state, so it gets one; `point` is
+/// the parameter's place in the definition.
+pub fn save_visibility_name(
+    doc: &mut Document,
+    insert: Handle,
+    id: i32,
+    point: document::types::Vector3,
+    name: &str,
+) {
+    let record = match cache(doc, insert, id) {
+        Ok(Some(handle)) => Ok(handle),
+        Ok(None) => ensure_record(doc, insert, id, || {
+            // The two 1071 values are the same in every saved visibility record.
+            vec![
+                XRecordEntry::int32(1071, 135_625_452),
+                XRecordEntry::int32(1071, 184_556_386),
+                XRecordEntry::int16(70, 25),
+                XRecordEntry::int16(70, 104),
+                XRecordEntry::new(10, XRecordValue::Point3D(point.x, point.y, point.z)),
+                XRecordEntry::new(1, XRecordValue::String(String::new())),
+            ]
+        }),
+        Err(error) => Err(error),
+    };
+    let Ok(handle) = record else {
         return;
     };
     let Some(ObjectType::XRecord(record)) = doc.objects.get_mut(&handle) else {
@@ -85,6 +119,8 @@ pub fn save_visibility_name(doc: &mut Document, insert: Handle, id: i32, name: &
         .map(|e| &mut e.value)
     {
         *value = name.to_string();
+        record.raw_data.clear();
+        record.raw_dwg_data = None;
     }
 }
 
@@ -148,8 +184,14 @@ pub fn frame(
         }
     } else {
         let b = *points.get(1).ok_or(missing)?;
-        if p.xy {
-            // Native XY caches retain the Y and X corners, respectively.
+        // An XY cache holds the endpoints the way the definition does. Caches
+        // written by earlier builds hold the Y and X corners instead; those
+        // keep the base's X in the first point and its Y in the second.
+        let corners = p.xy
+            && a.distance(p.base) > 1e-8
+            && (a.x - p.base.x).abs() <= 1e-8
+            && (b.y - p.base.y).abs() <= 1e-8;
+        if corners {
             ParameterFrame {
                 base: DVec3::new(a.x, b.y, a.z),
                 end: DVec3::new(b.x, a.y, b.z),
@@ -402,9 +444,6 @@ pub fn save_frame(
     };
     if p.point {
         put(frame.end)?;
-    } else if p.xy {
-        put(DVec3::new(frame.base.x, frame.end.y, frame.base.z))?;
-        put(DVec3::new(frame.end.x, frame.base.y, frame.end.z))?;
     } else {
         put(frame.base)?;
         put(frame.end)?;
@@ -698,7 +737,13 @@ pub(super) fn migrate_rotation_reference(
     Ok(())
 }
 
-fn ensure_cache(doc: &mut Document, insert: Handle, p: &Parameter) -> Result<Handle, &'static str> {
+/// The saved record of parameter `id`, made from `entries` when there is none.
+fn ensure_record(
+    doc: &mut Document,
+    insert: Handle,
+    id: i32,
+    entries: impl FnOnce() -> Vec<XRecordEntry>,
+) -> Result<Handle, &'static str> {
     if !matches!(doc.get_entity(insert), Some(EntityType::Insert(_))) {
         return Err("Select a block reference.");
     }
@@ -713,7 +758,7 @@ fn ensure_cache(doc: &mut Document, insert: Handle, p: &Parameter) -> Result<Han
     ] {
         owner = ensure_dictionary(doc, owner, key)?;
     }
-    let key = p.id.to_string();
+    let key = id.to_string();
     let h = if let Some(h) = entry(doc, owner, &key)? {
         if doc.object_owner(h) != Some(owner) {
             return Err("The reference parameter record has an invalid owner.");
@@ -726,7 +771,19 @@ fn ensure_cache(doc: &mut Document, insert: Handle, p: &Parameter) -> Result<Han
         r.owner = owner;
         r.reactors.push(owner);
         r.cloning_flags = document::objects::DictionaryCloningFlags::KeepExisting;
-        r.entries = vec![
+        r.entries = entries();
+        doc.objects.insert(h, ObjectType::XRecord(r));
+        if let Some(ObjectType::Dictionary(d)) = doc.objects.get_mut(&owner) {
+            d.add_entry(&key, h);
+        }
+        h
+    };
+    Ok(h)
+}
+
+fn ensure_cache(doc: &mut Document, insert: Handle, p: &Parameter) -> Result<Handle, &'static str> {
+    ensure_record(doc, insert, p.id, || {
+        let mut entries = vec![
             XRecordEntry::int32(1071, 0),
             XRecordEntry::int32(1071, 0),
             XRecordEntry::int16(70, 25),
@@ -748,19 +805,13 @@ fn ensure_cache(doc: &mut Document, insert: Handle, p: &Parameter) -> Result<Han
             vec![p.base, p.end, -DVec3::Z]
         };
         for v in points {
-            r.entries
-                .push(XRecordEntry::new(10, XRecordValue::Point3D(v.x, v.y, v.z)));
+            entries.push(XRecordEntry::new(10, XRecordValue::Point3D(v.x, v.y, v.z)));
         }
         if p.flip {
-            r.entries.push(XRecordEntry::int16(70, 0));
+            entries.push(XRecordEntry::int16(70, 0));
         }
-        doc.objects.insert(h, ObjectType::XRecord(r));
-        if let Some(ObjectType::Dictionary(d)) = doc.objects.get_mut(&owner) {
-            d.add_entry(&key, h);
-        }
-        h
-    };
-    Ok(h)
+        entries
+    })
 }
 
 pub fn definition(doc: &Document, insert: Handle) -> Option<Handle> {
@@ -1975,7 +2026,7 @@ pub fn materialize(
             super::actions(evaluated, def)
                 .iter()
                 .any(|(_, action, kind, _)| {
-                    matches!(kind, Kind::Stretch | Kind::Flip)
+                    matches!(kind, Kind::Stretch | Kind::Flip | Kind::PolarStretch)
                         && action.dependencies.contains(handle)
                         && action.action_ids.contains(&id)
                 })
@@ -1985,8 +2036,20 @@ pub fn materialize(
             unreachable!()
         };
         let old = crate::scene::render_graph::block_base_point(doc, &original.block_name);
-        let location = basepoint.point;
-        let delta = v(location - old);
+        let source_name = doc
+            .block_records
+            .iter()
+            .find(|b| b.handle == def)
+            .unwrap()
+            .name
+            .as_str();
+        let def_origin = crate::scene::render_graph::block_base_point(doc, source_name);
+        let param_location = basepoint.point;
+        let evaluated_origin = match crate::scene::block_basepoint::parameter(doc, def) {
+            Some((_, baseline_bp)) => def_origin + (param_location - baseline_bp.point),
+            None => def_origin,
+        };
+        let delta = v(evaluated_origin - old);
         let scale = DVec3::new(original.x_scale(), original.y_scale(), original.z_scale());
         // The INSERT point is stored in its own OCS. Moving it with the
         // evaluated origin keeps the transformed block geometry in place.
@@ -2012,7 +2075,7 @@ pub fn materialize(
                 .next()
                 .filter(|_| record.entries_complete && points.next().is_none())
                 .ok_or("The reference parameter cache has no finite endpoint.")?;
-            let value = XRecordValue::Point3D(location.x, location.y, location.z);
+            let value = XRecordValue::Point3D(param_location.x, param_location.y, param_location.z);
             if point.value != value {
                 point.value = value;
                 record.raw_data.clear();

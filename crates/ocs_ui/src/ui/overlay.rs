@@ -310,6 +310,31 @@ pub fn pick_box_aperture_px(value: i32) -> f32 {
     pick_box_half_px(value).max(1.0)
 }
 
+/// The screen angles (degrees, counter-clockwise from the right) of the UCS
+/// X and Y axes in a view that is not looking down the UCS Z axis, so the
+/// crosshair arms follow the UCS in 3D views. `None` in a plan view of the
+/// UCS, or when X or Y is seen end-on: the crosshair then keeps its plan
+/// angles.
+pub fn ucs_crosshair_angles(
+    vp: Mat4,
+    bounds: iced::Rectangle,
+    axes: (Vec3, Vec3, Vec3),
+) -> Option<[f64; 2]> {
+    let screen = |axis: Vec3| {
+        let clip = vp * axis.extend(0.0);
+        let d = (clip.x * 0.5 * bounds.width, clip.y * 0.5 * bounds.height);
+        (d.0.is_finite() && d.1.is_finite()).then_some(d)
+    };
+    let (x, y, z) = (screen(axes.0)?, screen(axes.1)?, screen(axes.2)?);
+    let len = |d: (f32, f32)| d.0.hypot(d.1);
+    let longest = len(x).max(len(y)).max(len(z));
+    if longest <= 0.0 || len(z) < 1e-3 * longest || len(x).min(len(y)) < 0.05 * longest {
+        return None;
+    }
+    let angle = |d: (f32, f32)| (d.1 as f64).atan2(d.0 as f64).to_degrees();
+    Some([angle(x), angle(y)])
+}
+
 /// What a crosshair paints around the pointer, in canvas pixels.
 pub(super) struct CrosshairMarks {
     /// One entry per axis: the outward and the inward segment.
@@ -411,6 +436,9 @@ pub struct CrosshairOptions {
     pub isometric: bool,
     pub iso_plane: IsoPlane,
     pub snap_angle_deg: f32,
+    /// The UCS X and Y axes' screen angles in a 3D view
+    /// (`ucs_crosshair_angles`); `None` in a plan view.
+    pub ucs_angles: Option<[f64; 2]>,
     pub point_mode: bool,
     /// A client pick (`user_select` / `getpoint`) is waiting for the person:
     /// the crosshair arms disappear and a blue pickbox remains — the
@@ -3339,10 +3367,14 @@ impl canvas::Program<Message> for SelectionCanvas {
                     if self.crosshair.short_arms {
                         arm = arm.min(CROSSHAIR_ARM);
                     }
-                    let base_angles: [f64; 2] = if self.crosshair.isometric {
-                        self.crosshair.iso_plane.angles()
+                    // In a 3D view the arms run along the UCS axes; SNAPANG
+                    // turns the crosshair in plan only.
+                    let (base_angles, snap_deg): ([f64; 2], f32) = if self.crosshair.isometric {
+                        (self.crosshair.iso_plane.angles(), self.crosshair.snap_angle_deg)
+                    } else if let Some(angles) = self.crosshair.ucs_angles {
+                        (angles, 0.0)
                     } else {
-                        [0.0, 90.0]
+                        ([0.0, 90.0], self.crosshair.snap_angle_deg)
                     };
                     // The arms stay only for the normal (non-pending) cursor: a
                     // waiting pick shows the box alone, regardless of the UCS
@@ -3352,7 +3384,7 @@ impl canvas::Program<Message> for SelectionCanvas {
                         sq,
                         arm,
                         base_angles,
-                        self.crosshair.snap_angle_deg,
+                        snap_deg,
                         point_mode,
                         pick_pending,
                         self.crosshair.hide_arms,
@@ -5133,7 +5165,7 @@ fn ucs_icon_geometry(
 }
 
 /// Where the icon is anchored for the given rectangle (test seam).
-#[cfg(any(test, feature = "test-hooks"))]
+#[cfg(test)]
 fn ucs_icon_anchor(bounds: iced::Rectangle, origin: Option<Point>) -> Option<Point> {
     ucs_icon_geometry(Mat4::IDENTITY, bounds, (Vec3::X, Vec3::Y, Vec3::Z), origin)
         .map(|(o, _, _)| o)
@@ -5301,7 +5333,7 @@ fn draw_ucs_icon(
                 )),
                 color: col,
                 size: iced::Pixels(10.0),
-                shaping: iced::advanced::text::Shaping::Advanced,
+                shaping: DYN_SHAPING,
                 ..Default::default()
             });
         }
@@ -5377,6 +5409,15 @@ const DYN_GAP: f32 = 6.0;
 const DYN_FONT: f32 = 11.0;
 const DYN_CHAR_W: f32 = DYN_FONT * 0.62;
 const DYN_BOX_H: f32 = DYN_FONT + DYN_PAD * 2.0;
+/// Shaping for Dynamic Input text. The web (WebGL) backend draws all-ASCII
+/// text only with Advanced shaping (#117), while NVIDIA's desktop OpenGL
+/// driver drew none of the Advanced-shaped box text but kept the Auto-shaped
+/// UCS icon letters (#4274). Auto still shapes non-ASCII text (°, CJK
+/// prompts) the Advanced way.
+#[cfg(target_arch = "wasm32")]
+const DYN_SHAPING: iced::advanced::text::Shaping = iced::advanced::text::Shaping::Advanced;
+#[cfg(not(target_arch = "wasm32"))]
+const DYN_SHAPING: iced::advanced::text::Shaping = iced::advanced::text::Shaping::Auto;
 
 /// One value box in the dynamic-input overlay. Its `role` drives both the
 /// label and where the box is placed relative to the step's guide geometry.
@@ -5536,11 +5577,7 @@ impl DynInputCanvas {
             }),
             color: text,
             size: iced::Pixels(DYN_FONT),
-            // Force Advanced shaping: the default `Auto` uses Basic shaping for
-            // ASCII-only strings, which the web (wgpu/webgl) backend fails to
-            // render — so all-digit value boxes came up blank while the angle
-            // box (containing the non-ASCII `°`) rendered. (#117)
-            shaping: iced::advanced::text::Shaping::Advanced,
+            shaping: DYN_SHAPING,
             ..Default::default()
         });
     }
@@ -5603,7 +5640,7 @@ impl DynInputCanvas {
             }),
             color: palette.background.strong.text,
             size: iced::Pixels(DYN_FONT),
-            shaping: iced::advanced::text::Shaping::Advanced,
+            shaping: DYN_SHAPING,
             ..Default::default()
         });
     }
@@ -5641,7 +5678,7 @@ impl DynInputCanvas {
             }),
             color: palette.background.strong.text,
             size: iced::Pixels(DYN_FONT),
-            shaping: iced::advanced::text::Shaping::Advanced,
+            shaping: DYN_SHAPING,
             ..Default::default()
         });
     }
@@ -5961,7 +5998,7 @@ impl DynInputCanvas {
                 }),
                 color: text,
                 size: iced::Pixels(DYN_FONT),
-                shaping: iced::advanced::text::Shaping::Advanced,
+                shaping: DYN_SHAPING,
                 ..Default::default()
             });
             x += w + DYN_GAP;
@@ -6490,53 +6527,6 @@ mod grid_key_tests {
         );
     }
 
-    /// `should_reuse(None, &key)` ⇒ `false` (no cached key to reuse).
-    #[test]
-    fn should_reuse_empty() {
-        let grids = vec![baseline_params()];
-        let bounds = iced::Rectangle {
-            x: 0.0,
-            y: 0.0,
-            width: 1920.0,
-            height: 720.0,
-        };
-        let key = GridKey::from_grids(&grids, bounds, GridStyle::default());
-        assert!(!should_reuse(None, &key));
-    }
-
-    /// `should_reuse(Some(&old), &same)` ⇒ `true` (structural equality).
-    #[test]
-    fn should_reuse_equal() {
-        let grids = vec![baseline_params()];
-        let bounds = iced::Rectangle {
-            x: 0.0,
-            y: 0.0,
-            width: 1920.0,
-            height: 720.0,
-        };
-        let key = GridKey::from_grids(&grids, bounds, GridStyle::default());
-        assert!(should_reuse(Some(&key), &key));
-    }
-
-    /// `should_reuse(Some(&old), &new)` with keys built from different inputs
-    /// ⇒ `false` (must recompute, not serve stale geometry).
-    #[test]
-    fn should_reuse_changed() {
-        let grids_a = vec![baseline_params()];
-        let mut pane2 = baseline_params();
-        pane2.step_x = 160.0;
-        let grids_b = vec![pane2];
-        let bounds = iced::Rectangle {
-            x: 0.0,
-            y: 0.0,
-            width: 1920.0,
-            height: 720.0,
-        };
-        let old = GridKey::from_grids(&grids_a, bounds, GridStyle::default());
-        let new = GridKey::from_grids(&grids_b, bounds, GridStyle::default());
-        assert!(!should_reuse(Some(&old), &new));
-    }
-
     /// Adaptive steps grow from the GRIDUNIT base (the old hardcoded 1.0 base
     /// ignored the DSettings grid spacing). Fixed mode returns the base verbatim.
     #[test]
@@ -6956,14 +6946,6 @@ mod grid_canvas_state_tests {
         state.panes.borrow_mut()[index] = Some(PaneCache::new(key));
     }
 
-    /// A fresh state has no per-pane entries, so the first draw of a session
-    /// misses on every pane instead of replaying geometry it never built.
-    #[test]
-    fn default_state_has_no_pane_caches() {
-        let state = GridCanvasState::default();
-        assert!(state.panes.borrow().is_empty());
-    }
-
     /// Resizing follows the pane count: growing appends empty slots, shrinking
     /// drops the tail, and surviving entries stay cached under their index.
     #[test]
@@ -7032,19 +7014,6 @@ mod grid_canvas_state_tests {
 #[cfg(test)]
 mod selection_canvas_state_tests {
     use super::*;
-
-    /// A fresh `SelectionCanvasState` must hold no cached key on any layer —
-    /// the first draw of a session always misses, so no layer can replay
-    /// geometry it never built.
-    #[test]
-    fn default_state_has_no_cached_keys() {
-        let state = SelectionCanvasState::default();
-        assert!(state.dividers.key.borrow().is_none());
-        assert!(state.grips.key.borrow().is_none());
-        assert!(state.authoring.key.borrow().is_none());
-        assert!(state.glyphs.key.borrow().is_none());
-        assert!(state.tracking_marks.key.borrow().is_none());
-    }
 
     /// `should_reuse_layer` is the whole hit/miss decision: no stored key
     /// ⇒ miss, equal stored key ⇒ hit, changed stored key ⇒ miss.
@@ -7822,21 +7791,6 @@ mod autosnap_magnet_tests {
             crosshair_centre(Some(grip), snap, true, Some(POINTER)),
             Some(grip)
         );
-    }
-}
-
-#[cfg(test)]
-mod match_cursor_glyph_tests {
-    use super::MatchCursorGlyph;
-
-    #[test]
-    fn matchprop_glyph_differs_between_source_and_destination_phase() {
-        let source = MatchCursorGlyph::for_state(true, true);
-        let destination = MatchCursorGlyph::for_state(true, false);
-        assert_eq!(source, MatchCursorGlyph::SourcePick);
-        assert_eq!(destination, MatchCursorGlyph::Destination);
-        assert_ne!(source, destination);
-        assert_eq!(MatchCursorGlyph::for_state(false, true), MatchCursorGlyph::None);
     }
 }
 

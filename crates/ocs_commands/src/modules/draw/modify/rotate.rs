@@ -198,12 +198,6 @@ impl CadCommand for RotateCommand {
         }
     }
 
-    fn point_rejection(&self) -> Option<String> {
-        matches!(self.step, Step::Angle { .. }).then(|| {
-            t!("Requires valid numeric angle, second point, or option keyword.").into_owned()
-        })
-    }
-
     fn prompt(&self) -> String {
         match &self.step {
             Step::Center if self.spatial => t!(
@@ -221,7 +215,7 @@ impl CadCommand for RotateCommand {
                     .into_owned()
             }
             Step::Angle { .. } if self.spatial => {
-                let a = format!("{:.4}", self.default_angle);
+                let a = crate::entities::prompt_values::angle(self.default_angle.to_radians());
                 t!(
                     "3DROTATE  Specify rotation angle or [Copy/Reference]  <%{a}>:",
                     a = a
@@ -229,7 +223,7 @@ impl CadCommand for RotateCommand {
                 .into_owned()
             }
             Step::Angle { .. } => {
-                let a = format!("{:.4}", self.default_angle);
+                let a = crate::entities::prompt_values::angle(self.default_angle.to_radians());
                 t!(
                     "ROTATE  Specify rotation angle or [Copy/Reference]  <%{a}>:",
                     a = a
@@ -241,7 +235,7 @@ impl CadCommand for RotateCommand {
             }
             Step::RefSecond { .. } => t!("ROTATE  Specify second reference point:").into_owned(),
             Step::RefNew { ref_angle, .. } => {
-                let a = format!("{:.1}°", ref_angle.to_degrees());
+                let a = crate::entities::prompt_values::direction(*ref_angle);
                 t!("ROTATE  Specify new absolute angle  [ref=%{a}]:", a = a).into_owned()
             }
         }
@@ -302,16 +296,6 @@ impl CadCommand for RotateCommand {
                 };
                 self.commit(center, new_angle - *ref_angle)
             }
-        }
-    }
-
-    /// The new angle is measured from the base point, so Ortho and Polar
-    /// must run from there, not from the second reference point just
-    /// picked (#3331).
-    fn resolved_anchor(&self) -> Option<DVec3> {
-        match self.step {
-            Step::Angle { center } | Step::RefNew { center, .. } => Some(center),
-            _ => None,
         }
     }
 
@@ -434,6 +418,27 @@ impl CadCommand for RotateCommand {
 
     fn tangent_input_mut(&mut self) -> Option<&mut dyn crate::command::TangentInput> {
         Some(self)
+    }
+
+    fn point_step_details(&self) -> Option<&dyn crate::command::PointStepDetails> {
+        Some(self)
+    }
+}
+
+impl crate::command::PointStepDetails for RotateCommand {
+    fn point_rejection(&self) -> Option<String> {
+        matches!(self.step, Step::Angle { .. }).then(|| {
+            t!("Requires valid numeric angle, second point, or option keyword.").into_owned()
+        })
+    }
+    /// The new angle is measured from the base point, so Ortho and Polar
+    /// must run from there, not from the second reference point just
+    /// picked (#3331).
+    fn resolved_anchor(&self) -> Option<DVec3> {
+        match self.step {
+            Step::Angle { center } | Step::RefNew { center, .. } => Some(center),
+            _ => None,
+        }
     }
 }
 

@@ -57,7 +57,7 @@ fn block_edits_preserve_cache_coordinates_and_arena_partition() {
     // MultiPipeline; a single-slot test supplies its own.
     let mut block_geometry = wire_gpu::BlockGeometryCache::default();
     let block = |handle: u64, x: f64| WireModel {
-        name: handle.to_string(),
+        name: handle.to_string().into(),
         render_instance: Some(crate::scene::model::instance_model::RenderInstance {
             source_id: 1,
             translation: [x, 0.0, 0.0],
@@ -160,7 +160,7 @@ fn block_edits_preserve_cache_coordinates_and_arena_partition() {
         let projection = glam::camera::rh::proj::directx::orthographic(-50.0, 50.0, -50.0, 50.0, 0.1, 1000.0);
         let eye = glam::DVec3::new(0.0, 0.0, 100.0);
         let view = wire_arena::WireCullView::new(projection, eye, 800, 800);
-        assert_eq!(arena.wire_gpus_visible(projection, eye, 800, 800).len(), 1);
+        assert_eq!(arena.wire_gpus_visible(projection, eye, 800, 800, None).len(), 1);
         for (x, reuse_expected, visible) in [
             (12.0, true, true),
             (1000.0, false, false),
@@ -188,7 +188,7 @@ fn block_edits_preserve_cache_coordinates_and_arena_partition() {
             ));
             assert_eq!(reuse.is_some(), reuse_expected);
             assert_eq!(
-                arena.wire_gpus_visible(projection, eye, 800, 800).len(),
+                arena.wire_gpus_visible(projection, eye, 800, 800, None).len(),
                 usize::from(visible),
             );
         }
@@ -564,6 +564,24 @@ fn instances_of_a_solid_draw_its_coarser_levels_when_they_are_small() {
     );
     assert_eq!(drawn_at(20.0), Some(vec![(0, 0, full as u32)]), "566 px");
 
+    // A part keeps no level 2 when it comes out hardly smaller than level 1;
+    // where level 2 is due, that part draws level 1, not every triangle.
+    std::sync::Arc::get_mut(&mut pipeline.gpu_mesh_batch).expect("the only batch")[0]
+        .lod_entries[0]
+        .ranges[2] = (0, 0);
+    let half = 500.0 / 0.5;
+    pipeline.mesh_lod_view = Some((
+        glam::camera::rh::proj::directx::orthographic(-half, half, -half, half, -10_000.0, 10_000.0),
+        glam::DVec3::new(285.0, 285.0, 0.0),
+        [1000.0, 1000.0],
+    ));
+    pipeline.select_mesh_lods();
+    assert_eq!(
+        pipeline.mesh_lod_draws.get(&0).cloned(),
+        Some(vec![(1, 0, levels[0] as u32)]),
+        "14 px without level 2"
+    );
+
     queue.submit([]);
     device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
     assert!(
@@ -756,6 +774,7 @@ fn selected_circle_arc_ellipse_highlight_overlay() {
         &[],
         &depth,
         Some([0.0, 1.0, 1.0, 1.0]),
+        None,
     );
 
     assert_eq!(pipeline.gpu_selected_circles.len(), 1);
@@ -771,6 +790,7 @@ fn selected_circle_arc_ellipse_highlight_overlay() {
         &hover_handles,
         &[],
         &depth,
+        None,
         None,
     );
     assert_eq!(pipeline.gpu_selected_circles.len(), 1);
@@ -788,6 +808,7 @@ fn selected_circle_arc_ellipse_highlight_overlay() {
         &circle_hover,
         &[],
         &depth,
+        None,
         None,
     );
     assert_eq!(pipeline.gpu_selected_circles.len(), 1);
@@ -1107,6 +1128,7 @@ fn selected_ellipse_overlay() {
         &[],
         &depth,
         Some([0.0, 1.0, 1.0, 1.0]),
+        None,
     );
 
     assert_eq!(pipeline.gpu_selected_ellipses.len(), 1);
@@ -1122,6 +1144,7 @@ fn selected_ellipse_overlay() {
         &hover_handles,
         &[],
         &depth,
+        None,
         None,
     );
     assert_eq!(pipeline.gpu_selected_ellipses.len(), 1);
@@ -1139,6 +1162,7 @@ fn selected_ellipse_overlay() {
         &ellipse_hover,
         &[],
         &depth,
+        None,
         None,
     );
     assert_eq!(pipeline.gpu_selected_ellipses.len(), 1);
@@ -1283,6 +1307,7 @@ fn split_highlight_reuses_selection_when_hover_changes() {
             false,
             true,
             (hovered, 0),
+            None,
         )
     };
     upload(&mut p, 2);
@@ -1317,6 +1342,7 @@ fn split_highlight_rebuilds_when_selection_changes() {
             true,
             true,
             (0, 0),
+            None,
         );
     }
     let cache = p.selected_highlight_gpu_cache.as_ref().unwrap();
@@ -1347,8 +1373,102 @@ fn split_highlight_rebuilds_when_depth_changes() {
             true,
             false,
             (0, 0),
+            None,
         );
     }
     let cache = p.selected_highlight_gpu_cache.as_ref().unwrap();
     assert_eq!(cache.depth_generation, 2);
+}
+
+/// A dimension draws its arrowheads from its own `*D` block, so a drawing
+/// with thousands of dimensions holds thousands of instanced block fills.
+/// The fill upload, which runs again after an edit such as COPY, packs them
+/// into shared buffers instead of creating a vertex and an instance buffer
+/// for each block: thousands of buffers took more than a second (#3231).
+/// Each block still draws its own triangles at its own place.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn block_fills_share_their_gpu_buffers() {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+        .expect("GPU adapter");
+    let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        required_limits: adapter.limits(),
+        ..Default::default()
+    }))
+    .expect("GPU device");
+    const BLOCKS: u64 = 1000;
+    let fill = |source_id: u64, copy: u64| {
+        let x = source_id as f32;
+        let mut wire = WireModel {
+            name: (source_id * 10 + copy).to_string().into(),
+            render_instance: Some(crate::scene::model::instance_model::RenderInstance {
+                source_id,
+                translation: [0.0, copy as f64 * 5.0, 0.0],
+            }),
+            ..Default::default()
+        };
+        // One arrowhead triangle, a different shape in each block.
+        wire.fill_tris = vec![
+            [x, 0.0, 0.0],
+            [x + 1.0, 0.5, 0.0],
+            [x, 1.0 + x * 0.001, 0.0],
+        ];
+        wire
+    };
+    // Each block placed twice, so every chunk draws more than one instance.
+    let wires: Vec<WireModel> = (1..=BLOCKS)
+        .flat_map(|source| [fill(source, 0), fill(source, 1)])
+        .collect();
+    let gpu = face3d_gpu::Face3DGpu::from_wires(
+        &device,
+        &queue,
+        &[],
+        &wires,
+        true,
+        true,
+        glam::Vec3::Z,
+        &rustc_hash::FxHashMap::default(),
+    );
+    assert!(gpu.block_chunks_3d.is_empty());
+    let chunks = &gpu.block_chunks_2d;
+    // Buffers are told apart by handle; a set of them trips clippy.
+    let mut buffers: Vec<&wgpu::Buffer> = Vec::new();
+    for buffer in chunks
+        .iter()
+        .flat_map(|chunk| [&chunk.vertex_buffer, &chunk.instance_buffer])
+    {
+        if !buffers.contains(&buffer) {
+            buffers.push(buffer);
+        }
+    }
+    assert!(
+        buffers.len() <= 4,
+        "{} block fills uploaded {} buffers",
+        BLOCKS,
+        buffers.len()
+    );
+    // Every block keeps its own three vertices, drawn at both its places.
+    assert_eq!(chunks.len() as u64, BLOCKS);
+    assert!(chunks
+        .iter()
+        .all(|chunk| chunk.vertex_count == 3 && chunk.instance_count == 2));
+    // No two blocks draw the same vertices or the same places.
+    let instance_size = std::mem::size_of::<face3d_gpu::Face3DInstance>() as u64;
+    let index = |buffer: &wgpu::Buffer| buffers.iter().position(|b| *b == buffer).unwrap();
+    let mut vertices = std::collections::HashSet::new();
+    let mut places = std::collections::HashSet::new();
+    for chunk in chunks {
+        for vertex in chunk.vertices() {
+            assert!(vertices.insert((index(&chunk.vertex_buffer), vertex)));
+        }
+        assert_eq!(chunk.instance_offset % instance_size, 0);
+        for place in 0..u64::from(chunk.instance_count) {
+            let byte = chunk.instance_offset + place * instance_size;
+            assert!(places.insert((index(&chunk.instance_buffer), byte)));
+            assert!(byte + instance_size <= chunk.instance_buffer.size());
+        }
+        let vertex_size = std::mem::size_of::<face3d_gpu::Face3DVertex>() as u64;
+        assert!(u64::from(chunk.vertices().end) * vertex_size <= chunk.vertex_buffer.size());
+    }
 }

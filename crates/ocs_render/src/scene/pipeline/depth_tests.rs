@@ -758,3 +758,289 @@ fn hatch_fills_are_drawn_at_their_plane_height() {
         );
     }
 }
+
+/// Draw order sorts 2D among itself; it must not lift 2D in front of a filled
+/// 3D mesh that really is in front of it. Seen along +Z (clip z = world z), a
+/// mesh at Z = 0.5 covers x in -0.6..0.6. Behind it at Z = 0.51, a line and a
+/// solid hatch carry a positive draw order, which moves them 0.02 towards the
+/// camera, past the mesh. They stay hidden where the mesh covers them and show
+/// beside it; a line lying on the mesh's face still shows (#3119).
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn meshes_hide_2d_behind_them_despite_draw_order() {
+    use crate::scene::model::mesh_model::{MeshLodSet, MeshModel};
+
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).expect("GPU adapter");
+    for packed in [false, true] {
+        let mut limits = adapter.limits();
+        if packed {
+            limits.max_storage_buffers_per_shader_stage = 0;
+        }
+        let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            required_limits: limits,
+            ..Default::default()
+        }))
+        .expect("GPU device");
+        let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let mut pipeline = Pipeline::new(&device, &queue, wgpu::TextureFormat::Rgba8Unorm);
+        let bounds = Rectangle::with_size(Size::new(SIZE as f32, SIZE as f32));
+        let mut uniforms = Uniforms::new(&Camera::default(), bounds, false);
+        uniforms.view_rot = glam::Mat4::IDENTITY;
+        uniforms.eye_high = [0.; 3];
+        uniforms.eye_low = [0.; 3];
+        pipeline.upload_mesh_batch(
+            &device,
+            &queue,
+            &std::sync::Arc::new(vec![MeshLodSet::from_single(MeshModel {
+                name: "100".into(),
+                verts: vec![
+                    [-0.6, -0.8, 0.5],
+                    [0.6, -0.8, 0.5],
+                    [0.6, 0.8, 0.5],
+                    [-0.6, 0.8, 0.5],
+                ],
+                verts_low: Vec::new(),
+                normals: vec![[0., 0., 1.]; 4],
+                indices: vec![0, 1, 2, 0, 2, 3],
+                triangle_material_handles: Vec::new(),
+                triangle_colors: Vec::new(),
+                color: [0., 1., 0., 1.],
+                selected: false,
+            })]),
+            &mut Default::default(),
+        );
+        let mesh_only = pixels(
+            &device,
+            &queue,
+            &mut pipeline,
+            &uniforms,
+            &[],
+            &Default::default(),
+        );
+        let line = |id: u64, x: f32, z: f32| {
+            WireModel::solid(
+                id.to_string(),
+                vec![[x, -0.65, z], [x, 0.65, z]],
+                [1., 0., 0., 1.],
+                false,
+            )
+        };
+        let wires = [line(1, -0.3, 0.51), line(2, 0.8, 0.51), line(3, 0.3, 0.5)];
+        let depths = (1..=3).map(|id| (id, [1.0, 0.])).collect();
+        let bytes = pixels(&device, &queue, &mut pipeline, &uniforms, &wires, &depths);
+        assert_eq!(
+            color_at(&bytes, -0.3),
+            color_at(&mesh_only, -0.3),
+            "a line behind the mesh is drawn over it, packed={packed}"
+        );
+        let [red, ..] = color_at(&bytes, 0.8);
+        assert!(red > 0, "a line beside the mesh is hidden, packed={packed}");
+        let [red, ..] = color_at(&bytes, 0.3);
+        assert!(
+            red > 0,
+            "a line on the mesh's face is hidden, packed={packed}"
+        );
+
+        let mut fill = solid_fill_at(-0.9, 0.9, 0.51, None);
+        fill.boundary =
+            std::sync::Arc::new(vec![[-0.9, -0.2], [0.9, -0.2], [0.9, 0.2], [-0.9, 0.2]]);
+        fill.fill_plane_boundary = Some(fill.boundary.clone());
+        fill.draw_depth = 1.0;
+        pipeline.upload_hatches(&device, &queue, &[fill]);
+        pipeline.compute_hatch_lod(&queue, uniforms.view_rot, glam::DVec3::ZERO, SIZE, SIZE);
+        let bytes = pixels(
+            &device,
+            &queue,
+            &mut pipeline,
+            &uniforms,
+            &[],
+            &Default::default(),
+        );
+        assert_eq!(
+            color_at(&bytes, 0.0),
+            color_at(&mesh_only, 0.0),
+            "a hatch behind the mesh is drawn over it, packed={packed}"
+        );
+        assert!(
+            color_around(&bytes, 0.8, 0.0) > 0,
+            "the hatch beside the mesh is hidden, packed={packed}"
+        );
+        assert!(
+            block_on(validation.pop()).is_none(),
+            "GPU validation failed"
+        );
+    }
+}
+
+/// The 3-D wireframe lets true depth decide between objects at different
+/// heights and keeps draw order only for objects in one plane. Seen along +Z
+/// (clip z = world z), a solid hatch at Z = 0.5 drawn late (order 1.5) lies
+/// under two lines: an edge of a 3D object a little above it (Z = 0.49, no
+/// draw order) and a line on the hatch's own plane drawn after it (order
+/// 1.6). With the whole order, as in the 2-D wireframe, the hatch moves 0.03
+/// towards the camera and covers the edge above it; in the 3-D wireframe
+/// both lines show over it.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn the_3d_wireframe_keeps_draw_order_only_within_a_plane() {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).expect("GPU adapter");
+    for packed in [false, true] {
+        let mut limits = adapter.limits();
+        if packed {
+            limits.max_storage_buffers_per_shader_stage = 0;
+        }
+        let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            required_limits: limits,
+            ..Default::default()
+        }))
+        .expect("GPU device");
+        let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let mut pipeline = Pipeline::new(&device, &queue, wgpu::TextureFormat::Rgba8Unorm);
+        let bounds = Rectangle::with_size(Size::new(SIZE as f32, SIZE as f32));
+        let mut uniforms = Uniforms::new(&Camera::default(), bounds, false);
+        uniforms.view_rot = glam::Mat4::IDENTITY;
+        uniforms.eye_high = [0.; 3];
+        uniforms.eye_low = [0.; 3];
+        let mut fill = solid_fill_at(-0.9, 0.9, 0.5, None);
+        fill.boundary =
+            std::sync::Arc::new(vec![[-0.9, -0.2], [0.9, -0.2], [0.9, 0.2], [-0.9, 0.2]]);
+        fill.fill_plane_boundary = Some(fill.boundary.clone());
+        fill.color = [0.0, 0.0, 1.0, 1.0];
+        fill.draw_depth = 1.5;
+        pipeline.upload_hatches(&device, &queue, &[fill]);
+        pipeline.compute_hatch_lod(&queue, uniforms.view_rot, glam::DVec3::ZERO, SIZE, SIZE);
+        let line = |id: u64, x: f32, z: f32| {
+            WireModel::solid(
+                id.to_string(),
+                vec![[x, -0.65, z], [x, 0.65, z]],
+                [1., 0., 0., 1.],
+                false,
+            )
+        };
+        let wires = [line(1, -0.3, 0.49), line(2, 0.3, 0.5)];
+        let depths = [(2, [1.6, 0.])].into_iter().collect();
+        let red_at = |bytes: &[u8], x: f32| color_at(bytes, x)[0];
+
+        let whole = pixels(&device, &queue, &mut pipeline, &uniforms, &wires, &depths);
+        assert_eq!(
+            red_at(&whole, -0.3),
+            0,
+            "with the whole draw order the later hatch covers the edge, packed={packed}"
+        );
+
+        pipeline.set_draw_order_share(&queue, WIREFRAME_3D_DRAW_ORDER_SHARE);
+        let wireframe_3d = pixels(&device, &queue, &mut pipeline, &uniforms, &wires, &depths);
+        assert!(
+            red_at(&wireframe_3d, -0.3) > 0,
+            "the hatch covers an edge above it, packed={packed}"
+        );
+        assert!(
+            red_at(&wireframe_3d, 0.3) > 0,
+            "the hatch covers a line drawn after it on its plane, packed={packed}"
+        );
+        assert!(
+            block_on(validation.pop()).is_none(),
+            "GPU validation failed"
+        );
+    }
+}
+
+/// Whether a pixel of the column through `ndc_x`, within three rows of
+/// `ndc_y`, has the selection tint: blue, with little red.
+fn highlight_around(bytes: &[u8], ndc_x: f32, ndc_y: f32) -> bool {
+    let x = ((ndc_x * 0.5 + 0.5) * SIZE as f32) as usize;
+    let y = ((0.5 - ndc_y * 0.5) * SIZE as f32) as usize;
+    (y - 3..=y + 3).any(|row| {
+        let offset = (row * SIZE as usize + x) * 4;
+        let [red, _, blue] = [bytes[offset], bytes[offset + 1], bytes[offset + 2]];
+        blue > 200 && red < 120
+    })
+}
+
+/// In an orthographic view the selection pass draws a highlighted line a
+/// pixel in front of where it lies. Seen along +Z (clip z = world z), two
+/// white edges lie at Z = 0.5. The highlight of the first lies 0.4 px
+/// behind it, as the chord of a thinned outline lies inside a curve, and
+/// shows over it; the second lies 3 px behind, as a line behind another
+/// does, and stays hidden. The same for a highlight that a block reference
+/// places.
+#[test]
+#[ignore = "requires a GPU adapter"]
+fn a_highlight_shows_over_its_own_edge_but_not_over_one_in_front() {
+    use crate::scene::model::instance_model::{next_source_id, RenderInstance};
+
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = block_on(instance.request_adapter(&Default::default())).expect("GPU adapter");
+    for packed in [false, true] {
+        let mut limits = adapter.limits();
+        if packed {
+            limits.max_storage_buffers_per_shader_stage = 0;
+        }
+        let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            required_limits: limits,
+            ..Default::default()
+        }))
+        .expect("GPU device");
+        let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let mut pipeline = Pipeline::new(&device, &queue, wgpu::TextureFormat::Rgba8Unorm);
+        let bounds = Rectangle::with_size(Size::new(SIZE as f32, SIZE as f32));
+        let mut uniforms = Uniforms::new(&Camera::default(), bounds, false);
+        uniforms.view_rot = glam::Mat4::IDENTITY;
+        uniforms.eye_high = [0.; 3];
+        uniforms.eye_low = [0.; 3];
+        // A pixel of the view, in world units and in clip depth alike.
+        let pixel = 2.0 / SIZE as f32;
+        uniforms.world_per_pixel = pixel;
+        let line = |id: u64, y: f32, z: f32, color: [f32; 4]| {
+            WireModel::solid(
+                id.to_string(),
+                vec![[-0.8, y, z], [0.8, y, z]],
+                color,
+                false,
+            )
+        };
+        let edges = [line(1, 0.3, 0.5, [1.; 4]), line(2, -0.3, 0.5, [1.; 4])];
+        let depths = (1..=4).map(|id| (id, [0., 0.])).collect();
+        for placed in [false, true] {
+            let mut highlights = [
+                line(3, 0.3, 0.5 + 0.4 * pixel, WireModel::SELECTED),
+                line(4, -0.3, 0.5 + 3.0 * pixel, WireModel::SELECTED),
+            ];
+            for wire in &mut highlights {
+                wire.selected = true;
+                if placed {
+                    wire.render_instance = Some(RenderInstance {
+                        source_id: next_source_id(),
+                        translation: [0.; 3],
+                    });
+                }
+            }
+            pipeline.upload_selected_wires(
+                &device,
+                &queue,
+                &[],
+                &Default::default(),
+                &Default::default(),
+                &highlights,
+                &depths,
+                Some(WireModel::SELECTED),
+                None,
+            );
+            let bytes = pixels(&device, &queue, &mut pipeline, &uniforms, &edges, &depths);
+            assert!(
+                highlight_around(&bytes, 0.0, 0.3),
+                "a highlight 0.4 px behind its edge is hidden, packed={packed} placed={placed}"
+            );
+            assert!(
+                !highlight_around(&bytes, 0.0, -0.3),
+                "a highlight 3 px behind an edge shows, packed={packed} placed={placed}"
+            );
+        }
+        assert!(
+            block_on(validation.pop()).is_none(),
+            "GPU validation failed"
+        );
+    }
+}

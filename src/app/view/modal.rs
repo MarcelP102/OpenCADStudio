@@ -60,6 +60,7 @@ impl OpenCADStudio {
             Some(K::LayerTranslator) => crate::t!("Layer Translator").into_owned(),
             Some(K::DrawingUnits) => crate::t!("Drawing Units").into_owned(),
             Some(K::Cui) => crate::tr!("cui", "title"),
+            Some(K::RibbonCustomize) => crate::tr!("ribbon-customize", "window-title"),
             Some(K::BlockDefinition) => crate::t!("Block Definition").into_owned(),
             Some(K::PdfAttach) => match self.pdf_dialogs.pdf_attach.as_ref().map(|s| s.kind) {
                 Some(document::entities::UnderlayType::Dwf) => {
@@ -90,6 +91,8 @@ impl OpenCADStudio {
             Some(K::TableCellFormat) => crate::tr!("table-cells", "format-title"),
             Some(K::TableCellWarning) => crate::tr!("table-cells", "warning-title"),
             Some(K::AnnotationScalePrompt) => crate::tr!("anno-scale-prompt", "title"),
+            Some(K::SurfaceList) if self.surface_list.as_ref().is_some_and(|s| s.clouds.is_some()) => crate::t!("Select Point Cloud").into_owned(),
+            Some(K::SurfaceDetail) => crate::t!("Surface Detail").into_owned(),
             Some(K::SurfaceList) => crate::t!("Select a Surface").into_owned(),
             Some(K::CorridorPoints) => crate::t!("Create COGO Points").into_owned(),
             Some(K::CreateSurface) => crate::t!("Create Surface").into_owned(),
@@ -100,6 +103,11 @@ impl OpenCADStudio {
             Some(K::BlockDuplicate) => crate::t!("Point Blocks with Duplicate Point Numbers Found").into_owned(),
             Some(K::DuplicatePoint) => crate::t!("Duplicate Point Number").into_owned(),
             Some(K::PointSettings) => crate::t!("Point Creation Settings").into_owned(),
+            Some(K::TraverseSettings) => crate::t!("Traverse Editor Settings").into_owned(),
+            Some(K::TraverseUnsaved) => crate::t!("Traverse Editor").into_owned(),
+            Some(K::TraverseNotice) => self.palettes.traverse_notice.as_ref().map_or_else(String::new, |n| crate::t!(n.0).into_owned()),
+            Some(K::TraverseAdjust) => crate::t!("Traverse Adjustment").into_owned(),
+            Some(K::TraverseAdjustSettings) => crate::t!("COGO Adjustment Settings").into_owned(),
             Some(K::PointGroup) => format!(
                 "{} - {}",
                 crate::t!("Point Group Properties"),
@@ -156,6 +164,7 @@ impl OpenCADStudio {
             Some(K::Plot) => crate::tr!("modal", "plot"),
             Some(K::PlotPreview) => crate::t!("Plot Preview").into_owned(),
             Some(K::PrintAll) => t!("Print All").into_owned(),
+            Some(K::MultiPlot) => t!("MultiPlot — Model Space").into_owned(),
             Some(K::LayoutManager) => crate::tr!("modal", "layout-manager"),
             Some(K::ScaleManager) => crate::tr!("modal", "scale-manager"),
             Some(K::StyleImport) => t!("Import Styles").into_owned(),
@@ -352,16 +361,17 @@ impl OpenCADStudio {
             }
             super::super::ModalKind::Options => {
                 let dirty = self.options_dirty();
-                let close_confirm = self.options_dialog.options_close_confirm;
-                sized_flow(ex, 880, 620, |flow| {
+                let close_confirm = self.options_dialog.options_restore_confirm;
+                sized_flow(ex, 1100, 760, |flow| {
                     crate::ui::window::options::view_window(
                         &self.prefs.default_save_format,
                         self.prefs.file_assoc_enabled,
                         self.prefs.show_constraint_values,
                         &self.theme.ui_theme,
                         &self.theme.theme_color_inputs,
-                        self.language,
+                        self.prefs.language,
                         self.prefs.options_tab,
+                        &self.options_dialog.search,
                         self.prefs.cursor_size,
                         crate::ui::window::options::SelectionPrefs {
                             pick_box: self.prefs.pick_box,
@@ -419,9 +429,9 @@ impl OpenCADStudio {
                             quad_on_right_click: self.prefs.quad_on_right_click,
                             quad_suppress_hover_when_selection: self
                                 .prefs.quad_suppress_hover_when_selection,
-                            quad_width: self.quad_menu.quad_width,
+                            quad_width: self.prefs.quad_width,
                             quad_command_launch: self.prefs.quad_command_launch,
-                            quad_hover_delay_ms: self.quad_menu.quad_hover_delay_ms,
+                            quad_hover_delay_ms: self.prefs.quad_hover_delay_ms,
                         },
                         crate::ui::window::options::spacemouse::view(
                             self.prefs.spacemouse,
@@ -436,7 +446,7 @@ impl OpenCADStudio {
                                 crate::gpu_backend::active_gpu(),
                             );
                             #[cfg(target_arch = "wasm32")]
-                            let page = iced::widget::Space::new().into();
+                            let page = Vec::new();
                             page
                         },
                         &self.snap_ui.snap_angle_input,
@@ -518,7 +528,7 @@ impl OpenCADStudio {
                 let state = self.drafting_settings.drafting_settings_state.as_ref();
                 let dirty = self.drafting_settings_dirty();
                 let confirm = self.drafting_settings.drafting_settings_close_confirm;
-                sized_flow(ex, 780, 500, |flow| {
+                sized_flow(ex, 1000, 600, |flow| {
                     if let Some(state) = state {
                         crate::ui::window::drafting_settings::view_window(
                             state, dirty, confirm, flow,
@@ -636,9 +646,41 @@ impl OpenCADStudio {
                         .unwrap_or_else(|| Space::new().into())
                 })
             }
+            super::super::ModalKind::RibbonCustomize => {
+                let state = self.menus.ribbon_customize.as_ref()?;
+                let panels = self.ribbon.custom_panels();
+                let suggestions = crate::ui::window::ribbon_customize::suggestions(
+                    &state.draft,
+                    &self.command_line.dynamic_commands,
+                    &self.command_aliases,
+                );
+                let commands = self.ribbon.user_commands();
+                let taken: Vec<_> = commands
+                    .iter()
+                    .map(|command| self.taken_name_note(&command.name))
+                    .collect();
+                let width = crate::ui::window::ribbon_customize::DIALOG_WIDTH;
+                let height = crate::ui::window::ribbon_customize::DIALOG_HEIGHT;
+                let keys = state.keys.then(|| self.keys_view(state.keys_selected));
+                let aliases = state.aliases.then(|| self.aliases_view());
+                let does = |command: &str| self.command_does(command);
+                sized_flow_min(ex, width, height as u16, |flow| {
+                    crate::ui::window::ribbon_customize::view_window(
+                        state,
+                        &suggestions,
+                        panels,
+                        commands,
+                        &taken,
+                        keys.as_ref(),
+                        aliases.as_ref(),
+                        &does,
+                        flow,
+                    )
+                })
+            }
             super::super::ModalKind::DrawingUnits => {
                 let state = self.dialogs.drawing_units.as_ref()?;
-                sized_flow(ex, 560, 420, |flow| {
+                sized_flow(ex, 640, 540, |flow| {
                     crate::ui::window::drawing_units::view_window(state, flow)
                 })
             }
@@ -842,6 +884,30 @@ impl OpenCADStudio {
             super::super::ModalKind::PointGroup => {
                 let state = self.point_ui.point_tools.point_group.as_ref()?;
                 sized_flow(ex, 780, 560, |flow| crate::ui::window::point_group::view(state, flow))
+            }
+            super::super::ModalKind::TraverseSettings => {
+                let state = self.palettes.traverse_settings.as_ref()?;
+                sized_flow(ex, 620, 420, |flow| crate::ui::traverse_editor::view_settings(state, flow))
+            }
+            super::super::ModalKind::TraverseUnsaved => {
+                let pending = self.palettes.traverse.pending?;
+                sized_flow(ex, 780, 240, |flow| crate::ui::traverse_editor::view_unsaved(pending, flow))
+            }
+            super::super::ModalKind::TraverseNotice => {
+                let (_, message, icon) = self.palettes.traverse_notice.as_ref()?;
+                sized_flow(ex, 460, 170, |flow| crate::ui::traverse_editor::view_notice(message, *icon, flow))
+            }
+            super::super::ModalKind::TraverseAdjust => {
+                let state = self.palettes.traverse_adjust.as_ref()?;
+                sized_flow(ex, 1080, 720, |flow| crate::ui::window::traverse_adjust::view(state, flow))
+            }
+            super::super::ModalKind::TraverseAdjustSettings => {
+                let state = self.palettes.traverse_adjust_settings.as_ref()?;
+                sized_flow(ex, 560, 520, |flow| crate::ui::window::traverse_adjust::view_settings(state, flow))
+            }
+            super::super::ModalKind::SurfaceDetail => {
+                let state = self.surface_detail.as_ref()?;
+                sized_flow(ex, 460, 300, |flow| crate::ui::window::surface_detail::view(state, flow))
             }
             super::super::ModalKind::SurfaceList => {
                 let state = self.surface_list.as_ref()?;
@@ -1094,17 +1160,17 @@ impl OpenCADStudio {
                 sized_flow(ex, 720, 420, |flow| {
                     crate::ui::window::layer_state_manager::view_window(
                         states.clone(),
-                        self.layer_manager.layer_state_selected.as_deref(),
-                        &self.layer_manager.layer_state_name_buf,
-                        &self.layer_manager.layer_state_description_buf,
-                        &self.layer_manager.layer_state_filter,
+                        self.layer_manager.layer_state.selected.as_deref(),
+                        &self.layer_manager.layer_state.name_buf,
+                        &self.layer_manager.layer_state.description_buf,
+                        &self.layer_manager.layer_state.filter,
                         flow,
                     )
                 })
             }
             super::super::ModalKind::LayerStateEditor => {
                 let tab = &self.tabs[self.active_tab];
-                if let Some(state) = self.layer_manager.layer_state_edit_draft.as_ref() {
+                if let Some(state) = self.layer_manager.layer_state.edit_draft.as_ref() {
                     let mut linetypes: Vec<String> = tab
                         .scene
                         .session.document
@@ -1132,8 +1198,8 @@ impl OpenCADStudio {
                         move |flow| {
                             crate::ui::window::layer_state_manager::view_editor(
                                 state,
-                                &self.layer_manager.layer_state_edit_filter,
-                                self.layer_manager.layer_state_edit_color_open,
+                                &self.layer_manager.layer_state.edit_filter,
+                                self.layer_manager.layer_state.edit_color_open,
                                 std::sync::Arc::clone(&linetypes),
                                 flow,
                             )
@@ -1162,6 +1228,9 @@ impl OpenCADStudio {
                     self.plot_ui.plot_dialog.printer.as_deref(),
                     flow,
                 )
+            }),
+            super::super::ModalKind::MultiPlot => sized_flow(ex, 680, 560, |flow| {
+                crate::ui::window::multiplot::view_window(&self.multiplot, flow)
             }),
             super::super::ModalKind::LayoutManager => {
                 let i = self.active_tab;
@@ -1698,7 +1767,7 @@ impl OpenCADStudio {
                             styles: styles.clone(),
                             selected: &self.table_style_manager.tablestyle_selected,
                             current: &tab.scene.session.document.header.current_table_style_name,
-                            style: selected_style,
+                            style: (selected_style).map(|b| &**b),
                             tab: self.table_style_manager.tablestyle_tab,
                             compare_name: compare_name.clone(),
                             compare_opts: compare_opts.clone(),
@@ -1739,7 +1808,7 @@ impl OpenCADStudio {
                                 .and_then(|style| style.template())
                                 .and_then(|handle| tab.scene.session.document.objects.get(&handle))
                                 .and_then(|object| match object {
-                                    ObjectType::TableTemplate(table) => Some(table),
+                                    ObjectType::TableTemplate(table) => Some(&**table),
                                     _ => None,
                                 }),
                             rename_active: self.style_manager.style_rename.as_deref(),
@@ -1765,7 +1834,8 @@ impl OpenCADStudio {
                     })
                     .collect();
                 styles.sort_by_key(|(name, _)| name.to_lowercase());
-                let used: Vec<document::Handle> = doc
+                // A set: the lookup below runs once per object of the drawing.
+                let used: std::collections::HashSet<document::Handle> = doc
                     .entities()
                     .filter_map(|entity| match entity {
                         document::EntityType::MultiLeader(leader) => leader.style_handle,
@@ -1862,7 +1932,7 @@ impl OpenCADStudio {
                             in_use: in_use.clone(),
                             selected: &self.style_dialogs.mleaderstyle_selected,
                             current: &tab.active_mleader_style,
-                            style,
+                            style: style.map(|b| &**b),
                             landing_distance: &self.mleader_style_dialog.mls_landing_distance,
                             landing_gap: &self.mleader_style_dialog.mls_landing_gap,
                             arrowhead_size: &self.mleader_style_dialog.mls_arrowhead_size,
@@ -1925,7 +1995,10 @@ impl OpenCADStudio {
                         crate::io::format_for_version(version, is_dxf)
                     })
                     .unwrap_or_else(|| "DWG".to_string());
-                automatic_flow(ex, |flow| {
+                // A set width: the message wraps at the same width when it
+                // is measured and when it is drawn, so the buttons below it
+                // are inside the window it opens (#4309).
+                sized_flow_min(ex, 560.0, 400, |flow| {
                     aec_drop_dialog_window(
                         self.save_warnings.aec_drop_count,
                         &self.save_dialog.save_dialog_format,
@@ -2128,7 +2201,19 @@ impl OpenCADStudio {
         })
     }
 
-    fn shortcuts_modal_content<'s>(&'s self, ex: iced::Vector) -> Element<'s, Message> {
+    /// What the application finds out about the shortcut editor's rows:
+    /// keys taken twice, commands it cannot run, the row offering
+    /// suggestions and those suggestions.
+    #[allow(clippy::type_complexity)]
+    fn shortcut_findings(
+        &self,
+    ) -> (
+        rustc_hash::FxHashSet<String>,
+        Vec<(String, String)>,
+        rustc_hash::FxHashSet<String>,
+        Option<usize>,
+        Vec<String>,
+    ) {
         // Keys claimed by two rows — the cells turn red and a persistent
         // warning names the command already using each key.
         let (duplicate_set, duplicate_conflicts) = duplicate_rows(
@@ -2136,7 +2221,7 @@ impl OpenCADStudio {
             crate::app::shortcuts::normalize_key,
         );
         // Commands the dispatcher can't run: not a registered command,
-        // plugin command, alias, or input action.
+        // plugin command, alias, user command, or input action.
         let valid: rustc_hash::FxHashSet<String> = crate::command::all_registered_command_names()
             .into_iter()
             .map(str::to_uppercase)
@@ -2147,6 +2232,12 @@ impl OpenCADStudio {
                     .map(|cmd| cmd.to_uppercase()),
             )
             .chain(self.command_aliases.keys().cloned())
+            .chain(
+                self.ribbon
+                    .user_commands()
+                    .iter()
+                    .map(|command| command.name.to_uppercase()),
+            )
             .chain(
                 crate::app::shortcuts::INPUT_ACTIONS
                     .iter()
@@ -2174,6 +2265,108 @@ impl OpenCADStudio {
                 &self.command_aliases,
             )
         });
+        (
+            duplicate_set,
+            duplicate_conflicts,
+            unknown_set,
+            suggest_row,
+            suggestions,
+        )
+    }
+
+    /// The Keyboard shortcuts page of Customize User Interface.
+    fn keys_view(&self, selected: Option<usize>) -> crate::ui::window::shortcuts::KeysView<'_> {
+        let (duplicate_keys, duplicate_conflicts, unknown_commands, suggest_row, suggestions) =
+            self.shortcut_findings();
+        crate::ui::window::shortcuts::KeysView {
+            rows: &self.shortcut_editor.shortcut_editor_rows,
+            filter: &self.shortcut_editor.shortcut_filter,
+            capture_row: self.shortcut_editor.shortcut_capture_row,
+            suggest_row,
+            suggestions,
+            pending_add: self.shortcut_editor.shortcut_pending_add,
+            reset_confirm: self.shortcut_editor.shortcut_reset_confirm,
+            duplicate_keys,
+            duplicate_conflicts,
+            unknown_commands,
+            selected,
+            dirty: self.shortcut_editor_dirty(),
+        }
+    }
+
+    /// The Command aliases page of Customize User Interface: the alias
+    /// editor's rows with the aliases used twice and the unknown commands.
+    fn aliases_view(&self) -> crate::ui::window::alias_editor::AliasView<'_> {
+        let rows = &self.alias_editor.alias_editor_rows;
+        let (duplicate_aliases, _) = duplicate_rows(rows, |alias| alias.trim().to_uppercase());
+        let unknown_commands = self.unknown_alias_commands();
+        crate::ui::window::alias_editor::AliasView {
+            rows,
+            filter: &self.alias_editor.alias_filter,
+            pending_add: self.alias_editor.alias_pending_add,
+            reset_confirm: self.alias_editor.alias_reset_confirm,
+            duplicate_aliases,
+            unknown_commands,
+            import_report: &self.alias_editor.alias_import_report,
+            dirty: self.alias_editor_dirty(),
+        }
+    }
+
+    /// Commands of the alias editor's rows the dispatcher can't run: not a
+    /// registered command, plugin command, or input action.
+    fn unknown_alias_commands(&self) -> rustc_hash::FxHashSet<String> {
+        let valid: rustc_hash::FxHashSet<String> = crate::command::all_registered_command_names()
+            .into_iter()
+            .map(str::to_uppercase)
+            .chain(
+                self.command_line
+                    .dynamic_commands
+                    .iter()
+                    .map(|cmd| cmd.to_uppercase()),
+            )
+            .chain(
+                crate::app::shortcuts::INPUT_ACTIONS
+                    .iter()
+                    .map(|action| action.to_string()),
+            )
+            .collect();
+        self.alias_editor
+            .alias_editor_rows
+            .iter()
+            .filter_map(|(_, command)| {
+                let command = command.trim();
+                (!command.is_empty() && !valid.contains(command)).then(|| command.to_string())
+            })
+            .collect()
+    }
+
+    /// What `command` does, in a few words: a user's command's tooltip or
+    /// label, a built-in one's ribbon name, or what an alias stands for.
+    fn command_does(&self, command: &str) -> String {
+        let command = command.trim();
+        if command.is_empty() {
+            return String::new();
+        }
+        if let Some(own) = crate::ui::user_commands::find(self.ribbon.user_commands(), command) {
+            return [&own.tooltip, &own.label]
+                .into_iter()
+                .find(|s| !s.trim().is_empty())
+                .cloned()
+                .unwrap_or_else(|| crate::tr!("ribbon-customize", "my-command"));
+        }
+        let upper = command.to_ascii_uppercase();
+        if let Some((label, _)) = crate::modules::registry::ribbon_commands().get(&upper) {
+            return crate::t!(label).into_owned();
+        }
+        if let Some(target) = self.command_aliases.get(&upper) {
+            return format!("= {target}");
+        }
+        String::new()
+    }
+
+    fn shortcuts_modal_content<'s>(&'s self, ex: iced::Vector) -> Element<'s, Message> {
+        let (duplicate_set, duplicate_conflicts, unknown_set, suggest_row, suggestions) =
+            self.shortcut_findings();
         let width = crate::ui::window::shortcuts::SHORTCUTS_WIDTH;
         sized_flow_min(ex, width, 520, |flow| {
             crate::ui::window::shortcuts::view_window(
@@ -2226,6 +2419,7 @@ impl OpenCADStudio {
         sized_flow(ex, 480, 520, |flow| {
             crate::ui::window::alias_editor::view_window(
                 &self.alias_editor.alias_editor_rows,
+                &self.alias_editor.alias_filter,
                 &self.alias_editor.alias_import_report,
                 self.alias_editor.alias_pending_add,
                 self.alias_editor.alias_reset_confirm,

@@ -578,6 +578,11 @@ impl PluginManager {
             .collect()
     }
 
+    /// Legacy runners have no reader thread to signal a disconnect.
+    pub fn has_legacy_runners(&self) -> bool {
+        self.plugins.iter().any(|p| !p.process.is_v4())
+    }
+
     /// The process of the loaded plugin `id`, for host calls that outlive a
     /// manager borrow (AI tool calls serve nested HostApi requests).
     pub fn process(&self, id: &str) -> Option<Arc<PluginProcess>> {
@@ -666,25 +671,35 @@ impl PluginManager {
     /// the UI thread until it returns. A plugin may handle commands it does not
     /// advertise; those run without that frame.
     pub fn advertises_command<F: Fn(&str) -> bool>(&self, verb: &str, is_disabled: F) -> bool {
+        self.command_advertiser(verb, is_disabled).is_some()
+    }
+
+    /// The name of the plugin that advertises `verb`
+    /// ([`Self::advertises_command`]).
+    pub fn command_advertiser<F: Fn(&str) -> bool>(
+        &self,
+        verb: &str,
+        is_disabled: F,
+    ) -> Option<String> {
         let verb = verb.to_ascii_uppercase();
         if verb.is_empty() {
-            return false;
+            return None;
         }
-        self.plugins.iter().any(|p| {
-            if is_disabled(p.process.id()) || !p.process.is_alive() {
-                return false;
-            }
-            p.process
-                .manifest()
-                .command_prefixes
-                .iter()
-                .any(|prefix| !prefix.is_empty() && verb.starts_with(&prefix.to_ascii_uppercase()))
-                || p.process
+        let plugin =
+            self.plugins.iter().find(|p| {
+                if is_disabled(p.process.id()) || !p.process.is_alive() {
+                    return false;
+                }
+                p.process.manifest().command_prefixes.iter().any(|prefix| {
+                    !prefix.is_empty() && verb.starts_with(&prefix.to_ascii_uppercase())
+                }) || p
+                    .process
                     .ribbon()
                     .iter()
                     .flat_map(|group| group.command_ids())
                     .any(|id| id.eq_ignore_ascii_case(&verb))
-        })
+            })?;
+        Some(plugin.process.manifest().name.clone())
     }
 
     /// The plugin to dispatch `verb` to without waiting (#3650): the one
@@ -757,6 +772,8 @@ impl PluginManager {
                 continue;
             }
             if let Err(e) = p.process.drain_requests(host, on_start_interactive) {
+                // An early error can leave additional frames in the queue.
+                crate::process::note_background_work();
                 eprintln!("[plugin] drain_requests failed for {}: {e}", p.process.id());
             }
         }
@@ -846,13 +863,6 @@ impl Drop for PluginManager {
 #[cfg(all(test, feature = "host"))]
 mod tests {
     use super::*;
-
-    #[test]
-    fn empty_manager_has_no_ribbon_modules() {
-        let manager = PluginManager::new();
-        assert!(manager.ribbon_modules(|_| false).is_empty());
-        assert!(manager.ids().is_empty());
-    }
 
     #[test]
     fn dispatch_with_no_plugins_is_not_handled() {

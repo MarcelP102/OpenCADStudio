@@ -637,7 +637,7 @@ pub(crate) fn plot_links(scene: &crate::scene::Scene) -> Vec<crate::output::plot
         if viewport.common.owner_handle != owner || !viewport.is_on() {
             continue;
         }
-        let Some(frame) = scene.viewport_frame(handle) else {
+        let Some(frame) = scene.viewport_frame(handle).filter(|f| f.is_plan()) else {
             continue;
         };
         let (cx, cy) = (viewport.center.x, viewport.center.y);
@@ -1648,7 +1648,9 @@ impl OpenCADStudio {
         if selected.is_empty() {
             return Err(crate::t!("Select at least one layout.").into_owned());
         }
+        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut pages = self.plot_layout_pages(&selected)?;
+        #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
         let names: Vec<String> = selected.into_iter().map(|(name, _)| name).collect();
         #[cfg(not(target_arch = "wasm32"))]
         link_layouts_within(
@@ -3890,6 +3892,7 @@ impl OpenCADStudio {
                         .collect()
                 })
                 .unwrap_or_default(),
+            job_name: Some(self.active_stem("")),
         }
     }
 

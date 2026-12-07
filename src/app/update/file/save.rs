@@ -446,12 +446,11 @@ impl OpenCADStudio {
         // STL gets the highest-resolution LOD (slot 0) so the
         // exported geometry isn't downgraded by the view-dependent
         // mesh LOD ladder used for rendering.
-        let meshes: Vec<crate::scene::model::mesh_model::MeshModel> = self.tabs[i]
-            .scene
-            .models.meshes
-            .values()
-            .filter_map(|s| s.lods.first().cloned())
-            .collect();
+        let meshes: Vec<crate::scene::model::mesh_model::MeshModel> =
+            exported_mesh_handles(&self.tabs[i].scene)
+                .into_iter()
+                .filter_map(|h| self.tabs[i].scene.models.meshes.get(&h)?.lods.first().cloned())
+                .collect();
         let worker_path = path.clone();
         background_task(
             crate::t!("STL export"),
@@ -472,8 +471,7 @@ impl OpenCADStudio {
         // Every object with a 3D mesh, in handle order: its ACIS data (lifted
         // on the worker) for an exact B-rep, and the full-resolution mesh
         // (LOD 0; see StlExportPath above) to fall back on.
-        let mut handles: Vec<_> = scene.models.meshes.keys().copied().collect();
-        handles.sort_unstable_by_key(|h| h.value());
+        let handles = exported_mesh_handles(scene);
         let objects: Vec<_> = handles
             .into_iter()
             .filter_map(|handle| {
@@ -532,11 +530,20 @@ impl OpenCADStudio {
     pub(in crate::app) fn on_fbx_export_path_some(&mut self, path: std::path::PathBuf) -> Task<Message> {
         let i = self.active_tab;
         // Export uses LOD 0 (full resolution); see StlExportPath above.
-        let meshes: Vec<crate::scene::model::mesh_model::MeshModel> = self.tabs[i]
-            .scene
-            .models.meshes
-            .values()
-            .filter_map(|s| s.lods.first().cloned())
+        // Each mesh is named after its entity handle and grouped under its
+        // layer (#4045).
+        let scene = &self.tabs[i].scene;
+        let meshes: Vec<_> = exported_mesh_handles(scene)
+            .into_iter()
+            .filter_map(|h| {
+                let mesh = scene.models.meshes.get(&h)?.lods.first()?.clone();
+                let layer = scene
+                    .session
+                    .document
+                    .get_entity(h)
+                    .map_or_else(|| "0".to_string(), |e| e.common().layer.clone());
+                Some((mesh, format!("Mesh_{:X}", h.value()), layer))
+            })
             .collect();
         let header = &self.tabs[i].scene.session.document.header;
         // Centimetres per drawing unit (INSUNITS); unitless metric drawings
@@ -555,8 +562,15 @@ impl OpenCADStudio {
         background_task(
             crate::t!("FBX export"),
             move || {
-                let mesh_refs: Vec<_> = meshes.iter().collect();
-                let bytes = crate::io::fbx::build_fbx(&mesh_refs, unit_cm)
+                let items: Vec<_> = meshes
+                    .iter()
+                    .map(|(mesh, name, layer)| crate::io::fbx::FbxMesh {
+                        mesh,
+                        name: name.clone(),
+                        layer: layer.clone(),
+                    })
+                    .collect();
+                let bytes = crate::io::fbx::build_fbx(&items, unit_cm)
                     .ok_or_else(|| "no mesh data to export".to_string())?;
                 write_export(&worker_path, &bytes)
             },
@@ -607,6 +621,7 @@ impl OpenCADStudio {
     /// so without this a Save As left them naming the file the drawing came
     /// from (and a new drawing stuck on `Drawing1.dwg`). The save event is
     /// re-raised so the displayed text follows the new name.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn adopt_saved_path(&mut self, i: usize, path: &std::path::Path) {
         self.tabs[i].scene.session.document.source_path = Some(path.to_string_lossy().into_owned());
         self.tabs[i].scene.update_fields(2, None);
@@ -729,7 +744,7 @@ impl OpenCADStudio {
                 crate::io::thumbnail::from_screenshot(
                     screenshot,
                     bounds,
-                    version >= document::DxfVersion::AC1027,
+                    version >= document::DxfVersion::AC1027 && !ext.eq_ignore_ascii_case("dxf"),
                 )
             })
         });
@@ -1275,8 +1290,10 @@ impl OpenCADStudio {
         let epoch = self.tabs[i].scene.epochs.geometry_epoch;
         let revision = self.tabs[i].edit_revision;
         let camera_generation = self.tabs[i].scene.epochs.camera_generation;
+        // A DXF's THUMBNAILIMAGE is a bitmap; a DWG from 2013 on stores a PNG.
+        let dxf = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("dxf"));
         let thumbnail = (purpose != crate::app::SavePurpose::Autosave && i == self.active_tab)
-            .then_some(version >= document::DxfVersion::AC1027);
+            .then_some(version >= document::DxfVersion::AC1027 && !dxf);
         let capture_bounds = thumbnail.and_then(|_| {
             crate::ui::wrap_bar::dropdown_bounds(crate::app::view::VIEWPORT_CAPTURE_BOUNDS_ID)
         });
@@ -2643,4 +2660,23 @@ impl OpenCADStudio {
         ));
     }
 
+}
+
+/// Handles of the 3D meshes the STL / STEP / FBX exports write, in handle
+/// order: only those drawn on screen, so invisible entities (hidden DGN
+/// helpers, #4044) and objects on off or frozen layers stay out.
+fn exported_mesh_handles(scene: &crate::scene::Scene) -> Vec<document::Handle> {
+    let mut handles: Vec<_> = scene
+        .models
+        .meshes
+        .keys()
+        .copied()
+        .filter(|&h| {
+            scene.session.document.get_entity(h).is_none_or(|entity| {
+                scene.entity_visible_for_offscreen(entity, false, None, None, None)
+            })
+        })
+        .collect();
+    handles.sort_unstable_by_key(|h| h.value());
+    handles
 }

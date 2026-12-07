@@ -91,6 +91,8 @@ pub struct StatusBarLayoutState<'a> {
     /// A plugin command that is about to run or running (#3650). `None`
     /// hides the pill.
     pub plugin_busy: Option<PluginBusy<'a>>,
+    /// Text plugins show, one pill per slot.
+    pub plugin_status: Vec<&'a str>,
 }
 
 /// A running plugin command as the status bar shows it.
@@ -215,6 +217,7 @@ impl StatusBar {
             constraint_status,
             geo_system,
             plugin_busy,
+            plugin_status,
         } = layout;
         let StatusBarModes {
             grid,
@@ -394,6 +397,9 @@ impl StatusBar {
                 )))),
                 None => {}
             }
+        }
+        for line in plugin_status {
+            pills.push(status_pill(crate::ui::text_util::elide(line, BUSY_LINE_CHARS)));
         }
         if vis(StatusPill::SpaceMouse) {
             if let Some(pill) = spacemouse {

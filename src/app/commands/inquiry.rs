@@ -281,6 +281,13 @@ impl OpenCADStudio {
                     document::EntityType::Dimension(d) => Some(d.base().style_name.clone()),
                     _ => None,
                 },
+                // A block reference template adopts the block name: a new
+                // reference of the same definition is drawn through the typed
+                // insert command (ADDSELECTED, issue #239).
+                match e {
+                    document::EntityType::Insert(ins) => Some(ins.block_name.clone()),
+                    _ => None,
+                },
             )
         });
         let Some((
@@ -293,6 +300,7 @@ impl OpenCADStudio {
             lt_scale,
             lw,
             template_dimstyle,
+            template_block,
         )) = info
         else {
             self.command_line
@@ -300,9 +308,35 @@ impl OpenCADStudio {
             return Task::none();
         };
         let Some(verb) = verb else {
-            self.command_line.push_error(
-                crate::tf!("ADDSELECTED: creating a new {kind} is not supported.").as_ref(),
+            // A block reference is created by a typed insert command seeded
+            // with the template's definition name. Never route the name through
+            // a command string: DWG-loaded names are not guaranteed to have
+            // passed validate_block_name.
+            let Some(block_name) = template_block else {
+                self.command_line.push_error(
+                    crate::tf!("ADDSELECTED: creating a new {kind} is not supported.").as_ref(),
+                );
+                return Task::none();
+            };
+            if self.tabs[i].scene.session.document.block_records.get(&block_name).is_none() {
+                self.command_line.push_error(
+                    crate::tf!("ADDSELECTED: block \"{block_name}\" is not defined in this drawing.").as_ref(),
+                );
+                return Task::none();
+            }
+            let preview = self.tabs[i].scene.block_preview_wires(&block_name);
+            let units = self.tabs[i]
+                .scene.session.document.header
+                .insertion_units
+                .to_string();
+            let cmd = crate::modules::insert::insert_block::InsertBlockCommand::classic_for_block(
+                block_name,
+                preview,
+                units,
             );
+            self.command_line.set_step_options(cmd.options());
+            self.command_line.push_info(&crate::command::CadCommand::prompt(&cmd));
+            self.tabs[i].active_cmd = Some(Box::new(cmd));
             return Task::none();
         };
 
@@ -954,7 +988,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// ADDSELECTED — draw a new object of the same type as the selected
 /// one, inheriting its general properties. (#239)
 fn start_addselected(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
-    return Some(app.cmd_add_selected(i));
+    Some(app.cmd_add_selected(i))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -965,7 +999,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// QSELECT builds a selection set from one or a few conditions;
 /// FILTER is the advanced one, with groups and NOT (#2611).
 fn start_qselect(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::QSelect(QSelectMsg::Open)));
+    Some(Task::done(Message::QSelect(QSelectMsg::Open)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1250,7 +1284,7 @@ fn start_splinedit(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opt
             if app.reject_locked_edit(i, *handle) {
                 return Some(Task::none());
             }
-            cmd_obj.inject_picked_entity(entity);
+            if let Some(c) = cmd_obj.pick_injection_mut() { c.inject_picked_entity(entity) }
             cmd_obj.on_entity_pick(*handle, glam::DVec3::ZERO);
         }
     }
@@ -1854,9 +1888,9 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 });
 
 fn start_filter(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::FilterDialog(
+    Some(Task::done(Message::FilterDialog(
         crate::app::filter_dialog::FilterMsg::Open(None),
-    )));
+    )))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1982,7 +2016,18 @@ fn start_massprop(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opti
             }
         }
     }
-    Some(app.finish_dispatch(command_text))
+    // The report runs past the few overlay lines (a solid's Volume line
+    // scrolled out of sight, #4004): show it in the expanded history.
+    let finish = app.finish_dispatch(command_text);
+    if app.command_line.history_open {
+        return Some(finish);
+    }
+    Some(Task::batch([
+        finish,
+        Task::done(Message::CommandHistory(
+            crate::ui::command_line::CommandHistoryMsg::Toggle,
+        )),
+    ]))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -1996,8 +2041,20 @@ fn start_dataextraction_2(app: &mut OpenCADStudio, command_text: &str, _i: usize
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DATAEXTRACTION", "EATTEXT", "ATTEXT"],
+    names: &["DATAEXTRACTION", "EATTEXT"],
     start: start_dataextraction_2,
+});
+
+/// ATTEXT works on an unsaved drawing: it keeps its settings in memory
+/// instead of writing a `.dxex` file next to the drawing.
+fn start_attext(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
+    app.open_attext();
+    Some(app.finish_dispatch(command_text))
+}
+
+inventory::submit!(crate::app::commands::AppCommandStart {
+    names: &["ATTEXT"],
+    start: start_attext,
 });
 
 fn start_findall(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
@@ -2185,7 +2242,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// FIND <search> REPLACE <rep> — replace first occurrence (case-insensitive)
 /// FINDALL <search> REPLACE <rep> — replace all occurrences
 fn start_find(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(Task::done(Message::Find(FindMsg::Open)));
+    Some(Task::done(Message::Find(FindMsg::Open)))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2212,7 +2269,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// spaces inside the expression don't end the input.
 /// QUICKCALC / QC show or hide the QuickCalc pallet.
 fn start_quickcalc(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(app.toggle_quick_calc());
+    Some(app.toggle_quick_calc())
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2222,7 +2279,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 /// ASSISTANT shows or hides the Assistant pallet.
 fn start_assistant(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(app.toggle_assistant());
+    Some(app.toggle_assistant())
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2231,7 +2288,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 });
 
 fn start_btestblock(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
-    return Some(app.open_block_test(i));
+    Some(app.open_block_test(i))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -2240,7 +2297,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 });
 
 fn start_bclosetestblock(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
-    return Some(app.close_block_test(i));
+    Some(app.close_block_test(i))
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {

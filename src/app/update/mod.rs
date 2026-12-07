@@ -217,25 +217,21 @@ mod dynamic;
 pub(in crate::app) mod file;
 mod graphic_attributes;
 mod interface_settings;
-mod keytips;
 pub(in crate::app) mod linetype_manager;
 pub(in crate::app) mod mleader_style;
 mod dimstyle_dialog;
-mod title_bar;
 pub(super) mod tool_palettes;
 pub(in crate::app) use file::background_task;
 #[cfg(not(target_arch = "wasm32"))]
 pub(in crate::app) use file::native_paths_match;
 #[cfg(not(target_arch = "wasm32"))]
 pub(in crate::app) use file::panic_detail;
-mod page_setup_import;
 #[cfg(not(target_arch = "wasm32"))]
 pub(in crate::app) mod panic_guard;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod panic_guard_tests;
 #[cfg(not(target_arch = "wasm32"))]
 mod plugin_grips;
-mod prop_commit;
 #[cfg(not(target_arch = "wasm32"))]
 pub(in crate::app) use plugin_grips::SETTLE_WATCHDOG;
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -295,6 +291,8 @@ impl OpenCADStudio {
     pub(in crate::app) fn close_active_modal(&mut self) {
         self.mark_startup_modal_shown();
         use super::ModalKind::*;
+        let mut back_to_surface = false;
+        let mut back_to_traverse = false;
         #[cfg(not(target_arch = "wasm32"))]
         if self.active_modal == Some(DocxDrop) {
             self.dialogs.import_dialogs.docx_drop = None;
@@ -312,6 +310,9 @@ impl OpenCADStudio {
         }
         // The floating FILTER, Quick Select and Import layers windows close
         // with their drawing (their ✕ and Esc go through their own Cancel).
+        if self.active_modal == Some(MultiPlot) {
+            self.clear_multiplot_preview();
+        }
         if self.active_modal == Some(Filter) && self.dialogs.filter_dialog.take().is_some() {
             self.filter_refresh_live();
         }
@@ -343,7 +344,7 @@ impl OpenCADStudio {
         if self.active_modal == Some(Options) {
             if let Some(parent) = self.options_dialog.options_parent.take() {
                 self.options_dialog.options_saved = None;
-                self.options_dialog.options_close_confirm = false;
+                self.options_dialog.options_restore_confirm = false;
                 self.active_modal = Some(parent);
                 return;
             }
@@ -447,7 +448,7 @@ impl OpenCADStudio {
         }
         if self.active_modal == Some(Options) {
             self.options_dialog.options_saved = None;
-            self.options_dialog.options_close_confirm = false;
+            self.options_dialog.options_restore_confirm = false;
         }
         #[cfg(not(target_arch = "wasm32"))]
         if self.active_modal == Some(FileInUse) {
@@ -521,6 +522,25 @@ impl OpenCADStudio {
             // Cancel or ✕ ends the command that asked (measured).
             // Cancel or ✕ drops the window; what Apply wrote stays.
             Some(PointGroup) => self.point_ui.point_tools.point_group = None,
+            Some(TraverseSettings) => self.palettes.traverse_settings = None,
+            // ✕ is Cancel: nothing is done and the rows stay.
+            Some(TraverseUnsaved) => self.palettes.traverse.pending = None,
+            // A message from the adjustment window closes back onto it.
+            Some(TraverseNotice) => {
+                self.palettes.traverse_notice = None;
+                back_to_traverse = self.palettes.traverse_adjust.is_some();
+            }
+            Some(TraverseAdjust) => {
+                self.palettes.traverse_adjust = None;
+                // The adjustment's preview leaves with the window; the
+                // editor's labels stay.
+                self.traverse_adjust_preview();
+            }
+            // Settings close back onto the adjustment window.
+            Some(TraverseAdjustSettings) => {
+                self.palettes.traverse_adjust_settings = None;
+                back_to_traverse = self.palettes.traverse_adjust.is_some();
+            }
             Some(PointSettings) => self.point_ui.point_tools.settings = None,
             Some(CorridorPoints) => self.point_ui.point_tools.corridor = None,
             Some(CreateSurface) => self.dialogs.surface_dialogs.create = None,
@@ -535,9 +555,15 @@ impl OpenCADStudio {
                 self.point_ui.point_tools.duplicate = None;
                 self.point_ui.point_tools.legacy_job = None;
             }
+            Some(SurfaceDetail) => self.surface_detail = None,
             Some(SurfaceList) => {
-                if self.surface_list.take().is_some() {
-                    let _ = self.apply_cmd_result(crate::command::CmdResult::Cancel);
+                match self.surface_list.take() {
+                    // The point cloud list goes back to its window.
+                    Some(s) if s.clouds.is_some() => back_to_surface = true,
+                    Some(_) => {
+                        let _ = self.apply_cmd_result(crate::command::CmdResult::Cancel);
+                    }
+                    None => {}
                 }
             }
             // Esc or ✕ on the text style question changes the style, as Yes.
@@ -580,11 +606,7 @@ impl OpenCADStudio {
                 self.shortcut_editor.shortcut_reset_confirm = false;
                 self.shortcut_editor.shortcut_close_confirm = false;
             }
-            Some(LayerStateEditor) => {
-                self.layer_manager.layer_state_edit_draft = None;
-                self.layer_manager.layer_state_edit_filter.clear();
-                self.layer_manager.layer_state_edit_color_open = None;
-            }
+            Some(LayerStateEditor) => self.layer_manager.layer_state.close_editor(),
             Some(PluginDialog) => self.plugins.plugin_dialog_state = None,
             Some(Recovery) => self.file_jobs.recovery_report = None,
             _ => {}
@@ -605,6 +627,12 @@ impl OpenCADStudio {
         };
         // Recentre / reset the size of the next dialog and drop any drag.
         self.reset_modal_geometry();
+        if back_to_surface {
+            self.active_modal = Some(CreateSurface);
+        }
+        if back_to_traverse {
+            self.active_modal = Some(TraverseAdjust);
+        }
         // A 3D Studio import that just ran (or is stopped from its
         // material window) reports each texture map it did not find.
         if !self.dialogs.import_dialogs.tds_maps.is_empty() {
@@ -1212,6 +1240,18 @@ impl OpenCADStudio {
             {
                 return self.update(Message::Wblock(WblockMsg::Apply));
             }
+            // The help key opens the page of the dialog that is up.
+            if let Message::Shortcut(ShortcutMsg::Pressed(key)) = &msg {
+                if self
+                    .shortcut_editor
+                    .shortcut_bindings
+                    .get(key)
+                    .is_some_and(|action| action.eq_ignore_ascii_case("HELP"))
+                {
+                    let topic = self.help_context();
+                    return self.open_help(topic.as_deref());
+                }
+            }
             if is_modal_blocked_key_msg(&msg) {
                 return Task::none();
             }
@@ -1365,10 +1405,12 @@ impl OpenCADStudio {
         let prompt = self
             .plugin_frame_prompt()
             .or_else(|| {
-                self.tabs[self.active_tab]
-                    .active_cmd
-                    .as_ref()
-                    .map(|c| c.prompt())
+                self.tabs[self.active_tab].active_cmd.as_ref().map(|c| match (&self.point_ui.point_name, c.point_field()) {
+                    // The point name the point creation settings ask is
+                    // the step's line, not the command's own field.
+                    (crate::app::civil::PointName::Asking, Some(_)) => crate::t!("Enter a point name:").into_owned(),
+                    _ => c.prompt(),
+                })
             })
             // A step with nothing to ask yet keeps no line.
             .filter(|prompt| !prompt.is_empty())
@@ -1379,7 +1421,7 @@ impl OpenCADStudio {
         let gathering = self.tabs[self.active_tab]
             .active_cmd
             .as_ref()
-            .is_some_and(|c| c.is_selection_gathering());
+            .is_some_and(|c| c.selection_gathering().is_some_and(|cap| cap.is_selection_gathering()));
         let prompt = match prompt {
             Some(p) if gathering && self.selection_ui.select_remove_mode => Some(match p.split_once("  ") {
                 Some((cmd, _)) => crate::t!("%{cmd}  Remove objects:", cmd = cmd).into_owned(),
@@ -1555,29 +1597,20 @@ impl OpenCADStudio {
 }
 
 mod dispatch;
-mod quick_select;
+mod small_dialogs;
+mod plugins;
+mod plot;
+mod multiplot;
+mod layers;
+mod panels;
+mod pointer;
+mod shell;
+mod documents;
+mod styles;
+mod blocks;
 mod command_line;
-mod style_imports;
-mod named_parameters;
-mod missing_fonts;
-mod anno_object;
-mod m_leader;
-mod scale_manager;
-mod data_extraction;
-mod plugin_panel;
-mod plugin_dialog;
-mod layout_manager;
-mod table_style;
 mod prop;
-mod ribbon;
-mod ml;
-mod drafting;
-mod layer;
-mod layer_state;
 mod options;
-mod parameters;
-mod print;
-mod alias;
 mod cui;
 #[cfg(test)]
 pub(in crate::app) use cui::customization_file_lock;
@@ -1586,8 +1619,7 @@ mod cui_editor;
 mod cui_ribbon;
 mod toolbars;
 pub(in crate::app) use toolbars::float_at;
-mod shortcut;
-mod wblock;
+mod mtext;
 
 impl OpenCADStudio {
 

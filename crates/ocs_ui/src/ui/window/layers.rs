@@ -400,6 +400,11 @@ pub struct Layer {
     /// Any per-viewport property override (colour, linetype, lineweight,
     /// transparency — but not VP Freeze), parallel to `vp_frozen`.
     pub vp_overridden: Vec<bool>,
+    /// Linetype, lineweight and transparency (percent) overrides
+    /// per-viewport, parallel to `vp_frozen`.
+    pub vp_linetypes: Vec<Option<String>>,
+    pub vp_lineweights: Vec<Option<LineWeight>>,
+    pub vp_transparency: Vec<Option<i32>>,
 }
 
 impl Layer {
@@ -422,6 +427,9 @@ impl Layer {
             vp_frozen: vec![],
             vp_colors: vec![],
             vp_overridden: vec![],
+            vp_linetypes: vec![],
+            vp_lineweights: vec![],
+            vp_transparency: vec![],
         }
     }
 }
@@ -502,6 +510,9 @@ pub struct LayerPanel {
     pub tree_focus: bool,
     /// Rows pressed and possibly being dragged onto a group.
     pub dragging: bool,
+    /// A plain press on a row of a multi-selection: unless the rows are
+    /// dragged onto a group, the release leaves that row alone selected.
+    pub collapse_on_release: Option<usize>,
     /// The group the dragged rows are over.
     pub drag_over: Option<String>,
     /// The compact toolbar's "…" menu is open.
@@ -560,6 +571,7 @@ impl Default for LayerPanel {
             tree_rename: None,
             tree_focus: false,
             dragging: false,
+            collapse_on_release: None,
             drag_over: None,
             more_menu: false,
             search_open: false,
@@ -1127,6 +1139,12 @@ impl LayerPanel {
                     .iter()
                     .map(|vp| vp.overridden.contains(&layer_handle))
                     .collect();
+                fn of<T: Clone>(list: &[(Handle, T)], layer: Handle) -> Option<T> {
+                    list.iter().find(|(h, _)| *h == layer).map(|(_, v)| v.clone())
+                }
+                let vp_linetypes = vp_info.iter().map(|vp| of(&vp.linetypes, layer_handle)).collect();
+                let vp_lineweights = vp_info.iter().map(|vp| of(&vp.lineweights, layer_handle)).collect();
+                let vp_transparency = vp_info.iter().map(|vp| of(&vp.transparencies, layer_handle)).collect();
                 Layer {
                     name: l.name.clone(),
                     visible: !l.flags.off,
@@ -1149,6 +1167,9 @@ impl LayerPanel {
                     vp_frozen,
                     vp_colors,
                     vp_overridden,
+                    vp_linetypes,
+                    vp_lineweights,
+                    vp_transparency,
                 }
             })
             .collect();
@@ -1418,9 +1439,41 @@ impl LayerPanel {
                 ),
                 None,
             ),
+            // Over the rows' eye buttons, right after the name (#4269).
+            with_column_menu(
+                iced::widget::Space::new()
+                    .width(COL_EYE)
+                    .height(Fill)
+                    .into(),
+                None,
+            ),
         ]
         .spacing(km::TOOL_GAP)
         .align_y(iced::Center);
+        let mut vp_headers: Vec<Element<'_, Message>> = self
+            .vp_cols
+            .iter()
+            .filter(|vp| active_vp.is_none_or(|h| h == vp.handle))
+            .map(|vp| {
+                with_column_menu(
+                    text(vp.label.as_str())
+                        .size(ui_text::UI)
+                        .line_height(ui_line())
+                        .font(kit::SEMIBOLD)
+                        .wrapping(iced::widget::text::Wrapping::None)
+                        .width(Length::Fixed(vp_group_width(active_vp.is_some())))
+                        .into(),
+                    None,
+                )
+            })
+            .collect();
+        // In an active viewport its overrides are what the palette is opened
+        // for, so they sit right after the name (#4055).
+        if active_vp.is_some() {
+            for cell in vp_headers.drain(..) {
+                header_row = header_row.push(cell);
+            }
+        }
         for (n, col) in columns.iter().enumerate() {
             // Its neighbours as the header shows them, which the menu moves
             // it past.
@@ -1436,36 +1489,14 @@ impl LayerPanel {
             ));
         }
 
-        for vp in self
-            .vp_cols
-            .iter()
-            .filter(|vp| active_vp.is_none_or(|h| h == vp.handle))
-        {
-            header_row = header_row.push(with_column_menu(
-                text(vp.label.as_str())
-                    .size(ui_text::UI)
-                    .line_height(ui_line())
-                    .font(kit::SEMIBOLD)
-                    .wrapping(iced::widget::text::Wrapping::None)
-                    .width(Length::Fixed(COL_ICON * 2.0 + km::TOOL_GAP))
-                    .into(),
-                None,
-            ));
+        for cell in vp_headers {
+            header_row = header_row.push(cell);
         }
-        // Over the rows' eye buttons, after the same filler the rows have.
-        header_row = header_row
-            .width(Fill)
-            .push(with_column_menu(
-                iced::widget::Space::new().width(Fill).height(Fill).into(),
-                None,
-            ))
-            .push(with_column_menu(
-                iced::widget::Space::new()
-                    .width(COL_EYE)
-                    .height(Fill)
-                    .into(),
-                None,
-            ));
+        // The same filler the rows end with.
+        header_row = header_row.width(Fill).push(with_column_menu(
+            iced::widget::Space::new().width(Fill).height(Fill).into(),
+            None,
+        ));
 
         let col_header = container(header_row)
             .style(|theme: &Theme| container::Style {
@@ -1517,6 +1548,7 @@ impl LayerPanel {
                 lwc,
                 &self.vp_cols,
                 active_vp,
+                &self.linetype_items,
                 name_col_w,
                 col_w,
                 &columns,
@@ -2080,6 +2112,7 @@ fn layer_row<'a>(
     lw_combo_state: Option<&'a combo_box::State<LwItem>>,
     vp_cols: &'a [VpCol],
     active_vp: Option<Handle>,
+    linetype_items: &'a [LinetypeItem],
     name_col_w: f32,
     col_w: &HashMap<LayerSortCol, f32>,
     columns: &[LayerSortCol],
@@ -2161,13 +2194,14 @@ fn layer_row<'a>(
         // Roughly the characters that fit the column (~6 px a glyph): a
         // longer name gets its full text as a tooltip.
         let name_budget = ((name_col_w / 6.0) as usize).max(8);
-        // One line, cut with "…" at the cell: a wrapped name spilled into
-        // the rows below (#2251).
+        // One line, cut with "…" in the middle: a wrapped name spilled into
+        // the rows below (#2251), and names that differ only at the end
+        // still read apart.
         // A click selects the row like the rest of it (Ctrl/Shift extend);
         // a double click or F2 renames (#2610).
         let name_btn = mouse_area(
             container(
-                kit::one_line(text(layer.name.as_str()))
+                kit::one_line_middle(text(layer.name.as_str()))
                     .size(ui_text::UI)
                     .line_height(ui_line())
                     .width(Fill),
@@ -2238,12 +2272,15 @@ fn layer_row<'a>(
             LINETYPE_MENU_W,
         )
     } else {
-        kit::one_line(text(layer.linetype.as_str()))
-            .size(ui_text::UI)
-            .line_height(ui_line())
-            .style(muted_style)
-            .width(w(LayerSortCol::Linetype))
-            .into()
+        mouse_area(
+            kit::one_line(text(layer.linetype.as_str()))
+                .size(ui_text::UI)
+                .line_height(ui_line())
+                .style(muted_style)
+                .width(w(LayerSortCol::Linetype)),
+        )
+        .on_press(Message::Layer(LayerMsg::SelectToEdit(lname.clone())))
+        .into()
     };
 
     // Lineweight cell
@@ -2263,12 +2300,15 @@ fn layer_row<'a>(
         .menu_style(kit::pick_menu_style)
         .into()
     } else {
-        kit::one_line(text(cur_lw_item.to_string()))
-            .size(ui_text::UI)
-            .line_height(ui_line())
-            .style(muted_style)
-            .width(w(LayerSortCol::Lineweight))
-            .into()
+        mouse_area(
+            kit::one_line(text(cur_lw_item.to_string()))
+                .size(ui_text::UI)
+                .line_height(ui_line())
+                .style(muted_style)
+                .width(w(LayerSortCol::Lineweight)),
+        )
+        .on_press(Message::Layer(LayerMsg::SelectToEdit(lname.clone())))
+        .into()
     };
 
     // Transparency cell: typing only fills the field; Enter or leaving it
@@ -2318,6 +2358,17 @@ fn layer_row<'a>(
         objects_text.into()
     };
 
+    // The eye: this layer's objects lit in the drawing, the selection kept.
+    let eye = button(if eye_on {
+        crate::ui::icons::themed_primary(crate::ui::icons::EYE, km::BAR_ICON)
+    } else {
+        crate::ui::icons::themed_disabled(crate::ui::icons::EYE, km::BAR_ICON)
+    })
+    .on_press(Message::Layer(LayerMsg::Eye(lname.clone())))
+    .width(km::BAR_BUTTON)
+    .height(km::BAR_BUTTON)
+    .padding((km::BAR_BUTTON - km::BAR_ICON) / 2.0)
+    .style(kit::flat_button_style(eye_on));
     let mut row_content = row![
         // A double click on the status makes the layer current.
         mouse_area(
@@ -2329,6 +2380,7 @@ fn layer_row<'a>(
         )
         .on_double_click(Message::Layer(LayerMsg::SetCurrent)),
         name_cell,
+        container(eye).width(COL_EYE).align_x(iced::Center),
     ]
     .spacing(km::TOOL_GAP)
     .width(Fill)
@@ -2370,14 +2422,8 @@ fn layer_row<'a>(
         (LayerSortCol::Description, desc_cell.into()),
         (LayerSortCol::Objects, objects_cell),
     ];
-    for col in columns {
-        if let Some(at) = cells.iter().position(|(c, _)| c == col) {
-            let (_, cell) = cells.swap_remove(at);
-            row_content = row_content.push(cell);
-        }
-    }
-
     // Per-viewport freeze columns
+    let mut vp_groups: Vec<Element<'a, Message>> = Vec::new();
     for (vp_idx, vp_col) in vp_cols.iter().enumerate() {
         if active_vp.is_some_and(|h| h != vp_col.handle) {
             continue;
@@ -2396,35 +2442,79 @@ fn layer_row<'a>(
         )))
         .padding(km::LINE * 2.0)
         .style(button::text);
-        row_content = row_content.push(
-            row![
-                container(svg_btn(
-                    vp_frz_svg,
-                    Message::Layer(LayerMsg::ToggleVpFreeze(lname.clone(), vp_idx)),
-                ))
+        let mut group = row![
+            container(svg_btn(
+                vp_frz_svg,
+                Message::Layer(LayerMsg::ToggleVpFreeze(lname.clone(), vp_idx)),
+            ))
+            .width(Length::Fixed(COL_ICON))
+            .align_x(iced::Center),
+            container(vp_color_btn)
                 .width(Length::Fixed(COL_ICON))
                 .align_x(iced::Center),
-                container(vp_color_btn)
-                    .width(Length::Fixed(COL_ICON))
-                    .align_x(iced::Center),
-            ]
-            .spacing(km::TOOL_GAP),
-        );
+        ]
+        .spacing(km::TOOL_GAP)
+        .align_y(iced::Center);
+        // In the active viewport: its linetype, lineweight and transparency
+        // for the layer, the layer's own where it has no override.
+        if active_vp.is_some() {
+            let (n1, n2, n3) = (lname.clone(), lname.clone(), lname.clone());
+            let lt = layer.vp_linetypes.get(vp_idx).cloned().flatten().unwrap_or_else(|| layer.linetype.clone());
+            let names: Vec<String> = linetype_items
+                .iter()
+                .map(|i| i.name.clone())
+                .filter(|n| !n.is_empty() && !n.eq_ignore_ascii_case("ByLayer") && !n.eq_ignore_ascii_case("ByBlock"))
+                .collect();
+            let lw = layer.vp_lineweights.get(vp_idx).copied().flatten().unwrap_or(layer.lineweight);
+            let weights: Vec<LwItem> = lw_options()
+                .into_iter()
+                .filter(|i| !matches!(i.0, LineWeight::ByLayer | LineWeight::ByBlock))
+                .collect();
+            let tr = layer.vp_transparency.get(vp_idx).copied().flatten().unwrap_or(layer.transparency);
+            let amounts: Vec<i32> = (0..=90).step_by(10).collect();
+            group = group
+                .push(
+                    crate::ui::dropdown_list::pick_list(Some(lt), names, |n: &String| n.clone())
+                        .on_select(move |n| Message::Layer(LayerMsg::VpLinetypeSet(n1.clone(), vp_idx, n)))
+                        .text_size(ui_text::UI)
+                        .padding(kit::FIELD_PAD)
+                        .width(Length::Fixed(VP_LINETYPE_W)),
+                )
+                .push(
+                    crate::ui::dropdown_list::pick_list(Some(LwItem(lw)), weights, |i: &LwItem| i.to_string())
+                        .on_select(move |i: LwItem| Message::Layer(LayerMsg::VpLineweightSet(n2.clone(), vp_idx, i.0)))
+                        .text_size(ui_text::UI)
+                        .padding(kit::FIELD_PAD)
+                        .width(Length::Fixed(VP_LINEWEIGHT_W)),
+                )
+                .push(
+                    crate::ui::dropdown_list::pick_list(Some(tr), amounts, |v: &i32| v.to_string())
+                        .on_select(move |v| Message::Layer(LayerMsg::VpTransparencySet(n3.clone(), vp_idx, v)))
+                        .text_size(ui_text::UI)
+                        .padding(kit::FIELD_PAD)
+                        .width(Length::Fixed(VP_TRANSPARENCY_W)),
+                );
+        }
+        vp_groups.push(group.into());
+    }
+    // In an active viewport its overrides come right after the name, as the
+    // header has them (#4055).
+    if active_vp.is_some() {
+        for group in vp_groups.drain(..) {
+            row_content = row_content.push(group);
+        }
+    }
+    for col in columns {
+        if let Some(at) = cells.iter().position(|(c, _)| c == col) {
+            let (_, cell) = cells.swap_remove(at);
+            row_content = row_content.push(cell);
+        }
+    }
+    for group in vp_groups {
+        row_content = row_content.push(group);
     }
 
-    // The eye: this layer's objects lit in the drawing, the selection kept.
-    let eye = button(if eye_on {
-        crate::ui::icons::themed_primary(crate::ui::icons::EYE, km::BAR_ICON)
-    } else {
-        crate::ui::icons::themed_disabled(crate::ui::icons::EYE, km::BAR_ICON)
-    })
-    .on_press(Message::Layer(LayerMsg::Eye(lname.clone())))
-    .width(km::BAR_BUTTON)
-    .height(km::BAR_BUTTON)
-    .padding((km::BAR_BUTTON - km::BAR_ICON) / 2.0)
-    .style(kit::flat_button_style(eye_on));
     row_content = row_content.push(iced::widget::Space::new().width(Fill));
-    row_content = row_content.push(container(eye).width(COL_EYE).align_x(iced::Center));
 
     mouse_area(
         container(row_content)
@@ -2574,11 +2664,25 @@ pub fn iced_color_from_acad(c: &AcadColor) -> Color {
 // Name column width is user-adjustable via the header divider drag (#359);
 // the app passes the current width into `view_window`.
 const COL_ICON: f32 = 36.0;
+const VP_LINETYPE_W: f32 = 110.0;
+const VP_LINEWEIGHT_W: f32 = 84.0;
+const VP_TRANSPARENCY_W: f32 = 56.0;
+
+/// The width of a viewport's column group: VP Freeze and VP Color, and in
+/// the active viewport also VP Linetype, VP Lineweight and VP Transparency.
+fn vp_group_width(active: bool) -> f32 {
+    let base = COL_ICON * 2.0 + km::TOOL_GAP;
+    if active {
+        base + VP_LINETYPE_W + VP_LINEWEIGHT_W + VP_TRANSPARENCY_W + km::TOOL_GAP * 3.0
+    } else {
+        base
+    }
+}
 /// The narrowest a column can be dragged.
 pub const COL_MIN_W: f32 = 24.0;
 
 /// The width the table's rows need: the status and Name columns, the
-/// `columns` shown, `viewports` viewport columns and the eye, with the
+/// eye, the `columns` shown and `viewports` viewport columns, with the
 /// gaps and the row's side padding between and around them.
 fn table_content_width(
     name_col_w: f32,
@@ -2592,7 +2696,7 @@ fn table_content_width(
         .map(|col| gap + column_width(widths, *col))
         .sum();
     let vps = viewports as f32 * (gap + COL_ICON * 2.0 + gap);
-    // The filler before the eye is a cell of its own, so two gaps.
+    // The eye and the closing filler are cells of their own, so two gaps.
     km::CELL_PAD_X * 2.0 + COL_STATUS + gap + name_col_w + movable + vps + gap * 2.0 + COL_EYE
 }
 
@@ -2610,7 +2714,7 @@ const TREE_W: f32 = 210.0;
 const COL_OBJECTS: f32 = 60.0;
 /// The status column (current, used, empty).
 const COL_STATUS: f32 = 36.0;
-/// The eye button at the row's end.
+/// The eye button right after the layer name.
 const COL_EYE: f32 = 30.0;
 /// Width of the tree's node list on a medium pallet's toolbar.
 const NODE_PICKER_W: f32 = 130.0;
@@ -2867,6 +2971,11 @@ pub enum LayerMsg {
     Sort(LayerSortCol),
     /// Toggle per-viewport freeze: (layer_name, vp_col_index)
     ToggleVpFreeze(String, usize),
+    /// A layer's linetype, lineweight or transparency (percent) in one
+    /// viewport: (layer name, viewport column, value).
+    VpLinetypeSet(String, usize, String),
+    VpLineweightSet(String, usize, LineWeight),
+    VpTransparencySet(String, usize, i32),
     New,
     /// Show a node of the Layer manager's filter tree.
     Show(TreeNode),
@@ -2915,6 +3024,10 @@ pub enum LayerMsg {
     DeleteConfirm,
     SetCurrent,
     Select(String),
+    /// A press on the linetype or lineweight of a row that does not show
+    /// its fields: the row shows them and a selection it is part of stays,
+    /// so the value picked there goes to every selected layer (#236).
+    SelectToEdit(String),
     RenameStart(String),
     RenameEdit(String),
     ColorPickerToggle(String),

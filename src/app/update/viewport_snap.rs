@@ -118,7 +118,7 @@ impl OpenCADStudio {
                     crate::command::DynField::Distance | crate::command::DynField::Angle
                 ))
                 && !c.needs_entity_pick()
-                && !c.is_selection_gathering()
+                && !c.selection_gathering().is_some_and(|cap| cap.is_selection_gathering())
         })
     }
 
@@ -241,7 +241,7 @@ impl OpenCADStudio {
             || self.tabs[self.active_tab]
                 .active_cmd
                 .as_ref()
-                .is_some_and(|c| c.wants_text_input())
+                .is_some_and(|c| c.input_kind().wants_text())
         {
             return None;
         }
@@ -253,7 +253,7 @@ impl OpenCADStudio {
             .active_cmd
             .as_ref()
             .is_some_and(|c| {
-                !c.needs_entity_pick() && !c.is_selection_gathering() && !c.wants_text_input()
+                !c.needs_entity_pick() && !c.selection_gathering().is_some_and(|cap| cap.is_selection_gathering()) && !c.input_kind().wants_text()
             });
         if at_point {
             if let Some(key) = override_key(ch) {
@@ -645,7 +645,7 @@ fn project_hit_to_paper(
         extension_base2: hit.extension_base2.map(to_canvas),
         extension_origin: hit.extension_origin.map(|p| frame.model_to_paper(p)),
         extension_dir: hit.extension_dir.map(|d| {
-            let mapped = frame.model_to_paper_dir(d.truncate());
+            let mapped = frame.model_to_paper_dir(d);
             glam::DVec3::new(mapped.x, mapped.y, d.z)
         }),
         viewport: Some(viewport),

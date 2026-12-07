@@ -33,6 +33,8 @@ enum Step {
 pub struct SymmetricConstraintCommand {
     step: Step,
     picked_entity: Option<EntityType>,
+    /// The halos of the picks kept so far, until the command ends.
+    first_halo: Vec<crate::scene::model::wire_model::WireModel>,
 }
 
 impl Default for SymmetricConstraintCommand {
@@ -46,6 +48,7 @@ impl SymmetricConstraintCommand {
         Self {
             step: Step::ObjectOrTwoPoints,
             picked_entity: None,
+            first_halo: Vec::new(),
         }
     }
 
@@ -238,14 +241,6 @@ impl CadCommand for SymmetricConstraintCommand {
         true
     }
 
-    fn inject_before_entity_pick(&self) -> bool {
-        true
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked_entity = Some(entity);
-    }
-
     fn on_entity_pick(&mut self, handle: Handle, point: DVec3) -> CmdResult {
         if handle.is_null() {
             return self.on_point(point);
@@ -259,6 +254,7 @@ impl CadCommand for SymmetricConstraintCommand {
                     return Self::invalid_object();
                 };
                 self.step = Step::SecondObject(first);
+                self.first_halo.extend(crate::command::pick_halo(&entity, point));
                 CmdResult::NeedPoint
             }
             Step::SecondObject(first) => {
@@ -269,6 +265,7 @@ impl CadCommand for SymmetricConstraintCommand {
                     return Self::invalid_object();
                 }
                 self.step = Step::ObjectAxis(first, second);
+                self.first_halo.extend(crate::command::pick_halo(&entity, point));
                 CmdResult::NeedPoint
             }
             Step::FirstPoint | Step::SecondPoint(_) => {
@@ -277,6 +274,7 @@ impl CadCommand for SymmetricConstraintCommand {
                     return Self::invalid_point();
                 }
                 let picked = Self::point_pick(Some(handle), point);
+                self.first_halo.extend(crate::command::pick_halo(&entity, point));
                 match self.step {
                     Step::FirstPoint => {
                         self.step = Step::SecondPoint(picked);
@@ -349,12 +347,33 @@ impl CadCommand for SymmetricConstraintCommand {
         CmdResult::Cancel
     }
 
+    fn preview_extras(&self) -> Option<&dyn crate::command::PreviewExtras> {
+        Some(self)
+    }
+
     fn entity_pick_options(&self) -> Option<&dyn crate::command::EntityPickOptions> {
         Some(self)
     }
 
     fn entity_pick_options_mut(&mut self) -> Option<&mut dyn crate::command::EntityPickOptions> {
         Some(self)
+    }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+}
+
+impl crate::command::PickInjection for SymmetricConstraintCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        true
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked_entity = Some(entity);
     }
 }
 
@@ -364,6 +383,15 @@ impl crate::command::EntityPickOptions for SymmetricConstraintCommand {
     }
     fn entity_pick_highlights_hover(&self) -> bool {
         true
+    }
+    fn entity_pick_part(&self) -> Option<crate::scene::sub_select::PartPick> {
+        Some(crate::scene::sub_select::PartPick::Segment)
+    }
+}
+
+impl crate::command::PreviewExtras for SymmetricConstraintCommand {
+    fn persistent_preview_wires(&self) -> Vec<crate::scene::model::wire_model::WireModel> {
+        self.first_halo.clone()
     }
 }
 

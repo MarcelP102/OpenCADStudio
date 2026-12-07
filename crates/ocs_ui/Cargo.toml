@@ -22,6 +22,7 @@ ocs_render = { path = "../ocs_render" }
 ocs_session = { path = "../ocs_session" }
 ocs_commands = { path = "../ocs_commands" }
 serde_json = "1"
+sha2 = "0.11"
 serde = { version = "1", features = ["derive"] }
 base64 = "0.23"
 semver = "1"
@@ -30,10 +31,9 @@ iced_runtime = { git = "https://github.com/iced-rs/iced.git", rev = "23604ff22ab
 iced_core = { git = "https://github.com/iced-rs/iced.git", rev = "23604ff22ab0aad9e00b9327cb7b8546ed84db39" }
 iced_aw = { git = "https://github.com/HakanSeven12/iced_aw.git", rev = "cf24e6498265ed6a5f91a8c5b0c92734c0c4c925", features = ["menu", "context_menu", "drop_down", "number_input"] }
 glam = { version = "0.34", features = ["bytemuck"] }
-rfd = "0.18"
 log = "0.4"
 svgtypes = "0.16"
-document = { package = "opencaddocument", git = "https://github.com/HakanSeven12/opencaddocument.git", rev = "48adef804d24ba7ac3c3fb2f28442a42e7d7bd16", features = ["serde", "mline-pilot"] }
+document = { package = "opencaddocument", git = "https://github.com/HakanSeven12/opencaddocument.git", rev = "2b9c8db176d2c5145f3eebc1358a75ab90df0cd1", features = ["serde", "mline-pilot"] }
 ocs_geom = { path = "../ocs_geom" }
 graph = { package = "opencadgraph", git = "https://github.com/HakanSeven12/opencadgraph.git", rev = "5e4dc20c50d1280bed312598fb757ecf71513b54" }
 dwg-thumbnailer = { path = "../dwg-thumbnailer" }
@@ -135,3 +135,9 @@ web-sys = { version = "=0.3.85", features = [
 ] }
 iced = { git = "https://github.com/iced-rs/iced.git", rev = "23604ff22ab0aad9e00b9327cb7b8546ed84db39", features = ["webgl", "fira-sans"] }
 
+# rfd has no Android backend; there `rfd_android` stands in under its name.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rfd = "0.18"
+
+[target.'cfg(target_os = "android")'.dependencies]
+rfd_android = { path = "../rfd_android" }

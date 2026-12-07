@@ -9,7 +9,7 @@ pub mod parser;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-pub use ast::{Cons, ExprSpan, Symbol, UserFunction, Value};
+pub use ast::{variant_number_text, Cons, ExprSpan, SafeArray, Symbol, UserFunction, Value, Variant};
 pub use env::Env;
 pub use error::{
     finalize_error_diagnostic, get_last_error_diagnostic, set_debug_breakpoints,
@@ -32,6 +32,72 @@ static OUTPUT_SINK: std::sync::Mutex<Option<OutputSink>> = std::sync::Mutex::new
 
 thread_local! {
     static IN_ERROR_HANDLER: Cell<bool> = const { Cell::new(false) };
+    /// The error on its way up has been given to an `*error*`.
+    static ERROR_HANDLED: Cell<bool> = const { Cell::new(false) };
+    /// How many `vl-catch-all-apply` are running; an error inside one is not `*error*`'s.
+    static CATCH_DEPTH: Cell<usize> = const { Cell::new(0) };
+}
+
+/// The error text of a prompt the user left with Esc.
+pub const FUNCTION_CANCELLED: &str = "Function cancelled";
+
+/// Run `f` with its errors kept from `*error*`.
+pub(crate) fn catching<T>(f: impl FnOnce() -> T) -> T {
+    CATCH_DEPTH.with(|c| c.set(c.get() + 1));
+    let res = f();
+    CATCH_DEPTH.with(|c| c.set(c.get() - 1));
+    res
+}
+
+/// Give `e` to the `*error*` that `bound` finds, unless one had it already.
+pub(crate) fn handle_error(
+    e: &LispError,
+    env: &mut Rc<RefCell<Env>>,
+    bound: impl FnOnce(&Env) -> Option<Value>,
+    call_depth: usize,
+) {
+    if IN_ERROR_HANDLER.with(Cell::get)
+        || ERROR_HANDLED.with(Cell::get)
+        || CATCH_DEPTH.with(Cell::get) > 0
+    {
+        return;
+    }
+    let handler = bound(&env.borrow());
+    let Some(handler) = handler.filter(|h| !h.is_nil()) else {
+        return;
+    };
+    let msg = match e {
+        other => other.reference_message(),
+    };
+    // What the handler does must not show in the report of this error.
+    let unwinding = error::take_unwind_state();
+    IN_ERROR_HANDLER.with(|c| c.set(true));
+    let _ = apply_with_depth(&handler, &[Value::Str(msg)], env, call_depth);
+    IN_ERROR_HANDLER.with(|c| c.set(false));
+    error::restore_unwind_state(unwinding);
+    ERROR_HANDLED.with(|c| c.set(true));
+}
+
+/// Evaluate the expressions of one source text, with `*error*` called for an error.
+fn eval_all(exprs: Vec<Value>, env: &mut Rc<RefCell<Env>>) -> Result<Value, LispError> {
+    let mut last_val = Value::Nil;
+    for expr in exprs {
+        error::clear_unwind_state();
+        ERROR_HANDLED.with(|c| c.set(false));
+        match eval(&expr, env) {
+            Ok(val) => last_val = val,
+            Err(e) => {
+                handle_error(&e, env, |env| env.get(&ast::SYM_ERROR), 0);
+                if matches!(e, LispError::UserExit) {
+                    error::clear_unwind_state();
+                } else {
+                    error::finalize_error_diagnostic(&e);
+                }
+                return Err(e);
+            }
+        }
+    }
+    Ok(last_val)
 }
 
 /// Set a global hook for OpenCAD LISP standard output functions (`princ`, `prin1`, `print`, `prompt`, `write-line`).
@@ -64,45 +130,7 @@ pub fn eval_str(source: &str, env: &mut Rc<RefCell<Env>>) -> Result<Value, LispE
             return Err(e);
         }
     };
-    let mut last_val = Value::Nil;
-    for expr in exprs {
-        error::clear_unwind_state();
-        match eval(&expr, env) {
-            Ok(val) => last_val = val,
-            Err(e) => {
-                if matches!(e, LispError::UserExit) {
-                    error::clear_unwind_state();
-                    return Err(e);
-                }
-
-                let diag = error::finalize_error_diagnostic(&e);
-
-                // If not already inside *error*, check if *ERROR* is bound
-                let in_handler = IN_ERROR_HANDLER.with(|c| c.get());
-                if !in_handler {
-                    let err_sym = Symbol::new("*ERROR*");
-                    let err_handler = env.borrow().get(&err_sym);
-                    if let Some(handler) = err_handler {
-                        if !handler.is_nil() {
-                            IN_ERROR_HANDLER.with(|c| c.set(true));
-                            let err_msg = Value::Str(match &e {
-                                LispError::UserError(msg) => msg.clone(),
-                                other => other.to_string(),
-                            });
-                            let _ = apply(&handler, &[err_msg], env);
-                            IN_ERROR_HANDLER.with(|c| c.set(false));
-                            // Ensure the original error diagnostic remains the active last diagnostic
-                            error::clear_unwind_state();
-                            let _ = diag;
-                        }
-                    }
-                }
-
-                return Err(e);
-            }
-        }
-    }
-    Ok(last_val)
+    eval_all(exprs, env)
 }
 
 /// Parses and evaluates an OpenCAD LISP source string without attaching source spans to top-level expressions.
@@ -132,22 +160,7 @@ pub fn eval_str_unspanned(source: &str, env: &mut Rc<RefCell<Env>>) -> Result<Va
             return Err(e);
         }
     };
-    let mut last_val = Value::Nil;
-    for expr in exprs {
-        error::clear_unwind_state();
-        match eval(&expr, env) {
-            Ok(val) => last_val = val,
-            Err(e) => {
-                if matches!(e, LispError::UserExit) {
-                    error::clear_unwind_state();
-                    return Err(e);
-                }
-                error::finalize_error_diagnostic(&e);
-                return Err(e);
-            }
-        }
-    }
-    Ok(last_val)
+    eval_all(exprs, env)
 }
 
 #[cfg(test)]
@@ -162,6 +175,132 @@ mod tests {
 
         let res2 = eval_str("(/ 10 2 2)", &mut env).unwrap();
         assert_eq!(res2, Value::Int(2));
+    }
+
+    #[test]
+    fn integers_are_32_bit() {
+        let mut env = create_default_env();
+        let mut eval = |code: &str| match eval_str(code, &mut env) {
+            Ok(v) => v.to_string(),
+            Err(e) => format!("ERR {e}"),
+        };
+        // Values checked against the reference.
+        for (code, want) in [
+            ("(+ 2147483647 1)", "-2147483648"),
+            ("(* 65536 65536)", "0"),
+            ("(* 100000 100000)", "1410065408"),
+            ("(1+ 2147483647)", "-2147483648"),
+            ("(- -2147483647 2)", "2147483647"),
+            ("(/ (- -2147483647 1) -1)", "-2147483648"),
+            ("(expt 2 31)", "-2147483648"),
+            ("(expt 10 10)", "1410065408"),
+            ("(type 2147483647)", "INT"),
+            ("(type 2147483648)", "REAL"),
+            ("(type -2147483648)", "REAL"),
+            ("(type (fix 3e9))", "REAL"),
+            ("(fix 2147483647.9)", "2147483647"),
+            ("(expt 2 -1)", "0"),
+            ("(expt 1 -1)", "1"),
+            ("(expt -1 -3)", "-1"),
+            ("(expt 2.0 -1)", "0.5"),
+            ("(lsh 1 31)", "-2147483648"),
+            ("(lsh 1 32)", "1"),
+            ("(lsh 1 33)", "2"),
+            ("(lsh -1 -1)", "2147483647"),
+            ("(lsh -8 -1)", "2147483644"),
+            ("(lsh 1 -32)", "1"),
+            ("(lsh 5)", "5"),
+            ("(lsh)", "0"),
+            ("(logand)", "0"),
+            ("(max)", "0"),
+            ("(min)", "0"),
+            ("(*)", "0"),
+            ("(-)", "0"),
+            ("(/ 5)", "5"),
+            ("(/ -7 2)", "-3"),
+            ("(rem -7 2)", "-1"),
+        ] {
+            assert_eq!(eval(code), want, "{code}");
+        }
+        for code in ["(expt 0 0)", "(expt 0 -1)", "(expt 0.0 -1)", "(expt -8 (/ 1.0 3))", "(gcd 0 0)", "(gcd 12 -18)"] {
+            assert!(eval(code).starts_with("ERR"), "{code}");
+        }
+    }
+
+    #[test]
+    fn reals_and_strings_print_like_the_reference() {
+        let mut env = create_default_env();
+        let mut eval = |code: &str| eval_str(code, &mut env).unwrap().to_string();
+        // Values checked against the reference.
+        for (code, want) in [
+            ("(vl-prin1-to-string pi)", r#""3.14159""#),
+            ("(vl-princ-to-string pi)", r#""3.14159""#),
+            ("(vl-prin1-to-string 1e10)", r#""1.0e+10""#),
+            ("(vl-prin1-to-string 123456.0)", r#""123456.0""#),
+            ("(vl-prin1-to-string 1234567.0)", r#""1.23457e+06""#),
+            ("(vl-prin1-to-string 0.0001)", r#""0.0001""#),
+            ("(vl-prin1-to-string 0.00001)", r#""1.0e-05""#),
+            ("(vl-prin1-to-string 2.5e-10)", r#""2.5e-10""#),
+            ("(vl-prin1-to-string -0.0)", r#""0.0""#),
+            ("(vl-prin1-to-string 1e100)", r#""1.0e+100""#),
+            ("(vl-prin1-to-string 999999.5)", r#""1.0e+06""#),
+            ("(vl-prin1-to-string 99999.95)", r#""99999.9""#),
+            ("(vl-prin1-to-string 123.456789)", r#""123.457""#),
+            ("(vl-prin1-to-string (list 1.0 2.5 pi))", r#""(1.0 2.5 3.14159)""#),
+            ("(vl-prin1-to-string (exp 1000))", r#""inf.0""#),
+            ("(vl-prin1-to-string 0.30000000000000004)", r#""0.3""#),
+            ("(vl-prin1-to-string 12.0)", r#""12.0""#),
+            ("(vl-prin1-to-string \"tab\\there\")", r#""\"tab\\there\"""#),
+            ("(vl-prin1-to-string \"nl\\nx\")", r#""\"nl\\nx\"""#),
+        ] {
+            assert_eq!(eval(code), want, "{code}");
+        }
+        // Stored values keep every digit and read back as they were.
+        let stored = eval_str("(list pi 1e10 \"a\\tb\\ec\")", &mut env).unwrap();
+        let text = crate::ast::exact_repr(&stored);
+        assert_eq!(text, "(3.141592653589793 10000000000.0 \"a\\tb\\ec\")");
+        assert_eq!(crate::parse_one(&text).unwrap(), stored);
+    }
+
+    #[test]
+    fn function_quotes_a_lambda_or_a_name() {
+        let mut env = create_default_env();
+        let mut eval = |code: &str| eval_str(code, &mut env).unwrap().to_string();
+        assert_eq!(eval("(mapcar (function (lambda (x) (* x x))) '(1 2 3))"), "(1 4 9)");
+        assert_eq!(eval("(apply (function +) '(1 2))"), "3");
+        assert_eq!(eval("(vl-sort '(2 3 1) (function (lambda (a b) (< a b))))"), "(1 2 3)");
+    }
+
+    #[test]
+    fn special_forms_can_be_handed_over_as_functions() {
+        let mut env = create_default_env();
+        let mut eval = |code: &str| eval_str(code, &mut env).unwrap().to_string();
+        assert_eq!(eval("(mapcar 'set '(sfa sfb) '(1 2))"), "(1 2)");
+        assert_eq!(eval("(list sfa sfb)"), "(1 2)");
+        assert_eq!(eval("(mapcar 'boundp '(sfa sf-unbound))"), "(T nil)");
+        assert_eq!(eval("(apply 'and '(1 2))"), "T");
+        assert_eq!(eval("(apply 'or '(nil 3))"), "T");
+        assert_eq!(eval("(vl-some 'eval '((+ 1 2)))"), "3");
+        assert_eq!(eval("(apply 'eval '('(1)))"), "(1)");
+        assert_eq!(eval("(apply 'if '(T 1 2))"), "1");
+        assert_eq!(eval("(apply 'repeat '(2 3))"), "3");
+        assert_eq!(eval("(apply 'progn '(1 2))"), "2");
+        assert_eq!(eval("(vl-every 'boundp '(sfa))"), "T");
+        assert!(eval_str("(apply 'setq '(sfc 5))", &mut env).is_err());
+    }
+
+    #[test]
+    fn blackboard_is_shared_and_document_variables_are_not() {
+        let mut one = create_default_env();
+        let mut two = create_default_env();
+        let eval = |env: &mut _, code: &str| eval_str(code, env).unwrap().to_string();
+        assert_eq!(eval(&mut one, "(vl-bb-set 'bbtest 5)"), "5");
+        assert_eq!(eval(&mut two, "(vl-bb-ref 'bbtest)"), "5");
+        assert_eq!(eval(&mut two, "bbtest"), "nil");
+        // from inside a function that has a local of the same name
+        assert_eq!(eval(&mut one, "(defun f (/ v) (setq v 1) (vl-doc-set 'v 7) (list v (vl-doc-ref 'v)))(f)"), "(1 7)");
+        assert_eq!(eval(&mut one, "v"), "7");
+        assert_eq!(eval(&mut two, "(vl-doc-ref 'v)"), "nil");
     }
 
     #[test]
@@ -475,7 +614,7 @@ mod tests {
         // Verify *error* was invoked and captured the error message
         assert_eq!(
             eval_str("err-result", &mut env).unwrap(),
-            Value::Str("Intercepted: Division by zero".into())
+            Value::Str("Intercepted: divide by zero".into())
         );
 
         // Verify explicit (error "Custom failure")
@@ -487,6 +626,213 @@ mod tests {
         assert_eq!(
             eval_str("err-result", &mut env).unwrap(),
             Value::Str("Intercepted: Custom failure".into())
+        );
+    }
+
+    /// The usual `(defun c:x (/ *error* old) ...)`: the handler runs with the command's
+    /// locals still there, once, and the outer one is left alone.
+    #[test]
+    fn a_local_error_handler_is_called() {
+        let mut env = create_default_env();
+        let code = r#"
+            (setq log nil restored nil)
+            (defun *error* (msg) (setq log (cons (strcat "global " msg) log)))
+            (defun inner (/ x) (/ 1 0))
+            (defun cmd (/ *error* old)
+              (setq old 42)
+              (defun *error* (msg) (setq log (cons msg log) restored old))
+              (inner))
+        "#;
+        eval_str(code, &mut env).unwrap();
+        assert!(eval_str("(cmd)", &mut env).is_err());
+        assert!(get_last_error_diagnostic().is_some());
+        let mut value = |code: &str| format!("{}", eval_str(code, &mut env).unwrap());
+        assert_eq!(value("log"), r#"("divide by zero")"#);
+        assert_eq!(value("restored"), "42");
+        assert_eq!(value("old"), "nil");
+        // Outside the command the global one is back.
+        assert!(eval_str("(inner)", &mut env).is_err());
+        assert_eq!(
+            format!("{}", eval_str("(car log)", &mut env).unwrap()),
+            r#""global divide by zero""#
+        );
+    }
+
+    /// What a script reads from a caught error is worded as the reference words it.
+    #[test]
+    fn caught_errors_read_like_the_reference() {
+        let mut env = create_default_env();
+        eval_str(
+            r#"(defun msg (f a / r)
+                 (setq r (vl-catch-all-apply f a))
+                 (if (vl-catch-all-error-p r) (vl-catch-all-error-message r) r))"#,
+            &mut env,
+        )
+        .unwrap();
+        for (call, want) in [
+            (r#"(msg '+ '(1 "a"))"#, r#"bad argument type: numberp: "a""#),
+            (r#"(msg 'strlen '(1))"#, "bad argument type: stringp 1"),
+            (r#"(msg 'itoa '(1.5))"#, "bad argument type: fixnump: 1.5"),
+            (r#"(msg 'length '(1))"#, "bad argument type: listp 1"),
+            (r#"(msg 'vl-symbol-name '(1))"#, "bad argument type: symbolp 1"),
+            (r#"(msg '/ '(1 0))"#, "divide by zero"),
+            (r#"(msg 'abs nil)"#, "too few arguments"),
+            (r#"(msg 'abs '(1 2))"#, "too many arguments"),
+            (r#"(msg 'nosuchfn nil)"#, "no function definition: NOSUCHFN"),
+            (r#"(msg 'exit nil)"#, "quit / exit abort"),
+            (r#"(msg 'sqrt '(-1))"#, "function undefined for argument: -1"),
+            (r#"(msg 1 nil)"#, "bad function: 1"),
+            (r#"(msg 'gcd '(1.5 2))"#, "bad argument type: fixnump: 1.5"),
+        ] {
+            assert_eq!(eval_str(call, &mut env).unwrap(), Value::Str(want.into()), "{call}");
+        }
+    }
+
+    /// Calls the reference refuses: list functions on atoms and dotted tails, user functions
+    /// with the wrong number of arguments. nil still reads as the empty list.
+    #[test]
+    fn list_functions_and_user_calls_refuse_like_the_reference() {
+        let mut env = create_default_env();
+        eval_str(
+            r#"(defun msg (f a / r)
+                 (setq r (vl-catch-all-apply f a))
+                 (if (vl-catch-all-error-p r) (vl-catch-all-error-message r) r))
+               (defun two (a b) (list a b))"#,
+            &mut env,
+        )
+        .unwrap();
+        for (call, want) in [
+            (r#"(msg 'car '("a"))"#, r#""bad argument type: consp \"a\"""#),
+            (r#"(msg 'cadr '((1 . 2)))"#, r#""bad argument type: consp 2""#),
+            (r#"(msg 'nth '(1 (1 . 2)))"#, r#""bad list: 2""#),
+            (r#"(msg 'nth '(0 nil))"#, r#""bad argument type: consp nil""#),
+            (r#"(msg 'nth '(-1 (1 2)))"#, r#""bad argument value: non-negative: -1""#),
+            (r#"(msg 'last '("a"))"#, r#""bad argument type: listp \"a\"""#),
+            (r#"(msg 'assoc '(1 ((2 . 3) 4 (1 . 5))))"#, r#""bad association list: (4 (1 . 5))""#),
+            (r#"(msg 'member '(1 (2 . 3)))"#, r#""bad argument type: consp 3""#),
+            (r#"(msg 'close '(nil))"#, r#""bad argument type: streamp nil""#),
+            (r#"(msg 'two '(1))"#, r#""too few arguments""#),
+            (r#"(msg 'two '(1 2 3))"#, r#""too many arguments""#),
+            (r#"(msg '(lambda (x) x) nil)"#, r#""too few arguments""#),
+            ("(car nil)", "nil"),
+            ("(caddr '(1 2))", "nil"),
+            ("(assoc 1 '((2 . 3) (1 . 5)))", "(1 . 5)"),
+            ("(member 1 nil)", "nil"),
+            ("(two 1 2)", "(1 2)"),
+        ] {
+            assert_eq!(eval_str(call, &mut env).unwrap().to_string(), want, "{call}");
+        }
+    }
+
+    /// String and reader edge cases worded and answered as the reference does.
+    #[test]
+    fn string_edges_match_the_reference() {
+        let mut env = create_default_env();
+        eval_str(
+            r#"(defun msg (f a / r)
+                 (setq r (vl-catch-all-apply f a))
+                 (if (vl-catch-all-error-p r) (vl-catch-all-error-message r) r))"#,
+            &mut env,
+        )
+        .unwrap();
+        for (call, want) in [
+            (r#"(strlen "ab" "cd")"#, "4"),
+            ("(strlen)", "0"),
+            (r#"(msg 'substr '("hello" 0))"#, r#""bad argument value: positive 0""#),
+            (r#"(msg 'substr '("hello" 2 -1))"#, r#""bad argument value: non-negative: -1""#),
+            (r#"(substr "hello" 2 100)"#, r#""ello""#),
+            (r#"(vl-string-search "" "abc")"#, "3"),
+            (r#"(msg 'vl-string-search '("c" "abc" 5))"#, r#""bad argument value: string position out of range 5""#),
+            (r#"(vl-string-search "a" "abca" 1)"#, "3"),
+            (r#"(vl-string-subst "x" "" "abc")"#, r#""abcx""#),
+            (r#"(vl-filename-extension "abc")"#, "nil"),
+            (r#"(vl-filename-extension "c:/x/y.dwg")"#, r#"".dwg""#),
+            (r#"(msg 'read '("("))"#, r#""malformed list on input""#),
+            (r#"(msg 'read '(")"))"#, r#""extra right paren on input""#),
+            (r#"(msg 'read (list (chr 34)))"#, r#""malformed string on input""#),
+            (r#"(read "")"#, "nil"),
+            (r#"(read "(1 . 2)")"#, "(1 . 2)"),
+            ("(chr 0)", r#""""#),
+            ("(vl-list->string '(0 65))", r#""A""#),
+            (r#"(atof "1e500")"#, "0.0"),
+            ("(vl-symbolp nil)", "nil"),
+            ("(vl-symbolp 'a)", "T"),
+            (r#"(xstrcase "abc")"#, r#""ABC""#),
+        ] {
+            let got = eval_str(call, &mut env).unwrap().to_string().replace("Evaluation error: ", "");
+            assert_eq!(got, want, "{call}");
+        }
+    }
+
+    /// atoms-family, setcfg/getcfg, vl-propagate, vlax-ldata-test and the compiled-application
+    /// queries answer as in the reference.
+    #[test]
+    fn symbol_and_config_queries_match_the_reference() {
+        let mut env = create_default_env();
+        eval_str("(setq zz-nil nil zz-five 5) (defun c:zzq () 1)", &mut env).unwrap();
+        for (call, want) in [
+            (r#"(atoms-family 1 '("CAR" "NOSUCHFN_X" "pi"))"#, r#"("CAR" nil "PI")"#),
+            (r#"(atoms-family 0 '("CAR" "ZZ-NIL" "C:ZZQ"))"#, "(CAR nil C:ZZQ)"),
+            ("(type (car (atoms-family 1)))", "STR"),
+            ("(type (car (atoms-family 0)))", "SYM"),
+            (r#"(and (member "ZZ-FIVE" (atoms-family 1)) T)"#, "T"),
+            (r#"(setcfg "appdata/test/k" "v")"#, r#""v""#),
+            (r#"(getcfg "AppData/Test/K")"#, r#""v""#),
+            (r#"(getcfg "AppData/Test/Missing")"#, r#""""#),
+            (r#"(setcfg "Other/K" "v")"#, "nil"),
+            (r#"(getcfg "AppData")"#, "nil"),
+            ("(vl-propagate 'zz-five)", "5"),
+            ("(vl-propagate 'zz-unbound)", "nil"),
+            ("(vlax-ldata-test '(1 \"a\" 2.5 (1 . 2)))", "T"),
+            ("(vlax-ldata-test nil)", "T"),
+            (r#"(vl-vlx-loaded-p "nosuch")"#, "nil"),
+            ("(vl-list-loaded-vlx)", "nil"),
+        ] {
+            assert_eq!(eval_str(call, &mut env).unwrap().to_string(), want, "{call}");
+        }
+        for call in [
+            "(atoms-family 1 '(CAR))",
+            r#"(atoms-family 1 "CAR")"#,
+            r#"(setcfg "AppData/x" 5)"#,
+            "(vl-propagate nil)",
+            "(vl-vlx-loaded-p 5)",
+        ] {
+            assert!(eval_str(call, &mut env).is_err(), "{call}");
+        }
+    }
+
+    #[test]
+    fn a_caught_error_is_not_the_handlers() {
+        let mut env = create_default_env();
+        let code = r#"
+            (setq log nil)
+            (defun cmd (/ *error*)
+              (defun *error* (msg) (setq log (cons msg log)))
+              (vl-catch-all-apply '(lambda () (/ 1 0)) nil)
+              (vl-catch-all-apply 'bad '(1))
+              "done")
+            (defun bad (a / *error*)
+              (defun *error* (msg) (setq log (cons "bad" log)))
+              (/ a 0))
+        "#;
+        eval_str(code, &mut env).unwrap();
+        assert_eq!(eval_str("(cmd)", &mut env).unwrap(), Value::Str("done".into()));
+        assert!(eval_str("log", &mut env).unwrap().is_nil());
+    }
+
+    #[test]
+    fn exit_calls_the_handler() {
+        let mut env = create_default_env();
+        let code = r#"
+            (defun cmd (/ *error*)
+              (defun *error* (msg) (setq said msg))
+              (exit))
+            (cmd)
+        "#;
+        assert_eq!(eval_str(code, &mut env), Err(LispError::UserExit));
+        assert_eq!(
+            eval_str("said", &mut env).unwrap(),
+            Value::Str("quit / exit abort".into())
         );
     }
 

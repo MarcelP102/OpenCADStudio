@@ -184,14 +184,14 @@ fn mleader_style_by_name(
     doc: &document::Document,
     name: &str,
 ) -> Option<document::objects::MultiLeaderStyle> {
-    doc.objects.values().find_map(|object| match object {
+    (doc.objects.values().find_map(|object| match object {
         document::objects::ObjectType::MultiLeaderStyle(style)
             if style.name.eq_ignore_ascii_case(name) =>
         {
             Some(style.clone())
         }
         _ => None,
-    })
+    })).map(|b| *b)
 }
 
 /// The name a multileader's style handle stands for; a null or dangling
@@ -415,7 +415,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 /// ── MLeader Style management ──────────────────────────────────
 /// The multi-line editor opened by the style window's Default text.
 fn start_mleaderstyle_text(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    return Some(app.mleader_style_text_back());
+    Some(app.mleader_style_text_back())
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
@@ -973,7 +973,7 @@ fn start_tablestyle_args(app: &mut OpenCADStudio, command_text: &str, i: usize) 
                         .scene
                         .session.document
                         .objects
-                        .insert(nh, ObjectType::TableStyle(style));
+                        .insert(nh, ObjectType::TableStyle(Box::new(style)));
                     app.tabs[i].dirty = true;
                     app.command_line.push_output(
                         crate::tf!("TABLESTYLE: '{}' created.", name).as_ref(),
@@ -1906,7 +1906,7 @@ fn start_mleaderstyle_args(app: &mut OpenCADStudio, command_text: &str, i: usize
                         .scene
                         .session.document
                         .objects
-                        .insert(handle, ObjectType::MultiLeaderStyle(style));
+                        .insert(handle, ObjectType::MultiLeaderStyle(Box::new(style)));
                     crate::app::style_ops::sync_mleaderstyle_dictionary(
                         &mut app.tabs[i].scene.session.document,
                     );
@@ -2169,7 +2169,7 @@ inventory::submit!(crate::app::commands::AppCommandStart {
 
 fn start_view_args_3(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
-    return Some(app.run_dash_view(&cmd["-VIEW >".len()..], i));
+    Some(app.run_dash_view(&cmd["-VIEW >".len()..], i))
 }
 
 inventory::submit!(crate::app::commands::AppCommandPrefix {
@@ -2179,7 +2179,7 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
 
 fn start_view_args_2(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
-    return Some(app.run_command_line(cmd));
+    Some(app.run_command_line(cmd))
 }
 
 inventory::submit!(crate::app::commands::AppCommandPrefix {

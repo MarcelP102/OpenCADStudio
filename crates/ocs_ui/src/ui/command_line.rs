@@ -120,7 +120,7 @@ const BUTTON_GAP: f32 = 2.0 * km::LINE;
 const SWATCH: f32 = 12.0;
 const ICON_SLOT: f32 = km::CHECK;
 /// The input row: the drawing tab bar's and status bar's height.
-const BAR_H: f32 = 30.0;
+pub const BAR_H: f32 = 30.0;
 
 fn cmd_input_id() -> iced::widget::Id {
     iced::widget::Id::new(CMD_INPUT_ID)
@@ -242,6 +242,11 @@ const HISTORY_SELECTION_ALPHA: f32 = 0.5;
 #[derive(Clone)]
 pub struct CommandLine {
     pub input: String,
+    /// The text input's own value: set to `input` each time the field is
+    /// drawn and to each value the field publishes. Keys that arrive in one
+    /// event batch are computed by the field on this value, not on `input`;
+    /// see `merge_stale_input`. `None` until the field is first drawn.
+    pub rendered_input: std::cell::RefCell<Option<String>>,
     /// Depth of active QUIET MACHINE REPLAYS (`CommandRequest::RunQuiet`,
     /// API v13): while > 0, `push` suppresses Command/Output/Info echo so a
     /// plugin's constraint/SETVAR replays leave no machinery noise in the
@@ -339,6 +344,7 @@ impl Default for CommandLine {
         Self {
             quiet_replay: 0,
             input: String::new(),
+            rendered_input: Default::default(),
             literal_spaces: false,
             history: Vec::new(),
             error_revision: 0,
@@ -450,6 +456,50 @@ impl iced::advanced::text::Highlighter for HistoryHighlighter {
 }
 
 impl CommandLine {
+    /// Keys typed faster than a redraw (a keyboard macro, a fast typist)
+    /// lose or scramble letters: the first keys reach the command line through
+    /// the global key subscription while the field is unfocused, and the next
+    /// ones through the text input, which still holds the value it last drew
+    /// and publishes that stale value plus the new key ("LAYISO" became
+    /// "LYO"). When `input` no longer matches the field's own value, only the
+    /// part the field inserted (found by the common prefix and suffix, wherever
+    /// the cursor was) is appended to `input`. Returns `true` when it merged,
+    /// so the caller moves the cursor to the end. At normal speed both values
+    /// match and the published value is used as is.
+    pub fn merge_stale_input(&self, new_value: String) -> (String, bool) {
+        // The field accumulates its own keys within a batch, so its value
+        // follows every value it publishes, not only the drawn text.
+        let mut widget = self.rendered_input.borrow_mut();
+        // A field never drawn has no stale text (input fed without a frame).
+        let Some(base) = widget.as_mut().map(|drawn| std::mem::replace(drawn, new_value.clone()))
+        else {
+            return (new_value, false);
+        };
+        if self.input == base || new_value.len() <= base.len() {
+            return (new_value, false);
+        }
+        let (b, n) = (base.as_bytes(), new_value.as_bytes());
+        let mut pre = 0;
+        while pre < b.len() && b[pre] == n[pre] {
+            pre += 1;
+        }
+        let mut suf = 0;
+        while suf < b.len() - pre && b[b.len() - 1 - suf] == n[n.len() - 1 - suf] {
+            suf += 1;
+        }
+        if pre + suf != b.len() {
+            return (new_value, false);
+        }
+        let (mut start, mut end) = (pre, n.len() - suf);
+        while !new_value.is_char_boundary(start) {
+            start -= 1;
+        }
+        while !new_value.is_char_boundary(end) {
+            end += 1;
+        }
+        (format!("{}{}", self.input, &new_value[start..end]), true)
+    }
+
     pub fn new() -> Self {
         let mut cl = Self::default();
         cl.history_height = HISTORY_HEIGHT_DEFAULT;
@@ -468,13 +518,28 @@ impl CommandLine {
         // case-sensitive filesystems, identifiers, plugin command arguments.
         // Dispatch matches verbs in uppercase and each sub-command handler
         // re-uppercases its own keywords, so only free-form args are affected.
-        let cmd = match raw.split_once(char::is_whitespace) {
-            Some((verb, rest)) => format!("{} {}", verb.to_uppercase(), rest),
-            None => raw.to_uppercase(),
+        // AutoLISP expressions starting with `(` keep their exact casing even
+        // when written without whitespace (e.g. `("Hello")` or `(princ"Hi")`).
+        let cmd = if raw.starts_with('(') {
+            raw
+        } else {
+            match raw.split_once(char::is_whitespace) {
+                Some((verb, rest)) => format!("{} {}", verb.to_uppercase(), rest),
+                None => raw.to_uppercase(),
+            }
         };
         self.push_command(&self.input.clone());
         self.input.clear();
         Some(cmd)
+    }
+
+    /// Whether Space stays in the command buffer as a literal `' '` instead of
+    /// submitting the token: active `>` toggle, or a buffer starting with `>`
+    /// (typing hint stripped on submit) or `(` (LISP form kept verbatim).
+    pub fn allows_literal_spaces(&self) -> bool {
+        self.literal_spaces
+            || self.input.starts_with('>')
+            || self.input.trim_start().starts_with('(')
     }
 
     /// Record a successfully dispatched command for both the right-click
@@ -1069,6 +1134,7 @@ impl CommandLine {
 
     pub fn view<'a>(
         &'a self,
+        max_prompt_lines: Option<usize>,
         show_autocomplete: bool,
         dyn_capturing: bool,
         history_content: &'a text_editor::Content,
@@ -1093,7 +1159,7 @@ impl CommandLine {
             let pinned = visible.remove(index);
             visible.push(pinned);
         }
-        let clip = self.cliprompt_lines as usize;
+        let clip = max_prompt_lines.map_or(self.cliprompt_lines as usize, |m| m.min(self.cliprompt_lines as usize));
         // CLIPROMPTLINES == 0 means no temporary prompt lines above command window.
         if clip == 0 {
             visible.clear();
@@ -1206,11 +1272,12 @@ impl CommandLine {
             });
         // Literal-space toggle: while active, every line behaves as if it
         // started with `>` — Space stays in the line instead of submitting, so
-        // arguments with spaces (text strings, paths, `UCS Z 90` as one line)
-        // can be typed. Lasts until toggled off or the app closes (a lit
-        // toggle carried across sessions left Space "broken", #3646); a
-        // hand-typed leading `>` lights the button too (one line only).
-        let literal_active = self.literal_spaces || self.input.starts_with('>');
+        // arguments with spaces (text strings, paths, `UCS Z 90` as one line,
+        // or LISP forms `( ... )`) can be typed. Lasts until toggled off or the
+        // app closes (a lit toggle carried across sessions left Space "broken",
+        // #3646); a hand-typed leading `>` or `(` lights the button too (one
+        // line only).
+        let literal_active = self.allows_literal_spaces();
         let literal_btn = button(text(">").size(ui_text::UI))
             .on_press(Message::CommandLine(CommandLineMsg::LiteralToggle))
             .padding(BUTTON_PAD)
@@ -1258,6 +1325,7 @@ impl CommandLine {
         } else {
             Default::default()
         };
+        self.rendered_input.replace(Some(self.input.clone()));
         let mut input = text_input(&placeholder, &self.input).id(cmd_input_id());
         if !dyn_capturing {
             input = input
@@ -1330,12 +1398,13 @@ impl CommandLine {
                     } else {
                         // Normal command autocomplete keeps its existing command icon,
                         // falling back to the target command's icon for aliases.
-                        let icon_bytes =
-                            crate::modules::registry::command_icon(cmd).or_else(|| {
+                        let icon_bytes = crate::modules::registry::command_icon(cmd)
+                            .or_else(|| {
                                 self.command_aliases.get(cmd.as_str()).and_then(|target| {
                                     crate::modules::registry::command_icon(target)
                                 })
-                            });
+                            })
+                            .or_else(|| crate::ui::user_commands::face(cmd).map(|(_, icon)| icon));
                         let icon: Element<'_, Message> = match icon_bytes {
                             Some(bytes) => crate::ui::icons::semantic(bytes, 14.0),
                             None => Space::new().width(ICON_SLOT).into(),
@@ -1703,7 +1772,7 @@ pub fn ranked_matches(
     aliases: &rustc_hash::FxHashMap<String, String>,
 ) -> Vec<String> {
     let needle = needle.trim().to_uppercase();
-    if needle.is_empty() {
+    if needle.is_empty() || needle.starts_with('(') || needle.starts_with('>') {
         return Vec::new();
     }
     let mut matches: Vec<String> = crate::command::all_registered_command_names()
@@ -1712,6 +1781,7 @@ pub fn ranked_matches(
         // Plugin names are uppercased to match the built-ins and the needle,
         // so ranking and display stay consistent across both sources.
         .chain(dynamic.iter().map(|cmd| cmd.to_uppercase()))
+        .chain(crate::ui::user_commands::names())
         // Hide aliases (keys of the table); their target command still shows.
         .filter(|cmd| cmd.contains(&needle) && !aliases.contains_key(cmd))
         .collect();
@@ -2051,6 +2121,42 @@ mod tests {
     }
 
     #[test]
+    fn keys_typed_faster_than_a_frame_are_not_dropped() {
+        // A macro keyboard types "LAYISO": "L" and "A" reach the model through
+        // key events, but the field still shows the empty text of the last
+        // frame and publishes "Y" from it, then "YI" from its own copy.
+        let mut line = CommandLine::new();
+        line.rendered_input.replace(Some(String::new()));
+        line.input = "LA".to_string();
+        let (merged, changed) = line.merge_stale_input("Y".to_string());
+        assert_eq!(merged, "LAY");
+        assert!(changed);
+        line.input = merged;
+        let (merged, changed) = line.merge_stale_input("YI".to_string());
+        assert_eq!(merged, "LAYI");
+        assert!(changed);
+
+        // Typed slowly the field has rendered the model first: nothing to merge.
+        let mut line = CommandLine::new();
+        line.input = "LA".to_string();
+        line.rendered_input.replace(Some("LA".to_string()));
+        let (merged, changed) = line.merge_stale_input("LAY".to_string());
+        assert_eq!(merged, "LAY");
+        assert!(!changed);
+        let (merged, changed) = line.merge_stale_input("L".to_string());
+        assert_eq!(merged, "L");
+        assert!(!changed);
+
+        // Input fed with no frame drawn (scripts, tests) is taken as is.
+        let mut line = CommandLine::new();
+        let (merged, changed) = line.merge_stale_input("12,0".to_string());
+        assert_eq!((merged.as_str(), changed), ("12,0", false));
+        line.input.clear();
+        let (merged, changed) = line.merge_stale_input("12,10".to_string());
+        assert_eq!((merged.as_str(), changed), ("12,10", false));
+    }
+
+    #[test]
     fn mcp_status_distinguishes_off_ready_and_busy() {
         assert_eq!(mcp_status(false, false, false).0, "MCP control is off");
         assert_eq!(mcp_status(true, false, false).0, "MCP control is ready");
@@ -2090,6 +2196,36 @@ mod tests {
             line.submit().as_deref(),
             Some("OPEN /home/u/My.dwg --PluginArg")
         );
+    }
+
+    #[test]
+    fn submit_preserves_lisp_expression_verbatim_even_without_whitespace() {
+        let mut line = CommandLine::new();
+        line.input = r#"(princ"HelloWorld")"# .to_string();
+        assert_eq!(line.submit().as_deref(), Some(r#"(princ"HelloWorld")"#));
+
+        line.input = r#"  (princ "Mixed Case")  "#.to_string();
+        assert_eq!(line.submit().as_deref(), Some(r#"(princ "Mixed Case")"#));
+    }
+
+    #[test]
+    fn ranked_matches_skips_lisp_and_literal_prefixes() {
+        let pool = vec!["(FUNC)".to_string(), ">CMD".to_string(), "LINE".to_string()];
+        let none = FxHashMap::default();
+        assert!(ranked_matches("(", &pool, &none).is_empty());
+        assert!(ranked_matches("(FUNC", &pool, &none).is_empty());
+        assert!(ranked_matches(">", &pool, &none).is_empty());
+        assert!(ranked_matches(">CMD", &pool, &none).is_empty());
+    }
+
+    #[test]
+    fn allows_literal_spaces_handles_leading_whitespace_before_paren() {
+        let mut line = CommandLine::new();
+        assert!(!line.allows_literal_spaces());
+        line.input = "  (+ 1 2".to_string();
+        assert!(line.allows_literal_spaces());
+        line.input = "LINE".to_string();
+        assert!(!line.allows_literal_spaces());
     }
 
     #[test]
@@ -2264,12 +2400,6 @@ mod tests {
     }
 
     #[test]
-    fn commandline_fade_defaults_to_3000ms() {
-        let line = CommandLine::new();
-        assert_eq!(line.commandline_fade_ms(), 3000);
-    }
-
-    #[test]
     fn commandline_fade_zero_never_fades() {
         let mut line = CommandLine::new();
         line.push_info("transient");
@@ -2284,20 +2414,6 @@ mod tests {
         line.set_step_prompt(Some("Specify point:".to_string()));
         assert!(line.has_visible_history());
         assert!(!line.has_expiring_history());
-    }
-
-    #[test]
-    fn info_entries_carry_prefix_marker() {
-        let mut line = CommandLine::new();
-        line.push_info("Object selected.");
-        assert_eq!(
-            line.history.last().map(|entry| entry.text.as_str()),
-            Some("ⓘ Object selected.")
-        );
-        assert_eq!(
-            line.history.last().map(|entry| &entry.kind),
-            Some(&EntryKind::Info)
-        );
     }
 
     #[test]

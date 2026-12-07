@@ -94,11 +94,6 @@ impl CadCommand for AlignedDimensionCommand {
         "DIMALIGNED"
     }
 
-    /// A dimension's point prompts refuse unusable input this way (measured).
-    fn point_rejection(&self) -> Option<String> {
-        Some(t!("Invalid point input.").into_owned())
-    }
-
     fn prompt(&self) -> String {
         if self.awaiting_text {
             return if self.mtext_override {
@@ -241,14 +236,6 @@ impl CadCommand for AlignedDimensionCommand {
         self.selecting_object
     }
 
-    fn inject_before_entity_pick(&self) -> bool {
-        true
-    }
-
-    fn inject_picked_entity(&mut self, entity: EntityType) {
-        self.picked_entity = Some(entity);
-    }
-
     fn on_entity_pick(&mut self, handle: Handle, point: DVec3) -> CmdResult {
         let Some(entity) = self.picked_entity.take() else {
             return CmdResult::NeedPoint;
@@ -308,11 +295,43 @@ impl CadCommand for AlignedDimensionCommand {
     fn entity_pick_options_mut(&mut self) -> Option<&mut dyn crate::command::EntityPickOptions> {
         Some(self)
     }
+
+    fn pick_injection(&self) -> Option<&dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn pick_injection_mut(&mut self) -> Option<&mut dyn crate::command::PickInjection> {
+        Some(self)
+    }
+
+    fn point_step_details(&self) -> Option<&dyn crate::command::PointStepDetails> {
+        Some(self)
+    }
+}
+
+impl crate::command::PointStepDetails for AlignedDimensionCommand {
+    /// A dimension's point prompts refuse unusable input this way (measured).
+    fn point_rejection(&self) -> Option<String> {
+        Some(t!("Invalid point input.").into_owned())
+    }
+}
+
+impl crate::command::PickInjection for AlignedDimensionCommand {
+    fn inject_before_entity_pick(&self) -> bool {
+        true
+    }
+    fn inject_picked_entity(&mut self, entity: EntityType) {
+        self.picked_entity = Some(entity);
+    }
 }
 
 impl crate::command::EntityPickOptions for AlignedDimensionCommand {
     fn entity_pick_highlights_hover(&self) -> bool {
         true
+    }
+    /// A polyline's segment is what a pick dimensions: the hover rings it.
+    fn entity_pick_part(&self) -> Option<crate::scene::sub_select::PartPick> {
+        Some(crate::scene::sub_select::PartPick::Segment)
     }
 }
 

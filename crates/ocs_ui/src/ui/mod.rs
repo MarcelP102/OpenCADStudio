@@ -22,6 +22,7 @@ pub mod node_graph;
 pub mod overlay;
 pub mod panel_events;
 pub mod points_menu;
+pub mod traverse_editor;
 pub mod prefs;
 pub mod popup;
 pub mod properties;
@@ -37,6 +38,8 @@ pub mod style;
 pub mod text_util;
 pub mod title_bar;
 pub mod toolbars;
+pub mod user_commands;
+pub mod user_icons;
 pub mod wide_menu;
 pub mod window;
 pub mod wrap_bar;
@@ -70,4 +73,21 @@ pub fn with_headless_ui(test: impl FnOnce() + Send + 'static) {
         .expect("spawn UI test")
         .join()
         .unwrap_or_else(|error| std::panic::resume_unwind(error));
+}
+
+static NARROW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Narrower than this, the window has no room for side-by-side layouts: a
+/// phone held upright.
+pub const NARROW_WINDOW_W: f32 = 600.0;
+
+/// Whether the window is narrower than [`NARROW_WINDOW_W`]: docked pallets
+/// auto-hide and dialogs stack what stands side by side.
+pub fn narrow() -> bool {
+    NARROW.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Record the window's width for [`narrow`].
+pub fn set_window_width(width: f32) {
+    NARROW.store(width < NARROW_WINDOW_W, std::sync::atomic::Ordering::Relaxed);
 }

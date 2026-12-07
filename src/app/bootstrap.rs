@@ -8,11 +8,11 @@ pub fn run() -> iced::Result {
     crate::sys::startup_times::mark("run: entry");
     crate::sys::ui_font::apply(crate::sys::ui_font::detect().as_ref());
     crate::sys::startup_times::mark("run: ui_font applied");
-    iced::daemon(
-        OpenCADStudio::boot,
-        OpenCADStudio::update_root,
-        OpenCADStudio::view,
-    )
+    #[cfg(not(target_os = "android"))]
+    let view = OpenCADStudio::view;
+    #[cfg(target_os = "android")]
+    let view = view_below_status_bar;
+    iced::daemon(OpenCADStudio::boot, OpenCADStudio::update_root, view)
     .settings(iced::Settings {
         power_preference: iced::backend::PowerPreference::HighPerformance,
         ..iced::Settings::default()
@@ -46,7 +46,11 @@ pub fn run() -> iced::Result {
             concat!("Open CAD Studio ", env!("OCS_APP_VERSION")).to_string()
         }
     })
-    .theme(|state: &OpenCADStudio, _| state.theme.active_theme.clone())
+    .theme(|state: &OpenCADStudio, _| {
+        crate::ui::style::readable::set_exact_icon_accents(state.theme.ui_theme.exact_icon_colors);
+        crate::ui::style::panel_look::follow_theme(&state.theme.active_theme);
+        state.theme.active_theme.clone()
+    })
     .font(iced_aw::ICED_AW_FONT_BYTES)
     .run()
     .inspect(|()| {
@@ -58,6 +62,16 @@ pub fn run() -> iced::Result {
             }
         }
     })
+}
+
+/// The window spans the status bar; the view starts below it.
+#[cfg(target_os = "android")]
+fn view_below_status_bar(state: &OpenCADStudio, window: window::Id) -> iced::Element<'_, Message> {
+    iced::widget::column![
+        iced::widget::Space::new().height(iced::android::top_inset()),
+        state.view(window),
+    ]
+    .into()
 }
 
 /// Set when the user quits through Restart (the Plugin Manager after an
@@ -111,7 +125,11 @@ pub fn run_web() -> iced::Result {
     .title(|_state: &OpenCADStudio| {
         concat!("Open CAD Studio ", env!("OCS_APP_VERSION")).to_string()
     })
-    .theme(|state: &OpenCADStudio| state.theme.active_theme.clone())
+    .theme(|state: &OpenCADStudio| {
+        crate::ui::style::readable::set_exact_icon_accents(state.theme.ui_theme.exact_icon_colors);
+        crate::ui::style::panel_look::follow_theme(&state.theme.active_theme);
+        state.theme.active_theme.clone()
+    })
     .backend(iced::Backend::Hardware(iced::backend::Api::OpenGL))
     // No MSAA for canvas geometry: WebGL resolves the multisampled target with
     // the last draw's scissor still on, so only that rectangle came through.

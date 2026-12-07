@@ -294,10 +294,39 @@ impl QdimCommand {
                         .map(|point| point.sources.clone())
                         .unwrap_or_default(),
                 };
-                points
+                // The shortest dimension sits on the picked line; each longer
+                // one steps out by the spacing, away from the geometry.
+                let across = |point: DVec3| if horizontal { point.y } else { point.x };
+                let along = |point: DVec3| if horizontal { point.x } else { point.y };
+                let (low, high) = points.iter().fold((f64::MAX, f64::MIN), |(low, high), point| {
+                    (low.min(across(point.point)), high.max(across(point.point)))
+                });
+                let direction = if across(place) >= (low + high) * 0.5 {
+                    1.0
+                } else {
+                    -1.0
+                };
+                let mut others: Vec<&Candidate> = points
                     .iter()
                     .filter(|point| point.point.distance(datum) > tolerance)
-                    .map(|point| self.linear_dimension(&datum_candidate, point, place, horizontal))
+                    .collect();
+                others.sort_by(|first, second| {
+                    (along(first.point) - along(datum))
+                        .abs()
+                        .total_cmp(&(along(second.point) - along(datum)).abs())
+                });
+                others
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, point)| {
+                        let offset = direction * index as f64 * self.dim_spacing;
+                        let shifted = if horizontal {
+                            DVec3::new(place.x, place.y + offset, 0.0)
+                        } else {
+                            DVec3::new(place.x + offset, place.y, 0.0)
+                        };
+                        self.linear_dimension(&datum_candidate, point, shifted, horizontal)
+                    })
                     .collect()
             }
             Mode::Ordinate => points
@@ -497,19 +526,6 @@ impl CadCommand for QdimCommand {
         }
     }
 
-    fn is_selection_gathering(&self) -> bool {
-        self.step == Step::Gathering
-    }
-    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
-        CmdResult::NeedPoint
-    }
-    fn needs_selection_entities(&self) -> bool {
-        true
-    }
-
-    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
-        self.selection = entities;
-    }
     fn wants_text_input(&self) -> bool {
         matches!(self.step, Step::Place | Step::Settings)
     }
@@ -655,6 +671,40 @@ impl CadCommand for QdimCommand {
 
     fn selection_options_mut(&mut self) -> Option<&mut dyn crate::command::SelectionOptions> {
         Some(self)
+    }
+
+    fn selection_entities(&self) -> Option<&dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_entities_mut(&mut self) -> Option<&mut dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+}
+
+impl crate::command::SelectionGathering for QdimCommand {
+    fn is_selection_gathering(&self) -> bool {
+        self.step == Step::Gathering
+    }
+    fn on_selection_complete(&mut self, _handles: Vec<Handle>) -> CmdResult {
+        CmdResult::NeedPoint
+    }
+}
+
+impl crate::command::SelectionEntities for QdimCommand {
+    fn needs_selection_entities(&self) -> bool {
+        true
+    }
+    fn inject_selection_entities(&mut self, entities: Vec<SelectionEntity>) {
+        self.selection = entities;
     }
 }
 

@@ -1,3 +1,5 @@
+#[cfg(test)]
+use crate::command::SelectionGathering;
 // SelectObjectsCommand — generic "select objects then run command" gather phase.
 //
 // Used when a modify command is invoked with nothing pre-selected.
@@ -219,6 +221,10 @@ impl CadCommand for SelectObjectsCommand {
         "SELECT"
     }
 
+    fn reported_name(&self) -> &str {
+        &self.prompt_cmd
+    }
+
     fn prompt(&self) -> String {
         // A command with its own wording keeps it whatever is selected, the
         // way the reference repeats its prompt after every selection.
@@ -253,30 +259,6 @@ impl CadCommand for SelectObjectsCommand {
             .into_owned();
         }
         t!("%{cmd}  Select objects:", cmd = self.prompt_cmd).into_owned()
-    }
-
-    // Opt into the selection-gathering path; host routes clicks through
-    // the normal selection system and calls on_selection_complete after each action.
-    fn can_defer_viewport_selection(&self) -> bool {
-        self.commit_on_enter
-            && self.pick.is_none()
-            && self.pending_cmd != IMPLIED_PATH_DONE
-            && !self.associative_dimensions_only
-            && self.keep.is_none()
-            && self.settings.is_none()
-            && self.keyword.is_none()
-    }
-
-    fn is_selection_gathering(&self) -> bool {
-        // A path being picked needs the clicks as points; handing them to the
-        // selection system instead would pick objects under each vertex.
-        self.pick.is_none()
-    }
-
-    /// Fence and polygon points are the bare cursor: object snap would pull
-    /// them onto the objects being selected.
-    fn wants_raw_point(&self) -> bool {
-        self.pick.is_some()
     }
 
     // Clickable selection keywords (#426, #596). Window and Crossing fix the
@@ -314,29 +296,6 @@ impl CadCommand for SelectObjectsCommand {
         } else {
             Vec::new()
         }
-    }
-
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
-        // A path started from a box clicked with no command running is the
-        // whole selection: it ends with the path, leaving the objects
-        // selected, as a box picked there would.
-        if self.pending_cmd == IMPLIED_PATH_DONE {
-            if handles.is_empty() {
-                return CmdResult::Cancel;
-            }
-            return CmdResult::Relaunch(std::mem::take(&mut self.pending_cmd), handles);
-        }
-        if self.commit_on_enter {
-            // Keep gathering: remember the running set and update the prompt.
-            // The command is applied when the user presses Enter / right-clicks.
-            self.handles = handles;
-            return CmdResult::NeedPoint;
-        }
-        // Single-object variant: apply on the first non-empty selection.
-        if handles.is_empty() {
-            return CmdResult::NeedPoint;
-        }
-        CmdResult::Relaunch(std::mem::take(&mut self.pending_cmd), handles)
     }
 
     fn on_entity_pick(&mut self, handle: Handle, _pt: DVec3) -> CmdResult {
@@ -475,6 +434,78 @@ impl CadCommand for SelectObjectsCommand {
     fn hover_entity_mut(&mut self) -> Option<&mut dyn crate::command::HoverEntity> {
         Some(self)
     }
+
+    fn selection_entities(&self) -> Option<&dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_entities_mut(&mut self) -> Option<&mut dyn crate::command::SelectionEntities> {
+        Some(self)
+    }
+
+    fn selection_gathering(&self) -> Option<&dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn selection_gathering_mut(&mut self) -> Option<&mut dyn crate::command::SelectionGathering> {
+        Some(self)
+    }
+
+    fn point_step_details(&self) -> Option<&dyn crate::command::PointStepDetails> {
+        Some(self)
+    }
+}
+
+impl crate::command::PointStepDetails for SelectObjectsCommand {
+    /// Fence and polygon points are the bare cursor: object snap would pull
+    /// them onto the objects being selected.
+    fn wants_raw_point(&self) -> bool {
+        self.pick.is_some()
+    }
+}
+
+impl crate::command::SelectionGathering for SelectObjectsCommand {
+    fn is_selection_gathering(&self) -> bool {
+        // A path being picked needs the clicks as points; handing them to the
+        // selection system instead would pick objects under each vertex.
+        self.pick.is_none()
+    }
+    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+        // A path started from a box clicked with no command running is the
+        // whole selection: it ends with the path, leaving the objects
+        // selected, as a box picked there would.
+        if self.pending_cmd == IMPLIED_PATH_DONE {
+            if handles.is_empty() {
+                return CmdResult::Cancel;
+            }
+            return CmdResult::Relaunch(std::mem::take(&mut self.pending_cmd), handles);
+        }
+        if self.commit_on_enter {
+            // Keep gathering: remember the running set and update the prompt.
+            // The command is applied when the user presses Enter / right-clicks.
+            self.handles = handles;
+            return CmdResult::NeedPoint;
+        }
+        // Single-object variant: apply on the first non-empty selection.
+        if handles.is_empty() {
+            return CmdResult::NeedPoint;
+        }
+        CmdResult::Relaunch(std::mem::take(&mut self.pending_cmd), handles)
+    }
+}
+
+impl crate::command::SelectionEntities for SelectObjectsCommand {
+    // Opt into the selection-gathering path; host routes clicks through
+    // the normal selection system and calls on_selection_complete after each action.
+    fn can_defer_viewport_selection(&self) -> bool {
+        self.commit_on_enter
+            && self.pick.is_none()
+            && self.pending_cmd != IMPLIED_PATH_DONE
+            && !self.associative_dimensions_only
+            && self.keep.is_none()
+            && self.settings.is_none()
+            && self.keyword.is_none()
+    }
 }
 
 impl crate::command::HoverEntity for SelectObjectsCommand {
@@ -498,6 +529,7 @@ impl crate::command::SelectionOptions for SelectObjectsCommand {
             .as_ref()
             .map(|pick| crate::command::SelectionPath {
                 points: pick.points.clone(),
+                points_3d: Vec::new(),
                 closed: pick.closed,
                 crossing: self.pick_crossing,
                 implied: self.pending_cmd == IMPLIED_PATH_DONE,

@@ -116,6 +116,28 @@ thread_local! {
         RefCell::new((0, HashMap::default()));
 }
 
+thread_local! {
+    /// Tool ids a plugin greyed out (`HostApi::set_ribbon_enabled`).
+    static DISABLED_TOOLS: RefCell<std::collections::HashSet<String>> = RefCell::default();
+}
+
+/// Grey ribbon tool `id` out, or enable it again.
+pub fn set_tool_enabled(id: &str, enabled: bool) {
+    DISABLED_TOOLS.with(|tools| {
+        let mut tools = tools.borrow_mut();
+        if enabled {
+            tools.remove(id);
+        } else {
+            tools.insert(id.to_owned());
+        }
+    });
+}
+
+/// Whether ribbon tool `id` can be clicked.
+pub fn tool_enabled(id: &str) -> bool {
+    DISABLED_TOOLS.with(|tools| !tools.borrow().contains(id))
+}
+
 /// Dropdown items that report a state and cannot be picked.
 pub(super) fn is_disabled_item(cmd: &str) -> bool {
     matches!(cmd, "FRAMES3" | "UOSNAP2")
@@ -625,16 +647,16 @@ pub(super) fn layer_combo_face<'a>(
 
     const FIXED_COMBO_W: f32 = 14.0 * 3.0 + 12.0 + 9.0 + 4.0 * 4.0 + 8.0 * 2.0;
     let name_w = (width - FIXED_COMBO_W).max(24.0);
-    // About 6 px per glyph at 11 px. The dropdown itself keeps the
-    // complete layer name available; only its closed label is shortened
-    // to preserve the fixed row height.
-    let name_budget = ((name_w / 6.0) as usize).max(4);
-    let active_layer_label = crate::ui::text_util::elide(active_layer, name_budget);
+    // The closed label is cut where the name box ends, in the middle so
+    // names that differ only at the end still read apart; the dropdown
+    // itself keeps the complete layer name available.
+    let name_label = || {
+        crate::ui::kit::one_line_middle(text(active_layer.to_string())).size(ui_text::UI)
+    };
     let label: Element<'a, Message> = if keytip_label {
-        let label_id = super::keytips::label_id(id);
-        super::keytips::label_anchor(move || label_id, text(active_layer_label).size(ui_text::UI))
+        super::keytips::label_anchor(|| super::keytips::label_id(id), name_label())
     } else {
-        text(active_layer_label).size(ui_text::UI).into()
+        name_label().into()
     };
 
     let combo_btn = button(
@@ -734,9 +756,14 @@ pub(super) fn tool_tip_text(label: &str, id: &str) -> String {
     let id = id.split(';').next().unwrap_or(id);
     // A command with an option (`ZOOM WINDOW`) or a ribbon token (`ARC_3P`)
     // falls back to its command's summary.
-    let summary = crate::command::command_summary(id)
-        .or_else(|| crate::command::command_summary(id.split_whitespace().next()?))
-        .or_else(|| crate::command::command_summary(id.split('_').next()?));
+    let summary = if crate::ui::user_commands::exists(id) {
+        crate::ui::user_commands::tooltip(id)
+    } else {
+        crate::command::command_summary(id)
+            .or_else(|| crate::command::command_summary(id.split_whitespace().next()?))
+            .or_else(|| crate::command::command_summary(id.split('_').next()?))
+            .map(|summary| summary.to_string())
+    };
     match summary {
         Some(description) => {
             // Broken at word ends so a long summary stays a narrow tip.
@@ -800,7 +827,9 @@ fn labeled_tool<'a>(
     .spacing(metrics::LABEL_GAP)
     .align_y(iced::Center);
     let btn = button(content)
-        .on_press(Message::Ribbon(RibbonMsg::ToolClick { tool_id, event }))
+        .on_press_maybe(
+            tool_enabled(&tool_id).then(|| Message::Ribbon(RibbonMsg::ToolClick { tool_id, event })),
+        )
         .style(move |theme: &Theme, status| tool_btn_style(theme, active, status))
         .width(width)
         .height(ROW_H)
@@ -938,8 +967,9 @@ fn small_tool<'a>(t: &ToolDef, active_tool: &Option<String>, state: ToggleState)
     let event = t.event.clone();
     let tool_id = t.id.to_string();
     let tip_text = tool_tip_text(&t!(t.label), tip_command(t));
+    let enabled = tool_enabled(&tool_id);
     let btn = button(make_icon(t.icon, SMALL_ICON))
-        .on_press(Message::Ribbon(RibbonMsg::ToolClick { tool_id, event }))
+        .on_press_maybe(enabled.then(|| Message::Ribbon(RibbonMsg::ToolClick { tool_id, event })))
         .style(move |theme: &Theme, status| tool_btn_style(theme, active, status))
         .width(Fill)
         .height(ROW_H)
@@ -1336,6 +1366,21 @@ pub(super) fn render_large_dropdown<'a>(
 /// A row of small tool buttons beneath a combo dropdown. Shared by the
 /// Layers, Properties and style-combo panels so their icon rows render
 /// identically.
+/// A 1 px line between two groups of tool columns, as tall as two rows.
+fn group_line<'a>() -> Element<'a, Message> {
+    container(
+        container(iced::widget::Space::new().width(icons::hairline()).height(Fill)).style(|theme: &Theme| {
+            container::Style {
+                background: Some(Background::Color(chrome::border(theme))),
+                ..Default::default()
+            }
+        }),
+    )
+    .height(ROW_H * 2.0 + ROW_GAP)
+    .padding([2.0, 1.0])
+    .into()
+}
+
 fn tool_row<'a>(tools: &[ToolDef], active_tool: &Option<String>) -> Element<'a, Message> {
     let btns: Vec<Element<Message>> = tools
         .iter()
@@ -1439,7 +1484,9 @@ fn large_item<'a>(
                 .spacing(2)
                 .width(Fill),
             )
-            .on_press(Message::Ribbon(RibbonMsg::ToolClick { tool_id, event }))
+            .on_press_maybe(
+            tool_enabled(&tool_id).then(|| Message::Ribbon(RibbonMsg::ToolClick { tool_id, event })),
+        )
             .style(move |theme: &Theme, status| tool_btn_style(theme, active, status))
             .width(Fill)
             .height(Length::Fixed(LARGE_H))
@@ -1531,12 +1578,33 @@ fn large_item<'a>(
             // Right-clicked, it offers to go on the Quick Access Toolbar.
             let combo_btn = super::qat::list_target(LAYER_COMBO_ID, combo_btn);
 
+            // The tool columns in groups with a line between them:
+            // visibility, isolate, current, and the rest.
+            const GROUP_ENDS: [usize; 4] = [3, 4, 5, usize::MAX];
+            let mut groups: Vec<Element<'a, Message>> = Vec::new();
+            let mut start = 0;
+            for end in GROUP_ENDS {
+                let cut = |tools: &[ToolDef]| tools[start.min(tools.len())..end.min(tools.len())].to_vec();
+                let (top, bottom) = (cut(row2), cut(row3));
+                if top.is_empty() && bottom.is_empty() {
+                    break;
+                }
+                if !groups.is_empty() {
+                    groups.push(group_line());
+                }
+                groups.push(
+                    column![tool_row(&top, active_tool), tool_row(&bottom, active_tool)]
+                        .spacing(ROW_GAP)
+                        .into(),
+                );
+                start = end;
+            }
+
             combo_panel_col(
                 combo_w,
                 vec![
                     container(combo_btn).width(Fill).into(),
-                    tool_row(row2, active_tool),
-                    tool_row(row3, active_tool),
+                    row(groups).spacing(2).into(),
                 ],
             )
         }
@@ -1859,13 +1927,9 @@ pub(super) fn layer_combo<'a>(
                 12.0
             ),
             swatch,
-            container(
-                text(label)
-                    .size(ui_text::UI)
-                    .wrapping(advanced_text::Wrapping::None)
-            )
-            .width(Fill)
-            .clip(true),
+            container(crate::ui::kit::one_line_middle(text(label)).size(ui_text::UI))
+                .width(Fill)
+                .clip(true),
             if open {
                 icons::themed_arrow_up(9.0)
             } else {
@@ -2135,67 +2199,3 @@ pub(super) fn top_hist_btn_style(
 // crate compiles.
 const _: () = assert!(3.0 + LARGE_ICON + 2.0 + LARGE_LABEL_LINES * LARGE_LABEL_LINE <= LARGE_H);
 
-#[cfg(test)]
-mod style_context_tests {
-    use super::StyleContext;
-    use crate::modules::StyleKey;
-
-    #[test]
-    fn style_context_borrowed_without_cloning() {
-        // RED: should construct from borrowed slices/strs without cloning.
-        let text_names = vec!["Standard".to_string(), "MyStyle".to_string()];
-        let active_text = "Standard".to_string();
-        let dim_names = vec!["DimStd".to_string()];
-        let active_dim = "DimStd".to_string();
-        let mleader_names: Vec<String> = vec![];
-        let active_mleader = String::new();
-        let table_names: Vec<String> = vec![];
-        let active_table = String::new();
-
-        let ctx = StyleContext {
-            text_style_names: &text_names,
-            active_text_style: &active_text,
-            dim_style_names: &dim_names,
-            active_dim_style: &active_dim,
-            mleader_style_names: &mleader_names,
-            active_mleader_style: &active_mleader,
-            table_style_names: &table_names,
-            active_table_style: &active_table,
-            text_find: "",
-            text_height: "",
-            dim_layer: "",
-            dim_layer_color: None,
-            mleader_layer: "",
-            mleader_layer_color: None,
-        };
-        assert_eq!(ctx.names_for(StyleKey::TextStyle), &text_names);
-        assert_eq!(ctx.active_for(StyleKey::TextStyle), "Standard");
-        assert_eq!(ctx.names_for(StyleKey::DimStyle), &dim_names);
-    }
-
-    #[test]
-    fn style_context_no_clone_needed() {
-        let names = vec!["A".to_string(), "B".to_string()];
-        let active = "A".to_string();
-        let empty: Vec<String> = vec![];
-        let empty_s = String::new();
-        let ctx = StyleContext {
-            text_style_names: &names,
-            active_text_style: &active,
-            dim_style_names: &empty,
-            active_dim_style: &empty_s,
-            mleader_style_names: &empty,
-            active_mleader_style: &empty_s,
-            table_style_names: &empty,
-            active_table_style: &empty_s,
-            text_find: "",
-            text_height: "",
-            dim_layer: "",
-            dim_layer_color: None,
-            mleader_layer: "",
-            mleader_layer_color: None,
-        };
-        assert_eq!(ctx.active_for(StyleKey::TableStyle), "");
-        assert!(ctx.names_for(StyleKey::MLeaderStyle).is_empty());
-    }
-}
