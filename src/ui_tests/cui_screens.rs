@@ -93,6 +93,24 @@ fn cui_screens() {
         picture(&app, name, &theme);
     }
     send(&mut app, Msg::Tab(Tab::Toolbars));
+    // A toolbar item's right-click menu: Add and Insert rows.
+    if let Some(alias) = app.cui.resolved().toolbars.first().map(|t| t.alias.clone()) {
+        send(&mut app, Msg::SelectItem(alias.clone(), 1));
+        send(
+            &mut app,
+            Msg::RightAt(iced::Point::new(330.0, 160.0), iced::Size::new(1100.0, 720.0)),
+        );
+        send(
+            &mut app,
+            Msg::TreeMenu(crate::ui::window::cui_editor::TreeTarget::ToolbarItem(alias.clone(), 1)),
+        );
+        picture(&app, "insert-menu", &theme);
+        send(&mut app, Msg::MenuClose);
+        // A changed property: its name shows bold.
+        send(&mut app, Msg::SelectToolbar(alias));
+        send(&mut app, Msg::Title("Standard mine".into()));
+        picture(&app, "bold-property", &theme);
+    }
     send(&mut app, Msg::List(Some("file")));
     picture(&app, "file-menu", &theme);
     send(&mut app, Msg::List(None));
@@ -125,4 +143,42 @@ fn cui_screens() {
         .snapshot(&theme)
         .expect("a picture")
         .matches_image(folder.join("manage.png"));
+}
+
+/// The app window as it shows, written to `target/cui-screens/<name>.png`.
+fn app_picture(ui: &mut iced_test::Simulator<'_, Message>, name: &str) {
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/cui-screens");
+    let _ = std::fs::create_dir_all(&folder);
+    let _ = ui
+        .snapshot(&iced::Theme::Dark)
+        .expect("a picture")
+        .matches_image(folder.join(format!("{name}.png")));
+}
+
+/// The workspace lists: the Quick Access Toolbar's, open, and the status
+/// bar's gear with its label and menu.
+#[test]
+#[ignore = "writes pictures to look at; run by hand"]
+fn workspace_screens() {
+    let size = iced::Size::new(1400.0, 860.0);
+    let window = iced::window::Id::unique();
+    let mut app = OpenCADStudio::new_for_test();
+    let _ = app.automation_op(r#"{"op":"new"}"#);
+    let _ = app.automation_op(r#"{"op":"run","cmd":"WSCURRENT R"}"#);
+    let _ = app.update(Message::Panels(crate::ui::messages::PanelsMsg::ToggleRibbonDropdown(
+        crate::ui::ribbon::qat::QAT_WORKSPACE_ID.to_string(),
+    )));
+    {
+        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, app.view(window));
+        app_picture(&mut ui, "qat-workspaces");
+    }
+    let _ = app.update(Message::Panels(crate::ui::messages::PanelsMsg::CloseRibbonDropdown));
+    let _ = app.automation_op(r#"{"op":"run","cmd":"WSCURRENT 3D Modeling Classic"}"#);
+    let _ = app.update(Message::StatusBar(crate::ui::messages::StatusBarMsg::ToggleWorkspaceLabel));
+    let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, app.view(window));
+    app_picture(&mut ui, "statusbar-gear");
+    let title = crate::ui::cui::workspace_title("3d-modeling-classic");
+    if ui.click(title.as_str()).is_ok() {
+        app_picture(&mut ui, "statusbar-gear-menu");
+    }
 }
