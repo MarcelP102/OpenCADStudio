@@ -6,6 +6,7 @@
 //! only holds definitions and the *default* placement of each toolbar;
 //! where a toolbar actually sits is kept per workspace in the settings.
 
+pub mod changes;
 pub mod command;
 pub mod edit;
 pub mod edit_command;

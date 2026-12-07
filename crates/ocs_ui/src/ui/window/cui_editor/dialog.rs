@@ -1,17 +1,203 @@
 //! The window's small dialogs: "Add toolbar" (and menu, submenu) asks a
 //! title; "Add tool" picks an available tool or makes a new one; "Manage
-//! your customizations" lists the partial files and drops the user's own
-//! changes; closing with edits not applied asks whether to apply them.
+//! your customizations" lists the user's changes and the loaded files, to
+//! keep or put back; closing with edits not applied asks whether to apply them.
 
 use iced::widget::{column, container, mouse_area, scrollable, text_input, Space};
 use iced::{Element, Length};
 
 use super::{msg, Ctx, Dialog, Msg, TitleFor, ToolDraft, ToolField};
+use crate::ui::cui::changes::{Category, Change, Kind};
 use crate::ui::kit;
 use crate::ui::message::Message;
 use crate::ui::style::form::field_style;
 use crate::ui::style::kit_metrics as km;
 use crate::ui::style::text as ui_text;
+
+/// "Manage your customizations…": its width, and its lists' height.
+const MANAGE_W: f32 = 760.0;
+const MANAGE_H: f32 = 320.0;
+
+/// A category's heading in the list of changes.
+fn category_name(category: Category) -> String {
+    match category {
+        Category::Files => crate::tr!("cui", "manage-files"),
+        Category::Workspaces => crate::tr!("cui", "node-workspaces"),
+        Category::Toolbars => crate::tr!("cui", "node-toolbars"),
+        Category::Menus => crate::tr!("cui", "node-menus"),
+        Category::ShortcutMenus => crate::tr!("cui", "node-shortcut-menus"),
+        Category::Ribbon => crate::tr!("cui", "tab-ribbon"),
+        Category::Qat => crate::tr!("cui", "node-qat"),
+        Category::Commands => crate::tr!("cui", "manage-commands"),
+    }
+}
+
+/// A change's colour: added green, modified blue.
+fn kind_color(theme: &iced::Theme, kind: Kind) -> iced::Color {
+    use crate::ui::style::chrome;
+    let color = match kind {
+        Kind::Added => chrome::success(theme),
+        Kind::Modified => chrome::accent(theme),
+    };
+    // Lighter on a dark theme, so a name reads on the list's background.
+    if chrome::is_dark(theme) {
+        chrome::mix(color, iced::Color::WHITE, 0.35)
+    } else {
+        color
+    }
+}
+
+/// "Manage your customizations…": the user's changes by category, each
+/// checked to keep or unchecked to put back on OK, the picked one's
+/// properties beside them.
+fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
+    use iced::widget::{checkbox, row, text};
+    let state = &ctx.state.manage;
+    let close = msg(Msg::Dialog(None));
+    let shown: Vec<&Change> = ctx
+        .changes
+        .iter()
+        .filter(|c| state.positional || !c.positional)
+        .collect();
+    let mut list: Vec<Element<'a, Message>> = Vec::new();
+    let mut heading = None;
+    for change in &shown {
+        let category = change.part.category();
+        if heading != Some(category) {
+            heading = Some(category);
+            list.push(kit::form::section(category_name(category)));
+        }
+        let kept = !state.unchecked.contains(&change.part);
+        let part = change.part.clone();
+        let kind = change.kind;
+        let picked = state.picked.as_ref() == Some(&change.part);
+        let title = if change.title.is_empty() {
+            category_name(category)
+        } else {
+            change.title.clone()
+        };
+        let name = mouse_area(
+            container(
+                text(title)
+                    .size(ui_text::UI)
+                    .style(move |theme: &iced::Theme| text::Style {
+                        color: Some(kind_color(theme, kind)),
+                    }),
+            )
+            .width(Length::Fill)
+            .padding([1.0, km::CELL_PAD_X])
+            .style(move |theme: &iced::Theme| container::Style {
+                background: picked.then(|| {
+                    iced::Background::Color(crate::ui::style::chrome::row_selected(theme))
+                }),
+                ..Default::default()
+            }),
+        )
+        .on_press(msg(Msg::ManagePick(part.clone())));
+        list.push(
+            row![
+                checkbox(kept)
+                    .on_toggle(move |on| msg(Msg::ManageCheck(part.clone(), on)))
+                    .size(km::FORM_CHECK),
+                name,
+            ]
+            .spacing(km::FORM_BUTTON_GAP)
+            .align_y(iced::Center)
+            .into(),
+        );
+    }
+    if shown.is_empty() {
+        list.push(kit::form::hint(crate::tr!("cui", "manage-none"), false));
+    }
+    let picked = state
+        .picked
+        .as_ref()
+        .and_then(|part| ctx.changes.iter().find(|c| &c.part == part));
+    let mut props: Vec<Element<'a, Message>> = Vec::new();
+    if let Some(change) = picked {
+        for prop in &change.props {
+            let changed = prop.changed();
+            let value =
+                text(prop.now.clone())
+                    .size(ui_text::UI)
+                    .style(move |theme: &iced::Theme| text::Style {
+                        color: changed.then(|| kind_color(theme, Kind::Modified)),
+                    });
+            props.push(kit::form::row(
+                crate::ui::cui::changes::prop_label(prop.name),
+                value.into(),
+            ));
+        }
+        props.push(kit::form::hint(
+            crate::tr!("cui", "manage-kept-hint"),
+            false,
+        ));
+    }
+    let frame = |content: Element<'a, Message>| {
+        container(scrollable(container(content).padding(km::FORM_TILE_PAD)))
+            .width(Length::FillPortion(1))
+            .height(Length::Fixed(MANAGE_H))
+            .style(|theme: &iced::Theme| container::Style {
+                border: iced::Border {
+                    color: crate::ui::style::chrome::border(theme),
+                    width: km::line(),
+                    radius: 0.0.into(),
+                },
+                ..Default::default()
+            })
+    };
+    let legend = |kind: Kind, name: String| -> Element<'a, Message> {
+        text(format!("● {name}"))
+            .size(ui_text::UI)
+            .style(move |theme: &iced::Theme| text::Style {
+                color: Some(kind_color(theme, kind)),
+            })
+            .into()
+    };
+    let body = column![
+        kit::form::hint(crate::tr!("cui", "manage-intro"), false),
+        row![
+            frame(column(list).spacing(2).into()),
+            frame(kit::form::rows(props).into()),
+        ]
+        .spacing(km::FORM_BUTTON_GAP),
+        row![
+            kit::form::check(
+                crate::tr!("cui", "manage-positional"),
+                state.positional,
+                Some(msg(Msg::ManagePositional(!state.positional))),
+            ),
+            legend(Kind::Added, crate::tr!("cui", "manage-added")),
+            legend(Kind::Modified, crate::tr!("cui", "manage-modified")),
+        ]
+        .spacing(km::FORM_SECTION_GAP)
+        .align_y(iced::Center),
+    ]
+    .spacing(km::FORM_BUTTON_GAP);
+    kit::form::popover_w(
+        crate::tr!("cui", "manage-title"),
+        close.clone(),
+        body,
+        Some(kit::form::footer_split(
+            vec![
+                kit::form::button(
+                    crate::tr!("cui", "manage-retain"),
+                    msg(Msg::ManageAll(true)),
+                ),
+                kit::form::button(
+                    crate::tr!("cui", "manage-revert"),
+                    msg(Msg::ManageAll(false)),
+                ),
+            ],
+            vec![
+                kit::form::button(crate::tr!("cui", "ok"), msg(Msg::ManageOk)),
+                kit::form::button(crate::tr!("cui", "cancel"), close),
+            ],
+        )),
+        MANAGE_W,
+        Some(msg(Msg::DialogGrab)),
+    )
+}
 
 /// The pick list's height in the "Add tool" dialog.
 const PICK_H: f32 = 220.0;
@@ -93,40 +279,7 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
             toolbox,
             draft,
         } => tool_dialog(ctx, *create, picked.as_ref(), toolbox, draft),
-        Dialog::Manage => {
-            let mut parts = vec![kit::form::section(crate::tr!("cui", "partials"))];
-            if ctx.partials.is_empty() {
-                parts.push(kit::form::hint(crate::tr!("cui", "no-groups"), false));
-            }
-            for group in &ctx.partials {
-                parts.push(kit::form::row(
-                    group.clone(),
-                    kit::form::button(
-                        crate::tr!("cui", "unload"),
-                        msg(Msg::UnloadPartial(group.clone())),
-                    ),
-                ));
-            }
-            parts.push(kit::form::button(
-                crate::tr!("cui", "load-partial"),
-                msg(Msg::LoadPartial),
-            ));
-            parts.push(kit::form::section(crate::tr!("cui", "own-changes")));
-            parts.push(kit::form::hint(crate::tr!("cui", "reset-all-hint"), false));
-            parts.push(kit::form::button(
-                crate::tr!("cui", "reset-all"),
-                msg(Msg::ResetAll),
-            ));
-            popover(
-                crate::tr!("cui", "manage"),
-                close.clone(),
-                kit::form::rows(parts),
-                Some(kit::form::footer(vec![kit::form::button(
-                    crate::tr!("cui", "close"),
-                    close.clone(),
-                )])),
-            )
-        }
+        Dialog::Manage => manage_dialog(ctx),
         Dialog::ObjectMenu { several } => object_menu_dialog(ctx, *several),
         Dialog::ConfirmDelete(id) => confirm_delete_dialog(ctx, id),
         Dialog::ConfirmClose => {

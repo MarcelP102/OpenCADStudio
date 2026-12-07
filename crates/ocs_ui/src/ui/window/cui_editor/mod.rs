@@ -239,6 +239,16 @@ pub enum TitleFor {
     Submenu,
 }
 
+/// "Manage your customizations…": the changes unchecked (put back on OK),
+/// the one whose properties show, and whether changes of only a toolbar's
+/// place are listed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Manage {
+    pub unchecked: BTreeSet<crate::ui::cui::changes::Part>,
+    pub picked: Option<crate::ui::cui::changes::Part>,
+    pub positional: bool,
+}
+
 /// A small dialog over the window.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Dialog {
@@ -302,6 +312,8 @@ pub enum CommandFilter {
 #[derive(Clone, Debug, Default)]
 pub struct State {
     pub node: Node,
+    /// "Manage your customizations…": what is unchecked and picked there.
+    pub manage: Manage,
     /// The window's working copy. Its edits show in the window only; Apply
     /// and OK put them in effect; closed without, they are dropped. Taken out while an
     /// edit runs on it (see `drafting`).
@@ -412,10 +424,19 @@ pub enum Msg {
     DialogOk,
     /// File ▸ Create new partial customization file…
     NewPartial,
+    /// Manage: keep a change (`true`) or put it back on OK.
+    ManageCheck(crate::ui::cui::changes::Part, bool),
+    /// Manage: show a change's properties.
+    ManagePick(crate::ui::cui::changes::Part),
+    /// Manage: list changes of only where a toolbar starts out too.
+    ManagePositional(bool),
+    /// Manage: Retain customizations (`true`, all checked) or Revert to
+    /// defaults (all unchecked).
+    ManageAll(bool),
+    /// Manage: OK, every unchecked change is put back.
+    ManageOk,
     /// Unload a partial file (Manage).
     UnloadPartial(String),
-    /// Drop all the user's own changes (Manage).
-    ResetAll,
     /// The "…" by the main file: show it in its folder.
     ShowFile,
     FoldToolbox(String),
@@ -583,6 +604,8 @@ pub struct Ctx<'a> {
     pub main_file: String,
     /// The commands the search finds, as tools.
     pub commands: &'a [ToolDraft],
+    /// The user's changes, while "Manage your customizations…" is open.
+    pub changes: Vec<crate::ui::cui::changes::Change>,
     /// The workspace in use.
     pub current_workspace: String,
     /// The main file is one the user loaded, not the one that comes with

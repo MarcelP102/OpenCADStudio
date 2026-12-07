@@ -101,4 +101,28 @@ fn cui_screens() {
     }
     send(&mut app, Msg::Fold("MYTOOLS:Mine".into()));
     picture(&app, "partial", &theme);
+    // Manage, over the window, with a change of the user's picked.
+    send(&mut app, Msg::ToolbarDraft("Mine".into()));
+    send(&mut app, Msg::AppendToolbar);
+    send(
+        &mut app,
+        Msg::Dialog(Some(crate::ui::window::cui_editor::Dialog::Manage)),
+    );
+    send(
+        &mut app,
+        Msg::ManagePick(crate::ui::cui::changes::Part::Toolbar("mine".into())),
+    );
+    let view = iced::widget::container(
+        app.cui_ctx(crate::ui::modal::ModalSizing::FILL)
+            .and_then(crate::ui::window::cui_editor::dialog_view)
+            .expect("the Manage dialog is open"),
+    )
+    .width(1100.0)
+    .height(720.0);
+    let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), (1100.0, 720.0), view);
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/cui-screens");
+    let _ = ui
+        .snapshot(&theme)
+        .expect("a picture")
+        .matches_image(folder.join("manage.png"));
 }

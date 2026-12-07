@@ -18,6 +18,9 @@ fn dialog_edit(state: &mut crate::ui::window::cui_editor::State, msg: Msg) {
         Msg::Dialog(dialog) => {
             state.tree_menu = None;
             state.list = None;
+            if dialog == Some(Dialog::Manage) {
+                state.manage = Default::default();
+            }
             state.dialog = dialog;
             state.dialog_at = iced::Vector::ZERO;
             state.dialog_grab = None;
@@ -337,6 +340,34 @@ impl OpenCADStudio {
                     None => Task::none(),
                 }
             }
+            // Manage's OK: the unchecked changes go back, in the working
+            // copy; loaded files are unloaded at once, in both.
+            Msg::ManageOk => {
+                let Some(state) = self.cui_editor.as_mut() else {
+                    return Task::none();
+                };
+                let unchecked = std::mem::take(&mut state.manage.unchecked);
+                state.dialog = None;
+                self.with_cui_draft(|app| {
+                    app.edit_cui(|user, _| {
+                        for part in &unchecked {
+                            crate::ui::cui::changes::revert(user, part);
+                        }
+                        Ok(())
+                    })
+                });
+                let mut tasks = Vec::new();
+                for part in unchecked {
+                    match part {
+                        crate::ui::cui::changes::Part::Partial(group) => {
+                            tasks.push(self.update_cui_editor(Msg::UnloadPartial(group)));
+                        }
+                        crate::ui::cui::changes::Part::MainFile => self.set_main_cui(None),
+                        _ => {}
+                    }
+                }
+                Task::batch(tasks)
+            }
             // The main file that comes with OCS back, at once, in the
             // working copy too.
             Msg::RestoreMain => {
@@ -563,6 +594,25 @@ impl OpenCADStudio {
                 }
             }
             Msg::MenuClose => state.tree_menu = None,
+            Msg::ManageCheck(part, keep) => {
+                if keep {
+                    state.manage.unchecked.remove(&part);
+                } else {
+                    state.manage.unchecked.insert(part);
+                }
+            }
+            Msg::ManagePick(part) => state.manage.picked = Some(part),
+            Msg::ManagePositional(on) => state.manage.positional = on,
+            Msg::ManageAll(keep) => {
+                state.manage.unchecked = if keep {
+                    Default::default()
+                } else {
+                    crate::ui::cui::changes::changes(&self.cui)
+                        .into_iter()
+                        .map(|change| change.part)
+                        .collect()
+                };
+            }
             Msg::Dialog(_)
             | Msg::DialogGrab
             | Msg::DialogMove(_)
@@ -611,13 +661,6 @@ impl OpenCADStudio {
                 state.list = None;
                 state.tree_menu = None;
                 return Ok(new_partial());
-            }
-            Msg::ResetAll => {
-                state.dialog = None;
-                self.edit_cui(|user, _| {
-                    *user = CuiFile::default();
-                    Ok(())
-                });
             }
             Msg::ShowFile => {
                 #[cfg(not(target_arch = "wasm32"))]
@@ -1066,7 +1109,6 @@ impl OpenCADStudio {
             | Msg::NewPartial
             | Msg::RestoreMain
             | Msg::UnloadPartial(_)
-            | Msg::ResetAll
             | Msg::ShowFile
             | Msg::FoldToolbox(_)
             | Msg::DragTool(_)
@@ -2084,6 +2126,43 @@ mod tests {
     /// A row of the tree dragged onto another takes its place: a toolbar's
     /// item, a menu entry (and a tool dropped on a menu entry goes after
     /// it), a QAT item. Let go on itself, it is only picked.
+    /// Manage lists a toolbar of the user's as added; unchecked, OK puts
+    /// it back (gone), and Apply makes that so. Revert to defaults unchecks
+    /// everything, Retain customizations checks it again.
+    #[test]
+    fn manage_puts_an_unchecked_change_back() {
+        use crate::ui::cui::changes::{Kind, Part};
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.open_customize(Some("draw".into()));
+        editor(&mut app, Msg::ToolbarDraft("Mine".into()));
+        editor(&mut app, Msg::AppendToolbar);
+        let list = crate::ui::cui::changes::changes(&app.cui);
+        let mine = list
+            .iter()
+            .find(|c| c.part == Part::Toolbar("mine".into()))
+            .expect("the new toolbar is listed");
+        assert_eq!(mine.kind, Kind::Added);
+
+        send(&mut app, Msg::Dialog(Some(Dialog::Manage)));
+        send(&mut app, Msg::ManageAll(false));
+        assert!(!app.cui_editor.as_ref().unwrap().manage.unchecked.is_empty());
+        send(&mut app, Msg::ManageAll(true));
+        assert!(app.cui_editor.as_ref().unwrap().manage.unchecked.is_empty());
+        send(
+            &mut app,
+            Msg::ManageCheck(Part::Toolbar("mine".into()), false),
+        );
+        send(&mut app, Msg::ManageOk);
+        assert!(app.cui_editor.as_ref().unwrap().dialog.is_none());
+        assert!(draft(&app).resolved().toolbar("mine").is_none());
+        send(&mut app, Msg::Apply);
+        assert!(app.cui.resolved().toolbar("mine").is_none());
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
+
     #[test]
     fn a_dialog_moves_with_its_head() {
         let _file = crate::app::update::customization_file_lock();

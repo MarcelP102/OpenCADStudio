@@ -270,6 +270,11 @@ impl OpenCADStudio {
                 .map(|file| file.display().to_string())
                 .unwrap_or_default(),
             commands: &state.matches,
+            changes: if state.dialog == Some(crate::ui::window::cui_editor::Dialog::Manage) {
+                crate::ui::cui::changes::changes(cui)
+            } else {
+                Vec::new()
+            },
             current_workspace: self.workspace_name(),
             main_replaced: cui.main_replaced(),
             changed: self.cui_draft_changed(),
