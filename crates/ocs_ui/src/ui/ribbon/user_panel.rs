@@ -839,6 +839,10 @@ fn control_command(kind: ControlKind) -> &'static str {
 /// buttons in a sub-panel. The panel's extra tools (`extras`) become its
 /// slideout, a row per group, a tool with a submenu a flyout; its dialog
 /// launcher comes along.
+/// Where the Layers panel's tool columns end a group (visibility,
+/// isolate, current, the rest): a line is drawn after each.
+pub(super) const LAYER_GROUP_ENDS: [usize; 4] = [3, 4, 5, usize::MAX];
+
 pub fn from_group(
     group: &crate::modules::RibbonGroup,
     alias: &str,
@@ -1025,11 +1029,24 @@ fn group_large_items(alias: &str, item: &RibbonItem) -> Vec<PanelItem> {
                 .collect();
             vec![PanelItem::SubPanel(rows)]
         }
+        // The tool rows keep the lines the panel draws between its groups
+        // of columns, as a row's separators.
         RibbonItem::LayerComboGroup { row2, row3 } => {
             let mut rows = vec![PanelRow {
                 items: vec![PanelItem::Control(ControlKind::Layer)],
             }];
-            rows.extend(group_small_rows(alias, &[row2.clone(), row3.clone()]));
+            rows.extend(group_small_rows(alias, &[row2.clone(), row3.clone()]).into_iter().map(
+                |row| {
+                    let mut items = Vec::new();
+                    for (index, item) in row.items.into_iter().enumerate() {
+                        if index > 0 && LAYER_GROUP_ENDS.contains(&index) {
+                            items.push(PanelItem::Separator);
+                        }
+                        items.push(item);
+                    }
+                    PanelRow { items }
+                },
+            ));
             vec![PanelItem::SubPanel(rows)]
         }
         // Each list led by the small button of its property's command, a
@@ -1160,6 +1177,63 @@ mod tests {
             }
         }
         assert!(with_slideout > 0, "Draw › Draw has extra tools");
+    }
+
+    /// A copy of the Layers panel keeps the lines between its groups of
+    /// tools as separators in both tool rows, and they survive the file.
+    #[test]
+    fn a_copied_layers_panel_keeps_its_group_lines() {
+        let modules = crate::modules::registry::all_modules();
+        let group = modules
+            .iter()
+            .flat_map(|module| module.ribbon_groups())
+            .find(|group| {
+                group
+                    .tools
+                    .iter()
+                    .any(|item| matches!(item, RibbonItem::LayerComboGroup { .. }))
+            })
+            .expect("the Layers panel");
+        let def = from_group(group, "copy", None);
+        let sub = def.rows[0]
+            .items
+            .iter()
+            .find_map(|item| match item {
+                PanelItem::SubPanel(rows) => Some(rows.clone()),
+                _ => None,
+            })
+            .expect("the combo and its tool rows");
+        for row in &sub[1..] {
+            let lines: Vec<usize> = row
+                .items
+                .iter()
+                .enumerate()
+                .filter(|(_, item)| matches!(item, PanelItem::Separator))
+                .map(|(index, _)| index)
+                .collect();
+            assert_eq!(lines, vec![3, 5, 7], "{:?}", row.items);
+        }
+        let file = crate::ui::cui::CuiFile {
+            ribbon_panels: vec![def.clone()],
+            ..Default::default()
+        };
+        let back = crate::ui::cui::xml::read(&crate::ui::cui::xml::write(&file)).unwrap();
+        // Written and read back, each row keeps its lines where they were.
+        fn shape(rows: &[PanelRow]) -> Vec<String> {
+            rows.iter()
+                .map(|row| {
+                    row.items
+                        .iter()
+                        .map(|item| match item {
+                            PanelItem::Separator => "|".to_string(),
+                            PanelItem::SubPanel(rows) => format!("[{}]", shape(rows).join("/")),
+                            _ => "b".to_string(),
+                        })
+                        .collect()
+                })
+                .collect()
+        }
+        assert_eq!(shape(&back.ribbon_panels[0].rows), shape(&def.rows));
     }
 
     /// A copy of the Properties panel leads each list with its property's

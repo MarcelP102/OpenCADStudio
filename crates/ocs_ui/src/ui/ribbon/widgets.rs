@@ -1580,10 +1580,9 @@ fn large_item<'a>(
 
             // The tool columns in groups with a line between them:
             // visibility, isolate, current, and the rest.
-            const GROUP_ENDS: [usize; 4] = [3, 4, 5, usize::MAX];
             let mut groups: Vec<Element<'a, Message>> = Vec::new();
             let mut start = 0;
-            for end in GROUP_ENDS {
+            for end in super::user_panel::LAYER_GROUP_ENDS {
                 let cut = |tools: &[ToolDef]| tools[start.min(tools.len())..end.min(tools.len())].to_vec();
                 let (top, bottom) = (cut(row2), cut(row3));
                 if top.is_empty() && bottom.is_empty() {
