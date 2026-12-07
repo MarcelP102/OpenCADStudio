@@ -12089,6 +12089,7 @@ cui =
     .main-loaded = Hoofdaanpassingsbestand geladen uit { $path }. Je eigen wijzigingen en de gedeeltelijke bestanden blijven erbovenop.
     .main-restored = Het hoofdaanpassingsbestand van OCS wordt weer gebruikt.
     .workspaces-imported = { $count } werkruimte(s) geïmporteerd uit { $path }.
+    .unload-group = { $group } uitladen
 traverse =
     .traverse = Traverse
     .traverse-editor = Traverse Editor

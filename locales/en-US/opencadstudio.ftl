@@ -12090,6 +12090,7 @@ cui =
     .main-loaded = Main customization file loaded from { $path }. Your own changes and the partial files stay on top of it.
     .main-restored = The main customization file that comes with OCS is used again.
     .workspaces-imported = { $count } workspace(s) imported from { $path }.
+    .unload-group = Unload { $group }
 traverse =
     .traverse = Traverse
     .traverse-editor = Traverse Editor

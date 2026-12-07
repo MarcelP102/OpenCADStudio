@@ -179,6 +179,8 @@ impl Tab {
 pub enum TreeTarget {
     /// The customization group at the tree's root.
     Group,
+    /// A loaded partial file's group, by its name.
+    Partial(String),
     Toolbar(String),
     ToolbarItem(String, usize),
     Menu(crate::ui::cui::edit::MenuPath),

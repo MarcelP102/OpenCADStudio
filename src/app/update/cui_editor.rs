@@ -464,7 +464,7 @@ impl OpenCADStudio {
             }
             TreeTarget::Menu(path) => state.menu = Some(path),
             TreeTarget::QatItem(index) => state.qat_item = Some(index),
-            TreeTarget::Group => return Task::none(),
+            TreeTarget::Group | TreeTarget::Partial(_) => return Task::none(),
             target => return self.ribbon_drop_tool(tool, target),
         }
         self.add_tool_draft(tool)
@@ -545,7 +545,7 @@ impl OpenCADStudio {
             }
             Msg::TreeMenu(target) => {
                 let select = match &target {
-                    TreeTarget::Group => None,
+                    TreeTarget::Group | TreeTarget::Partial(_) => None,
                     TreeTarget::Toolbar(alias) => Some(Msg::SelectToolbar(alias.clone())),
                     TreeTarget::ToolbarItem(alias, index) => {
                         Some(Msg::SelectItem(alias.clone(), *index))

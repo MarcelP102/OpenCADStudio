@@ -1,4 +1,5 @@
-//! The window's tree: the customization group, the tab's nodes under it,
+//! The window's tree: the customization group, the page's nodes under it,
+//! then each loaded partial file's group with what it adds,
 //! and under Toolbars every toolbar with its items, under Menus every menu.
 //! A right-click on a row picks it and opens what can be done there.
 
@@ -211,23 +212,87 @@ pub fn group_name(cui: &CuiFile) -> String {
     }
 }
 
+/// The loaded partial files, in load order.
+fn partial_files<'a, 'c>(ctx: &'c Ctx<'a>) -> impl DoubleEndedIterator<Item = &'a CuiFile> + 'c {
+    // `toolboxes` is the main file, then the partial files.
+    ctx.toolboxes.iter().skip(1).copied()
+}
+
+/// The partial file an element of `node` (in effect, by its alias or its
+/// name) comes from; `None` for the main file and the user's own.
+fn owner<'a>(ctx: &Ctx<'a>, node: Node, key: &str) -> Option<&'a str> {
+    partial_files(ctx)
+        .rev()
+        .find(|partial| {
+            let prefix = format!("{}:", partial.group);
+            match node {
+                Node::Toolbars | Node::Menus => key
+                    .get(..prefix.len())
+                    .is_some_and(|start| start.eq_ignore_ascii_case(&prefix)),
+                Node::ShortcutMenus => partial.shortcut_menu(key).is_some(),
+                Node::Workspaces => partial
+                    .workspaces
+                    .iter()
+                    .any(|w| w.name.eq_ignore_ascii_case(key)),
+                _ => false,
+            }
+        })
+        .map(|partial| partial.group.as_str())
+}
+
+/// The tree: the main file's group with the page's nodes under it, then
+/// each loaded partial file that adds something to the page, with what it
+/// adds under the same nodes.
 pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
-    let mut rows: Vec<Element<'a, Message>> = vec![tree_row(group_name(ctx.main))
-        .on_right_press(msg(Msg::TreeMenu(TreeTarget::Group)))
-        .view()];
-    for &node in ctx.state.node.tab().nodes() {
+    let mut rows: Vec<Element<'a, Message>> = Vec::new();
+    group_rows(ctx, None, &mut rows);
+    for partial in partial_files(ctx) {
+        group_rows(ctx, Some(partial.group.as_str()), &mut rows);
+    }
+    column(rows).into()
+}
+
+/// One group's rows: its name, then the page's nodes with the elements in
+/// effect that come from it. A partial file's group shows only when it
+/// adds something to the page.
+fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<'a, Message>>) {
+    let mine = |node: Node, key: &str| owner(ctx, node, key) == group;
+    let nodes = ctx.state.node.tab().nodes();
+    if group.is_some() {
+        let adds = nodes.iter().any(|&node| match node {
+            Node::Toolbars => ctx.cui.toolbars.iter().any(|t| mine(node, &t.alias)),
+            Node::Menus => ctx.cui.menus.iter().any(|m| mine(node, &m.alias)),
+            Node::ShortcutMenus => ctx.cui.shortcut_menus.iter().any(|m| mine(node, &m.alias)),
+            Node::Workspaces => ctx.cui.workspaces.iter().any(|w| mine(node, &w.name)),
+            _ => false,
+        });
+        if !adds {
+            return;
+        }
+    }
+    let (name, target) = match group {
+        None => (group_name(ctx.main), TreeTarget::Group),
+        Some(group) => (group.to_string(), TreeTarget::Partial(group.to_string())),
+    };
+    rows.push(
+        tree_row(name)
+            .on_right_press(msg(Msg::TreeMenu(target.clone())))
+            .view(),
+    );
+    for &node in nodes {
         rows.push(
             tree_row(node.label())
                 .depth(1)
                 .selected(
-                    ctx.state.node == node
+                    group.is_none()
+                        && ctx.state.node == node
                         && ctx.state.toolbar.is_none()
                         && ctx.state.menu.is_none()
                         && ctx.state.ribbon_pick.is_none(),
                 )
                 .active(ctx.active)
                 .on_press(msg(Msg::Node(node)))
-                .on_right_press(msg(Msg::TreeMenu(TreeTarget::Group)))
+                .on_right_press(msg(Msg::TreeMenu(target.clone())))
                 .view(),
         );
         // The Ribbon tab shows its tabs and its panels at once: a panel is
@@ -239,16 +304,17 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             // Pages of rows of their own, without a tree.
             Node::Keyboard | Node::Aliases => {}
             Node::Toolbars => {
-                for toolbar in &ctx.cui.toolbars {
-                    toolbar_rows(ctx, toolbar, &mut rows);
+                for toolbar in ctx.cui.toolbars.iter().filter(|t| mine(node, &t.alias)) {
+                    toolbar_rows(ctx, toolbar, rows);
                 }
             }
             Node::Menus => {
-                for menu in &ctx.cui.menus {
-                    menu_rows(ctx, &menu.alias, menu, Vec::new(), 2, &mut rows);
+                for menu in ctx.cui.menus.iter().filter(|m| mine(node, &m.alias)) {
+                    menu_rows(ctx, &menu.alias, menu, Vec::new(), 2, rows);
                 }
             }
-            Node::Qat => {
+            // The Quick Access Toolbar and the ribbon: the main group's.
+            Node::Qat if group.is_none() => {
                 let items = ctx
                     .cui
                     .qat
@@ -272,7 +338,7 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 }
             }
             Node::Workspaces => {
-                for workspace in &ctx.cui.workspaces {
+                for workspace in ctx.cui.workspaces.iter().filter(|w| mine(node, &w.name)) {
                     let mut label = crate::ui::cui::workspace_title(&workspace.name);
                     if workspace.name.eq_ignore_ascii_case(&ctx.current_workspace) {
                         label = format!("{label}  ({})", crate::tr!("cui", "current"));
@@ -290,16 +356,19 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 }
             }
             Node::ShortcutMenus => {
-                for menu in shortcut_menus(ctx.cui) {
-                    menu_rows(ctx, &menu.alias, menu, Vec::new(), 2, &mut rows);
+                for menu in shortcut_menus(ctx.cui)
+                    .into_iter()
+                    .filter(|m| mine(node, &m.alias))
+                {
+                    menu_rows(ctx, &menu.alias, menu, Vec::new(), 2, rows);
                 }
             }
-            Node::RibbonTabs | Node::RibbonPanels => {
-                super::ribbon::tree_rows(ctx, node, &mut rows);
+            Node::RibbonTabs | Node::RibbonPanels if group.is_none() => {
+                super::ribbon::tree_rows(ctx, node, rows);
             }
+            Node::Qat | Node::RibbonTabs | Node::RibbonPanels => {}
         }
     }
-    column(rows).into()
 }
 
 /// The right-click menus in the order the tree lists them: the fixed ones,

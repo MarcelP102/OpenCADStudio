@@ -72,6 +72,16 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
             }
             out
         }
+        // A partial file: unload it, or load or start another.
+        TreeTarget::Partial(group) => vec![
+            Item::new(
+                crate::tr!("cui", "unload-group", group = group.clone()),
+                msg(Msg::UnloadPartial(group.clone())),
+            ),
+            Item::Separator,
+            item!("load-partial", Msg::LoadPartial),
+            item!("new-partial", Msg::NewPartial),
+        ],
         TreeTarget::Toolbar(alias) => {
             let shipped = ctx.below_user.toolbar(alias).is_some();
             let edited = ctx.user.toolbar(alias).is_some();
