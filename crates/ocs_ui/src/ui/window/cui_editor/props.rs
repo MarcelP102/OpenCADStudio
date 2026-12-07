@@ -301,7 +301,10 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Element<'a, Messa
 
 /// The preview of the picked toolbar (also while one of its items is
 /// picked), as it floats: the toolbars' own frame, but inert.
-fn toolbar_preview<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Option<Element<'a, Message>> {
+pub(super) fn toolbar_preview<'a>(
+    ctx: &Ctx<'a>,
+    toolbar: &'a Toolbar,
+) -> Option<Element<'a, Message>> {
     let look = ctx.toolbar_look.as_ref()?;
     let layout = crate::ui::toolbars::layout::ToolbarLayout::default();
     let toolbars = crate::ui::toolbars::band::Ctx {
@@ -343,9 +346,6 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 .toolbar
                 .as_deref()
                 .and_then(|alias| ctx.cui.toolbar(alias));
-            if let Some(preview) = toolbar.and_then(|toolbar| toolbar_preview(ctx, toolbar)) {
-                parts.push(preview);
-            }
             match (toolbar, state.item) {
                 (Some(toolbar), Some(index)) => {
                     if let Some(item) = toolbar.items.get(index) {

@@ -77,11 +77,13 @@ impl Node {
 }
 
 impl Node {
-    /// The tab the node is shown on.
+    /// The page the node is shown on.
     pub fn tab(self) -> Tab {
         match self {
-            Node::Menus | Node::ShortcutMenus => Tab::Menus,
-            Node::Toolbars | Node::Qat => Tab::Toolbars,
+            Node::Menus => Tab::Menus,
+            Node::ShortcutMenus => Tab::ShortcutMenus,
+            Node::Toolbars => Tab::Toolbars,
+            Node::Qat => Tab::Qat,
             Node::RibbonTabs | Node::RibbonPanels => Tab::Ribbon,
             Node::Workspaces => Tab::Workspaces,
             Node::Keyboard => Tab::Keyboard,
@@ -90,24 +92,28 @@ impl Node {
     }
 }
 
-/// The window's tabs. Mouse, Quad and Properties are not customized here
-/// yet, so they are left out.
+/// The window's pages, in the column on its left. Mouse, Quad and
+/// Properties are not customized here yet, so they are left out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
-    Menus,
-    Toolbars,
-    Ribbon,
     Workspaces,
+    Ribbon,
+    Toolbars,
+    Qat,
+    Menus,
+    ShortcutMenus,
     Keyboard,
     Aliases,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 6] = [
-        Tab::Menus,
-        Tab::Toolbars,
-        Tab::Ribbon,
+    pub const ALL: [Tab; 8] = [
         Tab::Workspaces,
+        Tab::Ribbon,
+        Tab::Toolbars,
+        Tab::Qat,
+        Tab::Menus,
+        Tab::ShortcutMenus,
         Tab::Keyboard,
         Tab::Aliases,
     ];
@@ -115,7 +121,9 @@ impl Tab {
     pub fn label(self) -> String {
         match self {
             Tab::Menus => crate::tr!("cui", "node-menus"),
+            Tab::ShortcutMenus => crate::tr!("cui", "node-shortcut-menus"),
             Tab::Toolbars => crate::tr!("cui", "node-toolbars"),
+            Tab::Qat => crate::tr!("cui", "node-qat"),
             Tab::Ribbon => crate::tr!("cui", "tab-ribbon"),
             Tab::Workspaces => crate::tr!("cui", "node-workspaces"),
             Tab::Keyboard => crate::tr!("ribbon-customize", "shortcuts"),
@@ -123,11 +131,42 @@ impl Tab {
         }
     }
 
-    /// The tree's nodes on the tab, the first one picked when it opens.
+    /// The line under the page's title.
+    pub fn hint(self) -> String {
+        match self {
+            Tab::Menus => crate::tr!("cui", "page-menus-hint"),
+            Tab::ShortcutMenus => crate::tr!("cui", "page-shortcut-menus-hint"),
+            Tab::Toolbars => crate::tr!("cui", "page-toolbars-hint"),
+            Tab::Qat => crate::tr!("cui", "page-qat-hint"),
+            Tab::Ribbon => crate::tr!("cui", "page-ribbon-hint"),
+            Tab::Workspaces => crate::tr!("cui", "page-workspaces-hint"),
+            Tab::Keyboard => crate::tr!("ribbon-customize", "keys-hint"),
+            Tab::Aliases => crate::tr!("ribbon-customize", "aliases-hint"),
+        }
+    }
+
+    /// The page's picture in the column on the left.
+    pub fn icon(self) -> &'static [u8] {
+        use crate::ui::window::cui_look::art;
+        match self {
+            Tab::Workspaces => art::LAYOUT,
+            Tab::Ribbon => art::PANELS,
+            Tab::Toolbars => art::TOOLBAR,
+            Tab::Qat => art::ZAP,
+            Tab::Menus => art::MENU,
+            Tab::ShortcutMenus => art::POINTER,
+            Tab::Keyboard => art::KEYBOARD,
+            Tab::Aliases => art::ALIAS,
+        }
+    }
+
+    /// The tree's nodes on the page, the first one picked when it opens.
     pub fn nodes(self) -> &'static [Node] {
         match self {
-            Tab::Menus => &[Node::Menus, Node::ShortcutMenus],
-            Tab::Toolbars => &[Node::Toolbars, Node::Qat],
+            Tab::Menus => &[Node::Menus],
+            Tab::ShortcutMenus => &[Node::ShortcutMenus],
+            Tab::Toolbars => &[Node::Toolbars],
+            Tab::Qat => &[Node::Qat],
             Tab::Ribbon => &[Node::RibbonTabs, Node::RibbonPanels],
             Tab::Workspaces => &[Node::Workspaces],
             Tab::Keyboard => &[Node::Keyboard],
@@ -507,7 +546,7 @@ fn msg(m: Msg) -> Message {
 }
 
 /// The window's width.
-pub const WIDTH: f32 = 760.0;
+pub const WIDTH: f32 = 1000.0;
 /// How far the pointer moves before a dragged tool's preview shows, and
 /// how far from the pointer it is drawn.
 const DRAG_SLOP: f32 = 4.0;
@@ -515,8 +554,7 @@ const PREVIEW_OFFSET: f32 = 12.0;
 /// The trees' and the properties' heights before the window is resized.
 const TREES_H: f32 = 300.0;
 const PROPS_H: f32 = 190.0;
-/// The main file's field and the search box.
-const PATH_W: f32 = 300.0;
+/// The search box.
 const SEARCH_W: f32 = 200.0;
 const FILE_MENU_W: f32 = 260.0;
 
@@ -574,6 +612,7 @@ pub struct ToolbarLook<'a> {
 }
 
 pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
+    use crate::ui::window::cui_look as t;
     let fill = ctx.sizing.height == Length::Fill;
     let state = ctx.state;
     let (trees_h, props_h) = if fill {
@@ -581,30 +620,30 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
     } else {
         (Length::Fixed(TREES_H), Length::Fixed(PROPS_H))
     };
-    let main_file = row![
-        text(crate::tr!("cui", "main-file")).size(ui_text::UI),
-        iced::widget::text_input("", &ctx.main_file)
-            .size(ui_text::UI)
-            .padding([2, 6])
-            .style(field_style)
-            .width(Length::Fixed(PATH_W)),
-        kit::form::button("…", msg(Msg::ShowFile)),
-        Space::new().width(Length::Fill),
-        kit::search_field(&crate::tr!("cui", "search"), &state.search, |s| {
-            msg(Msg::Search(s))
-        })
-        .width(Length::Fixed(SEARCH_W)),
-    ]
-    .spacing(km::FORM_BUTTON_GAP)
-    .align_y(iced::Center);
     let tab = state.node.tab();
-    let tabs = kit::tabs(
+    // The pages in a column on the left, the picked one lit.
+    let sidebar = t::rail(
+        &crate::tr!("ribbon-customize", "customize"),
+        None,
         Tab::ALL
             .iter()
-            .map(|t| (t.label(), msg(Msg::Tab(*t))))
+            .map(|page| t::nav_item(page.icon(), page.label(), *page == tab, msg(Msg::Tab(*page))))
             .collect(),
-        Tab::ALL.iter().position(|t| *t == tab).unwrap_or(0),
     );
+    // The page's title and what it is for; the search and the File menu
+    // on its right, for the pages with a tree.
+    let mut head = row![t::page_header(tab.label(), tab.hint()), Space::new().width(Length::Fill)]
+        .spacing(km::FORM_BUTTON_GAP)
+        .align_y(iced::Center);
+    if !matches!(tab, Tab::Keyboard | Tab::Aliases) {
+        head = head.push(
+            kit::search_field(&crate::tr!("cui", "search"), &state.search, |s| {
+                msg(Msg::Search(s))
+            })
+            .width(Length::Fixed(SEARCH_W)),
+        );
+    }
+    let head = head.push(file_menu(state));
     let tree = well(scrollable(tree::view(&ctx)).height(Length::Fill), trees_h);
     // The Command List's head stays put; its rows scroll, and only those in
     // view are built (see `tools::list`).
@@ -625,6 +664,26 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         scrollable(container(props::view(&ctx)).padding(km::FORM_TILE_PAD)).height(Length::Fill),
         props_h,
     );
+    // The picked toolbar or panel as it shows, in a box of its own beside
+    // the properties.
+    let below: Element<'a, Message> = match preview(&ctx) {
+        Some(preview) => row![
+            props,
+            well(
+                scrollable(container(preview).padding(km::FORM_TILE_PAD))
+                    .direction(scrollable::Direction::Both {
+                        vertical: scrollable::Scrollbar::default(),
+                        horizontal: scrollable::Scrollbar::default(),
+                    })
+                    .height(Length::Fill),
+                props_h,
+            ),
+        ]
+        .spacing(km::FORM_BUTTON_GAP)
+        .height(props_h)
+        .into(),
+        None => props,
+    };
     let error: Element<'a, Message> = match (&state.error, &state.note) {
         (Some(error), _) => kit::form::hint(error.clone(), true),
         (None, Some(note)) => kit::form::hint(note.clone(), false),
@@ -643,11 +702,6 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         ctx.active,
     );
     let fill_h = if fill { Length::Fill } else { Length::Shrink };
-    let head = column![
-        container(file_menu(state)).padding([0.0, km::FORM_LABEL_X]),
-        container(main_file).padding([0.0, km::FORM_LABEL_X]),
-    ]
-    .spacing(km::FORM_BUTTON_GAP);
     let content = match page(&ctx, trees_h) {
         // The keys and the aliases: a page of rows in place of the trees.
         Some(page) => column![page, error],
@@ -655,36 +709,29 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
             row![tree, available]
                 .spacing(km::FORM_BUTTON_GAP)
                 .height(trees_h),
-            props,
+            below,
             error,
         ],
     }
     .spacing(km::FORM_BUTTON_GAP)
     .height(fill_h);
-    // In the kit's frame: the body inset, the tabs and the footer (under
-    // the hairline) running edge to edge, as in a popover.
     let pad = kit::form::body_padding();
-    let body = column![
-        container(head).padding(iced::Padding {
-            bottom: km::FORM_BUTTON_GAP,
-            ..pad
-        }),
-        tabs,
-        container(content)
-            .padding(iced::Padding {
-                top: km::FORM_BUTTON_GAP,
-                ..pad
-            })
+    let main = column![
+        container(column![head, content].spacing(km::FORM_SECTION_GAP))
+            .padding(pad)
             .height(fill_h),
         kit::form::hline(),
         footer,
     ]
-    .width(if ctx.sizing.width == Length::Fill {
-        Length::Fill
-    } else {
-        Length::Fixed(WIDTH)
-    })
+    .width(Length::Fill)
     .height(fill_h);
+    let body = row![sidebar, main]
+        .width(if ctx.sizing.width == Length::Fill {
+            Length::Fill
+        } else {
+            Length::Fixed(WIDTH)
+        })
+        .height(fill_h);
     // Always the same shape (a drag catcher round the body, then the menu
     // and the dialog layers, empty when closed), so the trees keep their
     // scroll and a double-click its first click while these come and go.
@@ -736,6 +783,21 @@ fn page<'a>(ctx: &Ctx<'a>, trees_h: Length) -> Option<Element<'a, Message>> {
         _ => return None,
     };
     Some(container(page).height(height).into())
+}
+
+/// The preview of the picked toolbar or ribbon panel, if one is picked.
+fn preview<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
+    if ctx.state.command_pick.is_some() {
+        return None;
+    }
+    match ctx.state.node {
+        Node::Toolbars => {
+            let toolbar = ctx.cui.toolbar(ctx.state.toolbar.as_deref()?)?;
+            props::toolbar_preview(ctx, toolbar)
+        }
+        Node::RibbonTabs | Node::RibbonPanels => ribbon::preview(ctx),
+        _ => None,
+    }
 }
 
 /// The open dialog (Add tool, a title, Manage) over the whole main window,
@@ -815,6 +877,12 @@ fn file_menu<'a>(state: &State) -> Element<'a, Message> {
     let open = state.list == Some(ID);
     let rows = vec![
         kit::dropdown_option(
+            crate::tr!("cui", "save-main-as"),
+            "save",
+            msg(Msg::SaveMainAs),
+            false,
+        ),
+        kit::dropdown_option(
             crate::tr!("cui", "load-partial"),
             "load",
             msg(Msg::LoadPartial),
@@ -827,18 +895,15 @@ fn file_menu<'a>(state: &State) -> Element<'a, Message> {
             false,
         ),
         kit::dropdown_option(
-            crate::tr!("cui", "save-main-as"),
-            "save",
-            msg(Msg::SaveMainAs),
+            crate::tr!("cui", "show-file"),
+            "folder",
+            msg(Msg::ShowFile),
             false,
         ),
     ];
-    let head = iced::widget::button(text(crate::tr!("cui", "file")).size(ui_text::UI))
-        .on_press(msg(Msg::List((!open).then_some(ID))))
-        .padding([0.0, km::CELL_PAD_X])
-        .style(kit::flat_button_style(open));
+    let head = kit::form::button(crate::tr!("cui", "file"), msg(Msg::List((!open).then_some(ID))));
     kit::dropdown(
-        head.into(),
+        head,
         DropdownList::new(rows).on_escape(msg(Msg::List(None))),
         FILE_MENU_W,
         msg(Msg::List(None)),

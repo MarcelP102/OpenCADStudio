@@ -638,9 +638,6 @@ pub fn preview<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
 /// The properties of the picked row on the Ribbon tab.
 pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
     let mut out = Vec::new();
-    if let Some(preview) = preview(ctx) {
-        out.push(preview);
-    }
     let Some(picked) = ctx.state.ribbon_pick.as_ref() else {
         out.push(kit::form::hint(crate::tr!("cui", "pick-ribbon"), false));
         return out;
