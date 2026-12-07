@@ -314,6 +314,9 @@ pub struct State {
     pub node: Node,
     /// "Manage your customizations…": what is unchecked and picked there.
     pub manage: Manage,
+    /// What is added next goes before the picked row (see
+    /// `Msg::InsertBefore`).
+    pub insert_before: bool,
     /// The window's working copy. Its edits show in the window only; Apply
     /// and OK put them in effect; closed without, they are dropped. Taken out while an
     /// edit runs on it (see `drafting`).
@@ -537,6 +540,8 @@ pub enum Msg {
     Search(String),
     /// F3 (forward) or Shift+F3: the next or previous match.
     FindNext(bool),
+    /// Add what the message adds before the picked row, not after it.
+    InsertBefore(Box<Msg>),
     /// A command goes after the picked row.
     AddCommand(String),
     /// Let go over a tree row: a dragged tool goes there (after an item, at
@@ -627,6 +632,9 @@ pub struct Ctx<'a> {
     /// The shipped and partial files merged, without the user's: what a
     /// toolbar or menu reverts to.
     pub below_user: &'a CuiFile,
+    /// The customization in effect, without the window's edits: a value
+    /// that differs from it is shown bold.
+    pub applied: &'a CuiFile,
     /// The Keyboard Shortcuts rows, on that tab.
     pub keys: Option<super::shortcuts::KeysView<'a>>,
     /// The Command Aliases rows, on that tab.
@@ -674,6 +682,7 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
             kit::search_field(&crate::tr!("cui", "search"), &state.search, |s| {
                 msg(Msg::Search(s))
             })
+            .on_submit(msg(Msg::FindNext(true)))
             .width(Length::Fixed(SEARCH_W)),
         );
     }

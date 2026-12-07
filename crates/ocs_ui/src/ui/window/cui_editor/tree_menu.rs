@@ -29,6 +29,11 @@ macro_rules! item {
     };
 }
 
+/// The rows that add `m` before the picked item.
+fn before(m: Msg) -> Msg {
+    Msg::InsertBefore(Box::new(m))
+}
+
 /// The rows that move and delete an item.
 fn edits(out: &mut Vec<Item>, can_move: bool) {
     out.push(Item::Separator);
@@ -103,8 +108,13 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
                 item!(dialog "append-tool", add_tool()),
                 item!("append-control", Msg::AppendControl),
                 item!("append-separator", Msg::AppendSeparator),
+                Item::Separator,
+                item!(dialog "insert-tool", before(add_tool())),
+                item!("insert-control", before(Msg::AppendControl)),
+                item!("insert-separator", before(Msg::AppendSeparator)),
             ];
             if matches!(target, TreeTarget::ToolbarItem(..)) {
+                out.insert(5, item!("insert-flyout", before(Msg::AppendFlyout)));
                 out.insert(1, item!("append-flyout", Msg::AppendFlyout));
             }
             edits(&mut out, true);
@@ -127,6 +137,12 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
                 out.push(item!("revert", Msg::Revert).enabled(edited));
                 out.push(item!("delete", Msg::Delete).enabled(!shipped));
             } else {
+                out.push(Item::Separator);
+                out.push(item!(dialog "insert-item", before(add_tool())));
+                if !shortcut {
+                    out.push(item!(dialog "insert-submenu", before(title_dialog(TitleFor::Submenu))));
+                }
+                out.push(item!("insert-separator", before(Msg::AppendMenuSeparator)));
                 edits(&mut out, true);
             }
             out

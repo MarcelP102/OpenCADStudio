@@ -283,6 +283,7 @@ impl OpenCADStudio {
             ribbon: Some(&self.ribbon),
             base: cui.base_commands(),
             below_user: cui.below_user(),
+            applied: self.cui.resolved(),
             keys: (state.node == crate::ui::window::cui_editor::Node::Keyboard)
                 .then(|| self.keys_view(state.keys_selected)),
             aliases: (state.node == crate::ui::window::cui_editor::Node::Aliases)

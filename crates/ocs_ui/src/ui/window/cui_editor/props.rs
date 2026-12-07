@@ -73,6 +73,10 @@ pub(super) fn command_props<'a>(
     if edited {
         title = format!("{title}  ({})", crate::tr!("cui", "edited"));
     }
+    let then = ctx.applied.command(id);
+    let changed = |now: &str, was: fn(&crate::ui::cui::command::CommandDef) -> String| {
+        then.map_or(true, |then| was(then) != now)
+    };
     let used = crate::ui::cui::command::places_of(ctx.cui, id);
     let used = if used.is_empty() {
         crate::tr!("cui", "used-nowhere")
@@ -81,39 +85,45 @@ pub(super) fn command_props<'a>(
     };
     let mut out = vec![
         kit::form::section(title),
-        kit::form::row(
+        kit::form::row_marked(
             crate::tr!("cui", "prop-name"),
             field(CmdField::Name, &command.name),
+            changed(&command.name, |c| c.name.clone()),
         ),
         read_only(crate::tr!("cui", "prop-command-id"), &command.id),
-        kit::form::row(
+        kit::form::row_marked(
             crate::tr!("cui", "prop-command"),
             field(CmdField::Macro, &command.macro_),
+            changed(&command.macro_, |c| c.macro_.clone()),
         ),
-        kit::form::row(
+        kit::form::row_marked(
             crate::tr!("cui", "prop-cli"),
             field(CmdField::Cli, &command.cli),
+            changed(&command.cli, |c| c.cli.clone()),
         ),
         kit::form::hint(crate::tr!("cui", "cli-hint"), false),
-        kit::form::row(
+        kit::form::row_marked(
             crate::tr!("cui", "prop-help"),
             field(CmdField::Help, &command.help),
+            changed(&command.help, |c| c.help.clone()),
         ),
-        kit::form::row(
+        kit::form::row_marked(
             crate::tr!("cui", "prop-image-small"),
             with_browse(
                 field(CmdField::Small, &image_text(&command.small)),
                 id,
                 false,
             ),
+            changed(&image_text(&command.small), |c| image_text(&c.small)),
         ),
-        kit::form::row(
+        kit::form::row_marked(
             crate::tr!("cui", "prop-image-large"),
             with_browse(
                 field(CmdField::Large, &image_text(&command.large)),
                 id,
                 true,
             ),
+            changed(&image_text(&command.large), |c| image_text(&c.large)),
         ),
         kit::form::hint(crate::tr!("cui", "image-hint"), false),
         read_only(crate::tr!("cui", "used-in"), &used),
@@ -212,37 +222,44 @@ fn toolbar_props<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Vec<Element<'a, Mes
         .size(12)
         .padding([2, 6])
         .style(field_style);
+    let then = ctx.applied.toolbar(&toolbar.alias);
+    let changed = |was: &dyn Fn(&Toolbar) -> bool| then.map_or(true, |then| !was(then));
     let positions = ToolbarPos::ALL
         .into_iter()
         .map(|pos| (pos, position_name(pos)))
         .collect();
     vec![
         kit::form::section(crate::tr!("cui", "toolbar-props")),
-        kit::form::row(
+        kit::form::row_marked(
             crate::tr!("cui", "prop-title"),
             field(&toolbar.title, Msg::Title),
+            changed(&|t| t.title == toolbar.title),
         ),
         kit::form::row(crate::tr!("cui", "prop-alias"), alias_field.into()),
-        kit::form::row(
+        kit::form::row_marked(
             crate::tr!("cui", "prop-position"),
             select(ctx, "position", toolbar.pos, positions, Msg::Position),
+            changed(&|t| t.pos == toolbar.pos),
         ),
         kit::form::check(
             crate::tr!("cui", "prop-display"),
             toolbar.display,
             Some(msg(Msg::Display(!toolbar.display))),
         ),
-        kit::form::row(
+        kit::form::row_marked(
             crate::tr!("cui", "prop-rows"),
             field(&toolbar.rows.to_string(), Msg::Rows),
+            changed(&|t| t.rows == toolbar.rows),
         ),
-        kit::form::row(
+        kit::form::row_marked(
             crate::tr!("cui", "prop-x"),
             field(&toolbar.x.to_string(), Msg::X),
+            changed(&|t| t.x == toolbar.x),
         ),
-        kit::form::row(
+        kit::form::row_marked(
             crate::tr!("cui", "prop-y"),
             field(&toolbar.y.to_string(), Msg::Y),
+            changed(&|t| t.y == toolbar.y),
         ),
     ]
 }
@@ -429,26 +446,35 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         let Some(menu) = ctx.cui.menu(&path.0) else {
             return Vec::new();
         };
+        let changed = ctx.applied.menu(&path.0).map_or(true, |m| m.title != menu.title);
         return vec![
             kit::form::section(crate::tr!("cui", "menu-props")),
-            kit::form::row(
+            kit::form::row_marked(
                 crate::tr!("cui", "prop-title"),
                 field(&menu.title, Msg::MenuTitle),
+                changed,
             ),
             kit::form::hint(crate::tr!("cui", "mnemonic-hint"), false),
         ];
     }
+    let then = crate::ui::cui::edit::menu_entry(ctx.applied, path);
     match crate::ui::cui::edit::menu_entry(ctx.cui, path) {
         Some(MenuItem::Item(tool)) => {
+            let was = match then {
+                Some(MenuItem::Item(was)) => Some(was),
+                _ => None,
+            };
             let mut out = vec![
                 kit::form::section(crate::tr!("cui", "menu-item-props")),
-                kit::form::row(
+                kit::form::row_marked(
                     crate::tr!("cui", "prop-label"),
                     field(&tool.label, Msg::Label),
+                    was.map_or(true, |was| was.label != tool.label),
                 ),
-                kit::form::row(
+                kit::form::row_marked(
                     crate::tr!("cui", "prop-shortcut"),
                     field(&tool.shortcut, Msg::MenuShortcut),
+                    was.map_or(true, |was| was.shortcut != tool.shortcut),
                 ),
                 kit::form::hint(crate::tr!("cui", "mnemonic-hint"), false),
             ];
@@ -457,9 +483,10 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         }
         Some(MenuItem::Sub(sub)) => vec![
             kit::form::section(crate::tr!("cui", "menu-props")),
-            kit::form::row(
+            kit::form::row_marked(
                 crate::tr!("cui", "prop-title"),
                 field(&sub.title, Msg::MenuTitle),
+                !matches!(then, Some(MenuItem::Sub(was)) if was.title == sub.title),
             ),
         ],
         Some(MenuItem::Separator) => {

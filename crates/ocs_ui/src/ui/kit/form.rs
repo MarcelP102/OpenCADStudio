@@ -272,6 +272,24 @@ pub fn row<'a>(name: impl Into<String>, control: Element<'a, Message>) -> Elemen
     halves(name.into(), control)
 }
 
+/// A [`row`] whose name is bold when `changed`: a value edited since the
+/// window opened.
+pub fn row_marked<'a>(
+    name: impl Into<String>,
+    control: Element<'a, Message>,
+    changed: bool,
+) -> Element<'a, Message> {
+    let mut label = row_label(name.into(), true);
+    if changed {
+        label = label.font(iced::Font {
+            weight: iced::font::Weight::Bold,
+            ..iced::Font::DEFAULT
+        });
+    }
+    let name = container(label).padding(Padding::ZERO.left(km::FORM_LABEL_X));
+    halves(name.into(), control)
+}
+
 /// A check box in the accent colour.
 fn check_style(theme: &Theme, status: checkbox::Status) -> checkbox::Style {
     let (checked, hovered, disabled) = match status {
