@@ -793,6 +793,7 @@ impl OpenCADStudio {
                 | "keytips"
                 | "design_center"
                 | "plugins"
+                | "cui"
                 | "plugin_panels"
         );
         #[cfg(target_arch = "wasm32")]
@@ -932,6 +933,9 @@ impl OpenCADStudio {
         }
         if op == "plugins" {
             return self.control_plugins();
+        }
+        if op == "cui" {
+            return (self.control_cui(&req), Task::none());
         }
         let id = if query {
             String::new()
@@ -3484,6 +3488,7 @@ impl OpenCADStudio {
     }
 }
 mod actions;
+mod cui;
 pub(crate) mod vision;
 pub(crate) use actions::{color_value, property_json, row_id};
 mod dgn_import;

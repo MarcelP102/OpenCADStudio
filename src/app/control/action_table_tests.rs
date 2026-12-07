@@ -406,6 +406,10 @@ const ROWS: &[Row] = &[
     row("customize_toolbar", r#"{"value":"draw"}"#, WaitingInput),
     row("customize_toolbar", r#"{"value":"nosuchtoolbar"}"#, Code("no_toolbar")),
     row("customize_toolbar", "{}", Code("invalid_request")),
+    // The customization files, as XML.
+    row("cui_set", r#"{"value":"<nope"}"#, Code("invalid_value")),
+    row("cui_set", "{}", Code("invalid_request")),
+    row("cui_main", "{}", Completed),
     // Plugins. With no release tag picked, Install does nothing.
     row("plugin_install", r#"{"value":"owner/repo"}"#, Completed),
     row("plugin_install", "{}", Code("invalid_request")),

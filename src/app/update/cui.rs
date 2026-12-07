@@ -109,6 +109,24 @@ impl OpenCADStudio {
         }
     }
 
+    /// Put `user` in place of the user's customization file: in effect,
+    /// in the Customize window's working copy, and written.
+    pub(in crate::app) fn set_user_cui(&mut self, user: crate::ui::cui::CuiFile) {
+        if let Some(draft) = self
+            .cui_editor
+            .as_mut()
+            .and_then(|state| state.draft.as_mut())
+        {
+            draft.cui.set_user(user.clone());
+        }
+        self.cui.set_user(user);
+        self.cui_changed();
+        if let Err(error) = crate::ui::cui::store::save_user(self.cui.user()) {
+            self.command_line
+                .push_error(&crate::tr!("cui", "save-failed", error = error));
+        }
+    }
+
     /// Read the user's customization file and the partial files, reporting
     /// once any that cannot be read (the shipped file stands in).
     pub(in crate::app) fn load_customization(&mut self) {

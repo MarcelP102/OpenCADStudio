@@ -105,7 +105,7 @@ const MODERN_PROTOCOL_VERSION: &str = "2026-07-28";
 /// `ocs_capture` and `ocs_render` gained optional `output_path` to write rendered PNGs directly to disk.
 /// `pointer` gained optional `settle`: the rollover is picked while its modifier keys are held.
 #[cfg(test)]
-const TOOL_SCHEMA_DIGEST: &str = "0be1e721b84c8c97c46ddd5e9ed3b00cbf39d57265fa45d7df488b14a1912f26";
+const TOOL_SCHEMA_DIGEST: &str = "954e89d4152c293a77cb4c0e94ee1bcb991e97fd6ee2c878355fa25bbff9b0ef";
 const MAX_REQUEST: usize = 1_048_576;
 const MAX_RESPONSE: u64 = 16 * 1024 * 1024;
 const CACHE_TTL_MS: u64 = 3_600_000;
@@ -155,6 +155,7 @@ pub(crate) const READ_OPS: &[&str] = &[
     "keytips",
     "design_center",
     "plugins",
+    "cui",
     "capture",
     "compare_captures",
     "plugin_panels",

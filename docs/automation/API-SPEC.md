@@ -667,6 +667,8 @@ for the mutations.
 | `capture` | PNG snapshot of the viewport or full window (`scope`, `max_dimension`). |
 | `view_focus` | Zoom-to-fit + highlight the listed handles (GUI sessions; headless answers `gui_required`). |
 | `action` | UI toggles (grid, ortho, …) by name, and the open dialogs' fields: one `name` per call with `value="key=value"` (see the per-dialog notes). |
+| `cui` | The customization: `user` (the user's customization file as XML), `main_replaced`, `partials` (the loaded partial files' groups), `workspace` and `workspaces`. `"which":"main"` adds `main`, `"which":"resolved"` adds `resolved` (every file merged), both as XML. |
+| `action` + `cui_set` / `cui_main` | `cui_set`: `value` is a customization file's XML, put in place of the user's file (in effect at once and written); a file that cannot be read answers `invalid_value`. `cui_main`: the same for the main file; an empty or missing `value` puts the one that comes with OCS back. Partial files, workspaces and the Customize window go through commands: `CUILOAD`, `CUIUNLOAD`, `WSCURRENT`, `WSSAVE`, `CUI`. |
 | `action` + `dgn_import_dialog` | Drives the DGN Import window (it must be open — `DGNIMPORT` with the dialog, or the Import File window picking a DGN): `path=<file>`, `model=<index>`, `target=new\|current`, `conflict=prefix\|ignore`, `units=master\|sub`, `explode=on\|off`, `code_page=<n>` (the picker's page: `1252` or `default`, `1250`, `1251`, `1253`-`1258`, `874`, `932`, `936`, `949`, `950`, `65001`), `references=translate\|ignore\|underlay`, `existing=prompt\|overwrite\|keep`, `mapping=layer\|linetype\|lineweight\|color`, then `ok` (imports; returns `status`) or `cancel`. |
 
 ### 6.11 Complete REST endpoint table
