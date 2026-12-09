@@ -291,6 +291,45 @@ pub enum Dialog {
     PickTab(String, Option<usize>, Option<String>),
     /// Delete switch-list entry `n` (a workspace)?
     ConfirmWorkspace(usize),
+    /// "Import workspace(s)": the ones of another file to copy in.
+    ImportWorkspaces(Box<WsImport>),
+}
+
+/// The workspaces of another customization file, those ticked to import,
+/// and what to do with one whose name is taken.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WsImport {
+    pub path: String,
+    pub file: crate::ui::cui::CuiFile,
+    /// One per workspace of `file`.
+    pub ticked: Vec<bool>,
+    /// Replace a workspace of the same name (else keep both).
+    pub replace: bool,
+}
+
+impl WsImport {
+    /// Every workspace of `file` ticked; one of a taken name is kept
+    /// beside the one there.
+    pub fn new(path: String, file: crate::ui::cui::CuiFile) -> Self {
+        let ticked = vec![true; file.workspaces.len()];
+        Self {
+            path,
+            file,
+            ticked,
+            replace: false,
+        }
+    }
+
+    /// The names of the ticked workspaces.
+    pub fn picked(&self) -> Vec<String> {
+        self.file
+            .workspaces
+            .iter()
+            .zip(&self.ticked)
+            .filter(|(_, on)| **on)
+            .map(|(w, _)| w.name.clone())
+            .collect()
+    }
 }
 
 /// A field of the "Add tool" dialog.

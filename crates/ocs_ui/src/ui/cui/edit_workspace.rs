@@ -501,6 +501,126 @@ pub fn command_for(user: &mut CuiFile, resolved: &CuiFile, tool: &Tool) -> Strin
     id
 }
 
+/// Copy workspaces `names` of `from` (another customization file) in, at
+/// the end of the switch list, with what they refer to that this file
+/// lacks: menus, toolbars, ribbon tabs and their panels, and the commands
+/// those and the On Switch list use. A workspace of the same name is
+/// replaced (keeping its ID and whether it is the default) when `replace`
+/// is on, else the copy gets a free name. The names as imported.
+pub fn import_workspaces(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    from: &CuiFile,
+    names: &[String],
+    replace: bool,
+) -> Result<Vec<String>, EditError> {
+    let mut work = resolved.clone();
+    let mut copied = CuiFile::default();
+    let mut added = Vec::new();
+    for name in names {
+        let Some(source) = from.workspace(name) else {
+            continue;
+        };
+        let mut workspace = source.clone();
+        workspace.default = false;
+        let taken = |work: &CuiFile, id: &str| {
+            work.workspaces
+                .iter()
+                .any(|w| w.uid().eq_ignore_ascii_case(id))
+        };
+        match work.workspace(&workspace.name).cloned() {
+            Some(old) if replace => {
+                workspace.name = old.name.clone();
+                workspace.id = old.id.clone();
+                workspace.default = old.default;
+                user.workspaces
+                    .retain(|w| !w.name.eq_ignore_ascii_case(&old.name));
+                work.workspaces
+                    .retain(|w| !w.name.eq_ignore_ascii_case(&old.name));
+            }
+            Some(_) => {
+                workspace.name = free_name(&work, &workspace.name);
+                workspace.id = new_workspace_id(&workspace.name, |id| taken(&work, id));
+            }
+            None if workspace.id.is_empty() || taken(&work, &workspace.id) => {
+                workspace.id = new_workspace_id(&workspace.name, |id| taken(&work, id));
+            }
+            None => {}
+        }
+        for id in workspace.menus.iter().flatten().map(|r| r.id.clone()) {
+            if work.menu(&id).is_none() {
+                if let Some(menu) = from.menu(&id) {
+                    copied.menus.push(menu.clone());
+                    work.menus.push(menu.clone());
+                }
+            }
+        }
+        for alias in workspace.toolbars.iter().map(|t| t.alias.clone()) {
+            if work.toolbar(&alias).is_none() {
+                if let Some(toolbar) = from.toolbar(&alias) {
+                    copied.toolbars.push(toolbar.clone());
+                    work.toolbars.push(toolbar.clone());
+                }
+            }
+        }
+        for id in workspace.ribbon_tabs.iter().flatten().map(|r| r.id.clone()) {
+            if work.ribbon_tab(&id).is_some() {
+                continue;
+            }
+            let Some(tab) = from.ribbon_tab(&id) else {
+                continue;
+            };
+            for panel in &tab.panels {
+                if work.ribbon_panel(panel).is_none() {
+                    if let Some(def) = from.ribbon_panel(panel) {
+                        copied.ribbon_panels.push(def.clone());
+                        work.ribbon_panels.push(def.clone());
+                    }
+                }
+            }
+            copied.ribbon_tabs.push(tab.clone());
+            work.ribbon_tabs.push(tab.clone());
+        }
+        copied.workspaces.push(workspace.clone());
+        work.workspaces.push(workspace.clone());
+        added.push(workspace.name.clone());
+    }
+    if added.is_empty() {
+        return Ok(added);
+    }
+    // The commands what came in uses, that this file lacks.
+    for def in &from.commands {
+        if work.command(&def.id).is_none()
+            && (!command::places_of(&copied, &def.id).is_empty()
+                || copied.workspaces.iter().any(|w| {
+                    w.on_switch
+                        .iter()
+                        .any(|id| id.eq_ignore_ascii_case(&def.id))
+                }))
+        {
+            user.commands.push(def.clone());
+            work.commands.push(def.clone());
+        }
+    }
+    user.menus.append(&mut copied.menus);
+    user.toolbars.append(&mut copied.toolbars);
+    user.ribbon_panels.append(&mut copied.ribbon_panels);
+    user.ribbon_tabs.append(&mut copied.ribbon_tabs);
+    user.workspaces.append(&mut copied.workspaces);
+    edit_list(user, resolved, |list| {
+        for name in &added {
+            if !list
+                .iter()
+                .any(|e| !e.is_separator() && e.name.eq_ignore_ascii_case(name))
+            {
+                list.push(WsListEntry::workspace(name.clone()));
+            }
+        }
+        Ok(())
+    })?;
+    Ok(added)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -652,5 +772,49 @@ mod tests {
         assert_eq!(command_for(&mut user, &r, &tool("GRID")), "grid");
         let new = command_for(&mut user, &r, &tool("^C^C_GRID;ON"));
         assert!(user.commands.iter().any(|c| c.id == new));
+    }
+
+    /// Import copies what a workspace refers to, keeps both of a name
+    /// unless told to replace, and lists the new ones.
+    #[test]
+    fn import_copies_references_and_never_overwrites_unasked() {
+        let base = resolved(&CuiFile::default());
+        let mut from = CuiFile::default();
+        from.menus.push(Menu {
+            alias: "theirs".into(),
+            title: "Theirs".into(),
+            ..Menu::default()
+        });
+        from.commands.push(CommandDef {
+            id: "their-cmd".into(),
+            name: "Theirs".into(),
+            macro_: "^C^C_LINE".into(),
+            ..Default::default()
+        });
+        let mut same = Workspace::named("a", "other-id");
+        same.menus = Some(vec![WsRef::new("theirs")]);
+        same.on_switch = vec!["their-cmd".into()];
+        from.workspaces.push(same);
+        from.workspaces
+            .push(Workspace::named("Unticked", "unticked"));
+        let picked = vec!["a".to_string()];
+
+        let mut user = CuiFile::default();
+        let added = import_workspaces(&mut user, &base, &from, &picked, false).unwrap();
+        assert_eq!(added, ["a-2"]);
+        assert!(user.menu("theirs").is_some());
+        assert!(user.command("their-cmd").is_some());
+        assert!(user.workspace("Unticked").is_none());
+        assert_eq!(names(&resolved(&user)), ["a", "b", "a-2"]);
+
+        // Replace: the one there keeps its ID.
+        let mut user = CuiFile::default();
+        let added = import_workspaces(&mut user, &base, &from, &picked, true).unwrap();
+        assert_eq!(added, ["a"]);
+        let merged = resolved(&user);
+        let a = merged.workspace("a").unwrap();
+        assert_eq!(a.id, "a");
+        assert!(a.on_switch.contains(&"their-cmd".to_string()));
+        assert_eq!(names(&merged), ["a", "b"]);
     }
 }

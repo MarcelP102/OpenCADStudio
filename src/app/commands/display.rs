@@ -2030,7 +2030,7 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
 /// ── WSCURRENT — the workspace: Classic (menu bar and toolbars, no
 /// ribbon) or Ribbon. Classic shows the Draw, Modify, Layers and
 /// Properties toolbars when no toolbar is shown yet.
-fn start_wscurrent_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
+pub(super) fn start_wscurrent_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
     let value = cmd.trim_start_matches("WSCURRENT").trim().trim_matches('"');
     let wanted = match value.to_ascii_uppercase().as_str() {
@@ -2088,7 +2088,7 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
 });
 
 /// ── WSSAVE — what is on screen kept as a workspace: asks its name.
-fn start_wssave_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
+pub(super) fn start_wssave_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
     let title = command_text.trim_start_matches("WSSAVE").trim();
     match app.save_workspace_as(title) {
         Some(name) => app.command_line.push_output(&crate::tr!(
@@ -2119,7 +2119,7 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
 });
 
 /// ── WSSETTINGS — the workspaces, in the Customize window.
-fn start_wssettings(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
+pub(super) fn start_wssettings(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     let task = app.open_customize(None);
     let tab = app.update_cui_editor(crate::ui::window::cui_editor::Msg::Tab(
         crate::ui::window::cui_editor::Tab::Workspaces,

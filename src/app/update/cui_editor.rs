@@ -844,6 +844,7 @@ impl OpenCADStudio {
             }
             Dialog::PickTab(name, at, Some(id)) => self.ws_pick_tab_ok(&name, at, &id),
             Dialog::PickTab(name, at, None) => state.dialog = Some(Dialog::PickTab(name, at, None)),
+            Dialog::ImportWorkspaces(import) => self.with_cui_draft(|app| app.ws_import(&import)),
             Dialog::ConfirmWorkspace(index) => {
                 state.dialog = Some(Dialog::ConfirmWorkspace(index));
                 return self.update_cui_editor(Msg::Ws(WsEdit::DeleteAnswer(true)));

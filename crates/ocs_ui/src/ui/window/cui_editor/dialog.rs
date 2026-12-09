@@ -286,6 +286,7 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
         Dialog::ConfirmDelete(id) => confirm_delete_dialog(ctx, id),
         Dialog::PickTab(_, _, picked) => pick_tab_dialog(ctx, picked.as_deref()),
         Dialog::ConfirmWorkspace(index) => confirm_workspace_dialog(ctx, *index),
+        Dialog::ImportWorkspaces(import) => import_dialog(ctx, import),
         Dialog::ConfirmClose => {
             let back = msg(Msg::CloseAnswer(None));
             popover(
@@ -573,6 +574,59 @@ fn confirm_workspace_dialog<'a>(ctx: &Ctx<'a>, index: usize) -> Element<'a, Mess
             ),
             kit::form::button(crate::tr!("cui", "cancel"), back),
         ])),
+    )
+}
+
+/// "Import workspace(s)": tick the workspaces of the other file to copy
+/// in; when one has a name taken here, replace it or keep both.
+fn import_dialog<'a>(ctx: &Ctx<'a>, import: &super::WsImport) -> Element<'a, Message> {
+    use super::workspaces::WsEdit;
+    let back = msg(Msg::Dialog(None));
+    let list: Vec<Element<'a, Message>> = import
+        .file
+        .workspaces
+        .iter()
+        .zip(&import.ticked)
+        .enumerate()
+        .map(|(i, (w, on))| {
+            kit::form::check(
+                crate::ui::cui::workspace_title(&w.name),
+                *on,
+                Some(msg(Msg::Ws(WsEdit::ImportTick(i)))),
+            )
+        })
+        .collect();
+    let mut rows = vec![
+        kit::form::hint(crate::tr!("cui", "ws-import-hint"), false),
+        iced::widget::scrollable(iced::widget::column(list))
+            .height(Length::Fixed(km::FORM_PICK_LIST_H))
+            .into(),
+    ];
+    let clash = import
+        .file
+        .workspaces
+        .iter()
+        .zip(&import.ticked)
+        .any(|(w, on)| *on && ctx.cui.workspace(&w.name).is_some());
+    if clash {
+        rows.push(kit::form::hint(crate::tr!("cui", "ws-import-clash"), true));
+        let choices = [
+            (false, crate::tr!("cui", "ws-import-keep")),
+            (true, crate::tr!("cui", "ws-import-replace")),
+        ];
+        for (replace, label) in choices {
+            rows.push(kit::form::check(
+                label,
+                import.replace == replace,
+                Some(msg(Msg::Ws(WsEdit::ImportReplace(replace)))),
+            ));
+        }
+    }
+    popover(
+        crate::tr!("cui", "ws-import-title"),
+        back,
+        kit::form::rows(rows),
+        Some(ok_cancel(import.ticked.iter().any(|on| *on))),
     )
 }
 

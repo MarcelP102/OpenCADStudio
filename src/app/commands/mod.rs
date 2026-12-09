@@ -122,6 +122,7 @@ mod text_layer;
 mod traverse;
 pub(crate) mod ucsfollow;
 mod user_commands;
+mod workspace_cmd;
 pub(in crate::app) use user_commands::UserRun;
 mod view;
 mod view_presets;
@@ -1568,6 +1569,7 @@ inventory::submit!(crate::command::CommandRegistration {
         "WSCURRENT",
         "WSSAVE",
         "WSSETTINGS",
+        "WORKSPACE",
         "COMMANDLINE",
         "COMMANDLINEHIDE",
         "COMMANDLINETOGGLE",

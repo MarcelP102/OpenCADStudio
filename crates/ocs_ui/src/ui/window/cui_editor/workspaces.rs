@@ -43,6 +43,11 @@ pub enum WsEdit {
     Show(String, WsList, usize, bool),
     /// A tab picked in "Select Ribbon Tab".
     PickTab(String),
+    /// Tick or untick workspace `n` in the import dialog.
+    ImportTick(usize),
+    /// In the import dialog: replace a workspace of the same name (`true`)
+    /// or keep both.
+    ImportReplace(bool),
     /// Text typed into a property, waiting for Enter.
     Draft(WsField, String),
     /// Enter in a property: the draft takes effect.

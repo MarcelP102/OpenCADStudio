@@ -254,6 +254,7 @@ mod tests {
 
     #[test]
     fn a_workspace_listing_one_shipped_tab_hides_the_others() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = app();
         let first = app.ribbon.shipped_tabs()[0].0.to_string();
         let keep = first.clone();
@@ -273,6 +274,7 @@ mod tests {
 
     #[test]
     fn the_menu_bar_shows_the_workspace_menus_in_order() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = app();
         change(&mut app, |w| {
             w.menus = Some(vec![WsRef::new("edit"), WsRef::new("file")]);
@@ -290,6 +292,7 @@ mod tests {
 
     #[test]
     fn panels_open_close_and_dont_change() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = app();
         let panel = |id: PanelId, display, state| WsPanel {
             id: id.cui_id().unwrap().to_string(),
@@ -322,6 +325,7 @@ mod tests {
 
     #[test]
     fn on_switch_runs_its_commands_and_none_when_empty() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = app();
         let running = |app: &OpenCADStudio| app.tabs[app.active_tab].active_cmd.is_some();
         let _ = app.switch_workspace("ribbon");
@@ -345,6 +349,7 @@ mod tests {
 
     #[test]
     fn wsautosave_keeps_the_panels_of_the_workspace_left() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = app();
         let layers = |display| WsPanel {
             id: "LAYERS".into(),

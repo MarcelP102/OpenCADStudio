@@ -134,6 +134,22 @@ impl OpenCADStudio {
                     ew::set_ref_shown(user, resolved, &name, which, index, shown)
                 });
             }
+            WsEdit::ImportTick(index) => {
+                if let Some(Dialog::ImportWorkspaces(import)) =
+                    self.cui_editor.as_mut().and_then(|s| s.dialog.as_mut())
+                {
+                    if let Some(on) = import.ticked.get_mut(index) {
+                        *on = !*on;
+                    }
+                }
+            }
+            WsEdit::ImportReplace(replace) => {
+                if let Some(Dialog::ImportWorkspaces(import)) =
+                    self.cui_editor.as_mut().and_then(|s| s.dialog.as_mut())
+                {
+                    import.replace = replace;
+                }
+            }
             WsEdit::PickTab(id) => {
                 if let Some(state) = self.cui_editor.as_mut() {
                     if let Some(Dialog::PickTab(name, at, _)) = state.dialog.take() {
@@ -155,21 +171,101 @@ impl OpenCADStudio {
     /// Take switch-list entry `index` out; when it was the workspace in
     /// use, the default one is used instead.
     fn ws_remove_entry(&mut self, index: usize) {
-        let removed = self.edit_cui(|user, resolved| ew::remove_entry(user, resolved, index));
-        let Some(removed) = removed else {
+        if !self.remove_switch_entry(index) {
             return;
-        };
-        if let Some(name) = removed {
-            self.prefs.toolbar_layouts.remove(&name);
-            if name.eq_ignore_ascii_case(&self.workspace_name()) {
-                if let Some(default) = self.cui.resolved().default_workspace() {
-                    self.prefs.workspace = default.name.clone();
-                }
-            }
         }
         let len = self.cui.resolved().switch_list().len();
         let pick = (len > 0).then(|| TreeTarget::WsEntry(index.min(len - 1)));
         self.set_ws_pick(pick.or(Some(TreeTarget::WsRoot)));
+    }
+
+    /// Take switch-list entry `index` out (in the window's working copy
+    /// while it is open); when it was the workspace in use, the default
+    /// one is used instead. `false` when it cannot go.
+    fn remove_switch_entry(&mut self, index: usize) -> bool {
+        let current = self.workspace_name();
+        let removed = self.edit_cui(|user, resolved| ew::remove_entry(user, resolved, index));
+        let Some(removed) = removed else {
+            return false;
+        };
+        if let Some(name) = removed {
+            self.prefs.toolbar_layouts.remove(&name);
+            self.prefs.toolbar_button_sizes.remove(&name);
+            if name.eq_ignore_ascii_case(&current) {
+                if let Some(default) = self.cui.resolved().default_workspace() {
+                    let default = default.name.clone();
+                    if self.cui_editor.is_some() {
+                        self.prefs.workspace = default;
+                    } else {
+                        let _ = self.set_workspace(&default);
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// Copy the ticked workspaces of `import` in (the window's working
+    /// copy while it is open), and say how many came.
+    pub(super) fn ws_import(&mut self, import: &crate::ui::window::cui_editor::WsImport) {
+        let picked = import.picked();
+        let added = self.edit_cui(|user, resolved| {
+            ew::import_workspaces(user, resolved, &import.file, &picked, import.replace)
+        });
+        let Some(added) = added else {
+            return;
+        };
+        self.command_line.push_output(&crate::tr!(
+            "cui",
+            "workspaces-imported",
+            count = added.len(),
+            path = import.path.clone()
+        ));
+        if let Some(last) = added.last() {
+            let index = self
+                .cui
+                .resolved()
+                .switch_list()
+                .iter()
+                .position(|e| e.name.eq_ignore_ascii_case(last));
+            if let Some(index) = index {
+                self.set_ws_pick(Some(TreeTarget::WsEntry(index)));
+            }
+        }
+    }
+
+    /// Delete workspace `name` (WORKSPACE Delete). `false` when it is the
+    /// last one.
+    pub(crate) fn delete_workspace(&mut self, name: &str) -> bool {
+        let index = self
+            .cui
+            .resolved()
+            .switch_list()
+            .iter()
+            .position(|e| !e.is_separator() && e.name.eq_ignore_ascii_case(name));
+        index.is_some_and(|index| self.remove_switch_entry(index))
+    }
+
+    /// Rename workspace `name` to `to`; it keeps its ID, its toolbars and
+    /// whether it is in use. The new name, or `None` when `to` is empty or
+    /// taken.
+    pub(crate) fn rename_workspace(&mut self, name: &str, to: &str) -> Option<String> {
+        let to = self.edit_cui(|user, resolved| ew::rename_workspace(user, resolved, name, to))?;
+        if let Some(layout) = self.prefs.toolbar_layouts.remove(name) {
+            self.prefs.toolbar_layouts.insert(to.clone(), layout);
+        }
+        if let Some(size) = self.prefs.toolbar_button_sizes.remove(name) {
+            self.prefs.toolbar_button_sizes.insert(to.clone(), size);
+        }
+        if name.eq_ignore_ascii_case(&self.prefs.workspace) {
+            self.prefs.workspace = to.clone();
+            if self.cui_editor.is_none() {
+                self.ribbon.current_workspace = to.clone();
+                self.show_user_ribbon();
+            }
+        }
+        self.save_config();
+        Some(to)
     }
 
     /// Add to a list: a menu or toolbar at once (the ID list then picks the
@@ -325,15 +421,7 @@ impl OpenCADStudio {
                 let Some(name) = self.ws_picked_name() else {
                     return;
                 };
-                if let Some(to) = self
-                    .edit_cui(|user, resolved| ew::rename_workspace(user, resolved, &name, &text))
-                {
-                    if let Some(layout) = self.prefs.toolbar_layouts.remove(&name) {
-                        self.prefs.toolbar_layouts.insert(to.clone(), layout);
-                    }
-                    if name.eq_ignore_ascii_case(&self.prefs.workspace) {
-                        self.prefs.workspace = to.clone();
-                    }
+                if let Some(to) = self.rename_workspace(&name, &text) {
                     if let Some(state) = self.cui_editor.as_mut() {
                         let (old, new) = (fold_key(&name, None), fold_key(&to, None));
                         if state.open_ws.remove(&old) {
@@ -535,6 +623,7 @@ mod tests {
 
     #[test]
     fn append_workspace_and_separator_then_apply() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = open();
         editor(
             &mut app,
@@ -557,6 +646,7 @@ mod tests {
 
     #[test]
     fn a_menu_is_appended_retargeted_and_hidden() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = open();
         ws(
             &mut app,
@@ -576,6 +666,7 @@ mod tests {
 
     #[test]
     fn a_workspace_is_renamed_and_deleted_after_asking() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = open();
         let index = names(&app).iter().position(|n| n == "classic").unwrap();
         ws(&mut app, WsEdit::Select(TreeTarget::WsEntry(index)));
@@ -597,6 +688,7 @@ mod tests {
 
     #[test]
     fn an_on_switch_tool_comes_from_the_tool_dialog() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = open();
         ws(
             &mut app,
@@ -615,5 +707,34 @@ mod tests {
         let w = app.cui.resolved().workspace("classic").cloned().unwrap();
         assert_eq!(w.on_switch.len(), 1);
         assert!(app.cui.resolved().command(&w.on_switch[0]).is_some());
+    }
+
+    #[test]
+    fn import_asks_which_and_keeps_both_of_a_name() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = open();
+        let mut other = crate::ui::cui::CuiFile::default();
+        other
+            .workspaces
+            .push(crate::ui::cui::Workspace::named("classic", "x1"));
+        other
+            .workspaces
+            .push(crate::ui::cui::Workspace::named("Skipped", "x2"));
+        let _ = app.update_cui(crate::ui::cui::Msg::WorkspacesRead(
+            "o.cui".into(),
+            Ok(other),
+        ));
+        assert!(matches!(
+            app.cui_editor.as_ref().unwrap().dialog,
+            Some(Dialog::ImportWorkspaces(_))
+        ));
+        ws(&mut app, WsEdit::ImportTick(1));
+        editor(&mut app, Msg::DialogOk);
+        editor(&mut app, Msg::Apply);
+        let all = names(&app);
+        assert!(all.contains(&"classic".to_string()));
+        assert!(all.contains(&"classic-2".to_string()));
+        assert!(!all.contains(&"Skipped".to_string()));
+        let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 }

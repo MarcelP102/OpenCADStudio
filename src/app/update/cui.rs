@@ -37,24 +37,18 @@ impl OpenCADStudio {
             },
             Msg::WorkspacesRead(path, file) => match file {
                 Ok(file) => {
-                    let count = file.workspaces.len();
-                    // Into the window's working copy while it is open.
-                    self.with_cui_draft(|app| {
-                        app.edit_cui(|user, _| {
-                            for workspace in file.workspaces {
-                                user.workspaces
-                                    .retain(|w| !w.name.eq_ignore_ascii_case(&workspace.name));
-                                user.workspaces.push(workspace);
-                            }
-                            Ok(())
-                        })
-                    });
-                    self.command_line.push_output(&crate::tr!(
-                        "cui",
-                        "workspaces-imported",
-                        count = count,
-                        path = path
-                    ));
+                    // The window asks which; without it, all come, kept
+                    // beside any of the same name.
+                    let import = crate::ui::window::cui_editor::WsImport::new(path, file);
+                    match self.cui_editor.as_mut() {
+                        Some(state) => {
+                            state.dialog =
+                                Some(crate::ui::window::cui_editor::Dialog::ImportWorkspaces(
+                                    Box::new(import),
+                                ));
+                        }
+                        None => self.ws_import(&import),
+                    }
                 }
                 Err(error) => self.command_line.push_error(&crate::tr!(
                     "cui",
