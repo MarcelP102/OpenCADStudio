@@ -1,5 +1,5 @@
 ---
-summary: Keeps what is on screen (the menu bar, the ribbon, the toolbars and the panels) as a workspace and makes it current.
+summary: Keeps what is on screen (the menu bar, the ribbon, the toolbars and the palettes) as a workspace and makes it current.
 related: WSCURRENT, WSSETTINGS, WORKSPACE, WSAUTOSAVE, CUI, TOOLBAR
 ---
 
@@ -9,5 +9,5 @@ related: WSCURRENT, WSSETTINGS, WORKSPACE, WSAUTOSAVE, CUI, TOOLBAR
 
 ## Notes
 - A new name makes a new workspace with an ID of its own; the name of one that exists saves over it and keeps its ID.
-- The workspace keeps whether the menu bar and the ribbon show, the Quick Access Toolbar's place, which toolbars show and where, and which panels are open and where they are docked or float.
+- The workspace keeps whether the menu bar and the ribbon show, the Quick Access Toolbar's place, which toolbars show and where, and which palettes are open and where they are docked or float.
 - It is saved in your customization file, so it shows in the Customize window's Workspaces page and in every workspace list.

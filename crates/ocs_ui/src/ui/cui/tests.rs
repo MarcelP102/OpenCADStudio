@@ -205,6 +205,9 @@ fn sample() -> CuiFile {
             WsListEntry::workspace("classic"),
             WsListEntry::separator(),
         ]),
+        // Written and read back: what the switch list knew of.
+        workspace_known: vec!["ribbon".into(), "classic".into()],
+        shipped_tabs: Vec::new(),
         ribbon_panels: vec![ribbon_sample()],
         ribbon_tabs: vec![ribbon::RibbonTabDef {
             alias: "mine".into(),
@@ -1062,4 +1065,84 @@ fn switch_items_follow_the_list() {
     let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
     assert_eq!(names, ["a", "", "c"]);
     assert_eq!(items[2].description, "about c");
+}
+
+/// A main file with workspaces `ws` and menus `menus`.
+fn shipped_with(ws: &[&str], menus: &[&str]) -> super::CuiFile {
+    let mut file = super::CuiFile::default();
+    for name in ws {
+        file.workspaces.push(super::Workspace::named(*name, *name));
+    }
+    for alias in menus {
+        file.menus.push(super::Menu {
+            alias: alias.to_string(),
+            title: alias.to_string(),
+            ..super::Menu::default()
+        });
+    }
+    file
+}
+
+/// A workspace the main file gets after the user wrote their switch list
+/// shows, after the one before it; one the user deleted stays deleted.
+#[test]
+fn a_later_shipped_workspace_joins_an_edited_switch_list() {
+    use super::merge::Cui;
+    let old = shipped_with(&["a", "b", "c"], &[]);
+    let cui = Cui::new(old, Vec::new(), super::CuiFile::default());
+    let mut user = super::CuiFile::default();
+    // Delete "b" and put "c" first.
+    super::edit_workspace::remove_entry(&mut user, cui.resolved(), 1).unwrap();
+    let resolved = Cui::new(
+        shipped_with(&["a", "b", "c"], &[]),
+        Vec::new(),
+        user.clone(),
+    );
+    super::edit_workspace::move_entry(&mut user, resolved.resolved(), 1, 0).unwrap();
+    let text = super::xml::write(&user);
+    let user = super::xml::read(&text).unwrap();
+    assert_eq!(user.workspace_known.len(), 3);
+    // The next release adds "n" after "a".
+    let new = Cui::new(shipped_with(&["a", "n", "b", "c"], &[]), Vec::new(), user);
+    let names: Vec<String> = new
+        .resolved()
+        .switch_list()
+        .into_iter()
+        .map(|e| e.name)
+        .collect();
+    assert_eq!(names, ["c", "a", "n"]);
+}
+
+/// A workspace that lists its menus and tabs gets a menu or tab that came
+/// later; one it took out stays out.
+#[test]
+fn a_later_menu_and_tab_join_a_workspace_that_lists_its_own() {
+    use super::merge::Cui;
+    use super::WsRef;
+    let mut cui = Cui::new(
+        shipped_with(&["a"], &["file", "edit", "view"]),
+        Vec::new(),
+        Default::default(),
+    );
+    cui.set_shipped_tabs(vec!["home".into(), "draw".into()]);
+    let mut user = super::CuiFile::default();
+    super::edit::edit_workspace(&mut user, cui.resolved(), "a", |w| {
+        w.menus = Some(vec![WsRef::new("file"), WsRef::new("view")]);
+        w.ribbon_tabs = Some(vec![WsRef::new("home")]);
+    })
+    .unwrap();
+    let user = super::xml::read(&super::xml::write(&user)).unwrap();
+    // The next release adds a menu "tools" after "edit" and a tab "mesh".
+    let mut next = Cui::new(
+        shipped_with(&["a"], &["file", "edit", "tools", "view"]),
+        Vec::new(),
+        user,
+    );
+    next.set_shipped_tabs(vec!["home".into(), "draw".into(), "mesh".into()]);
+    let w = next.resolved().workspace("a").unwrap().clone();
+    let ids = |list: &Option<Vec<WsRef>>| -> Vec<String> {
+        list.iter().flatten().map(|r| r.id.clone()).collect()
+    };
+    assert_eq!(ids(&w.menus), ["file", "tools", "view"]);
+    assert_eq!(ids(&w.ribbon_tabs), ["home", "mesh"]);
 }

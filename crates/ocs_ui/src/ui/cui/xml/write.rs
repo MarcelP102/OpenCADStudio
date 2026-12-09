@@ -60,10 +60,13 @@ pub fn write(file: &CuiFile) -> String {
         true,
     );
     let header = kept(Home::Header);
-    if !header.is_empty() || !file.workspaces.is_empty() {
+    // A switch list of its own is written even without workspaces: it can
+    // leave out ones of the file below.
+    let workspaces = !file.workspaces.is_empty() || file.workspace_list.is_some();
+    if !header.is_empty() || workspaces {
         open(&mut out, 1, "Header", &[], false);
         write_kept(&mut out, &header, 2);
-        if !file.workspaces.is_empty() {
+        if workspaces {
             write_workspaces(&mut out, &file, 2);
         }
         close(&mut out, 1, "Header");
@@ -132,7 +135,13 @@ fn with_commands(file: &CuiFile) -> Cow<'_, CuiFile> {
 
 fn write_workspaces(out: &mut String, file: &CuiFile, depth: usize) {
     open(out, depth, "WorkspaceRoot", &[], false);
-    open(out, depth + 1, "WorkspaceConfigRoot", &[], false);
+    open(
+        out,
+        depth + 1,
+        "WorkspaceConfigRoot",
+        &known_attr(&file.workspace_known),
+        false,
+    );
     for entry in file.switch_list() {
         let display = if entry.display { "true" } else { "false" };
         open(
@@ -182,7 +191,8 @@ fn write_workspace(out: &mut String, file: &CuiFile, workspace: &Workspace, dept
         None => file.menus.iter().map(|m| (m.alias.clone(), true)).collect(),
     };
     if !menus.is_empty() || workspace.menus.is_some() {
-        open(out, depth + 1, "WSPopRoot", &[], menus.is_empty());
+        let known = known_attr(&workspace.known_menus);
+        open(out, depth + 1, "WSPopRoot", &known, menus.is_empty());
         if !menus.is_empty() {
             for (id, display) in menus {
                 let attrs = [
@@ -219,7 +229,8 @@ fn write_workspace(out: &mut String, file: &CuiFile, workspace: &Workspace, dept
     }
     write_panels(out, workspace, depth + 1);
     if let Some(tabs) = &workspace.ribbon_tabs {
-        open(out, depth + 1, "WSRibbonRoot", &[], tabs.is_empty());
+        let known = known_attr(&workspace.known_tabs);
+        open(out, depth + 1, "WSRibbonRoot", &known, tabs.is_empty());
         if !tabs.is_empty() {
             for tab in tabs {
                 let mut attrs = vec![("MenuGroup", file.group.clone()), ("TabId", tab.id.clone())];
@@ -770,4 +781,14 @@ fn write_ribbon_tab(out: &mut String, tab: &RibbonTabDef, depth: usize) {
     }
     write_kept(out, &tab.extra, depth + 1);
     close(out, depth, "RibbonTabSource");
+}
+
+/// `OcsKnown="a|b|c"`: what a list knew of when it was written; nothing
+/// when it keeps none.
+fn known_attr(ids: &[String]) -> Vec<(&'static str, String)> {
+    if ids.is_empty() {
+        Vec::new()
+    } else {
+        vec![("OcsKnown", ids.join("|"))]
+    }
 }

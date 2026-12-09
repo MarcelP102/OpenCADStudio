@@ -67,14 +67,17 @@ impl<'a, 'input> Reader<'a, 'input> {
         }
         self.menus(&mut file, &got)?;
         whole_menu_bars(&mut file);
-        // A list that only repeats the workspaces in order says nothing.
-        if file.workspace_list.as_ref().is_some_and(|list| {
-            list.len() == file.workspaces.len()
-                && list
-                    .iter()
-                    .zip(&file.workspaces)
-                    .all(|(e, w)| e.display && e.name == w.name)
-        }) {
+        // A list that only repeats the workspaces in order says nothing
+        // (unless it knows which it left out).
+        if file.workspace_known.is_empty()
+            && file.workspace_list.as_ref().is_some_and(|list| {
+                list.len() == file.workspaces.len()
+                    && list
+                        .iter()
+                        .zip(&file.workspaces)
+                        .all(|(e, w)| e.display && e.name == w.name)
+            })
+        {
             file.workspace_list = None;
         }
         self.shortcut_keys(&mut file, &got);
@@ -89,6 +92,7 @@ impl<'a, 'input> Reader<'a, 'input> {
                     match ws.tag_name().name() {
                         "Workspace" => got.workspaces.push(ws),
                         "WorkspaceConfigRoot" => {
+                            file.workspace_known = known(ws);
                             file.workspace_list = Some(self.workspace_list(ws));
                         }
                         _ => file.extra.push(self.raw(ws)),
@@ -444,6 +448,7 @@ impl<'a, 'input> Reader<'a, 'input> {
                 "Name" | "Description" => {}
                 "WSPopRoot" => {
                     got.any_workspace_menus = true;
+                    workspace.known_menus = known(child);
                     let menus = workspace.menus.get_or_insert_with(Vec::new);
                     for pop in child.children().filter(|c| c.has_tag_name("WSPop")) {
                         let uid = attr(pop, "pUID").to_string();
@@ -475,6 +480,7 @@ impl<'a, 'input> Reader<'a, 'input> {
                     }
                 }
                 "WSRibbonRoot" => {
+                    workspace.known_tabs = known(child);
                     let tabs = workspace.ribbon_tabs.get_or_insert_with(Vec::new);
                     for tab in child
                         .children()
@@ -869,4 +875,16 @@ fn name_rows(
             }
         }
     }
+}
+
+/// The IDs an `OcsKnown` attribute lists (`a|b|c`): what a list knew of
+/// when it was written.
+fn known(node: Node<'_, '_>) -> Vec<String> {
+    node.attribute("OcsKnown")
+        .unwrap_or_default()
+        .split('|')
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+        .collect()
 }

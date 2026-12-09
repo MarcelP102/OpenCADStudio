@@ -35,12 +35,22 @@ fn edit_list<T>(
     resolved: &CuiFile,
     change: impl FnOnce(&mut Vec<WsListEntry>) -> Result<T, EditError>,
 ) -> Result<T, EditError> {
-    let mut list = user
-        .workspace_list
-        .clone()
-        .unwrap_or_else(|| resolved.switch_list());
+    // As it is in effect, with the workspaces that came since it was
+    // written; it then knows of every workspace there is.
+    let mut list = resolved.switch_list();
     let out = change(&mut list)?;
     user.workspace_list = Some(list);
+    // Those it knew of before stay known: a workspace deleted earlier is
+    // not in effect any more, and must not come back.
+    for id in resolved.workspaces.iter().map(|w| w.uid().to_string()) {
+        if !user
+            .workspace_known
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(&id))
+        {
+            user.workspace_known.push(id);
+        }
+    }
     Ok(out)
 }
 
@@ -49,9 +59,9 @@ pub fn free_name(resolved: &CuiFile, base: &str) -> String {
     unique(base.trim(), |name| resolved.workspace(name).is_some())
 }
 
-/// A new workspace called `name`, as the help describes it: the default
-/// workspace's menus and toolbars, `panels` left as they are, no ribbon
-/// tabs and nothing run on a switch.
+/// A new workspace called `name`: the default workspace's menus, toolbars
+/// and ribbon tabs (all of them when it lists none), `panels` left as they
+/// are, and nothing run on a switch.
 pub fn new_workspace(resolved: &CuiFile, name: &str, panels: Vec<WsPanel>) -> Workspace {
     let id = new_workspace_id(name, |id| {
         resolved
@@ -71,7 +81,7 @@ pub fn new_workspace(resolved: &CuiFile, name: &str, panels: Vec<WsPanel>) -> Wo
     Workspace {
         menus: Some(menus),
         toolbars: base.map(|w| w.toolbars.clone()).unwrap_or_default(),
-        ribbon_tabs: Some(Vec::new()),
+        ribbon_tabs: base.and_then(|w| w.ribbon_tabs.clone()),
         panels,
         ..Workspace::named(name.trim(), id)
     }
@@ -97,6 +107,8 @@ pub fn add_workspace(
         list.insert(at, WsListEntry::workspace(name));
         Ok(at)
     })?;
+    let mut workspace = workspace;
+    super::edit::stamp_known(&mut workspace, resolved);
     user.workspaces.push(workspace);
     Ok(index)
 }
@@ -607,6 +619,9 @@ pub fn import_workspaces(
     user.toolbars.append(&mut copied.toolbars);
     user.ribbon_panels.append(&mut copied.ribbon_panels);
     user.ribbon_tabs.append(&mut copied.ribbon_tabs);
+    for workspace in &mut copied.workspaces {
+        super::edit::stamp_known(workspace, &work);
+    }
     user.workspaces.append(&mut copied.workspaces);
     edit_list(user, resolved, |list| {
         for name in &added {

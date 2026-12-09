@@ -110,6 +110,13 @@ pub struct CuiFile {
     /// whether each shows. `None` when the file has none (its workspaces in
     /// file order, all shown); a user's list replaces the ones below it.
     pub workspace_list: Option<Vec<WsListEntry>>,
+    /// The workspace IDs there were when `workspace_list` was last
+    /// written: one the list leaves out that is not among them came later,
+    /// and is added (see `merge`). Empty: none kept.
+    pub workspace_known: Vec<String>,
+    /// The ribbon tabs that come with OCS, by id, in tab-row order. Not
+    /// read or written: set by the app, for the merge and the edits.
+    pub shipped_tabs: Vec<String>,
     /// The user's own ribbon panels.
     pub ribbon_panels: Vec<ribbon::RibbonPanelDef>,
     /// The user's own ribbon tabs, in tab-row order.
@@ -600,6 +607,12 @@ pub struct Workspace {
     pub kept_panels: Vec<String>,
     /// The commands it runs when switched to, by id.
     pub on_switch: Vec<String>,
+    /// The menus there were when `menus` was last written: a menu it
+    /// leaves out that is not among them came later, and is added. Empty:
+    /// none kept.
+    pub known_menus: Vec<String>,
+    /// The same for `ribbon_tabs`.
+    pub known_tabs: Vec<String>,
     /// Attributes this version does not use, kept for the next save.
     pub attrs: Vec<(String, String)>,
     pub extra: Vec<String>,

@@ -538,6 +538,10 @@ pub struct Ribbon {
     text_editor_open: Option<usize>,
     /// Plugin tabs (API v27) shown only while the selection matches them.
     plugin_contextual: rustc_hash::FxHashSet<&'static str>,
+    /// The tabs that come with OCS the current workspace shows, when it
+    /// lists them (`None`: all). Apart from the tabs the user hid, and
+    /// never saved: the workspace sets it each time it becomes current.
+    workspace_tabs: Option<Vec<String>>,
     /// The plugin contextual tabs the selection matches now, and the tab
     /// that was active before the first of them showed.
     plugin_context_on: rustc_hash::FxHashSet<&'static str>,
@@ -740,6 +744,7 @@ impl Ribbon {
             point_cloud_ctx: None,
             block_editing: None,
             table_cell_open: None,
+            workspace_tabs: None,
             text_editor_open: None,
             plugin_contextual: Default::default(),
             plugin_context_on: Default::default(),
@@ -896,14 +901,34 @@ impl Ribbon {
     fn tab_hidden(&self, index: usize) -> bool {
         index != self.active
             && self.modules.get(index).is_some_and(|module| {
-                !matches!(module.id(), "layout" | "block_editor")
-                    && self.layout.hidden_tabs.contains(module.id())
+                !matches!(module.id(), "layout" | "block_editor") && self.left_out(module.id())
             })
+    }
+
+    /// Whether tab `id` is left out: the user hid it, or the current
+    /// workspace lists the tabs that come with OCS and not this one (a
+    /// contextual tab or one of the user's is never left out that way).
+    fn left_out(&self, id: &str) -> bool {
+        self.layout.hidden_tabs.contains(id)
+            || self.workspace_tabs.as_ref().is_some_and(|tabs| {
+                !self.is_contextual(id)
+                    && !user_tabs::is_user_tab(id)
+                    && !tabs.iter().any(|tab| tab.eq_ignore_ascii_case(id))
+            })
+    }
+
+    /// The tabs that come with OCS the current workspace shows (`None`:
+    /// all of them).
+    pub fn set_workspace_tabs(&mut self, tabs: Option<Vec<String>>) {
+        if self.workspace_tabs != tabs {
+            self.workspace_tabs = tabs;
+            self.show_a_visible_tab();
+        }
     }
 
     /// Move off a tab the user hid onto the first one still shown.
     fn show_a_visible_tab(&mut self) {
-        let hidden = |module: &dyn CadModule| self.layout.hidden_tabs.contains(module.id());
+        let hidden = |module: &dyn CadModule| self.left_out(module.id());
         if !self
             .modules
             .get(self.active)
@@ -1098,7 +1123,7 @@ impl Ribbon {
         let first = self
             .modules
             .iter()
-            .position(|module| on.contains(module.id()) && !self.layout.hidden_tabs.contains(module.id()));
+            .position(|module| on.contains(module.id()) && !self.left_out(module.id()));
         let active_id = self.modules.get(self.active).map(|module| module.id());
         let active_was_on = active_id.is_some_and(|id| self.plugin_context_on.contains(id));
         match (first, self.plugin_context_prev) {

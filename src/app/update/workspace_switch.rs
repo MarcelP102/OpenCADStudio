@@ -56,21 +56,15 @@ impl OpenCADStudio {
         let mut layout = self.ribbon.layout().clone();
         layout.qat_position = workspace.qat_position;
         // A workspace that lists ribbon tabs shows only those of the tabs
-        // that come with OCS; one that lists none leaves them.
-        if let Some(tabs) = &workspace.ribbon_tabs {
-            let listed = |id: &str| {
+        // that come with OCS; one that lists none shows them all. The tabs
+        // the user hid stay hidden either way.
+        self.ribbon
+            .set_workspace_tabs(workspace.ribbon_tabs.as_ref().map(|tabs| {
                 tabs.iter()
-                    .any(|t| t.display && t.id.eq_ignore_ascii_case(id))
-            };
-            layout.hidden_tabs = self
-                .ribbon
-                .shipped_tabs()
-                .into_iter()
-                .map(|(id, _)| id)
-                .filter(|id| !listed(id))
-                .map(str::to_string)
-                .collect();
-        }
+                    .filter(|t| t.display)
+                    .map(|t| t.id.clone())
+                    .collect()
+            }));
         if layout != *self.ribbon.layout() {
             self.ribbon.set_layout(layout);
         }
@@ -256,20 +250,25 @@ mod tests {
     fn a_workspace_listing_one_shipped_tab_hides_the_others() {
         let _file = crate::app::update::customization_file_lock();
         let mut app = app();
-        let first = app.ribbon.shipped_tabs()[0].0.to_string();
-        let keep = first.clone();
+        let tabs: Vec<String> = app
+            .ribbon
+            .shipped_tabs()
+            .iter()
+            .map(|(id, _)| id.to_string())
+            .collect();
+        let titles = |app: &OpenCADStudio| app.ribbon.tab_titles().len();
+        let all = titles(&app);
+        let keep = tabs[0].clone();
         change(&mut app, |w| w.ribbon_tabs = Some(vec![WsRef::new(keep)]));
         let _ = app.switch_workspace("ribbon");
-        let hidden = &app.ribbon.layout().hidden_tabs;
-        assert!(!hidden.contains(&first));
-        assert_eq!(hidden.len(), app.ribbon.shipped_tabs().len() - 1);
-        // A list of none leaves the tabs as they are.
+        assert!(titles(&app) < all);
+        // The tabs the user hid are not touched.
+        assert!(app.ribbon.layout().hidden_tabs.is_empty());
+        // A list of none shows them all again.
         change(&mut app, |w| w.ribbon_tabs = None);
         let _ = app.switch_workspace("ribbon");
-        assert_eq!(
-            app.ribbon.layout().hidden_tabs.len(),
-            app.ribbon.shipped_tabs().len() - 1
-        );
+        assert_eq!(titles(&app), all);
+        let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
     #[test]

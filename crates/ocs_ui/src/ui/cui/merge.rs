@@ -37,6 +37,8 @@ pub struct Cui {
     /// The main file is one the user loaded, not the one that comes with
     /// OCS.
     replaced: bool,
+    /// The ribbon tabs that come with OCS (see `CuiFile::shipped_tabs`).
+    shipped_tabs: Vec<String>,
 }
 
 impl Cui {
@@ -50,6 +52,7 @@ impl Cui {
             base: Vec::new(),
             below_user: CuiFile::default(),
             replaced: false,
+            shipped_tabs: Vec::new(),
         };
         for partial in partials {
             cui.add_partial(partial);
@@ -111,6 +114,15 @@ impl Cui {
         };
         let user = std::mem::take(&mut self.user);
         self.set_user(user);
+    }
+
+    /// The ribbon tabs that come with OCS, by id: a workspace listing its
+    /// tabs gets one added since it was written.
+    pub fn set_shipped_tabs(&mut self, tabs: Vec<String>) {
+        if self.shipped_tabs != tabs {
+            self.shipped_tabs = tabs;
+            self.resolve();
+        }
     }
 
     pub fn user(&self) -> &CuiFile {
@@ -252,16 +264,19 @@ impl Cui {
         for workspace in user.workspaces {
             put(&mut out.workspaces, keyed(workspace), |w| &w.id);
         }
-        // A main-file workspace the user's list leaves out was removed.
+        // A main-file workspace the user's list leaves out was removed,
+        // unless it came after the list was written.
         if let Some(list) = user_list {
             let main = &self.main;
+            let known = &self.user.workspace_known;
             out.workspaces.retain(|w| {
                 let listed = list.iter().any(|e| e.name.eq_ignore_ascii_case(&w.name));
                 let shipped = main
                     .workspaces
                     .iter()
                     .any(|m| m.uid().eq_ignore_ascii_case(&w.id));
-                listed || !shipped
+                let newer = !known.is_empty() && !has(known, &w.id);
+                listed || !shipped || newer
             });
         }
         for panel in user.ribbon_panels {
@@ -273,6 +288,8 @@ impl Cui {
         if user.qat.is_some() {
             out.qat = user.qat;
         }
+        out.shipped_tabs = self.shipped_tabs.clone();
+        add_newer_entries(&mut out);
         out.workspace_list = Some(switch_list(&self.main, &self.partials, user_list, &out));
         command::resolve(&mut out);
         self.resolved = out;
@@ -430,15 +447,72 @@ fn switch_list(
         seen.push(key);
         first
     });
-    for workspace in &out.workspaces {
-        if !list
-            .iter()
-            .any(|e| e.name.eq_ignore_ascii_case(&workspace.name))
-        {
-            list.push(crate::ui::cui::WsListEntry::workspace(
-                workspace.name.clone(),
-            ));
+    // One no list names (one that came later): after the workspace before
+    // it in file order, else at the end.
+    for (i, workspace) in out.workspaces.iter().enumerate() {
+        let at = |list: &[crate::ui::cui::WsListEntry], name: &str| {
+            list.iter()
+                .position(|e| !e.is_separator() && e.name.eq_ignore_ascii_case(name))
+        };
+        if at(&list, &workspace.name).is_some() {
+            continue;
         }
+        let place = out.workspaces[..i]
+            .iter()
+            .rev()
+            .find_map(|before| at(&list, &before.name))
+            .map_or(list.len(), |p| p + 1);
+        list.insert(
+            place,
+            crate::ui::cui::WsListEntry::workspace(workspace.name.clone()),
+        );
     }
     list
+}
+
+fn has(ids: &[String], id: &str) -> bool {
+    ids.iter().any(|known| known.eq_ignore_ascii_case(id))
+}
+
+/// A workspace that lists its menus or ribbon tabs gets those that came
+/// after the list was written (not among what it knew of), each after the
+/// one before it.
+fn add_newer_entries(out: &mut CuiFile) {
+    let menus: Vec<String> = out.menus.iter().map(|m| m.alias.clone()).collect();
+    let tabs: Vec<String> = out
+        .shipped_tabs
+        .iter()
+        .cloned()
+        .chain(out.ribbon_tabs.iter().map(|t| t.alias.clone()))
+        .collect();
+    for workspace in &mut out.workspaces {
+        if let Some(list) = workspace.menus.as_mut() {
+            add_newer(list, &menus, &workspace.known_menus);
+        }
+        if let Some(list) = workspace.ribbon_tabs.as_mut() {
+            add_newer(list, &tabs, &workspace.known_tabs);
+        }
+    }
+}
+
+/// Add to `list` each of `all` it does not name and `known` does not hold,
+/// after the entry before it in `all`. Nothing when `known` is empty.
+fn add_newer(list: &mut Vec<crate::ui::cui::WsRef>, all: &[String], known: &[String]) {
+    if known.is_empty() {
+        return;
+    }
+    for (i, id) in all.iter().enumerate() {
+        let at = |list: &[crate::ui::cui::WsRef], id: &str| {
+            list.iter().position(|r| r.id.eq_ignore_ascii_case(id))
+        };
+        if at(list, id).is_some() || has(known, id) {
+            continue;
+        }
+        let place = all[..i]
+            .iter()
+            .rev()
+            .find_map(|before| at(list, before))
+            .map_or(0, |p| p + 1);
+        list.insert(place, crate::ui::cui::WsRef::new(id.clone()));
+    }
 }

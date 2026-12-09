@@ -23,6 +23,6 @@ A partial customization file loaded with [`CUILOAD`](CUILOAD-Command) can add wo
 - Each workspace keeps its own toolbars: where they are, which ones show, and the button size ([`TOOLBUTTONSIZE`](TOOLBUTTONSIZE-System-Variable)). The first time a workspace is used, its toolbars start where the customization file puts them.
 - Reset toolbars in a toolbar's right-click menu puts the current workspace's toolbars back where they started.
 - The Ribbon and Toolbar layouts in Interface Settings are the Ribbon and Classic workspaces.
-- A workspace can show its own menus, ribbon tabs and panels, and run commands when you switch to it (its On Switch tools); set them on the Customize window's Workspaces page ([`WSSETTINGS`](WSSETTINGS-Command)).
+- A workspace can show its own menus, ribbon tabs and palettes, and run commands when you switch to it (its On Switch tools); set them on the Customize window's Workspaces page ([`WSSETTINGS`](WSSETTINGS-Command)).
 - The switch lists follow the Workspaces page: its order, its separators, and only the workspaces whose Display is Yes. A workspace's description is its tip.
 - The choice is saved with your settings. At the first start, the default workspace is used.

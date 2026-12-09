@@ -126,6 +126,7 @@ impl OpenCADStudio {
     pub(in crate::app) fn load_customization(&mut self) {
         let loaded = crate::ui::cui::store::load();
         self.cui = loaded.cui;
+        self.publish_shipped_tabs();
         self.migrate_qat();
         self.migrate_context_menu();
         self.migrate_user_commands();
@@ -152,6 +153,19 @@ impl OpenCADStudio {
             .set_user_commands(crate::ui::cui::command::user_commands(self.cui.resolved()));
         self.apply_cui_qat();
         self.show_user_ribbon();
+    }
+
+    /// The customization learns the ribbon tabs that come with OCS, so a
+    /// workspace listing its tabs gets one added since.
+    pub(in crate::app) fn publish_shipped_tabs(&mut self) {
+        let tabs = self
+            .ribbon
+            .shipped_tabs()
+            .into_iter()
+            .filter(|(id, _)| !matches!(*id, "table_cell" | "text_editor"))
+            .map(|(id, _)| id.to_string())
+            .collect();
+        self.cui.set_shipped_tabs(tabs);
     }
 
     /// The ribbon shows the user's own tabs and panels the customization

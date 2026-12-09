@@ -102,7 +102,9 @@ impl OpenCADStudio {
         workspace.toolbars = layout.to_workspace();
         workspace.panels = self.workspace_panels_now();
         workspace.qat_position = self.ribbon.layout().qat_position;
-        self.edit_cui(|user, _| {
+        self.edit_cui(|user, resolved| {
+            let mut workspace = workspace;
+            crate::ui::cui::edit::stamp_known(&mut workspace, resolved);
             user.workspaces
                 .retain(|w| !w.name.eq_ignore_ascii_case(&name));
             user.workspaces.push(workspace);

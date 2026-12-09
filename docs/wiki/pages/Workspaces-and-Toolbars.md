@@ -13,7 +13,7 @@ Type `WSCURRENT` alone to see the current workspace. To switch, give the choice 
 
 In the Classic workspace, **Tools › Workspaces** in the menu bar switches between the two as well. The Workspace Switching gear in the status bar and the workspace list in the Quick Access Toolbar list every workspace, with **Save Current As…** ([`WSSAVE`](WSSAVE-Command)) to keep what is on screen as a workspace of your own, **Workspace Settings…** ([`WSSETTINGS`](WSSETTINGS-Command)) and **Customize…**.
 
-A workspace also chooses its menus, ribbon tabs and panels, and can run commands when you switch to it; [`WORKSPACE`](WORKSPACE-Command) renames and deletes workspaces from the command line, and [`WSAUTOSAVE`](WSAUTOSAVE-System-Variable) keeps how you left a workspace when you switch away.
+A workspace also chooses its menus, ribbon tabs and palettes, and can run commands when you switch to it; [`WORKSPACE`](WORKSPACE-Command) renames and deletes workspaces from the command line, and [`WSAUTOSAVE`](WSAUTOSAVE-System-Variable) keeps how you left a workspace when you switch away.
 
 ## Toolbars
 

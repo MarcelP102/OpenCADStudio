@@ -116,7 +116,7 @@ Your panels are drawn like the ribbon's own: the same buttons and lists, a slide
 Right-click a ribbon button and choose **Add to My Tools** to put its command on the last panel of My Tools (a panel is made when there is none); choose it again to take it off your panels.
 
 ## Workspaces
-The **Workspaces** node lists the workspaces and separators in the order the switch lists show them. Drag a row to move it. Unfold a workspace to see its **Menus**, **Toolbars**, **Panels**, **Ribbon Tabs** and **On Switch** tools.
+The **Workspaces** node lists the workspaces and separators in the order the switch lists show them. Drag a row to move it. Unfold a workspace to see its **Menus**, **Toolbars**, **Palettes**, **Ribbon Tabs** and **On Switch** tools.
 
 Right-click menus:
 
@@ -128,18 +128,18 @@ Right-click menus:
 | A menu, toolbar or tab | Show (ticked while it shows), Insert, Remove |
 | On Switch | Append tool… |
 | An On Switch tool | Insert tool…, Delete tool |
-| Panels | the panels OCS has, each with its properties; no right-click menu |
+| Palettes | every palette OCS has, each with its properties; no right-click menu |
 
-A new workspace starts with the default workspace's menus and toolbars, no ribbon tabs and the panels as they are. Delete asks first; the last workspace cannot be deleted.
+A new workspace starts with the default workspace's menus, toolbars and ribbon tabs, and leaves the palettes as they are. Delete asks first; the last workspace cannot be deleted.
 
 Properties:
 
 - **Workspace**: Name, ID, Description (the tip in the switch lists), Display (whether the switch lists show it), Default (used at the first start and when the current one is gone), Menu bar and Ribbon (On, Off or Don't change), the Quick Access Toolbar's place and the toolbar button size.
-- **Menu**, **Toolbar**, **Ribbon tab**: which one (ID) and whether it shows. A workspace that lists menus shows only those, in that order; one that lists ribbon tabs shows only those of the tabs that come with OCS.
-- **Panel**: Display (Yes, No or Don't change) and where it goes: Floating with its place and size, docked Left or Right with its order and width, or Don't change.
+- **Menu**, **Toolbar**, **Ribbon tab**: which one (ID) and whether it shows. A workspace that lists menus shows only those, in that order; one that lists ribbon tabs shows only those of the tabs that come with OCS. The tabs you hid yourself stay hidden in every workspace, and a menu or tab that a later version of OCS adds is added to a workspace that lists its own.
+- **Palette**: Display (Yes, No or Don't change) and where it goes: Floating with its place and size, docked Left or Right with its order and width, or Don't change.
 - **On Switch tool**: the command it runs. The tools run in order each time you switch to the workspace, not at start-up and not when you press Apply.
 
-Changes to the workspace in use show once applied. Switch workspaces with [`WSCURRENT`](WSCURRENT-Command) or [`WORKSPACE`](WORKSPACE-Command), the Workspace Switching gear in the status bar or the workspace list in the Quick Access Toolbar; [`WSSAVE`](WSSAVE-Command) keeps what is on screen as a workspace. With [`WSAUTOSAVE`](WSAUTOSAVE-System-Variable) on, the workspace you leave keeps its panels, menu bar and ribbon as they were.
+Changes to the workspace in use show once applied. Switch workspaces with [`WSCURRENT`](WSCURRENT-Command) or [`WORKSPACE`](WORKSPACE-Command), the Workspace Switching gear in the status bar or the workspace list in the Quick Access Toolbar; [`WSSAVE`](WSSAVE-Command) keeps what is on screen as a workspace. With [`WSAUTOSAVE`](WSAUTOSAVE-System-Variable) on, the workspace you leave keeps its palettes, menu bar and ribbon as they were.
 
 ## File menu
 The **File** button at the top right of the window:
@@ -147,7 +147,7 @@ The **File** button at the top right of the window:
 - **Load main customization file…** puts another customization file in place of the one OCS comes with; your own changes stay on top of it. **Use the main file that comes with OCS** puts it back.
 - **Save main customization file as…** saves a copy of the main file in use, to start a partial file from.
 - **Load partial customization file…** does what [`CUILOAD`](CUILOAD-Command) does; **New partial customization file…** starts an empty one.
-- **Import workspace(s)…** asks for another customization file and lists its workspaces: tick those to copy into yours. The menus, toolbars, ribbon tabs and panels and commands they use that your file lacks come along. When a ticked workspace has the name of one you have, choose **Keep both** (the copy gets a new name) or **Replace** (the one you have keeps its ID).
+- **Import workspace(s)…** asks for another customization file and lists its workspaces: tick those to copy into yours. The menus, toolbars, ribbon tabs and panels, and commands they use that your file lacks come along. When a ticked workspace has the name of one you have, choose **Keep both** (the copy gets a new name) or **Replace** (the one you have keeps its ID).
 
 ## Manage your customizations
 **Manage your customizations…** at the bottom of the window lists every change: the loaded files, and the workspaces, toolbars, menus, right-click menus, ribbon tabs and panels, Quick Access Toolbar and commands you added (green) or changed (blue). Pick one to see what changed, before and now. **Show positional changes** also lists toolbars that were only moved. Uncheck a change, or use **Revert to defaults**, to put it back when you press **OK**; **Retain** keeps them all.

@@ -689,23 +689,52 @@ pub fn edit_workspace(
     name: &str,
     change: impl FnOnce(&mut super::Workspace),
 ) -> Result<(), EditError> {
+    // As it is in effect: with the menus and tabs that came since its
+    // lists were written, which the edit's lists then know of.
+    let copy = resolved
+        .workspace(name)
+        .cloned()
+        .ok_or(EditError::Missing)?;
     let index = match user
         .workspaces
         .iter()
         .position(|w| w.name.eq_ignore_ascii_case(name))
     {
-        Some(index) => index,
+        Some(index) => {
+            user.workspaces[index] = copy;
+            index
+        }
         None => {
-            let copy = resolved
-                .workspace(name)
-                .cloned()
-                .ok_or(EditError::Missing)?;
             user.workspaces.push(copy);
             user.workspaces.len() - 1
         }
     };
     change(&mut user.workspaces[index]);
+    stamp_known(&mut user.workspaces[index], resolved);
     Ok(())
+}
+
+/// What `workspace`'s menu and ribbon tab lists know of, as they are
+/// written now: every menu and tab there is (see `merge::add_newer`).
+pub fn stamp_known(workspace: &mut super::Workspace, resolved: &CuiFile) {
+    workspace.known_menus = match workspace.menus {
+        Some(_) => resolved.menus.iter().map(|m| m.alias.clone()).collect(),
+        None => Vec::new(),
+    };
+    // Without the tabs that come with OCS (not told yet), what it knew
+    // stays: else every one of them would look new later.
+    if resolved.shipped_tabs.is_empty() && workspace.ribbon_tabs.is_some() {
+        return;
+    }
+    workspace.known_tabs = match workspace.ribbon_tabs {
+        Some(_) => resolved
+            .shipped_tabs
+            .iter()
+            .cloned()
+            .chain(resolved.ribbon_tabs.iter().map(|t| t.alias.clone()))
+            .collect(),
+        None => Vec::new(),
+    };
 }
 
 #[cfg(test)]
