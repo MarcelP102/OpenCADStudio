@@ -186,7 +186,7 @@ fn entry_label(
                 None => (missing(&id), false),
             }
         }
-        WsList::Panels => match workspace.panels.get(index) {
+        WsList::Panels => match crate::ui::cui::edit_workspace::panels_of(workspace).get(index) {
             Some(panel) => panel_label(panel),
             None => (String::new(), false),
         },
@@ -744,7 +744,7 @@ fn item_props<'a>(
             out.push(grey(crate::tr!("cui", "ws-prop-title"), &title));
             out
         }
-        WsList::Panels => match workspace.panels.get(index) {
+        WsList::Panels => match crate::ui::cui::edit_workspace::panels_of(workspace).get(index) {
             Some(panel) => panel_props(ctx, panel),
             None => Vec::new(),
         },
@@ -878,16 +878,7 @@ fn panel_props<'a>(ctx: &Ctx<'a>, panel: &WsPanel) -> Vec<Element<'a, Message>> 
 /// Every panel OCS has, each left as it is: what a new workspace starts
 /// with.
 pub fn keep_panels() -> Vec<WsPanel> {
-    crate::ui::dock::PanelId::ALL
-        .into_iter()
-        .filter_map(|id| {
-            Some(WsPanel {
-                id: id.cui_id()?.to_string(),
-                title: crate::t!(id.title()).into_owned(),
-                ..WsPanel::default()
-            })
-        })
-        .collect()
+    crate::ui::cui::edit_workspace::known_panels()
 }
 
 /// The workspace and list a picked row of the Workspaces page belongs to.

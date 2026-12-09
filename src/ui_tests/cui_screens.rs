@@ -182,3 +182,103 @@ fn workspace_screens() {
         app_picture(&mut ui, "statusbar-gear-menu");
     }
 }
+
+/// The Workspaces page: a workspace unfolded on its lists, its properties,
+/// the right-click menus, a panel's properties, the import dialog, and the
+/// Quick Access Toolbar's list with a separator in it.
+#[test]
+#[ignore = "writes pictures to look at; run by hand"]
+fn workspaces_page_screens() {
+    use crate::ui::cui::edit_workspace::WsList;
+    use crate::ui::window::cui_editor::workspaces::{fold_key, WsEdit};
+    use crate::ui::window::cui_editor::{Dialog, TreeTarget, WsImport};
+    let theme = iced::Theme::Dark;
+    let mut app = OpenCADStudio::new_for_test();
+    let _ = app.automation_op(r#"{"op":"new"}"#);
+    let _ = app.open_customize_at(crate::ui::window::cui_editor::Node::Workspaces);
+    let ws = |app: &mut OpenCADStudio, e: WsEdit| send(app, Msg::Ws(e));
+    // A separator after the first workspace, and a description.
+    ws(&mut app, WsEdit::AddSeparator(Some(1)));
+    let name = "classic".to_string();
+    for key in [
+        fold_key(&name, None),
+        fold_key(&name, Some(WsList::Menus)),
+        fold_key(&name, Some(WsList::Panels)),
+        fold_key(&name, Some(WsList::OnSwitch)),
+    ] {
+        ws(&mut app, WsEdit::Fold(key));
+    }
+    let entry = |app: &OpenCADStudio, name: &str| {
+        app.cui_editor
+            .as_ref()
+            .and_then(|s| s.draft.as_ref())
+            .and_then(|d| {
+                d.cui
+                    .resolved()
+                    .switch_list()
+                    .iter()
+                    .position(|e| e.name == name)
+            })
+            .unwrap_or(0)
+    };
+    let at = entry(&app, &name);
+    ws(&mut app, WsEdit::Select(TreeTarget::WsEntry(at)));
+    picture(&app, "ws-workspace", &theme);
+    // Right-click a workspace row.
+    send(&mut app, Msg::RightAt(iced::Point::new(200.0, 140.0), iced::Size::new(1100.0, 720.0)));
+    send(&mut app, Msg::TreeMenu(TreeTarget::WsEntry(at)));
+    picture(&app, "ws-entry-menu", &theme);
+    send(&mut app, Msg::MenuClose);
+    // Right-click a menu of the workspace.
+    send(&mut app, Msg::RightAt(iced::Point::new(240.0, 200.0), iced::Size::new(1100.0, 720.0)));
+    send(&mut app, Msg::TreeMenu(TreeTarget::WsItem(name.clone(), WsList::Menus, 0)));
+    picture(&app, "ws-menu-menu", &theme);
+    send(&mut app, Msg::MenuClose);
+    // A panel's properties.
+    ws(&mut app, WsEdit::Select(TreeTarget::WsItem(name.clone(), WsList::Panels, 0)));
+    picture(&app, "ws-panel", &theme);
+    // The import dialog, over the window.
+    let mut other = crate::ui::cui::CuiFile::default();
+    for (n, id) in [("classic", "x1"), ("Survey", "x2"), ("Sheets", "x3")] {
+        other.workspaces.push(crate::ui::cui::Workspace::named(n, id));
+    }
+    if let Some(state) = app.cui_editor.as_mut() {
+        state.dialog = Some(Dialog::ImportWorkspaces(Box::new(WsImport::new(
+            "other.cui".into(),
+            other,
+        ))));
+    }
+    let view = iced::widget::container(
+        app.cui_ctx(crate::ui::modal::ModalSizing::FILL)
+            .and_then(crate::ui::window::cui_editor::dialog_view)
+            .expect("the import dialog is open"),
+    )
+    .width(1100.0)
+    .height(720.0);
+    let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), (1100.0, 720.0), view);
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/cui-screens");
+    let _ = std::fs::create_dir_all(&folder);
+    let _ = ui
+        .snapshot(&theme)
+        .expect("a picture")
+        .matches_image(folder.join("ws-import.png"));
+    drop(ui);
+    if let Some(state) = app.cui_editor.as_mut() {
+        state.dialog = None;
+    }
+    // Applied: the Quick Access Toolbar's list shows the separator.
+    send(&mut app, Msg::Apply);
+    send(&mut app, Msg::CloseAnswer(Some(false)));
+    let _ = app.update(Message::Panels(crate::ui::messages::PanelsMsg::ToggleRibbonDropdown(
+        crate::ui::ribbon::qat::QAT_WORKSPACE_ID.to_string(),
+    )));
+    let size = iced::Size::new(1400.0, 860.0);
+    let mut ui = iced_test::Simulator::with_size(
+        iced::Settings::default(),
+        size,
+        app.view(iced::window::Id::unique()),
+    );
+    app_picture(&mut ui, "ws-qat-list");
+    drop(ui);
+    let _ = crate::ui::cui::store::save_user(&Default::default());
+}

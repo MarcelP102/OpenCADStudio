@@ -262,7 +262,7 @@ pub fn list_len(resolved: &CuiFile, workspace: &Workspace, which: WsList) -> usi
             .as_ref()
             .map_or(resolved.menus.len(), Vec::len),
         WsList::Toolbars => workspace.toolbars.len(),
-        WsList::Panels => workspace.panels.len(),
+        WsList::Panels => panels_of(workspace).len(),
         WsList::Ribbon => workspace.ribbon_tabs.as_ref().map_or(0, Vec::len),
         WsList::OnSwitch => workspace.on_switch.len(),
     }
@@ -470,7 +470,8 @@ pub fn move_ref(
             WsList::Toolbars => shift(&mut w.toolbars, from, to),
             WsList::Ribbon => w.ribbon_tabs.as_mut().and_then(|t| shift(t, from, to)),
             WsList::OnSwitch => shift(&mut w.on_switch, from, to),
-            WsList::Panels => shift(&mut w.panels, from, to),
+            // The panels keep their fixed order.
+            WsList::Panels => None,
         };
     })?;
     at.ok_or(EditError::Missing)
@@ -619,6 +620,65 @@ pub fn import_workspaces(
         Ok(())
     })?;
     Ok(added)
+}
+
+/// Every panel OCS has, as a workspace leaves it ("Don't change").
+pub fn known_panels() -> Vec<WsPanel> {
+    crate::ui::dock::PanelId::ALL
+        .into_iter()
+        .filter_map(|id| {
+            Some(WsPanel {
+                id: id.cui_id()?.to_string(),
+                title: crate::t!(id.title()).into_owned(),
+                ..WsPanel::default()
+            })
+        })
+        .collect()
+}
+
+/// The Panels list of `workspace` as the page shows it, in a fixed order:
+/// every panel OCS has (the workspace's entry where it has one, else left
+/// as it is), then its entries for panels OCS does not have.
+pub fn panels_of(workspace: &Workspace) -> Vec<WsPanel> {
+    let own = |id: &str| {
+        workspace
+            .panels
+            .iter()
+            .find(|p| p.id.eq_ignore_ascii_case(id))
+            .cloned()
+    };
+    let known = known_panels();
+    let mut out: Vec<WsPanel> = known
+        .iter()
+        .map(|panel| own(&panel.id).unwrap_or_else(|| panel.clone()))
+        .collect();
+    out.extend(
+        workspace
+            .panels
+            .iter()
+            .filter(|p| !known.iter().any(|k| k.id.eq_ignore_ascii_case(&p.id)))
+            .cloned(),
+    );
+    out
+}
+
+/// Entry `index` of the Panels list of `workspace`, made one of its own
+/// entries first when it is one it leaves as it is.
+pub fn panel_mut(workspace: &mut Workspace, index: usize) -> Option<&mut WsPanel> {
+    let id = panels_of(workspace).get(index)?.id.clone();
+    let at = match workspace
+        .panels
+        .iter()
+        .position(|p| p.id.eq_ignore_ascii_case(&id))
+    {
+        Some(at) => at,
+        None => {
+            let panel = panels_of(workspace).get(index)?.clone();
+            workspace.panels.push(panel);
+            workspace.panels.len() - 1
+        }
+    };
+    workspace.panels.get_mut(at)
 }
 
 #[cfg(test)]
@@ -816,5 +876,23 @@ mod tests {
         assert_eq!(a.id, "a");
         assert!(a.on_switch.contains(&"their-cmd".to_string()));
         assert_eq!(names(&merged), ["a", "b"]);
+    }
+
+    /// The Panels list shows every panel; setting one it leaves makes it
+    /// an entry of the workspace's own.
+    #[test]
+    fn every_panel_is_listed_and_an_edit_adds_it() {
+        let mut w = Workspace::named("a", "a");
+        let all = panels_of(&w);
+        assert_eq!(all.len(), known_panels().len());
+        assert!(all
+            .iter()
+            .all(|p| p.display == crate::ui::cui::Tristate::Keep));
+        let id = all[3].id.clone();
+        panel_mut(&mut w, 3).unwrap().display = crate::ui::cui::Tristate::On;
+        assert_eq!(w.panels.len(), 1);
+        assert_eq!(w.panels[0].id, id);
+        assert_eq!(panels_of(&w).len(), known_panels().len());
+        assert_eq!(panels_of(&w)[3].display, crate::ui::cui::Tristate::On);
     }
 }

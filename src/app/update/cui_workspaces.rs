@@ -461,7 +461,7 @@ impl OpenCADStudio {
                 let text = text.trim().to_string();
                 self.edit_cui(|user, resolved| {
                     crate::ui::cui::edit::edit_workspace(user, resolved, &name, |w| {
-                        let Some(panel) = w.panels.get_mut(index) else {
+                        let Some(panel) = ew::panel_mut(w, index) else {
                             return;
                         };
                         match field {
@@ -570,7 +570,7 @@ impl OpenCADStudio {
     ) {
         self.edit_cui(|user, resolved| {
             crate::ui::cui::edit::edit_workspace(user, resolved, name, |w| {
-                if let Some(panel) = w.panels.get_mut(index) {
+                if let Some(panel) = ew::panel_mut(w, index) {
                     change(panel);
                 }
             })
