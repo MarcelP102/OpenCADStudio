@@ -18,6 +18,10 @@ pub enum EditError {
     /// Only a toolbar of the user's own can be deleted; a shipped one is
     /// reverted or hidden.
     Shipped,
+    /// Another workspace already has that name.
+    NameTaken,
+    /// The last workspace cannot be removed.
+    LastWorkspace,
 }
 
 /// Whether `title` may name a toolbar: letters, digits, `-`, `_`, spaces.

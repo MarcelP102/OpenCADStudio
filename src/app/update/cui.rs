@@ -149,7 +149,11 @@ impl OpenCADStudio {
         if self.cui_drafting() {
             return;
         }
-        self.ribbon.menu_set = self.ribbon.menu_set.next(self.cui.resolved());
+        let workspace = self.workspace_name();
+        self.ribbon.menu_set = self
+            .ribbon
+            .menu_set
+            .next_for(self.cui.resolved(), &workspace);
         self.ribbon
             .set_user_commands(crate::ui::cui::command::user_commands(self.cui.resolved()));
         self.apply_cui_qat();
@@ -288,7 +292,11 @@ impl OpenCADStudio {
                 .push_error(&crate::tr!("cui", "save-failed", error = error));
         }
         self.cui.set_user(user);
-        self.ribbon.menu_set = self.ribbon.menu_set.next(self.cui.resolved());
+        let workspace = self.workspace_name();
+        self.ribbon.menu_set = self
+            .ribbon
+            .menu_set
+            .next_for(self.cui.resolved(), &workspace);
     }
 
     /// Settings from before the QAT moved into the customization file: a

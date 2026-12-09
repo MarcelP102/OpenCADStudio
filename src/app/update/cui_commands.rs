@@ -267,7 +267,18 @@ impl OpenCADStudio {
                     _ => None,
                 }
             }
-            Node::Workspaces | Node::Keyboard | Node::Aliases => None,
+            // An On Switch tool: its command.
+            Node::Workspaces => match self.ws_pick()? {
+                TreeTarget::WsItem(name, crate::ui::cui::edit_workspace::WsList::OnSwitch, i) => {
+                    let id = resolved.workspace(&name)?.on_switch.get(i)?.clone();
+                    Some(Tool {
+                        cmd: id,
+                        ..Tool::default()
+                    })
+                }
+                _ => None,
+            },
+            Node::Keyboard | Node::Aliases => None,
         }
     }
 

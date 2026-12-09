@@ -68,6 +68,19 @@ impl MenuSet {
         Self::new(file, self.generation + 1)
     }
 
+    /// The menus workspace `name` of `file` shows, in its order (every
+    /// menu when it lists none), replacing this set.
+    pub fn next_for(&self, file: &cui::CuiFile, name: &str) -> Self {
+        let mut set = self.next(file);
+        if let Some(ids) = file.workspace(name).and_then(cui::Workspace::shown_menus) {
+            set.menus = ids
+                .into_iter()
+                .filter_map(|id| file.menu(id).cloned())
+                .collect();
+        }
+        set
+    }
+
     /// The pull-down menus, in menu-bar order.
     pub fn menus(&self) -> &[cui::Menu] {
         &self.menus

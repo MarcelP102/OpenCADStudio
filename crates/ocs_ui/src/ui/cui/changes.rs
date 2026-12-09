@@ -22,6 +22,8 @@ pub enum Part {
     /// A loaded partial file, by its group.
     Partial(String),
     Workspace(String),
+    /// The order of the switch list, its separators and what it shows.
+    SwitchList,
     Toolbar(String),
     Menu(String),
     ShortcutMenu(String),
@@ -48,7 +50,7 @@ impl Part {
     pub fn category(&self) -> Category {
         match self {
             Part::MainFile | Part::Partial(_) => Category::Files,
-            Part::Workspace(_) => Category::Workspaces,
+            Part::Workspace(_) | Part::SwitchList => Category::Workspaces,
             Part::Toolbar(_) => Category::Toolbars,
             Part::Menu(_) => Category::Menus,
             Part::ShortcutMenu(_) => Category::ShortcutMenus,
@@ -111,11 +113,37 @@ pub fn changes(cui: &Cui) -> Vec<Change> {
             props: vec![prop("prop-name", None, partial.group.clone())],
         });
     }
+    if let Some(list) = &user.workspace_list {
+        let show = |list: &[super::WsListEntry]| {
+            list.iter()
+                .filter(|e| e.display)
+                .map(|e| {
+                    if e.is_separator() {
+                        "|".to_string()
+                    } else {
+                        super::workspace_title(&e.name)
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let before = show(&base.switch_list());
+        let now = show(list);
+        if before != now {
+            out.push(Change {
+                part: Part::SwitchList,
+                title: crate::tr!("cui", "ws-switch-list"),
+                kind: Kind::Modified,
+                positional: false,
+                props: vec![prop("prop-name", Some(before), now)],
+            });
+        }
+    }
     for workspace in &user.workspaces {
-        let before = base
-            .workspaces
-            .iter()
-            .find(|w| w.name.eq_ignore_ascii_case(&workspace.name));
+        let before = base.workspaces.iter().find(|w| {
+            w.uid().eq_ignore_ascii_case(workspace.uid())
+                || w.name.eq_ignore_ascii_case(&workspace.name)
+        });
         if before == Some(workspace) {
             continue;
         }
@@ -298,6 +326,7 @@ pub fn revert(user: &mut CuiFile, part: &Part) {
     match part {
         Part::MainFile | Part::Partial(_) => {}
         Part::Workspace(name) => user.workspaces.retain(|w| !same(&w.name, name)),
+        Part::SwitchList => user.workspace_list = None,
         Part::Toolbar(alias) => user.toolbars.retain(|t| !same(&t.alias, alias)),
         Part::Menu(alias) => user.menus.retain(|m| !same(&m.alias, alias)),
         Part::ShortcutMenu(alias) => user.shortcut_menus.retain(|m| !same(&m.alias, alias)),

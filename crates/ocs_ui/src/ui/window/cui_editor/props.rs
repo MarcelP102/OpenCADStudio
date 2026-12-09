@@ -6,7 +6,7 @@ use iced::widget::{text_input, Space};
 use iced::{Element, Length};
 
 use super::{msg, Ctx, Msg, Node};
-use crate::ui::cui::{ControlKind, Image, Toolbar, ToolbarItem, ToolbarPos, Tristate};
+use crate::ui::cui::{ControlKind, Image, Toolbar, ToolbarItem, ToolbarPos};
 use crate::ui::dropdown_list::DropdownList;
 use crate::ui::kit;
 use crate::ui::message::Message;
@@ -169,7 +169,7 @@ fn with_browse<'a>(field: Element<'a, Message>, id: &str, large: bool) -> Elemen
     .into()
 }
 
-fn position_name(pos: ToolbarPos) -> String {
+pub(super) fn position_name(pos: ToolbarPos) -> String {
     match pos {
         ToolbarPos::Floating => crate::tr!("cui", "pos-floating"),
         ToolbarPos::Top => crate::tr!("cui", "pos-top"),
@@ -407,7 +407,7 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 parts.extend(menu_props(ctx));
             }
         }
-        Node::Workspaces => parts.extend(workspace_props(ctx)),
+        Node::Workspaces => parts.extend(super::workspaces::props(ctx)),
     }
     parts.push(Space::new().height(km::FORM_SECTION_GAP).into());
     kit::form::rows(parts).width(Length::Fill).into()
@@ -426,7 +426,7 @@ fn group_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
 }
 
 /// A row whose value is shown, not edited.
-fn read_only<'a>(name: String, value: &str) -> Element<'a, Message> {
+pub(super) fn read_only<'a>(name: String, value: &str) -> Element<'a, Message> {
     kit::form::row(
         name,
         text_input("", value)
@@ -498,81 +498,4 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         Some(MenuItem::Kept(_)) => vec![kit::form::hint(crate::tr!("cui", "kept-hint"), false)],
         None => Vec::new(),
     }
-}
-
-fn workspace_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
-    use crate::ui::cui::ButtonSize;
-    let Some(workspace) = ctx
-        .state
-        .workspace
-        .as_deref()
-        .and_then(|n| ctx.cui.workspace(n))
-    else {
-        return vec![kit::form::hint(crate::tr!("cui", "pick-workspace"), false)];
-    };
-    let sizes = vec![
-        (ButtonSize::Small, crate::tr!("toolbar", "size-small")),
-        (ButtonSize::Large, crate::tr!("toolbar", "size-large")),
-        (
-            ButtonSize::ExtraLarge,
-            crate::tr!("toolbar", "size-extra-large"),
-        ),
-    ];
-    let mut out = vec![
-        kit::form::section(crate::ui::cui::workspace_title(&workspace.name)),
-        kit::form::check(
-            crate::tr!("cui", "ws-menubar"),
-            workspace.menubar == Tristate::On,
-            Some(msg(Msg::WorkspaceMenubar(
-                workspace.menubar != Tristate::On,
-            ))),
-        ),
-        kit::form::check(
-            crate::tr!("cui", "ws-ribbon"),
-            workspace.ribbon == Tristate::On,
-            Some(msg(Msg::WorkspaceRibbon(workspace.ribbon != Tristate::On))),
-        ),
-        kit::form::row(
-            crate::tr!("toolbar", "menu-size"),
-            select(
-                ctx,
-                "size",
-                workspace.button_size,
-                sizes,
-                Msg::WorkspaceSize,
-            ),
-        ),
-        kit::form::section(crate::tr!("cui", "ws-toolbars")),
-    ];
-    for toolbar in ctx.cui.toolbars.iter() {
-        let shown = workspace
-            .toolbars
-            .iter()
-            .any(|t| t.alias.eq_ignore_ascii_case(&toolbar.alias));
-        out.push(kit::form::check(
-            crate::ui::toolbars::button::title(&toolbar.title),
-            shown,
-            Some(msg(Msg::WorkspaceToolbar(toolbar.alias.clone(), !shown))),
-        ));
-    }
-    if !ctx.cui.ribbon_tabs.is_empty() {
-        out.push(kit::form::section(crate::tr!(
-            "cui",
-            "workspace-ribbon-tabs"
-        )));
-        for tab in &ctx.cui.ribbon_tabs {
-            let shown = workspace.shows_ribbon_tab(&tab.alias);
-            let title = if tab.title.trim().is_empty() {
-                tab.alias.clone()
-            } else {
-                crate::ui::toolbars::button::title(&tab.title)
-            };
-            out.push(kit::form::check(
-                title,
-                shown,
-                Some(msg(Msg::WorkspaceRibbonTab(tab.alias.clone(), !shown))),
-            ));
-        }
-    }
-    out
 }

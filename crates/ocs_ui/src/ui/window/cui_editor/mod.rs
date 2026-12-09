@@ -18,6 +18,7 @@ mod tree;
 pub use tree::control_name;
 pub use tree::flyout_fold_key;
 mod tree_menu;
+pub mod workspaces;
 
 use std::collections::BTreeSet;
 
@@ -195,6 +196,14 @@ pub enum TreeTarget {
     ShippedPanel(String, String),
     /// A part of a panel of the user's.
     PanelPart(String, crate::ui::cui::ribbon::Part),
+    /// The Workspaces node.
+    WsRoot,
+    /// Entry `n` of the switch list: a workspace or a separator.
+    WsEntry(usize),
+    /// A list of workspace `name`.
+    WsNode(String, crate::ui::cui::edit_workspace::WsList),
+    /// Entry `n` of a list of workspace `name`.
+    WsItem(String, crate::ui::cui::edit_workspace::WsList, usize),
 }
 
 /// A tool as the "Add tool" dialog and a drag from the available tools
@@ -237,6 +246,9 @@ pub enum TitleFor {
     Toolbar,
     Menu,
     Submenu,
+    /// A new workspace, at that place in the switch list (the end when
+    /// `None`).
+    Workspace(Option<usize>),
 }
 
 /// "Manage your customizations…": the changes unchecked (put back on OK),
@@ -274,6 +286,11 @@ pub enum Dialog {
     ConfirmDelete(String),
     /// "New Object Menu…": the kind of object, one or several.
     ObjectMenu { several: bool },
+    /// "Select Ribbon Tab": the tab picked, for workspace `.0`'s ribbon
+    /// list at `.1` (the end when `None`).
+    PickTab(String, Option<usize>, Option<String>),
+    /// Delete switch-list entry `n` (a workspace)?
+    ConfirmWorkspace(usize),
 }
 
 /// A field of the "Add tool" dialog.
@@ -381,8 +398,15 @@ pub struct State {
     pub open_menus: BTreeSet<String>,
     /// The picked QAT item.
     pub qat_item: Option<usize>,
-    /// The picked workspace.
-    pub workspace: Option<String>,
+    /// The picked row on the Workspaces page.
+    pub ws_pick: Option<TreeTarget>,
+    /// Workspaces and their lists folded open (see `workspaces::fold_key`).
+    pub open_ws: BTreeSet<String>,
+    /// A Workspaces property as typed, before Enter.
+    pub ws_draft: Option<(workspaces::WsField, String)>,
+    /// Where the next On Switch tool goes: workspace, place (the end when
+    /// `None`).
+    pub ws_tool_at: Option<(String, Option<usize>)>,
     /// The title a new menu or submenu gets, as typed.
     pub menu_draft: String,
     /// The picked row on the Ribbon tab.
@@ -564,15 +588,8 @@ pub enum Msg {
     // Quick Access Toolbar.
     SelectQat(usize),
     // Right-click menu.
-    // Workspaces.
-    SelectWorkspace(String),
-    WorkspaceMenubar(bool),
-    WorkspaceRibbon(bool),
-    WorkspaceSize(crate::ui::cui::ButtonSize),
-    WorkspaceToolbar(String, bool),
-    /// Show (`true`) or hide one of the user's ribbon tabs in the picked
-    /// workspace.
-    WorkspaceRibbonTab(String, bool),
+    /// An edit on the Workspaces page.
+    Ws(workspaces::WsEdit),
 }
 
 fn msg(m: Msg) -> Message {

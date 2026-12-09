@@ -236,6 +236,47 @@ impl PanelId {
         PanelId::TraverseEditor,
     ];
 
+    /// The name a customization file's workspace knows the panel by: the
+    /// common name where other programs have the same panel, else its own
+    /// name in capitals. `None` for a plugin's panel.
+    pub fn cui_id(self) -> Option<&'static str> {
+        Some(match self {
+            PanelId::Properties => "PROPERTIES",
+            PanelId::GraphicAttributes => "GRAPHICATTRIBUTES",
+            PanelId::BlockPalette => "LIBRARY",
+            PanelId::AuthoringPalettes => "AUTHORINGPALETTES",
+            PanelId::ToolPalettes => "TOOLPALETTES",
+            PanelId::ParametersManager => "PARAMETERSMANAGER",
+            PanelId::ExternalReferences => "ATTACHMENTS",
+            PanelId::Browser => "STRUCTURE",
+            PanelId::NodeGraph => "NODEGRAPH",
+            PanelId::PointCloudManager => "POINTCLOUDMANAGER",
+            PanelId::Count => "COUNT",
+            PanelId::GeometryCleanup => "GEOMETRYCLEANUP",
+            PanelId::NamedSelections => "NAMEDSELECTIONS",
+            PanelId::BricscadVisibility => "VISIBILITYSTATES",
+            PanelId::SheetSetManager => "SHEETSETS",
+            PanelId::Files => "FILES",
+            PanelId::Layers => "LAYERS",
+            PanelId::Laywalk => "LAYWALK",
+            PanelId::QuickCalc => "CALCULATOR",
+            PanelId::CommandHistory => "COMMANDHISTORY",
+            PanelId::Assistant => "ASSISTANT",
+            PanelId::CreatePoints => "CREATEPOINTS",
+            PanelId::TraverseEditor => "TRAVERSEEDITOR",
+            PanelId::Plugin(_) => return None,
+        })
+    }
+
+    /// The panel a workspace's `ClassName` names, if OCS has it.
+    pub fn from_cui_id(id: &str) -> Option<PanelId> {
+        Self::ALL.into_iter().find(|panel| {
+            panel
+                .cui_id()
+                .is_some_and(|known| known.eq_ignore_ascii_case(id.trim()))
+        })
+    }
+
     /// Localized-friendly display name used by the collapsed/edge chrome.
     pub fn title(self) -> &'static str {
         match self {

@@ -262,14 +262,16 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
                 TitleFor::Toolbar => crate::tr!("cui", "append-toolbar"),
                 TitleFor::Menu => crate::tr!("cui", "append-menu"),
                 TitleFor::Submenu => crate::tr!("cui", "append-submenu"),
+                TitleFor::Workspace(_) => crate::tr!("cui", "ws-add-workspace"),
+            };
+            let label = match kind {
+                TitleFor::Workspace(_) => crate::tr!("cui", "ws-name"),
+                _ => crate::tr!("cui", "prop-title"),
             };
             popover(
                 heading,
                 close.clone(),
-                kit::form::rows(vec![kit::form::row(
-                    crate::tr!("cui", "prop-title"),
-                    field(title, Msg::DialogTitle),
-                )]),
+                kit::form::rows(vec![kit::form::row(label, field(title, Msg::DialogTitle))]),
                 Some(ok_cancel(!title.trim().is_empty())),
             )
         }
@@ -282,6 +284,8 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
         Dialog::Manage => manage_dialog(ctx),
         Dialog::ObjectMenu { several } => object_menu_dialog(ctx, *several),
         Dialog::ConfirmDelete(id) => confirm_delete_dialog(ctx, id),
+        Dialog::PickTab(_, _, picked) => pick_tab_dialog(ctx, picked.as_deref()),
+        Dialog::ConfirmWorkspace(index) => confirm_workspace_dialog(ctx, *index),
         Dialog::ConfirmClose => {
             let back = msg(Msg::CloseAnswer(None));
             popover(
@@ -422,7 +426,11 @@ fn tool_dialog<'a>(
         picked.is_some()
     };
     kit::form::popover_w(
-        crate::tr!("cui", "append-tool"),
+        if ctx.state.node == super::Node::Workspaces {
+            crate::tr!("cui", "ws-add-onswitch")
+        } else {
+            crate::tr!("cui", "append-tool")
+        },
         close.clone(),
         kit::form::rows(parts),
         Some(ok_cancel(ok)),
@@ -502,6 +510,66 @@ fn confirm_delete_dialog<'a>(ctx: &Ctx<'a>, id: &str) -> Element<'a, Message> {
             kit::form::button(
                 crate::tr!("cui", "delete"),
                 msg(Msg::DeleteCommandAnswer(true)),
+            ),
+            kit::form::button(crate::tr!("cui", "cancel"), back),
+        ])),
+    )
+}
+
+/// "Select Ribbon Tab": every tab a workspace can list; OK adds the
+/// picked one.
+fn pick_tab_dialog<'a>(ctx: &Ctx<'a>, picked: Option<&str>) -> Element<'a, Message> {
+    use super::workspaces::{all_tabs, WsEdit};
+    let back = msg(Msg::Dialog(None));
+    let list: Vec<Element<'a, Message>> = all_tabs(ctx)
+        .into_iter()
+        .map(|(id, title)| {
+            let on = picked.is_some_and(|p| p.eq_ignore_ascii_case(&id));
+            kit::tree_row(title)
+                .selected(on)
+                .active(true)
+                .on_press(msg(Msg::Ws(WsEdit::PickTab(id))))
+                .view()
+        })
+        .collect();
+    popover(
+        crate::tr!("cui", "ws-select-tab"),
+        back,
+        kit::form::rows(vec![iced::widget::scrollable(iced::widget::column(list))
+            .height(Length::Fixed(km::FORM_PICK_LIST_H))
+            .into()]),
+        Some(ok_cancel(picked.is_some())),
+    )
+}
+
+/// Delete the workspace at switch-list entry `index`? Its default role is
+/// named.
+fn confirm_workspace_dialog<'a>(ctx: &Ctx<'a>, index: usize) -> Element<'a, Message> {
+    use super::workspaces::WsEdit;
+    let back = msg(Msg::Ws(WsEdit::DeleteAnswer(false)));
+    let name = super::workspaces::entry_workspace(ctx.cui, index).unwrap_or_default();
+    let mut rows = vec![kit::form::hint(
+        crate::tr!(
+            "cui",
+            "ws-confirm-delete",
+            name = crate::ui::cui::workspace_title(&name)
+        ),
+        false,
+    )];
+    if ctx.cui.workspace(&name).is_some_and(|w| w.default) {
+        rows.push(kit::form::hint(
+            crate::tr!("cui", "ws-confirm-default"),
+            true,
+        ));
+    }
+    popover(
+        crate::tr!("cui", "ws-delete"),
+        back.clone(),
+        kit::form::rows(rows),
+        Some(kit::form::footer(vec![
+            kit::form::button(
+                crate::tr!("cui", "delete"),
+                msg(Msg::Ws(WsEdit::DeleteAnswer(true))),
             ),
             kit::form::button(crate::tr!("cui", "cancel"), back),
         ])),

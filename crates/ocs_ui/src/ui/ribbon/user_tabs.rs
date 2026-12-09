@@ -67,6 +67,18 @@ impl Ribbon {
         }
     }
 
+    /// The tabs that come with OCS, in tab-row order: their id and title
+    /// (a key for `t!`). The contextual and layout tabs are left out.
+    pub fn shipped_tabs(&self) -> Vec<(&'static str, &'static str)> {
+        self.modules
+            .iter()
+            .filter(|module| {
+                !is_user_tab(module.id()) && !matches!(module.id(), "layout" | "block_editor")
+            })
+            .map(|module| (module.id(), module.title()))
+            .collect()
+    }
+
     /// The panels that come with OCS, as (tab's module id, tab title,
     /// panel title), tab by tab.
     pub fn shipped_panels(&self) -> Vec<(&'static str, &'static str, &'static str)> {

@@ -6,8 +6,9 @@ use iced::Task;
 
 use crate::app::OpenCADStudio;
 use crate::ui::cui::edit::{self, EditError};
-use crate::ui::cui::{ControlKind, CuiFile, Image, Toolbar, ToolbarItem, Tristate, WsRef};
+use crate::ui::cui::{ControlKind, CuiFile, Image, Toolbar, ToolbarItem};
 use crate::ui::message::Message;
+use crate::ui::window::cui_editor::workspaces::WsEdit;
 use crate::ui::window::cui_editor::{
     Dialog, Draft, Drag, Msg, Node, TitleFor, ToolDraft, ToolField, TreeTarget,
 };
@@ -87,6 +88,8 @@ fn error_text(error: EditError) -> String {
         EditError::BadTitle => crate::tr!("cui", "bad-title"),
         EditError::AliasTaken => crate::tr!("cui", "alias-taken"),
         EditError::Shipped => crate::tr!("cui", "shipped"),
+        EditError::NameTaken => crate::tr!("cui", "ws-name-taken"),
+        EditError::LastWorkspace => crate::tr!("cui", "ws-last"),
         EditError::Missing => String::new(),
     }
 }
@@ -195,12 +198,26 @@ impl OpenCADStudio {
             return;
         };
         let user_changed = draft.cui.user() != self.cui.user();
+        let current = |app: &Self| {
+            let name = app.workspace_name();
+            app.cui.resolved().workspace(&name).cloned()
+        };
+        let before = current(self);
         self.cui = draft.cui;
         self.prefs.toolbar_layouts = draft.layouts;
         self.prefs.toolbar_button_sizes = draft.sizes;
         self.cui_changed();
         if user_changed {
             self.save_cui_user();
+        }
+        // The workspace in use, changed, shows as it is now defined (its
+        // toolbars too); its On Switch commands do not run.
+        let after = current(self);
+        if let (Some(after), true) = (&after, before != after) {
+            if before.as_ref().is_none_or(|b| b.toolbars != after.toolbars) {
+                self.prefs.toolbar_layouts.remove(&after.name);
+            }
+            let _ = self.set_workspace(&after.name);
         }
         self.save_config();
     }
@@ -298,7 +315,10 @@ impl OpenCADStudio {
             msg,
             Msg::Ok | Msg::Apply | Msg::Cancel | Msg::Close | Msg::Tab(_)
         ) {
-            self.with_cui_draft(|app| app.commit_ribbon_draft());
+            self.with_cui_draft(|app| {
+                app.commit_ribbon_draft();
+                app.commit_ws_draft();
+            });
         }
         match msg {
             Msg::Ok => {
@@ -475,6 +495,9 @@ impl OpenCADStudio {
             {
                 Some(target.clone())
             }
+            Msg::Ws(WsEdit::Select(target @ (TreeTarget::WsEntry(_) | TreeTarget::WsItem(..)))) => {
+                Some(target.clone())
+            }
             _ => None,
         };
         let task = self.update_cui_node(msg);
@@ -523,6 +546,19 @@ impl OpenCADStudio {
     /// Add `draft` after the picked row, as a tool with its title, help and
     /// image.
     fn add_tool_draft(&mut self, draft: ToolDraft) -> Task<Message> {
+        // On the Workspaces page: an On Switch tool.
+        if let Some(state) = self
+            .cui_editor
+            .as_ref()
+            .filter(|s| s.node == Node::Workspaces)
+        {
+            let target = if state.ws_tool_at.is_some() {
+                None
+            } else {
+                self.ws_tool_target()
+            };
+            return self.ws_add_tool(draft, target);
+        }
         if let Some(state) = self.cui_editor.as_mut() {
             state.command_draft = draft.command.trim().to_string();
         }
@@ -550,6 +586,10 @@ impl OpenCADStudio {
             TreeTarget::Menu(path) => state.menu = Some(path),
             TreeTarget::QatItem(index) => state.qat_item = Some(index),
             TreeTarget::Group | TreeTarget::Partial(_) => return Task::none(),
+            TreeTarget::WsRoot | TreeTarget::WsEntry(_) => return Task::none(),
+            target @ (TreeTarget::WsNode(..) | TreeTarget::WsItem(..)) => {
+                return self.ws_add_tool(tool, Some(target))
+            }
             target => return self.ribbon_drop_tool(tool, target),
         }
         self.add_tool_draft(tool)
@@ -559,6 +599,10 @@ impl OpenCADStudio {
     /// `edit::move_item_to` and its siblings), and stays picked.
     fn move_row(&mut self, from: TreeTarget, to: TreeTarget) {
         if from == to {
+            return;
+        }
+        if matches!(from, TreeTarget::WsEntry(_) | TreeTarget::WsItem(..)) {
+            self.ws_move_row(from, to);
             return;
         }
         if super::cui_ribbon::is_ribbon_target(&from) {
@@ -637,6 +681,14 @@ impl OpenCADStudio {
                     }
                     TreeTarget::Menu(path) => Some(Msg::SelectMenu(path.clone())),
                     TreeTarget::QatItem(index) => Some(Msg::SelectQat(*index)),
+                    TreeTarget::WsRoot => {
+                        state.ws_pick = None;
+                        state.node = Node::Workspaces;
+                        None
+                    }
+                    TreeTarget::WsEntry(_) | TreeTarget::WsNode(..) | TreeTarget::WsItem(..) => {
+                        Some(Msg::Ws(WsEdit::Select(target.clone())))
+                    }
                     target => Some(Msg::Ribbon(
                         crate::ui::window::cui_editor::ribbon::RibbonEdit::Select(target.clone()),
                     )),
@@ -749,6 +801,10 @@ impl OpenCADStudio {
                     return Task::none();
                 }
                 let append = match kind {
+                    TitleFor::Workspace(at) => {
+                        self.ws_add_workspace(&title, at);
+                        return Task::none();
+                    }
                     TitleFor::Toolbar => {
                         state.toolbar_draft = title;
                         Msg::AppendToolbar
@@ -785,6 +841,12 @@ impl OpenCADStudio {
             }
             Dialog::ConfirmDelete(_) => {
                 return self.update_cui_editor(Msg::DeleteCommandAnswer(true));
+            }
+            Dialog::PickTab(name, at, Some(id)) => self.ws_pick_tab_ok(&name, at, &id),
+            Dialog::PickTab(name, at, None) => state.dialog = Some(Dialog::PickTab(name, at, None)),
+            Dialog::ConfirmWorkspace(index) => {
+                state.dialog = Some(Dialog::ConfirmWorkspace(index));
+                return self.update_cui_editor(Msg::Ws(WsEdit::DeleteAnswer(true)));
             }
             Dialog::Manage | Dialog::ConfirmClose | Dialog::ObjectMenu { .. } => {}
         }
@@ -1191,12 +1253,7 @@ impl OpenCADStudio {
             | Msg::MenuTitle(_)
             | Msg::MenuShortcut(_)
             | Msg::SelectQat(_)
-            | Msg::SelectWorkspace(_)
-            | Msg::WorkspaceMenubar(_)
-            | Msg::WorkspaceRibbon(_)
-            | Msg::WorkspaceSize(_)
-            | Msg::WorkspaceToolbar(..)
-            | Msg::WorkspaceRibbonTab(..) => {}
+            | Msg::Ws(_) => {}
             // Taken by `update_cui_toolbar_edits` and `_props` before.
             _ => {}
         }
@@ -1527,114 +1584,6 @@ impl OpenCADStudio {
         }
         Ok(Task::none())
     }
-
-    /// The Workspaces node.
-    fn update_cui_workspaces(&mut self, msg: Msg) -> Result<Task<Message>, Msg> {
-        let picked = self.cui_editor.as_ref().and_then(|s| s.workspace.clone());
-        let current = picked
-            .as_deref()
-            .is_some_and(|name| name.eq_ignore_ascii_case(&self.workspace_name()));
-        match msg {
-            Msg::SelectWorkspace(name) => {
-                if let Some(state) = self.cui_state() {
-                    state.workspace = Some(name);
-                }
-                return Ok(Task::none());
-            }
-            Msg::WorkspaceMenubar(on) => {
-                let Some(name) = picked.clone() else {
-                    return Ok(Task::none());
-                };
-                self.edit_cui(|user, resolved| {
-                    edit::edit_workspace(user, resolved, &name, |w| w.menubar = Tristate::of(on))
-                });
-            }
-            Msg::WorkspaceRibbon(on) => {
-                let Some(name) = picked.clone() else {
-                    return Ok(Task::none());
-                };
-                self.edit_cui(|user, resolved| {
-                    edit::edit_workspace(user, resolved, &name, |w| w.ribbon = Tristate::of(on))
-                });
-            }
-            Msg::WorkspaceSize(size) => {
-                let Some(name) = picked.clone() else {
-                    return Ok(Task::none());
-                };
-                if let Some(state) = self.cui_state() {
-                    state.list = None;
-                }
-                self.edit_cui(|user, resolved| {
-                    edit::edit_workspace(user, resolved, &name, |w| w.button_size = size)
-                });
-                self.prefs.toolbar_button_sizes.remove(&name);
-            }
-            Msg::WorkspaceToolbar(alias, show) => {
-                let Some(name) = picked.clone() else {
-                    return Ok(Task::none());
-                };
-                let default =
-                    self.cui
-                        .resolved()
-                        .toolbar(&alias)
-                        .map(|t| crate::ui::cui::WorkspaceToolbar {
-                            alias: alias.clone(),
-                            display: true,
-                            pos: t.pos,
-                            row: u16::MAX,
-                            offset: 1.0e6,
-                            x: t.x,
-                            y: t.y,
-                        });
-                self.edit_cui(|user, resolved| {
-                    edit::edit_workspace(user, resolved, &name, |w| {
-                        w.toolbars.retain(|t| !t.alias.eq_ignore_ascii_case(&alias));
-                        if show {
-                            w.toolbars.extend(default);
-                        }
-                    })
-                });
-                if current {
-                    if show {
-                        self.show_toolbar(&alias, None);
-                    } else {
-                        self.hide_toolbar(&alias);
-                    }
-                }
-            }
-            Msg::WorkspaceRibbonTab(alias, show) => {
-                let Some(name) = picked.clone() else {
-                    return Ok(Task::none());
-                };
-                // The first change lists every tab, then this one changes.
-                let all: Vec<WsRef> = self
-                    .cui
-                    .resolved()
-                    .ribbon_tabs
-                    .iter()
-                    .map(|t| WsRef::new(t.alias.clone()))
-                    .collect();
-                self.edit_cui(|user, resolved| {
-                    edit::edit_workspace(user, resolved, &name, |w| {
-                        let tabs = w.ribbon_tabs.get_or_insert(all);
-                        tabs.retain(|t| !t.id.eq_ignore_ascii_case(&alias));
-                        if show {
-                            tabs.push(WsRef::new(alias));
-                        }
-                    })
-                });
-            }
-            other => return Err(other),
-        }
-        // The workspace in use follows its new settings.
-        if current {
-            if let Some(name) = picked {
-                self.set_workspace(&name);
-            }
-        }
-        self.save_config();
-        Ok(Task::none())
-    }
 }
 
 /// File ▸ Create new partial customization file…: an empty file, its group
@@ -1811,7 +1760,7 @@ mod tests {
         let _file = crate::app::update::customization_file_lock();
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
-        app.set_workspace("classic");
+        let _ = app.set_workspace("classic");
         assert!(app.toolbar_layout().is_shown("draw"));
         let _ = app.open_customize(Some("draw".into()));
         send(&mut app, Msg::AliasDraft("draw-renamed".into()));
@@ -2446,15 +2395,22 @@ mod tests {
         assert!(shown(&app).contains(&clipboard));
         assert!(!shown(&app).contains(&circle));
 
-        // Workspaces: the one in use follows a toolbar taken out.
+        // Workspaces: the one in use follows a toolbar taken out, once
+        // applied.
         editor(&mut app, Msg::Node(Node::Workspaces));
-        app.set_workspace("classic");
-        editor(&mut app, Msg::SelectWorkspace("classic".into()));
+        let _ = app.set_workspace("classic");
         let alias = app.cui.resolved().workspace("classic").unwrap().toolbars[0]
             .alias
             .clone();
         assert!(app.toolbar_layout().is_shown(&alias));
-        editor(&mut app, Msg::WorkspaceToolbar(alias.clone(), false));
+        use crate::ui::window::cui_editor::workspaces::WsEdit;
+        let ws = |e: WsEdit| Msg::Ws(e);
+        use crate::ui::cui::edit_workspace::WsList;
+        editor(
+            &mut app,
+            ws(WsEdit::Remove("classic".into(), WsList::Toolbars, 0)),
+        );
+        editor(&mut app, Msg::Apply);
         assert!(!app.toolbar_layout().is_shown(&alias));
         assert!(!app
             .cui
@@ -2464,7 +2420,12 @@ mod tests {
             .toolbars
             .iter()
             .any(|t| t.alias == alias));
-        editor(&mut app, Msg::WorkspaceToolbar(alias.clone(), true));
+        editor(
+            &mut app,
+            ws(WsEdit::Add("classic".into(), WsList::Toolbars, Some(0))),
+        );
+        editor(&mut app, ws(WsEdit::RefId(alias.clone())));
+        editor(&mut app, Msg::Apply);
         assert!(app.toolbar_layout().is_shown(&alias));
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }

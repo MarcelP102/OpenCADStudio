@@ -878,12 +878,17 @@ mod tests {
         let workspace = app.workspace_name();
         let _ = app.open_customize(None);
         send(&mut app, Msg::Node(Node::Workspaces));
-        send(&mut app, Msg::SelectWorkspace(workspace.clone()));
-        send(&mut app, Msg::WorkspaceRibbonTab(MY_TOOLS.into(), false));
-        send(&mut app, Msg::Apply);
+        let add_tab = |app: &mut OpenCADStudio, id: &str| {
+            use crate::ui::window::cui_editor::workspaces::WsEdit;
+            let ribbon = crate::ui::cui::edit_workspace::WsList::Ribbon;
+            send(app, Msg::Ws(WsEdit::Add(workspace.clone(), ribbon, None)));
+            send(app, Msg::Ws(WsEdit::PickTab(id.into())));
+            send(app, Msg::DialogOk);
+            send(app, Msg::Apply);
+        };
+        add_tab(&mut app, "home");
         assert!(!has_tab(&app));
-        send(&mut app, Msg::WorkspaceRibbonTab(MY_TOOLS.into(), true));
-        send(&mut app, Msg::Apply);
+        add_tab(&mut app, MY_TOOLS);
         assert!(has_tab(&app));
         // Customize on the ribbon opens the window on its panels, the panel
         // of the tab on show picked.

@@ -263,7 +263,7 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
             Node::Toolbars => ctx.cui.toolbars.iter().any(|t| mine(node, &t.alias)),
             Node::Menus => ctx.cui.menus.iter().any(|m| mine(node, &m.alias)),
             Node::ShortcutMenus => ctx.cui.shortcut_menus.iter().any(|m| mine(node, &m.alias)),
-            Node::Workspaces => ctx.cui.workspaces.iter().any(|w| mine(node, &w.name)),
+            Node::Workspaces => false,
             _ => false,
         });
         if !adds {
@@ -288,11 +288,16 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
                         && ctx.state.node == node
                         && ctx.state.toolbar.is_none()
                         && ctx.state.menu.is_none()
-                        && ctx.state.ribbon_pick.is_none(),
+                        && ctx.state.ribbon_pick.is_none()
+                        && ctx.state.ws_pick.is_none(),
                 )
                 .active(ctx.active)
                 .on_press(msg(Msg::Node(node)))
-                .on_right_press(msg(Msg::TreeMenu(target.clone())))
+                .on_right_press(msg(Msg::TreeMenu(if node == Node::Workspaces {
+                    TreeTarget::WsRoot
+                } else {
+                    target.clone()
+                })))
                 .view(),
         );
         // The Ribbon tab shows its tabs and its panels at once: a panel is
@@ -338,21 +343,8 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
                 }
             }
             Node::Workspaces => {
-                for workspace in ctx.cui.workspaces.iter().filter(|w| mine(node, &w.name)) {
-                    let mut label = crate::ui::cui::workspace_title(&workspace.name);
-                    if workspace.name.eq_ignore_ascii_case(&ctx.current_workspace) {
-                        label = format!("{label}  ({})", crate::tr!("cui", "current"));
-                    }
-                    rows.push(
-                        tree_row(label)
-                            .depth(2)
-                            .selected(
-                                ctx.state.workspace.as_deref() == Some(workspace.name.as_str()),
-                            )
-                            .active(ctx.active)
-                            .on_press(msg(Msg::SelectWorkspace(workspace.name.clone())))
-                            .view(),
-                    );
+                if group.is_none() {
+                    super::workspaces::tree_rows(ctx, rows);
                 }
             }
             Node::ShortcutMenus => {

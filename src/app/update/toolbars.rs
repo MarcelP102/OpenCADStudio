@@ -16,11 +16,22 @@ impl OpenCADStudio {
         {
             return self.prefs.workspace.clone();
         }
-        if self.prefs.ribbon_closed {
-            "classic".to_string()
-        } else {
-            "ribbon".to_string()
+        // None yet, or gone: the default one.
+        let resolved = self.cui.resolved();
+        if let Some(marked) = resolved.workspaces.iter().find(|w| w.default) {
+            return marked.name.clone();
         }
+        let legacy = if self.prefs.ribbon_closed {
+            "classic"
+        } else {
+            "ribbon"
+        };
+        if resolved.workspace(legacy).is_some() || resolved.workspaces.is_empty() {
+            return legacy.to_string();
+        }
+        resolved
+            .default_workspace()
+            .map_or_else(|| legacy.to_string(), |w| w.name.clone())
     }
 
     /// The workspace `name` (its name or its shown title, any case) of the
@@ -38,25 +49,21 @@ impl OpenCADStudio {
             .map(|w| w.name.clone())
     }
 
-    /// Make workspace `name` current: its menu bar and ribbon show or hide
-    /// as it says, and its toolbars come back where they were in it (the
-    /// file's defaults the first time).
-    pub(crate) fn set_workspace(&mut self, name: &str) {
+    /// Make workspace `name` current: its menu bar, menus, ribbon, tabs and
+    /// panels show or hide as it says, and its toolbars come back where
+    /// they were in it (the file's defaults the first time). Its On Switch
+    /// commands run only on a real switch (see `switch_workspace`).
+    pub(crate) fn set_workspace(&mut self, name: &str) -> iced::Task<crate::ui::message::Message> {
         let Some(workspace) = self.cui.resolved().workspace(name).cloned() else {
-            return;
+            return iced::Task::none();
         };
         self.prefs.workspace = workspace.name.clone();
-        if let Some(on) = workspace.ribbon.value() {
-            self.prefs.ribbon_closed = !on;
-            self.ribbon.closed = !on;
-        }
-        if let Some(on) = workspace.menubar.value() {
-            self.prefs.show_menu_bar = on;
-        }
+        let task = self.apply_workspace(&workspace);
         self.toolbars_ui.menu = None;
         self.toolbars_ui.open_list = None;
         self.show_user_ribbon();
         self.save_config();
+        task
     }
 
     /// WSSAVE: what is on screen now (the menu bar, the ribbon, the
@@ -78,10 +85,23 @@ impl OpenCADStudio {
             .workspace(&self.workspace_name())
             .cloned()
             .unwrap_or_default();
+        // A new workspace gets an ID of its own; one saved over keeps its.
+        if !workspace.name.eq_ignore_ascii_case(&name) {
+            workspace.id = crate::ui::cui::workspace::new_workspace_id(&name, |id| {
+                self.cui
+                    .resolved()
+                    .workspaces
+                    .iter()
+                    .any(|w| w.uid().eq_ignore_ascii_case(id))
+            });
+            workspace.default = false;
+        }
         workspace.name = name.clone();
         workspace.menubar = Tristate::of(self.prefs.show_menu_bar);
         workspace.ribbon = Tristate::of(!self.ribbon.closed);
         workspace.toolbars = layout.to_workspace();
+        workspace.panels = self.workspace_panels_now();
+        workspace.qat_position = self.ribbon.layout().qat_position;
         self.edit_cui(|user, _| {
             user.workspaces
                 .retain(|w| !w.name.eq_ignore_ascii_case(&name));
@@ -89,7 +109,7 @@ impl OpenCADStudio {
             Ok(())
         })?;
         self.prefs.toolbar_layouts.insert(name.clone(), layout);
-        self.set_workspace(&name);
+        let _ = self.set_workspace(&name);
         Some(name)
     }
 
@@ -638,7 +658,7 @@ impl OpenCADStudio {
             }
             Msg::Workspace(name) => {
                 self.toolbars_ui.menu = None;
-                self.set_workspace(&name);
+                return self.switch_workspace(&name);
             }
             Msg::Run(line) => {
                 self.toolbars_ui.menu = None;
@@ -1061,7 +1081,7 @@ mod tests {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         app.win_size = (1400.0, 900.0);
-        app.set_workspace("classic");
+        let _ = app.set_workspace("classic");
         let draw = |app: &OpenCADStudio| {
             let mut ui = iced_test::Simulator::with_size(
                 iced::Settings::default(),
@@ -1128,7 +1148,7 @@ mod tests {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         app.win_size = (1400.0, 900.0);
-        app.set_workspace("classic");
+        let _ = app.set_workspace("classic");
         let draw = |app: &OpenCADStudio| {
             for _ in 0..2 {
                 let mut ui = iced_test::Simulator::with_size(
@@ -1173,7 +1193,7 @@ mod tests {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         app.win_size = (1400.0, 900.0);
-        app.set_workspace("classic");
+        let _ = app.set_workspace("classic");
         let aliases = ["zoom", "inquiry", "draw"];
         for (i, alias) in aliases.iter().enumerate() {
             let y = 200.0 + 120.0 * i as f32;

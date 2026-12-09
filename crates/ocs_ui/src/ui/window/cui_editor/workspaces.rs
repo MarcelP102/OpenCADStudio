@@ -1,0 +1,903 @@
+//! The Workspaces page of the Customize window: the switch list with its
+//! separators, each workspace's Menus, Toolbars, Panels, Ribbon and On
+//! Switch lists, their right-click menus and their properties.
+
+use iced::widget::text_input;
+use iced::Element;
+
+use super::{msg, Ctx, Dialog, Msg, TitleFor, ToolDraft, TreeTarget};
+use crate::ui::cui::edit_workspace::{ref_shown, WsList};
+use crate::ui::cui::{
+    ButtonSize, CuiFile, PanelState, ToolbarPos, Tristate, Workspace, WsListEntry, WsPanel,
+};
+use crate::ui::kit;
+use crate::ui::kit::menu::{Item, Mark};
+use crate::ui::kit::tree_row;
+use crate::ui::message::Message;
+use crate::ui::ribbon::QatPosition;
+use crate::ui::style::form::field_style;
+
+/// An edit on the Workspaces page.
+#[derive(Clone, Debug)]
+pub enum WsEdit {
+    /// A row of the tree was pressed: it is picked, and may be dragged.
+    Select(TreeTarget),
+    /// Fold a workspace or one of its lists open or shut.
+    Fold(String),
+    /// A copy of the workspace at that entry, put before it.
+    AddCopy(usize),
+    /// A separator at that place (the end when `None`).
+    AddSeparator(Option<usize>),
+    /// Ask to delete the workspace at that entry (a separator goes at
+    /// once).
+    Delete(usize),
+    /// The answer: delete it, or not.
+    DeleteAnswer(bool),
+    /// Add to a list of a workspace, at that place (the end when `None`):
+    /// a menu (File), a toolbar (Standard), a ribbon tab (picked first) or
+    /// an On Switch tool (from the "Add tool" dialog).
+    Add(String, WsList, Option<usize>),
+    /// Take an entry out of a list of a workspace.
+    Remove(String, WsList, usize),
+    /// Show or hide an entry of a list of a workspace.
+    Show(String, WsList, usize, bool),
+    /// A tab picked in "Select Ribbon Tab".
+    PickTab(String),
+    /// Text typed into a property, waiting for Enter.
+    Draft(WsField, String),
+    /// Enter in a property: the draft takes effect.
+    Commit,
+    // A workspace's and a separator's properties.
+    Display(bool),
+    Default(bool),
+    Menubar(Tristate),
+    Ribbon(Tristate),
+    Qat(QatPosition),
+    Size(ButtonSize),
+    // An entry's.
+    /// The menu, toolbar or tab the picked entry points at.
+    RefId(String),
+    ToolbarPos(ToolbarPos),
+    PanelDisplay(Tristate),
+    PanelState(Option<PanelState>),
+}
+
+/// A text property of the Workspaces page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WsField {
+    Name,
+    Description,
+    Row,
+    Column,
+    X,
+    Y,
+    StackId,
+    StackOrder,
+    DockWidth,
+    FloatLeft,
+    FloatTop,
+    FloatWidth,
+    FloatHeight,
+}
+
+fn edit(e: WsEdit) -> Message {
+    msg(Msg::Ws(e))
+}
+
+/// The fold key of workspace `name`, or of its list `which`.
+pub fn fold_key(name: &str, which: Option<WsList>) -> String {
+    match which {
+        None => format!("w:{}", name.to_lowercase()),
+        Some(which) => format!("l:{}:{which:?}", name.to_lowercase()),
+    }
+}
+
+fn list_label(which: WsList) -> String {
+    match which {
+        WsList::Menus => crate::tr!("cui", "ws-menus"),
+        WsList::Toolbars => crate::tr!("cui", "ws-toolbars"),
+        WsList::Panels => crate::tr!("cui", "ws-panels"),
+        WsList::Ribbon => crate::tr!("cui", "ws-ribbon"),
+        WsList::OnSwitch => crate::tr!("cui", "ws-on-switch"),
+    }
+}
+
+/// The shown name of a menu or toolbar title (without its `&`).
+fn plain(title: &str) -> String {
+    crate::ui::toolbars::button::title(title)
+}
+
+/// A ribbon tab's shown name, by its id: one of the user's, else one that
+/// comes with OCS, else `None`.
+pub fn tab_title(ctx: &Ctx<'_>, id: &str) -> Option<String> {
+    if let Some(tab) = ctx.cui.ribbon_tab(id) {
+        return Some(if tab.title.trim().is_empty() {
+            tab.alias.clone()
+        } else {
+            plain(&tab.title)
+        });
+    }
+    ctx.ribbon?
+        .shipped_tabs()
+        .into_iter()
+        .find(|(module, _)| module.eq_ignore_ascii_case(id))
+        .map(|(_, title)| crate::t!(title).into_owned())
+}
+
+/// Every ribbon tab a workspace can list: the user's, then those that come
+/// with OCS (marked).
+pub fn all_tabs(ctx: &Ctx<'_>) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = ctx
+        .cui
+        .ribbon_tabs
+        .iter()
+        .map(|t| {
+            (
+                t.alias.clone(),
+                tab_title(ctx, &t.alias).unwrap_or_default(),
+            )
+        })
+        .collect();
+    if let Some(ribbon) = ctx.ribbon {
+        for (id, title) in ribbon.shipped_tabs() {
+            out.push((
+                id.to_string(),
+                format!("{} {}", crate::t!(title), crate::tr!("cui", "ws-builtin")),
+            ));
+        }
+    }
+    out
+}
+
+/// What an entry of a list of `workspace` is called, and whether OCS has
+/// it.
+fn entry_label(
+    ctx: &Ctx<'_>,
+    workspace: &Workspace,
+    which: WsList,
+    index: usize,
+) -> (String, bool) {
+    let missing = |id: &str| format!("{id} {}", crate::tr!("cui", "ws-missing"));
+    match which {
+        WsList::Menus => {
+            let id = match &workspace.menus {
+                Some(menus) => menus.get(index).map(|m| m.id.clone()),
+                None => ctx.cui.menus.get(index).map(|m| m.alias.clone()),
+            }
+            .unwrap_or_default();
+            match ctx.cui.menu(&id) {
+                Some(menu) => (plain(&menu.title), true),
+                None => (missing(&id), false),
+            }
+        }
+        WsList::Toolbars => {
+            let id = workspace
+                .toolbars
+                .get(index)
+                .map(|t| t.alias.clone())
+                .unwrap_or_default();
+            match ctx.cui.toolbar(&id) {
+                Some(toolbar) => (plain(&toolbar.title), true),
+                None => (missing(&id), false),
+            }
+        }
+        WsList::Panels => match workspace.panels.get(index) {
+            Some(panel) => panel_label(panel),
+            None => (String::new(), false),
+        },
+        WsList::Ribbon => {
+            let id = workspace
+                .ribbon_tabs
+                .as_ref()
+                .and_then(|t| t.get(index))
+                .map(|t| t.id.clone())
+                .unwrap_or_default();
+            match tab_title(ctx, &id) {
+                Some(title) => (title, true),
+                None => (missing(&id), false),
+            }
+        }
+        WsList::OnSwitch => {
+            let id = workspace.on_switch.get(index).cloned().unwrap_or_default();
+            match ctx.cui.command(&id) {
+                Some(command) => (command.name.clone(), true),
+                None => (missing(&id), false),
+            }
+        }
+    }
+}
+
+fn panel_label(panel: &WsPanel) -> (String, bool) {
+    let title = if panel.title.trim().is_empty() {
+        panel.id.clone()
+    } else {
+        panel.title.clone()
+    };
+    match crate::ui::dock::PanelId::from_cui_id(&panel.id) {
+        Some(id) => (crate::t!(id.title()).into_owned(), true),
+        None => (
+            format!("{title} {}", crate::tr!("cui", "ws-not-in-ocs")),
+            false,
+        ),
+    }
+}
+
+fn row_line<'a>(ctx: &Ctx<'a>, label: String, depth: u16, target: TreeTarget) -> kit::TreeRow<'a> {
+    tree_row(label)
+        .depth(depth)
+        .caret_room()
+        .selected(ctx.state.ws_pick.as_ref() == Some(&target))
+        .active(ctx.active)
+        .on_press(edit(WsEdit::Select(target.clone())))
+        .on_right_press(msg(Msg::TreeMenu(target)))
+}
+
+/// The tree's rows under Workspaces.
+pub fn tree_rows<'a>(ctx: &Ctx<'a>, out: &mut Vec<Element<'a, Message>>) {
+    for (index, entry) in ctx.cui.switch_list().into_iter().enumerate() {
+        let target = TreeTarget::WsEntry(index);
+        if entry.is_separator() {
+            out.push(super::tree::drop_target(
+                ctx,
+                row_line(ctx, entry.name.clone(), 2, target.clone())
+                    .muted(true)
+                    .view(),
+                target,
+            ));
+            continue;
+        }
+        let Some(workspace) = ctx.cui.workspace(&entry.name) else {
+            continue;
+        };
+        let mut label = crate::ui::cui::workspace_title(&workspace.name);
+        if workspace.name.eq_ignore_ascii_case(&ctx.current_workspace) {
+            label = format!("{label}  ({})", crate::tr!("cui", "current"));
+        }
+        let key = fold_key(&workspace.name, None);
+        let open = ctx.state.open_ws.contains(&key);
+        out.push(super::tree::drop_target(
+            ctx,
+            row_line(ctx, label, 2, target.clone())
+                .muted(!entry.display)
+                .fold(open, edit(WsEdit::Fold(key)))
+                .view(),
+            target,
+        ));
+        if open {
+            list_rows(ctx, workspace, out);
+        }
+    }
+}
+
+fn list_rows<'a>(ctx: &Ctx<'a>, workspace: &'a Workspace, out: &mut Vec<Element<'a, Message>>) {
+    let name = workspace.name.clone();
+    for which in WsList::ALL {
+        let key = fold_key(&name, Some(which));
+        let open = ctx.state.open_ws.contains(&key);
+        let target = TreeTarget::WsNode(name.clone(), which);
+        out.push(super::tree::drop_target(
+            ctx,
+            row_line(ctx, list_label(which), 3, target.clone())
+                .fold(open, edit(WsEdit::Fold(key)))
+                .view(),
+            target,
+        ));
+        if !open {
+            continue;
+        }
+        let len = crate::ui::cui::edit_workspace::list_len(ctx.cui, workspace, which);
+        for index in 0..len {
+            let (label, known) = entry_label(ctx, workspace, which, index);
+            let shown = ref_shown(ctx.cui, workspace, which, index);
+            let target = TreeTarget::WsItem(name.clone(), which, index);
+            out.push(super::tree::drop_target(
+                ctx,
+                row_line(ctx, label, 4, target.clone())
+                    .muted(!known || !shown)
+                    .view(),
+                target,
+            ));
+        }
+    }
+}
+
+macro_rules! item {
+    ($key:literal, $e:expr) => {
+        Item::new(crate::tr!("cui", $key), edit($e))
+    };
+    (dialog $key:literal, $m:expr) => {
+        Item::new(format!("{}…", crate::tr!("cui", $key)), msg($m))
+    };
+}
+
+fn name_dialog(at: Option<usize>) -> Msg {
+    Msg::Dialog(Some(Dialog::Title(TitleFor::Workspace(at), String::new())))
+}
+
+/// "Add OnSwitch tool": the "Add tool" dialog.
+pub fn tool_dialog() -> Dialog {
+    Dialog::Tool {
+        create: false,
+        picked: None,
+        toolbox: String::new(),
+        draft: ToolDraft::default(),
+    }
+}
+
+/// The right-click menu of a Workspaces row; `None` when `target` is none.
+pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
+    Some(match target {
+        TreeTarget::WsRoot => vec![
+            item!(dialog "ws-append-workspace", name_dialog(None)),
+            item!("ws-append-separator", WsEdit::AddSeparator(None)),
+        ],
+        TreeTarget::WsEntry(index) => {
+            let list = ctx.cui.switch_list();
+            let entry = list.get(*index);
+            let separator = entry.is_some_and(WsListEntry::is_separator);
+            // On a separator, Insert copy copies the workspace above it.
+            let copy_of = list[..(*index).min(list.len())]
+                .iter()
+                .rposition(|e| !e.is_separator());
+            let copy_from = if separator { copy_of } else { Some(*index) };
+            vec![
+                item!(dialog "ws-insert-workspace", name_dialog(Some(*index))),
+                match copy_from {
+                    Some(from) => Item::new(
+                        crate::tr!("cui", "ws-insert-copy"),
+                        edit(WsEdit::AddCopy(from)),
+                    ),
+                    None => {
+                        Item::new(crate::tr!("cui", "ws-insert-copy"), Message::Noop).enabled(false)
+                    }
+                },
+                item!("ws-insert-separator", WsEdit::AddSeparator(Some(*index))),
+                item!("ws-delete", WsEdit::Delete(*index))
+                    .enabled(crate::ui::cui::edit_workspace::can_remove(ctx.cui, *index)),
+            ]
+        }
+        TreeTarget::WsNode(name, which) => {
+            let name = name.clone();
+            match which {
+                WsList::Menus => vec![item!("ws-append-menu", WsEdit::Add(name, *which, None))],
+                WsList::Toolbars => {
+                    vec![item!("ws-append-toolbar", WsEdit::Add(name, *which, None))]
+                }
+                WsList::Ribbon => vec![Item::new(
+                    format!("{}…", crate::tr!("cui", "ws-append-tab")),
+                    edit(WsEdit::Add(name, *which, None)),
+                )],
+                WsList::OnSwitch => vec![Item::new(
+                    format!("{}…", crate::tr!("cui", "ws-append-tool")),
+                    edit(WsEdit::Add(name, *which, None)),
+                )],
+                WsList::Panels => Vec::new(),
+            }
+        }
+        TreeTarget::WsItem(name, which, index) => {
+            let shown = ctx
+                .cui
+                .workspace(name)
+                .is_some_and(|w| ref_shown(ctx.cui, w, *which, *index));
+            let (n, w, i) = (name.clone(), *which, *index);
+            let show = |key: String| {
+                Item::new(key, edit(WsEdit::Show(n.clone(), w, i, !shown))).mark(Mark::Check(shown))
+            };
+            let remove = item!("ws-remove", WsEdit::Remove(n.clone(), w, i));
+            match which {
+                WsList::Menus => vec![
+                    show(crate::tr!("cui", "ws-show-menu")),
+                    Item::Separator,
+                    item!("ws-insert-menu", WsEdit::Add(n.clone(), w, Some(i))),
+                    remove,
+                ],
+                WsList::Toolbars => vec![
+                    show(crate::tr!("cui", "ws-show-toolbar")),
+                    Item::Separator,
+                    item!("ws-insert-toolbar", WsEdit::Add(n.clone(), w, Some(i))),
+                    remove,
+                ],
+                WsList::Ribbon => vec![
+                    show(crate::tr!("cui", "ws-show-tab")),
+                    Item::Separator,
+                    Item::new(
+                        format!("{}…", crate::tr!("cui", "ws-insert-tab")),
+                        edit(WsEdit::Add(n.clone(), w, Some(i))),
+                    ),
+                    remove,
+                ],
+                WsList::OnSwitch => vec![
+                    Item::new(
+                        format!("{}…", crate::tr!("cui", "ws-insert-tool")),
+                        edit(WsEdit::Add(n.clone(), w, Some(i))),
+                    ),
+                    item!("ws-delete-tool", WsEdit::Remove(n.clone(), w, i)),
+                ],
+                WsList::Panels => Vec::new(),
+            }
+        }
+        _ => return None,
+    })
+}
+
+// ── Properties ───────────────────────────────────────────────────────────
+
+/// A text property. What is typed waits as a draft and takes effect on
+/// Enter (or when another row is picked, or on Apply).
+fn field<'a>(ctx: &Ctx<'a>, which: WsField, value: &str) -> Element<'a, Message> {
+    let shown = match &ctx.state.ws_draft {
+        Some((field, text)) if *field == which => text.clone(),
+        _ => value.to_string(),
+    };
+    text_input("", &shown)
+        .on_input(move |s| edit(WsEdit::Draft(which, s)))
+        .on_submit(edit(WsEdit::Commit))
+        .size(12)
+        .padding([2, 6])
+        .style(field_style)
+        .into()
+}
+
+fn num(value: Option<f32>) -> String {
+    value.map(|v| v.to_string()).unwrap_or_default()
+}
+
+fn yes_no() -> Vec<(bool, String)> {
+    vec![
+        (true, crate::tr!("cui", "ws-yes")),
+        (false, crate::tr!("cui", "ws-no")),
+    ]
+}
+
+fn on_off_keep() -> Vec<(Tristate, String)> {
+    vec![
+        (Tristate::On, crate::tr!("cui", "ws-on")),
+        (Tristate::Off, crate::tr!("cui", "ws-off")),
+        (Tristate::Keep, crate::tr!("cui", "ws-keep")),
+    ]
+}
+
+/// A list property; picking sends `pick(value)`.
+fn select<'a, T: Copy + PartialEq + 'a>(
+    ctx: &Ctx<'a>,
+    id: &'static str,
+    current: T,
+    options: Vec<(T, String)>,
+    pick: impl Fn(T) -> WsEdit,
+) -> Element<'a, Message> {
+    super::props::select(ctx, id, current, options, move |v| Msg::Ws(pick(v)))
+}
+
+/// A row, bold when its value differs from what is in effect.
+fn marked<'a>(name: String, control: Element<'a, Message>, changed: bool) -> Element<'a, Message> {
+    kit::form::row_marked(name, control, changed)
+}
+
+fn grey<'a>(name: String, value: &str) -> Element<'a, Message> {
+    super::props::read_only(name, value)
+}
+
+pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
+    let list = ctx.cui.switch_list();
+    match ctx.state.ws_pick.as_ref() {
+        Some(TreeTarget::WsEntry(index)) => match list.get(*index) {
+            Some(entry) if entry.is_separator() => separator_props(ctx, entry),
+            Some(entry) => match ctx.cui.workspace(&entry.name) {
+                Some(workspace) => workspace_props(ctx, entry, workspace),
+                None => Vec::new(),
+            },
+            None => Vec::new(),
+        },
+        Some(TreeTarget::WsNode(_, WsList::Panels)) => {
+            vec![kit::form::hint(crate::tr!("cui", "ws-panels-hint"), false)]
+        }
+        Some(TreeTarget::WsNode(_, WsList::OnSwitch)) => {
+            vec![kit::form::hint(
+                crate::tr!("cui", "ws-on-switch-hint"),
+                false,
+            )]
+        }
+        Some(TreeTarget::WsItem(name, which, index)) => match ctx.cui.workspace(name) {
+            Some(workspace) => item_props(ctx, workspace, *which, *index),
+            None => Vec::new(),
+        },
+        _ => vec![kit::form::hint(crate::tr!("cui", "pick-workspace"), false)],
+    }
+}
+
+fn separator_props<'a>(ctx: &Ctx<'a>, entry: &WsListEntry) -> Vec<Element<'a, Message>> {
+    vec![
+        kit::form::section(crate::tr!("cui", "ws-head-separator")),
+        grey(crate::tr!("cui", "ws-prop-name"), &entry.name),
+        kit::form::row(
+            crate::tr!("cui", "ws-prop-display"),
+            select(ctx, "ws-display", entry.display, yes_no(), WsEdit::Display),
+        ),
+    ]
+}
+
+fn workspace_props<'a>(
+    ctx: &Ctx<'a>,
+    entry: &WsListEntry,
+    workspace: &'a Workspace,
+) -> Vec<Element<'a, Message>> {
+    let was = ctx
+        .applied
+        .workspaces
+        .iter()
+        .find(|w| w.uid().eq_ignore_ascii_case(workspace.uid()));
+    let was_entry = ctx
+        .applied
+        .switch_list()
+        .into_iter()
+        .find(|e| e.name.eq_ignore_ascii_case(&entry.name));
+    let changed = |f: &dyn Fn(&Workspace) -> bool| was.is_none_or(|w| f(w));
+    let sizes = vec![
+        (ButtonSize::Small, crate::tr!("toolbar", "size-small")),
+        (ButtonSize::Large, crate::tr!("toolbar", "size-large")),
+        (
+            ButtonSize::ExtraLarge,
+            crate::tr!("toolbar", "size-extra-large"),
+        ),
+    ];
+    let qats = [
+        QatPosition::TitleBar,
+        QatPosition::BeforeTabs,
+        QatPosition::BelowRibbon,
+    ]
+    .into_iter()
+    .map(|p| (p, crate::ui::interface_settings::qat_position_label(p)))
+    .collect();
+    vec![
+        kit::form::section(crate::tr!("cui", "ws-head-workspace")),
+        marked(
+            crate::tr!("cui", "ws-prop-name"),
+            field(ctx, WsField::Name, &workspace.name),
+            changed(&|w| w.name != workspace.name),
+        ),
+        marked(
+            crate::tr!("cui", "ws-prop-display"),
+            select(ctx, "ws-display", entry.display, yes_no(), WsEdit::Display),
+            was_entry.is_none_or(|e| e.display != entry.display),
+        ),
+        marked(
+            crate::tr!("cui", "ws-prop-description"),
+            field(ctx, WsField::Description, &workspace.description),
+            changed(&|w| w.description != workspace.description),
+        ),
+        grey(crate::tr!("cui", "ws-prop-id"), workspace.uid()),
+        marked(
+            crate::tr!("cui", "ws-prop-menubar"),
+            select(
+                ctx,
+                "ws-menubar",
+                workspace.menubar,
+                on_off_keep(),
+                WsEdit::Menubar,
+            ),
+            changed(&|w| w.menubar != workspace.menubar),
+        ),
+        marked(
+            crate::tr!("cui", "ws-prop-ribbon"),
+            select(
+                ctx,
+                "ws-ribbon",
+                workspace.ribbon,
+                on_off_keep(),
+                WsEdit::Ribbon,
+            ),
+            changed(&|w| w.ribbon != workspace.ribbon),
+        ),
+        marked(
+            crate::tr!("cui", "ws-prop-default"),
+            select(
+                ctx,
+                "ws-default",
+                workspace.default,
+                yes_no(),
+                WsEdit::Default,
+            ),
+            changed(&|w| w.default != workspace.default),
+        ),
+        marked(
+            crate::tr!("cui", "ws-prop-qat"),
+            select(ctx, "ws-qat", workspace.qat_position, qats, WsEdit::Qat),
+            changed(&|w| w.qat_position != workspace.qat_position),
+        ),
+        marked(
+            crate::tr!("toolbar", "menu-size"),
+            select(ctx, "ws-size", workspace.button_size, sizes, WsEdit::Size),
+            changed(&|w| w.button_size != workspace.button_size),
+        ),
+    ]
+}
+
+/// The ID list of an entry: every menu, toolbar or tab, the current one
+/// first when the file lacks it.
+fn id_select<'a>(
+    ctx: &Ctx<'a>,
+    current: &str,
+    options: Vec<(String, String)>,
+) -> Element<'a, Message> {
+    let mut options = options;
+    if !options
+        .iter()
+        .any(|(id, _)| id.eq_ignore_ascii_case(current))
+    {
+        options.insert(0, (current.to_string(), current.to_string()));
+    }
+    let at = options
+        .iter()
+        .position(|(id, _)| id.eq_ignore_ascii_case(current))
+        .unwrap_or(0);
+    let ids: Vec<String> = options.iter().map(|(id, _)| id.clone()).collect();
+    let labeled = options
+        .into_iter()
+        .enumerate()
+        .map(|(i, (_, label))| (i, label))
+        .collect();
+    select(ctx, "ws-ref", at, labeled, move |i| {
+        WsEdit::RefId(ids.get(i).cloned().unwrap_or_default())
+    })
+}
+
+fn group(ctx: &Ctx<'_>) -> String {
+    super::tree::group_name(ctx.cui)
+}
+
+fn item_props<'a>(
+    ctx: &Ctx<'a>,
+    workspace: &'a Workspace,
+    which: WsList,
+    index: usize,
+) -> Vec<Element<'a, Message>> {
+    let shown = ref_shown(ctx.cui, workspace, which, index);
+    let display = |ctx: &Ctx<'a>| {
+        kit::form::row(
+            crate::tr!("cui", "ws-prop-display"),
+            select(ctx, "ws-display", shown, yes_no(), WsEdit::Display),
+        )
+    };
+    match which {
+        WsList::Menus => {
+            let id = match &workspace.menus {
+                Some(menus) => menus.get(index).map(|m| m.id.clone()),
+                None => ctx.cui.menus.get(index).map(|m| m.alias.clone()),
+            }
+            .unwrap_or_default();
+            let menus = ctx
+                .cui
+                .menus
+                .iter()
+                .map(|m| (m.alias.clone(), plain(&m.title)))
+                .collect();
+            let title = ctx
+                .cui
+                .menu(&id)
+                .map(|m| plain(&m.title))
+                .unwrap_or_default();
+            vec![
+                kit::form::section(crate::tr!("cui", "ws-head-menu")),
+                grey(crate::tr!("cui", "ws-prop-menu-group"), &group(ctx)),
+                kit::form::row(crate::tr!("cui", "ws-prop-id"), id_select(ctx, &id, menus)),
+                display(ctx),
+                grey(crate::tr!("cui", "ws-prop-title"), &title),
+                grey(crate::tr!("cui", "ws-prop-diesel"), ""),
+            ]
+        }
+        WsList::Toolbars => {
+            let Some(bar) = workspace.toolbars.get(index) else {
+                return Vec::new();
+            };
+            let toolbars = ctx
+                .cui
+                .toolbars
+                .iter()
+                .map(|t| (t.alias.clone(), plain(&t.title)))
+                .collect();
+            let title = ctx
+                .cui
+                .toolbar(&bar.alias)
+                .map(|t| plain(&t.title))
+                .unwrap_or_default();
+            let positions = ToolbarPos::ALL
+                .into_iter()
+                .map(|p| (p, super::props::position_name(p)))
+                .collect();
+            let mut out = vec![
+                kit::form::section(crate::tr!("cui", "ws-head-toolbar")),
+                grey(crate::tr!("cui", "ws-prop-menu-group"), &group(ctx)),
+                kit::form::row(
+                    crate::tr!("cui", "ws-prop-id"),
+                    id_select(ctx, &bar.alias, toolbars),
+                ),
+                display(ctx),
+                kit::form::row(
+                    crate::tr!("cui", "ws-prop-position"),
+                    select(ctx, "ws-pos", bar.pos, positions, WsEdit::ToolbarPos),
+                ),
+            ];
+            if bar.pos == ToolbarPos::Floating {
+                out.push(kit::form::row(
+                    crate::tr!("cui", "ws-prop-x"),
+                    field(ctx, WsField::X, &bar.x.to_string()),
+                ));
+                out.push(kit::form::row(
+                    crate::tr!("cui", "ws-prop-y"),
+                    field(ctx, WsField::Y, &bar.y.to_string()),
+                ));
+            } else {
+                out.push(kit::form::row(
+                    crate::tr!("cui", "ws-prop-row"),
+                    field(ctx, WsField::Row, &bar.row.to_string()),
+                ));
+                out.push(kit::form::row(
+                    crate::tr!("cui", "ws-prop-column"),
+                    field(ctx, WsField::Column, &bar.offset.to_string()),
+                ));
+            }
+            out.push(grey(crate::tr!("cui", "ws-prop-title"), &title));
+            out
+        }
+        WsList::Panels => match workspace.panels.get(index) {
+            Some(panel) => panel_props(ctx, panel),
+            None => Vec::new(),
+        },
+        WsList::Ribbon => {
+            let id = workspace
+                .ribbon_tabs
+                .as_ref()
+                .and_then(|t| t.get(index))
+                .map(|t| t.id.clone())
+                .unwrap_or_default();
+            let own = ctx.cui.ribbon_tab(&id);
+            let title = tab_title(ctx, &id).unwrap_or_default();
+            vec![
+                kit::form::section(crate::tr!("cui", "ws-head-tab")),
+                grey(crate::tr!("cui", "ws-prop-menu-group"), &group(ctx)),
+                kit::form::row(
+                    crate::tr!("cui", "ws-prop-id"),
+                    id_select(ctx, &id, all_tabs(ctx)),
+                ),
+                display(ctx),
+                grey(crate::tr!("cui", "ws-prop-label"), &title),
+                grey(crate::tr!("cui", "ws-prop-title"), &title),
+                grey(
+                    crate::tr!("cui", "ws-prop-key-tip"),
+                    own.map(|t| t.keytip.as_str()).unwrap_or_default(),
+                ),
+            ]
+        }
+        WsList::OnSwitch => {
+            let id = workspace.on_switch.get(index).cloned().unwrap_or_default();
+            let mut out = vec![
+                kit::form::section(crate::tr!("cui", "ws-head-tool")),
+                grey(crate::tr!("cui", "ws-prop-tool-id"), &id),
+            ];
+            out.extend(super::props::command_props(
+                ctx,
+                &id,
+                &super::props::instant_field,
+            ));
+            out
+        }
+    }
+}
+
+fn panel_props<'a>(ctx: &Ctx<'a>, panel: &WsPanel) -> Vec<Element<'a, Message>> {
+    let (title, _) = panel_label(panel);
+    let displays = vec![
+        (Tristate::On, crate::tr!("cui", "ws-show")),
+        (Tristate::Off, crate::tr!("cui", "ws-hide")),
+        (Tristate::Keep, crate::tr!("cui", "ws-keep")),
+    ];
+    let mut states = vec![
+        (Some(PanelState::Floating), crate::tr!("cui", "ws-floating")),
+        (Some(PanelState::Left), crate::tr!("cui", "ws-dock-left")),
+        (Some(PanelState::Right), crate::tr!("cui", "ws-dock-right")),
+        (None, crate::tr!("cui", "ws-keep")),
+    ];
+    // A file from another program may dock at the top or bottom: shown,
+    // not offered.
+    match panel.state {
+        Some(PanelState::Top) => states.push((panel.state, crate::tr!("cui", "ws-dock-top"))),
+        Some(PanelState::Bottom) => states.push((panel.state, crate::tr!("cui", "ws-dock-bottom"))),
+        _ => {}
+    }
+    let mut out = vec![
+        kit::form::section(crate::tr!("cui", "ws-head-panel")),
+        grey(crate::tr!("cui", "ws-prop-id"), &panel.id),
+        grey(crate::tr!("cui", "ws-prop-title"), &title),
+        kit::form::row(
+            crate::tr!("cui", "ws-prop-display"),
+            select(
+                ctx,
+                "ws-pdisplay",
+                panel.display,
+                displays,
+                WsEdit::PanelDisplay,
+            ),
+        ),
+        kit::form::row(
+            crate::tr!("cui", "ws-state"),
+            select(ctx, "ws-pstate", panel.state, states, WsEdit::PanelState),
+        ),
+    ];
+    let row =
+        |key: String, which: WsField, value: String| kit::form::row(key, field(ctx, which, &value));
+    match panel.state {
+        Some(PanelState::Floating) => {
+            out.push(row(
+                crate::tr!("cui", "ws-float-left"),
+                WsField::FloatLeft,
+                num(panel.float_x),
+            ));
+            out.push(row(
+                crate::tr!("cui", "ws-float-top"),
+                WsField::FloatTop,
+                num(panel.float_y),
+            ));
+            out.push(row(
+                crate::tr!("cui", "ws-float-width"),
+                WsField::FloatWidth,
+                num(panel.float_width),
+            ));
+            out.push(row(
+                crate::tr!("cui", "ws-float-height"),
+                WsField::FloatHeight,
+                num(panel.float_height),
+            ));
+        }
+        Some(_) => {
+            out.push(row(
+                crate::tr!("cui", "ws-stack-id"),
+                WsField::StackId,
+                panel.stack.clone(),
+            ));
+            out.push(row(
+                crate::tr!("cui", "ws-stack-order"),
+                WsField::StackOrder,
+                panel.order.map(|o| o.to_string()).unwrap_or_default(),
+            ));
+            out.push(row(
+                crate::tr!("cui", "ws-dock-width"),
+                WsField::DockWidth,
+                num(panel.dock_width),
+            ));
+        }
+        None => {}
+    }
+    out
+}
+
+/// Every panel OCS has, each left as it is: what a new workspace starts
+/// with.
+pub fn keep_panels() -> Vec<WsPanel> {
+    crate::ui::dock::PanelId::ALL
+        .into_iter()
+        .filter_map(|id| {
+            Some(WsPanel {
+                id: id.cui_id()?.to_string(),
+                title: crate::t!(id.title()).into_owned(),
+                ..WsPanel::default()
+            })
+        })
+        .collect()
+}
+
+/// The workspace and list a picked row of the Workspaces page belongs to.
+pub fn picked_list(target: Option<&TreeTarget>) -> Option<(String, WsList, Option<usize>)> {
+    match target? {
+        TreeTarget::WsNode(name, which) => Some((name.clone(), *which, None)),
+        TreeTarget::WsItem(name, which, index) => Some((name.clone(), *which, Some(*index))),
+        _ => None,
+    }
+}
+
+/// The workspace a switch-list entry names, if it is one.
+pub fn entry_workspace(cui: &CuiFile, index: usize) -> Option<String> {
+    cui.switch_list()
+        .get(index)
+        .filter(|e| !e.is_separator())
+        .map(|e| e.name.clone())
+}

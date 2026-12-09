@@ -1,0 +1,305 @@
+//! What a workspace does when it becomes current: the menu bar and its
+//! menus, the ribbon and its tabs, the Quick Access Toolbar's place, the
+//! panels, and on a real switch the commands it runs (On Switch).
+
+use iced::Task;
+
+use crate::app::OpenCADStudio;
+use crate::ui::cui::{PanelState, Tristate, Workspace, WsPanel};
+use crate::ui::dock::{FloatPanel, PanelId};
+use crate::ui::message::Message;
+use crate::ui::prefs::DockSide;
+
+/// The stack a docked panel of a side is in, as the customization file
+/// names it.
+fn stack_of(side: DockSide) -> &'static str {
+    match side {
+        DockSide::Left => "LDOCK",
+        DockSide::Right => "RDOCK",
+    }
+}
+
+/// Where a panel floats when its workspace gives no frame.
+const FLOAT_AT: (f32, f32) = (300.0, 160.0);
+const FLOAT_H: f32 = 420.0;
+
+impl OpenCADStudio {
+    /// Switch to workspace `name`, as WSCURRENT and the switch lists do:
+    /// it becomes current, and its On Switch commands run, in order.
+    pub(crate) fn switch_workspace(&mut self, name: &str) -> Task<Message> {
+        let Some(workspace) = self.cui.resolved().workspace(name).cloned() else {
+            return Task::none();
+        };
+        let shown = self.set_workspace(&workspace.name);
+        Task::batch([shown, self.run_on_switch(&workspace)])
+    }
+
+    /// What workspace `workspace` sets, other than its toolbars (kept per
+    /// workspace, see `toolbar_layout`). "Don't change" leaves a setting
+    /// as it is.
+    pub(crate) fn apply_workspace(&mut self, workspace: &Workspace) -> Task<Message> {
+        if let Some(on) = workspace.ribbon.value() {
+            self.prefs.ribbon_closed = !on;
+            self.ribbon.closed = !on;
+        }
+        if let Some(on) = workspace.menubar.value() {
+            self.prefs.show_menu_bar = on;
+        }
+        self.ribbon.menu_set = self
+            .ribbon
+            .menu_set
+            .next_for(self.cui.resolved(), &workspace.name);
+        let mut layout = self.ribbon.layout().clone();
+        layout.qat_position = workspace.qat_position;
+        // A workspace that lists ribbon tabs shows only those of the tabs
+        // that come with OCS; one that lists none leaves them.
+        if let Some(tabs) = &workspace.ribbon_tabs {
+            let listed = |id: &str| {
+                tabs.iter()
+                    .any(|t| t.display && t.id.eq_ignore_ascii_case(id))
+            };
+            layout.hidden_tabs = self
+                .ribbon
+                .shipped_tabs()
+                .into_iter()
+                .map(|(id, _)| id)
+                .filter(|id| !listed(id))
+                .map(str::to_string)
+                .collect();
+        }
+        if layout != *self.ribbon.layout() {
+            self.ribbon.set_layout(layout);
+        }
+        self.apply_workspace_panels(&workspace.panels)
+    }
+
+    /// Open, close and place the panels as `panels` say.
+    fn apply_workspace_panels(&mut self, panels: &[WsPanel]) -> Task<Message> {
+        let mut tasks = Vec::new();
+        for panel in panels {
+            let Some(id) = PanelId::from_cui_id(&panel.id) else {
+                continue;
+            };
+            let open = self.dock_panel_visible(id);
+            match panel.display {
+                Tristate::Off => {
+                    if open {
+                        tasks.push(self.dock_set_open(id, false));
+                    }
+                }
+                Tristate::On => {
+                    if !open {
+                        tasks.push(self.dock_set_open(id, true));
+                    }
+                    self.place_panel(id, panel);
+                }
+                Tristate::Keep => {
+                    if open {
+                        self.place_panel(id, panel);
+                    }
+                }
+            }
+        }
+        Task::batch(tasks)
+    }
+
+    /// Dock or float panel `id` where `panel` says; a state OCS has no
+    /// place for (top, bottom) leaves it.
+    fn place_panel(&mut self, id: PanelId, panel: &WsPanel) {
+        let dock = &mut self.dock_ui.dock;
+        let side = match panel.state {
+            Some(PanelState::Floating) => {
+                let (x, y) = FLOAT_AT;
+                dock.float(FloatPanel::new(
+                    id,
+                    panel.float_x.unwrap_or(x),
+                    panel.float_y.unwrap_or(y),
+                    panel.float_width.unwrap_or_else(|| id.default_width()),
+                    panel.float_height.unwrap_or(FLOAT_H),
+                ));
+                return;
+            }
+            Some(PanelState::Left) => DockSide::Left,
+            Some(PanelState::Right) => DockSide::Right,
+            _ => return,
+        };
+        // Each side's first group is its stack.
+        let order = panel.order.map_or(usize::MAX, |o| o as usize);
+        if dock.groups(side).is_empty() {
+            dock.dock(id, side, 0);
+        } else {
+            let index = order.min(dock.groups(side)[0].panels.len());
+            dock.join_group(id, side, 0, index);
+        }
+        if let Some(width) = panel.dock_width {
+            if let Some((side, group)) = dock.location(id) {
+                dock.set_group_width(side, group, width);
+            }
+        }
+    }
+
+    /// The panels as they are now, as a workspace keeps them (WSSAVE).
+    pub(crate) fn workspace_panels_now(&self) -> Vec<WsPanel> {
+        let dock = &self.dock_ui.dock;
+        PanelId::ALL
+            .into_iter()
+            .filter_map(|id| {
+                let cui_id = id.cui_id()?;
+                let mut panel = WsPanel {
+                    id: cui_id.to_string(),
+                    title: crate::t!(id.title()).into_owned(),
+                    display: Tristate::of(self.dock_panel_visible(id)),
+                    ..WsPanel::default()
+                };
+                if let Some(rect) = dock.float_rect(id) {
+                    panel.state = Some(PanelState::Floating);
+                    panel.float_x = Some(rect.x);
+                    panel.float_y = Some(rect.y);
+                    panel.float_width = Some(rect.w);
+                    panel.float_height = Some(rect.h);
+                } else if let Some((side, group)) = dock.location(id) {
+                    panel.state = Some(match side {
+                        DockSide::Left => PanelState::Left,
+                        DockSide::Right => PanelState::Right,
+                    });
+                    panel.stack = stack_of(side).to_string();
+                    panel.order = dock.groups(side)[group]
+                        .panels
+                        .iter()
+                        .position(|p| *p == id)
+                        .and_then(|i| u32::try_from(i).ok());
+                    panel.dock_width = Some(dock.group_width(side, group));
+                }
+                Some(panel)
+            })
+            .collect()
+    }
+
+    /// Run `workspace`'s On Switch commands, in order, each once.
+    fn run_on_switch(&mut self, workspace: &Workspace) -> Task<Message> {
+        let macros: Vec<String> = workspace
+            .on_switch
+            .iter()
+            .filter_map(|id| self.cui.resolved().command(id))
+            .map(|c| c.macro_.clone())
+            .filter(|m| !m.trim().is_empty())
+            .collect();
+        Task::batch(
+            macros
+                .into_iter()
+                .map(|m| self.update(Message::MenuCommand(m)))
+                .collect::<Vec<_>>(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::OpenCADStudio;
+    use crate::ui::cui::{PanelState, Tristate, WsPanel, WsRef};
+    use crate::ui::dock::PanelId;
+
+    fn app() -> OpenCADStudio {
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        app
+    }
+
+    /// Put `change` into workspace "ribbon" (the user's copy).
+    fn change(app: &mut OpenCADStudio, change: impl FnOnce(&mut crate::ui::cui::Workspace)) {
+        app.edit_cui(|user, resolved| {
+            crate::ui::cui::edit::edit_workspace(user, resolved, "ribbon", change)
+        });
+    }
+
+    #[test]
+    fn a_workspace_listing_one_shipped_tab_hides_the_others() {
+        let mut app = app();
+        let first = app.ribbon.shipped_tabs()[0].0.to_string();
+        let keep = first.clone();
+        change(&mut app, |w| w.ribbon_tabs = Some(vec![WsRef::new(keep)]));
+        let _ = app.switch_workspace("ribbon");
+        let hidden = &app.ribbon.layout().hidden_tabs;
+        assert!(!hidden.contains(&first));
+        assert_eq!(hidden.len(), app.ribbon.shipped_tabs().len() - 1);
+        // A list of none leaves the tabs as they are.
+        change(&mut app, |w| w.ribbon_tabs = None);
+        let _ = app.switch_workspace("ribbon");
+        assert_eq!(
+            app.ribbon.layout().hidden_tabs.len(),
+            app.ribbon.shipped_tabs().len() - 1
+        );
+    }
+
+    #[test]
+    fn the_menu_bar_shows_the_workspace_menus_in_order() {
+        let mut app = app();
+        change(&mut app, |w| {
+            w.menus = Some(vec![WsRef::new("edit"), WsRef::new("file")]);
+        });
+        let _ = app.switch_workspace("ribbon");
+        let aliases: Vec<String> = app
+            .ribbon
+            .menu_set
+            .menus()
+            .iter()
+            .map(|m| m.alias.clone())
+            .collect();
+        assert_eq!(aliases, ["edit", "file"]);
+    }
+
+    #[test]
+    fn panels_open_close_and_dont_change() {
+        let mut app = app();
+        let panel = |id: PanelId, display, state| WsPanel {
+            id: id.cui_id().unwrap().to_string(),
+            display,
+            state,
+            ..WsPanel::default()
+        };
+        change(&mut app, |w| {
+            w.panels = vec![
+                panel(PanelId::Layers, Tristate::On, Some(PanelState::Right)),
+                panel(PanelId::QuickCalc, Tristate::Off, None),
+            ];
+        });
+        let _ = app.dock_set_open(PanelId::QuickCalc, true);
+        let files_before = app.dock_panel_visible(PanelId::Files);
+        let _ = app.switch_workspace("ribbon");
+        assert!(app.dock_panel_visible(PanelId::Layers));
+        assert_eq!(
+            app.dock_ui.dock.location(PanelId::Layers).map(|l| l.0),
+            Some(crate::ui::prefs::DockSide::Right)
+        );
+        assert!(!app.dock_panel_visible(PanelId::QuickCalc));
+        assert_eq!(app.dock_panel_visible(PanelId::Files), files_before);
+        // What is on screen reads back as a workspace's panels.
+        let now = app.workspace_panels_now();
+        let layers = now.iter().find(|p| p.id == "LAYERS").unwrap();
+        assert_eq!(layers.display, Tristate::On);
+        assert_eq!(layers.state, Some(PanelState::Right));
+    }
+
+    #[test]
+    fn on_switch_runs_its_commands_and_none_when_empty() {
+        let mut app = app();
+        let running = |app: &OpenCADStudio| app.tabs[app.active_tab].active_cmd.is_some();
+        let _ = app.switch_workspace("ribbon");
+        assert!(!running(&app));
+        app.edit_cui(|user, _| {
+            user.commands.push(crate::ui::cui::command::CommandDef {
+                id: "test-line".into(),
+                name: "Line".into(),
+                macro_: "^C^C_LINE".into(),
+                ..Default::default()
+            });
+            Ok(())
+        });
+        change(&mut app, |w| w.on_switch = vec!["test-line".into()]);
+        // Making it current without switching (Apply, WSSAVE) runs nothing.
+        let _ = app.set_workspace("ribbon");
+        assert!(!running(&app));
+        let _ = app.switch_workspace("ribbon");
+        assert!(running(&app));
+    }
+}

@@ -995,7 +995,8 @@ mod shortcut_menus {
 }
 
 /// The user's switch list wins, with its separators; a name without a
-/// workspace drops out and a workspace no list names comes last.
+/// workspace drops out, and a main-file workspace it leaves out was
+/// removed.
 #[test]
 fn the_switch_list_merges_with_separators() {
     let ws = |name: &str| Workspace::named(name, name);
@@ -1020,7 +1021,7 @@ fn the_switch_list_merges_with_separators() {
         .into_iter()
         .map(|e| e.name)
         .collect();
-    assert_eq!(names, ["b", workspace::SEPARATOR, "mine", "a"]);
+    assert_eq!(names, ["b", workspace::SEPARATOR, "mine"]);
 }
 
 /// The default workspace is the one marked so, else the first.

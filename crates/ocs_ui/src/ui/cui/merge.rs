@@ -205,6 +205,10 @@ impl Cui {
 
     fn resolve(&mut self) {
         let mut out = self.main.clone();
+        out.workspaces = std::mem::take(&mut out.workspaces)
+            .into_iter()
+            .map(keyed)
+            .collect();
         for partial in &self.partials {
             let partial = prefixed(partial);
             for command in partial.commands {
@@ -220,7 +224,7 @@ impl Cui {
                 put(&mut out.shortcut_menus, menu, |m| &m.alias);
             }
             for workspace in partial.workspaces {
-                put(&mut out.workspaces, workspace, |w| &w.name);
+                put(&mut out.workspaces, keyed(workspace), |w| &w.id);
             }
             for panel in partial.ribbon_panels {
                 put(&mut out.ribbon_panels, panel, |p| &p.alias);
@@ -246,7 +250,19 @@ impl Cui {
             put(&mut out.shortcut_menus, menu, |m| &m.alias);
         }
         for workspace in user.workspaces {
-            put(&mut out.workspaces, workspace, |w| &w.name);
+            put(&mut out.workspaces, keyed(workspace), |w| &w.id);
+        }
+        // A main-file workspace the user's list leaves out was removed.
+        if let Some(list) = user_list {
+            let main = &self.main;
+            out.workspaces.retain(|w| {
+                let listed = list.iter().any(|e| e.name.eq_ignore_ascii_case(&w.name));
+                let shipped = main
+                    .workspaces
+                    .iter()
+                    .any(|m| m.uid().eq_ignore_ascii_case(&w.id));
+                listed || !shipped
+            });
         }
         for panel in user.ribbon_panels {
             put(&mut out.ribbon_panels, panel, |p| &p.alias);
@@ -261,6 +277,16 @@ impl Cui {
         command::resolve(&mut out);
         self.resolved = out;
     }
+}
+
+/// A workspace with its ID filled in (its name when the file has none):
+/// workspaces are matched by ID, so a renamed one still replaces its
+/// original.
+fn keyed(mut workspace: super::Workspace) -> super::Workspace {
+    if workspace.id.trim().is_empty() {
+        workspace.id = workspace.name.clone();
+    }
+    workspace
 }
 
 /// Replace the item with `key`'s alias in place, or add it at the end.

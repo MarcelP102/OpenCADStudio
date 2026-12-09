@@ -2058,14 +2058,14 @@ fn start_wscurrent_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) 
         }
         Some(wanted) => match app.find_workspace(&wanted) {
             Some(name) => {
-                app.set_workspace(&name);
                 // The Ribbon and Classic workspaces are the Interface
-                // Settings layouts too.
+                // Settings layouts too; the On Switch commands run last.
                 match name.as_str() {
                     "classic" => app.set_interface_layout(true),
                     "ribbon" => app.set_interface_layout(false),
                     _ => {}
                 }
+                return Some(app.switch_workspace(&name));
             }
             None => app.command_line.push_error(&crate::tr!(
                 "toolbar",

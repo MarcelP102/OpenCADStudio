@@ -11,6 +11,7 @@ pub mod command;
 pub mod edit;
 pub mod edit_command;
 pub mod edit_ribbon;
+pub mod edit_workspace;
 pub mod legacy_panels;
 pub mod merge;
 pub mod qat;
