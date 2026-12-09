@@ -214,7 +214,7 @@ pub fn delete_tab(
     }
     for workspace in &mut user.workspaces {
         if let Some(tabs) = &mut workspace.ribbon_tabs {
-            tabs.retain(|t| !t.eq_ignore_ascii_case(alias));
+            tabs.retain(|t| !t.id.eq_ignore_ascii_case(alias));
         }
     }
     Ok(())

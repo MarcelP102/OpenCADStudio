@@ -8,7 +8,8 @@ use super::{close, open, tag_of, text_element, write_kept, CUSTOM_GROUP};
 use crate::ui::cui::command::{self, CommandDef};
 use crate::ui::cui::ribbon::{PanelItem, PanelRow, RibbonPanelDef, RibbonTabDef};
 use crate::ui::cui::{
-    qat_position_key, CuiFile, Menu, MenuItem, Tool, Toolbar, ToolbarItem, ToolbarPos, Workspace,
+    qat_position_key, CuiFile, Menu, MenuItem, Tool, Toolbar, ToolbarItem, ToolbarPos, Tristate,
+    Workspace,
 };
 
 /// Where kept source text goes back, by its element name.
@@ -132,15 +133,16 @@ fn with_commands(file: &CuiFile) -> Cow<'_, CuiFile> {
 fn write_workspaces(out: &mut String, file: &CuiFile, depth: usize) {
     open(out, depth, "WorkspaceRoot", &[], false);
     open(out, depth + 1, "WorkspaceConfigRoot", &[], false);
-    for workspace in &file.workspaces {
+    for entry in file.switch_list() {
+        let display = if entry.display { "true" } else { "false" };
         open(
             out,
             depth + 2,
             "WorkspaceConfig",
-            &[("Display", "true".into())],
+            &[("Display", display.into())],
             false,
         );
-        text_element(out, depth + 3, "Name", &workspace.name);
+        text_element(out, depth + 3, "Name", &entry.name);
         close(out, depth + 2, "WorkspaceConfig");
     }
     close(out, depth + 1, "WorkspaceConfigRoot");
@@ -151,36 +153,56 @@ fn write_workspaces(out: &mut String, file: &CuiFile, depth: usize) {
 }
 
 fn write_workspace(out: &mut String, file: &CuiFile, workspace: &Workspace, depth: usize) {
-    let on_off = |on: bool| if on { "on" } else { "off" }.to_string();
-    let attrs = [
-        ("UID", workspace.name.clone()),
-        ("MenuBar", on_off(workspace.menubar)),
-        ("ToolButtonSize", workspace.button_size.key().to_string()),
-        (
-            "OcsQatPosition",
-            qat_position_key(workspace.qat_position).to_string(),
-        ),
-    ];
+    let mut attrs = vec![("UID", workspace.uid().to_string())];
+    if workspace.menubar != Tristate::Keep {
+        attrs.push(("MenuBar", workspace.menubar.on_off_key().to_string()));
+    }
+    if workspace.default {
+        attrs.push(("DefaultWorkspace", "true".to_string()));
+    }
+    attrs.push(("ToolButtonSize", workspace.button_size.key().to_string()));
+    attrs.push((
+        "OcsQatPosition",
+        qat_position_key(workspace.qat_position).to_string(),
+    ));
+    let kept: Vec<(&str, String)> = workspace
+        .attrs
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.clone()))
+        .collect();
+    attrs.extend(kept);
     open(out, depth, "Workspace", &attrs, false);
     text_element(out, depth + 1, "Name", &workspace.name);
+    if !workspace.description.is_empty() {
+        text_element(out, depth + 1, "Description", &workspace.description);
+    }
     write_kept(out, &workspace.extra, depth + 1);
-    if !file.menus.is_empty() {
-        open(out, depth + 1, "WSPopRoot", &[], false);
-        for menu in &file.menus {
-            let attrs = [
-                ("Display", "1".to_string()),
-                ("MenuGroup", file.group.clone()),
-                ("pUID", menu.alias.clone()),
-            ];
-            open(out, depth + 2, "WSPop", &attrs, true);
+    let menus: Vec<(String, bool)> = match &workspace.menus {
+        Some(menus) => menus.iter().map(|m| (m.id.clone(), m.display)).collect(),
+        None => file.menus.iter().map(|m| (m.alias.clone(), true)).collect(),
+    };
+    if !menus.is_empty() || workspace.menus.is_some() {
+        open(out, depth + 1, "WSPopRoot", &[], menus.is_empty());
+        if !menus.is_empty() {
+            for (id, display) in menus {
+                let attrs = [
+                    ("Display", if display { "1" } else { "0" }.to_string()),
+                    ("MenuGroup", file.group.clone()),
+                    ("pUID", id),
+                ];
+                open(out, depth + 2, "WSPop", &attrs, true);
+            }
+            close(out, depth + 1, "WSPopRoot");
         }
-        close(out, depth + 1, "WSPopRoot");
     }
     if !workspace.toolbars.is_empty() {
         open(out, depth + 1, "WSToolbarRoot", &[], false);
         for toolbar in &workspace.toolbars {
             let mut attrs = vec![
-                ("Display", "1".to_string()),
+                (
+                    "Display",
+                    if toolbar.display { "1" } else { "0" }.to_string(),
+                ),
                 ("pUID", toolbar.alias.clone()),
                 ("ToolbarOrient", toolbar.pos.key().to_string()),
             ];
@@ -195,33 +217,110 @@ fn write_workspace(out: &mut String, file: &CuiFile, workspace: &Workspace, dept
         }
         close(out, depth + 1, "WSToolbarRoot");
     }
+    write_panels(out, workspace, depth + 1);
     if let Some(tabs) = &workspace.ribbon_tabs {
         open(out, depth + 1, "WSRibbonRoot", &[], tabs.is_empty());
         if !tabs.is_empty() {
-            for alias in tabs {
-                open(
-                    out,
-                    depth + 2,
-                    "WSRibbonTabSourceReference",
-                    &[("TabId", alias.clone())],
-                    true,
-                );
+            for tab in tabs {
+                let mut attrs = vec![("MenuGroup", file.group.clone()), ("TabId", tab.id.clone())];
+                if !tab.display {
+                    attrs.push(("Display", "no".to_string()));
+                }
+                open(out, depth + 2, "WSRibbonTabSourceReference", &attrs, true);
             }
             close(out, depth + 1, "WSRibbonRoot");
         }
     }
-    open(out, depth + 1, "WSESWRoot", &[], false);
-    let shown = if workspace.ribbon { "yes" } else { "no" };
     open(
         out,
-        depth + 2,
-        "WSESW",
-        &[("Display", shown.into()), ("ClassName", "RIBBON".into())],
-        true,
+        depth + 1,
+        "WSOnSwitchRoot",
+        &[],
+        workspace.on_switch.is_empty(),
     );
-    write_kept(out, &workspace.panels, depth + 2);
-    close(out, depth + 1, "WSESWRoot");
+    if !workspace.on_switch.is_empty() {
+        for id in &workspace.on_switch {
+            open(out, depth + 2, "WSOnSwitch", &[], false);
+            open(out, depth + 3, "MenuItem", &[], false);
+            open(
+                out,
+                depth + 4,
+                "MacroRef",
+                &[("MenuMacroID", id.clone())],
+                true,
+            );
+            close(out, depth + 3, "MenuItem");
+            close(out, depth + 2, "WSOnSwitch");
+        }
+        close(out, depth + 1, "WSOnSwitchRoot");
+    }
     close(out, depth, "Workspace");
+}
+
+/// The ribbon's display and the panels a workspace places.
+fn write_panels(out: &mut String, workspace: &Workspace, depth: usize) {
+    open(out, depth, "WSESWRoot", &[], false);
+    if workspace.ribbon != Tristate::Keep {
+        open(
+            out,
+            depth + 1,
+            "WSESW",
+            &[
+                ("ClassName", "RIBBON".into()),
+                ("Display", workspace.ribbon.yes_no_key().into()),
+            ],
+            true,
+        );
+    }
+    for panel in &workspace.panels {
+        let mut attrs: Vec<(&str, String)> = vec![
+            ("ClassName", panel.id.clone()),
+            ("Display", panel.display.yes_no_key().to_string()),
+        ];
+        if let Some(state) = panel.state {
+            attrs.push(("Orientation", state.key().to_string()));
+        }
+        if !panel.stack.is_empty() {
+            attrs.push(("StackId", panel.stack.clone()));
+        }
+        if let Some(order) = panel.order {
+            attrs.push(("StackZOrder", order.to_string()));
+        }
+        let nums = [
+            ("dockwidth", panel.dock_width),
+            ("dockheight", panel.dock_height),
+            ("dockxval", panel.dock_x),
+            ("dockyval", panel.dock_y),
+            ("xval", panel.float_x),
+            ("yval", panel.float_y),
+            ("Width", panel.float_width),
+            ("Height", panel.float_height),
+        ];
+        for (name, value) in nums {
+            if let Some(value) = value {
+                attrs.push((name, value.to_string()));
+            }
+        }
+        for (k, v) in &panel.attrs {
+            attrs.push((k.as_str(), v.clone()));
+        }
+        let empty = panel.title.is_empty();
+        open(out, depth + 1, "WSESW", &attrs, empty);
+        if !empty {
+            text_element(out, depth + 2, "Name", &panel.title);
+            close(out, depth + 1, "WSESW");
+        }
+    }
+    for stack in &workspace.stacks {
+        let attrs = [
+            ("ActivePanel", stack.active.clone()),
+            ("Collapse", stack.collapse.clone()),
+            ("StackId", stack.id.clone()),
+        ];
+        open(out, depth + 1, "WSESWStack", &attrs, true);
+    }
+    write_kept(out, &workspace.kept_panels, depth + 1);
+    close(out, depth, "WSESWRoot");
 }
 
 /// The commands, by group in the order each group first comes.

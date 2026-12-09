@@ -120,7 +120,7 @@ impl ToolbarLayout {
     /// the file puts them.
     pub fn seed(workspace: &Workspace) -> ToolbarLayout {
         let mut layout = ToolbarLayout::default();
-        for shown in &workspace.toolbars {
+        for shown in workspace.toolbars.iter().filter(|t| t.display) {
             let placement = match Side::from_pos(shown.pos) {
                 Some(side) => Placement::Docked {
                     side,

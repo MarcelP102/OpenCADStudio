@@ -232,6 +232,7 @@ impl Cui {
         self.base = out.commands.clone();
         self.below_user = out.clone();
         let user = self.user.clone();
+        let user_list = self.user.workspace_list.as_ref();
         for command in user.commands {
             put(&mut out.commands, command, |c| &c.id);
         }
@@ -256,6 +257,7 @@ impl Cui {
         if user.qat.is_some() {
             out.qat = user.qat;
         }
+        out.workspace_list = Some(switch_list(&self.main, &self.partials, user_list, &out));
         command::resolve(&mut out);
         self.resolved = out;
     }
@@ -353,8 +355,8 @@ pub fn prefixed(partial: &CuiFile) -> CuiFile {
             }
         }
         for tab in workspace.ribbon_tabs.iter_mut().flatten() {
-            if own_tab(tab) {
-                *tab = group_alias(group, tab);
+            if own_tab(&tab.id) {
+                tab.id = group_alias(group, &tab.id);
             }
         }
     }
@@ -370,4 +372,47 @@ pub fn prefixed(partial: &CuiFile) -> CuiFile {
         }
     }
     out
+}
+
+/// The resolved switch list: the user's own when it has one, else the main
+/// file's followed by the partial files' workspaces. A workspace no list
+/// names comes at the end; a name without a workspace is dropped.
+fn switch_list(
+    main: &CuiFile,
+    partials: &[CuiFile],
+    user_list: Option<&Vec<crate::ui::cui::WsListEntry>>,
+    out: &CuiFile,
+) -> Vec<crate::ui::cui::WsListEntry> {
+    let mut list = match user_list {
+        Some(list) => list.clone(),
+        None => {
+            let mut list = main.switch_list();
+            for partial in partials {
+                list.extend(partial.switch_list());
+            }
+            list
+        }
+    };
+    list.retain(|e| e.is_separator() || out.workspace(&e.name).is_some());
+    let mut seen: Vec<String> = Vec::new();
+    list.retain(|e| {
+        if e.is_separator() {
+            return true;
+        }
+        let key = e.name.to_lowercase();
+        let first = !seen.contains(&key);
+        seen.push(key);
+        first
+    });
+    for workspace in &out.workspaces {
+        if !list
+            .iter()
+            .any(|e| e.name.eq_ignore_ascii_case(&workspace.name))
+        {
+            list.push(crate::ui::cui::WsListEntry::workspace(
+                workspace.name.clone(),
+            ));
+        }
+    }
+    list
 }

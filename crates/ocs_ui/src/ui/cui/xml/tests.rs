@@ -262,10 +262,19 @@ fn a_reference_file_reads_into_the_model() {
     // hidden, its other panels kept.
     let workspace = &file.workspaces[0];
     assert_eq!(workspace.name, "Mine");
-    assert!(workspace.menubar && !workspace.ribbon);
-    assert_eq!(workspace.toolbars.len(), 1);
-    assert_eq!(workspace.toolbars[0].alias, "TB_Draw");
-    assert_eq!(workspace.ribbon_tabs, Some(vec!["rtMine".to_string()]));
+    assert_eq!(workspace.menubar, crate::ui::cui::Tristate::On);
+    assert_eq!(workspace.ribbon, crate::ui::cui::Tristate::Off);
+    let shown: Vec<&str> = workspace
+        .toolbars
+        .iter()
+        .filter(|t| t.display)
+        .map(|t| t.alias.as_str())
+        .collect();
+    assert_eq!(shown, ["TB_Draw"]);
+    assert_eq!(
+        workspace.ribbon_tabs,
+        Some(vec![crate::ui::cui::WsRef::new("rtMine")])
+    );
     assert_eq!(workspace.panels.len(), 1);
     assert!(workspace.extra.iter().any(|raw| raw.contains("WSQuadRoot")));
 

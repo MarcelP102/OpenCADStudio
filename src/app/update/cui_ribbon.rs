@@ -410,7 +410,9 @@ impl OpenCADStudio {
                         let tab = alias.clone();
                         self.edit_cui(|user, resolved| {
                             crate::ui::cui::edit::edit_workspace(user, resolved, &workspace, |w| {
-                                w.ribbon_tabs.get_or_insert_with(Vec::new).push(tab);
+                                w.ribbon_tabs
+                                    .get_or_insert_with(Vec::new)
+                                    .push(crate::ui::cui::WsRef::new(tab));
                             })
                         });
                     }

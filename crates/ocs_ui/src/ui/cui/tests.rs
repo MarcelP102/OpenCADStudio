@@ -156,8 +156,12 @@ fn sample() -> CuiFile {
         }),
         workspaces: vec![Workspace {
             name: "classic".into(),
-            menubar: true,
-            ribbon: false,
+            id: "wsclassic".into(),
+            description: "Bars only".into(),
+            default: true,
+            menubar: Tristate::On,
+            ribbon: Tristate::Off,
+            menus: Some(vec![WsRef::new("edit"), WsRef::new("file")]),
             toolbars: vec![
                 WorkspaceToolbar {
                     alias: "draw".into(),
@@ -176,10 +180,31 @@ fn sample() -> CuiFile {
             ],
             qat_position: QatPosition::BelowRibbon,
             button_size: ButtonSize::Large,
-            ribbon_tabs: Some(vec!["MyTools".into(), "mine".into()]),
-            panels: Vec::new(),
-            extra: Vec::new(),
+            ribbon_tabs: Some(vec![WsRef::new("MyTools"), WsRef::new("mine")]),
+            panels: vec![WsPanel {
+                id: "LAYERS".into(),
+                title: "Layers".into(),
+                display: Tristate::On,
+                state: Some(PanelState::Floating),
+                float_x: Some(300.0),
+                float_y: Some(160.0),
+                float_width: Some(200.0),
+                float_height: Some(600.0),
+                ..WsPanel::default()
+            }],
+            stacks: vec![WsStack {
+                id: "RDOCK".into(),
+                active: "PROPERTIES".into(),
+                collapse: "auto".into(),
+            }],
+            on_switch: vec!["qsave".into()],
+            attrs: vec![("ScrollBars".into(), "ignore".into())],
+            ..Workspace::default()
         }],
+        workspace_list: Some(vec![
+            WsListEntry::workspace("classic"),
+            WsListEntry::separator(),
+        ]),
         ribbon_panels: vec![ribbon_sample()],
         ribbon_tabs: vec![ribbon::RibbonTabDef {
             alias: "mine".into(),
@@ -317,7 +342,9 @@ fn every_item_kind_survives_a_round_trip() {
 fn macros_with_markup_and_whitespace_are_escaped() {
     let text = write(&sample());
     assert!(text.contains("<Command>^C^C_LINE 0,0&#10;1,1&#9;</Command>"));
-    assert!(text.contains("<HelpString>Does &quot;things&quot; &lt;fast&gt; &amp; well</HelpString>"));
+    assert!(
+        text.contains("<HelpString>Does &quot;things&quot; &lt;fast&gt; &amp; well</HelpString>")
+    );
     assert!(text.contains("<Name>&amp;File</Name>"));
 }
 
@@ -358,16 +385,17 @@ fn an_unknown_element_survives_a_save() {
         file.toolbars[0].items[1],
         ToolbarItem::Kept(r#"<ToolbarControl Control="GaugeControl"/>"#.into())
     );
-    assert!(file.workspaces[0].ribbon);
-    assert_eq!(
-        file.workspaces[0].panels,
-        vec![r#"<WSESW Display="yes" ClassName="PROPERTIES"/>"#.to_string()]
-    );
+    assert_eq!(file.workspaces[0].ribbon, Tristate::On);
+    assert_eq!(file.workspaces[0].panels[0].id, "PROPERTIES");
+    assert_eq!(file.workspaces[0].panels[0].display, Tristate::On);
     assert_eq!(file.extra.len(), 3, "{:?}", file.extra);
     let saved = write(&file);
     let again = read(&saved).expect("reads the saved file");
     assert_eq!(again, file);
-    assert!(saved.contains("<QuadRoot><QuadTab ID=\"q\"/></QuadRoot>"), "{saved}");
+    assert!(
+        saved.contains("<QuadRoot><QuadTab ID=\"q\"/></QuadRoot>"),
+        "{saved}"
+    );
     assert!(saved.contains("AccelChar=\"L\""), "{saved}");
 }
 
@@ -378,7 +406,8 @@ fn a_broken_file_reports_its_line() {
     assert_eq!(err.line, 3);
     assert!(err.message.contains("UID"), "{}", err.message);
 
-    let err = read("<CustSection>\n<MenuGroup Name=\"a\">\n</CustSection>").expect_err("unbalanced");
+    let err =
+        read("<CustSection>\n<MenuGroup Name=\"a\">\n</CustSection>").expect_err("unbalanced");
     assert!(err.line >= 2, "{err}");
 
     let err = read("<CustSection><MenuGroup><MenuRoot><RibbonRoot>\n<RibbonPanelSourceCollection>\n<RibbonPanelSource UID=\"p\"><RibbonRow><RibbonCommandButton MenuMacroID=\"a\" ButtonStyle=\"Huge\"/></RibbonRow></RibbonPanelSource>\n</RibbonPanelSourceCollection></RibbonRoot></MenuRoot></MenuGroup></CustSection>")
@@ -824,7 +853,10 @@ mod commands {
     fn a_users_tool_never_depends_on_a_partial() {
         let partial = CuiFile {
             group: "ET".into(),
-            toolbars: vec![bar("blocks", vec![whole("b.x", "Group Tool", "ETGROUPTOOL")])],
+            toolbars: vec![bar(
+                "blocks",
+                vec![whole("b.x", "Group Tool", "ETGROUPTOOL")],
+            )],
             ..CuiFile::default()
         };
         let user = CuiFile {
@@ -960,4 +992,45 @@ mod shortcut_menus {
                 .all(|i| !matches!(i, MenuItem::Item(t) if t.command == "PASTEBLOCK")));
         }
     }
+}
+
+/// The user's switch list wins, with its separators; a name without a
+/// workspace drops out and a workspace no list names comes last.
+#[test]
+fn the_switch_list_merges_with_separators() {
+    let ws = |name: &str| Workspace::named(name, name);
+    let main = CuiFile {
+        workspaces: vec![ws("a"), ws("b")],
+        ..CuiFile::default()
+    };
+    let user = CuiFile {
+        workspaces: vec![ws("mine")],
+        workspace_list: Some(vec![
+            WsListEntry::workspace("b"),
+            WsListEntry::separator(),
+            WsListEntry::workspace("gone"),
+            WsListEntry::workspace("mine"),
+        ]),
+        ..CuiFile::default()
+    };
+    let cui = merge::Cui::new(main, Vec::new(), user);
+    let names: Vec<String> = cui
+        .resolved()
+        .switch_list()
+        .into_iter()
+        .map(|e| e.name)
+        .collect();
+    assert_eq!(names, ["b", workspace::SEPARATOR, "mine", "a"]);
+}
+
+/// The default workspace is the one marked so, else the first.
+#[test]
+fn the_default_workspace_is_marked_or_first() {
+    let mut file = CuiFile {
+        workspaces: vec![Workspace::named("a", "a"), Workspace::named("b", "b")],
+        ..CuiFile::default()
+    };
+    assert_eq!(file.default_workspace().map(|w| w.name.as_str()), Some("a"));
+    file.workspaces[1].default = true;
+    assert_eq!(file.default_workspace().map(|w| w.name.as_str()), Some("b"));
 }

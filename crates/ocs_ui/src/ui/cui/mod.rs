@@ -17,7 +17,10 @@ pub mod qat;
 pub mod ribbon;
 pub mod shortcut;
 pub mod store;
+pub mod workspace;
 pub mod xml;
+
+pub use workspace::{PanelState, Tristate, WsListEntry, WsPanel, WsRef, WsStack};
 
 #[cfg(test)]
 mod asset_tests;
@@ -102,6 +105,10 @@ pub struct CuiFile {
     pub shortcut_menus: Vec<Menu>,
     pub qat: Option<QatDef>,
     pub workspaces: Vec<Workspace>,
+    /// The switch list: the workspaces in order, with separators and
+    /// whether each shows. `None` when the file has none (its workspaces in
+    /// file order, all shown); a user's list replaces the ones below it.
+    pub workspace_list: Option<Vec<WsListEntry>>,
     /// The user's own ribbon panels.
     pub ribbon_panels: Vec<ribbon::RibbonPanelDef>,
     /// The user's own ribbon tabs, in tab-row order.
@@ -146,6 +153,27 @@ impl CuiFile {
         self.workspaces
             .iter()
             .find(|w| w.name.eq_ignore_ascii_case(name))
+    }
+
+    /// The switch list: its own, or the workspaces in order, all shown.
+    pub fn switch_list(&self) -> Vec<WsListEntry> {
+        match &self.workspace_list {
+            Some(list) => list.clone(),
+            None => self
+                .workspaces
+                .iter()
+                .map(|w| WsListEntry::workspace(w.name.clone()))
+                .collect(),
+        }
+    }
+
+    /// The workspace used when none is current: the one marked default,
+    /// else the first.
+    pub fn default_workspace(&self) -> Option<&Workspace> {
+        self.workspaces
+            .iter()
+            .find(|w| w.default)
+            .or_else(|| self.workspaces.first())
     }
 }
 
@@ -517,37 +545,83 @@ pub fn qat_position_from_key(key: &str) -> Option<QatPosition> {
     .find(|pos| qat_position_key(*pos).eq_ignore_ascii_case(key.trim()))
 }
 
-/// A workspace: which bars show, and where its toolbars start out.
+/// A workspace: which bars, menus, toolbars, ribbon tabs and panels show,
+/// and the commands it runs when switched to.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Workspace {
+    /// The shown name, and the one it is found by (`WSCURRENT`).
     pub name: String,
-    pub menubar: bool,
-    pub ribbon: bool,
+    /// The file's `UID`; the name when empty.
+    pub id: String,
+    pub description: String,
+    /// Used when there is no current workspace yet, and by a reset.
+    pub default: bool,
+    pub menubar: Tristate,
+    pub ribbon: Tristate,
+    /// The menus on its menu bar, in order; `None` shows the file's menus.
+    pub menus: Option<Vec<WsRef>>,
     pub toolbars: Vec<WorkspaceToolbar>,
     pub qat_position: QatPosition,
     pub button_size: ButtonSize,
-    /// The ribbon tabs of the user's it shows, by alias; `None` shows them
-    /// all.
-    pub ribbon_tabs: Option<Vec<String>>,
-    /// The docked panels it places (the file's `WSESW`), other than the
-    /// ribbon, kept as their source text.
-    pub panels: Vec<String>,
+    /// The ribbon tabs it shows, by id; `None` shows them all.
+    pub ribbon_tabs: Option<Vec<WsRef>>,
+    /// The panels it opens, closes or places (the ribbon aside).
+    pub panels: Vec<WsPanel>,
+    pub stacks: Vec<WsStack>,
+    /// Other entries of its panel list, kept as their source text.
+    pub kept_panels: Vec<String>,
+    /// The commands it runs when switched to, by id.
+    pub on_switch: Vec<String>,
+    /// Attributes this version does not use, kept for the next save.
+    pub attrs: Vec<(String, String)>,
     pub extra: Vec<String>,
 }
 
 impl Workspace {
-    /// Whether the workspace shows the user's ribbon tab `alias`.
+    /// A workspace called `name` with id `id`, showing everything.
+    pub fn named(name: impl Into<String>, id: impl Into<String>) -> Workspace {
+        Workspace {
+            name: name.into(),
+            id: id.into(),
+            ..Workspace::default()
+        }
+    }
+
+    /// The file's `UID`.
+    pub fn uid(&self) -> &str {
+        if self.id.trim().is_empty() {
+            &self.name
+        } else {
+            &self.id
+        }
+    }
+
+    /// Whether the workspace shows ribbon tab `alias`.
     pub fn shows_ribbon_tab(&self, alias: &str) -> bool {
-        self.ribbon_tabs
-            .as_ref()
-            .is_none_or(|tabs| tabs.iter().any(|t| t.eq_ignore_ascii_case(alias)))
+        self.ribbon_tabs.as_ref().is_none_or(|tabs| {
+            tabs.iter()
+                .any(|t| t.display && t.id.eq_ignore_ascii_case(alias))
+        })
+    }
+
+    /// The menus its menu bar shows, in order; `None` for all of them.
+    pub fn shown_menus(&self) -> Option<Vec<&str>> {
+        self.menus.as_ref().map(|menus| {
+            menus
+                .iter()
+                .filter(|m| m.display)
+                .map(|m| m.id.as_str())
+                .collect()
+        })
     }
 }
 
 /// A toolbar a workspace shows, and where.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct WorkspaceToolbar {
     pub alias: String,
+    /// Whether it shows (an entry that does not is kept, hidden).
+    pub display: bool,
     pub pos: ToolbarPos,
     /// Docked: the row on its side (0 at the window edge).
     pub row: u16,
@@ -556,4 +630,18 @@ pub struct WorkspaceToolbar {
     /// Floating: the top-left corner.
     pub x: f32,
     pub y: f32,
+}
+
+impl Default for WorkspaceToolbar {
+    fn default() -> Self {
+        WorkspaceToolbar {
+            alias: String::new(),
+            display: true,
+            pos: ToolbarPos::default(),
+            row: 0,
+            offset: 0.0,
+            x: 0.0,
+            y: 0.0,
+        }
+    }
 }

@@ -1,7 +1,7 @@
 //! The toolbars' state: which workspace is current and its toolbar layout.
 
 use crate::app::OpenCADStudio;
-use crate::ui::cui::ButtonSize;
+use crate::ui::cui::{ButtonSize, Tristate};
 use crate::ui::toolbars::{Placement, Side, ToolbarLayout};
 
 impl OpenCADStudio {
@@ -46,9 +46,13 @@ impl OpenCADStudio {
             return;
         };
         self.prefs.workspace = workspace.name.clone();
-        self.prefs.ribbon_closed = !workspace.ribbon;
-        self.ribbon.closed = !workspace.ribbon;
-        self.prefs.show_menu_bar = workspace.menubar;
+        if let Some(on) = workspace.ribbon.value() {
+            self.prefs.ribbon_closed = !on;
+            self.ribbon.closed = !on;
+        }
+        if let Some(on) = workspace.menubar.value() {
+            self.prefs.show_menu_bar = on;
+        }
         self.toolbars_ui.menu = None;
         self.toolbars_ui.open_list = None;
         self.show_user_ribbon();
@@ -64,7 +68,9 @@ impl OpenCADStudio {
         if title.is_empty() {
             return None;
         }
-        let name = self.find_workspace(title).unwrap_or_else(|| title.to_string());
+        let name = self
+            .find_workspace(title)
+            .unwrap_or_else(|| title.to_string());
         let layout = self.toolbar_layout().into_owned();
         let mut workspace = self
             .cui
@@ -73,11 +79,12 @@ impl OpenCADStudio {
             .cloned()
             .unwrap_or_default();
         workspace.name = name.clone();
-        workspace.menubar = self.prefs.show_menu_bar;
-        workspace.ribbon = !self.ribbon.closed;
+        workspace.menubar = Tristate::of(self.prefs.show_menu_bar);
+        workspace.ribbon = Tristate::of(!self.ribbon.closed);
         workspace.toolbars = layout.to_workspace();
         self.edit_cui(|user, _| {
-            user.workspaces.retain(|w| !w.name.eq_ignore_ascii_case(&name));
+            user.workspaces
+                .retain(|w| !w.name.eq_ignore_ascii_case(&name));
             user.workspaces.push(workspace);
             Ok(())
         })?;
@@ -685,6 +692,7 @@ impl OpenCADStudio {
 #[cfg(test)]
 mod tests {
     use crate::app::OpenCADStudio;
+    use crate::ui::cui::Tristate;
     use crate::ui::toolbars::{Msg, Placement};
 
     fn floating_zoom(app: &mut OpenCADStudio) -> Placement {
@@ -997,11 +1005,21 @@ mod tests {
         app.hide_toolbar("smooth-mesh");
         let _ = app.dispatch_command("WSSAVE My Space");
         assert_eq!(app.workspace_name(), "My Space");
-        let saved = app.cui.user().workspace("My Space").cloned().expect("saved");
-        assert!(saved.menubar && !saved.ribbon);
+        let saved = app
+            .cui
+            .user()
+            .workspace("My Space")
+            .cloned()
+            .expect("saved");
+        assert_eq!(saved.menubar, Tristate::On);
+        assert_eq!(saved.ribbon, Tristate::Off);
         assert!(saved.toolbars.iter().any(|t| t.alias == "modeling"));
         assert!(!saved.toolbars.iter().any(|t| t.alias == "smooth-mesh"));
-        assert!(app.ribbon.workspaces.iter().any(|(name, _)| name == "My Space"));
+        assert!(app
+            .ribbon
+            .workspaces
+            .iter()
+            .any(|(name, _)| name == "My Space"));
         assert_eq!(app.ribbon.current_workspace, "My Space");
 
         // Another workspace and back: its toolbars are as saved.

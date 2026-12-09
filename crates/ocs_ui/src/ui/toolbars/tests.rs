@@ -663,6 +663,7 @@ mod right_click_menu {
 fn an_unplaced_floating_toolbar_floats_over_the_drawing() {
     let unplaced = |alias: &str| WorkspaceToolbar {
         alias: alias.into(),
+        display: true,
         pos: ToolbarPos::Floating,
         row: 0,
         offset: 0.0,

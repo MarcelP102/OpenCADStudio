@@ -6,7 +6,7 @@ use iced::widget::{text_input, Space};
 use iced::{Element, Length};
 
 use super::{msg, Ctx, Msg, Node};
-use crate::ui::cui::{ControlKind, Image, Toolbar, ToolbarItem, ToolbarPos};
+use crate::ui::cui::{ControlKind, Image, Toolbar, ToolbarItem, ToolbarPos, Tristate};
 use crate::ui::dropdown_list::DropdownList;
 use crate::ui::kit;
 use crate::ui::message::Message;
@@ -446,7 +446,10 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         let Some(menu) = ctx.cui.menu(&path.0) else {
             return Vec::new();
         };
-        let changed = ctx.applied.menu(&path.0).map_or(true, |m| m.title != menu.title);
+        let changed = ctx
+            .applied
+            .menu(&path.0)
+            .map_or(true, |m| m.title != menu.title);
         return vec![
             kit::form::section(crate::tr!("cui", "menu-props")),
             kit::form::row_marked(
@@ -519,13 +522,15 @@ fn workspace_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         kit::form::section(crate::ui::cui::workspace_title(&workspace.name)),
         kit::form::check(
             crate::tr!("cui", "ws-menubar"),
-            workspace.menubar,
-            Some(msg(Msg::WorkspaceMenubar(!workspace.menubar))),
+            workspace.menubar == Tristate::On,
+            Some(msg(Msg::WorkspaceMenubar(
+                workspace.menubar != Tristate::On,
+            ))),
         ),
         kit::form::check(
             crate::tr!("cui", "ws-ribbon"),
-            workspace.ribbon,
-            Some(msg(Msg::WorkspaceRibbon(!workspace.ribbon))),
+            workspace.ribbon == Tristate::On,
+            Some(msg(Msg::WorkspaceRibbon(workspace.ribbon != Tristate::On))),
         ),
         kit::form::row(
             crate::tr!("toolbar", "menu-size"),

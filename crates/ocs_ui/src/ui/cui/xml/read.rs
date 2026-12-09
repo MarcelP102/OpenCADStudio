@@ -9,8 +9,9 @@ use crate::ui::cui::ribbon::{
     ButtonStyle, PanelItem, PanelRow, RibbonPanelDef, RibbonTabDef, SplitBehavior, SplitDef,
 };
 use crate::ui::cui::{
-    qat_position_from_key, ButtonSize, CuiFile, Flyout, Image, Menu, MenuItem, QatDef, Tool,
-    Toolbar, ToolbarItem, ToolbarPos, Workspace, WorkspaceToolbar,
+    qat_position_from_key, workspace, ButtonSize, CuiFile, Flyout, Image, Menu, MenuItem,
+    PanelState, QatDef, Tool, Toolbar, ToolbarItem, ToolbarPos, Tristate, Workspace,
+    WorkspaceToolbar, WsListEntry, WsPanel, WsRef, WsStack,
 };
 
 /// The deepest chain of submenus followed; a file whose menus refer to
@@ -61,10 +62,21 @@ impl<'a, 'input> Reader<'a, 'input> {
             })
             .collect();
         for node in std::mem::take(&mut got.workspaces) {
-            let workspace = self.workspace(node, &toolbar_alias, &mut got)?;
+            let workspace = self.workspace(node, &toolbar_alias, &file.group, &mut got)?;
             file.workspaces.push(workspace);
         }
         self.menus(&mut file, &got)?;
+        whole_menu_bars(&mut file);
+        // A list that only repeats the workspaces in order says nothing.
+        if file.workspace_list.as_ref().is_some_and(|list| {
+            list.len() == file.workspaces.len()
+                && list
+                    .iter()
+                    .zip(&file.workspaces)
+                    .all(|(e, w)| e.display && e.name == w.name)
+        }) {
+            file.workspace_list = None;
+        }
         self.shortcut_keys(&mut file, &got);
         name_places(&mut file);
         Ok(file)
@@ -76,8 +88,9 @@ impl<'a, 'input> Reader<'a, 'input> {
                 for ws in child.children().filter(Node::is_element) {
                     match ws.tag_name().name() {
                         "Workspace" => got.workspaces.push(ws),
-                        // The list of names is written anew from the workspaces.
-                        "WorkspaceConfigRoot" => {}
+                        "WorkspaceConfigRoot" => {
+                            file.workspace_list = Some(self.workspace_list(ws));
+                        }
                         _ => file.extra.push(self.raw(ws)),
                     }
                 }
@@ -391,6 +404,7 @@ impl<'a, 'input> Reader<'a, 'input> {
         &self,
         node: Node<'a, 'input>,
         toolbar_alias: &HashMap<String, String>,
+        group: &str,
         got: &mut Gathered<'a, 'input>,
     ) -> Result<Workspace, CuiError> {
         let name = child_text(node, "Name");
@@ -401,9 +415,20 @@ impl<'a, 'input> Reader<'a, 'input> {
         };
         let mut workspace = Workspace {
             name,
-            menubar: yes(attr(node, "MenuBar")),
+            id: attr(node, "UID").to_string(),
+            description: child_text(node, "Description"),
+            default: yes(attr(node, "DefaultWorkspace")),
+            menubar: Tristate::from_key(attr(node, "MenuBar")),
             ..Workspace::default()
         };
+        for a in node.attributes() {
+            match a.name() {
+                "UID" | "MenuBar" | "ToolButtonSize" | "OcsQatPosition" | "DefaultWorkspace" => {}
+                other => workspace
+                    .attrs
+                    .push((other.to_string(), a.value().to_string())),
+            }
+        }
         if let Some(text) = node.attribute("OcsQatPosition") {
             workspace.qat_position = qat_position_from_key(text)
                 .ok_or_else(|| self.error(node, format!("unknown QAT position: {text}")))?;
@@ -416,24 +441,30 @@ impl<'a, 'input> Reader<'a, 'input> {
         }
         for child in node.children().filter(Node::is_element) {
             match child.tag_name().name() {
-                "Name" => {}
+                "Name" | "Description" => {}
                 "WSPopRoot" => {
                     got.any_workspace_menus = true;
+                    let menus = workspace.menus.get_or_insert_with(Vec::new);
                     for pop in child.children().filter(|c| c.has_tag_name("WSPop")) {
                         let uid = attr(pop, "pUID").to_string();
-                        if !uid.is_empty() && !got.workspace_menus.contains(&uid) {
-                            got.workspace_menus.push(uid);
+                        if uid.is_empty() {
+                            continue;
                         }
+                        if !got.workspace_menus.contains(&uid) {
+                            got.workspace_menus.push(uid.clone());
+                        }
+                        menus.push(WsRef {
+                            id: uid,
+                            display: shown(attr(pop, "Display")),
+                        });
                     }
                 }
                 "WSToolbarRoot" => {
                     for bar in child.children().filter(|c| c.has_tag_name("WSToolbar")) {
-                        if !yes(attr(bar, "Display")) {
-                            continue;
-                        }
                         let uid = self.required(bar, "pUID")?;
                         workspace.toolbars.push(WorkspaceToolbar {
                             alias: toolbar_alias.get(&uid).cloned().unwrap_or(uid),
+                            display: yes(attr(bar, "Display")),
                             pos: ToolbarPos::from_key(attr(bar, "ToolbarOrient"))
                                 .unwrap_or_default(),
                             row: self.num_attr(bar, "dockrow", 0u16)?,
@@ -449,17 +480,33 @@ impl<'a, 'input> Reader<'a, 'input> {
                         .children()
                         .filter(|c| c.has_tag_name("WSRibbonTabSourceReference"))
                     {
-                        tabs.push(self.required(tab, "TabId")?);
+                        tabs.push(WsRef {
+                            id: self.required(tab, "TabId")?,
+                            display: shown(attr(tab, "Display")),
+                        });
                     }
                 }
                 "WSESWRoot" => {
                     for panel in child.children().filter(Node::is_element) {
-                        if panel.has_tag_name("WSESW")
-                            && attr(panel, "ClassName").eq_ignore_ascii_case("RIBBON")
-                        {
-                            workspace.ribbon = yes(attr(panel, "Display"));
-                        } else {
-                            workspace.panels.push(self.raw(panel));
+                        match panel.tag_name().name() {
+                            "WSESW" if attr(panel, "ClassName").eq_ignore_ascii_case("RIBBON") => {
+                                workspace.ribbon = Tristate::from_key(attr(panel, "Display"));
+                            }
+                            "WSESW" => workspace.panels.push(ws_panel(panel)),
+                            "WSESWStack" => workspace.stacks.push(WsStack {
+                                id: attr(panel, "StackId").to_string(),
+                                active: attr(panel, "ActivePanel").to_string(),
+                                collapse: attr(panel, "Collapse").to_string(),
+                            }),
+                            _ => workspace.kept_panels.push(self.raw(panel)),
+                        }
+                    }
+                }
+                "WSOnSwitchRoot" => {
+                    for entry in child.children().filter(|c| c.has_tag_name("WSOnSwitch")) {
+                        if let Some(id) = macro_ref(entry) {
+                            let id = workspace::command_of_ref(&id, group).to_string();
+                            workspace.on_switch.push(id);
                         }
                     }
                 }
@@ -467,6 +514,20 @@ impl<'a, 'input> Reader<'a, 'input> {
             }
         }
         Ok(workspace)
+    }
+
+    /// The switch list: the names in order, separators among them.
+    fn workspace_list(&self, node: Node<'a, 'input>) -> Vec<WsListEntry> {
+        node.children()
+            .filter(|c| c.has_tag_name("WorkspaceConfig"))
+            .filter_map(|c| {
+                let name = child_text(c, "Name");
+                (!name.trim().is_empty()).then(|| WsListEntry {
+                    name,
+                    display: c.attribute("Display").is_none_or(yes),
+                })
+            })
+            .collect()
     }
 
     /// The pull-down and right-click menus. A menu another one refers to is
@@ -597,6 +658,67 @@ pub(super) fn accelerator(node: Node<'_, '_>) -> Option<(String, String)> {
     }
     .text();
     Some((cmd, text))
+}
+
+/// A workspace that lists every menu, in the file's order, shows the
+/// file's menu bar: menus added later show there too.
+fn whole_menu_bars(file: &mut CuiFile) {
+    let all: Vec<&str> = file.menus.iter().map(|m| m.alias.as_str()).collect();
+    for workspace in &mut file.workspaces {
+        let whole = workspace.menus.as_ref().is_some_and(|menus| {
+            menus.len() == all.len()
+                && menus
+                    .iter()
+                    .zip(&all)
+                    .all(|(m, a)| m.display && m.id.eq_ignore_ascii_case(a))
+        });
+        if whole {
+            workspace.menus = None;
+        }
+    }
+}
+
+/// A `Display` that shows: anything but an explicit no.
+fn shown(text: &str) -> bool {
+    !matches!(
+        text.trim().to_ascii_lowercase().as_str(),
+        "0" | "no" | "false" | "off"
+    )
+}
+
+/// A panel a workspace places (`WSESW`).
+fn ws_panel(node: Node<'_, '_>) -> WsPanel {
+    let num = |name: &str| {
+        node.attribute(name)
+            .and_then(|v| v.trim().parse::<f32>().ok())
+    };
+    let mut panel = WsPanel {
+        id: attr(node, "ClassName").to_string(),
+        title: child_text(node, "Name"),
+        display: Tristate::from_key(attr(node, "Display")),
+        state: node.attribute("Orientation").and_then(PanelState::from_key),
+        stack: attr(node, "StackId").to_string(),
+        order: node
+            .attribute("StackZOrder")
+            .and_then(|v| v.trim().parse().ok()),
+        dock_width: num("dockwidth"),
+        dock_height: num("dockheight"),
+        dock_x: num("dockxval"),
+        dock_y: num("dockyval"),
+        float_x: num("xval"),
+        float_y: num("yval"),
+        float_width: num("Width"),
+        float_height: num("Height"),
+        ..WsPanel::default()
+    };
+    for a in node.attributes() {
+        match a.name() {
+            "ClassName" | "Display" | "Orientation" | "StackId" | "StackZOrder" | "dockwidth"
+            | "dockheight" | "dockxval" | "dockyval" | "xval" | "yval" | "Width" | "Height" => {}
+            other => panel.attrs.push((other.to_string(), a.value().to_string())),
+        }
+    }
+    panel
 }
 
 /// The command a `<MenuItem><MacroRef MenuMacroID/></MenuItem>` under

@@ -708,6 +708,7 @@ pub fn edit_workspace(
 mod tests {
     use super::super::main_cui;
     use super::super::merge::Cui;
+    use super::super::Tristate;
     use super::*;
 
     fn resolved(user: &CuiFile) -> CuiFile {
@@ -914,8 +915,11 @@ mod tests {
         assert!(user.shortcut_menus.is_empty());
         let r = resolved(&user);
 
-        edit_workspace(&mut user, &r, "classic", |w| w.ribbon = true).unwrap();
-        assert!(resolved(&user).workspace("classic").unwrap().ribbon);
+        edit_workspace(&mut user, &r, "classic", |w| w.ribbon = Tristate::On).unwrap();
+        assert_eq!(
+            resolved(&user).workspace("classic").unwrap().ribbon,
+            Tristate::On
+        );
     }
 
     /// A tree row dragged onto another takes its place: down a toolbar

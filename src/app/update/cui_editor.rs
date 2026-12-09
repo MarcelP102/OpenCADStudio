@@ -6,7 +6,7 @@ use iced::Task;
 
 use crate::app::OpenCADStudio;
 use crate::ui::cui::edit::{self, EditError};
-use crate::ui::cui::{ControlKind, CuiFile, Image, Toolbar, ToolbarItem};
+use crate::ui::cui::{ControlKind, CuiFile, Image, Toolbar, ToolbarItem, Tristate, WsRef};
 use crate::ui::message::Message;
 use crate::ui::window::cui_editor::{
     Dialog, Draft, Drag, Msg, Node, TitleFor, ToolDraft, ToolField, TreeTarget,
@@ -1546,7 +1546,7 @@ impl OpenCADStudio {
                     return Ok(Task::none());
                 };
                 self.edit_cui(|user, resolved| {
-                    edit::edit_workspace(user, resolved, &name, |w| w.menubar = on)
+                    edit::edit_workspace(user, resolved, &name, |w| w.menubar = Tristate::of(on))
                 });
             }
             Msg::WorkspaceRibbon(on) => {
@@ -1554,7 +1554,7 @@ impl OpenCADStudio {
                     return Ok(Task::none());
                 };
                 self.edit_cui(|user, resolved| {
-                    edit::edit_workspace(user, resolved, &name, |w| w.ribbon = on)
+                    edit::edit_workspace(user, resolved, &name, |w| w.ribbon = Tristate::of(on))
                 });
             }
             Msg::WorkspaceSize(size) => {
@@ -1579,6 +1579,7 @@ impl OpenCADStudio {
                         .toolbar(&alias)
                         .map(|t| crate::ui::cui::WorkspaceToolbar {
                             alias: alias.clone(),
+                            display: true,
                             pos: t.pos,
                             row: u16::MAX,
                             offset: 1.0e6,
@@ -1606,19 +1607,19 @@ impl OpenCADStudio {
                     return Ok(Task::none());
                 };
                 // The first change lists every tab, then this one changes.
-                let all: Vec<String> = self
+                let all: Vec<WsRef> = self
                     .cui
                     .resolved()
                     .ribbon_tabs
                     .iter()
-                    .map(|t| t.alias.clone())
+                    .map(|t| WsRef::new(t.alias.clone()))
                     .collect();
                 self.edit_cui(|user, resolved| {
                     edit::edit_workspace(user, resolved, &name, |w| {
                         let tabs = w.ribbon_tabs.get_or_insert(all);
-                        tabs.retain(|t| !t.eq_ignore_ascii_case(&alias));
+                        tabs.retain(|t| !t.id.eq_ignore_ascii_case(&alias));
                         if show {
-                            tabs.push(alias);
+                            tabs.push(WsRef::new(alias));
                         }
                     })
                 });
@@ -1901,7 +1902,13 @@ mod tests {
         assert_eq!(app.cui_editor.as_ref().unwrap().item, Some(0));
 
         // An Insert dialog cancelled: the next Append goes after.
-        send(&mut app, Msg::InsertBefore(Box::new(Msg::Dialog(Some(Dialog::Title(TitleFor::Toolbar, String::new()))))));
+        send(
+            &mut app,
+            Msg::InsertBefore(Box::new(Msg::Dialog(Some(Dialog::Title(
+                TitleFor::Toolbar,
+                String::new(),
+            ))))),
+        );
         send(&mut app, Msg::Dialog(None));
         editor(&mut app, Msg::AppendSeparator);
         assert!(matches!(items(&app)[1], ToolbarItem::Separator));
