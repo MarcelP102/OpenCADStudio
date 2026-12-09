@@ -64,7 +64,7 @@ pub struct StatusMenuData<'a> {
     pub tooltip_hidden: bool,
     /// The workspaces (name, title) and the one in use, for the Workspace
     /// Switching gear.
-    pub workspaces: &'a [(String, String)],
+    pub workspaces: &'a [crate::ui::cui::SwitchItem],
     pub current_workspace: &'a str,
 }
 
@@ -743,8 +743,8 @@ impl StatusBar {
         if vis(StatusPill::Workspace) {
             let title = workspaces
                 .iter()
-                .find(|(name, _)| name.eq_ignore_ascii_case(current_workspace))
-                .map_or_else(|| current_workspace.to_string(), |(_, title)| title.clone());
+                .find(|ws| ws.name.eq_ignore_ascii_case(current_workspace))
+                .map_or_else(|| current_workspace.to_string(), |ws| ws.title.clone());
             pills.push(status_menu::menu_bar(
                 menu_tip(
                     workspace_btn(config.workspace_label.then_some(title.clone())),

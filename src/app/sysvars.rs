@@ -96,6 +96,10 @@ pub(crate) const APP_VARS: &[AppVar] = &[
         run: setvar_lockui,
     },
     AppVar {
+        names: &["WSAUTOSAVE"],
+        run: setvar_wsautosave,
+    },
+    AppVar {
         names: &["HPASSOC"],
         run: setvar_hpassoc,
     },
@@ -805,6 +809,27 @@ fn setvar_lockui(
             _ => Err("SETVAR: a value from -15 to 15 required.".into()),
         },
         None => Ok((format!("LOCKUI = {}", app.prefs.lockui), false)),
+    }
+}
+
+/// WSAUTOSAVE: 1 keeps the panels, menu bar and ribbon in the workspace
+/// left on a switch; 0 leaves it as saved.
+fn setvar_wsautosave(
+    app: &mut OpenCADStudio,
+    _i: usize,
+    _name: &String,
+    value: &Option<String>,
+) -> Outcome {
+    match value.as_deref().map(str::trim) {
+        Some(v @ ("0" | "1")) => {
+            app.prefs.ws_autosave = v == "1";
+            Ok((format!("WSAUTOSAVE = {v}"), true))
+        }
+        Some(_) => Err("SETVAR: 0 or 1 required.".into()),
+        None => Ok((
+            format!("WSAUTOSAVE = {}", u8::from(app.prefs.ws_autosave)),
+            false,
+        )),
     }
 }
 

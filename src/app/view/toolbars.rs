@@ -513,13 +513,7 @@ impl OpenCADStudio {
                 )
             })
             .collect();
-        let workspaces = self
-            .cui
-            .resolved()
-            .workspaces
-            .iter()
-            .map(|w| (w.name.clone(), crate::ui::cui::workspace_title(&w.name)))
-            .collect();
+        let workspaces = self.cui.resolved().switch_items();
         crate::ui::toolbars::menu::MenuState {
             panels,
             workspaces,

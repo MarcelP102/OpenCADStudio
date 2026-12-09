@@ -1035,11 +1035,7 @@ mod tests {
         assert_eq!(saved.ribbon, Tristate::Off);
         assert!(saved.toolbars.iter().any(|t| t.alias == "modeling"));
         assert!(!saved.toolbars.iter().any(|t| t.alias == "smooth-mesh"));
-        assert!(app
-            .ribbon
-            .workspaces
-            .iter()
-            .any(|(name, _)| name == "My Space"));
+        assert!(app.ribbon.workspaces.iter().any(|ws| ws.name == "My Space"));
         assert_eq!(app.ribbon.current_workspace, "My Space");
 
         // Another workspace and back: its toolbars are as saved.

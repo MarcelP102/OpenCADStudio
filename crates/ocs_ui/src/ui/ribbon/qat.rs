@@ -1222,11 +1222,14 @@ impl Ribbon {
                 let mut rows: Vec<(String, bool, Option<Message>)> = self
                     .workspaces
                     .iter()
-                    .map(|(name, title)| {
+                    .map(|ws| {
+                        if ws.is_separator() {
+                            return (String::new(), false, None);
+                        }
                         (
-                            title.clone(),
-                            name.eq_ignore_ascii_case(&self.current_workspace),
-                            Some(Message::MenuCommand(format!("WSCURRENT {name}"))),
+                            ws.title.clone(),
+                            ws.name.eq_ignore_ascii_case(&self.current_workspace),
+                            Some(Message::MenuCommand(format!("WSCURRENT {}", ws.name))),
                         )
                     })
                     .collect();
@@ -1250,8 +1253,8 @@ impl Ribbon {
         let title = self
             .workspaces
             .iter()
-            .find(|(name, _)| name.eq_ignore_ascii_case(&self.current_workspace))
-            .map_or_else(|| self.current_workspace.clone(), |(_, title)| title.clone());
+            .find(|ws| ws.name.eq_ignore_ascii_case(&self.current_workspace))
+            .map_or_else(|| self.current_workspace.clone(), |ws| ws.title.clone());
         let btn = button(
             row![
                 iced::widget::text(title)
@@ -1287,6 +1290,12 @@ impl Ribbon {
             .into_iter()
             .enumerate()
             .map(|(idx, (label, checked, on_press))| {
+                // A workspace list's separator: a line.
+                if label.is_empty() && on_press.is_none() {
+                    return DropdownRow::header(crate::ui::kit::menu::entry(
+                        crate::ui::kit::menu::Item::Separator,
+                    ));
+                }
                 let el: Element<'_, Message> =
                     check_row(label.clone(), checked, on_press.clone()).into();
                 if let Some(msg) = on_press {

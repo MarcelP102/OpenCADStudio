@@ -1559,6 +1559,7 @@ inventory::submit!(crate::command::CommandRegistration {
         "STATUSBAR",
         "TOOLBUTTONSIZE",
         "LOCKUI",
+        "WSAUTOSAVE",
         "INTERFACESETTINGS",
         "RIBBON",
         "RIBBONCLOSE",

@@ -553,10 +553,14 @@ mod right_click_menu {
                 crate::ui::dock::PanelId::Properties,
                 true,
             )],
-            workspaces: vec![
-                ("ribbon".into(), "Ribbon".into()),
-                ("classic".into(), "Classic".into()),
-            ],
+            workspaces: ["ribbon", "classic"]
+                .into_iter()
+                .map(|name| crate::ui::cui::SwitchItem {
+                    name: name.into(),
+                    title: crate::ui::cui::workspace_title(name),
+                    description: String::new(),
+                })
+                .collect(),
             workspace: "classic".into(),
             menu_bar: true,
             status_bar: false,

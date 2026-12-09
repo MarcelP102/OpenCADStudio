@@ -381,7 +381,7 @@ pub struct Ribbon {
     pub show_viewcube: bool,
     /// The workspaces (name, title) the Quick Access Toolbar's workspace
     /// list offers, and the one in use.
-    pub workspaces: Vec<(String, String)>,
+    pub workspaces: Vec<crate::ui::cui::SwitchItem>,
     pub current_workspace: String,
     /// UCS icon (UCSICON) visibility — drives the UCS Icon button highlight.
     pub show_ucs_icon: bool,

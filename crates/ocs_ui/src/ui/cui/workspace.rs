@@ -226,3 +226,23 @@ mod tests {
         assert_eq!(command_of_ref("line", "OCS"), "line");
     }
 }
+
+/// An entry of the workspace switch lists (the Quick Access Toolbar's,
+/// the status bar's gear, the toolbars' menu): a workspace, or a
+/// separator when `name` is empty.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SwitchItem {
+    /// The workspace's name; empty for a separator.
+    pub name: String,
+    /// The name as shown.
+    pub title: String,
+    /// Its description, shown as a tooltip.
+    pub description: String,
+}
+
+impl SwitchItem {
+    /// A line between workspaces.
+    pub fn is_separator(&self) -> bool {
+        self.name.is_empty()
+    }
+}

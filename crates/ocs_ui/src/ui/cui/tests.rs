@@ -1035,3 +1035,31 @@ fn the_default_workspace_is_marked_or_first() {
     file.workspaces[1].default = true;
     assert_eq!(file.default_workspace().map(|w| w.name.as_str()), Some("b"));
 }
+
+/// The switch lists skip hidden workspaces and doubled or trailing
+/// separators, and carry each workspace's description.
+#[test]
+fn switch_items_follow_the_list() {
+    use super::{Workspace, WsListEntry};
+    let mut file = super::CuiFile::default();
+    for name in ["a", "b", "c"] {
+        let mut w = Workspace::named(name, name);
+        w.description = format!("about {name}");
+        file.workspaces.push(w);
+    }
+    let mut hidden = WsListEntry::workspace("b");
+    hidden.display = false;
+    file.workspace_list = Some(vec![
+        WsListEntry::separator(),
+        WsListEntry::workspace("a"),
+        WsListEntry::separator(),
+        hidden,
+        WsListEntry::separator(),
+        WsListEntry::workspace("c"),
+        WsListEntry::separator(),
+    ]);
+    let items = file.switch_items();
+    let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
+    assert_eq!(names, ["a", "", "c"]);
+    assert_eq!(items[2].description, "about c");
+}

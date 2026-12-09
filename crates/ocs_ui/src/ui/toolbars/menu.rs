@@ -45,7 +45,7 @@ pub struct MenuState {
     /// The palettes: title, id and whether it is open.
     pub panels: Vec<(String, crate::ui::dock::PanelId, bool)>,
     /// The workspaces: name and shown title, and the current one's name.
-    pub workspaces: Vec<(String, String)>,
+    pub workspaces: Vec<crate::ui::cui::SwitchItem>,
     pub workspace: String,
     pub menu_bar: bool,
     pub status_bar: bool,
@@ -128,9 +128,18 @@ pub fn items(
     let workspaces = state
         .workspaces
         .iter()
-        .map(|(name, title)| {
-            Item::new(title.clone(), msg(Msg::Workspace(name.clone())))
-                .mark(Mark::Radio(name.eq_ignore_ascii_case(&state.workspace)))
+        .map(|item| {
+            if item.is_separator() {
+                return Item::Separator;
+            }
+            let row = Item::new(item.title.clone(), msg(Msg::Workspace(item.name.clone()))).mark(
+                Mark::Radio(item.name.eq_ignore_ascii_case(&state.workspace)),
+            );
+            if item.description.is_empty() {
+                row
+            } else {
+                row.tip(item.description.clone())
+            }
         })
         .collect();
     let mut toolbars_row = submenu(

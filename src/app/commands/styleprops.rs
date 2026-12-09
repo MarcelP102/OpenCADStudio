@@ -174,6 +174,7 @@ impl OpenCADStudio {
                                         | "STATUSBAR"
                                         | "TOOLBUTTONSIZE"
                                         | "LOCKUI"
+                                        | "WSAUTOSAVE"
                                         | "CURSORTYPE"
                                         | "SNAPANG"
                                         | "CLIPROMPTLINES"

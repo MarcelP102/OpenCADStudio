@@ -336,6 +336,9 @@ pub struct UserSettings {
     /// LOCKUI: bit 1 locks docked toolbars, bit 4 floating ones (2 and 8,
     /// the palettes, are kept as set); a negative value suspends the lock.
     pub lockui: i16,
+    /// WSAUTOSAVE: switching to another workspace first keeps how the
+    /// panels, menu bar and ribbon are now in the one left.
+    pub ws_autosave: bool,
     /// COMMANDLINEHIDE (Ctrl+9) hid the command line; COMMANDLINE shows it.
     pub command_line_hidden: bool,
     /// The Layer Manager's column order; a hidden column is led by `-`.
@@ -985,6 +988,7 @@ impl Default for UserSettings {
             flyout_last: Default::default(),
             toolbar_button_sizes: Default::default(),
             lockui: 0,
+            ws_autosave: true,
             command_line_hidden: false,
             layer_columns: Vec::new(),
             ribbon_layers_follow_filter: false,

@@ -21,7 +21,7 @@ pub mod store;
 pub mod workspace;
 pub mod xml;
 
-pub use workspace::{PanelState, Tristate, WsListEntry, WsPanel, WsRef, WsStack};
+pub use workspace::{PanelState, SwitchItem, Tristate, WsListEntry, WsPanel, WsRef, WsStack};
 
 #[cfg(test)]
 mod asset_tests;
@@ -166,6 +166,33 @@ impl CuiFile {
                 .map(|w| WsListEntry::workspace(w.name.clone()))
                 .collect(),
         }
+    }
+
+    /// What the switch lists show, in order: the workspaces whose Display
+    /// is on, and the separators between them (never two in a row, none
+    /// first or last).
+    pub fn switch_items(&self) -> Vec<SwitchItem> {
+        let mut out: Vec<SwitchItem> = Vec::new();
+        for entry in self.switch_list().iter().filter(|e| e.display) {
+            if entry.is_separator() {
+                if out.last().is_some_and(|l| !l.is_separator()) {
+                    out.push(SwitchItem::default());
+                }
+                continue;
+            }
+            let Some(workspace) = self.workspace(&entry.name) else {
+                continue;
+            };
+            out.push(SwitchItem {
+                name: workspace.name.clone(),
+                title: workspace_title(&workspace.name),
+                description: workspace.description.clone(),
+            });
+        }
+        if out.last().is_some_and(SwitchItem::is_separator) {
+            out.pop();
+        }
+        out
     }
 
     /// The workspace used when none is current: the one marked default,

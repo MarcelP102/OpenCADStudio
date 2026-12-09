@@ -30,6 +30,10 @@ impl OpenCADStudio {
         let Some(workspace) = self.cui.resolved().workspace(name).cloned() else {
             return Task::none();
         };
+        // Switching to the one in use applies it again, as saved.
+        if self.prefs.ws_autosave && !workspace.name.eq_ignore_ascii_case(&self.workspace_name()) {
+            self.keep_workspace_state();
+        }
         let shown = self.set_workspace(&workspace.name);
         Task::batch([shown, self.run_on_switch(&workspace)])
     }
@@ -136,6 +140,42 @@ impl OpenCADStudio {
                 dock.set_group_width(side, group, width);
             }
         }
+    }
+
+    /// WSAUTOSAVE: the workspace in use keeps how its panels, menu bar and
+    /// ribbon are now (its toolbars are kept apart, always). Settings it
+    /// leaves alone ("Don't change") stay so.
+    fn keep_workspace_state(&mut self) {
+        let name = self.workspace_name();
+        let Some(before) = self.cui.resolved().workspace(&name).cloned() else {
+            return;
+        };
+        let now = self.workspace_panels_now();
+        let mut after = before.clone();
+        // Only the panels it names: the others stay out of it.
+        for panel in &mut after.panels {
+            if let Some(state) = now.iter().find(|p| p.id.eq_ignore_ascii_case(&panel.id)) {
+                let title = std::mem::take(&mut panel.title);
+                let attrs = std::mem::take(&mut panel.attrs);
+                *panel = WsPanel {
+                    title,
+                    attrs,
+                    ..state.clone()
+                };
+            }
+        }
+        if after.menubar != Tristate::Keep {
+            after.menubar = Tristate::of(self.prefs.show_menu_bar);
+        }
+        if after.ribbon != Tristate::Keep {
+            after.ribbon = Tristate::of(!self.ribbon.closed);
+        }
+        if after == before {
+            return;
+        }
+        self.edit_cui(|user, resolved| {
+            crate::ui::cui::edit::edit_workspace(user, resolved, &name, |w| *w = after)
+        });
     }
 
     /// The panels as they are now, as a workspace keeps them (WSSAVE).
@@ -301,5 +341,31 @@ mod tests {
         assert!(!running(&app));
         let _ = app.switch_workspace("ribbon");
         assert!(running(&app));
+    }
+
+    #[test]
+    fn wsautosave_keeps_the_panels_of_the_workspace_left() {
+        let mut app = app();
+        let layers = |display| WsPanel {
+            id: "LAYERS".into(),
+            display,
+            ..WsPanel::default()
+        };
+        change(&mut app, |w| w.panels = vec![layers(Tristate::Off)]);
+        let _ = app.switch_workspace("ribbon");
+        let _ = app.dock_set_open(PanelId::Layers, true);
+        // Off: the workspace stays as saved.
+        app.prefs.ws_autosave = false;
+        let _ = app.switch_workspace("classic");
+        let kept =
+            |app: &OpenCADStudio| app.cui.resolved().workspace("ribbon").unwrap().panels[0].display;
+        assert_eq!(kept(&app), Tristate::Off);
+        // On: it keeps the panel open.
+        let _ = app.switch_workspace("ribbon");
+        let _ = app.dock_set_open(PanelId::Layers, true);
+        app.prefs.ws_autosave = true;
+        let _ = app.switch_workspace("classic");
+        assert_eq!(kept(&app), Tristate::On);
+        let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 }

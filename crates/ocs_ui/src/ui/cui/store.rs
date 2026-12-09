@@ -88,6 +88,7 @@ pub fn save_user(user: &CuiFile) -> Result<(), String> {
         && user.shortcut_menus.is_empty()
         && user.qat.is_none()
         && user.workspaces.is_empty()
+        && user.workspace_list.is_none()
         && user.ribbon_panels.is_empty()
         && user.ribbon_tabs.is_empty()
         && user.extra.is_empty();

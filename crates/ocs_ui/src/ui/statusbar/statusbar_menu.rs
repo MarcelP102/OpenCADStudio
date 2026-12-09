@@ -26,21 +26,28 @@ pub fn customization_entries(config: &StatusBarConfig) -> Vec<Entry<'static>> {
 /// marked; Save Current As…, Workspace Settings…, Customize…; and whether
 /// the bar shows the workspace's name.
 pub fn workspace_entries<'a>(
-    workspaces: &[(String, String)],
+    workspaces: &[crate::ui::cui::SwitchItem],
     current: &str,
     label_shown: bool,
 ) -> Vec<Entry<'a>> {
     use crate::ui::kit::menu::{entry, Item, Mark};
     let mut out: Vec<Entry<'a>> = workspaces
         .iter()
-        .map(|(name, title)| {
-            Entry::close(entry(
-                Item::new(
-                    title.clone(),
-                    Message::MenuCommand(format!("WSCURRENT {name}")),
-                )
-                .mark(Mark::Radio(name.eq_ignore_ascii_case(current))),
-            ))
+        .map(|ws| {
+            if ws.is_separator() {
+                return Entry::stay(entry(Item::Separator));
+            }
+            let row = Item::new(
+                ws.title.clone(),
+                Message::MenuCommand(format!("WSCURRENT {}", ws.name)),
+            )
+            .mark(Mark::Radio(ws.name.eq_ignore_ascii_case(current)));
+            let row = if ws.description.is_empty() {
+                row
+            } else {
+                row.tip(ws.description.clone())
+            };
+            Entry::close(entry(row))
         })
         .collect();
     out.push(Entry::stay(entry(Item::Separator)));
