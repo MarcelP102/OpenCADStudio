@@ -128,10 +128,16 @@ pub struct CuiFile {
 }
 
 impl CuiFile {
+    /// The toolbar with alias `alias`, else the one with that ID.
     pub fn toolbar(&self, alias: &str) -> Option<&Toolbar> {
         self.toolbars
             .iter()
             .find(|t| t.alias.eq_ignore_ascii_case(alias))
+            .or_else(|| {
+                self.toolbars
+                    .iter()
+                    .find(|t| !t.uid.is_empty() && t.uid.eq_ignore_ascii_case(alias))
+            })
     }
 
     pub fn menu(&self, alias: &str) -> Option<&Menu> {
@@ -253,8 +259,12 @@ impl ToolbarPos {
 /// A toolbar definition.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Toolbar {
-    /// The name it is found by (`TOOLBAR <alias>`, flyout targets).
+    /// The name it is found by (`TOOLBAR <alias>`, flyout targets, the
+    /// toolbar places a workspace keeps).
     pub alias: String,
+    /// Its ID in the file (`tbDraw`): workspaces may refer to it by that.
+    /// Empty when the file has none; the alias is written then.
+    pub uid: String,
     /// The shown name. A shipped title is translated through
     /// `cui-toolbar-<alias>`; a user's title is shown as typed.
     pub title: String,
@@ -274,6 +284,7 @@ impl Default for Toolbar {
     fn default() -> Self {
         Toolbar {
             alias: String::new(),
+            uid: String::new(),
             title: String::new(),
             pos: ToolbarPos::Floating,
             display: false,

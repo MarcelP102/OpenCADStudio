@@ -288,11 +288,37 @@ impl Cui {
         if user.qat.is_some() {
             out.qat = user.qat;
         }
+        workspace_toolbars_by_alias(&mut out);
         out.shipped_tabs = self.shipped_tabs.clone();
         add_newer_entries(&mut out);
         out.workspace_list = Some(switch_list(&self.main, &self.partials, user_list, &out));
         command::resolve(&mut out);
         self.resolved = out;
+    }
+}
+
+/// A workspace's toolbar named by its ID (a file made elsewhere refers to
+/// the toolbars of the file below so) goes by that toolbar's alias, as the
+/// toolbar places do.
+fn workspace_toolbars_by_alias(out: &mut CuiFile) {
+    let by_uid: Vec<(String, String)> = out
+        .toolbars
+        .iter()
+        .filter(|t| !t.uid.is_empty() && !t.uid.eq_ignore_ascii_case(&t.alias))
+        .map(|t| (t.uid.clone(), t.alias.clone()))
+        .collect();
+    if by_uid.is_empty() {
+        return;
+    }
+    for workspace in &mut out.workspaces {
+        for shown in &mut workspace.toolbars {
+            if let Some((_, alias)) = by_uid
+                .iter()
+                .find(|(uid, _)| uid.eq_ignore_ascii_case(&shown.alias))
+            {
+                shown.alias = alias.clone();
+            }
+        }
     }
 }
 
@@ -359,6 +385,9 @@ pub fn prefixed(partial: &CuiFile) -> CuiFile {
     });
     for toolbar in &mut out.toolbars {
         toolbar.alias = group_alias(group, &toolbar.alias);
+        if !toolbar.uid.is_empty() {
+            toolbar.uid = group_alias(group, &toolbar.uid);
+        }
         for item in &mut toolbar.items {
             if let ToolbarItem::Flyout(flyout) = item {
                 if own(&flyout.target) {

@@ -213,7 +213,14 @@ fn write_workspace(out: &mut String, file: &CuiFile, workspace: &Workspace, dept
                     "Display",
                     if toolbar.display { "1" } else { "0" }.to_string(),
                 ),
-                ("pUID", toolbar.alias.clone()),
+                // By the toolbar's ID when it is in this file.
+                (
+                    "pUID",
+                    file.toolbars
+                        .iter()
+                        .find(|t| t.alias.eq_ignore_ascii_case(&toolbar.alias) && !t.uid.is_empty())
+                        .map_or_else(|| toolbar.alias.clone(), |t| t.uid.clone()),
+                ),
                 ("ToolbarOrient", toolbar.pos.key().to_string()),
             ];
             if toolbar.pos == ToolbarPos::Floating {
@@ -548,7 +555,14 @@ fn write_toolbar(out: &mut String, toolbar: &Toolbar, depth: usize) {
             if toolbar.display { "show" } else { "hide" }.to_string(),
         ),
         ("rows", toolbar.rows.to_string()),
-        ("UID", toolbar.alias.clone()),
+        (
+            "UID",
+            if toolbar.uid.is_empty() {
+                toolbar.alias.clone()
+            } else {
+                toolbar.uid.clone()
+            },
+        ),
         ("xval", toolbar.x.to_string()),
         ("yval", toolbar.y.to_string()),
     ];

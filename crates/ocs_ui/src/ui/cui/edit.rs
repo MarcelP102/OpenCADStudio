@@ -109,8 +109,12 @@ pub fn append_toolbar(
         return Err(EditError::BadTitle);
     }
     let alias = unique(&alias_for(title), |a| resolved.toolbar(a).is_some());
+    let uid = super::ids::new_id(super::ids::IdKind::Toolbar, title, |id| {
+        resolved.toolbar(id).is_some()
+    });
     user.toolbars.push(Toolbar {
         alias: alias.clone(),
+        uid,
         title: title.trim().to_string(),
         pos: ToolbarPos::Floating,
         display: true,

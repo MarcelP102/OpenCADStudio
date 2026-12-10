@@ -87,6 +87,7 @@ fn sample() -> CuiFile {
         toolbars: vec![
             Toolbar {
                 alias: "draw".into(),
+                uid: String::new(),
                 title: "Draw".into(),
                 pos: ToolbarPos::Left,
                 display: true,
@@ -1145,4 +1146,73 @@ fn a_later_menu_and_tab_join_a_workspace_that_lists_its_own() {
     };
     assert_eq!(ids(&w.menus), ["file", "tools", "view"]);
     assert_eq!(ids(&w.ribbon_tabs), ["home", "mesh"]);
+}
+
+mod toolbar_ids {
+    use super::super::merge::Cui;
+    use super::super::xml::{read, write};
+    use super::super::*;
+
+    fn bar(alias: &str, uid: &str) -> Toolbar {
+        Toolbar {
+            alias: alias.into(),
+            uid: uid.into(),
+            title: alias.into(),
+            ..Toolbar::default()
+        }
+    }
+
+    /// The file's UID and the alias stay apart through a write and a read,
+    /// and the toolbar is found by either.
+    #[test]
+    fn a_toolbar_keeps_its_id_apart_from_its_alias() {
+        let mut file = CuiFile {
+            toolbars: vec![bar("draw", "tbDraw")],
+            ..CuiFile::default()
+        };
+        file.workspaces.push(Workspace::named("w", "w"));
+        file.workspaces[0].toolbars.push(WorkspaceToolbar {
+            alias: "draw".into(),
+            ..WorkspaceToolbar::default()
+        });
+        let text = write(&file);
+        assert!(text.contains(r#"UID="tbDraw""#), "{text}");
+        assert!(text.contains("<Alias>draw</Alias>"), "{text}");
+        assert!(text.contains(r#"pUID="tbDraw""#), "{text}");
+        let back = read(&text).expect("reads");
+        assert_eq!(back.toolbars[0].uid, "tbDraw");
+        assert_eq!(back.toolbars[0].alias, "draw");
+        assert_eq!(back.workspaces[0].toolbars[0].alias, "draw");
+        assert!(back.toolbar("tbDraw").is_some() && back.toolbar("DRAW").is_some());
+    }
+
+    /// A workspace of the user's file that names a toolbar of the main file
+    /// by its ID goes by that toolbar's alias once merged.
+    #[test]
+    fn a_workspace_may_name_a_toolbar_of_the_file_below_by_its_id() {
+        let main = CuiFile {
+            toolbars: vec![bar("draw", "tbDraw")],
+            ..CuiFile::default()
+        };
+        let mut user = CuiFile::default();
+        user.workspaces.push(Workspace::named("mine", "mine"));
+        user.workspaces[0].toolbars.push(WorkspaceToolbar {
+            alias: "tbDraw".into(),
+            ..WorkspaceToolbar::default()
+        });
+        let cui = Cui::new(main, Vec::new(), user);
+        let shown = &cui.resolved().workspace("mine").expect("there").toolbars[0];
+        assert_eq!(shown.alias, "draw");
+    }
+
+    /// A new toolbar gets an ID that says it is one, and the alias typed
+    /// for TOOLBAR from its title.
+    #[test]
+    fn a_new_toolbar_gets_a_tb_id() {
+        let main = CuiFile::default();
+        let mut user = CuiFile::default();
+        let alias = edit::append_toolbar(&mut user, &main, "My Bar").expect("made");
+        assert_eq!(alias, "my-bar");
+        assert_eq!(user.toolbars[0].uid, "tbMyBar");
+    }
 }

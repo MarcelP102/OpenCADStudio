@@ -205,8 +205,14 @@ impl<'a, 'input> Reader<'a, 'input> {
         } else {
             alias
         };
+        // A UID that is the alias too is no ID of its own.
+        let uid = match attr(node, "UID").trim() {
+            uid if uid.eq_ignore_ascii_case(alias.trim()) => String::new(),
+            uid => uid.to_string(),
+        };
         Ok(Toolbar {
             alias,
+            uid,
             title: child_text(node, "Name"),
             pos: ToolbarPos::from_key(attr(node, "ToolbarOrient")).unwrap_or_default(),
             display: yes(attr(node, "ToolbarVisible")),
