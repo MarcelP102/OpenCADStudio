@@ -4,7 +4,7 @@
 //! one under the same id.
 
 use super::command::{for_each_tool, CommandDef};
-use super::edit::{unique, EditError};
+use super::edit::EditError;
 use super::ribbon::{PanelItem, PanelRow};
 use super::{CuiFile, MenuItem, ToolbarItem};
 
@@ -54,7 +54,7 @@ pub fn revert_command(user: &mut CuiFile, base: &[CommandDef], id: &str) -> bool
 /// A new command of the user's, "New Command" without a macro yet, filed
 /// under command group `group` (empty: under none): its id.
 pub fn new_command(user: &mut CuiFile, resolved: &CuiFile, group: &str) -> String {
-    let id = unique("new-command", |id| {
+    let id = super::ids::new_command_id("new command", |id| {
         resolved.command(id).is_some() || user.command(id).is_some()
     });
     user.commands.push(CommandDef {

@@ -18,7 +18,7 @@ use super::{CuiFile, Image, MenuItem, Tool, ToolbarItem};
 /// One command of the list.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CommandDef {
-    /// Stable once written; made from the macro (`zoom-e`).
+    /// Stable once written; made from the macro (`zoom_e`).
     pub id: String,
     /// The name buttons show as their tip and menus as their label.
     pub name: String,
@@ -85,23 +85,13 @@ pub fn plain_name(title: &str) -> String {
 }
 
 /// A new command id made from `macro_`, not one `taken` answers for:
-/// `^C^C_ZOOM _E` gives `zoom-e`, then `zoom-e-2`.
+/// `^C^C_ZOOM _E` gives `zoom_e`, then `zoom_e_2`.
 pub fn id_for(macro_: &str, taken: impl Fn(&str) -> bool) -> String {
     let mut text = macro_.trim();
     while let Some(rest) = text.strip_prefix("^C").or_else(|| text.strip_prefix("^c")) {
         text = rest;
     }
-    let mut base = String::new();
-    for c in text.chars() {
-        if c.is_ascii_alphanumeric() {
-            base.push(c.to_ascii_lowercase());
-        } else if !base.is_empty() && !base.ends_with('-') {
-            base.push('-');
-        }
-    }
-    let base = base.trim_end_matches('-');
-    let base = if base.is_empty() { "command" } else { base };
-    super::edit::unique(base, taken)
+    super::ids::new_command_id(text, taken)
 }
 
 /// Every place of `file`, in file order: the toolbars, the Quick Access

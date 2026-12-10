@@ -717,8 +717,8 @@ mod commands {
 
     #[test]
     fn ids_come_from_the_macro_and_stay_unique() {
-        assert_eq!(id_for("^C^C_ZOOM _E", |_| false), "zoom-e");
-        assert_eq!(id_for("LINE", |id| id == "line"), "line-2");
+        assert_eq!(id_for("^C^C_ZOOM _E", |_| false), "zoom_e");
+        assert_eq!(id_for("LINE", |id| id == "line"), "line_2");
         assert_eq!(id_for("  ", |_| false), "command");
         assert_eq!(plain_name("&File && Edit"), "File & Edit");
     }
@@ -790,7 +790,7 @@ mod commands {
         let kept = adopt(&mut file, &[]);
         assert_eq!(file.commands.len(), 2);
         assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].id, "line-2");
+        assert_eq!(kept[0].id, "line_2");
     }
 
     /// A new command goes into the command group the list shows.

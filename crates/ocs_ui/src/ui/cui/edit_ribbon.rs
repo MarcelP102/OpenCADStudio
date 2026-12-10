@@ -4,6 +4,7 @@
 //! it is edited, and changed there.
 
 use super::edit::{alias_for, unique, EditError};
+use super::ids::{new_id, IdKind};
 use super::ribbon::{
     row_at, row_at_mut, rows_of_mut, ButtonStyle, PanelItem, PanelRow, Part, RibbonPanelDef,
     RibbonTabDef, RowPath, SplitDef, SplitEntry, MY_TOOLS,
@@ -52,13 +53,9 @@ fn own_tab<'u>(
     user.ribbon_tabs.last_mut().ok_or(EditError::Missing)
 }
 
-/// A fresh alias for a panel or tab titled `title`.
-fn fresh_alias(resolved: &CuiFile, user: &CuiFile, title: &str, fallback: &str) -> String {
-    let base = match alias_for(title) {
-        alias if alias.is_empty() => fallback.to_string(),
-        alias => alias,
-    };
-    unique(&base, |alias| {
+/// A fresh ID for a panel or tab titled `title`.
+pub fn fresh_alias(resolved: &CuiFile, user: &CuiFile, title: &str, kind: IdKind) -> String {
+    new_id(kind, title, |alias| {
         resolved.ribbon_panel(alias).is_some()
             || resolved.ribbon_tab(alias).is_some()
             || user.ribbon_panel(alias).is_some()
@@ -100,7 +97,7 @@ pub fn fresh_tool_id(resolved: &CuiFile, alias: &str, command: &str) -> String {
 /// A new panel titled `title`, with an empty first row and its
 /// `<SLIDEOUT>` line: its alias.
 pub fn new_panel(user: &mut CuiFile, resolved: &CuiFile, title: &str) -> String {
-    let alias = fresh_alias(resolved, user, title, "panel");
+    let alias = fresh_alias(resolved, user, title, IdKind::RibbonPanel);
     user.ribbon_panels.push(RibbonPanelDef {
         alias: alias.clone(),
         title: title.to_string(),
@@ -114,7 +111,7 @@ pub fn new_panel(user: &mut CuiFile, resolved: &CuiFile, title: &str) -> String 
 /// A copy of `panel` as a new panel of the user's (Duplicate, Paste): its
 /// alias. Its tools get ids of their own.
 pub fn add_panel_copy(user: &mut CuiFile, resolved: &CuiFile, panel: &RibbonPanelDef) -> String {
-    let alias = fresh_alias(resolved, user, &panel.title, "panel");
+    let alias = fresh_alias(resolved, user, &panel.title, IdKind::RibbonPanel);
     let mut copy = panel.clone();
     copy.alias = alias.clone();
     let mut taken = ids(resolved);
@@ -150,7 +147,7 @@ pub fn add_panel_copy(user: &mut CuiFile, resolved: &CuiFile, panel: &RibbonPane
 
 /// A new tab titled `title`, without panels: its alias.
 pub fn new_tab(user: &mut CuiFile, resolved: &CuiFile, title: &str) -> String {
-    let alias = fresh_alias(resolved, user, title, "tab");
+    let alias = fresh_alias(resolved, user, title, IdKind::RibbonTab);
     user.ribbon_tabs.push(RibbonTabDef {
         alias: alias.clone(),
         title: title.to_string(),
@@ -831,14 +828,14 @@ mod tests {
         let alias = edit(&mut cui, |user, resolved| {
             new_panel(user, resolved, "My Draw")
         });
-        assert_eq!(alias, "my-draw");
+        assert_eq!(alias, "rpMyDraw");
         let panel = cui.resolved().ribbon_panel(&alias).expect("made");
         assert_eq!(panel.rows.len(), 1);
         assert_eq!(panel.slideout_from, Some(1));
         let again = edit(&mut cui, |user, resolved| {
             new_panel(user, resolved, "My Draw")
         });
-        assert_eq!(again, "my-draw-2");
+        assert_eq!(again, "rpMyDraw2");
     }
 
     #[test]

@@ -336,6 +336,15 @@ fn own_menu<'u>(
 }
 
 /// A top menu in effect: a menu-bar menu, or a right-click menu.
+/// Whether `menu` or one of its submenus has ID `alias`.
+pub fn has_menu(menu: &super::Menu, alias: &str) -> bool {
+    menu.alias.eq_ignore_ascii_case(alias)
+        || menu.items.iter().any(|item| match item {
+            super::MenuItem::Sub(sub) => has_menu(sub, alias),
+            _ => false,
+        })
+}
+
 pub fn top_menu<'f>(resolved: &'f CuiFile, alias: &str) -> Option<&'f super::Menu> {
     resolved
         .menu(alias)
@@ -410,7 +419,9 @@ pub fn append_menu(
     if !valid_title(&plain) {
         return Err(EditError::BadTitle);
     }
-    let alias = unique(&alias_for(&plain), |a| top_menu(resolved, a).is_some());
+    let alias = super::ids::new_id(super::ids::IdKind::Menu, &plain, |a| {
+        top_menu(resolved, a).is_some() || resolved.menus.iter().any(|m| has_menu(m, a))
+    });
     user.menus.push(super::Menu {
         alias: alias.clone(),
         title: title.trim().to_string(),
@@ -908,7 +919,7 @@ mod tests {
         assert!(revert_menu(&mut user, "file"));
         let r = resolved(&user);
         let alias = append_menu(&mut user, &r, "&Mine").unwrap();
-        assert_eq!(alias, "mine");
+        assert_eq!(alias, "mnMine");
     }
 
     #[test]

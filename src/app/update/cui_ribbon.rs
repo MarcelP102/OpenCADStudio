@@ -4,7 +4,6 @@
 use iced::Task;
 
 use crate::app::OpenCADStudio;
-use crate::ui::cui::edit::alias_for;
 use crate::ui::cui::edit_ribbon as er;
 use crate::ui::cui::ribbon::{ButtonStyle, PanelItem, PanelRow, Part, SplitDef, SplitEntry};
 use crate::ui::cui::{ControlKind, CuiFile, Image, Tool};
@@ -79,8 +78,13 @@ impl OpenCADStudio {
         module: &str,
         title: &str,
     ) -> Option<crate::ui::cui::ribbon::RibbonPanelDef> {
-        self.ribbon
-            .shipped_panel_copy(module, title, &alias_for(title))
+        let alias = er::fresh_alias(
+            self.cui.resolved(),
+            self.cui.user(),
+            title,
+            crate::ui::cui::ids::IdKind::RibbonPanel,
+        );
+        self.ribbon.shipped_panel_copy(module, title, &alias)
     }
 
     /// A tool for `draft` in panel `alias`.

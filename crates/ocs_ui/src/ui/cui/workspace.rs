@@ -175,18 +175,10 @@ pub struct WsStack {
     pub collapse: String,
 }
 
-/// The id a new workspace called `name` gets: `ws` and its letters and
-/// digits, made unique against `taken`.
+/// The id a new workspace called `name` gets: `ws` and its words in
+/// CamelCase, made unique against `taken`.
 pub fn new_workspace_id(name: &str, taken: impl Fn(&str) -> bool) -> String {
-    let stem: String = name.chars().filter(|c| c.is_alphanumeric()).collect();
-    let base = format!("ws{stem}");
-    if !taken(&base) {
-        return base;
-    }
-    (2..)
-        .map(|n| format!("{base}{n}"))
-        .find(|id| !taken(id))
-        .unwrap_or(base)
+    super::ids::new_id(super::ids::IdKind::Workspace, name, taken)
 }
 
 /// The command id an On Switch entry refers to, without the group in
@@ -205,7 +197,7 @@ mod tests {
 
     #[test]
     fn a_new_id_is_ws_and_the_name_made_unique() {
-        assert_eq!(new_workspace_id("asd asd", |_| false), "wsasdasd");
+        assert_eq!(new_workspace_id("asd asd", |_| false), "wsAsdAsd");
         assert_eq!(new_workspace_id("Test", |id| id == "wsTest"), "wsTest2");
     }
 

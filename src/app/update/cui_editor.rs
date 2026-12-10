@@ -1415,9 +1415,14 @@ impl OpenCADStudio {
                 if title.is_empty() {
                     return;
                 }
-                let alias = edit::unique(&format!("{}-{}", path.0, edit::alias_for(&title)), |a| {
-                    self.cui.resolved().menus.iter().any(|m| m.alias == a)
-                });
+                let alias =
+                    crate::ui::cui::ids::new_id(crate::ui::cui::ids::IdKind::Menu, &title, |a| {
+                        self.cui
+                            .resolved()
+                            .menus
+                            .iter()
+                            .any(|m| edit::has_menu(m, a))
+                    });
                 MenuItem::Sub(crate::ui::cui::Menu {
                     alias,
                     title,
