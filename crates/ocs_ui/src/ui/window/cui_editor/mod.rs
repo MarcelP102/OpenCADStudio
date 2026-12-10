@@ -748,21 +748,7 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
             .map(|page| t::nav_item(page.icon(), page.label(), *page == tab, msg(Msg::Tab(*page))))
             .collect(),
     );
-    // The page's title and what it is for; the search and the File menu
-    // on its right, for the pages with a tree.
-    let mut head = row![t::page_header(tab.label(), tab.hint()), Space::new().width(Length::Fill)]
-        .spacing(km::FORM_BUTTON_GAP)
-        .align_y(iced::Center);
-    if !matches!(tab, Tab::Keyboard | Tab::Aliases) {
-        head = head.push(
-            kit::search_field(&crate::tr!("cui", "search"), &state.search, |s| {
-                msg(Msg::Search(s))
-            })
-            .on_submit(msg(Msg::FindNext(true)))
-            .width(Length::Fixed(SEARCH_W)),
-        );
-    }
-    let head = head.push(file_menu(state, ctx.main_replaced));
+    let head = page_head(&ctx, tab);
     let tree = well(scrollable(tree::view(&ctx)).height(Length::Fill), trees_h);
     // The Command List's head stays put; its rows scroll, and only those in
     // view are built (see `tools::list`).
@@ -808,18 +794,7 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         (None, Some(note)) => kit::form::hint(note.clone(), false),
         (None, None) => Space::new().height(0).into(),
     };
-    let footer = kit::form::footer_split_active(
-        vec![kit::form::button(
-            crate::tr!("cui", "manage"),
-            msg(Msg::Dialog(Some(Dialog::Manage))),
-        )],
-        vec![
-            kit::form::button(crate::tr!("cui", "ok"), msg(Msg::Ok)),
-            kit::form::button_enabled(crate::tr!("cui", "apply"), msg(Msg::Apply), ctx.changed),
-            kit::form::button(crate::tr!("cui", "cancel"), msg(Msg::Cancel)),
-        ],
-        ctx.active,
-    );
+    let footer = footer(&ctx);
     let fill_h = if fill { Length::Fill } else { Length::Shrink };
     let content = match page(&ctx, trees_h) {
         // The keys and the aliases: a page of rows in place of the trees.
@@ -882,6 +857,43 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         .or_else(|| ctx.aliases.as_ref().and_then(super::alias_editor::reset_popup))
         .unwrap_or_else(none);
     iced::widget::stack![body, preview, menu, ask].into()
+}
+
+/// The page's title and what it is for; the search and the File menu on
+/// its right, for the pages with a tree.
+fn page_head<'a>(ctx: &Ctx<'a>, tab: Tab) -> Element<'a, Message> {
+    use crate::ui::window::cui_look as t;
+    let state = ctx.state;
+    let mut head = row![t::page_header(tab.label(), tab.hint()), Space::new().width(Length::Fill)]
+        .spacing(km::FORM_BUTTON_GAP)
+        .align_y(iced::Center);
+    if !matches!(tab, Tab::Keyboard | Tab::Aliases) {
+        head = head.push(
+            kit::search_field(&crate::tr!("cui", "search"), &state.search, |s| {
+                msg(Msg::Search(s))
+            })
+            .on_submit(msg(Msg::FindNext(true)))
+            .width(Length::Fixed(SEARCH_W)),
+        );
+    }
+    head.push(file_menu(state, ctx.main_replaced)).into()
+}
+
+/// Manage your customizations on the left; OK, Apply and Cancel on the
+/// right.
+fn footer<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
+    kit::form::footer_split_active(
+        vec![kit::form::button(
+            crate::tr!("cui", "manage"),
+            msg(Msg::Dialog(Some(Dialog::Manage))),
+        )],
+        vec![
+            kit::form::button(crate::tr!("cui", "ok"), msg(Msg::Ok)),
+            kit::form::button_enabled(crate::tr!("cui", "apply"), msg(Msg::Apply), ctx.changed),
+            kit::form::button(crate::tr!("cui", "cancel"), msg(Msg::Cancel)),
+        ],
+        ctx.active,
+    )
 }
 
 /// The Keyboard Shortcuts or Command Aliases page, on those tabs, as high
@@ -970,9 +982,9 @@ fn preview_style(theme: &iced::Theme) -> container::Style {
             radius: km::FORM_BUTTON_RADIUS.into(),
         },
         shadow: iced::Shadow {
-            color: iced::Color::from_rgba(0.0, 0.0, 0.0, 0.3),
-            offset: iced::Vector::new(0.0, 2.0),
-            blur_radius: 6.0,
+            color: iced::Color::BLACK.scale_alpha(km::FORM_SHADOW_ALPHA),
+            offset: iced::Vector::new(0.0, km::FORM_SHADOW_Y),
+            blur_radius: km::FORM_SHADOW_BLUR,
         },
         ..Default::default()
     }

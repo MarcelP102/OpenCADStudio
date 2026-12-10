@@ -190,7 +190,7 @@ pub fn new_workspace_id(name: &str, taken: impl Fn(&str) -> bool) -> String {
 }
 
 /// The command id an On Switch entry refers to, without the group in
-/// front (`BRICSCAD.line` → `line`).
+/// front (`OTHER.line` → `line`).
 pub fn command_of_ref<'a>(reference: &'a str, group: &str) -> &'a str {
     let reference = reference.trim();
     match reference.split_once('.') {
@@ -220,7 +220,7 @@ mod tests {
     #[test]
     fn an_on_switch_reference_drops_its_group() {
         assert_eq!(
-            command_of_ref("BRICSCAD.gc_coincident", "BRICSCAD"),
+            command_of_ref("OTHER.gc_coincident", "OTHER"),
             "gc_coincident"
         );
         assert_eq!(command_of_ref("line", "OCS"), "line");

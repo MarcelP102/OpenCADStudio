@@ -172,12 +172,17 @@ impl CadCommand for ValuePromptCommand {
 /// the value instead of submitting the current token.
 pub struct FreeTextValuePromptCommand {
     name: &'static str,
-    prompt: &'static str,
+    /// A fixed prompt, or one made when the command starts (its options
+    /// listed from what there is now).
+    prompt: std::borrow::Cow<'static, str>,
 }
 
 impl FreeTextValuePromptCommand {
-    pub fn new(name: &'static str, prompt: &'static str) -> Self {
-        Self { name, prompt }
+    pub fn new(name: &'static str, prompt: impl Into<std::borrow::Cow<'static, str>>) -> Self {
+        Self {
+            name,
+            prompt: prompt.into(),
+        }
     }
 }
 
@@ -187,7 +192,7 @@ impl CadCommand for FreeTextValuePromptCommand {
     }
 
     fn prompt(&self) -> String {
-        crate::t!(self.prompt).into_owned()
+        crate::t!(&self.prompt).into_owned()
     }
 
     fn input_kind(&self) -> InputKind {

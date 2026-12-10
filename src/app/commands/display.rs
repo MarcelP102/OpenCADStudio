@@ -2115,10 +2115,18 @@ pub(super) fn start_wscurrent_args(app: &mut OpenCADStudio, command_text: &str, 
 /// Bare WSCURRENT names the current workspace and asks for a new one.
 fn start_wscurrent(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let _ = start_wscurrent_args(app, command_text, i);
-    // The line above lists the workspaces to pick from.
+    // The options are the workspaces the switch lists show.
+    let names: Vec<String> = app
+        .cui
+        .resolved()
+        .switch_list()
+        .into_iter()
+        .filter(|entry| !entry.is_separator())
+        .map(|entry| crate::ui::cui::workspace_title(&entry.name))
+        .collect();
     let c = crate::command::FreeTextValuePromptCommand::new(
         "WSCURRENT",
-        "WSCURRENT  Enter new value:",
+        format!("WSCURRENT  Enter new value [{}]:", names.join("/")),
     );
     app.command_line.push_info(&c.prompt());
     app.tabs[i].active_cmd = Some(Box::new(c));

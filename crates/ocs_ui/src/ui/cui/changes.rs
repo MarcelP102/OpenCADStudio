@@ -92,9 +92,22 @@ impl Prop {
 
 /// The changes, grouped by category, by name within each.
 pub fn changes(cui: &Cui) -> Vec<Change> {
-    let base = cui.below_user();
-    let user = cui.user();
+    let (base, user) = (cui.below_user(), cui.user());
     let mut out = Vec::new();
+    file_changes(cui, &mut out);
+    workspace_changes(base, user, &mut out);
+    toolbar_and_menu_changes(base, user, &mut out);
+    ribbon_changes(base, user, &mut out);
+    command_changes(cui, &mut out);
+    out.sort_by(|a, b| {
+        (a.part.category(), a.title.to_lowercase())
+            .cmp(&(b.part.category(), b.title.to_lowercase()))
+    });
+    out
+}
+
+/// The main file put in place of the shipped one, and the loaded files.
+fn file_changes(cui: &Cui, out: &mut Vec<Change>) {
     if cui.main_replaced() {
         out.push(Change {
             part: Part::MainFile,
@@ -113,6 +126,10 @@ pub fn changes(cui: &Cui) -> Vec<Change> {
             props: vec![prop("prop-name", None, partial.group.clone())],
         });
     }
+}
+
+/// The switch list and the workspaces.
+fn workspace_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
     if let Some(list) = &user.workspace_list {
         let show = |list: &[super::WsListEntry]| {
             list.iter()
@@ -166,6 +183,11 @@ pub fn changes(cui: &Cui) -> Vec<Change> {
             ],
         });
     }
+}
+
+/// The toolbars, the menus, the right-click menus and the Quick Access
+/// Toolbar.
+fn toolbar_and_menu_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
     for toolbar in &user.toolbars {
         let before = base.toolbar(&toolbar.alias);
         if before == Some(toolbar) {
@@ -214,6 +236,26 @@ pub fn changes(cui: &Cui) -> Vec<Change> {
             });
         }
     }
+    if let Some(qat) = &user.qat {
+        let before = base.qat.as_ref();
+        if before != Some(qat) {
+            out.push(Change {
+                part: Part::Qat,
+                title: String::new(),
+                kind: kind_of(before.is_some()),
+                positional: false,
+                props: vec![prop(
+                    "manage-entries",
+                    before.map(|q| q.items.len().to_string()),
+                    qat.items.len().to_string(),
+                )],
+            });
+        }
+    }
+}
+
+/// The ribbon's tabs and panels.
+fn ribbon_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
     for tab in &user.ribbon_tabs {
         let before = base.ribbon_tab(&tab.alias);
         if before == Some(tab) {
@@ -262,22 +304,11 @@ pub fn changes(cui: &Cui) -> Vec<Change> {
             ],
         });
     }
-    if let Some(qat) = &user.qat {
-        let before = base.qat.as_ref();
-        if before != Some(qat) {
-            out.push(Change {
-                part: Part::Qat,
-                title: String::new(),
-                kind: kind_of(before.is_some()),
-                positional: false,
-                props: vec![prop(
-                    "manage-entries",
-                    before.map(|q| q.items.len().to_string()),
-                    qat.items.len().to_string(),
-                )],
-            });
-        }
-    }
+}
+
+/// The commands of the Command List.
+fn command_changes(cui: &Cui, out: &mut Vec<Change>) {
+    let user = cui.user();
     for command in &user.commands {
         let before = cui
             .base_commands()
@@ -310,11 +341,6 @@ pub fn changes(cui: &Cui) -> Vec<Change> {
             ],
         });
     }
-    out.sort_by(|a, b| {
-        (a.part.category(), a.title.to_lowercase())
-            .cmp(&(b.part.category(), b.title.to_lowercase()))
-    });
-    out
 }
 
 /// Take the user's change to `part` back out of the user's file: the

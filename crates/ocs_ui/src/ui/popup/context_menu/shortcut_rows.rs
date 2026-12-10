@@ -246,22 +246,7 @@ impl Build<'_> {
 
     /// A tool's row now, or none (Repeat before any command ran).
     fn item(&self, tool: &Tool) -> Option<MenuItem> {
-        // A macro that cancels (or runs transparently) and types a command
-        // and its answers is that command line (`^C^C_OFFSET` → `OFFSET`,
-        // `'_ZOOM;_DYNAMIC` → `'ZOOM DYNAMIC`); the rows below know it so.
-        // Point input such as `_endp` keeps its own form, and a macro with
-        // pauses, LISP or spaces inside an answer runs whole as a macro.
-        let plain = match tool.command.trim() {
-            ";" | "^C" | "^C^C;" => None,
-            command if command.starts_with(['^', '*', '\'']) => cui::xml::macro_rows(command)
-                .filter(|run| {
-                    run.rows
-                        .iter()
-                        .all(|row| !row.contains(char::is_whitespace))
-                })
-                .and_then(|_| cui::xml::macro_as_line(command)),
-            _ => None,
-        };
+        let plain = plain_macro(&tool.command);
         let macro_ = plain.as_deref().unwrap_or(tool.command.trim());
         let upper = macro_.to_ascii_uppercase();
         let (label, mnemonic) = label_of(&tool.title);
@@ -388,21 +373,53 @@ impl Build<'_> {
                     .command_icon(&verb)
                     .enabled((self.known)(macro_));
                 if let Some((selection, clipboard, isolated, block, ..)) = idle {
-                    let applies = match verb.as_str() {
-                        "CUTCLIP" | "COPYCLIP" | "COPYBASE" | "CUTBASE" | "ISOLATEOBJECTS"
-                        | "HIDEOBJECTS" => selection,
-                        "PASTECLIP" | "PASTEBLOCK" | "PASTEORIG" => clipboard,
-                        "UNISOLATEOBJECTS" => isolated,
-                        "RESETBLOCK" => block == Some(true),
-                        _ => true,
-                    };
-                    let enabled = item.enabled && applies;
+                    let enabled =
+                        item.enabled && applies_now(&verb, selection, clipboard, isolated, block);
                     item = item.enabled(enabled);
                 }
                 item
             }
         };
         Some(item)
+    }
+}
+
+/// The command line a macro that cancels (or runs transparently) and types
+/// a command and its answers stands for (`^C^C_OFFSET` → `OFFSET`,
+/// `'_ZOOM;_DYNAMIC` → `'ZOOM DYNAMIC`); the rows know it so. Point input
+/// such as `_endp` keeps its own form, and a macro with pauses, LISP or
+/// spaces inside an answer runs whole as a macro (`None`).
+fn plain_macro(command: &str) -> Option<String> {
+    match command.trim() {
+        ";" | "^C" | "^C^C;" => None,
+        command if command.starts_with(['^', '*', '\'']) => cui::xml::macro_rows(command)
+            .filter(|run| {
+                run.rows
+                    .iter()
+                    .all(|row| !row.contains(char::is_whitespace))
+            })
+            .and_then(|_| cui::xml::macro_as_line(command)),
+        _ => None,
+    }
+}
+
+/// Whether the idle menu's `verb` applies now: a clipboard command needs a
+/// selection or something to paste, and so on.
+fn applies_now(
+    verb: &str,
+    selection: bool,
+    clipboard: bool,
+    isolated: bool,
+    block: Option<bool>,
+) -> bool {
+    match verb {
+        "CUTCLIP" | "COPYCLIP" | "COPYBASE" | "CUTBASE" | "ISOLATEOBJECTS" | "HIDEOBJECTS" => {
+            selection
+        }
+        "PASTECLIP" | "PASTEBLOCK" | "PASTEORIG" => clipboard,
+        "UNISOLATEOBJECTS" => isolated,
+        "RESETBLOCK" => block == Some(true),
+        _ => true,
     }
 }
 
