@@ -4345,9 +4345,9 @@
       </MenuMacro>
       <MenuMacro UID="createparcel">
         <Macro>
-          <Name>Create Parcel</Name>
-          <Command>^C^C_CREATEPARCEL</Command>
-          <CLICommand>CREATEPARCEL</CLICommand>
+          <Name>Parcel Creation Tools</Name>
+          <Command>^C^C_CREATEPARCELBYLAYOUT</Command>
+          <CLICommand>CREATEPARCELBYLAYOUT</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="createassembly">
