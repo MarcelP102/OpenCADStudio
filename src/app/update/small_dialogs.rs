@@ -81,7 +81,9 @@ impl OpenCADStudio {
                 header.angle_direction = i16::from(state.clockwise);
                 // A base angle that will not parse is a half-finished edit, not
                 // an instruction to move zero — leave the drawing's own value.
-                if let Ok(degrees) = state.base_angle.trim().parse::<f64>() {
+                if let Some(degrees) =
+                    crate::entities::common::parse_typed_degrees(&state.base_angle)
+                {
                     header.angle_base = degrees.to_radians();
                 }
                 let units_before = header.insertion_units;
@@ -220,14 +222,22 @@ impl OpenCADStudio {
 
 impl OpenCADStudio {
     pub(super) fn update_named_parameters(&mut self, msg: NamedParametersMsg) -> Task<Message> {
+        self.named_parameter_editor_error = None;
         match msg {
             NamedParametersMsg::Open => {
                 let i = self.active_tab;
+                let doc = &self.tabs[i].scene.session.document;
+                let mut readers = std::collections::HashMap::new();
+                for (_, link) in crate::entities::property_link::drawing_links(doc) {
+                    *readers.entry(link.name).or_insert(0) += 1;
+                }
                 self.named_parameter_editor_rows = self.tabs[i]
                     .scene
                     .named_parameters()
                     .iter()
                     .map(|p| crate::ui::window::named_parameters::ParamEditorRow {
+                        original_name: Some(p.name.clone()),
+                        property_readers: readers.get(p.name.as_str()).copied().unwrap_or(0),
                         name: p.name.clone(),
                         formula: p.source.clone(),
                     })
@@ -604,10 +614,15 @@ impl OpenCADStudio {
                 Task::none()
             }
             action @ (AutoConstrainMsg::Apply | AutoConstrainMsg::Ok) => {
-                let distance = self.auto_constrain.auto_constrain_distance_input.trim().parse::<f64>();
-                let angle = self.auto_constrain.auto_constrain_angle_input.trim().parse::<f64>();
+                // The distance tolerance is a length; the angle tolerance is in degrees.
+                let distance = crate::entities::common::parse_typed_length(
+                    &self.auto_constrain.auto_constrain_distance_input,
+                );
+                let angle = crate::entities::common::parse_typed_degrees(
+                    &self.auto_constrain.auto_constrain_angle_input,
+                );
                 match (distance, angle) {
-                    (Ok(distance), Ok(angle))
+                    (Some(distance), Some(angle))
                         if distance.is_finite()
                             && distance >= 0.0
                             && angle.is_finite()

@@ -35,7 +35,9 @@ pub use context_tools::{
     UnderlayContext,
 };
 use widgets::{StyleContext, *};
-pub use widgets::{history_base, set_tool_enabled, tool_enabled, REDO_HISTORY_ID, UNDO_HISTORY_ID};
+pub use widgets::{
+    history_base, set_disabled_tools, tool_enabled, REDO_HISTORY_ID, UNDO_HISTORY_ID,
+};
 mod app_menu;
 mod collapse;
 mod floating;
@@ -91,6 +93,7 @@ fn dropdown_header(id: &str) -> Option<&'static str> {
 fn dropdown_breaks(id: &str) -> &'static [&'static str] {
     match id {
         "SURFACES_DROPDOWN" => &["CREATESURFACEGRIDFROMDEM", "CREATEDETACHEDGRADINGSURF"],
+        "PARCEL_DROPDOWN" => &["CREATEPARCELFROMOBJECTS"],
         _ => &[],
     }
 }
@@ -2648,7 +2651,7 @@ impl Ribbon {
             .padding([6, 10])
         };
         let state_manager = column![
-            footer_row(format!("{}…", t!("Layer Manager")), Message::MenuCommand("LAYER".into())),
+            footer_row(format!("{}…", t!("Layer Manager")), Message::MenuCommand("LAYERS".into())),
             footer_row(
                 t!("Layer State Manager…").into_owned(),
                 Message::LayerState(LayerStateMsg::ManagerOpen),

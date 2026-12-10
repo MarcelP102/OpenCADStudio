@@ -1221,14 +1221,49 @@ inventory::submit!(crate::app::commands::AppCommandStart {
     start: start_stlout,
 });
 
-/// FBXEXPORT — export 3D meshes to FBX for visualisation tools
-fn start_fbxexport(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    Some(Task::done(Message::ModelExchange(ModelExchangeMsg::FbxExport)))
+/// FBXEXPORT — export 3D meshes to FBX for visualisation tools. The file
+/// comes from the save dialog, or with FILEDIA 0 from the command line.
+fn start_fbxexport(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
+    if crate::sys::file_dia() {
+        return Some(Task::done(Message::ModelExchange(ModelExchangeMsg::FbxExport)));
+    }
+    let command = crate::command::FreeTextValuePromptCommand::new("FBXEXPORT", "Enter FBX file name:");
+    app.command_line.push_info(&command.prompt());
+    app.tabs[i].active_cmd = Some(Box::new(command));
+    Some(Task::none())
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {
     names: &["FBXEXPORT", "EXPORTFBX"],
     start: start_fbxexport,
+});
+
+/// FBXEXPORT with the file named after it (a script, the automation
+/// server, or the FILEDIA 0 prompt): exports there without a dialog.
+fn start_fbxexport_file(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
+    let rest = command_text.split_once(' ').map_or("", |(_, rest)| rest.trim().trim_matches('"'));
+    if rest.is_empty() {
+        return Some(Task::none());
+    }
+    if app.tabs[i].scene.models.meshes.is_empty() {
+        app.command_line.push_error(crate::t!("FBXEXPORT: no 3D mesh data in this drawing.").as_ref());
+        return Some(Task::none());
+    }
+    let mut path = std::path::PathBuf::from(rest);
+    if path.extension().is_none() {
+        path.set_extension("fbx");
+    }
+    Some(Task::done(Message::ModelExchange(ModelExchangeMsg::FbxExportPath(Some(path)))))
+}
+
+inventory::submit!(crate::app::commands::AppCommandPrefix {
+    prefix: "FBXEXPORT ",
+    start: start_fbxexport_file,
+});
+
+inventory::submit!(crate::app::commands::AppCommandPrefix {
+    prefix: "EXPORTFBX ",
+    start: start_fbxexport_file,
 });
 
 /// ── Plot Style Editor GUI ─────────────────────────────────────
@@ -2077,9 +2112,22 @@ pub(super) fn start_wscurrent_args(app: &mut OpenCADStudio, command_text: &str, 
     Some(Task::none())
 }
 
+/// Bare WSCURRENT names the current workspace and asks for a new one.
+fn start_wscurrent(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
+    let _ = start_wscurrent_args(app, command_text, i);
+    // The line above lists the workspaces to pick from.
+    let c = crate::command::FreeTextValuePromptCommand::new(
+        "WSCURRENT",
+        "WSCURRENT  Enter new value:",
+    );
+    app.command_line.push_info(&c.prompt());
+    app.tabs[i].active_cmd = Some(Box::new(c));
+    Some(app.finish_dispatch(command_text))
+}
+
 inventory::submit!(crate::app::commands::AppCommandStart {
     names: &["WSCURRENT"],
-    start: start_wscurrent_args,
+    start: start_wscurrent,
 });
 
 inventory::submit!(crate::app::commands::AppCommandPrefix {
@@ -2296,28 +2344,22 @@ fn start_scalelistedit_args(app: &mut OpenCADStudio, command_text: &str, i: usiz
                 None => (arg, arg),
             };
             match ratio.split_once(':') {
-                Some((p, d)) => {
-                    match (p.trim().parse::<f64>(), d.trim().parse::<f64>()) {
-                        (Ok(paper), Ok(drawing)) if paper > 0.0 && drawing > 0.0 => {
-                            app.push_undo_snapshot(i, "SCALELISTEDIT");
-                            if app.tabs[i].scene.add_scale(arg, paper, drawing) {
-                                app.tabs[i].dirty = true;
-                                app.command_line.push_output(
-                                    crate::tf!("Added annotation scale {arg}.")
-                                        .as_ref(),
-                                );
-                            } else {
-                                app.command_line.push_info(
-                                    crate::tf!("Scale {arg} already exists.").as_ref(),
-                                );
-                            }
+                Some((p, d)) => match (scale_ratio_side(p), scale_ratio_side(d)) {
+                    (Ok(paper), Ok(drawing)) if paper > 0.0 && drawing > 0.0 => {
+                        app.push_undo_snapshot(i, "SCALELISTEDIT");
+                        if app.tabs[i].scene.add_scale(arg, paper, drawing) {
+                            app.tabs[i].dirty = true;
+                            app.command_line
+                                .push_output(crate::tf!("Added annotation scale {arg}.").as_ref());
+                        } else {
+                            app.command_line
+                                .push_info(crate::tf!("Scale {arg} already exists.").as_ref());
                         }
-                        _ => app.command_line.push_error(
-                            crate::t!("SCALELISTEDIT ADD: use a ratio like 1:50.")
-                                .as_ref(),
-                        ),
                     }
-                }
+                    _ => app.command_line.push_error(
+                        crate::t!("SCALELISTEDIT ADD: use a ratio like 1:50.").as_ref(),
+                    ),
+                },
                 None => app.command_line.push_error(
                     crate::t!("SCALELISTEDIT ADD: use a ratio like 1:50.").as_ref(),
                 ),
@@ -2412,13 +2454,20 @@ fn start_table_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
         Field(usize, usize, document::Handle),
     }
     let words: Vec<&str> = rest.split_whitespace().collect();
+    // Row and column numbers are counts; heights and widths lengths.
     let integer = |index: usize| {
+        words.get(index).and_then(|value| {
+            crate::entities::entry::parse_entry(value, crate::entities::entry::EntryKind::Count)
+                .ok()
+                .filter(|n| *n >= 0.0)
+                .map(|n| n as usize)
+        })
+    };
+    let real = |index: usize| {
         words
             .get(index)
-            .and_then(|value| value.parse::<usize>().ok())
+            .and_then(|value| crate::entities::common::parse_length(value))
     };
-    let real =
-        |index: usize| words.get(index).and_then(|value| value.parse::<f64>().ok());
     let action = match words
         .first()
         .map(|word| word.to_ascii_uppercase())
@@ -4451,6 +4500,11 @@ inventory::submit!(crate::app::commands::AppCommandMatch {
     start: start_annoupdate_any_case,
 });
 
+/// One side of a typed scale ratio (`1:50`, `1:=2*25`): a factor.
+fn scale_ratio_side(text: &str) -> Result<f64, crate::entities::entry::EntryError> {
+    crate::entities::entry::parse_entry(text, crate::entities::entry::EntryKind::Scalar)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::app::OpenCADStudio;
@@ -4721,6 +4775,7 @@ mod tests {
             edge_vert_colors: Vec::new(),
             curved_gens: Default::default(),
             metrics: Default::default(),
+            brep_snaps: None,
             world_aabb: [0.0; 4],
             z_aabb: [0.0; 2],
             instance_source: None,

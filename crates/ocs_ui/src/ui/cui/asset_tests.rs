@@ -270,7 +270,7 @@ fn the_menus_keep_every_command_of_the_menu_bar() {
     for menu in &main().menus {
         walk(&menu.items, &mut commands, &mut generated);
     }
-    assert_eq!((commands, generated), (375, 2));
+    assert_eq!((commands, generated), (377, 2));
 }
 
 /// The shipped file holds its command list: every place refers to a

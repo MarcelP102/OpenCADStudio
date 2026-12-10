@@ -128,6 +128,7 @@ impl OpenCADStudio {
             Message::TraverseAdjustSettings(message) => self.on_traverse_adjust_settings(message),
             Message::PointTool(message) => self.on_point_tool(message),
             Message::SurfaceDialog(message) => self.on_surface_dialog(message),
+            Message::ParcelDialog(message) => self.on_parcel_dialog(message),
             Message::MTextDialog(message) => self.on_mtext_dialog(message),
             Message::HyperlinkDialog(message) => self.update_hyperlink_dialog(message),
             Message::Spell(message) => self.update_spell(message),
@@ -284,6 +285,7 @@ impl OpenCADStudio {
             Message::DocTab(msg) => self.update_doc_tab(msg),
             Message::Window(msg) => self.update_window(msg),
             Message::CommandInput(s) => {
+                self.command_line.typed_at = Some(iced::time::Instant::now());
                 // Keys typed faster than a redraw (a keyboard macro) reach the
                 // field computed on the text it last drew: keep the text the
                 // other keys already added and append only the new part.
@@ -333,8 +335,18 @@ impl OpenCADStudio {
                 // token, a pasted `LINE 0,0 10,10`, or API-fed text all run their
                 // spaces as step separators. A leading `>` or `(` keeps spaces
                 // literal, as does an active free-form text prompt.
+                // The "Typed numbers" choice: at a point, distance or angle
+                // step a typed space is part of the entry (`2 m`, `9 1/2"`).
+                // A paste (more than one character at once) and a space on an
+                // empty entry still submit as above.
+                let typed_by_key = s.chars().count() <= self.command_line.input.chars().count() + 1;
+                let keep_spaces =
+                    typed_by_key && !s.trim().is_empty() && self.space_types_into_entry();
+                if keep_spaces && s.contains(' ') {
+                    self.command_line.typed_spaces = true;
+                }
                 let sweep = self.sync_active_field_if_any();
-                if !text_with_spaces && !literal && s.contains(' ') {
+                if !text_with_spaces && !literal && !keep_spaces && s.contains(' ') {
                     self.command_line.input = s;
                     return Task::batch(vec![sweep, self.on_command_submit()]);
                 }

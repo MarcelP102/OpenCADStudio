@@ -119,7 +119,12 @@ impl OpenCADStudio {
             &self.tabs[i].scene.session.document,
             handle,
         ));
-        sections.extend(crate::entities::civil::properties(entity, &self.tabs[i].scene.session.document));
+        // The civil rows (a parcel's address and tax id among them) come
+        // before the record's raw field dump, so they show without scrolling.
+        let civil = crate::entities::civil::properties(entity, &self.tabs[i].scene.session.document);
+        let raw = crate::t!("Record Fields");
+        let at = sections.iter().position(|s| s.title == raw.as_ref()).unwrap_or(sections.len());
+        sections.splice(at..at, civil);
 
         // Turn the Material row into an editable picker: the source
         // options (ByLayer / ByBlock) plus every named material the
@@ -531,7 +536,7 @@ impl OpenCADStudio {
                         .iter()
                         .position(|p| p.field == "x_scale")
                         .unwrap_or(xi.min(section.props.len()));
-                    section.props[xi] = crate::entities::common::edit_prop(
+                    section.props[xi] = crate::entities::common::edit_factor_prop(
                         t!("Scale").as_ref(),
                         "u_scale",
                         ins.x_scale(),
@@ -3719,6 +3724,43 @@ filter={:.1} local={:.1} aggregate={:.1} entities={}",
             } else {
                 &property_handles
             };
+            if !self.tabs[i].scene.named_parameters().is_empty() {
+                let doc = &self.tabs[i].scene.session.document;
+                let entities: Vec<_> = property_handles.iter().filter_map(|h| doc.get_entity(*h)).collect();
+                if let Some((first, rest)) = entities.split_first() {
+                    use crate::entities::property_link::{links, Target};
+                    let parameters = self.tabs[i].scene.named_parameters();
+                    for row in panel.sections.iter().flat_map(|section| &section.props) {
+                        let Some(target) = Target::for_field(first, row.field) else {
+                            continue;
+                        };
+                        let linkable = entities.iter().all(|entity| {
+                            Target::for_field(entity, row.field) == Some(target)
+                                && (target != Target::MTextHeight
+                                    || !crate::entities::annotative::is_annotative(doc, entity))
+                        });
+                        if matches!(
+                            row.value,
+                            PropValue::EditText(_) | PropValue::EditNumber(..)
+                        ) && linkable
+                        {
+                            panel.property_links.insert(row.field, None);
+                        }
+                    }
+                    // A multiple selection shows a source only when every object shares it.
+                    for link in links(doc, first).filter(|link| parameters.contains(link.name)) {
+                        let shared = rest.iter().all(|entity| {
+                            links(doc, entity)
+                                .any(|other| other.target == link.target && other.name == link.name)
+                        });
+                        if shared {
+                            panel
+                                .property_links
+                                .insert(link.target.field(), Some(link.name.to_owned()));
+                        }
+                    }
+                }
+            }
             let locked_only = !property_handles.is_empty()
                 && property_handles
                     .iter()
@@ -4655,6 +4697,23 @@ handles={handles_ms:.1} panel={:.1} ribbon={ribbon_ms:.1} tail={:.1} selected={}
         self.commit_entity_handle_with_policies(entity, false, true, false, true)
     }
 
+    /// Keeps the entity's own appearance (colour, linetype, lineweight,
+    /// linetype scale, creation styles); the layer is kept only when
+    /// `preserve_layer`, otherwise the current one is applied.
+    pub(super) fn commit_entity_handle_keep_appearance(
+        &mut self,
+        mut entity: document::EntityType,
+        preserve_layer: bool,
+    ) -> Option<Handle> {
+        // The general rule keeps an entity's own layer when the current layer
+        // is "0"; a copy asked onto the current layer must land there anyway.
+        if !preserve_layer {
+            let layer = self.tabs[self.active_tab].active_layer.clone();
+            entity.as_entity_mut().set_layer(layer);
+        }
+        self.commit_entity_handle_with_policies(entity, false, true, true, true)
+    }
+
     pub(super) fn commit_entity_handle_preserve_style(
         &mut self,
         entity: document::EntityType,
@@ -4876,6 +4935,19 @@ handles={handles_ms:.1} panel={:.1} ribbon={ribbon_ms:.1} tail={:.1} selected={}
             dimension.base_mut().style_name = style_name;
         }
 
+        // The xdata the new object carries (a plugin made it with some) must name
+        // applications the drawing lists, or a saved file loses the xdata.
+        let xdata_apps: Vec<String> = entity
+            .common()
+            .extended_data
+            .records()
+            .iter()
+            .map(|record| record.application_name.clone())
+            .collect();
+        for app in &xdata_apps {
+            self.tabs[i].scene.session.ensure_app_id(app);
+        }
+
         // Smart centre objects carry their own drawing-level creation style.
         // Apply it after the generic ribbon style so ordinary LINE entities
         // keep the existing path while centre lines honour their settings.
@@ -4966,6 +5038,32 @@ handles={handles_ms:.1} panel={:.1} ribbon={ribbon_ms:.1} tail={:.1} selected={}
                     &self.tabs[i].scene.session.document,
                     &entity,
                 );
+        // A newly placed annotative block reference keeps the scale typed for
+        // it on paper; the drawing stores its model size at the scale it is
+        // placed at (as the reference application does: 0.1 for scale 1 at a
+        // 1000/100 metre scale), and that scale's record copies it.
+        if needs_annotation_context {
+            if let document::EntityType::Insert(insert) = &mut entity {
+                if insert.common.xdictionary_handle.is_none() {
+                    let model_per_paper = self.tabs[i]
+                        .scene
+                        .creation_annotation_scale_handle()
+                        .and_then(|scale| {
+                            match self.tabs[i].scene.session.document.objects.get(&scale) {
+                                Some(document::objects::ObjectType::Scale(scale)) => {
+                                    Some(scale.inverse_factor())
+                                }
+                                _ => None,
+                            }
+                        })
+                        .filter(|factor| factor.is_finite() && *factor > 1.0e-12);
+                    // About the insertion point, so its attributes follow.
+                    if let Some(factor) = model_per_paper {
+                        apply_insert_unit_scale(insert, factor);
+                    }
+                }
+            }
+        }
 
         let new_handle = if matches!(&entity, document::EntityType::Viewport(_))
             && self.tabs[i].scene.session.current_layout != "Model"
@@ -5084,6 +5182,7 @@ fn make_sections_read_only(
             PropValue::ReadOnly(value)
             | PropValue::ReadOnlyWithTooltip { value, .. }
             | PropValue::EditText(value)
+            | PropValue::EditNumber(value, _)
             | PropValue::PlainText(value)
             | PropValue::Hyperlink(value)
             | PropValue::LayerChoice(value)
@@ -5549,6 +5648,14 @@ fn merge_prop_value(
         (PropValue::EditText(_), PropValue::EditText(_)) => {
             PropValue::EditText(VARIES_LABEL.into())
         }
+        (PropValue::EditNumber(_, kind), PropValue::EditNumber(_, other)) if kind == other => {
+            PropValue::EditNumber(VARIES_LABEL.into(), *kind)
+        }
+        // The same field built as a checked and an unchecked number row.
+        (
+            PropValue::EditText(_) | PropValue::EditNumber(..),
+            PropValue::EditText(_) | PropValue::EditNumber(..),
+        ) => PropValue::EditText(VARIES_LABEL.into()),
         (PropValue::PlainText(_), PropValue::PlainText(_)) => {
             PropValue::PlainText(VARIES_LABEL.into())
         }
@@ -5807,8 +5914,9 @@ fn dynamic_dimension_sections(
                 match property.field {
                     "associative" => property.value = PropValue::ReadOnly("No".to_string()),
                     "text_override" => {
-                        if let PropValue::PlainText(text) | PropValue::EditText(text) =
-                            &property.value
+                        if let PropValue::PlainText(text)
+                        | PropValue::EditText(text)
+                        | PropValue::EditNumber(text, _) = &property.value
                         {
                             property.value = PropValue::ReadOnly(text.clone());
                         }
@@ -5887,6 +5995,7 @@ fn update_row_text(
         match &mut row.value {
             PropValue::ReadOnly(current)
             | PropValue::EditText(current)
+            | PropValue::EditNumber(current, _)
             | PropValue::PlainText(current)
             | PropValue::Hyperlink(current) => *current = value,
             PropValue::ReadOnlyWithTooltip { value: current, .. } => *current = value,

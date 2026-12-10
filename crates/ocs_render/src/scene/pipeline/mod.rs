@@ -1,4 +1,9 @@
 mod gpu_memory;
+
+/// The longest side, in pixels, the graphics device's textures and drawing
+/// surfaces take, as the device reports it; 8192 (wgpu's default limit)
+/// until the first drawn frame reads it.
+pub static MAX_SURFACE_SIDE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(8192);
 // WGSL has no includes. Compose one shared draw-order function into each 2D
 // shader at compile time, including the sources used by shader validation tests.
 macro_rules! draw_order_shader {
@@ -39,6 +44,8 @@ pub mod image_gpu;
 pub mod mesh_gpu;
 #[cfg(test)]
 mod paper_lineweight_tests;
+#[cfg(test)]
+mod selection_halo_tests;
 pub mod point_cloud_gpu;
 pub mod text_gpu;
 pub mod uniforms;
@@ -361,9 +368,16 @@ pub struct Pipeline {
     blit_pipeline: wgpu::RenderPipeline,
     /// Composites the highlight overlay as a halo around the objects.
     glow_pipeline: wgpu::RenderPipeline,
+    /// The highlight is a halo (SELECTIONEFFECT 1), not the objects drawn
+    /// in its colour; set by `upload_halo`.
+    halo_glow: std::sync::atomic::AtomicBool,
+    halo_down_pipeline: wgpu::RenderPipeline,
     halo_rows_pipeline: wgpu::RenderPipeline,
+    halo_bake_pipeline: wgpu::RenderPipeline,
     blit_bind_group_layout: wgpu::BindGroupLayout,
+    glow_bind_group_layout: wgpu::BindGroupLayout,
     blit_sampler: wgpu::Sampler,
+    halo_sampler: wgpu::Sampler,
     blit_bind_group: wgpu::BindGroup,
     /// UV transform (offset + scale) consumed by the blit shader so a
     /// partially off-canvas viewport still composites the right portion of
@@ -1519,12 +1533,11 @@ impl Pipeline {
             }
         }
         let t_gather = perf_started.map(|t| t.elapsed().as_secs_f64() * 1000.0);
+        // With the selection effect off (no tint) a selected circle or
+        // ellipse shows no highlight either, as lines and blocks don't.
+        let selected_shapes: &[&WireModel] = if selected_tint.is_some() { &selected_wires } else { &[] };
         let (mut selected_circles, mut selected_ellipses, selected_regular, selected_blocks) =
-            Self::classify_highlight_wires(
-                &selected_wires,
-                Some(selected_tint.unwrap_or(WireModel::SELECTED)),
-                depth_map,
-            );
+            Self::classify_highlight_wires(selected_shapes, selected_tint, depth_map);
         let (hover_circles, hover_ellipses, hover_regular, hover_blocks) =
             Self::classify_highlight_wires(&hover_wires, Some(WireModel::HOVER), depth_map);
         selected_circles.extend(hover_circles);
@@ -3173,10 +3186,39 @@ analytic={:.1} regular={:.1} blocks={:.1}",
         );
     }
 
+    /// Write the halo strength and reach that follow the selection
+    /// highlight opacity (0.1..1), halo width (1..14 px) and extra width
+    /// (0..6 px) settings; the defaults (100 %, 8 px, 0 px) keep the 8 px
+    /// halo, and the extra width adds to the halo width up to 14 px.
+    /// Without `glow` (SELECTIONEFFECT 0) the highlighted objects are drawn
+    /// in their highlight colour at that opacity instead, with no halo.
+    pub fn upload_halo(
+        &self,
+        queue: &wgpu::Queue,
+        opacity: f32,
+        widen: f32,
+        halo: f32,
+        glow: bool,
+    ) {
+        let opacity = opacity.clamp(0.1, 1.0);
+        let (strength, recolour) = if glow { (0.85 * opacity, 0.0) } else { (0.0, opacity) };
+        let reach = (halo.clamp(1.0, 14.0) + widen.clamp(0.0, 6.0)).min(14.0);
+        self.halo_glow.store(glow, std::sync::atomic::Ordering::Relaxed);
+        queue.write_buffer(
+            &self.blit_uniform_buffer,
+            16,
+            bytemuck::cast_slice(&[strength, reach, recolour, 0.0f32]),
+        );
+    }
+
     /// The faces of the selected and hovered solids into the halo mask: the
     /// halo rings their outline on screen and leaves their edges and faces
     /// as the frame drew them.
     fn draw_mesh_highlights<'pass>(&'pass self, pass: &mut wgpu::RenderPass<'pass>) {
+        // Drawn in the highlight colour, a solid's faces would cover it.
+        if !self.halo_glow.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
         // Selection / hover highlight reuses index ranges already
         // resident in the chunk buffers; hover never uploads geometry.
         for kind in [MeshHighlightKind::Selected, MeshHighlightKind::Hover] {
@@ -4525,27 +4567,32 @@ analytic={:.1} regular={:.1} blocks={:.1}",
                 hidden_line || !mesh_wireframe,
                 Some(&targets.mask),
             );
-            // Per row, the nearest highlighted pixel: the composite finds
-            // the true distance from these in one more short pass.
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("halo_rows.render_pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &targets.rows,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                depth_stencil_attachment: None,
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            pass.set_pipeline(&self.halo_rows_pipeline);
-            pass.set_bind_group(0, &targets.mask_input, &[]);
-            pass.draw(0..6, 0..1);
+            let passes = [
+                ("halo_down.render_pass", &targets.down, &self.halo_down_pipeline, &targets.mask_input),
+                ("halo_rows.render_pass", &targets.rows, &self.halo_rows_pipeline, &targets.down_input),
+                ("halo_bake.render_pass", &targets.halo, &self.halo_bake_pipeline, &targets.rows_input),
+            ];
+            for (label, view, pipeline, input) in passes {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some(label),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view,
+                        depth_slice: None,
+                        resolve_target: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                pass.set_pipeline(pipeline);
+                pass.set_bind_group(0, input, &[]);
+                pass.draw(0..6, 0..1);
+            }
         }
 
         // ── Blit resolve texture → surface target at surface_dest position ──
@@ -4589,7 +4636,7 @@ analytic={:.1} regular={:.1} blocks={:.1}",
             pass.draw(0..6, 0..1);
             if let Some(targets) = wire_highlight {
                 pass.set_pipeline(&self.glow_pipeline);
-                pass.set_bind_group(0, &targets.rows_input, &[]);
+                pass.set_bind_group(0, &targets.glow_input, &[]);
                 pass.draw(0..6, 0..1);
             }
         }
@@ -4863,6 +4910,7 @@ analytic={:.1} regular={:.1} blocks={:.1}",
         // Record the requested render size every frame (the blit UV scale reads
         // it); only reallocate the textures when the *rounded* size changes.
         let max_dim = device.limits().max_texture_dimension_2d.max(1);
+        MAX_SURFACE_SIDE.store(max_dim, std::sync::atomic::Ordering::Relaxed);
         let clamped = Size::new(size.width.clamp(1, max_dim), size.height.clamp(1, max_dim));
         self.depth_texture_size = clamped;
         let alloc = Size::new(
@@ -4903,18 +4951,57 @@ analytic={:.1} regular={:.1} blocks={:.1}",
         if !separate {
             self.wire_highlight_target = None;
         } else if self.wire_highlight_target.is_none() && self.has_wire_highlights() {
-            let mask = create_resolve_texture(device, self.alloc_size, self.surface_format)
-                .create_view(&wgpu::TextureViewDescriptor::default());
-            let rows = create_resolve_texture(device, self.alloc_size, HALO_ROWS_FORMAT)
-                .create_view(&wgpu::TextureViewDescriptor::default());
+            let view = |size, format| {
+                create_resolve_texture(device, size, format)
+                    .create_view(&wgpu::TextureViewDescriptor::default())
+            };
+            let half = Size::new(self.alloc_size.width.div_ceil(2), self.alloc_size.height.div_ceil(2));
+            let mask = view(self.alloc_size, self.surface_format);
+            let down = view(half, self.surface_format);
+            let rows = view(half, HALO_FORMAT);
+            let halo = view(half, HALO_FORMAT);
             self.wire_highlight_target = Some(HaloTargets {
                 mask_input: self.resolve_blit_bind_group(device, &mask),
+                down_input: self.resolve_blit_bind_group(device, &down),
                 rows_input: self.resolve_blit_bind_group(device, &rows),
+                glow_input: self.glow_bind_group(device, &halo, &mask),
                 mask,
+                down,
                 rows,
+                halo,
             });
             self.wire_highlight_dirty = true;
         }
+    }
+
+    fn glow_bind_group(
+        &self,
+        device: &wgpu::Device,
+        halo: &wgpu::TextureView,
+        mask: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("glow.bind_group"),
+            layout: &self.glow_bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(halo),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.halo_sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: self.blit_uniform_buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(mask),
+                },
+            ],
+        })
     }
 
     fn resolve_blit_bind_group(
@@ -5030,9 +5117,62 @@ fn box_offscreen(
     clip_w: u32,
     clip_h: u32,
 ) -> bool {
+    match box_footprint(bounds, depth_ignored, view_rot, eye, clip_w, clip_h) {
+        BoxFootprint::Unbounded => false,
+        BoxFootprint::Behind => true,
+        BoxFootprint::Rect([min_px, min_py, max_px, max_py]) => {
+            let (mx, my) = offscreen_margins(clip_w, clip_h);
+            max_px < -mx || min_px > clip_w as f32 + mx || max_py < -my || min_py > clip_h as f32 + my
+        }
+    }
+}
+
+/// Whether the whole box lands inside the margin [`box_offscreen`] keeps, so
+/// that every box inside it is on screen too: the projection of a box in
+/// front of the eye stays inside the projection of any box holding it.
+fn box_onscreen(
+    bounds: [f64; 6],
+    depth_ignored: bool,
+    view_rot: glam::Mat4,
+    eye: glam::DVec3,
+    clip_w: u32,
+    clip_h: u32,
+) -> bool {
+    match box_footprint(bounds, depth_ignored, view_rot, eye, clip_w, clip_h) {
+        BoxFootprint::Rect([min_px, min_py, max_px, max_py]) => {
+            let (mx, my) = offscreen_margins(clip_w, clip_h);
+            min_px >= -mx && max_px <= clip_w as f32 + mx && min_py >= -my && max_py <= clip_h as f32 + my
+        }
+        BoxFootprint::Unbounded | BoxFootprint::Behind => false,
+    }
+}
+
+fn offscreen_margins(clip_w: u32, clip_h: u32) -> (f32, f32) {
+    (clip_w as f32 * OFFSCREEN_MARGIN_FRAC, clip_h as f32 * OFFSCREEN_MARGIN_FRAC)
+}
+
+/// Where a world box lands on screen.
+enum BoxFootprint {
+    /// Not bounded on screen: non-finite bounds, or a box straddling the eye
+    /// plane, whose projected corners bound nothing.
+    Unbounded,
+    /// Every corner is behind the eye.
+    Behind,
+    /// `[min_px, min_py, max_px, max_py]` in pixels.
+    Rect([f32; 4]),
+}
+
+fn box_footprint(
+    bounds: [f64; 6],
+    depth_ignored: bool,
+    view_rot: glam::Mat4,
+    eye: glam::DVec3,
+    clip_w: u32,
+    clip_h: u32,
+) -> BoxFootprint {
     let [x0, y0, z0, x1, y1, z1] = bounds;
     if ![x0, y0, z0, x1, y1, z1].into_iter().all(f64::is_finite) {
-        return false;
+        return BoxFootprint::Unbounded;
     }
     let (z0, z1) = if z0 <= z1 { (z0, z1) } else { (z1, z0) };
     let w = clip_w as f32;
@@ -5066,7 +5206,7 @@ fn box_offscreen(
         let Some(clip) =
             crate::scene::view::projection::project_clip(view_rot, eye, glam::DVec3::new(x, y, z))
         else {
-            return false;
+            return BoxFootprint::Unbounded;
         };
         if crate::scene::view::projection::behind_eye(clip) {
             behind += 1;
@@ -5074,7 +5214,7 @@ fn box_offscreen(
         }
         let c = clip.truncate() / clip.w;
         if !c.is_finite() {
-            return false;
+            return BoxFootprint::Unbounded;
         }
         let px = (c.x + 1.0) * 0.5 * w;
         let py = (1.0 - c.y) * 0.5 * h;
@@ -5092,14 +5232,12 @@ fn box_offscreen(
         }
     }
     if behind == corners.len() {
-        return true;
+        return BoxFootprint::Behind;
     }
     if behind > 0 {
-        return false;
+        return BoxFootprint::Unbounded;
     }
-    let mx = w * OFFSCREEN_MARGIN_FRAC;
-    let my = h * OFFSCREEN_MARGIN_FRAC;
-    max_px < -mx || min_px > w + mx || max_py < -my || min_py > h + my
+    BoxFootprint::Rect([min_px, min_py, max_px, max_py])
 }
 
 /// Whether a point's Z cannot move it on screen: a parallel projection looking
@@ -5251,7 +5389,10 @@ impl Pipeline {
             + counter.texture(self.msaa_view.texture())
             + counter.texture(self.resolve_view.texture())
             + self.wire_highlight_target.as_ref().map_or(0, |targets| {
-                counter.texture(targets.mask.texture()) + counter.texture(targets.rows.texture())
+                [&targets.mask, &targets.down, &targets.rows, &targets.halo]
+                    .into_iter()
+                    .map(|view| counter.texture(view.texture()))
+                    .sum::<u64>()
             });
         bytes.text_atlas = self
             .text_atlas_gpu
@@ -5606,17 +5747,23 @@ fn create_depth_texture(device: &wgpu::Device, size: Size<u32>) -> wgpu::Texture
     })
 }
 
-/// Row-distance buffer of the hover / selection halo.
-const HALO_ROWS_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// The half-size row-distance buffer and finished halo.
+const HALO_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// The highlight overlay (`mask`, the highlighted objects in their
-/// highlight colour) and the per-row nearest-highlight buffer the halo
-/// composite reads (`rows`), each with the bind group that samples it.
+/// highlight colour) and the half-size textures the halo is found in: the
+/// mask halved (`down`), the nearest highlight per row (`rows`) and the
+/// halo itself (`halo`). Each `_input` bind group lets the next pass read
+/// its texture; `glow_input` gives the composite the halo and the mask.
 struct HaloTargets {
     mask: wgpu::TextureView,
+    down: wgpu::TextureView,
     rows: wgpu::TextureView,
+    halo: wgpu::TextureView,
     mask_input: wgpu::BindGroup,
+    down_input: wgpu::BindGroup,
     rows_input: wgpu::BindGroup,
+    glow_input: wgpu::BindGroup,
 }
 
 fn create_resolve_texture(

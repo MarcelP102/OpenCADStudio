@@ -5,6 +5,7 @@ pub mod anno_scale_prompt;
 pub mod surface_detail;
 pub mod surface_list;
 pub mod surface_dialogs;
+pub mod parcel_dialogs;
 pub mod point_group;
 pub mod point_settings;
 pub mod point_tools;
@@ -100,3 +101,5 @@ pub mod wblock;
 pub mod xref_attach;
 pub mod xref_help;
 pub mod xref_manager;
+
+pub mod ifc_xref_details;

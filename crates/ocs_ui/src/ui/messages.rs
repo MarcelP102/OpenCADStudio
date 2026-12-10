@@ -225,6 +225,12 @@ pub enum ModalKind {
     CorridorSurfaces,
     /// Create Cropped Surface.
     CropSurface,
+    /// Create Parcels - From objects / - Layout.
+    ParcelCreate,
+    /// Create Right Of Way.
+    ParcelRow,
+    /// Site Properties of a site, Renumber/Rename Parcels and its Site window.
+    ParcelMisc,
     PointBlocks,
     BlockDuplicate,
     DuplicatePoint,
@@ -1187,6 +1193,7 @@ pub enum SelectionMsg {
     OpacityChanged(u8),
     HighlightOpacityChanged(u8),
     HighlightWidenChanged(u8),
+    HaloWidthChanged(u8),
     /// Change Window selection color ACI index (0 = Theme Primary, 1..=255 = ACI).
     WindowColorChanged(u8),
     /// Change Crossing selection color ACI index (0 = Theme Success, 1..=255 = ACI).
@@ -1736,6 +1743,12 @@ pub enum UpdateMsg {
     /// User clicked the "Open release page" button — opens the GitHub
     /// release URL in the OS default browser and closes the notice.
     NoticeOpenRelease,
+    /// User clicked "Install Update": download the release file and put
+    /// it in place.
+    NoticeInstall,
+    /// The download finished: `Ok(true)` the installer runs, `Ok(false)`
+    /// the new program starts next time.
+    Installed(Result<bool, String>),
 }
 
 /// The recent drawings list on the Start page: the messages it sends the application.
@@ -2292,6 +2305,9 @@ pub enum FileImportMsg {
 /// The end of work done off the UI thread: the messages it sends the application.
 #[derive(Debug, Clone)]
 pub enum BackgroundMsg {
+    /// A wake-up while background jobs run, so the status bar redraws and
+    /// shows (or updates) their pill with nothing else going on.
+    JobsPulse,
     /// The end of a read of a file that a node graph node reads.
     GraphFileRead(Box<FileRead>),
     /// The end of the automation `node_graph` `load` read: the drawing it

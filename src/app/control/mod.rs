@@ -8,7 +8,7 @@ pub use crate::ui::messages::{Envelope, Reply};
 #[cfg(not(target_arch = "wasm32"))]
 mod transport;
 #[cfg(not(target_arch = "wasm32"))]
-pub(super) use transport::subscribe;
+pub(super) use transport::{serve_headless, subscribe};
 
 pub(super) fn session_id() -> &'static str {
     static ID: OnceLock<String> = OnceLock::new();
@@ -770,6 +770,8 @@ impl OpenCADStudio {
                 | "civil_station_offset"
                 | "civil_surface_stats"
                 | "civil_surface_mesh"
+                | "list_objects"
+                | "get_object"
                 | "records"
                 | "record_schema"
                 | "capabilities"
@@ -795,6 +797,7 @@ impl OpenCADStudio {
                 | "plugins"
                 | "cui"
                 | "plugin_panels"
+                | "plugin_ops"
         );
         #[cfg(target_arch = "wasm32")]
         let query_blocked = crate::io::host_bridge::is_embed_mode() && !self.control.enabled;
@@ -1914,16 +1917,33 @@ impl OpenCADStudio {
         let previous = self.active_tab;
         let target = self.control.pending.as_ref().and_then(|p| p.document_id);
         if let Some(doc) = target {
-            let Some(i) = self.tabs.iter().position(|t| t.id == doc) else {
-                self.command_line
-                    .push_error(crate::t!("Automation target document closed").as_ref());
-                return Task::none();
-            };
-            self.active_tab = i;
+            match self.tabs.iter().position(|t| t.id == doc) {
+                Some(i) => self.active_tab = i,
+                // A DGN import built for a new drawing that was closed
+                // meanwhile still arrives: it opens another new drawing.
+                None if matches!(
+                    &msg,
+                    Message::ImportDialog(
+                        crate::ui::window::import_dialogs::ImportDialogMsg::DgnBuilt(..)
+                    )
+                ) => {}
+                None => {
+                    self.command_line
+                        .push_error(crate::t!("Automation target document closed").as_ref());
+                    return Task::none();
+                }
+            }
         }
         self.control.routing = true;
         let task = self.update(msg);
         self.control.routing = false;
+        // The step named the drawing the request goes on with
+        // (`control_follow_document`): it stays the active one.
+        let followed = self
+            .control
+            .pending
+            .as_ref()
+            .is_some_and(|p| p.document_id != target);
         let mut moved_to_new_tab = false;
         if let Some(pending) = self.control.pending.as_mut() {
             let op = pending.request["op"].as_str();
@@ -1939,10 +1959,21 @@ impl OpenCADStudio {
                 moved_to_new_tab = op == Some("dgn_import");
             }
         }
-        if target.is_some() && !moved_to_new_tab && previous < self.tabs.len() {
+        if target.is_some() && !moved_to_new_tab && !followed && previous < self.tabs.len() {
             self.active_tab = previous;
         }
         self.control_track(task)
+    }
+
+    /// The pending request goes on with drawing `i` (a DGN import that went
+    /// into another new drawing than the one it was built for): its state
+    /// and result describe that drawing, which stays the active one.
+    pub(in crate::app) fn control_follow_document(&mut self, i: usize) {
+        let id = self.tabs[i].id;
+        if let Some(pending) = self.control.pending.as_mut() {
+            pending.document_id = Some(id);
+            self.active_tab = i;
+        }
     }
     pub(super) fn control_task_done(&mut self, id: &str) {
         if let Some(p) = self.control.pending.as_mut().filter(|p| p.id == id) {
@@ -6467,13 +6498,19 @@ mod tests {
         drop(host);
         let _ = request(&mut app, json!({"op":"action","name":"ribbon_press","value":"draw/LINE"}));
         assert!(app.tabs[tab].active_cmd.is_none(), "a greyed tool does not start");
-        assert_eq!(app.plugins.plugin_status["acme/terrain"], "Terrain: none");
+        assert_eq!(app.tabs[tab].plugin_status["acme/terrain"], "Terrain: none");
+        // Another drawing has its own ribbon and status state.
+        request(&mut app, json!({"op":"new"}));
+        assert_ne!(app.active_tab, tab);
+        assert!(app.tabs[app.active_tab].plugin_disabled_tools.is_empty());
+        assert!(app.tabs[app.active_tab].plugin_status.is_empty());
+        app.active_tab = tab;
         let mut host = crate::plugin::host::HostSession::new(&mut app, tab);
         assert!(host.set_ribbon_enabled("LINE", true));
         assert!(host.set_status_text("acme/terrain", None));
         drop(host);
-        assert!(crate::ui::ribbon::tool_enabled("LINE"));
-        assert!(app.plugins.plugin_status.is_empty());
+        assert!(app.tabs[tab].plugin_disabled_tools.is_empty());
+        assert!(app.tabs[tab].plugin_status.is_empty());
     }
 
     #[test]
@@ -7688,7 +7725,8 @@ mod tests {
             .flat_map(|section| &section.props)
             .find(|property| property.label == label)
             .map(|property| match &property.value {
-                crate::scene::model::object::PropValue::EditText(value) => value.clone(),
+                crate::scene::model::object::PropValue::EditText(value)
+                | crate::scene::model::object::PropValue::EditNumber(value, _) => value.clone(),
                 other => format!("{other:?}"),
             })
             .unwrap_or_else(|| panic!("no {label} row on the panel"))
@@ -8158,6 +8196,42 @@ mod tests {
             .expect("explicit non-fit line");
         assert_ne!(explicit_line, fitted_line);
         let _ = std::fs::remove_file(&explicit);
+    }
+
+    /// The plot op enters each sheet as the plot dialog does, so a title
+    /// block's `%<\AcVar ctab>%` shows the sheet being plotted.
+    #[test]
+    fn a_ctab_field_plots_as_its_sheet_name_through_the_plot_op() {
+        let mut app = OpenCADStudio::new_for_test();
+        assert_eq!(request(&mut app, json!({"op":"new"}))["ok"], true);
+        let i = app.active_tab;
+        let document = &mut app.tabs[i].scene.session.document;
+        document.add_layout("06").expect("layout 06");
+        let host = document
+            .add_entity_to_layout(
+                document::EntityType::MText(Box::new(document::entities::MText::new())),
+                "06",
+            )
+            .expect("title block text");
+        crate::entities::field::set_text_field(
+            document,
+            host,
+            Some((r"\AcVar ctab".into(), vec![])),
+            "Model",
+        );
+
+        let svg = std::env::temp_dir().join(format!("ocs-ctab-sheet-{}.svg", std::process::id()));
+        let response = request(
+            &mut app,
+            json!({"op":"plot","layout":"06","path":svg.to_string_lossy()}),
+        );
+        assert_eq!(response["status"], "completed", "{response}");
+        let shown = match app.tabs[i].scene.session.document.get_entity(host) {
+            Some(document::EntityType::MText(m)) => m.value.clone(),
+            other => panic!("expected the MText, got {other:?}"),
+        };
+        assert_eq!(shown, "06", "the sheet plotted is the CTAB the field reads");
+        let _ = std::fs::remove_file(&svg);
     }
 
     /// `area:"window"` on a named layout. The request's rect is explicit and

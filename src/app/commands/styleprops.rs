@@ -52,7 +52,7 @@ impl OpenCADStudio {
         let Some(text) = value else {
             return ask(self);
         };
-        let Some(new) = ov::parse_var_value(kind, text) else {
+        let Some(new) = ov::parse_var_value(&name, kind, text) else {
             self.command_line.push_error(&crate::t!("Invalid value."));
             return ask(self);
         };
@@ -64,7 +64,7 @@ impl OpenCADStudio {
         let style_value = style
             .as_ref()
             .and_then(|style| ov::style_value_text(style, code))
-            .and_then(|text| ov::parse_var_value(kind, &text));
+            .and_then(|text| ov::parse_var_value(&name, kind, &text));
         if style_value.as_ref() != Some(&new) {
             values.push((code, new));
         }
@@ -115,7 +115,9 @@ impl OpenCADStudio {
                 let rest = cmd.strip_prefix("SETVAR").unwrap_or("").trim();
                 let mut it = rest.splitn(2, char::is_whitespace);
                 let name = it.next().unwrap_or("").to_uppercase();
-                let value = it.next().map(|s| s.trim().to_string());
+                let value = it
+                    .next()
+                    .map(|s| crate::app::sysvars::typed_value(&name, s.trim()));
                 if name.is_empty() || name == "?" {
                     self.command_line.push_info(&crate::app::sysvars::listing());
                 } else {
@@ -207,6 +209,7 @@ impl OpenCADStudio {
                                         | "DYNPIFORMAT"
                                         | "DYNPICOORDS"
                                         | "DYNPIVIS"
+                                        | "DYNPROMPT"
                                 ) {
                                     self.persist_settings_if_changed();
                                 } else {
@@ -843,22 +846,24 @@ fn start_chprop_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
                 .push_error(crate::t!("CHPROP: no entities selected.").as_ref());
         } else {
             // Validate value early to give clear errors
+            // LTSCALE and TRANSPARENCY are factors: arithmetic, no unit names.
+            let factor = |text: &str| {
+                crate::entities::entry::parse_entry(text, crate::entities::entry::EntryKind::Scalar)
+                    .ok()
+            };
             let color_val: Option<document::types::Color> =
                 if prop == "COLOR" { command_color(&value) } else { None };
             let ltscale_val: Option<f64> = if prop == "LTSCALE" {
-                value.parse().ok()
+                factor(&value)
             } else {
                 None
             };
-            let transparency_val: Option<document::types::Transparency> =
-                if prop == "TRANSPARENCY" {
-                    value
-                        .parse::<f64>()
-                        .ok()
-                        .map(document::types::Transparency::from_percent)
-                } else {
-                    None
-                };
+            let transparency_val: Option<document::types::Transparency> = if prop == "TRANSPARENCY"
+            {
+                factor(&value).map(document::types::Transparency::from_percent)
+            } else {
+                None
+            };
 
             if (prop == "COLOR" && color_val.is_none())
                 || (prop == "LTSCALE" && ltscale_val.is_none())
@@ -1167,6 +1172,14 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
     start: start_clayer_args,
 });
 
+/// A whole number typed after a variable's name: arithmetic works (`=2*5`),
+/// a fraction does not.
+fn whole_number(text: &str) -> Option<i64> {
+    crate::entities::entry::parse_entry(text, crate::entities::entry::EntryKind::Count)
+        .ok()
+        .map(|v| v as i64)
+}
+
 fn start_ltscale_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
     let val_str = cmd.trim_start_matches("LTSCALE").trim();
@@ -1174,7 +1187,9 @@ fn start_ltscale_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> 
         let v = app.tabs[i].scene.session.document.header.linetype_scale;
         app.command_line
             .push_output(crate::tf!("LTSCALE = {v:.4}").as_ref());
-    } else if let Ok(v) = val_str.parse::<f64>() {
+    } else if let Ok(v) =
+        crate::entities::entry::parse_entry(val_str, crate::entities::entry::EntryKind::Scalar)
+    {
         if v > 0.0 {
             app.push_undo_snapshot(i, "LTSCALE");
             app.tabs[i].scene.session.document.header.linetype_scale = v;
@@ -1206,7 +1221,7 @@ fn start_pdmode_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
         let v = app.tabs[i].scene.session.document.header.point_display_mode;
         app.command_line
             .push_output(crate::tf!("PDMODE = {v}").as_ref());
-    } else if let Ok(v) = val_str.parse::<i16>() {
+    } else if let Some(v) = whole_number(val_str).and_then(|v| i16::try_from(v).ok()) {
         app.push_undo_snapshot(i, "PDMODE");
         app.tabs[i].scene.session.document.header.point_display_mode = v;
         // Point glyphs are built at tessellation time — rebuild them.
@@ -1342,8 +1357,8 @@ fn start_savetime_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -
             .push_output(crate::tf!("SAVETIME = {}", app.prefs.savetime_min).as_ref());
         return Some(Task::none());
     }
-    match arg.parse::<i32>() {
-        Ok(v) if v >= 0 => {
+    match whole_number(arg).and_then(|v| i32::try_from(v).ok()) {
+        Some(v) if v >= 0 => {
             app.prefs.savetime_min = v;
             app.persist_settings_if_changed();
             let msg = if v == 0 {
@@ -1372,7 +1387,9 @@ fn start_pdsize_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
         let v = app.tabs[i].scene.session.document.header.point_display_size;
         app.command_line
             .push_output(crate::tf!("PDSIZE = {v:.4}").as_ref());
-    } else if let Ok(v) = val_str.parse::<f64>() {
+    } else if let Ok(v) =
+        crate::entities::entry::parse_entry(val_str, crate::entities::entry::LENGTH)
+    {
         app.push_undo_snapshot(i, "PDSIZE");
         app.tabs[i].scene.session.document.header.point_display_size = v;
         app.tabs[i].scene.invalidate_point_dependencies();
@@ -1471,7 +1488,9 @@ fn start_celtscale_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -
             .current_entity_linetype_scale;
         app.command_line
             .push_output(crate::tf!("CELTSCALE = {v:.4}").as_ref());
-    } else if let Ok(v) = val_str.parse::<f64>() {
+    } else if let Ok(v) =
+        crate::entities::entry::parse_entry(val_str, crate::entities::entry::EntryKind::Scalar)
+    {
         if v > 0.0 {
             app.tabs[i]
                 .scene
@@ -1600,6 +1619,9 @@ fn start_purge_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
     let only = app.dialogs.purge_only.take();
     let chosen =
         |kind: usize, name: &str| only.as_ref().is_none_or(|o| o.allows(kind, name));
+    if matches!(sub.as_str(), "ORPHANED" | "O") {
+        return Some(purge_orphaned(app, command_text, i));
+    }
     let mut kinds = [false; KINDS];
     match sub.as_str() {
         // ALL takes every named kind; geometry only when asked
@@ -1807,6 +1829,78 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
     prefix: "PURGE ",
     start: start_purge_args,
 });
+
+/// PURGE ORPHANED: extension dictionaries whose owner no longer exists (the
+/// object they described was erased, e.g. GIS object data left behind by Map
+/// exports), with everything they own. Only dictionaries the audit reports
+/// with a dangling owner start a removal, so data still attached to a live
+/// object, a table record or a table control stays.
+fn purge_orphaned(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Task<Message> {
+    use document::objects::ObjectType;
+    use document::{AuditIssueCode, AuditLocation, Handle};
+    let doc = &app.tabs[i].scene.session.document;
+    let before = doc.objects.len();
+    let report = doc.audit();
+    let mut roots: Vec<Handle> = report
+        .issues
+        .iter()
+        .filter_map(|issue| match (&issue.code, &issue.location) {
+            (AuditIssueCode::DanglingReference, AuditLocation::Reference { owner: object, target })
+                if doc.object_owner(*object) == Some(*target)
+                    && matches!(doc.objects.get(object), Some(ObjectType::Dictionary(_))) =>
+            {
+                Some(*object)
+            }
+            _ => None,
+        })
+        .collect();
+    roots.sort_unstable();
+    roots.dedup();
+    // Everything a removed object owns goes with it.
+    let mut children: rustc_hash::FxHashMap<Handle, Vec<Handle>> = rustc_hash::FxHashMap::default();
+    for handle in doc.objects.keys() {
+        if let Some(owner) = doc.object_owner(*handle) {
+            children.entry(owner).or_default().push(*handle);
+        }
+    }
+    let mut gone: rustc_hash::FxHashSet<Handle> = rustc_hash::FxHashSet::default();
+    let mut stack = roots.clone();
+    while let Some(handle) = stack.pop() {
+        if !gone.insert(handle) {
+            continue;
+        }
+        if let Some(owned) = children.get(&handle) {
+            stack.extend(owned.iter().copied());
+        }
+    }
+    if gone.is_empty() {
+        app.command_line
+            .push_output(crate::t!("PURGE: nothing to purge.").as_ref());
+        return app.finish_dispatch(command_text);
+    }
+    app.push_undo_snapshot(i, "Purge");
+    let doc = &mut app.tabs[i].scene.session.document;
+    doc.objects.retain(|handle, _| !gone.contains(handle));
+    // A surviving dictionary must not keep an entry to what went.
+    for object in doc.objects.values_mut() {
+        match object {
+            ObjectType::Dictionary(dictionary) => {
+                dictionary.entries.retain(|(_, target)| !gone.contains(target));
+            }
+            ObjectType::DictionaryWithDefault(dictionary) => {
+                dictionary.entries.retain(|(_, target)| !gone.contains(target));
+            }
+            _ => {}
+        }
+    }
+    let removed = before - doc.objects.len();
+    app.tabs[i].dirty = true;
+    app.tabs[i].scene.rebuild_derived_caches();
+    app.command_line.push_output(
+        crate::tf!("PURGE: {} item(s) removed — {}.", removed, crate::t!("Orphaned")).as_ref(),
+    );
+    app.finish_dispatch(command_text)
+}
 
 fn start_overkill_apply_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let value = command_text;
@@ -2453,6 +2547,7 @@ inventory::submit!(crate::app::commands::AppCommandFamily {
 mod tests {
     use crate::ui::messages::StatusBarMsg;
     use crate::ui::messages::GripMsg;
+    use crate::ui::messages::SelectionMsg;
     use crate::app::OpenCADStudio;
 
     fn fresh_app() -> OpenCADStudio {
@@ -2722,10 +2817,28 @@ mod tests {
             "Selection visual must not be wiped by display restore"
         );
 
+        app.theme.model_space.selection_highlight_opacity = 40;
+        app.theme.model_space.selection_highlight_widen = 5;
+        let _ = app.update(crate::app::Message::Selection(SelectionMsg::HaloWidthChanged(2)));
+        assert_eq!(app.theme.model_space.selection_halo_width, 2, "Options sets the halo width");
+        let _ = app.update(crate::app::Message::Selection(SelectionMsg::HaloWidthChanged(40)));
+        assert_eq!(app.theme.model_space.selection_halo_width, 14, "the halo width stops at 14 px");
         let _ = app.update(crate::app::Message::Options(crate::ui::window::options::OptionsMsg::RestoreSelectionVisualDefaults));
         assert_eq!(
             app.theme.model_space.selection_opacity, 12,
             "Selection restore resets selection visual defaults"
+        );
+        assert_eq!(
+            app.theme.model_space.selection_highlight_opacity, 100,
+            "Selection restore resets the highlight opacity"
+        );
+        assert_eq!(
+            app.theme.model_space.selection_highlight_widen, 0,
+            "Selection restore resets the highlight extra width"
+        );
+        assert_eq!(
+            app.theme.model_space.selection_halo_width, 8,
+            "Selection restore resets the halo width"
         );
     }
 
@@ -3172,3 +3285,39 @@ inventory::submit!(crate::command::CommandStart {
     names: &["CELTSCALE"],
     start: || Box::new(crate::command::ValuePromptCommand::new("CELTSCALE", "CELTSCALE  new current-object line-type scale:")),
 });
+
+#[cfg(test)]
+mod typed_unit_tests {
+    use crate::app::OpenCADStudio;
+    use crate::entities::dim_override as ov;
+    use document::xdata::XDataValue;
+
+    /// The override SETVAR left for `code`, if any.
+    fn overridden(app: &OpenCADStudio, code: i16) -> Option<XDataValue> {
+        let scene = &app.tabs[app.active_tab].scene;
+        let (_, values) = scene.annotation_edits.dim_overrides.as_ref()?;
+        values
+            .iter()
+            .find(|(c, _)| *c == code)
+            .map(|(_, v)| v.clone())
+    }
+
+    #[test]
+    fn a_dimension_variable_reads_a_size_a_factor_or_a_whole_number() {
+        let mut app = OpenCADStudio::new_for_test();
+        let _ = app.automation_op(r#"{"op":"new"}"#);
+        let i = app.active_tab;
+        app.tabs[i].scene.session.document.header.insertion_units = 4;
+        // An update seeds this thread's unit context from the drawing.
+        let _ = app.update(crate::app::Message::CommandInput(String::new()));
+        let _ = app.run_command_line("SETVAR DIMASZ 2cm");
+        let _ = app.run_command_line("DIMSCALE =3/2");
+        let _ = app.run_command_line("SETVAR DIMTAD =1+1");
+        assert_eq!(overridden(&app, ov::DIMASZ), Some(XDataValue::Real(20.0)));
+        assert_eq!(overridden(&app, ov::DIMSCALE), Some(XDataValue::Real(1.5)));
+        assert_eq!(overridden(&app, ov::DIMTAD), Some(XDataValue::Integer16(2)));
+        // A factor refuses a unit name and keeps its override.
+        let _ = app.run_command_line("DIMSCALE 2m");
+        assert_eq!(overridden(&app, ov::DIMSCALE), Some(XDataValue::Real(1.5)));
+    }
+}

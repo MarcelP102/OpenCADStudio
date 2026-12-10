@@ -69,6 +69,8 @@ mod camera_ops;
 #[cfg(test)]
 mod draw_guard_key_tests;
 #[cfg(test)]
+mod face3d_highlight_index_tests;
+#[cfg(test)]
 mod hidden_line_face_color_tests;
 #[cfg(test)]
 mod dwg_edit_after_open_tests;
@@ -324,14 +326,17 @@ impl Scene {
         )
     }
 
-    /// B-rep snap points for a solid: edge endpoints as `Vertex` hints and
-    /// edge centres as `EdgeMidpoint` hints (both from the tessellated edge
-    /// list), plus face centres as `FaceCenter` hints (from the kernel B-rep
-    /// faces). Empty for non-solids and for solids with no usable data.
+    /// B-rep snap points for a solid ([`crate::scene::model::solid_model::brep_snaps`]): its
+    /// vertices, edge middles, circular edges' centres and quadrants and planar face centres.
+    /// Read from what its mesh kept, else from its cached kernel body, else from its ACIS data.
+    /// A mesh from no B-rep offers the corners where its drawn edges meet or end; the joints of
+    /// a curve's chords are no corners. Empty for non-solids.
     pub fn solid_snap_points(
         &self,
         handle: Handle,
     ) -> Vec<(glam::DVec3, crate::scene::model::wire_model::SnapHint)> {
+        use crate::scene::convert::solid3d_tess::{region_record, solid_record};
+        use crate::scene::model::solid_model::brep_snaps_of;
         use crate::scene::model::wire_model::SnapHint;
         let Some(entity) = self.session.document.get_entity(handle) else {
             return Vec::new();
@@ -339,46 +344,31 @@ impl Scene {
         if !Self::is_solid_shell_entity(entity) {
             return Vec::new();
         }
-        let mut out = Vec::new();
-        if let Some(set) = self
+        let set = self
             .models.meshes
             .get(&handle)
-            .or_else(|| self.models.block_meshes.get(&handle))
-        {
-            let (edges, lows) = set.geometry_edges();
-            let mut seen = HashSet::default();
-            for (a, b) in crate::scene::model::mesh_model::solid_edge_segments(edges, lows) {
-                for (point, hint) in [(a, SnapHint::Vertex), (b, SnapHint::Vertex)] {
-                    let key = [point.x.to_bits(), point.y.to_bits(), point.z.to_bits()];
-                    if seen.insert(key) {
-                        out.push((point, hint));
-                    }
-                }
-                out.push(((a + b) * 0.5, SnapHint::EdgeMidpoint));
-            }
+            .or_else(|| self.models.block_meshes.get(&handle));
+        let points = |snaps: &crate::scene::model::mesh_model::BrepSnaps| {
+            snaps.points.iter().map(|(p, hint)| (glam::DVec3::from_array(*p), *hint)).collect()
+        };
+        if let Some(snaps) = set.and_then(|set| set.brep_snaps.as_deref()) {
+            return points(snaps);
         }
-        out.extend(
-            Self::solid_face_centers(entity, self.models.solid_models.get(&handle))
-                .into_iter()
-                .map(|p| (p, SnapHint::FaceCenter)),
-        );
-        out
-    }
-
-    /// Face centres for a solid entity: kernel B-rep faces averaged over
-    /// their boundary loops. Prefers the cached kernel body (no re-parse);
-    /// falls back to parsing the entity's ACIS data, which shares the cost
-    /// profile of the mesh build at the same epoch. No body ⇒ no centres.
-    fn solid_face_centers(
-        entity: &EntityType,
-        cached: Option<&ocs_solid::model::Brep>,
-    ) -> Vec<glam::DVec3> {
-        use crate::scene::convert::solid3d_tess::{region_record, solid_record};
-        use crate::scene::model::solid_model::face_centers;
-        if let Some(body) = cached {
-            return face_centers(body)
-                .into_iter()
-                .map(glam::DVec3::from_array)
+        if let Some(body) = self.models.solid_models.get(&handle) {
+            return points(&brep_snaps_of(body));
+        }
+        if let Some(set) = set {
+            let (edges, lows) = set.geometry_edges();
+            let mut degree: HashMap<[u64; 3], (glam::DVec3, usize)> = HashMap::default();
+            for (a, b) in crate::scene::model::mesh_model::solid_edge_segments(edges, lows) {
+                for p in [a, b] {
+                    degree.entry([p.x.to_bits(), p.y.to_bits(), p.z.to_bits()]).or_insert((p, 0)).1 += 1;
+                }
+            }
+            return degree
+                .into_values()
+                .filter(|(_, count)| *count != 2)
+                .map(|(p, _)| (p, SnapHint::Vertex))
                 .collect();
         }
         match entity {
@@ -386,11 +376,8 @@ impl Scene {
             EntityType::Region(r) => region_record(r),
             _ => None,
         }
-        .map(|body| face_centers(&body))
+        .map(|body| points(&brep_snaps_of(&body)))
         .unwrap_or_default()
-        .into_iter()
-        .map(glam::DVec3::from_array)
-        .collect()
     }
 
     /// Attach solid B-rep snaps to the entity's shell wire (the empty wire
@@ -429,9 +416,9 @@ impl Scene {
     /// so faces are individual triangles here — the pre-baked `FaceCenter`
     /// hints (true B-rep faces) are the separate discrete counterpart.
     ///
-    /// Top-level model meshes only: block-local sets live in a different
-    /// space, and xclipped views are not honored (the wire channel the
-    /// pre-baked 3D hints ride is clipped; this direct mesh read is not).
+    /// Solids inside blocks answer through the Model view's placements of
+    /// them; xclipped views are not honored (the wire channel the pre-baked
+    /// 3D hints ride is clipped; this direct mesh read is not).
     /// Worst case in those views is a snap with no geometry behind it —
     /// never a corrupt point.
     pub fn solid_face_snaps(
@@ -470,17 +457,43 @@ impl Scene {
         want_nearest: bool,
         clip: Option<&crate::snap::ViewportSnapClip>,
     ) -> Option<crate::snap::SnapResult> {
+        let modes = crate::snap::SolidMeshSnapModes {
+            face_perpendicular: want_perp,
+            face_nearest: want_nearest,
+            ..Default::default()
+        };
+        self.solid_mesh_snaps(cursor_screen, view_rot, eye, bounds, aperture_px, base, modes, clip)
+    }
+
+    /// Live snaps on solid meshes for a command point: the face modes as
+    /// [`Self::solid_face_snaps`] gives them, and on the edges a B-rep solid
+    /// draws the 2D Nearest and Perpendicular, and the Centre of a circular
+    /// edge with the cursor on its rim. Solids placed by block references
+    /// answer where the reference puts them (the Model view's placements).
+    pub fn solid_mesh_snaps(
+        &self,
+        cursor_screen: iced::Point,
+        view_rot: glam::Mat4,
+        eye: glam::DVec3,
+        bounds: iced::Rectangle,
+        aperture_px: f32,
+        base: Option<glam::DVec3>,
+        modes: crate::snap::SolidMeshSnapModes,
+        clip: Option<&crate::snap::ViewportSnapClip>,
+    ) -> Option<crate::snap::SnapResult> {
         use crate::snap::{
             closest_point_on_tri_2d, foot_on_triangle, snap_better, snap_priority, snap_tier,
             SnapType,
         };
-        if !want_perp && !want_nearest {
+        if !modes.any() || (self.models.meshes.is_empty() && self.models.block_meshes.is_empty()) {
             return None;
         }
         if !(aperture_px.is_finite() && aperture_px > 0.0) {
             return None;
         }
-        let perp_base = want_perp.then_some(base).flatten();
+        let want_nearest = modes.face_nearest;
+        let perp_base = modes.face_perpendicular.then_some(base).flatten();
+        let edge_base = modes.edge_perpendicular.then_some(base).flatten();
         // Eye-plane guard: a triangle behind the perspective eye mirrors onto
         // visible pixels and would otherwise win a snap for a hidden face (#64).
         let project = |world: glam::DVec3| -> Option<[f32; 2]> {
@@ -562,13 +575,42 @@ impl Scene {
             eye,
             bounds,
         );
-        for (handle, set) in self.models.meshes.iter() {
-            let Some(lod) = set.geometry_lods().first() else {
-                continue;
+        // Solids inside blocks draw as one placement per reference; the Model
+        // view's mesh list holds them, in model space.
+        let placed = (self.content_render_block_handle() == self.model_space_block_handle())
+            .then(|| self.meshes_arc());
+        let sets = self.models.meshes.iter().map(|(handle, set)| (*handle, set)).chain(
+            placed
+                .iter()
+                .flat_map(|all| all.iter())
+                .filter(|set| set.instance_transform.is_some())
+                .filter_map(|set| Some((set.instance_handle.or(set.entity_handle())?, set))),
+        );
+        for (handle, set) in sets {
+            let xform = set.instance_transform.as_ref();
+            let to_world = |p: glam::DVec3| match xform {
+                Some(xform) => {
+                    let v = xform.apply(document::types::Vector3::new(p.x, p.y, p.z));
+                    glam::DVec3::new(v.x, v.y, v.z)
+                }
+                None => p,
             };
-            if lod.indices.len() < 3 {
-                continue;
-            }
+            // A box of the set's own space as one of model space.
+            let world_box = |lo: [f64; 3], hi: [f64; 3]| {
+                if xform.is_none() {
+                    return (lo, hi);
+                }
+                let mut out = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+                for corner in 0..8 {
+                    let pick = |k: usize| if corner >> k & 1 == 0 { lo[k] } else { hi[k] };
+                    let p = to_world(glam::DVec3::new(pick(0), pick(1), pick(2)));
+                    for (k, value) in p.to_array().into_iter().enumerate() {
+                        out.0[k] = out.0[k].min(value);
+                        out.1[k] = out.1[k].max(value);
+                    }
+                }
+                out
+            };
             if !frustum.aabb_intersects(
                 [
                     set.world_aabb[0] as f64,
@@ -581,6 +623,99 @@ impl Scene {
                     set.z_aabb[1] as f64,
                 ],
             ) {
+                continue;
+            }
+            if let Some(snaps) = set.brep_snaps.as_deref().filter(|_| {
+                modes.edge_nearest || modes.edge_perpendicular || modes.edge_centre
+            }) {
+                let (edges, lows) = set.geometry_edges();
+                let point = |i: usize| {
+                    let high = edges[i];
+                    let low = lows.get(i).copied().unwrap_or([0.0; 3]);
+                    to_world(glam::DVec3::new(
+                        high[0] as f64 + low[0] as f64,
+                        high[1] as f64 + low[1] as f64,
+                        high[2] as f64 + low[2] as f64,
+                    ))
+                };
+                // Centre, unit normal and radius in model space.
+                let circles: Vec<(glam::DVec3, glam::DVec3, f64)> = if modes.edge_centre {
+                    snaps
+                        .circles
+                        .iter()
+                        .filter_map(|(c, n, r)| {
+                            let (c, n) = (glam::DVec3::from_array(*c), glam::DVec3::from_array(*n));
+                            let centre = to_world(c);
+                            let normal = (to_world(c + n) - centre).normalize_or_zero();
+                            let rim = to_world(c + n.any_orthonormal_vector() * *r);
+                            (normal != glam::DVec3::ZERO).then(|| (centre, normal, rim.distance(centre)))
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                // Only the drawn edges: the isolines that follow them are no edges.
+                for i in 0..snaps.edge_verts.min(edges.len()) / 2 {
+                    let (a, b) = (point(2 * i), point(2 * i + 1));
+                    if !(a.is_finite() && b.is_finite()) {
+                        continue;
+                    }
+                    let (Some(sa), Some(sb)) = (project(a), project(b)) else {
+                        continue;
+                    };
+                    if cursor[0] < sa[0].min(sb[0]) - aperture_px
+                        || cursor[0] > sa[0].max(sb[0]) + aperture_px
+                        || cursor[1] < sa[1].min(sb[1]) - aperture_px
+                        || cursor[1] > sa[1].max(sb[1]) + aperture_px
+                    {
+                        continue;
+                    }
+                    let (dx, dy) = (sb[0] - sa[0], sb[1] - sa[1]);
+                    let length2 = dx * dx + dy * dy;
+                    let t = if length2 > 0.0 {
+                        (((cursor[0] - sa[0]) * dx + (cursor[1] - sa[1]) * dy) / length2).clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    let q = [sa[0] + dx * t, sa[1] + dy * t];
+                    let d2 = (q[0] - cursor[0]).powi(2) + (q[1] - cursor[1]).powi(2);
+                    if modes.edge_nearest {
+                        consider(SnapType::Nearest, a.lerp(b, t as f64), q, d2, handle);
+                    }
+                    if d2 < radius2 {
+                        for (centre, normal, radius) in &circles {
+                            let tolerance = 1e-3 * radius;
+                            let on = |p: glam::DVec3| {
+                                (p.distance(*centre) - radius).abs() <= tolerance
+                                    && (p - *centre).dot(*normal).abs() <= tolerance
+                            };
+                            if on(a) && on(b) {
+                                if let Some(screen) = project(*centre) {
+                                    consider(SnapType::Center, *centre, screen, d2, handle);
+                                }
+                            }
+                        }
+                    }
+                    if let Some(base3d) = edge_base {
+                        let ab = b - a;
+                        let along = (base3d - a).dot(ab) / ab.length_squared();
+                        if (0.0..=1.0).contains(&along) {
+                            let foot = a + ab * along;
+                            if let Some(sf) = project(foot) {
+                                let d2 = (sf[0] - cursor[0]).powi(2) + (sf[1] - cursor[1]).powi(2);
+                                consider(SnapType::Perpendicular, foot, sf, d2, handle);
+                            }
+                        }
+                    }
+                }
+            }
+            if !(want_nearest || perp_base.is_some()) {
+                continue;
+            }
+            let Some(lod) = set.geometry_lods().first() else {
+                continue;
+            };
+            if lod.indices.len() < 3 {
                 continue;
             }
             let mut evaluate_triangle = |tri: &[u32]| {
@@ -597,11 +732,11 @@ impl Scene {
                         ok = false;
                         break;
                     };
-                    *slot = glam::DVec3::new(
+                    *slot = to_world(glam::DVec3::new(
                         high[0] as f64 + low[0] as f64,
                         high[1] as f64 + low[1] as f64,
                         high[2] as f64 + low[2] as f64,
-                    );
+                    ));
                     if !slot.is_finite() {
                         ok = false;
                         break;
@@ -628,7 +763,7 @@ impl Scene {
                     let (q, d2, w) = closest_point_on_tri_2d(cursor, sa, sb, sc);
                     if d2 < radius2 {
                         let world = a * w[0] as f64 + b * w[1] as f64 + c * w[2] as f64;
-                        consider(SnapType::NearestFace, world, q, d2, *handle);
+                        consider(SnapType::NearestFace, world, q, d2, handle);
                     }
                 }
                 if let Some(base3d) = perp_base {
@@ -641,7 +776,7 @@ impl Scene {
                                 foot,
                                 sf,
                                 dx * dx + dy * dy,
-                                *handle,
+                                handle,
                             );
                         }
                     }
@@ -653,10 +788,8 @@ impl Scene {
                 bvh.traverse(|node| {
                     let mins = node.mins();
                     let maxs = node.maxs();
-                    if !frustum.aabb_intersects(
-                        [mins.x, mins.y, mins.z],
-                        [maxs.x, maxs.y, maxs.z],
-                    ) {
+                    let (lo, hi) = world_box([mins.x, mins.y, mins.z], [maxs.x, maxs.y, maxs.z]);
+                    if !frustum.aabb_intersects(lo, hi) {
                         return TraversalAction::Prune;
                     }
                     if let Some(tri_idx) = node.leaf_data() {
@@ -840,9 +973,9 @@ fn drop_stale_text(
 ) {
     let now = crate::scene::text::sdf_atlas::generation();
     if cell.get() != now {
-        memo.retain(|handle, run| {
+        memo.retain(|_, run| {
             scene
-                .resolve_memo_run(*handle, run)
+                .resolve_memo_run(run)
                 .is_some_and(|hit| hit.wires().iter().all(|w| w.text_verts.is_empty()))
         });
         cell.set(now);
@@ -874,17 +1007,26 @@ fn drop_stale_complex_lt(
         memo.remove(handle);
     }
     if let Some(index) = scene.caches.dependency_index_cache.borrow().as_ref() {
-        for handle in &index.annotation_wires.render_handles {
-            memo.remove(handle);
+        for handle in index.annotation_wires.renders() {
+            memo.remove(&handle);
         }
     }
     crate::perf_record!("[perf] memo-complex-lt-drop dropped={} of {before}", before - memo.len());
 }
 
+/// The entities a style, layer or category reaches: the handles to redraw
+/// (render) and the handles whose own definition changes (source).
+///
+/// An entity drawn by itself is both, which is nearly every entity of a large
+/// drawing, so it is held once in `own` instead of in two sets: on 100k
+/// POINT this halves the per-entity cost of the layer and point targets
+/// (#4429). The three sets never share a handle.
 #[derive(Clone, Default)]
+#[cfg_attr(test, derive(PartialEq))]
 struct DependencyTargets {
-    render_handles: HashSet<Handle>,
-    source_handles: HashSet<Handle>,
+    own: HashSet<Handle>,
+    render_only: HashSet<Handle>,
+    source_only: HashSet<Handle>,
     /// Render handles reached through a block definition (INSERTs and other
     /// block users), as opposed to entities that carry the name themselves.
     block_users: HashSet<Handle>,
@@ -892,11 +1034,76 @@ struct DependencyTargets {
 }
 
 impl DependencyTargets {
+    /// `handle` renders itself: a render and a source handle at once.
+    fn insert_own(&mut self, handle: Handle) {
+        self.render_only.remove(&handle);
+        self.source_only.remove(&handle);
+        self.own.insert(handle);
+    }
+
+    fn insert_render(&mut self, handle: Handle) {
+        if self.own.contains(&handle) {
+            return;
+        }
+        if self.source_only.remove(&handle) {
+            self.own.insert(handle);
+        } else {
+            self.render_only.insert(handle);
+        }
+    }
+
+    fn insert_source(&mut self, handle: Handle) {
+        if self.own.contains(&handle) {
+            return;
+        }
+        if self.render_only.remove(&handle) {
+            self.own.insert(handle);
+        } else {
+            self.source_only.insert(handle);
+        }
+    }
+
+    fn extend_renders(&mut self, handles: impl IntoIterator<Item = Handle>) {
+        for handle in handles {
+            self.insert_render(handle);
+        }
+    }
+
+    fn renders(&self) -> impl Iterator<Item = Handle> + '_ {
+        self.own.iter().chain(&self.render_only).copied()
+    }
+
+    fn sources(&self) -> impl Iterator<Item = Handle> + '_ {
+        self.own.iter().chain(&self.source_only).copied()
+    }
+
+    fn has_renders(&self) -> bool {
+        !self.own.is_empty() || !self.render_only.is_empty()
+    }
+
+    fn render_count(&self) -> usize {
+        self.own.len() + self.render_only.len()
+    }
+
+    fn renders_contain(&self, handle: &Handle) -> bool {
+        self.own.contains(handle) || self.render_only.contains(handle)
+    }
+
+    #[cfg(test)]
+    fn sources_contain(&self, handle: &Handle) -> bool {
+        self.own.contains(handle) || self.source_only.contains(handle)
+    }
+
     fn extend_from(&mut self, other: &DependencyTargets) {
-        self.render_handles
-            .extend(other.render_handles.iter().copied());
-        self.source_handles
-            .extend(other.source_handles.iter().copied());
+        for &handle in &other.own {
+            self.insert_own(handle);
+        }
+        for &handle in &other.render_only {
+            self.insert_render(handle);
+        }
+        for &handle in &other.source_only {
+            self.insert_source(handle);
+        }
         self.block_users.extend(other.block_users.iter().copied());
         self.touches_block_definition |= other.touches_block_definition;
     }
@@ -925,15 +1132,16 @@ enum RenderHandles<'a> {
 impl RenderHandles<'_> {
     fn extend_into(&self, target: &mut DependencyTargets, source: Handle) {
         match self {
+            RenderHandles::SelfOnly(handle) if *handle == source => target.insert_own(source),
             RenderHandles::SelfOnly(handle) => {
-                target.render_handles.insert(*handle);
-                target.source_handles.insert(source);
+                target.insert_render(*handle);
+                target.insert_source(source);
             }
             RenderHandles::Block(roots) => {
-                target.source_handles.insert(source);
+                target.insert_source(source);
                 target.touches_block_definition = true;
                 if let Some(roots) = roots {
-                    target.render_handles.extend(roots.iter().copied());
+                    target.extend_renders(roots.iter().copied());
                     target.block_users.extend(roots.iter().copied());
                 }
             }
@@ -942,6 +1150,7 @@ impl RenderHandles<'_> {
 }
 
 #[derive(Default)]
+#[cfg_attr(test, derive(PartialEq))]
 struct SceneDependencyIndex {
     layers: HashMap<String, DependencyTargets>,
     linetypes: HashMap<String, DependencyTargets>,
@@ -1239,11 +1448,30 @@ pub enum MemoRun {
     /// (hidden, or tessellated after the set was built).
     Owned(Arc<Vec<WireModel>>),
     /// Still valid, and the same wires the backing resident set holds for the
-    /// entity, so they are kept once instead of twice (#1542).
-    InSet,
+    /// entity at `start..start + len`, so they are kept once instead of twice
+    /// (#1542). The run carries its slots itself: the backing keeps no range
+    /// directory of its own beside the memo's (#4429).
+    InSet { start: u32, len: u32 },
     /// Tessellated into the resident set being built, which becomes the
     /// backing when it is done; until then the run reads as a miss.
     Pending,
+}
+
+impl MemoRun {
+    /// An `InSet` run over the resident slots `(start, len)`; `None` for a
+    /// range past what the run stores, which the caller then keeps no run for.
+    pub fn in_set((start, len): (usize, usize)) -> Option<MemoRun> {
+        Some(MemoRun::InSet {
+            start: u32::try_from(start).ok()?,
+            len: u32::try_from(len).ok()?,
+        })
+    }
+
+    /// The slots of an `InSet` run in `set`, when they are all there.
+    fn slots(start: u32, len: u32, set: &[WireModel]) -> Option<&[WireModel]> {
+        let start = start as usize;
+        set.get(start..start.checked_add(len as usize)?)
+    }
 }
 
 /// The resident set `MemoRun::InSet` runs live in. Held weakly so the set
@@ -1252,7 +1480,6 @@ pub enum MemoRun {
 #[derive(Clone, Default)]
 pub struct MemoBacking {
     set: std::sync::Weak<Vec<WireModel>>,
-    ranges: HashMap<Handle, (usize, usize)>,
     keep: Option<Arc<Vec<WireModel>>>,
 }
 
@@ -1340,7 +1567,7 @@ type OverlayBase = (
 /// A zero-copy overlay gather: shared wire runs plus the base and changed
 /// slot maps remapping `(handle, ordinal)` keys onto run slots.
 type OverlayGather = (
-    Arc<crate::scene::pick::interaction_index::SharedWireRuns>,
+    Arc<crate::snap::wire_source::SharedWireRuns>,
     HashMap<(u64, u32), u32>,
     HashMap<(u64, u32), u32>,
 );
@@ -1605,6 +1832,27 @@ pub struct WireGpuPatch {
     pub rebuild_handle_index: bool,
 }
 
+impl WireGpuPatch {
+    /// This patch for a set cut from the one it was made for (a drawing's
+    /// lines without its 3D faces): the same changes, but the index edits
+    /// address the source set, so the drawn set's handle index is rebuilt.
+    pub fn for_derived_set(self: Arc<Self>) -> Arc<Self> {
+        if self.rebuild_handle_index {
+            return self;
+        }
+        Arc::new(WireGpuPatch {
+            preserve_hidden: self.preserve_hidden,
+            changes: Arc::clone(&self.changes),
+            runs: Arc::clone(&self.runs),
+            index_edits: Arc::new(Vec::new()),
+            new_handles_are_suffix: self.new_handles_are_suffix,
+            face_pass_changed: self.face_pass_changed,
+            text_pass_changed: self.text_pass_changed,
+            rebuild_handle_index: true,
+        })
+    }
+}
+
 /// Combine consecutive resident edits when they happen before the renderer
 /// prepares a frame. A single point acceptance can add a line and then update
 /// it again while inferred constraints are applied; exposing only the final
@@ -1860,6 +2108,29 @@ fn draw_depth_entry(order: &[DrawDepthEntry], handle: u64) -> Option<&DrawDepthE
         .or_else(|| order.iter().find(|entry| entry.handle == handle))
 }
 
+/// The block whose order holds `handle`'s entry, removed entities' tombstones
+/// included: the one `owners` lists, or else model space when its order has
+/// the entity at its own key.
+fn draw_depth_owner(
+    owners: &HashMap<u64, Handle>,
+    blocks: &HashMap<Handle, Vec<DrawDepthEntry>>,
+    model: Handle,
+    handle: u64,
+) -> Option<Handle> {
+    owners.get(&handle).copied().or_else(|| {
+        blocks
+            .get(&model)
+            .and_then(|order| draw_depth_entry_at_own_key(order, handle))
+            .map(|_| model)
+    })
+}
+
+/// Whether [`draw_depth_owner`] needs an `owners` entry to find `entry` in
+/// `block`'s order.
+fn draw_depth_owner_listed(block: Handle, model: Handle, entry: &DrawDepthEntry) -> bool {
+    block != model || entry.effective != entry.handle
+}
+
 #[derive(Clone)]
 pub struct DrawDepthCache {
     epoch: u64,
@@ -1868,6 +2139,9 @@ pub struct DrawDepthCache {
     /// symmetric Undo/Redo.
     blocks: HashMap<Handle, Vec<DrawDepthEntry>>,
     /// Reverse owner lookup retained across removal for tombstone restoration.
+    /// Only the entries [`draw_depth_owner`] cannot find on their own are
+    /// listed: an entity of model space at its own key, nearly every entity
+    /// of a large drawing, costs no entry here (#4429).
     owners: HashMap<u64, Handle>,
 }
 
@@ -2286,6 +2560,26 @@ pub fn prepare_open_geometry_with_sheet(
     // Built before it, a sheet's sets keyed on complex linetypes the drawing
     // did not have yet and were never found.
     crate::catalog::linetypes::repair_document(&mut scene.session.document);
+    // Two jobs that read the drawing alone run on a thread of their own,
+    // from a copy, while the wires are tessellated (0.9 s on a 180k-object
+    // drawing): the layer/style reverse lookup, and the text styles. The
+    // Properties palette resolves each text style at its first refresh, on
+    // the UI thread; resolved here, the font files of the styles that no
+    // model-space text uses are read on a worker.
+    let dependency_job = {
+        let document = scene.session.document.clone();
+        std::thread::Builder::new()
+            .name("ocs-open-index".into())
+            .spawn(move || {
+                for style in document.text_styles.iter() {
+                    let _ = crate::entities::text_support::resolve_text_style(&style.name, &document);
+                }
+                let mut other = Scene::new();
+                other.session.document = document;
+                Arc::new(other.rebuild_dependency_index())
+            })
+            .ok()
+    };
     // Solid meshes give solid wires their corner snaps; lent to the scene
     // for the build and handed back below.
     scene.models.meshes = std::mem::take(&mut caches.meshes);
@@ -2295,12 +2589,6 @@ pub fn prepare_open_geometry_with_sheet(
     scene.view_state.bg_color = model_bg;
     scene.sync_annotation_scale_from_header();
     scene.session.current_layout = "Model".to_string();
-    // The Properties palette resolves each text style at its first refresh,
-    // on the UI thread. Resolve them here, so that the font files of the
-    // styles that no model-space text uses are read on this worker.
-    for style in scene.session.document.text_styles.iter() {
-        let _ = crate::entities::text_support::resolve_text_style(&style.name, &scene.session.document);
-    }
     let camera = scene.view_state.camera.borrow().clone();
     let perf = crate::perf::enabled();
     let t_wires = perf.then(iced::time::Instant::now);
@@ -2412,10 +2700,14 @@ pub fn prepare_open_geometry_with_sheet(
             .collect();
     // Layer changes are interactive. Build their reverse lookup beside the
     // other loader indexes so the first pick doesn't scan the whole DWG.
+    // A panic there fails the open as it did when the index was built here;
+    // building it again would only panic a second time.
+    let built = dependency_job.map(|job| job.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)));
     let dependency_index = scene
         .caches.dependency_index_cache
         .get_mut()
         .take()
+        .or(built)
         .unwrap_or_else(|| Arc::new(scene.rebuild_dependency_index()));
     let doc = std::mem::replace(&mut scene.session.document, Document::new());
     caches.meshes = std::mem::take(&mut scene.models.meshes);
@@ -2824,6 +3116,7 @@ fn transform_block_mesh_lod_set(
         edge_vert_colors: Vec::new(),
         curved_gens: Default::default(),
         metrics: set.metrics,
+        brep_snaps: set.brep_snaps.clone(),
         world_aabb: [
             bounds[0] as f32,
             bounds[1] as f32,
@@ -2937,12 +3230,13 @@ pub use ocs_session::{
     LayerWalkState, ObjectIsolationState, SelectionSet, Session, UndoRecording, Visibility,
 };
 
-/// Selected handles, picked segments and the selected-only annotation
-/// highlight built for them.
+/// Selected handles, picked segments, the selected-only annotation
+/// highlight built for them and the dimmed other scale representations.
 type AnnotationSelectedEntry = (
     HashSet<Handle>,
     HashMap<Handle, std::collections::BTreeSet<usize>>,
     HashMap<Handle, std::collections::BTreeMap<u32, [f64; 3]>>,
+    Arc<Vec<WireModel>>,
     Arc<Vec<WireModel>>,
 );
 
@@ -3166,6 +3460,8 @@ impl TableEdit {
     }
 }
 
+/// Root entities a scene-graph walk visits (`Scene::content_walk_targets`).
+type WalkTargets = Arc<rustc_hash::FxHashSet<Handle>>;
 
 /// The view scales the underlay and OLE rasters are made for, and the raster
 /// redraw a zoom step hands to a worker (`raster_reseed`).
@@ -3193,9 +3489,19 @@ pub struct RasterRefresh {
     /// at, and the contour step each was drawn with then.
     surface_view_scale: Option<u32>,
     surface_steps: HashMap<Handle, u64>,
+    /// Whether the drawing holds region-decoded images, for the
+    /// `geometry_epoch` it was found at (`has_region_images`).
+    region_images: std::cell::Cell<Option<(u64, bool)>>,
 }
 
 impl RasterRefresh {
+    /// Drops the lists of raster sources found for the current geometry
+    /// epoch, so the next zoom step finds them again.
+    fn forget_sources(&self) {
+        self.region_images.set(None);
+        *self.raster_sources.borrow_mut() = None;
+    }
+
     fn new() -> Self {
         Self {
             underlay_scale: raster_scale::RasterScale::default(),
@@ -3206,6 +3512,7 @@ impl RasterRefresh {
             ole_shares: std::cell::RefCell::new(HashMap::default()),
             surface_view_scale: None,
             surface_steps: HashMap::default(),
+            region_images: std::cell::Cell::new(None),
         }
     }
 }
@@ -3643,6 +3950,8 @@ pub struct DisplaySettings {
     pub selection_effect: bool,
     /// Extra screen pixels the selection highlight is drawn wider.
     pub selection_widen: f32,
+    /// Screen pixels the selection halo reaches beyond the object.
+    pub selection_halo: f32,
     /// VSEDGECOLOR: edge colour of the shaded-with-edges modes (`None`: black).
     pub edge_color: Option<[u8; 3]>,
     /// VSOCCLUDEDEDGES: HiddenLine draws the edges behind faces dashed.
@@ -3684,6 +3993,7 @@ impl DisplaySettings {
         Self {
             selection_color: crate::scene::model::wire_model::WireModel::SELECTED,
             selection_widen: 0.0,
+            selection_halo: 8.0,
             edge_color: None,
             occluded_edges: false,
             selection_effect: true,
@@ -3906,6 +4216,10 @@ pub struct ViewState {
     /// Latest pan / zoom / rotate event waiting for the renderer. Present only
     /// while PERF tracing is enabled; consumed by the active shader primitive.
     nav_perf_pending: std::cell::Cell<Option<NavPerfSample>>,
+    /// A floating pallet over the model view (x, y, width, height in the
+    /// view's own pixels): zooms that frame something frame it in the part
+    /// of the view it leaves free.
+    pub fit_cover: std::cell::Cell<Option<[f32; 4]>>,
 }
 
 impl ViewState {
@@ -3945,6 +4259,7 @@ impl ViewState {
             nav_last_gen: std::cell::Cell::new(0),
             nav_changed_at: std::cell::Cell::new(None),
             nav_perf_pending: std::cell::Cell::new(None),
+            fit_cover: std::cell::Cell::new(None),
         }
     }
 }
@@ -3964,6 +4279,9 @@ pub struct Previews {
     command_preview_hidden: HashSet<Handle>,
     /// Objects a selection filter would find, shown before it is applied.
     filter_preview_highlights: HashSet<Handle>,
+    /// Objects the running command points out, e.g. the members of the
+    /// group GROUPEDIT is editing.
+    command_highlights: HashSet<Handle>,
     /// In-progress preview wires while a command is active (rubber-band + object ghosts).
     pub preview_wires: Vec<WireModel>,
     /// Candidate wireframes produced by editable solid-history grips. The
@@ -3986,6 +4304,11 @@ pub struct Previews {
     /// Earlier temporary graphics a tool left behind (not erased when it
     /// moved on); REGEN clears them.
     pub kept_temp_graphics: Vec<WireModel>,
+    /// A plugin's staged provisional overlays (API v52, stage S09): drawn
+    /// until the staging plugin discards them or the host tears them down,
+    /// never part of the drawing and never cleared by REGEN or by a tool's
+    /// own temporary graphics.
+    pub plugin_overlays: Vec<WireModel>,
 }
 
 impl Previews {
@@ -3994,6 +4317,7 @@ impl Previews {
             preview_hidden: HashSet::default(),
             command_preview_hidden: HashSet::default(),
             filter_preview_highlights: HashSet::default(),
+            command_highlights: HashSet::default(),
             preview_wires: vec![],
             solid_history_preview_wires: HashMap::default(),
             preview_hatches: Arc::new(Vec::new()),
@@ -4001,6 +4325,7 @@ impl Previews {
             interim_wire: None,
             temp_graphics: vec![],
             kept_temp_graphics: vec![],
+            plugin_overlays: vec![],
         }
     }
 }
@@ -4104,6 +4429,10 @@ pub struct RenderCaches {
     /// Cached image models, keyed by target block and geometry_epoch. No camera
     /// key needed here.
     image_cache: RefCell<HashMap<Handle, (u64, Arc<Vec<ImageModel>>)>>,
+    /// The root entities of a block an image or fill walk visits
+    /// (`content_walk_targets`), with the geometry epoch and entity count they
+    /// were found at.
+    content_walk_targets: RefCell<HashMap<Handle, (u64, usize, WalkTargets)>>,
     /// Cached mesh models, keyed by target block and geometry_epoch.
     mesh_cache: RefCell<HashMap<(Handle, String), (u64, Arc<Vec<MeshLodSet>>)>>,
     /// Picking mesh source for a non-model active space, keyed by geometry epoch
@@ -4157,6 +4486,17 @@ pub struct RenderCaches {
     /// which references hide inside it on every frame; without this the answer
     /// came from a full document scan per viewport.
     view_rep_reference_cache: RefCell<Option<(u64, Handle, Arc<Vec<(Handle, Handle)>>)>>,
+    /// Handles of the drawing's `Scale` objects, keyed by
+    /// `(geometry_epoch, scale_epoch, objects.len())`. Paper viewports ask for
+    /// their annotation scale several times per frame; a drawing carrying
+    /// hundreds of thousands of non-scale objects (GIS object data) paid a
+    /// full object-table scan for each ask.
+    scale_handle_cache: RefCell<Option<((u64, u64, usize), Arc<Vec<Handle>>)>>,
+    /// `document.extension_dictionary_handle(owner)` answers, for the
+    /// `(geometry_epoch, objects.len())` they were found at. An owner with no
+    /// extension dictionary (most viewports and layouts) sends that lookup
+    /// over every object; paper views asked it several times per frame.
+    ext_dict_cache: RefCell<((u64, usize), HashMap<Handle, Option<Handle>>)>,
     /// Cached block-instance hatches for hit-testing, keyed by geometry_epoch.
     /// The set is geometry-derived, so a camera move or hover never invalidates
     /// the shared graph result.
@@ -4370,6 +4710,7 @@ impl RenderCaches {
             selection_summary: std::cell::Cell::new(None),
             wipeout_cache: RefCell::new(HashMap::default()),
             image_cache: RefCell::new(HashMap::default()),
+            content_walk_targets: RefCell::new(HashMap::default()),
             mesh_cache: RefCell::new(HashMap::default()),
             interaction_mesh_cache: RefCell::new(None),
             mesh_pick_lookup_cache: RefCell::new(None),
@@ -4381,6 +4722,8 @@ impl RenderCaches {
             frozen_mesh_cache: RefCell::new(HashMap::default()),
             viewport_style_override_cache: RefCell::new(None),
             view_rep_reference_cache: RefCell::new(None),
+            scale_handle_cache: RefCell::new(None),
+            ext_dict_cache: RefCell::new(((u64::MAX, 0), HashMap::default())),
             insert_hatch_cache: RefCell::new(Vec::new()),
             paper_sheet_cache: RefCell::new(HashMap::default()),
             paper_viewport_cache: RefCell::new(HashMap::default()),
@@ -4588,7 +4931,8 @@ impl Scene {
         let generation = self.epochs.camera_generation;
         // The model view of a sheet takes the model's bounds: asked only
         // when some underlay will be drawn again for it.
-        if let Some((wpp, view)) = self.has_underlays().then(|| self.model_view_scale()).flatten() {
+        let model_rasters = self.has_underlays() || self.has_region_images();
+        if let Some((wpp, view)) = model_rasters.then(|| self.model_view_scale()).flatten() {
             let layout = self.session.current_layout.clone();
             if self
                 .raster_refresh.underlay_scale
@@ -4603,9 +4947,12 @@ impl Scene {
                         sheets = self.session.layout_block_handles();
                         sheets.remove(&self.model_space_block_handle());
                     }
+                    let model = self.model_space_block_handle();
                     self.queue_reseed(|e| {
                         matches!(e, EntityType::Underlay(u)
                             if !sheets.contains(&u.common.owner_handle))
+                            || matches!(e, EntityType::RasterImage(img)
+                                if img.common.owner_handle.is_null() || img.common.owner_handle == model)
                     });
                 }
                 #[cfg(target_arch = "wasm32")]
@@ -4615,17 +4962,18 @@ impl Scene {
         if let Some(wpp) = self.layout_world_per_pixel() {
             let view = self.layout_plan_view_rect();
             let layout = self.session.current_layout.clone();
-            let sheet_underlays = self.sheet_may_hold_underlays();
+            let sheet_rasters = self.sheet_may_hold_rasters();
             if self.raster_refresh.ole_scale.settle(wpp, view, &layout, generation, now)
-                && (self.has_ole_frames() || sheet_underlays)
+                && (self.has_ole_frames() || sheet_rasters)
             {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
                     let sheet = self.current_layout_block_handle();
                     self.queue_reseed(|e| match e {
                         EntityType::Ole2Frame(_) => true,
-                        EntityType::Underlay(u) => {
-                            sheet_underlays && u.common.owner_handle == sheet
+                        EntityType::Underlay(u) => sheet_rasters && u.common.owner_handle == sheet,
+                        EntityType::RasterImage(img) => {
+                            sheet_rasters && img.common.owner_handle == sheet
                         }
                         _ => false,
                     });
@@ -4635,7 +4983,7 @@ impl Scene {
                     if self.has_ole_frames() {
                         self.reseed_ole_frames();
                     }
-                    if sheet_underlays {
+                    if sheet_rasters {
                         self.reseed_underlays();
                     }
                 }
@@ -4647,12 +4995,12 @@ impl Scene {
     /// rasters were made for, or out of their sharp region (frames are
     /// requested until they are made again).
     pub fn underlay_resolution_stale(&self) -> bool {
-        let underlays = self.has_underlays()
+        let underlays = (self.has_underlays() || self.has_region_images())
             && self.model_view_scale().is_some_and(|(wpp, view)| {
                 self.raster_refresh.underlay_scale.stale(wpp, view, &self.session.current_layout)
             });
         underlays
-            || ((self.has_ole_frames() || self.sheet_may_hold_underlays())
+            || ((self.has_ole_frames() || self.sheet_may_hold_rasters())
                 && self.layout_world_per_pixel().is_some_and(|wpp| {
                     self.raster_refresh.ole_scale
                         .stale(wpp, self.layout_plan_view_rect(), &self.session.current_layout)
@@ -4698,10 +5046,9 @@ impl Scene {
         }
     }
 
-    /// A paper layout is in view and the drawing has underlays: some may lie
-    /// on its sheet, where they follow the sheet's view.
-    fn sheet_may_hold_underlays(&self) -> bool {
-        self.session.current_layout != "Model" && self.has_underlays()
+    /// Rasters on the active sheet follow the sheet's view.
+    fn sheet_may_hold_rasters(&self) -> bool {
+        self.session.current_layout != "Model" && (self.has_underlays() || self.has_region_images())
     }
 
     /// World units per physical pixel of the current layout's view: the model
@@ -5957,6 +6304,7 @@ impl Scene {
             || self.previews.preview_hidden.contains(&handle)
             || self.previews.command_preview_hidden.contains(&handle)
             || self.session.visibility.mtext_editor_hidden == Some(handle)
+            || self.session.visibility.refedit_hidden == Some(handle)
             || self.parametrics.hidden_dynamic_dimensions.contains(&handle)
     }
 
@@ -6001,9 +6349,23 @@ impl Scene {
             return;
         }
         let old = std::mem::replace(&mut self.session.visibility.mtext_editor_hidden, handle);
+        self.refresh_single_hidden(old, handle);
+    }
+
+    /// Hide the reference REFEDIT checked out (`None` shows it again).
+    pub fn set_refedit_hidden(&mut self, handle: Option<Handle>) {
+        if self.session.visibility.refedit_hidden == handle {
+            return;
+        }
+        let old = std::mem::replace(&mut self.session.visibility.refedit_hidden, handle);
+        self.refresh_single_hidden(old, handle);
+    }
+
+    /// Redraw the entities a single-handle hide switched from `old` to `new`.
+    fn refresh_single_hidden(&mut self, old: Option<Handle>, new: Option<Handle>) {
         let changes: Vec<_> = old
             .into_iter()
-            .chain(handle)
+            .chain(new)
             .map(|h| (h, ChangeKind::Modified))
             .collect();
         if !changes.is_empty() {
@@ -6061,6 +6423,7 @@ impl Scene {
         handles.extend(self.highlights.constraint_hover_highlights.iter().copied());
         handles.extend(self.highlights.box_hover_highlights.iter().copied());
         handles.extend(self.previews.filter_preview_highlights.iter().copied());
+        handles.extend(self.previews.command_highlights.iter().copied());
         handles
     }
 
@@ -6188,6 +6551,17 @@ impl Scene {
             self.previews.filter_preview_highlights = handles;
             self.bump_hover();
         }
+    }
+
+    /// Highlight what the running command points out; an empty slice clears it.
+    pub fn set_command_highlights(&mut self, handles: &[Handle]) {
+        if handles.len() == self.previews.command_highlights.len()
+            && handles.iter().all(|handle| self.previews.command_highlights.contains(handle))
+        {
+            return;
+        }
+        self.previews.command_highlights = handles.iter().copied().collect();
+        self.bump_hover();
     }
 
     pub fn set_constraint_hover_highlights(
@@ -6450,6 +6824,7 @@ impl Scene {
         self.previews.preview_hidden.clear();
         self.previews.command_preview_hidden.clear();
         self.session.visibility.mtext_editor_hidden = None;
+        self.session.visibility.refedit_hidden = None;
     }
 
     /// First content viewport handle in the current layout, used as fallback target
@@ -6515,8 +6890,92 @@ impl Scene {
             })
     }
 
+    /// [`document::Document::extension_dictionary_handle`], remembered until
+    /// the geometry or the object count changes.
+    pub fn extension_dictionary_cached(&self, owner: Handle) -> Option<Handle> {
+        let key = (self.epochs.geometry_epoch, self.session.document.objects.len());
+        {
+            let cache = self.caches.ext_dict_cache.borrow();
+            if cache.0 == key {
+                if let Some(found) = cache.1.get(&owner) {
+                    return *found;
+                }
+            }
+        }
+        let found = self.session.document.extension_dictionary_handle(owner);
+        let mut cache = self.caches.ext_dict_cache.borrow_mut();
+        if cache.0 != key {
+            cache.0 = key;
+            cache.1.clear();
+        }
+        cache.1.insert(owner, found);
+        found
+    }
+
+    /// [`document::Document::xrecord`] through
+    /// [`Self::extension_dictionary_cached`].
+    pub fn xrecord_cached(&self, owner: Handle, key: &str) -> Option<&document::objects::XRecord> {
+        let dictionary = self.extension_dictionary_cached(owner)?;
+        let record = match self.session.document.objects.get(&dictionary)? {
+            ObjectType::Dictionary(dictionary) => dictionary.get(key)?,
+            _ => return None,
+        };
+        match self.session.document.objects.get(&record)? {
+            ObjectType::XRecord(record) => Some(record),
+            _ => None,
+        }
+    }
+
+    /// Handles of every `Scale` object in the drawing (temporary ones
+    /// included), without scanning the whole object table on every call.
+    pub fn scale_object_handles(&self) -> Arc<Vec<Handle>> {
+        let key = (
+            self.epochs.geometry_epoch,
+            self.epochs.scale_epoch,
+            self.session.document.objects.len(),
+        );
+        if let Some((cached_key, handles)) = self.caches.scale_handle_cache.borrow().as_ref() {
+            if *cached_key == key
+                && handles.iter().all(|h| {
+                    matches!(self.session.document.objects.get(h), Some(ObjectType::Scale(_)))
+                })
+            {
+                return Arc::clone(handles);
+            }
+        }
+        let handles: Vec<Handle> = self
+            .session.document
+            .objects
+            .iter()
+            .filter_map(|(handle, object)| matches!(object, ObjectType::Scale(_)).then_some(*handle))
+            .collect();
+        // Handle order, not the object map's hash order: scales with the same
+        // factor ("1:1" and "1'-0\" = 1'-0\"") tie in the nearest-scale pick,
+        // and the hash order made a reopened drawing show the other name.
+        let mut handles = handles;
+        handles.sort_unstable();
+        let handles = Arc::new(handles);
+        *self.caches.scale_handle_cache.borrow_mut() = Some((key, Arc::clone(&handles)));
+        handles
+    }
+
+    /// The drawing's `Scale` objects, in handle order.
+    pub fn scale_objects(&self) -> impl Iterator<Item = (Handle, &document::objects::Scale)> + '_ {
+        let handles = self.scale_object_handles();
+        (0..handles.len()).filter_map(move |i| {
+            let handle = handles[i];
+            match self.session.document.objects.get(&handle) {
+                Some(ObjectType::Scale(scale)) => Some((handle, scale)),
+                _ => None,
+            }
+        })
+    }
+
     pub fn viewport_scale_handle(&self, viewport: Handle) -> Option<Handle> {
-        if let Some(handle) = self.session.document.viewport_annotation_scale(viewport) {
+        if let Some(handle) = self
+            .xrecord_cached(viewport, "ASDK_XREC_ANNOTATION_SCALE_INFO")
+            .and_then(|record| record.annotation_scale_handle())
+        {
             if matches!(
                 self.session.document.objects.get(&handle),
                 Some(ObjectType::Scale(_))
@@ -6528,14 +6987,10 @@ impl Scene {
             return None;
         };
         let factor = vp_effective_scale(vp.custom_scale, vp.view_height, vp.height);
-        self.session.document
-            .objects
-            .iter()
-            .filter_map(|(handle, object)| match object {
-                ObjectType::Scale(scale) if !scale.is_temporary => {
-                    Some((*handle, (self.effective_scale_factor(scale) - factor).abs()))
-                }
-                _ => None,
+        self.scale_objects()
+            .filter_map(|(handle, scale)| {
+                (!scale.is_temporary)
+                    .then(|| (handle, (self.effective_scale_factor(scale) - factor).abs()))
             })
             .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
             .map(|(handle, _)| handle)
@@ -6860,8 +7315,21 @@ impl Scene {
     /// because a block set may name a drawing-level parameter. Names that only
     /// formulas read are not consulted, so the rule errs toward keeping.
     pub fn drop_unread_named_parameters(&mut self, names: Vec<String>) {
+        // Constraint cleanup must preserve a source read by a property,
+        // including a source used through a derived parameter.
+        if names.is_empty() {
+            return;
+        }
+        let readers: Vec<_> = crate::entities::property_link::drawing_links(&self.session.document)
+            .map(|(_, link)| link.name)
+            .collect();
         let unread: Vec<String> = names
             .into_iter()
+            .filter(|name| {
+                !readers
+                    .iter()
+                    .any(|source| self.named_parameters().depends_on(source, name))
+            })
             .filter(|name| {
                 !self
                     .session.parametric_constraints
@@ -7168,6 +7636,9 @@ impl Scene {
         let mut paper =
             crate::scene::model::instance_model::expand_stubs(&self.paper_sheet_wires_arc())
                 .into_owned();
+        // The sheet itself always displays and plots as a 2-D wireframe:
+        // its 3-D faces are outlines, as on screen.
+        apply_mode(&mut paper, document::entities::ViewportRenderMode::Wireframe2D);
         view::render::resolve_rules_for_bg(&mut paper, self.current_bg());
         (paper, model_wires)
     }
@@ -7273,7 +7744,8 @@ impl Scene {
                         ChangeKind::Modified => {}
                         ChangeKind::Removed => {
                             if let Some(old) = depths.remove(&handle.value()) {
-                                let block = cache.owners.get(&handle.value()).copied().unwrap_or(ms);
+                                let block = draw_depth_owner(&cache.owners, &cache.blocks, ms, handle.value())
+                                    .unwrap_or(ms);
                                 account(&mut prints, block, draw_depth_entry_print(handle.value(), old), false);
                             }
                         }
@@ -7300,7 +7772,7 @@ impl Scene {
                                 common.owner_handle
                             };
                             let value = handle.value();
-                            if let Some(&known_block) = cache.owners.get(&value) {
+                            if let Some(known_block) = draw_depth_owner(&cache.owners, &cache.blocks, ms, value) {
                                 if known_block != block {
                                     fallback = "owner-moved";
                                     incremental_ok = false;
@@ -7345,7 +7817,9 @@ impl Scene {
                                     half_label,
                                 },
                             );
-                            cache.owners.insert(value, block);
+                            if block != ms {
+                                cache.owners.insert(value, block);
+                            }
                             set_depth(depths, &mut prints, block, value, draw_depth_value(label, half_label));
                         }
                     }
@@ -7419,8 +7893,7 @@ impl Scene {
         let total_entries: usize = by_block.values().map(Vec::len).sum();
         let mut depth_map: HashMap<u64, [f32; 2]> =
             HashMap::with_capacity_and_hasher(total_entries, Default::default());
-        let mut owners: HashMap<u64, Handle> =
-            HashMap::with_capacity_and_hasher(total_entries, Default::default());
+        let mut owners: HashMap<u64, Handle> = HashMap::default();
         let mut blocks: HashMap<Handle, Vec<DrawDepthEntry>> =
             HashMap::with_capacity_and_hasher(by_block.len(), Default::default());
         for (block, mut order) in by_block {
@@ -7431,7 +7904,9 @@ impl Scene {
                     entry.handle,
                     draw_depth_value(entry.label, entry.half_label),
                 );
-                owners.insert(entry.handle, block);
+                if draw_depth_owner_listed(block, ms, entry) {
+                    owners.insert(entry.handle, block);
+                }
             }
             blocks.insert(block, entries);
         }
@@ -8163,7 +8638,7 @@ impl Scene {
             all_visible,
             viewport,
             false,
-            |image, _| image,
+            |image, _, _| image,
         )
     }
 
@@ -8199,9 +8674,19 @@ impl Scene {
             all_visible,
             viewport,
             plotting,
-            |image, context| crate::scene::project::PlotImage {
+            |image, context, entity| crate::scene::project::PlotImage {
                 image,
                 clips: context.clips.clone(),
+                raster_fade: match entity {
+                    EntityType::RasterImage(raster) => raster.fade.min(100),
+                    _ => 0,
+                },
+                region_adjustments: match entity {
+                    EntityType::RasterImage(raster) if self.is_region_image(raster) => {
+                        Some([raster.brightness, raster.contrast])
+                    }
+                    _ => None,
+                },
             },
         )
     }
@@ -8212,6 +8697,61 @@ impl Scene {
             if crate::entities::ole2frame::hidden(ole, self.display_settings.display_options.ole_hide))
     }
 
+    /// The root entities of `block` that may hold or place a picture or a
+    /// fill: all but the plain line, curve, point and text primitives, which
+    /// own no content. Found once per geometry epoch and shared by every
+    /// view and sheet: the image and fill walks then skip the millions of
+    /// lines and labels of a large drawing.
+    pub(super) fn content_walk_targets(&self, block: Handle) -> Arc<rustc_hash::FxHashSet<Handle>> {
+        let epoch = self.epochs.geometry_epoch;
+        let Some(record) = self
+            .session
+            .document
+            .block_records
+            .iter()
+            .find(|record| record.handle == block)
+        else {
+            return Arc::default();
+        };
+        let count = record.entity_handles.len();
+        if let Some((at, len, targets)) = self.caches.content_walk_targets.borrow().get(&block) {
+            if *at == epoch && *len == count {
+                return Arc::clone(targets);
+            }
+        }
+        let targets: rustc_hash::FxHashSet<Handle> = record
+            .entity_handles
+            .iter()
+            .copied()
+            .filter(|&handle| {
+                !matches!(
+                    self.session.document.get_entity(handle),
+                    Some(
+                        EntityType::Line(_)
+                            | EntityType::Arc(_)
+                            | EntityType::Circle(_)
+                            | EntityType::Ellipse(_)
+                            | EntityType::Spline(_)
+                            | EntityType::LwPolyline(_)
+                            | EntityType::Polyline2D(_)
+                            | EntityType::Polyline3D(_)
+                            | EntityType::Point(_)
+                            | EntityType::Text(_)
+                            | EntityType::Face3D(_)
+                            | EntityType::Ray(_)
+                            | EntityType::XLine(_)
+                    ) | None
+                )
+            })
+            .collect();
+        let targets = Arc::new(targets);
+        self.caches
+            .content_walk_targets
+            .borrow_mut()
+            .insert(block, (epoch, count, Arc::clone(&targets)));
+        targets
+    }
+
     fn collect_images<T>(
         &self,
         target_block: Handle,
@@ -8220,7 +8760,7 @@ impl Scene {
         all_visible: bool,
         viewport: Option<Handle>,
         plotting: bool,
-        mut collect: impl FnMut(ImageModel, &render_graph::InstanceContext) -> T,
+        mut collect: impl FnMut(ImageModel, &render_graph::InstanceContext, &EntityType) -> T,
     ) -> Vec<T> {
         if self.models.images.is_empty() {
             return Vec::new();
@@ -8262,8 +8802,10 @@ impl Scene {
         .unwrap_or_else(|| self.render_scene_root(target_block));
         let mut image_block_memo = std::collections::HashMap::new();
         let is_image = |entity: &EntityType| self.models.images.contains_key(&entity.common().handle);
-        graph.walk_root(
+        let targets = self.content_walk_targets(root.content_block());
+        graph.walk_root_filtered(
             root,
+            Some(&targets),
             |entity, context| {
                 if plotting
                     && self
@@ -8313,11 +8855,25 @@ impl Scene {
                     return;
                 }
                 // A plot draws a PDF underlay's page at print resolution, not
-                // at the resolution it is shown at (#2822).
+                // at the resolution it is shown at (#2822). An image with a
+                // region decoder plots from its whole picture (the screen's
+                // texture packs the part in view below it); the PDF export
+                // reads the part on the sheet again at the plot resolution.
+                let print_model = || match entity {
+                    EntityType::RasterImage(raster) if self.is_region_image(raster) => {
+                        ImageModel::from_raster_image(raster)
+                    }
+                    _ => self.print_underlay_image(entity),
+                };
                 let mut placed = plotting
-                    .then(|| self.print_underlay_image(entity))
+                    .then(print_model)
                     .flatten()
                     .unwrap_or_else(|| model.clone());
+                // On a sheet the picture is scaled by the paper view: sample
+                // it smoothly instead of as enlarged pixels.
+                if !plotting && self.session.current_layout != "Model" {
+                    placed.pixelated = false;
+                }
                 // Stamp the real handle: a seed can build the model before
                 // the entity's handle is assigned, so the builder cannot.
                 placed.entity = Some(handle);
@@ -8381,7 +8937,7 @@ impl Scene {
                     placed.opacity *= 0.3;
                 }
                 placed.draw_depth = context.draw_depth(handle, depth_map.as_ref());
-                models.push(collect(placed, context));
+                models.push(collect(placed, context, entity));
             },
         );
         models
@@ -11083,7 +11639,7 @@ impl Scene {
         let base_iter = base_keys.into_iter();
         let base_hint = base_iter.size_hint().0;
         let mut wires =
-            crate::scene::pick::interaction_index::SharedWireRuns::with_capacity(base_hint);
+            crate::snap::wire_source::SharedWireRuns::with_capacity(base_hint);
         let mut base_slots = HashMap::with_capacity_and_hasher(base_hint, Default::default());
         let mut misses: HashMap<Handle, Vec<u32>> = HashMap::default();
         let mut prev_handle = Handle::NULL;
@@ -11106,16 +11662,10 @@ impl Scene {
                     prev_valid = true;
                     prev_hit = match memo.get(&handle) {
                         Some(MemoRun::Owned(w)) => Some(MemoSliceRef::Owned(w)),
-                        Some(MemoRun::InSet) => {
-                            if let (Some(set), Some(&(start, len))) =
-                                (backing_set.as_ref(), backing_ref.ranges.get(&handle))
-                            {
-                                (start + len <= set.len())
-                                    .then_some(MemoSliceRef::Slice(set, start, len))
-                            } else {
-                                None
-                            }
-                        }
+                        Some(&MemoRun::InSet { start, len }) => backing_set
+                            .as_ref()
+                            .filter(|set| MemoRun::slots(start, len, set).is_some())
+                            .map(|set| MemoSliceRef::Slice(set, start as usize, len as usize)),
                         _ => None,
                     };
                 }
@@ -11637,8 +12187,8 @@ impl Scene {
         }
         let before = memo.len();
         if let Some(index) = self.caches.dependency_index_cache.borrow().as_ref() {
-            for handle in &index.annotation_wires.render_handles {
-                memo.remove(handle);
+            for handle in index.annotation_wires.renders() {
+                memo.remove(&handle);
             }
             for handle in self.caches.dependency_dirty.borrow().iter() {
                 memo.remove(handle);
@@ -13191,7 +13741,8 @@ impl Scene {
             || !self.previews.preview_hidden.is_empty()
             || !self.previews.command_preview_hidden.is_empty()
             || !self.parametrics.hidden_dynamic_dimensions.is_empty()
-            || self.session.visibility.mtext_editor_hidden.is_some();
+            || self.session.visibility.mtext_editor_hidden.is_some()
+            || self.session.visibility.refedit_hidden.is_some();
         let layer_walk = self.render_space_layer_walk(block_handle, style_viewport);
         let walk_hides = |layer: LayerRef<'doc>| {
             layer_walk.is_some_and(|walk| layer.is_some_and(|layer| !walk.contains(&layer.handle)))
@@ -13578,7 +14129,7 @@ impl Scene {
                                 document
                                     .get_entity(*handle)
                                     .is_some_and(|entity| !bakes_background(document, entity))
-                                    && self.resolve_memo_run(*handle, run).is_some_and(|hit| {
+                                    && self.resolve_memo_run(run).is_some_and(|hit| {
                                         hit.wires().iter().all(|wire| !wire_bakes_background(wire))
                                     })
                             });
@@ -13603,7 +14154,7 @@ impl Scene {
                 for e in &visible {
                     let h = e.common().handle;
                     let run = memo.get(&h);
-                    match run.and_then(|run| self.resolve_memo_run(h, run)) {
+                    match run.and_then(|run| self.resolve_memo_run(run)) {
                         Some(hit) => hit_arcs.push(hit),
                         None => {
                             unresolved += run.is_some() as usize;
@@ -14309,8 +14860,7 @@ vis_a[layer={:.1} hidden={:.1} invis={:.1} walk={:.1} block={:.1} full={:.1}]",
         let dirty = self.caches.dependency_dirty.borrow();
         for &handle in dirty.iter() {
             if self.session.document.get_entity(handle).is_some() {
-                targets.render_handles.insert(handle);
-                targets.source_handles.insert(handle);
+                targets.insert_own(handle);
             }
         }
         targets
@@ -14788,7 +15338,7 @@ vis_a[layer={:.1} hidden={:.1} invis={:.1} walk={:.1} block={:.1} full={:.1}]",
             match document.layers.iter().find(|layer| layer.handle == handle) {
                 Some(layer) => {
                     if let Some(target) = index.layers.get(&normalize_name(&layer.name)) {
-                        hidden.extend(target.render_handles.iter().copied());
+                        hidden.extend(target.renders());
                         changed.extend(target.block_users.iter().copied());
                     }
                 }
@@ -14800,8 +15350,8 @@ vis_a[layer={:.1} hidden={:.1} invis={:.1} walk={:.1} block={:.1} full={:.1}]",
         for &handle in restyled {
             if let Some(layer) = document.layers.iter().find(|layer| layer.handle == handle) {
                 if let Some(target) = index.layers.get(&normalize_name(&layer.name)) {
-                    hidden.extend(target.render_handles.iter().copied());
-                    changed.extend(target.render_handles.iter().copied());
+                    hidden.extend(target.renders());
+                    changed.extend(target.renders());
                 }
             }
         }
@@ -14839,7 +15389,7 @@ vis_a[layer={:.1} hidden={:.1} invis={:.1} walk={:.1} block={:.1} full={:.1}]",
     }
 
     fn invalidate_dependency_targets(&mut self, targets: DependencyTargets) {
-        if targets.render_handles.is_empty() {
+        if !targets.has_renders() {
             return;
         }
         // Rebuild only the definitions holding a changed member (and their
@@ -14847,11 +15397,10 @@ vis_a[layer={:.1} hidden={:.1} invis={:.1} walk={:.1} block={:.1} full={:.1}]",
         // all of them — 5,600 definitions, ~200 ms per viewport — for a
         // colour change on one layer.
         self.mark_layer_block_dependencies_dirty(&targets);
-        let sources: Vec<Handle> = targets.source_handles.iter().copied().collect();
+        let sources: Vec<Handle> = targets.sources().collect();
         self.recolor_meshes_for_handles(&sources);
         let changes: Vec<(Handle, ChangeKind)> = targets
-            .render_handles
-            .into_iter()
+            .renders()
             .map(|handle| (handle, ChangeKind::Modified))
             .collect();
         self.bump_entities_restyled(&changes);
@@ -14892,7 +15441,7 @@ vis_a[layer={:.1} hidden={:.1} invis={:.1} walk={:.1} block={:.1} full={:.1}]",
         self.replace_selection_exact(&visible_selection);
 
         let targets = self.dependency_targets(DependencyKind::Layer, names);
-        if targets.render_handles.is_empty() {
+        if !targets.has_renders() {
             return;
         }
         self.mark_layer_block_dependencies_dirty(&targets);
@@ -14912,10 +15461,9 @@ vis_a[layer={:.1} hidden={:.1} invis={:.1} walk={:.1} block={:.1} full={:.1}]",
         let hide_pick_replacements = names.iter().all(|name| {
             self.session.document.layers.get(name)
                 .is_some_and(|layer| layer.flags.off || layer.flags.frozen)
-        }).then(|| targets.block_users.into_iter().collect());
+        }).then(|| targets.block_users.iter().copied().collect());
         let changes = targets
-            .render_handles
-            .into_iter()
+            .renders()
             .map(|handle| (handle, ChangeKind::Modified))
             .collect();
         self.publish_visibility_delta(changes, hide_pick_replacements);
@@ -14999,14 +15547,14 @@ vis_a[layer={:.1} hidden={:.1} invis={:.1} walk={:.1} block={:.1} full={:.1}]",
                 .collect();
             let mut touched = HashSet::default();
             let mut ownerless = HashSet::default();
-            for &handle in &targets.source_handles {
+            for handle in targets.sources() {
                 let Some(entity) = self.session.document.get_entity(handle) else {
                     continue;
                 };
                 let owner = entity.common().owner_handle;
                 if let Some(record) = records.get(&owner) {
                     touched.insert(record.name.clone());
-                } else if owner.is_null() && !targets.render_handles.contains(&handle) {
+                } else if owner.is_null() && !targets.renders_contain(&handle) {
                     ownerless.insert(handle);
                 }
             }
@@ -15027,13 +15575,13 @@ vis_a[layer={:.1} hidden={:.1} invis={:.1} walk={:.1} block={:.1} full={:.1}]",
     /// definitions that contain a changed layer and restyle their references.
     pub fn invalidate_layer_locking(&mut self, names: &[String]) {
         let targets = self.dependency_targets(DependencyKind::Layer, names);
-        if targets.render_handles.is_empty() {
+        if !targets.has_renders() {
             return;
         }
         self.mark_layer_block_dependencies_dirty(&targets);
-        let sources: Vec<_> = targets.source_handles.iter().copied().collect();
+        let sources: Vec<_> = targets.sources().collect();
         self.recolor_meshes_for_handles(&sources);
-        let changes: Vec<_> = targets.render_handles.into_iter()
+        let changes: Vec<_> = targets.renders()
             .map(|handle| (handle, ChangeKind::Modified))
             .collect();
         self.bump_entities_restyled(&changes);
@@ -15116,13 +15664,7 @@ vis_a[layer={:.1} hidden={:.1} invis={:.1} walk={:.1} block={:.1} full={:.1}]",
                 let Some(target) = index.object_styles.get(handle) else {
                     continue;
                 };
-                combined
-                    .render_handles
-                    .extend(target.render_handles.iter().copied());
-                combined
-                    .source_handles
-                    .extend(target.source_handles.iter().copied());
-                combined.touches_block_definition |= target.touches_block_definition;
+                combined.extend_from(target);
             }
         }
         let combined = self.with_dirty_dependencies(combined);

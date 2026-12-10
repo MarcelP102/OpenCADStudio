@@ -17,7 +17,15 @@ mod celweight_tests;
 pub(crate) mod center_vars;
 pub(crate) mod purge;
 #[cfg(test)]
+mod hatch_panel_typed_tests;
+#[cfg(test)]
 mod linetype_cmd_tests;
+#[cfg(test)]
+mod typed_args_tests;
+#[cfg(test)]
+mod typed_prompt_args_tests;
+#[cfg(test)]
+mod typed_setvar_tests;
 
 /// The library folder and the catalog are one per process.
 #[cfg(test)]
@@ -42,6 +50,7 @@ mod geometry_cleanup;
 #[cfg(test)]
 mod geometry_cleanup_tests;
 mod ifc_plan;
+mod ifc_xref_actions;
 #[cfg(test)]
 mod layer_variable_tests;
 #[cfg(test)]
@@ -83,8 +92,12 @@ pub(crate) use log_file::{
 mod anno_scale_prompt;
 mod surface_list;
 mod import_points;
+mod process_linework;
 pub(super) mod point_tools;
-pub(super) mod surfaces;
+mod point_table;
+mod parcel_table;
+pub(crate) mod surfaces;
+pub(crate) mod parcels;
 mod dem_files;
 mod hyperlink;
 mod inquiry;
@@ -178,6 +191,13 @@ pub(crate) struct AppCommandFamily {
 }
 
 inventory::collect!(AppCommandFamily);
+
+/// Retain archive units whose application-command inventory is otherwise only
+/// reachable through their constructors on Wasm.
+#[cfg(target_arch = "wasm32")]
+pub(super) fn retain_web_registrations() {
+    blocks::retain_web_registrations();
+}
 
 /// The registered families in their order.
 fn families() -> &'static [&'static AppCommandFamily] {
@@ -540,6 +560,19 @@ impl OpenCADStudio {
         if self.plugin_run_refuses(cmd) {
             return Some(Task::none());
         }
+        // A placed declared command (stage S07): the ribbon buttons, the
+        // quad entries and typed input all arrive here with the
+        // `plugincommand:` scheme, and one route runs the declared command
+        // through the checks the bridge run applies (identity, liveness,
+        // the applies_to kinds). The scheme is matched in any letter case:
+        // the command line uppercases a typed verb, and the ids ride their
+        // own case-insensitive laws. No plugin surface on the web build.
+        #[cfg(not(target_arch = "wasm32"))]
+        if cmd.get(..crate::plugin::bindings::PLUGIN_COMMAND_PREFIX.len())
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(crate::plugin::bindings::PLUGIN_COMMAND_PREFIX))
+        {
+            return Some(self.plugin_command_ui_run(cmd));
+        }
         if self.table_edit_ui.table_cell_editor.is_some()
             && self.field_dialogs.field_dialog.is_none()
             && !self.commit_table_cell_editor()
@@ -864,7 +897,7 @@ impl OpenCADStudio {
                 return Some(task);
             }
             if let Some(task) = self.begin_plugin_run(i, cmd, frame_drawn) {
-                self.tabs[i].last_cmd = Some(cmd.to_string());
+                self.tabs[i].remember_command(cmd);
                 self.command_line.record_recent(cmd);
                 return Some(task);
             }
@@ -875,7 +908,7 @@ impl OpenCADStudio {
             // tool was a one-shot and we must turn the ribbon highlight off here —
             // normally apply_cmd_result does that, but plugin dispatch can return
             // without producing a CmdResult.
-            self.tabs[i].last_cmd = Some(cmd.to_string());
+            self.tabs[i].remember_command(cmd);
             self.command_line.record_recent(cmd);
             if self.tabs[i].active_cmd.is_none() {
                 self.ribbon.deactivate_tool();
@@ -919,7 +952,7 @@ impl OpenCADStudio {
                 if toggled {
                     self.command_line
                         .push_info(&format!("{title} palette toggled."));
-                    self.tabs[i].last_cmd = Some(cmd.to_string());
+                    self.tabs[i].remember_command(cmd);
                     self.command_line.record_recent(cmd);
                     return Some(self.finish_dispatch(cmd));
                 }
@@ -1034,7 +1067,7 @@ impl OpenCADStudio {
         crate::ui::ribbon::keytip_note_command_finished();
         let i = self.active_tab;
         if self.tabs[i].active_cmd.is_some() {
-            self.tabs[i].last_cmd = Some(cmd.to_string());
+            self.tabs[i].remember_command(cmd);
             self.sync_dyn_fields();
             self.focus_cmd_input()
         } else {
@@ -1440,6 +1473,7 @@ inventory::submit!(crate::command::CommandRegistration {
         "BACKGROUNDPLOT",
         "CTAB",
         "TILEMODE",
+        "CVPORT",
         "PSETUPIN",
         "-PSETUPIN",
         "DISPSILH",

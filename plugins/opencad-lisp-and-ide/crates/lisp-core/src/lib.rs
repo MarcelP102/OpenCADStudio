@@ -228,6 +228,57 @@ mod tests {
     }
 
     #[test]
+    fn rem_takes_any_number_of_arguments() {
+        let mut env = create_default_env();
+        let mut eval = |code: &str| match eval_str(code, &mut env) {
+            Ok(v) => v.to_string(),
+            Err(e) => format!("ERR {e}"),
+        };
+        // The reference's documented examples, plus no argument and one argument.
+        for (code, want) in [
+            ("(rem 42 12)", "6"),
+            ("(rem 12.0 16)", "12.0"),
+            ("(rem 26 7 2)", "1"),
+            ("(rem 26 7 2.0)", "1.0"),
+            ("(rem)", "0"),
+            ("(rem 5)", "5"),
+            ("(rem 5.5)", "5.5"),
+        ] {
+            assert_eq!(eval(code), want, "{code}");
+        }
+        for code in ["(rem 26 7 0)", "(rem \"a\")", "(rem 26 7 \"a\")"] {
+            assert!(eval(code).starts_with("ERR"), "{code}");
+        }
+    }
+
+    #[test]
+    fn divide_takes_zero_or_more_numbers() {
+        let mut env = create_default_env();
+        let mut eval = |code: &str| match eval_str(code, &mut env) {
+            Ok(v) => v.to_string(),
+            Err(e) => format!("ERR {e}"),
+        };
+        // The reference's documented examples, plus no argument, as + - and * give it.
+        for (code, want) in [
+            ("(/ 100 2)", "50"),
+            ("(/ 100 2.0)", "50.0"),
+            ("(/ 100 20.0 2)", "2.5"),
+            ("(/ 100 20 2)", "2"),
+            ("(/ 4)", "4"),
+            ("(/)", "0"),
+            ("(apply '/ nil)", "0"),
+            ("(+)", "0"),
+            ("(-)", "0"),
+            ("(*)", "0"),
+        ] {
+            assert_eq!(eval(code), want, "{code}");
+        }
+        for code in ["(/ 1 0)", "(/ \"a\")", "(/ 4 \"a\")"] {
+            assert!(eval(code).starts_with("ERR"), "{code}");
+        }
+    }
+
+    #[test]
     fn reals_and_strings_print_like_the_reference() {
         let mut env = create_default_env();
         let mut eval = |code: &str| eval_str(code, &mut env).unwrap().to_string();
@@ -764,6 +815,29 @@ mod tests {
         }
     }
 
+    /// strlen counts characters, the same units substr and vl-string-search
+    /// take, so a name with an accented letter keeps its last characters.
+    #[test]
+    fn strlen_counts_characters_not_bytes() {
+        let mut env = create_default_env();
+        for (call, want) in [
+            ("(strlen (chr 233))", "1"),
+            (r#"(strlen "\U+20AC")"#, "1"),
+            (r#"(strlen "Kat-ş.dwg" "é")"#, "10"),
+            (
+                r#"(substr "Kat-ş.dwg" 1 (- (strlen "Kat-ş.dwg") 4))"#,
+                r#""Kat-ş""#,
+            ),
+            (r#"(substr "Kat-ş" (strlen "Kat-ş"))"#, r#""ş""#),
+        ] {
+            assert_eq!(
+                eval_str(call, &mut env).unwrap().to_string(),
+                want,
+                "{call}"
+            );
+        }
+    }
+
     /// atoms-family, setcfg/getcfg, vl-propagate, vlax-ldata-test and the compiled-application
     /// queries answer as in the reference.
     #[test]
@@ -1004,5 +1078,161 @@ mod tests {
 
         let bp_hits = hit_bp.lock().unwrap().clone();
         assert_eq!(bp_hits, vec![(2, 17, "(* 2 3)".to_string())]);
+    }
+
+    #[test]
+    fn test_recursion_depth_bypasses_raise_stack_overflow() {
+        for case in [
+            "(defun f () (apply 'f nil)) (f)",
+            "(defun f (x) (mapcar 'f '(1))) (f 1)",
+            "(setq x '(eval x)) (eval x)",
+            "(setq a 'b b 'a) (apply 'a nil)",
+        ] {
+            let mut env = create_default_env();
+            let res = eval_str_unspanned(case, &mut env);
+            assert!(
+                matches!(res, Err(LispError::StackOverflow)),
+                "expected StackOverflow for `{case}`, got {res:?}"
+            );
+        }
+
+        // `vl-catch-all-apply` recurses safely up to MAX_CALL_DEPTH and catches StackOverflow
+        // rather than overflowing the OS stack.
+        {
+            let mut env = create_default_env();
+            let res = eval_str_unspanned("(defun f () (vl-catch-all-apply 'f nil)) (f)", &mut env);
+            assert!(
+                matches!(res, Ok(ast::Value::CatchError(_)) | Err(LispError::StackOverflow)),
+                "expected caught StackOverflow, got {res:?}"
+            );
+        }
+
+        // Deeply nested quasiquote AST
+        let mut expr = ast::Value::Int(1);
+        for _ in 0..700 {
+            expr = ast::Value::cons(expr, ast::Value::Nil);
+        }
+        let qq_expr = ast::Value::from_slice(&[
+            ast::Value::Sym(ast::Symbol::new("QUASIQUOTE")),
+            expr,
+        ]);
+        let mut env = create_default_env();
+        let qq_res = eval::eval(&qq_expr, &mut env);
+        assert!(
+            matches!(qq_res, Err(LispError::StackOverflow)),
+            "expected StackOverflow for deep quasiquote, got {qq_res:?}"
+        );
+    }
+
+    #[test]
+    fn test_root_command_hook_can_borrow_env_mutably() {
+        let mut env = create_default_env();
+        let env_for_hook = Rc::clone(&env);
+        env.borrow_mut().command_hook = Some(std::sync::Arc::new(move |cmd_name| {
+            let _ = cmd_name;
+            let mut guard = env_for_hook.borrow_mut();
+            guard.set_local(ast::Symbol::new("HOOK_RAN"), ast::Value::T);
+        }));
+        eval_str_unspanned("(defun c:reenter () 42)", &mut env).unwrap();
+        assert_eq!(eval_str_unspanned("HOOK_RAN", &mut env).unwrap(), ast::Value::T);
+    }
+
+    #[test]
+    fn test_setenv_rejects_invalid_names_and_preserves_valid_values() {
+        let mut env = create_default_env();
+        assert!(eval_str_unspanned("(setenv \"\" \"1\")", &mut env).is_err());
+        assert!(eval_str_unspanned("(setenv \"A=B\" \"1\")", &mut env).is_err());
+        assert!(eval_str_unspanned("(setenv (strcat \"A\" (chr -1) \"B\") \"1\")", &mut env).is_err());
+        assert!(eval::apply(
+            &ast::Value::Sym(ast::Symbol::new("SETENV")),
+            &[ast::Value::Str("A\0B".into()), ast::Value::Str("1".into())],
+            &mut env
+        )
+        .is_err());
+        assert_eq!(
+            eval_str_unspanned("(progn (setenv \"OCS_GROUP1_TEST\" \"ok\") (getenv \"OCS_GROUP1_TEST\"))", &mut env).unwrap(),
+            ast::Value::Str("ok".into())
+        );
+    }
+
+    #[test]
+    fn test_unclosed_file_handle_closes_on_drop() {
+        let tmp = std::env::temp_dir().join("ocs_lisp_group1_unclosed_file_test.txt");
+        let _ = std::fs::remove_file(&tmp);
+        let path_escaped = tmp.to_string_lossy().replace('\\', "/");
+        {
+            let mut env = create_default_env();
+            eval_str_unspanned(&format!("(setq f (open \"{path_escaped}\" \"w\")) (write-line \"hi\" f)"), &mut env).unwrap();
+            // Intentionally drop `env` without calling `(close f)`.
+        }
+        // Dropping `env` closes the file descriptor so removing the file succeeds even on Windows.
+        std::fs::remove_file(&tmp).expect("unclosed file handle should close on drop");
+    }
+
+    #[test]
+    fn test_long_list_equality_ldata_and_drop_without_stack_overflow() {
+        let mut a = ast::Value::Nil;
+        let mut b = ast::Value::Nil;
+        for i in 0..60_000 {
+            a = ast::Value::cons(ast::Value::Int(i), a);
+            b = ast::Value::cons(ast::Value::Int(i), b);
+        }
+        assert_eq!(a, b);
+        let mut env = create_default_env();
+        env.borrow_mut().set_local(ast::Symbol::new("LA"), a);
+        env.borrow_mut().set_local(ast::Symbol::new("LB"), b);
+        assert_eq!(eval_str_unspanned("(= LA LB)", &mut env).unwrap(), ast::Value::T);
+        assert_eq!(eval_str_unspanned("(equal LA LB)", &mut env).unwrap(), ast::Value::T);
+        assert_eq!(eval_str_unspanned("(equal LA LB 0.0)", &mut env).unwrap(), ast::Value::T);
+        assert_eq!(eval_str_unspanned("(vlax-ldata-test LA)", &mut env).unwrap(), ast::Value::T);
+    }
+
+    #[test]
+    fn test_cyclic_safearray_value_eq_does_not_recurse_infinitely() {
+        use std::cell::RefCell;
+        let sa = Rc::new(ast::SafeArray {
+            vt: 12,
+            bounds: vec![(0, 0)],
+            items: RefCell::new(vec![ast::Value::Nil]),
+        });
+        let sa_val = ast::Value::SafeArray(Rc::clone(&sa));
+        sa.items.borrow_mut()[0] = sa_val.clone();
+        assert_eq!(sa_val, sa_val);
+        // Break cycle so the test does not leak allocations.
+        sa.items.borrow_mut()[0] = ast::Value::Nil;
+    }
+
+    #[test]
+    fn test_c_command_hooks_track_defun_defun_q_and_setq_nil() {
+        use std::sync::{Arc, Mutex};
+
+        let mut env = create_default_env();
+        let events: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        {
+            let mut guard = env.borrow_mut();
+            let ev_reg = Arc::clone(&events);
+            guard.command_hook = Some(Arc::new(move |cmd| {
+                ev_reg.lock().unwrap().push(format!("+{cmd}"));
+            }));
+            let ev_unreg = Arc::clone(&events);
+            guard.unregister_command_hook = Some(Arc::new(move |cmd| {
+                ev_unreg.lock().unwrap().push(format!("-{cmd}"));
+            }));
+        }
+
+        eval_str_unspanned("(defun c:line () 1)", &mut env).unwrap();
+        eval_str_unspanned("(setq c:line nil)", &mut env).unwrap();
+        eval_str_unspanned("(defun-q c:line () 2)", &mut env).unwrap();
+        eval_str_unspanned("(set 'c:line 42)", &mut env).unwrap();
+        eval_str_unspanned("(setq c:line (lambda () 3))", &mut env).unwrap();
+        eval_str_unspanned("(defun inner (/ c:line) (setq c:line nil))", &mut env).unwrap();
+        eval_str_unspanned("(inner)", &mut env).unwrap();
+        eval_str_unspanned("(setq c:line '(1 2))", &mut env).unwrap();
+
+        let recorded = events.lock().unwrap().clone();
+        assert_eq!(
+            recorded,
+            vec!["+LINE", "-LINE", "+LINE", "-LINE", "+LINE", "-LINE"]
+        );
     }
 }

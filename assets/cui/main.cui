@@ -5793,6 +5793,16 @@
               <MacroRef MenuMacroID="dsettings"/>
             </MenuItem>
           </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="group"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="ungroup"/>
+            </MenuItem>
+          </PopMenuItem>
           <PopMenuRef pUID="tools-customize"/>
           <PopMenuItem>
             <MenuItem>

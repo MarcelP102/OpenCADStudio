@@ -354,6 +354,9 @@ fn notification_api_version(notification: &crate::host::HostNotification) -> u32
         N::DocumentChangedRegions { .. } => 13,
         N::DocumentChangedDelta { .. } => 27,
         N::PanelSurfaceEvent { .. } => 29,
+        // EntityActivated is a v53 addition; the gate keeps it from a runner
+        // whose declared version predates the enum that holds the variant.
+        N::EntityActivated { .. } => 53,
         N::DocumentOpened { .. } => 9,
         N::CommandStateChanged { .. } | N::DrawingChanged { .. } => 7,
         N::DocumentChangedV4 { .. }
@@ -470,6 +473,17 @@ fn handle_host_request(
                     InteractiveEvent::Enter => cmd_ref.on_enter(),
                     InteractiveEvent::ObjectPick { handle, pt } => {
                         cmd_ref.on_object_pick(handle, pt)
+                    }
+                    // API v52: the host sends the reference answer only to
+                    // plugins whose manifest declares v52 or newer, so an
+                    // older cdylib's trait object is never touched past its
+                    // vtable.
+                    InteractiveEvent::ObjectPickRef(pick) => {
+                        if plugin.manifest().api_version.major >= 52 {
+                            cmd_ref.on_object_pick_ref(pick)
+                        } else {
+                            CommandStep::Cancel
+                        }
                     }
                     InteractiveEvent::SelectionComplete(handles) => {
                         cmd_ref.on_selection_complete(handles)
@@ -616,6 +630,10 @@ fn handle_host_request(
         HostRequest::UndoStep { .. } => HostResponse::UndoStep(None),
         HostRequest::ListTools => HostResponse::Tools(Vec::new()),
         HostRequest::GetRibbonTabs => HostResponse::RibbonTabs(Vec::new()),
+        HostRequest::GetDeclarations => HostResponse::Declarations(None),
+        HostRequest::DoubleClick { .. } | HostRequest::ContextMenu { .. } => {
+            HostResponse::Bool(false)
+        }
         HostRequest::GetRibbonTitle => HostResponse::Text(String::new()),
         HostRequest::CallTool { .. } => {
             HostResponse::Error("AI tools require the V4 protocol".to_string())
@@ -720,6 +738,16 @@ fn handle_host_request_v4(
                     InteractiveEvent::Enter => cmd_ref.on_enter(),
                     InteractiveEvent::ObjectPick { handle, pt } => {
                         cmd_ref.on_object_pick(handle, pt)
+                    }
+                    // API v52: the reference pick reaches only plugins whose
+                    // manifest declares v52 or newer; a lower declaration
+                    // keeps the legacy pick (the default declines).
+                    InteractiveEvent::ObjectPickRef(pick) => {
+                        if api_version >= 52 {
+                            cmd_ref.on_object_pick_ref(pick)
+                        } else {
+                            CommandStep::Cancel
+                        }
                     }
                     InteractiveEvent::SelectionComplete(handles) => {
                         cmd_ref.on_selection_complete(handles)
@@ -901,6 +929,22 @@ fn handle_host_request_v4(
                 },
             )
         }
+        // API v47 gate: an older cdylib's vtable has no `declarations` slot.
+        HostRequest::GetDeclarations => {
+            if api_version < 47 {
+                return Some(HostResponse::Declarations(None));
+            }
+            Some(
+                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    plugin.declarations()
+                })) {
+                    Ok(text) => {
+                        HostResponse::Declarations(text.map(|text| text.to_owned()))
+                    }
+                    Err(_) => HostResponse::Error("plugin declarations() panicked".to_string()),
+                },
+            )
+        }
         // API v34 gate: older plugins keep their manifest name on the tab.
         HostRequest::GetRibbonTitle => {
             if api_version < 34 {
@@ -944,6 +988,38 @@ fn handle_host_request_v4(
             Some(HostResponse::ToolResult(result.unwrap_or_else(|_| {
                 Err(format!("plugin tool '{name}' panicked"))
             })))
+        }
+        // API v53 gate: an older cdylib's vtable has no `on_double_click`
+        // slot. A panic counts as not handled: the host opens its own editor.
+        HostRequest::DoubleClick {
+            tab_index,
+            handle,
+            point,
+        } => {
+            if api_version < 53 {
+                return Some(HostResponse::Bool(false));
+            }
+            let mut proxy = client.plugin_host_api(tab_index, interactive.clone());
+            let handled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                plugin.on_double_click(&mut proxy, handle, point)
+            }));
+            Some(HostResponse::Bool(handled.unwrap_or(false)))
+        }
+        // API v53 gate, as for the double-click: a panic counts as not
+        // handled.
+        HostRequest::ContextMenu {
+            tab_index,
+            id,
+            handles,
+        } => {
+            if api_version < 53 {
+                return Some(HostResponse::Bool(false));
+            }
+            let mut proxy = client.plugin_host_api(tab_index, interactive.clone());
+            let handled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                plugin.on_context_menu(&mut proxy, &id, &handles)
+            }));
+            Some(HostResponse::Bool(handled.unwrap_or(false)))
         }
         HostRequest::GetInputKind { command_id } => {
             if api_version < 28 {
@@ -1721,6 +1797,101 @@ mod tests {
             from_v27.len(),
             2,
             "both boundary notifications arrive once each: {from_v27:?}"
+        );
+    }
+
+    #[test]
+    fn notification_api_version_pins_entity_activated_at_53() {
+        // The v53 entity-activated notification routes (via the runner gate)
+        // to plugins whose declared version reports 53+; the gate above it
+        // keeps every older notification at the version that added it.
+        assert_eq!(
+            notification_api_version(&HostNotification::EntityActivated {
+                tab_id: 0,
+                handle: document::Handle::from(0),
+                kind: String::new(),
+            }),
+            53
+        );
+    }
+
+    /// Deliver the v13 Regions stream next to the v53 entity-activated
+    /// notification at `socket`, then end the connection — the drain
+    /// harness of the boundary pair, with the new variant in the second
+    /// slot.
+    fn drain_entity_activated_through_run_v4(api_version: u32) -> Vec<HostNotification> {
+        let (host_stream, runner_stream) = connect_pair();
+        let client = V4Client::from_stream_for_test(runner_stream);
+        let interactive: InteractiveRegistry = Rc::new(RefCell::new(HashMap::new()));
+        let delivered = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let regions = HostNotification::DocumentChangedRegions {
+            tab_id: 7,
+            version: 41,
+            entities: Vec::new(),
+            records: Vec::new(),
+        };
+        let activated = HostNotification::EntityActivated {
+            tab_id: 7,
+            handle: document::Handle::from(0x2A),
+            kind: "cogo_point".to_owned(),
+        };
+        let sender =
+            send_boundary_pair(host_stream, regions, activated);
+        let mut plugin = NotifPlugin {
+            delivered: std::sync::Arc::clone(&delivered),
+        };
+        run_v4(&mut plugin, &interactive, client, api_version).expect("run_v4 drains and exits");
+        sender.join().expect("notification sender thread");
+        let got = delivered.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        got
+    }
+
+    #[test]
+    fn run_v4_drops_entity_activated_from_pre_v53_plugin() {
+        // API v52 runner: EntityActivated is newer than the plugin's
+        // declared ABI — the runner gate drops it and the legacy Regions
+        // stream is the exact, sole delivery.
+        let from_v52 = drain_entity_activated_through_run_v4(52);
+        assert_eq!(
+            from_v52.len(),
+            1,
+            "a pre-53 runner delivers exactly the legacy stream: {from_v52:?}"
+        );
+        assert!(
+            matches!(
+                from_v52.first(),
+                Some(HostNotification::DocumentChangedRegions { .. })
+            ),
+            "the legacy stream is what a v52 plugin sees: {from_v52:?}"
+        );
+        assert!(
+            !from_v52
+                .iter()
+                .any(|n| matches!(n, HostNotification::EntityActivated { .. })),
+            "a pre-53 plugin must never see the activation (UB guard): {from_v52:?}"
+        );
+    }
+
+    #[test]
+    fn run_v4_delivers_entity_activated_to_v53_plugin() {
+        // API v53 runner: the entity activation rides the state-only
+        // on_notification callback exactly like the legacy Regions stream
+        // next to it.
+        let from_v53 = drain_entity_activated_through_run_v4(53);
+        assert!(
+            from_v53
+                .iter()
+                .any(|n| matches!(n, HostNotification::EntityActivated {
+                    tab_id: 7,
+                    handle,
+                    kind
+                } if *handle == document::Handle::from(0x2A) && kind == "cogo_point")),
+            "a v53 plugin receives the entity activation: {from_v53:?}"
+        );
+        assert_eq!(
+            from_v53.len(),
+            2,
+            "both notifications arrive once each: {from_v53:?}"
         );
     }
 

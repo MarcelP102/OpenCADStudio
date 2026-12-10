@@ -1715,7 +1715,7 @@ impl CadCommand for TCountCommand {
 
         match self.step {
             TCountStep::Start => {
-                if let Ok(value) = t.parse::<i64>() {
+                if let Some(value) = tcount_number(t) {
                     self.start = value;
                     self.step = TCountStep::Increment;
                 }
@@ -1723,7 +1723,7 @@ impl CadCommand for TCountCommand {
             }
 
             TCountStep::Increment => {
-                if let Ok(value) = t.parse::<i64>() {
+                if let Some(value) = tcount_number(t) {
                     self.increment = value;
                     self.step = TCountStep::Placement;
                 }
@@ -3129,6 +3129,11 @@ pub trait PreviewExtras {
     fn preview_hidden_handles(&self) -> &[Handle] {
         &[]
     }
+    /// Objects the host highlights while this step runs, such as the
+    /// members of the group being edited.
+    fn highlighted_entities(&self) -> Vec<Handle> {
+        Vec::new()
+    }
 }
 
 /// An axis or plane a command holds the cursor to.
@@ -3266,6 +3271,12 @@ pub trait TangentInput: CadCommand {
     fn tangent_to_lines(&self) -> bool {
         false
     }
+    /// Whether a Perpendicular pick with no base point yet is taken as a
+    /// deferred perpendicular (LINE's first point). Elsewhere it is not
+    /// offered: its point would be the one under the cursor.
+    fn deferred_perpendicular(&self) -> bool {
+        false
+    }
     /// Outcome of the latest live tangent preview: keep the raw indicator
     /// (`Unresolved`), move it to the solved contact point (`Contact`), or
     /// hide it when no tangent exists on the visible linework (`Rejected`).
@@ -3284,6 +3295,14 @@ pub trait CommitPreferences {
     /// Keep the layer already carried by entities committed by this command
     /// instead of replacing it with the current drawing layer.
     fn preserve_commit_layer(&self) -> bool {
+        false
+    }
+    /// Keep the colour, linetype, lineweight, linetype scale and creation
+    /// styles carried by committed entities (copies of existing objects such
+    /// as OFFSET results) instead of stamping the current ones. Unlike
+    /// [`Self::preserve_commit_style`] it leaves the layer to
+    /// [`Self::preserve_commit_layer`].
+    fn preserve_commit_appearance(&self) -> bool {
         false
     }
 }
@@ -4099,6 +4118,14 @@ pub fn all_registered_command_names() -> Vec<&'static str> {
         .collect()
 }
 
+/// A TCOUNT start or increment: a whole number, negative allowed, arithmetic
+/// allowed (`=10*5`).
+fn tcount_number(text: &str) -> Option<i64> {
+    crate::entities::entry::parse_entry(text, crate::entities::entry::EntryKind::Count)
+        .ok()
+        .map(|n| n as i64)
+}
+
 #[cfg(test)]
 mod constraint_registry_tests {
     use super::*;
@@ -4252,5 +4279,16 @@ mod tests {
         let names = all_registered_command_names();
         assert!(names.contains(&"MTP"));
         assert!(names.contains(&"M2P"));
+    }
+}
+
+#[cfg(test)]
+mod typed_unit_tests {
+    /// A TCOUNT start or increment is a whole number, negative allowed.
+    #[test]
+    fn a_tcount_number_is_whole() {
+        assert_eq!(super::tcount_number("=10*5"), Some(50));
+        assert_eq!(super::tcount_number("-2"), Some(-2));
+        assert_eq!(super::tcount_number("2.5"), None);
     }
 }

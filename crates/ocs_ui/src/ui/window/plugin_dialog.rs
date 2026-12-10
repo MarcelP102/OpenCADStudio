@@ -308,7 +308,8 @@ impl PluginDialogState {
                 DialogControl::InfoText { .. }
                 | DialogControl::StyledText { .. }
                 | DialogControl::Svg { .. }
-                | DialogControl::ImageButton { .. } => {}
+                | DialogControl::ImageButton { .. }
+                | DialogControl::HostPagedTable { .. } => {}
                 DialogControl::Label { id, text, .. } => {
                     text_values.insert(id.clone(), text.clone());
                 }
@@ -514,6 +515,7 @@ impl PluginDialogState {
             | DialogControl::StyledText { .. }
             | DialogControl::Svg { .. }
             | DialogControl::ImageButton { .. }
+            | DialogControl::HostPagedTable { .. }
             | DialogControl::Button { .. }
             | DialogControl::StyledButton { .. }
             | DialogControl::Row { .. }
@@ -538,7 +540,7 @@ impl PluginDialogState {
                 let parsed = self
                     .text_values
                     .get(id)
-                    .and_then(|s| s.trim().parse::<f64>().ok())
+                    .and_then(|s| plugin_number(s))
                     .unwrap_or(*default);
                 let clamped = match (*min, *max) {
                     (Some(lo), Some(hi)) => parsed.clamp(lo, hi),
@@ -847,6 +849,7 @@ impl PluginDialogState {
             dynamic_choice_options: &self.dynamic_choice_options,
             svg_handles: &self.svg_handles,
             open_calendar: &self.open_calendar,
+            host_tables: None,
         }
     }
 }
@@ -879,7 +882,14 @@ pub struct FormControlView<'a> {
     pub dynamic_choice_options: &'a HashMap<String, Vec<String>>,
     pub svg_handles: &'a HashMap<String, iced::widget::svg::Handle>,
     pub open_calendar: &'a crate::ui::window::date_field::OpenCalendar,
+    /// The host-served projections of the panel's host-paged tables
+    /// (api v51); `None` for a modal dialog, where the control is refused.
+    pub host_tables: Option<&'a PluginPanelHostTables>,
 }
+
+/// The host-table projection map of a [`PluginPanelState`](crate::ui::window::plugin_panel::PluginPanelState).
+pub type PluginPanelHostTables =
+    HashMap<String, crate::ui::window::plugin_panel::HostTableViewState>;
 
 impl<'a> FormControlView<'a> {
     /// A date field: its text input and calendar button, the calendar under
@@ -2141,6 +2151,33 @@ impl<'a> FormControlView<'a> {
                     .width(Fill)
                     .into()
             }
+            DialogControl::HostPagedTable {
+                id,
+                label,
+                columns,
+                key_column,
+                tree,
+                ..
+            } => {
+                // The host-served projection exists for a dock panel only;
+                // a modal dialog's binding is refused when it opens.
+                match self.host_tables {
+                    Some(host_tables) => crate::ui::window::plugin_panel::host_paged_table_body(
+                        self.panel_id.unwrap_or_default(),
+                        id,
+                        label.as_ref(),
+                        columns,
+                        key_column,
+                        *tree,
+                        host_tables.get(id),
+                    ),
+                    None => text(
+                        "A host-paged table opens in a dock panel, not in a dialog.",
+                    )
+                    .size(11)
+                    .into(),
+                }
+            }
         }
     }
 }
@@ -2276,6 +2313,15 @@ pub enum PluginDialogMsg {
     Cancel,
     ButtonClick(String, Option<String>),
     ControlEvent(String, String, Option<ocs_plugin_api::dialog::DialogValue>),
+}
+
+/// A number typed into a plugin's number box: a plain number with
+/// arithmetic (`=3/2`). The control carries no unit, so a unit name is
+/// refused; a plugin's label names its own unit.
+pub(crate) fn plugin_number(text: &str) -> Option<f64> {
+    crate::entities::entry::parse_entry(text, crate::entities::entry::EntryKind::Scalar)
+        .ok()
+        .filter(|value| value.is_finite())
 }
 
 #[cfg(test)]
@@ -2701,5 +2747,17 @@ impl PluginDialogState {
             other => return Err(other),
         };
         Ok(Some(event))
+    }
+}
+
+#[cfg(test)]
+mod typed_unit_tests {
+    use super::plugin_number;
+
+    #[test]
+    fn a_plugin_number_takes_arithmetic_but_no_unit() {
+        assert_eq!(plugin_number("=3/2"), Some(1.5));
+        assert_eq!(plugin_number(" 200 "), Some(200.0));
+        assert_eq!(plugin_number("2m"), None);
     }
 }

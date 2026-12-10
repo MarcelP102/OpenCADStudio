@@ -117,6 +117,9 @@ pub enum MenuAction {
     DropMove,
     DropCopy,
     DropBlock,
+    /// A plugin's own entry (plugin API v53): hand the pick of `entry` with
+    /// the selection to plugin `plugin`.
+    Plugin { plugin: String, entry: String },
 }
 
 /// One selectable row.
@@ -1028,6 +1031,19 @@ pub struct MenuCustomization {
 
 /// The command a user's entry carries when it is a separator line.
 pub const MENU_SEPARATOR: &str = "--";
+
+/// The group of plugin entries the idle menu ends with: a separator, then
+/// one row per `(plugin id, entry id, label)`. Empty for no entries.
+pub fn plugin_rows(entries: Vec<(String, String, String)>) -> Vec<MenuRow> {
+    if entries.is_empty() {
+        return Vec::new();
+    }
+    std::iter::once(MenuRow::Separator)
+        .chain(entries.into_iter().map(|(plugin, entry, label)| {
+            MenuRow::Item(MenuItem::new(label, MenuAction::Plugin { plugin, entry }))
+        }))
+        .collect()
+}
 
 /// The menu a selection dropped by a right-button drag opens.
 pub fn drop_rows() -> Vec<MenuRow> {

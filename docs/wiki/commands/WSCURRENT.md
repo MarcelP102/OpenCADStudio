@@ -5,8 +5,8 @@ related: WORKSPACE, WSSAVE, WSSETTINGS, WSAUTOSAVE, RIBBON, MENUBAR, TOOLBAR, TO
 
 ## Usage
 - Pick a workspace from the Workspace Switching gear in the status bar, or from the workspace list in the Quick Access Toolbar. **Display Workspace Label** in the gear's menu shows the workspace's name beside it.
-- Type `WSCURRENT` to see the current workspace and the ones you can pick.
-- Type `WSCURRENT <name>` as one line to switch, for example `WSCURRENT Classic`. Start the line with `>` so that Space does not end the entry (`>WSCURRENT 3D Modeling Classic`), or use it in a script.
+- Type `WSCURRENT`: it shows the current workspace and the ones you can pick, and asks `Enter new value:`. Type one to switch, or press Enter to keep the current one.
+- Type `WSCURRENT <name>` as one line to switch at once, for example `WSCURRENT Classic`. Start the line with `>` so that Space does not end the entry (`>WSCURRENT 3D Modeling Classic`), or use it in a script.
 
 ## Workspaces
 | Workspace | What it shows |

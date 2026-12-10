@@ -24,7 +24,7 @@ pub(crate) const APP_VARS: &[AppVar] = &[
         run: setvar_dynmode,
     },
     AppVar {
-        names: &["DYNPIFORMAT", "DYNPICOORDS", "DYNPIVIS"],
+        names: &["DYNPIFORMAT", "DYNPICOORDS", "DYNPIVIS", "DYNPROMPT"],
         run: setvar_dynpiformat,
     },
     AppVar {
@@ -42,6 +42,10 @@ pub(crate) const APP_VARS: &[AppVar] = &[
     AppVar {
         names: &["SHORTCUTMENUDURATION"],
         run: setvar_shortcutmenuduration,
+    },
+    AppVar {
+        names: &["INPUTSEARCHDELAY"],
+        run: setvar_inputsearchdelay,
     },
     AppVar {
         names: &["QUAD"],
@@ -344,9 +348,11 @@ fn setvar_dynpiformat(
         let flag = match name.as_str() {
             "DYNPIFORMAT" => &mut app.prefs.dyn_pointer_cartesian,
             "DYNPICOORDS" => &mut app.prefs.dyn_pointer_absolute,
+            "DYNPROMPT" => &mut app.prefs.dyn_prompt,
             _ => &mut app.prefs.dyn_pointer_on_type,
         };
-        // DYNPIVIS is 1 by default, so its flag reads inverted.
+        // DYNPIVIS is 1 by default, so its flag reads inverted; DYNPROMPT
+        // is 1 by default too, but its flag reads as it is.
         let inverted = name == "DYNPIVIS";
         match &value {
             Some(v) => match v.trim() {
@@ -482,6 +488,27 @@ fn setvar_shortcutmenuduration(
         },
         None => Ok((
             format!("SHORTCUTMENUDURATION = {}", app.prefs.right_click_hold_ms),
+            false,
+        )),
+    }
+}
+
+fn setvar_inputsearchdelay(
+    app: &mut OpenCADStudio,
+    _i: usize,
+    _name: &String,
+    value: &Option<String>,
+) -> Outcome {
+    match value {
+        Some(v) => match v.parse::<u64>() {
+            Ok(ms) if (100..=10_000).contains(&ms) => {
+                app.prefs.input_search_delay_ms = ms;
+                Ok((format!("INPUTSEARCHDELAY = {ms}"), true))
+            }
+            _ => Err("SETVAR: integer from 100 to 10000 required.".into()),
+        },
+        None => Ok((
+            format!("INPUTSEARCHDELAY = {}", app.prefs.input_search_delay_ms),
             false,
         )),
     }
@@ -1820,6 +1847,10 @@ pub(crate) const COMMAND_VARS: &[CommandVar] = &[
         run: setvar_donutid,
     },
     CommandVar {
+        names: &["PLINEWID"],
+        run: setvar_plinewid,
+    },
+    CommandVar {
         names: &[
             "FRAME",
             "IMAGEFRAME",
@@ -1893,6 +1924,10 @@ pub(crate) const COMMAND_VARS: &[CommandVar] = &[
         run: setvar_layout_switches,
     },
     CommandVar {
+        names: &["XREFOVERRIDE"],
+        run: setvar_xref_override,
+    },
+    CommandVar {
         names: &[
             "TXT2MTXTCOMBINEMTEXT",
             "TXT2MTXTTEXTORDER",
@@ -1932,6 +1967,32 @@ pub(crate) const COMMAND_VARS: &[CommandVar] = &[
         run: setvar_colorscheme,
     },
 ];
+
+/// A value typed for SETVAR, read once for the handlers that read a plain
+/// number: arithmetic works (`=2*4`). HPGAPTOL, DONUTID, DONUTOD and
+/// CENTEREXE are lengths: unit names work. ANGBASE and SNAPANG are in degrees,
+/// so a plain number stays degrees and an angle unit name converts
+/// (`100g`). The header table reads its own values with their kinds, and
+/// text that is not a number (a name, a path) passes through unchanged.
+pub(crate) fn typed_value(name: &str, value: &str) -> String {
+    use crate::entities::entry::{parse_entry, EntryKind};
+    // A comma or semicolon separates the parts of a point (GRIDUNIT 10,10):
+    // read as a decimal comma, `1,2` would become one number.
+    if crate::entities::header_vars::find(name).is_some() || value.contains([',', ';']) {
+        return value.to_string();
+    }
+    let number = parse_entry(value, EntryKind::Scalar).ok();
+    let number = match name {
+        "ANGBASE" | "SNAPANG" => number
+            .or_else(|| crate::entities::common::parse_typed_angle(value).map(f64::to_degrees)),
+        // Lengths kept outside the header table, in drawing units.
+        "HPGAPTOL" | "DONUTID" | "DONUTOD" | "PLINEWID" | "CENTEREXE" => {
+            crate::entities::common::parse_typed_length(value)
+        }
+        _ => number,
+    };
+    number.map_or_else(|| value.to_string(), |n| n.to_string())
+}
 
 /// The variable with a handler of its own called `name`, if it is one.
 pub(crate) fn command_var(name: &str) -> Option<&'static CommandVar> {
@@ -3007,6 +3068,31 @@ fn setvar_constraintsolvemode(
     Some(app.finish_dispatch(cmd))
 }
 
+/// PLINEWID: the width PLINE starts with. PLINE's Width option sets it too.
+fn setvar_plinewid(
+    app: &mut OpenCADStudio,
+    _i: usize,
+    name: &String,
+    value: &Option<String>,
+    cmd: &str,
+) -> Option<Task<Message>> {
+    use crate::modules::draw::defaults::{get_pline_width, set_pline_width};
+    match value.as_deref().map(|v| v.trim().replace(',', ".").parse::<f64>()) {
+        Some(Ok(number)) if number.is_finite() && number >= 0.0 => {
+            set_pline_width(number);
+            app.command_line.push_output(&crate::tf!("{name} = {number}"));
+        }
+        Some(_) => app.command_line.push_rejection(crate::t!("Requires a number.").as_ref()),
+        None => {
+            let current = get_pline_width();
+            app.command_line
+                .push_output(crate::tf!("Enter new value for {name} <{current}>:").as_ref());
+            app.pending.pending_setvar = Some(name.clone());
+        }
+    }
+    Some(app.finish_dispatch(cmd))
+}
+
 /// DONUTID / DONUTOD.
 fn setvar_donutid(
     app: &mut OpenCADStudio,
@@ -3814,6 +3900,52 @@ fn setvar_layout_switches(
                 &crate::ui::command_line::value_prompt(&name, &current),
             );
             app.pending.pending_setvar = Some(name.clone());
+        }
+    }
+    Some(app.finish_dispatch(cmd))
+}
+
+/// XREFOVERRIDE, kept with the drawing: 1 draws every object of an xref
+/// with the properties of its layer, as if they were ByLayer.
+fn setvar_xref_override(
+    app: &mut OpenCADStudio,
+    i: usize,
+    name: &String,
+    value: &Option<String>,
+    cmd: &str,
+) -> Option<Task<Message>> {
+    let name = name.clone();
+    let document = &app.tabs[i].scene.session.document;
+    let current = if crate::io::drawing_variable(document, "XREFOVERRIDE")
+        .is_some_and(|value| value.trim() == "1")
+    {
+        "1"
+    } else {
+        "0"
+    };
+    match value.as_deref().map(str::trim) {
+        Some(new @ ("0" | "1")) => {
+            if new != current {
+                crate::io::set_drawing_variable(
+                    &mut app.tabs[i].scene.session.document,
+                    "XREFOVERRIDE",
+                    new,
+                );
+                app.tabs[i].scene.bump_geometry();
+                app.tabs[i].dirty = true;
+            }
+        }
+        Some(_) => {
+            app.command_line
+                .push_rejection(crate::t!("Requires 0 or 1 only, or option keyword.").as_ref());
+            app.command_line
+                .push_output(&crate::ui::command_line::value_prompt(&name, &current));
+            app.pending.pending_setvar = Some(name);
+        }
+        None => {
+            app.command_line
+                .push_output(&crate::ui::command_line::value_prompt(&name, &current));
+            app.pending.pending_setvar = Some(name);
         }
     }
     Some(app.finish_dispatch(cmd))

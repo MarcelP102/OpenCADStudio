@@ -165,7 +165,11 @@ impl OpenCADStudio {
         else {
             return Task::none();
         };
-        let number = |typed: &str| typed.trim().replace(',', ".").parse::<f64>().ok();
+        // Each box reads as its kind: arithmetic everywhere, unit names
+        // where the value has a unit.
+        let length = |typed: &str| {
+            crate::entities::common::parse_typed_length(typed).filter(|value| value.is_finite())
+        };
         match msg {
             M::Accept => {
                 let edit = self.tabs[i]
@@ -257,13 +261,17 @@ impl OpenCADStudio {
                 }
             }
             M::Angle(typed) => {
-                if let Some(value) = number(&typed).filter(|value| value.is_finite()) {
+                if let Some(value) = crate::entities::common::parse_typed_degrees(&typed) {
                     settings.angle_deg = value;
                 }
                 self.hatch_ui.hatch_drafts.angle = Some(typed);
             }
             M::Scale(typed) => {
-                if let Some(value) = number(&typed).filter(|value| *value > 0.0) {
+                let factor = crate::entities::entry::parse_entry(
+                    &typed,
+                    crate::entities::entry::EntryKind::Scalar,
+                );
+                if let Some(value) = factor.ok().filter(|value| *value > 0.0) {
                     settings.scale = value;
                 }
                 self.hatch_ui.hatch_drafts.scale = Some(typed);
@@ -273,7 +281,7 @@ impl OpenCADStudio {
                     Some(value),
                     crate::modules::draw::draw::hatch::HatchFill::User { spacing, .. },
                 ) = (
-                    number(&typed).filter(|value| *value > 0.0),
+                    length(&typed).filter(|value| *value > 0.0),
                     &mut settings.fill,
                 ) {
                     *spacing = value;
@@ -288,19 +296,19 @@ impl OpenCADStudio {
                 }
             }
             M::OriginX(typed) => {
-                if let Some(value) = number(&typed).filter(|value| value.is_finite()) {
+                if let Some(value) = length(&typed) {
                     settings.origin[0] = value;
                 }
                 self.hatch_ui.hatch_drafts.origin_x = Some(typed);
             }
             M::OriginY(typed) => {
-                if let Some(value) = number(&typed).filter(|value| value.is_finite()) {
+                if let Some(value) = length(&typed) {
                     settings.origin[1] = value;
                 }
                 self.hatch_ui.hatch_drafts.origin_y = Some(typed);
             }
             M::Gap(typed) => {
-                if let Some(value) = number(&typed).filter(|value| *value >= 0.0) {
+                if let Some(value) = length(&typed).filter(|value| *value >= 0.0) {
                     settings.gap_tolerance = value;
                 }
                 self.hatch_ui.hatch_drafts.gap = Some(typed);
@@ -344,8 +352,12 @@ impl OpenCADStudio {
                 match typed.trim() {
                     "" => settings.transparency = None,
                     text => {
-                        if let Some(value) = text.parse::<u8>().ok().filter(|v| *v <= 90) {
-                            settings.transparency = Some(value);
+                        let count = crate::entities::entry::parse_entry(
+                            text,
+                            crate::entities::entry::EntryKind::Count,
+                        );
+                        if let Some(value) = count.ok().filter(|v| (0.0..=90.0).contains(v)) {
+                            settings.transparency = Some(value as u8);
                         }
                     }
                 }
@@ -1106,6 +1118,7 @@ fn start_ellipse_center(app: &mut OpenCADStudio, command_text: &str, i: usize) -
         .header
         .create_ellipse_as_polyline;
     crate::modules::draw::defaults::set_pellipse(pellipse);
+    app.sync_iso_axes();
     let new_cmd = EllipseCommand::new();
     app.command_line.push_info(&new_cmd.prompt());
     app.tabs[i].active_cmd = Some(Box::new(new_cmd));
@@ -1125,6 +1138,7 @@ fn start_ellipse(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
         .header
         .create_ellipse_as_polyline;
     crate::modules::draw::defaults::set_pellipse(pellipse);
+    app.sync_iso_axes();
     let new_cmd = EllipseAxisCommand::new();
     app.command_line.push_info(&new_cmd.prompt());
     app.tabs[i].active_cmd = Some(Box::new(new_cmd));
@@ -1144,6 +1158,7 @@ fn start_ellipse_arc(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
         .header
         .create_ellipse_as_polyline;
     crate::modules::draw::defaults::set_pellipse(pellipse);
+    app.sync_iso_axes();
     let new_cmd = EllipseArcCommand::new();
     app.command_line.push_info(&new_cmd.prompt());
     app.tabs[i].active_cmd = Some(Box::new(new_cmd));
@@ -1154,6 +1169,38 @@ inventory::submit!(crate::app::commands::AppCommandStart {
     names: &["ELLIPSE_ARC"],
     start: start_ellipse_arc,
 });
+
+fn start_ellipse_iso(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
+    use crate::modules::draw::draw::ellipse::EllipseIsoCommand;
+    let pellipse = app.tabs[i]
+        .scene
+        .session.document
+        .header
+        .create_ellipse_as_polyline;
+    crate::modules::draw::defaults::set_pellipse(pellipse);
+    app.sync_iso_axes();
+    let new_cmd = EllipseIsoCommand::new();
+    app.command_line.push_info(&new_cmd.prompt());
+    app.tabs[i].active_cmd = Some(Box::new(new_cmd));
+    Some(app.finish_dispatch(command_text))
+}
+
+inventory::submit!(crate::app::commands::AppCommandStart {
+    names: &["ELLIPSE_ISO"],
+    start: start_ellipse_iso,
+});
+
+impl OpenCADStudio {
+    /// Hand the isometric drafting axes to the drawing commands (ELLIPSE
+    /// Isocircle), after any change of the mode or the plane.
+    pub(crate) fn sync_iso_axes(&self) {
+        crate::modules::draw::defaults::set_iso_axes(
+            self.prefs
+                .isometric_drafting
+                .then(|| self.prefs.iso_plane.angles()),
+        );
+    }
+}
 
 fn start_spline(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
@@ -2614,7 +2661,10 @@ fn start_section_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) ->
         Some("Z") => (2, 1),
         _ => (2, 0),
     };
-    match parts.get(val_idx).and_then(|s| s.parse::<f64>().ok()) {
+    match parts
+        .get(val_idx)
+        .and_then(|s| crate::entities::common::parse_length(s))
+    {
         Some(v) => return Some(app.solid_section(axis, v)),
         None => app.command_line.push_info(
             crate::t!(
@@ -2687,10 +2737,11 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
 /// PYRAMID <radius> <height> [sides] keeps the direct numeric form.
 fn start_pyramid_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
+    // Tokens that are no length (a typed point) are skipped, as before.
     let nums: Vec<f64> = cmd
         .split_whitespace()
         .skip(1)
-        .filter_map(|s| s.parse::<f64>().ok())
+        .filter_map(crate::entities::common::parse_length)
         .collect();
     if nums.len() >= 2 && nums[0] > 0.0 && nums[1] > 0.0 {
         let sides = nums.get(2).map(|s| *s as usize).unwrap_or(4);
@@ -2756,7 +2807,11 @@ fn start_3drotate_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -
         Some("Y") => 1,
         _ => 2,
     };
-    let angle: Option<f64> = parts.iter().find_map(|s| s.parse::<f64>().ok());
+    // In degrees, as the rotation takes it.
+    let angle: Option<f64> = parts
+        .iter()
+        .find_map(|s| crate::entities::common::parse_angle(s))
+        .map(f64::to_degrees);
     match angle {
         Some(a) => return Some(app.solid_rotate3d(axis, a)),
         None => app.command_line.push_info(
@@ -4332,7 +4387,7 @@ fn start_3dalign_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) ->
     let n: Vec<f64> = cmd
         .split_whitespace()
         .skip(1)
-        .filter_map(|s| s.parse::<f64>().ok())
+        .filter_map(crate::entities::common::parse_length)
         .collect();
     if n.len() >= 18 {
         let src = [[n[0], n[1], n[2]], [n[3], n[4], n[5]], [n[6], n[7], n[8]]];

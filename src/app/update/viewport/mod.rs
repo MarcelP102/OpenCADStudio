@@ -13,7 +13,7 @@ use crate::scene::model::object::GripApply;
 use crate::scene::pick::grip::{
     find_hit_grip, find_hit_grip_paper, find_hit_grip_rte, GripEdit, GripEditMode, GripTarget,
 };
-use crate::scene::pick::interaction_index::ChainedWireSource;
+use crate::snap::wire_source::ChainedWireSource;
 use crate::scene::{
     self, hover_id, CubeRegion, Scene, VIEWCUBE_DRAW_PX, VIEWCUBE_PAD, VIEWCUBE_PX,
 };
@@ -483,6 +483,9 @@ mod tab_menu_release_tests;
 
 #[cfg(test)]
 mod hatch_double_click_tests;
+
+#[cfg(test)]
+mod entity_activated_tests;
 
 #[cfg(test)]
 mod scroll_intent_tests;

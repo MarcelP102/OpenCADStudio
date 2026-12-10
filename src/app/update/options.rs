@@ -280,6 +280,12 @@ impl OpenCADStudio {
                 self.persist_settings_if_changed();
                 Task::none()
             }
+            OptionsMsg::TypedNumbersChanged(conventions) => {
+                self.prefs.typed_numbers = conventions;
+                crate::entities::entry::set_entry_conventions(conventions);
+                self.persist_settings_if_changed();
+                Task::none()
+            }
             OptionsMsg::ZoomFactorChanged(factor) => {
                 self.prefs.zoom_factor = crate::app::settings::clamp_zoom_factor(factor);
                 // The field beside the slider reads the same value, so the
@@ -290,8 +296,15 @@ impl OpenCADStudio {
             }
             OptionsMsg::ZoomFactorInputChanged(value) => {
                 self.options_dialog.zoom_factor_input = value;
-                if let Ok(factor) = self.options_dialog.zoom_factor_input.trim().parse::<i32>() {
-                    self.prefs.zoom_factor = crate::app::settings::clamp_zoom_factor(factor);
+                // A whole number of percent; arithmetic works (`=5*12`).
+                let factor = crate::entities::entry::parse_entry(
+                    &self.options_dialog.zoom_factor_input,
+                    crate::entities::entry::EntryKind::Count,
+                )
+                .ok()
+                .filter(|n| (f64::from(i32::MIN)..=f64::from(i32::MAX)).contains(n));
+                if let Some(factor) = factor {
+                    self.prefs.zoom_factor = crate::app::settings::clamp_zoom_factor(factor as i32);
                     self.persist_settings_if_changed();
                 }
                 Task::none()
@@ -410,6 +423,9 @@ impl OpenCADStudio {
                 self.theme.model_space.selection_window_color = 0;
                 self.theme.model_space.selection_crossing_color = 0;
                 self.theme.model_space.selection_highlight_color = 0;
+                self.theme.model_space.selection_highlight_opacity = 100;
+                self.theme.model_space.selection_highlight_widen = 0;
+                self.theme.model_space.selection_halo_width = 8;
                 self.theme.model_space.selection_effect = true;
                 self.theme.model_space.selection_preview = 3;
                 self.theme.model_space.selection_preview_limit = 20_000;

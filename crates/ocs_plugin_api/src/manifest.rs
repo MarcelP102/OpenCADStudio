@@ -275,7 +275,52 @@
 /// v46 appends `TableOperation::CivilPointStylesSet` (a civil point group's
 /// point and label styles, a COGO point's label style). A v45 host cannot
 /// decode it, so a plugin that sends it declares v46.
-pub const API_VERSION: u32 = 46;
+/// v47 appends the host-operation frames (`PluginRequest::OpInvoke` /
+/// `PluginResponse::OpResult`, [`crate::ops`] and `HostApi::op_invoke`). A v46
+/// host cannot decode them, so a plugin that sends them declares v47.
+/// v48 appends `HostApi::register_command_name`.
+/// v49 appends `TableOperation::BlockParameterSet` (one dynamic property of a
+/// block reference). A v48 host cannot decode it, so a plugin that sends it
+/// declares v49.
+/// v50 appends `InteractiveInputKind::Number` (a number step the host reads
+/// with its entry reader). A v49 host cannot decode it, so a plugin that
+/// sends it declares v50.
+/// v51 appends the host-paged table binding
+/// ([`crate::dialog::DialogControl::HostPagedTable`] with its child source)
+/// and the two optional direct-edit fields of a panel update
+/// ([`crate::dialog::UpdatePanelValues`], stage S08), carried by the new
+/// `UpdatePanelValues` request and the trait method that serves it; the v7
+/// `UpdatePanel` request keeps its map payload. A v50 host cannot decode the
+/// new control, so a plugin that sends it declares v51.
+/// v52 (stage S09) appends the object pick answered as a reference
+/// ([`crate::host::ObjectPickRef`], carried by the new
+/// `InteractiveEvent::ObjectPickRef` and the `InteractiveCommand` trait
+/// method at its tail) and the optional reference anchor of a custom grip
+/// ([`crate::host::PluginGrip::reference`], a serde-default trailing field
+/// an older plugin's bytes decode without). A v51 host cannot decode the
+/// new pick event, so a plugin that receives it declares v52.
+/// v53 appends `BuiltinPlugin::on_double_click` and its
+/// `HostRequest::DoubleClick` frame: the host offers a double-click on an
+/// entity carrying one of a plugin's `xdata_apps` to that plugin first. It
+/// also appends `BuiltinPlugin::on_context_menu` and its
+/// `HostRequest::ContextMenu` frame, for the right-click menu entries a
+/// plugin lists under the `context_menu` key of its declarations. A v52
+/// runner cannot decode the frames, so the host sends them only to plugins
+/// declaring v53. It also appends `HostNotification::EntityActivated` and
+/// `TableOperation::LayoutSetPlotSettings` (a layout's page setup from its
+/// PLOTSETTINGS groups).
+///
+/// v54 (stage S04) appends the recipe dialect one declared command of the
+/// new `DeclaredCommandKind::Recipe` carries (the manifest additions are
+/// gated on the new major): the commands' declarations read the `recipe`
+/// key, whose source the host parses and validates at spawn — the dialect's
+/// own limits, the kinds and the `entity.write.<kind>@1` capabilities beside
+/// it, and every path the steps name against the host's field catalog, which
+/// the load passes beside the kind check a v47 declaration already ran. A
+/// v53 plugin's declarations carry no `recipe` key, so nothing of its own
+/// changes; the host refuses a recipe command at spawn with the major it
+/// waits for.
+pub const API_VERSION: u32 = 54;
 
 /// Oldest plugin API major the current host still loads. This keeps previously
 /// compiled cdylibs usable as long as their vtable layout is a prefix of the

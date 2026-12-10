@@ -116,6 +116,38 @@ impl OpenCADStudio {
                 self.command_line_ui.command_history_drag_last = None;
                 Task::none()
             }
+            CommandLineMsg::WidthGrab => {
+                self.command_line_ui.command_line_width_resizing = true;
+                self.command_line_ui.command_history_drag_last = None;
+                Task::none()
+            }
+            CommandLineMsg::WidthMove(point) => {
+                if self.command_line_ui.command_line_width_resizing {
+                    if let Some(last) = self.command_line_ui.command_history_drag_last {
+                        // The box is centred on its spot, so each edge moves
+                        // half the width change: twice the drag keeps the
+                        // right edge under the pointer.
+                        self.command_line.width = (self.command_line.width + 2.0 * (point.x - last.x))
+                            .clamp(crate::ui::command_line::WIDTH_MIN, crate::ui::command_line::WIDTH_MAX);
+                    }
+                    self.command_line_ui.command_history_drag_last = Some(point);
+                }
+                Task::none()
+            }
+            CommandLineMsg::WidthRelease => {
+                let changed = self.command_line_ui.command_line_width_resizing;
+                self.command_line_ui.command_line_width_resizing = false;
+                self.command_line_ui.command_history_drag_last = None;
+                if changed {
+                    self.save_config();
+                }
+                Task::none()
+            }
+            CommandLineMsg::WidthReset => {
+                self.command_line.width = crate::ui::command_line::WIDTH_DEFAULT;
+                self.save_config();
+                Task::none()
+            }
             CommandLineMsg::Dock => {
                 self.command_line_ui.command_line_moving = false;
                 self.command_line.float_offset = iced::Vector::ZERO;
@@ -200,6 +232,15 @@ impl OpenCADStudio {
                 let moved = self.cycle_object_snap_back();
                 Task::batch([moved, self.focus_cmd_input()])
             }
+            CommandLineMsg::Claim => {
+                self.command_line.claimed = true;
+                self.focus_cmd_input()
+            }
+            CommandLineMsg::ToolsToggle => {
+                self.command_line.tools_hidden = !self.command_line.tools_hidden;
+                self.save_config();
+                self.focus_cmd_input()
+            }
             CommandLineMsg::LiteralToggle => {
                 self.command_line.literal_spaces = !self.command_line.literal_spaces;
                 self.save_config();
@@ -265,6 +306,9 @@ impl OpenCADStudio {
                         Task::none()
                     }
                     TextEntryMode::Command => {
+                        if self.type_space_into_entry() {
+                            return Task::none();
+                        }
                         // A leading `>` (or the persistent `>` toggle), or a
                         // leading `(` for a LISP expression, puts the command
                         // line in "literal space" mode so the user can type

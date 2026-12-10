@@ -4,7 +4,7 @@
 use document::entities::MultiLeader;
 
 use crate::entities::multileader::*;
-use crate::entities::text_support::MTextRenderOpts;
+use crate::entities::text_support::{MTextRenderOpts, MTextVAnchor};
 use crate::entities::text_support::layout_mtext;
 use crate::entities::text_support::resolve_text_style;
 use crate::display::wire_model::TangentGeom;
@@ -653,7 +653,21 @@ impl MultiLeaderFrameTess for MultiLeader {
             //                or ml.text_bottom_attachment depending on which side
             //                the leader is coming from (chosen via the first
             //                root.direction.y sign).
-            let v_anchor = mleader_v_anchor(vertical_attach);
+            //
+            // A vertical attachment's top/bottom value only says where along
+            // the block's edge the leader meets it ("centre of text"); the
+            // block itself hangs from the stored location by the attachment
+            // point's row, as the commercial application draws it.
+            let v_anchor = match ml.text_attachment_direction {
+                TextAttachmentDirectionType::Vertical => {
+                    match (ctx.text_attachment_point as usize).saturating_sub(1) / 3 {
+                        0 => MTextVAnchor::Top,
+                        1 => MTextVAnchor::Middle,
+                        _ => MTextVAnchor::Bottom,
+                    }
+                }
+                TextAttachmentDirectionType::Horizontal => mleader_v_anchor(vertical_attach),
+            };
 
             // The anchor snap needs the block's width along the reading axis,
             // which only the layout knows. Line metrics do not depend on the
@@ -752,7 +766,12 @@ impl MultiLeaderFrameTess for MultiLeader {
             let (local_ins_x, local_ins_y) = {
                 let mut x = local_ins_x;
                 let mut y = local_ins_y;
-                if let Some(root) = ml.context.leader_roots.first() {
+                // Only a horizontal attachment has a landing that reaches the
+                // block's side; a vertical one meets its top or bottom edge,
+                // whatever direction the exporter left on the root.
+                let horizontal =
+                    ml.text_attachment_direction == TextAttachmentDirectionType::Horizontal;
+                if let Some(root) = ml.context.leader_roots.first().filter(|_| horizontal) {
                     let dir_len = (root.direction.x * root.direction.x
                         + root.direction.y * root.direction.y)
                         .sqrt();
@@ -870,7 +889,7 @@ impl MultiLeaderFrameTess for MultiLeader {
                 let mut coloured_deco: Vec<Deco> = Vec::new();
                 let mut searchable: Vec<crate::display::wire_model::SearchableTextRun> =
                     Vec::new();
-                if let Ok(mut atlas) = crate::text::sdf_atlas::text_atlas().lock() {
+                {
                     for ts in &layout.strokes {
                         let is_shaped = ts.run.as_ref().is_some_and(|r| {
                             crate::text::web_font::requires_shaping(&r.text)
@@ -912,8 +931,7 @@ impl MultiLeaderFrameTess for MultiLeader {
                             continue;
                         }
                         let run = ts.run.as_ref().unwrap();
-                        let (quads, pen_adv) = crate::text::glyph_quads::layout_glyph_quads(
-                            &mut atlas,
+                        let (quads, pen_adv) = crate::text::glyph_quads::layout_glyph_quads_shared(
                             run.height,
                             run.rotation,
                             run.width_factor,

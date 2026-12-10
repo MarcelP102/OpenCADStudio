@@ -570,7 +570,7 @@ pub fn format_with_unit(
 ) -> String {
     match unit {
         1 => format!("{:.*e}", dec, value),
-        3 => format_engineering(value, dec),
+        3 => format_engineering(value, dec, zin),
         4 => format_architectural(value, dec, if alternate { 0 } else { dimfrac }, zin),
         5 => format_fractional(value, dec, if alternate { 0 } else { dimfrac }),
         6 if alternate => format_architectural(value, dec, 2, zin),
@@ -592,7 +592,7 @@ pub fn decimal_text(value: f64, decimals: usize) -> String {
     )
 }
 
-pub fn format_engineering(inches: f64, dec: usize) -> String {
+pub fn format_engineering(inches: f64, dec: usize, zin: i16) -> String {
     // Round to the printed precision *first*, then split, so inches that round
     // up to a full foot carry into the feet instead of printing an
     // out-of-range "2'-12.00"". Same reasoning as `format_architectural`,
@@ -606,8 +606,18 @@ pub fn format_engineering(inches: f64, dec: usize) -> String {
         ""
     };
     let feet = (ticks / per_foot).trunc();
-    let rem_in = (ticks - feet * per_foot) / scale;
-    format!("{}{:.0}'-{:.*}\"", sign, feet, dec, rem_in)
+    let rem_ticks = ticks - feet * per_foot;
+    let rem_in = rem_ticks / scale;
+    // DIMZIN's low two bits pick the zero feet and zero inches, as in
+    // `format_architectural`.
+    let show_feet = feet != 0.0 || !matches!(zin & 3, 0 | 3);
+    let show_inches = rem_ticks != 0.0 || !matches!(zin & 3, 0 | 2);
+    let inch_part = format!("{:.*}\"", dec, rem_in);
+    match (show_feet, show_inches) {
+        (true, true) => format!("{}{:.0}'-{}", sign, feet, inch_part),
+        (true, false) => format!("{}{:.0}'", sign, feet),
+        (false, _) => format!("{}{}", sign, inch_part),
+    }
 }
 
 pub fn format_architectural(
@@ -629,12 +639,13 @@ pub fn format_architectural(
     let whole = rem / denom;
     let frac_str = format_fraction_component(&reduce_fraction(rem % denom, denom), dimfrac);
 
-    // DIMZIN feet/inch suppression:
+    // DIMZIN feet/inch suppression, in its low two bits (4 and 8 are the
+    // decimal flags):
     //   0 suppress zero feet & zero inches, 1 include both,
     //   2 include zero feet / suppress zero inches,
     //   3 suppress zero feet / include zero inches.
-    let suppress_zero_feet = zin == 0 || zin == 3;
-    let suppress_zero_inches = zin == 0 || zin == 2;
+    let suppress_zero_feet = matches!(zin & 3, 0 | 3);
+    let suppress_zero_inches = matches!(zin & 3, 0 | 2);
     let feet_zero = feet == 0;
     let inches_zero = whole == 0 && frac_str.is_empty();
     let show_feet = !feet_zero || !suppress_zero_feet;
@@ -728,7 +739,7 @@ pub fn format_angular_value(measurement_deg: f64, style: Option<&DimStyle>) -> S
         // 2 = Gradians
         2 => {
             let g = measurement_deg / 0.9;
-            let raw = format!("{:.*}", adec, g);
+            let raw = decimal_text(g, adec);
             format!(
                 "{}g",
                 swap_decimal_sep(
@@ -740,7 +751,7 @@ pub fn format_angular_value(measurement_deg: f64, style: Option<&DimStyle>) -> S
         // 3 = Radians
         3 => {
             let r = measurement_deg.to_radians();
-            let raw = format!("{:.*}", adec, r);
+            let raw = decimal_text(r, adec);
             format!(
                 "{}r",
                 swap_decimal_sep(
@@ -753,7 +764,7 @@ pub fn format_angular_value(measurement_deg: f64, style: Option<&DimStyle>) -> S
         4 => format_surveyor(measurement_deg, adec, azin, decimal_separator),
         // 0 or unknown = Decimal Degrees
         _ => {
-            let raw = format!("{:.*}", adec, measurement_deg);
+            let raw = decimal_text(measurement_deg, adec);
             format!(
                 "{}°",
                 swap_decimal_sep(
@@ -860,6 +871,11 @@ pub fn apply_angular_zero_suppression(s: &str, azin: i16) -> String {
 pub fn strip_trailing_zeros(s: &str) -> String {
     if !s.contains('.') {
         return s.to_string();
+    }
+    // Scientific units end in an exponent: only the mantissa loses its zeros.
+    if let Some(at) = s.find(['e', 'E']) {
+        let (mantissa, exponent) = s.split_at(at);
+        return format!("{}{exponent}", strip_trailing_zeros(mantissa));
     }
     // Engineering units end in the inch mark: the inches lose their zeros.
     if let Some(number) = s.strip_suffix('"') {

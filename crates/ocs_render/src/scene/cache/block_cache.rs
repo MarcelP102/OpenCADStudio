@@ -391,6 +391,9 @@ struct ProtoNumericKey {
     bg_color: [u32; 4],
     anno_scale: u32,
     complex_lt_anno: u32,
+    /// XDWGFADECTL, LAYLOCKFADECTL and XFADECTL: an expansion's colours
+    /// carry the fade, so a new ratio needs a new expansion.
+    fades: [i32; 3],
     ins_aci: u8,
     layer_aci: u8,
     flags: u8,
@@ -1385,6 +1388,10 @@ fn build_defn_from_record(
             _ => None,
         });
 
+    // XREFOVERRIDE 1: what an xref draws takes the properties of its layer.
+    let xref_override = (br.flags.is_xref || br.flags.is_xref_overlay || br.name.contains('|'))
+        && doc.drawing_variable("XREFOVERRIDE").is_some_and(|value| value.trim() == "1");
+
     let cap = br.entity_handles.len();
     let mut subs: Vec<LocalSub> = Vec::with_capacity(cap);
     // How many subs each member contributed, in member order.
@@ -1413,6 +1420,7 @@ fn build_defn_from_record(
                         complex_possible,
                         &mut local,
                         display_options,
+                        xref_override,
                     );
                     counts.push((local.len() - before) as u32);
                 }
@@ -1441,6 +1449,7 @@ fn build_defn_from_record(
                 complex_possible,
                 &mut subs,
                 display_options,
+                xref_override,
             );
             produced.push((subs.len() - before) as u32);
         }
@@ -1592,6 +1601,7 @@ fn append_defn_entity(
     complex_possible: bool,
     subs: &mut Vec<LocalSub>,
     display_options: crate::scene::cache::block_cache::DisplayOptions,
+    xref_override: bool,
 ) {
     if !excluded.is_empty() && excluded.contains(&eh) {
         return;
@@ -1605,6 +1615,15 @@ fn append_defn_entity(
         annotation_scale_handle,
     );
     let entity = contextual.as_ref();
+    let by_layer;
+    let entity = if xref_override {
+        let mut copy = entity.clone();
+        crate::entities::common::set_by_layer(copy.common_mut(), 1 | 2 | 4 | 16 | 128, true);
+        by_layer = copy;
+        &by_layer
+    } else {
+        entity
+    };
     // Skip entities flagged invisible. Dynamic blocks (e.g. a visibility-
     // state parametric block) keep the geometry for every state in one
     // anonymous block and mark all but the active state's entities
@@ -2503,6 +2522,7 @@ pub fn expand_insert_with_defn(
             suppress_root_points,
             insert_layer_locked,
             complex_lt_anno,
+            display_options,
         );
         let key = ProtoKeyRef {
             numeric,
@@ -2634,6 +2654,7 @@ fn proto_numeric_key(
     suppress_root_points: bool,
     insert_layer_locked: bool,
     complex_lt_anno: f32,
+    display_options: DisplayOptions,
 ) -> ProtoNumericKey {
     let matrix = &transform.matrix.m;
     let flags = (ins_layer_plottable as u8)
@@ -2665,6 +2686,7 @@ fn proto_numeric_key(
         bg_color: bg_color.map(f32::to_bits),
         anno_scale: anno_scale.to_bits(),
         complex_lt_anno: complex_lt_anno.to_bits(),
+        fades: [display_options.xref, display_options.layer_lock, display_options.refedit],
         ins_aci,
         layer_aci,
         flags,
@@ -5373,6 +5395,70 @@ mod compact_nested_tests {
         assert_eq!(finite_points, 6_000);
         assert_eq!(wires.len(), 1);
         assert!(wires[0].render_instance.is_none());
+    }
+
+    /// #4559: a new XDWGFADECTL redraws a reference at the new fade. A block
+    /// inserted twice is expanded once and its prototype reused; the fade is
+    /// baked into the prototype's colours, so its key must hold the ratio.
+    #[test]
+    fn a_new_xref_fade_reaches_a_reused_reference() {
+        let mut document = Document::new();
+        let xref = add_block(&mut document, "XR");
+        for record in document.block_records.iter_mut() {
+            if record.handle == xref {
+                record.flags.is_xref = true;
+            }
+        }
+        add_owned(
+            &mut document,
+            xref,
+            EntityType::Line(Line::from_points(Vector3::ZERO, Vector3::new(1.0, 0.0, 0.0))),
+        );
+        let insert = Insert::new("XR", Vector3::ZERO);
+        let handle = document.add_entity(EntityType::Insert(insert.clone())).unwrap();
+        document
+            .add_entity(EntityType::Insert(Insert::new("XR", Vector3::new(5.0, 0.0, 0.0))))
+            .unwrap();
+        let black = [0.0, 0.0, 0.0, 1.0];
+        let cache = BlockCache::build(&document, 1.0, None, true, black, None, &HashMap::default(), Default::default());
+        let color_at = |xref_fade: i32| {
+            let display_options = DisplayOptions { xref: xref_fade, ..Default::default() };
+            let wires = expand_insert(
+                &document,
+                &cache,
+                &insert,
+                handle,
+                [1.0; 4],
+                0,
+                0.0,
+                [0.0; 8],
+                1.0,
+                InheritStyle { color: [1.0; 4], pat_len: 0.0, pat: [0.0; 8], lw_px: 1.0 },
+                0,
+                true,
+                false,
+                1.0,
+                None,
+                None,
+                true,
+                black,
+                1.0,
+                crate::scene::BlockScalePolicy::FromInsert,
+                false,
+                1.0,
+                display_options,
+            )
+            .unwrap();
+            // A reused prototype comes back as a stub holding the shared wires.
+            match &wires[0].stub {
+                Some(stub) => stub.prototype[0].color,
+                None => wires[0].color,
+            }
+        };
+        let half = color_at(50);
+        let more = color_at(80);
+        assert!(more[0] < half[0], "fade 80 is darker on black than fade 50: {more:?} vs {half:?}");
+        assert_eq!(color_at(50), half);
     }
 
     /// A block arrow drawn as a tapered polyline segment (width 250 → 0, as

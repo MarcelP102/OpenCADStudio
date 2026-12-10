@@ -342,8 +342,14 @@ impl PdfAttachCommand {
             return CmdResult::NeedPoint;
         }
         let page = if text.is_empty() { "1" } else { text };
-        match page.parse::<usize>() {
-            Ok(n) if n >= 1 && n <= self.page_count => {
+        // A page number: a whole number, arithmetic allowed.
+        let number =
+            crate::entities::entry::parse_entry(page, crate::entities::entry::EntryKind::Count)
+                .ok()
+                .filter(|n| *n >= 1.0)
+                .map(|n| n as usize);
+        match number {
+            Some(n) if n <= self.page_count => {
                 self.page = n.to_string();
                 self.rect = self.page_rect(&self.page);
                 self.step = Step::Insertion;
@@ -399,7 +405,7 @@ impl PdfAttachCommand {
             self.step = Step::Unit;
             return CmdResult::NeedPoint;
         }
-        match crate::entities::common::parse_f64(text) {
+        match super::typed_attach_scale(text) {
             Some(v) if v > 0.0 => {
                 self.scale = v;
                 self.after_scale()
@@ -431,7 +437,7 @@ impl PdfAttachCommand {
         let degrees = if text.is_empty() {
             last_rotation()
         } else {
-            match crate::entities::common::parse_f64(text) {
+            match super::typed_attach_rotation(text) {
                 Some(v) => v,
                 None => {
                     return CmdResult::ReportError(

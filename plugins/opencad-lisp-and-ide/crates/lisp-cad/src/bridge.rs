@@ -88,6 +88,8 @@ pub enum TableQuery {
     Style,
     InsertionPoint,
     Text { row: usize, col: usize },
+    /// 1-9, top left to bottom right.
+    CellAlignment { row: usize, col: usize },
     RowHeight(usize),
     ColumnWidth(usize),
     KindTextStyle(i64),
@@ -136,6 +138,9 @@ pub trait CadBridge: Send + Sync {
         self.execute_command(&args.join(" "))
     }
     fn register_command(&mut self, name: &str, description: &str) -> Result<(), String>;
+    fn unregister_command(&mut self, _name: &str) -> Result<(), String> {
+        Ok(())
+    }
     fn reg_app(&mut self, _name: &str) -> Result<bool, String> {
         Ok(true)
     }
@@ -292,6 +297,15 @@ pub trait CadBridge: Send + Sync {
     }
 
     /// The paper-space layouts in tab order, without `Model`.
+    /// The LAYOUT object of a layout, as `entget` gives it.
+    fn layout_object(&self, _layout: &str) -> Option<Vec<(i16, DxfValue)>> {
+        None
+    }
+    /// Write a layout's page setup from its PLOTSETTINGS groups (`entmod` on a
+    /// LAYOUT object, the IAcadLayout plot properties).
+    fn set_layout_plot(&mut self, _layout: &str, _groups: &[(i16, DxfValue)]) -> Result<(), String> {
+        Err("this host does not change page setups".into())
+    }
     fn layout_names(&self) -> Vec<String> {
         Vec::new()
     }
@@ -612,7 +626,7 @@ pub trait CadBridge: Send + Sync {
     }
 
     fn named_obj_dict(&self) -> u64 {
-        0xFD00_0000_0000_0001
+        crate::activex::DICT_ROOT_HANDLE
     }
 
     fn dict_search(
