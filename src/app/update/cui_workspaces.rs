@@ -35,6 +35,26 @@ impl OpenCADStudio {
         }
     }
 
+    /// WSSETTINGS: the Customize window on the Workspaces page, the
+    /// workspace in use picked and unfolded.
+    pub(crate) fn open_workspace_settings(&mut self) -> Task<Message> {
+        let task = self.open_customize_at(Node::Workspaces);
+        let current = self.workspace_name();
+        let index = self
+            .cui
+            .resolved()
+            .switch_list()
+            .iter()
+            .position(|e| !e.is_separator() && e.name.eq_ignore_ascii_case(&current));
+        if let Some(index) = index {
+            self.set_ws_pick(Some(TreeTarget::WsEntry(index)));
+            if let Some(state) = self.cui_editor.as_mut() {
+                state.open_ws.insert(fold_key(&current, None));
+            }
+        }
+        task
+    }
+
     pub(super) fn ws_pick(&self) -> Option<TreeTarget> {
         self.cui_editor.as_ref()?.ws_pick.clone()
     }
@@ -736,5 +756,34 @@ mod tests {
         assert!(all.contains(&"classic-2".to_string()));
         assert!(!all.contains(&"Skipped".to_string()));
         let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
+
+    #[test]
+    fn workspace_settings_picks_the_workspace_in_use() {
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.set_workspace("classic");
+        let _ = app.dispatch_command("WSSETTINGS");
+        let state = app.cui_editor.as_ref().expect("the window is open");
+        assert_eq!(state.node, Node::Workspaces);
+        let index = names(&app).iter().position(|n| n == "classic").unwrap();
+        assert_eq!(state.ws_pick, Some(TreeTarget::WsEntry(index)));
+        assert!(state.open_ws.contains(&fold_key("classic", None)));
+    }
+
+    #[test]
+    fn the_window_opens_on_the_page_shown_last() {
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.open_customize(None);
+        editor(&mut app, Msg::Node(Node::Menus));
+        editor(&mut app, Msg::Close);
+        assert_eq!(app.prefs.cui_page, "menus");
+        let _ = app.open_customize(None);
+        assert_eq!(app.cui_editor.as_ref().unwrap().node, Node::Menus);
+        // Asked for a toolbar, it shows the toolbars.
+        editor(&mut app, Msg::Close);
+        let _ = app.open_customize(Some("standard".into()));
+        assert_eq!(app.cui_editor.as_ref().unwrap().node, Node::Toolbars);
     }
 }

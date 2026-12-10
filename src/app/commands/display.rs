@@ -2120,11 +2120,7 @@ inventory::submit!(crate::app::commands::AppCommandPrefix {
 
 /// ── WSSETTINGS — the workspaces, in the Customize window.
 pub(super) fn start_wssettings(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
-    let task = app.open_customize(None);
-    let tab = app.update_cui_editor(crate::ui::window::cui_editor::Msg::Tab(
-        crate::ui::window::cui_editor::Tab::Workspaces,
-    ));
-    Some(Task::batch([task, tab]))
+    Some(app.open_workspace_settings())
 }
 
 inventory::submit!(crate::app::commands::AppCommandStart {

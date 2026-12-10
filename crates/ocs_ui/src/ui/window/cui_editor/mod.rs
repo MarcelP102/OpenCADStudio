@@ -61,6 +61,26 @@ impl Node {
         Node::Aliases,
     ];
 
+    /// The page's name in the settings.
+    pub fn key(self) -> &'static str {
+        match self {
+            Node::Toolbars => "toolbars",
+            Node::Menus => "menus",
+            Node::Qat => "qat",
+            Node::ShortcutMenus => "shortcut-menus",
+            Node::RibbonTabs => "ribbon-tabs",
+            Node::RibbonPanels => "ribbon-panels",
+            Node::Workspaces => "workspaces",
+            Node::Keyboard => "keyboard",
+            Node::Aliases => "aliases",
+        }
+    }
+
+    /// The page named `key` in the settings.
+    pub fn from_key(key: &str) -> Option<Node> {
+        Node::ALL.into_iter().find(|node| node.key() == key)
+    }
+
     pub fn label(self) -> String {
         match self {
             Node::Toolbars => crate::tr!("cui", "node-toolbars"),

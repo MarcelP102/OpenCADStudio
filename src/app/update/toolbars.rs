@@ -408,9 +408,16 @@ impl OpenCADStudio {
             }),
             ..Default::default()
         };
-        if let Some(alias) = toolbar {
-            state.open.insert(alias.clone());
-            state.toolbar = Some(alias);
+        // On the toolbar asked for, else on the page shown last.
+        match toolbar {
+            Some(alias) => {
+                state.open.insert(alias.clone());
+                state.toolbar = Some(alias);
+            }
+            None => {
+                state.node = crate::ui::window::cui_editor::Node::from_key(&self.prefs.cui_page)
+                    .unwrap_or_default();
+            }
         }
         // Said once: the tools of the files read that got a command of
         // their own.

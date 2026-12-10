@@ -1233,6 +1233,8 @@ impl Ribbon {
                         )
                     })
                     .collect();
+                // A line between the workspaces and what follows them.
+                rows.push((String::new(), false, None));
                 for (label, command) in workspace_actions() {
                     rows.push((
                         format!("{label}\u{2026}"),

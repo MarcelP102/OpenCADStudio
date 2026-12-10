@@ -336,6 +336,9 @@ pub struct UserSettings {
     /// LOCKUI: bit 1 locks docked toolbars, bit 4 floating ones (2 and 8,
     /// the palettes, are kept as set); a negative value suspends the lock.
     pub lockui: i16,
+    /// The page the Customize window showed last (`Node::key`): it opens
+    /// there again.
+    pub cui_page: String,
     /// WSAUTOSAVE: switching to another workspace first keeps how the
     /// panels, menu bar and ribbon are now in the one left.
     pub ws_autosave: bool,
@@ -988,6 +991,7 @@ impl Default for UserSettings {
             flyout_last: Default::default(),
             toolbar_button_sizes: Default::default(),
             lockui: 0,
+            cui_page: String::new(),
             ws_autosave: true,
             command_line_hidden: false,
             layer_columns: Vec::new(),

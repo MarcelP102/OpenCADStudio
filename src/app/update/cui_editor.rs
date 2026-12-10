@@ -225,7 +225,14 @@ impl OpenCADStudio {
     /// Close the window; edits not applied are dropped.
     fn close_cui_editor(&mut self) -> Task<Message> {
         self.keep_cui_keys_and_aliases();
-        self.cui_editor = None;
+        // It opens on the same page next time.
+        if let Some(state) = self.cui_editor.take() {
+            let page = state.node.key();
+            if self.prefs.cui_page != page {
+                self.prefs.cui_page = page.to_string();
+                self.save_config();
+            }
+        }
         self.update(Message::CloseModal)
     }
 
