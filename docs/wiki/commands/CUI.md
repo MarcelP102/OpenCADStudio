@@ -149,6 +149,21 @@ The **File** button at the top right of the window:
 - **Load partial customization file…** does what [`CUILOAD`](CUILOAD-Command) does; **New partial customization file…** starts an empty one.
 - **Import workspace(s)…** asks for another customization file and lists its workspaces: tick those to copy into yours. The menus, toolbars, ribbon tabs and panels, and commands they use that your file lacks come along. When a ticked workspace has the name of one you have, choose **Keep both** (the copy gets a new name) or **Replace** (the one you have keeps its ID).
 
+## IDs
+Every element of a customization file has an ID that says what it is:
+
+| Element | ID starts with | Example |
+|---|---|---|
+| Workspace | `ws` | `wsClassic` |
+| Toolbar | `tb` | `tbDraw` |
+| Menu or submenu | `mn` | `mnFile`, `mnDrawArc` |
+| Shortcut (right-click) menu | `cm` | `cmDefault`, `cmObjectText` |
+| Ribbon tab | `rt` | `rtMyTools` |
+| Ribbon panel | `rp` | `rpMyDraw` |
+| Command | its name in lower_snake_case | `zoom_e`, `new_command_2` |
+
+New elements get such an ID from their name, with a number added when it is taken. A toolbar also has an alias, the name [`TOOLBAR`](TOOLBAR-Command) and flyouts find it by (`draw`); a workspace may name a toolbar by either. Shortcut menus keep their fixed alias (`CMDEFAULT`, `OBJECT_TEXT`), by which OCS knows when to show them.
+
 ## Manage your customizations
 **Manage your customizations…** at the bottom of the window lists every change: the loaded files, and the workspaces, toolbars, menus, right-click menus, ribbon tabs and panels, Quick Access Toolbar and commands you added (green) or changed (blue). Pick one to see what changed, before and now. **Show positional changes** also lists toolbars that were only moved. Uncheck a change, or use **Revert to defaults**, to put it back when you press **OK**; **Retain** keeps them all.
 

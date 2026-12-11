@@ -239,9 +239,7 @@ fn the_qat_matches_the_ribbon_default() {
             ),
             ToolbarItem::Control(ControlKind::UndoList) => QatItem::Builtin(QatBuiltin::Undo),
             ToolbarItem::Control(ControlKind::RedoList) => QatItem::Builtin(QatBuiltin::Redo),
-            ToolbarItem::Control(ControlKind::Workspace) => {
-                QatItem::Builtin(QatBuiltin::Workspace)
-            }
+            ToolbarItem::Control(ControlKind::Workspace) => QatItem::Builtin(QatBuiltin::Workspace),
             ToolbarItem::Separator => QatItem::Separator,
             other => panic!("unexpected QAT item {other:?}"),
         })
@@ -312,4 +310,42 @@ fn every_shipped_command_has_a_group() {
     assert!(groups
         .iter()
         .all(|g| !g.to_lowercase().contains("bricscad")));
+}
+
+/// Every ID the shipped file gives says what it names: `ws`, `tb`, `mn`,
+/// `cm`, `rt` or `rp` and then a capital, and commands are lower_snake_case.
+#[test]
+fn every_shipped_id_starts_with_its_kind() {
+    use super::ids::{kind_of, IdKind};
+    let mut wrong = Vec::new();
+    // The UIDs as the file has them (menus are read by them, shortcut menus
+    // by their alias).
+    for (tag, kinds) in [
+        ("<Workspace UID=\"", &[IdKind::Workspace][..]),
+        ("<Toolbar ", &[IdKind::Toolbar]),
+        ("<PopMenu UID=\"", &[IdKind::Menu, IdKind::ShortcutMenu]),
+        ("<RibbonTabSource UID=\"", &[IdKind::RibbonTab]),
+        ("<RibbonPanelSource UID=\"", &[IdKind::RibbonPanel]),
+    ] {
+        for (at, _) in MAIN_CUI.match_indices(tag) {
+            let rest = &MAIN_CUI[at..];
+            let tag_end = rest.find('>').unwrap_or(rest.len());
+            let uid = rest[..tag_end].split(" UID=\"").nth(1).unwrap_or("");
+            let uid = &uid[..uid.find('"').unwrap_or(uid.len())];
+            if !kind_of(uid).is_some_and(|kind| kinds.contains(&kind)) {
+                wrong.push(rest[..tag_end].to_string());
+            }
+        }
+    }
+    for command in &main().commands {
+        let id = command.id.as_str();
+        if id.is_empty()
+            || !id
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        {
+            wrong.push(id.to_string());
+        }
+    }
+    assert!(wrong.is_empty(), "IDs without their prefix: {wrong:?}");
 }
