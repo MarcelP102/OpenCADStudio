@@ -12092,6 +12092,7 @@ cui =
     .flyout-props = Riquadro a comparsa
     .control-props = Controllo
     .prop-title = Titolo
+    .prop-element-id = Element ID
     .prop-alias = Alias
     .prop-position = Posizione
     .prop-display = Visibile per impostazione predefinita

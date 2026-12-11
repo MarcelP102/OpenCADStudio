@@ -12099,6 +12099,7 @@ cui =
     .flyout-props = Rozbalovací
     .control-props = Ovládací prvek
     .prop-title = Název
+    .prop-element-id = Element ID
     .prop-alias = Alias
     .prop-position = Umístění
     .prop-display = Zobrazit ve výchozím stavu

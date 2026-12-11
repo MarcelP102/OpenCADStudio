@@ -12062,6 +12062,7 @@ cui =
     .flyout-props = 弹出
     .control-props = 控件
     .prop-title = 标题
+    .prop-element-id = Element ID
     .prop-alias = 别名
     .prop-position = 位置
     .prop-display = 默认显示

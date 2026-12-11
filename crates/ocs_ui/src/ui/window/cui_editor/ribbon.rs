@@ -646,6 +646,7 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         TreeTarget::RibbonTab(alias) => {
             if let Some(tab) = ctx.cui.ribbon_tab(alias) {
                 out.push(kit::form::section(crate::tr!("cui", "tab-props")));
+                out.push(super::props::element_id(&tab.alias));
                 out.push(kit::form::row(
                     crate::tr!("cui", "prop-title"),
                     field(ctx, Field::Title, &tab.title),
@@ -669,6 +670,7 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         TreeTarget::RibbonPanel(alias) => {
             if let Some(panel) = ctx.cui.ribbon_panel(alias) {
                 out.push(kit::form::section(crate::tr!("cui", "panel-props")));
+                out.push(super::props::element_id(&panel.alias));
                 out.push(kit::form::row(
                     crate::tr!("cui", "prop-title"),
                     field(ctx, Field::Title, &panel.title),

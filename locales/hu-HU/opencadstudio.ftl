@@ -12071,6 +12071,7 @@ cui =
     .flyout-props = Lenyíló
     .control-props = Vezérlő
     .prop-title = Cím
+    .prop-element-id = Element ID
     .prop-alias = Álnév
     .prop-position = Pozíció
     .prop-display = Alapértelmezetten látható

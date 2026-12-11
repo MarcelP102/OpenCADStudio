@@ -12097,6 +12097,7 @@ cui =
     .flyout-props = Выпадающий
     .control-props = Элемент управления
     .prop-title = Заголовок
+    .prop-element-id = Element ID
     .prop-alias = Псевдоним
     .prop-position = Положение
     .prop-display = Показывать по умолчанию

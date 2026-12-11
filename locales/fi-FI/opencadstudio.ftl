@@ -12090,6 +12090,7 @@ cui =
     .flyout-props = Avautuva
     .control-props = Ohjain
     .prop-title = Otsikko
+    .prop-element-id = Element ID
     .prop-alias = Alias
     .prop-position = Sijainti
     .prop-display = Näytetään oletuksena

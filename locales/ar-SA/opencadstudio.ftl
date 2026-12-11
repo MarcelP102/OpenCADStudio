@@ -12096,6 +12096,7 @@ cui =
     .flyout-props = قائمة منبثقة
     .control-props = عنصر التحكم
     .prop-title = العنوان
+    .prop-element-id = Element ID
     .prop-alias = الاسم المستعار
     .prop-position = الموضع
     .prop-display = معروض افتراضيًا

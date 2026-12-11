@@ -12081,6 +12081,7 @@ cui =
     .flyout-props = फ़्लाईआउट
     .control-props = नियंत्रण
     .prop-title = शीर्षक
+    .prop-element-id = Element ID
     .prop-alias = उपनाम
     .prop-position = स्थिति
     .prop-display = डिफ़ॉल्ट रूप से दिखाया गया

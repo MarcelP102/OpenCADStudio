@@ -12084,6 +12084,7 @@ cui =
     .flyout-props = ເມນູຍ່ອຍ
     .control-props = ຕົວຄວບຄຸມ
     .prop-title = ຫົວຂໍ້
+    .prop-element-id = Element ID
     .prop-alias = ຊື່ແທນ
     .prop-position = ຕຳແໜ່ງ
     .prop-display = ສະແດງຕາມຄ່າເລີ່ມຕົ້ນ

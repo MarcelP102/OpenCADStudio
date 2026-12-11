@@ -12093,6 +12093,7 @@ cui =
     .flyout-props = Menu volant
     .control-props = Contrôle
     .prop-title = Titre
+    .prop-element-id = Element ID
     .prop-alias = Alias
     .prop-position = Position
     .prop-display = Affichée par défaut

@@ -12091,6 +12091,7 @@ cui =
     .flyout-props = Uitklapmenu
     .control-props = Besturingselement
     .prop-title = Titel
+    .prop-element-id = Element-ID
     .prop-alias = Alias
     .prop-position = Positie
     .prop-display = Standaard zichtbaar

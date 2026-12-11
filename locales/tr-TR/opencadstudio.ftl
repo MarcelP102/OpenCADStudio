@@ -12012,6 +12012,7 @@ cui =
     .flyout-props = Açılır
     .control-props = Denetim
     .prop-title = Başlık
+    .prop-element-id = Element ID
     .prop-alias = Takma ad
     .prop-position = Konum
     .prop-display = Varsayılan olarak gösterilir

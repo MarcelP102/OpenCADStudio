@@ -12093,6 +12093,7 @@ cui =
     .flyout-props = Desplegable
     .control-props = Control
     .prop-title = Título
+    .prop-element-id = Element ID
     .prop-alias = Alias
     .prop-position = Posición
     .prop-display = Visible de forma predeterminada

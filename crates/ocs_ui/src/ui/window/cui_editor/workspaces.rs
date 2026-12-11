@@ -617,8 +617,9 @@ fn workspace_props<'a>(
     ]
 }
 
-/// The ID list of an entry: every menu, toolbar or tab, the current one
-/// first when the file lacks it.
+/// The ID list of an entry: every menu, toolbar or tab as the value it is
+/// kept by and the ID it shows (`mnFile`), the current one first when the
+/// file lacks it.
 fn id_select<'a>(
     ctx: &Ctx<'a>,
     current: &str,
@@ -674,7 +675,7 @@ fn item_props<'a>(
                 .cui
                 .menus
                 .iter()
-                .map(|m| (m.alias.clone(), plain(&m.title)))
+                .map(|m| (m.alias.clone(), m.alias.clone()))
                 .collect();
             let title = ctx
                 .cui
@@ -698,7 +699,10 @@ fn item_props<'a>(
                 .cui
                 .toolbars
                 .iter()
-                .map(|t| (t.alias.clone(), plain(&t.title)))
+                .map(|t| {
+                    let shown = if t.uid.is_empty() { &t.alias } else { &t.uid };
+                    (t.alias.clone(), shown.clone())
+                })
                 .collect();
             let title = ctx
                 .cui
@@ -762,7 +766,14 @@ fn item_props<'a>(
                 grey(crate::tr!("cui", "ws-prop-menu-group"), &group(ctx)),
                 kit::form::row(
                     crate::tr!("cui", "ws-prop-id"),
-                    id_select(ctx, &id, all_tabs(ctx)),
+                    id_select(
+                        ctx,
+                        &id,
+                        all_tabs(ctx)
+                            .into_iter()
+                            .map(|(id, _)| (id.clone(), id))
+                            .collect(),
+                    ),
                 ),
                 display(ctx),
                 grey(crate::tr!("cui", "ws-prop-label"), &title),

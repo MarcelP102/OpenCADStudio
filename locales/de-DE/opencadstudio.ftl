@@ -12091,6 +12091,7 @@ cui =
     .flyout-props = Flyout
     .control-props = Steuerelement
     .prop-title = Titel
+    .prop-element-id = Element-ID
     .prop-alias = Alias
     .prop-position = Position
     .prop-display = Standardmäßig angezeigt

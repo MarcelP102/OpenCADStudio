@@ -12092,6 +12092,7 @@ cui =
     .flyout-props = Ochiluvchi
     .control-props = Boshqaruv
     .prop-title = Sarlavha
+    .prop-element-id = Element ID
     .prop-alias = Taxallus
     .prop-position = Joylashuv
     .prop-display = Standart bo'yicha ko'rsatiladi

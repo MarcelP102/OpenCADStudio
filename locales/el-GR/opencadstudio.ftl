@@ -12093,6 +12093,7 @@ cui =
     .flyout-props = Αναδυόμενο
     .control-props = Στοιχείο ελέγχου
     .prop-title = Τίτλος
+    .prop-element-id = Element ID
     .prop-alias = Ψευδώνυμο
     .prop-position = Θέση
     .prop-display = Εμφανίζεται από προεπιλογή

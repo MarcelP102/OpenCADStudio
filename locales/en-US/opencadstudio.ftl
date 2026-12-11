@@ -12092,6 +12092,7 @@ cui =
     .flyout-props = Flyout
     .control-props = Control
     .prop-title = Title
+    .prop-element-id = Element ID
     .prop-alias = Alias
     .prop-position = Position
     .prop-display = Shown by default

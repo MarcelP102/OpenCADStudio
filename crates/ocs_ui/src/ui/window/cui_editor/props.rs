@@ -235,6 +235,11 @@ fn toolbar_props<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Vec<Element<'a, Mes
             field(&toolbar.title, Msg::Title),
             changed(&|t| t.title == toolbar.title),
         ),
+        element_id(if toolbar.uid.is_empty() {
+            &toolbar.alias
+        } else {
+            &toolbar.uid
+        }),
         kit::form::row(crate::tr!("cui", "prop-alias"), alias_field.into()),
         kit::form::row_marked(
             crate::tr!("cui", "prop-position"),
@@ -426,6 +431,11 @@ fn group_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
 }
 
 /// A row whose value is shown, not edited.
+/// The ID the file keeps an element by (`tbDraw`, `mnFile`), not edited.
+pub(super) fn element_id<'a>(id: &str) -> Element<'a, Message> {
+    read_only(crate::tr!("cui", "prop-element-id"), id)
+}
+
 pub(super) fn read_only<'a>(name: String, value: &str) -> Element<'a, Message> {
     kit::form::row(
         name,
@@ -452,6 +462,7 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
             .map_or(true, |m| m.title != menu.title);
         return vec![
             kit::form::section(crate::tr!("cui", "menu-props")),
+            element_id(&menu.alias),
             kit::form::row_marked(
                 crate::tr!("cui", "prop-title"),
                 field(&menu.title, Msg::MenuTitle),
@@ -486,6 +497,7 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         }
         Some(MenuItem::Sub(sub)) => vec![
             kit::form::section(crate::tr!("cui", "menu-props")),
+            element_id(&sub.alias),
             kit::form::row_marked(
                 crate::tr!("cui", "prop-title"),
                 field(&sub.title, Msg::MenuTitle),

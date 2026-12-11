@@ -12071,6 +12071,7 @@ cui =
     .flyout-props = フライアウト
     .control-props = コントロール
     .prop-title = タイトル
+    .prop-element-id = Element ID
     .prop-alias = エイリアス
     .prop-position = 位置
     .prop-display = 既定で表示

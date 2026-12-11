@@ -12082,6 +12082,7 @@ cui =
     .flyout-props = 플라이아웃
     .control-props = 컨트롤
     .prop-title = 제목
+    .prop-element-id = Element ID
     .prop-alias = 별칭
     .prop-position = 위치
     .prop-display = 기본적으로 표시

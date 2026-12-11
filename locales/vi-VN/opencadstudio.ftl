@@ -12090,6 +12090,7 @@ cui =
     .flyout-props = Menu xổ
     .control-props = Điều khiển
     .prop-title = Tiêu đề
+    .prop-element-id = Element ID
     .prop-alias = Bí danh
     .prop-position = Vị trí
     .prop-display = Hiển thị mặc định

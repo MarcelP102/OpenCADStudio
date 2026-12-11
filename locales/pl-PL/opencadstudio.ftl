@@ -12095,6 +12095,7 @@ cui =
     .flyout-props = Wysuwany
     .control-props = Kontrolka
     .prop-title = Tytuł
+    .prop-element-id = Element ID
     .prop-alias = Alias
     .prop-position = Położenie
     .prop-display = Domyślnie widoczny

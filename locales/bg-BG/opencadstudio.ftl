@@ -12093,6 +12093,7 @@ cui =
     .flyout-props = Падащо
     .control-props = Контрола
     .prop-title = Заглавие
+    .prop-element-id = Element ID
     .prop-alias = Псевдоним
     .prop-position = Позиция
     .prop-display = Показва се по подразбиране
