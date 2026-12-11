@@ -617,10 +617,10 @@ fn workspace_props<'a>(
     ]
 }
 
-/// The ID list of an entry: every menu, toolbar or tab as the value it is
-/// kept by and the ID it shows (`mnFile`), the current one first when the
-/// file lacks it.
-fn id_select<'a>(
+/// The list an entry is picked from: every menu, toolbar or tab by its
+/// title, giving the ID it is kept by; the current one first, by its ID,
+/// when the file lacks it.
+fn pick_select<'a>(
     ctx: &Ctx<'a>,
     current: &str,
     options: Vec<(String, String)>,
@@ -675,19 +675,17 @@ fn item_props<'a>(
                 .cui
                 .menus
                 .iter()
-                .map(|m| (m.alias.clone(), m.alias.clone()))
+                .map(|m| (m.alias.clone(), plain(&m.title)))
                 .collect();
-            let title = ctx
-                .cui
-                .menu(&id)
-                .map(|m| plain(&m.title))
-                .unwrap_or_default();
             vec![
                 kit::form::section(crate::tr!("cui", "ws-head-menu")),
                 grey(crate::tr!("cui", "ws-prop-menu-group"), &group(ctx)),
-                kit::form::row(crate::tr!("cui", "ws-prop-id"), id_select(ctx, &id, menus)),
+                kit::form::row(
+                    crate::tr!("cui", "ws-prop-title"),
+                    pick_select(ctx, &id, menus),
+                ),
+                grey(crate::tr!("cui", "ws-prop-id"), &id),
                 display(ctx),
-                grey(crate::tr!("cui", "ws-prop-title"), &title),
                 grey(crate::tr!("cui", "ws-prop-diesel"), ""),
             ]
         }
@@ -699,16 +697,13 @@ fn item_props<'a>(
                 .cui
                 .toolbars
                 .iter()
-                .map(|t| {
-                    let shown = if t.uid.is_empty() { &t.alias } else { &t.uid };
-                    (t.alias.clone(), shown.clone())
-                })
+                .map(|t| (t.alias.clone(), plain(&t.title)))
                 .collect();
-            let title = ctx
+            let id = ctx
                 .cui
                 .toolbar(&bar.alias)
-                .map(|t| plain(&t.title))
-                .unwrap_or_default();
+                .filter(|t| !t.uid.is_empty())
+                .map_or(bar.alias.as_str(), |t| t.uid.as_str());
             let positions = ToolbarPos::ALL
                 .into_iter()
                 .map(|p| (p, super::props::position_name(p)))
@@ -717,9 +712,10 @@ fn item_props<'a>(
                 kit::form::section(crate::tr!("cui", "ws-head-toolbar")),
                 grey(crate::tr!("cui", "ws-prop-menu-group"), &group(ctx)),
                 kit::form::row(
-                    crate::tr!("cui", "ws-prop-id"),
-                    id_select(ctx, &bar.alias, toolbars),
+                    crate::tr!("cui", "ws-prop-title"),
+                    pick_select(ctx, &bar.alias, toolbars),
                 ),
+                grey(crate::tr!("cui", "ws-prop-id"), id),
                 display(ctx),
                 kit::form::row(
                     crate::tr!("cui", "ws-prop-position"),
@@ -745,7 +741,6 @@ fn item_props<'a>(
                     field(ctx, WsField::Column, &bar.offset.to_string()),
                 ));
             }
-            out.push(grey(crate::tr!("cui", "ws-prop-title"), &title));
             out
         }
         WsList::Panels => match crate::ui::cui::edit_workspace::panels_of(workspace).get(index) {
@@ -765,19 +760,12 @@ fn item_props<'a>(
                 kit::form::section(crate::tr!("cui", "ws-head-tab")),
                 grey(crate::tr!("cui", "ws-prop-menu-group"), &group(ctx)),
                 kit::form::row(
-                    crate::tr!("cui", "ws-prop-id"),
-                    id_select(
-                        ctx,
-                        &id,
-                        all_tabs(ctx)
-                            .into_iter()
-                            .map(|(id, _)| (id.clone(), id))
-                            .collect(),
-                    ),
+                    crate::tr!("cui", "ws-prop-title"),
+                    pick_select(ctx, &id, all_tabs(ctx)),
                 ),
+                grey(crate::tr!("cui", "ws-prop-id"), &id),
                 display(ctx),
                 grey(crate::tr!("cui", "ws-prop-label"), &title),
-                grey(crate::tr!("cui", "ws-prop-title"), &title),
                 grey(
                     crate::tr!("cui", "ws-prop-key-tip"),
                     own.map(|t| t.keytip.as_str()).unwrap_or_default(),
