@@ -175,7 +175,7 @@ const ROW_PAD: f32 = km::MENU_PAD_X;
 const TAIL_GAP: f32 = 8.0;
 const ARROW: f32 = km::CARET;
 /// The menus the Start tab keeps: it has no drawing for the others.
-const START_MENUS: [&str; 3] = ["file", "window", "help"];
+const START_MENUS: [&str; 3] = ["mnfile", "mnwindow", "mnhelp"];
 
 /// What the menu bar shows besides its fixed menus.
 pub struct MenuContext<'a> {
@@ -219,7 +219,7 @@ fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Messa
         .filter(|(def, _)| !context.is_start || start_menu(def))
         .map(|(def, rows)| {
             let mut extra = Vec::new();
-            if def.alias.eq_ignore_ascii_case("window") && !context.drawings.is_empty() {
+            if def.alias.eq_ignore_ascii_case("mnWindow") && !context.drawings.is_empty() {
                 extra.push(Row::Sep);
                 extra.extend(context.drawings.iter().enumerate().map(|(n, (tab, name))| {
                     Row::Cmd {
@@ -240,7 +240,12 @@ fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Messa
                 menu(&rows, 0.0),
             )
         })
-        .collect();
+        .collect::<Vec<_>>();
+    // A workspace whose menus are all gone shows no menus; the bar's
+    // widget cannot be built without one.
+    if roots.is_empty() {
+        return Space::new().width(width).height(TITLE_H).into();
+    }
     let bar = MenuBar::new(roots)
         .close_on_item_click_global(true)
         // The open menu's title stays lit while the pointer is in the menu.
@@ -1059,5 +1064,17 @@ mod tests {
         );
         assert_eq!(super::shown_title("E&xport"), "Export");
         assert_eq!(super::shown_title("Save && Close"), "Save & Close");
+    }
+
+    /// The Start page keeps File, Window and Help of the shipped menus.
+    #[test]
+    fn the_start_page_keeps_file_window_and_help() {
+        let kept: Vec<&str> = crate::ui::cui::main_cui()
+            .menus
+            .iter()
+            .filter(|m| super::start_menu(m))
+            .map(|m| m.alias.as_str())
+            .collect();
+        assert_eq!(kept, ["mnFile", "mnWindow", "mnHelp"]);
     }
 }
