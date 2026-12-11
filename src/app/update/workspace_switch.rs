@@ -276,7 +276,7 @@ mod tests {
         let _file = crate::app::update::customization_file_lock();
         let mut app = app();
         change(&mut app, |w| {
-            w.menus = Some(vec![WsRef::new("edit"), WsRef::new("file")]);
+            w.menus = Some(vec![WsRef::new("mnEdit"), WsRef::new("mnFile")]);
         });
         let _ = app.switch_workspace("ribbon");
         let aliases: Vec<String> = app
@@ -286,7 +286,7 @@ mod tests {
             .iter()
             .map(|m| m.alias.clone())
             .collect();
-        assert_eq!(aliases, ["edit", "file"]);
+        assert_eq!(aliases, ["mnEdit", "mnFile"]);
     }
 
     #[test]

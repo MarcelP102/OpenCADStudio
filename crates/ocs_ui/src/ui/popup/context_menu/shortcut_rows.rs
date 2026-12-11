@@ -225,9 +225,9 @@ impl Build<'_> {
     /// A submenu of the file's menu, the `n`th.
     fn submenu(&self, sub: &Menu, n: u16) -> MenuRow {
         let (id, icon) = match sub.alias.as_str() {
-            "Clipboard" => (SubmenuId::Clipboard, None),
-            "DrawOrder" => (SubmenuId::DrawOrder, command_icon("DRAWORDER_FRONT")),
-            "Isolate" => (
+            "mnClipboard" => (SubmenuId::Clipboard, None),
+            "mnDrawOrder" => (SubmenuId::DrawOrder, command_icon("DRAWORDER_FRONT")),
+            "mnIsolate" => (
                 SubmenuId::Isolate,
                 Some(MenuIcon::Chrome(crate::ui::icons::ST_ISOLATE)),
             ),

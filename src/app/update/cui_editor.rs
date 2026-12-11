@@ -2266,12 +2266,12 @@ mod tests {
 
         // A menu entry, and a tool dropped after one.
         editor(&mut app, Msg::Node(Node::Menus));
-        let file = |app: &OpenCADStudio| app.cui.resolved().menu("file").cloned().unwrap().items;
+        let file = |app: &OpenCADStudio| app.cui.resolved().menu("mnFile").cloned().unwrap().items;
         let menu_before = file(&app);
-        editor(&mut app, Msg::SelectMenu(("file".into(), vec![0])));
+        editor(&mut app, Msg::SelectMenu(("mnFile".into(), vec![0])));
         editor(
             &mut app,
-            Msg::DropOn(TreeTarget::Menu(("file".into(), vec![1]))),
+            Msg::DropOn(TreeTarget::Menu(("mnFile".into(), vec![1]))),
         );
         assert_eq!(file(&app)[1], menu_before[0]);
         assert_eq!(file(&app)[0], menu_before[1]);
@@ -2285,7 +2285,7 @@ mod tests {
         );
         editor(
             &mut app,
-            Msg::DropOn(TreeTarget::Menu(("file".into(), vec![0]))),
+            Msg::DropOn(TreeTarget::Menu(("mnFile".into(), vec![0]))),
         );
         assert!(
             matches!(&file(&app)[1], MenuItem::Item(t) if crate::ui::cui::command::same_macro(&t.command, "PURGE") && t.title == "Purge")
@@ -2315,20 +2315,20 @@ mod tests {
 
         // Menus: an item at the end of File, renamed, moved up, reverted.
         editor(&mut app, Msg::Node(Node::Menus));
-        editor(&mut app, Msg::SelectMenu(("file".into(), Vec::new())));
+        editor(&mut app, Msg::SelectMenu(("mnFile".into(), Vec::new())));
         editor(&mut app, Msg::CommandDraft("CIRCLE".into()));
         editor(&mut app, Msg::AppendTool);
         let path = app.cui_editor.as_ref().unwrap().menu.clone().unwrap();
-        let last = app.cui.resolved().menu("file").unwrap().items.len() - 1;
-        assert_eq!(path, ("file".to_string(), vec![last]));
+        let last = app.cui.resolved().menu("mnFile").unwrap().items.len() - 1;
+        assert_eq!(path, ("mnFile".to_string(), vec![last]));
         editor(&mut app, Msg::Label("&Round".into()));
         editor(&mut app, Msg::Move(true));
-        let file = app.cui.resolved().menu("file").cloned().unwrap();
+        let file = app.cui.resolved().menu("mnFile").cloned().unwrap();
         assert!(
             matches!(&file.items[last - 1], MenuItem::Item(t) if t.title == "&Round" && crate::ui::cui::command::same_macro(&t.command, "CIRCLE"))
         );
         editor(&mut app, Msg::Revert);
-        assert!(app.cui.user().menu("file").is_none());
+        assert!(app.cui.user().menu("mnFile").is_none());
 
         // A menu of one's own.
         editor(&mut app, Msg::MenuDraft("Mine".into()));
@@ -2373,7 +2373,7 @@ mod tests {
         let at = default
             .items
             .iter()
-            .position(|i| matches!(i, MenuItem::Sub(s) if s.alias == "Clipboard"))
+            .position(|i| matches!(i, MenuItem::Sub(s) if s.alias == "mnClipboard"))
             .unwrap();
         editor(&mut app, Msg::SelectMenu((DEFAULT.into(), vec![at])));
         editor(&mut app, Msg::Delete);

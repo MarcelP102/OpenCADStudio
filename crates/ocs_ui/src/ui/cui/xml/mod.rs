@@ -7,11 +7,11 @@
 //!   <Header>
 //!     <WorkspaceRoot>
 //!       <WorkspaceConfigRoot>…the workspaces' names…</WorkspaceConfigRoot>
-//!       <Workspace UID="classic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
+//!       <Workspace UID="wsClassic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
 //!         <Name>classic</Name>
-//!         <WSPopRoot><WSPop Display="1" pUID="file"/></WSPopRoot>
-//!         <WSToolbarRoot><WSToolbar Display="1" pUID="draw" ToolbarOrient="left" dockrow="0" dockcolumn="0"/></WSToolbarRoot>
-//!         <WSRibbonRoot><WSRibbonTabSourceReference TabId="MyTools"/></WSRibbonRoot>
+//!         <WSPopRoot><WSPop Display="1" pUID="mnFile"/></WSPopRoot>
+//!         <WSToolbarRoot><WSToolbar Display="1" pUID="tbDraw" ToolbarOrient="left" dockrow="0" dockcolumn="0"/></WSToolbarRoot>
+//!         <WSRibbonRoot><WSRibbonTabSourceReference TabId="rtMyTools"/></WSRibbonRoot>
 //!         <WSESWRoot><WSESW Display="no" ClassName="RIBBON"/></WSESWRoot>
 //!       </Workspace>
 //!     </WorkspaceRoot>
@@ -26,15 +26,15 @@
 //!     <MenuRoot>
 //!       <AcceleratorRoot>…the shortcut keys menus show…</AcceleratorRoot>
 //!       <PopMenuRoot>
-//!         <PopMenu UID="file"><Alias>POP1</Alias><Name>&amp;File</Name>
+//!         <PopMenu UID="mnFile"><Alias>POP1</Alias><Name>&amp;File</Name>
 //!           <PopMenuItem><NameRef>&amp;New</NameRef><MenuItem><MacroRef MenuMacroID="qnew"/></MenuItem></PopMenuItem>
 //!           <PopMenuItem IsSeparator="true"/>
-//!           <PopMenuRef pUID="file-recent"/>
+//!           <PopMenuRef pUID="mnFileRecent"/>
 //!         </PopMenu>
 //!         <PopMenu UID="cmEdit"><Alias>CMEDIT</Alias><Name>Edit</Name>…</PopMenu>
 //!       </PopMenuRoot>
 //!       <ToolbarRoot>
-//!         <Toolbar ToolbarOrient="left" ToolbarVisible="show" rows="1" UID="draw" xval="0" yval="0">
+//!         <Toolbar ToolbarOrient="left" ToolbarVisible="show" rows="1" UID="tbDraw" xval="0" yval="0">
 //!           <Alias>draw</Alias><Name>Draw</Name>
 //!           <ToolbarButton><MenuItem><MacroRef MenuMacroID="line"/></MenuItem></ToolbarButton>
 //!           <ToolbarFlyout UseOwnIcon="false" pTargetAlias="draw-circle"><FlyoutName>Circle</FlyoutName></ToolbarFlyout>
@@ -63,8 +63,7 @@ mod write;
 
 pub use names::{
     cli_command, is_macro, is_shortcut_menu_alias, macro_as_line, macro_command, macro_rows,
-    without_diesel,
-    MacroRun,
+    without_diesel, MacroRun,
 };
 pub use write::write;
 

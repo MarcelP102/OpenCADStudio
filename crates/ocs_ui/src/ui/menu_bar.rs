@@ -206,7 +206,12 @@ pub fn view_inline<'a>(context: MenuContext<'_>) -> Element<'a, Message> {
 
 fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Message> {
     let set = context.set;
-    let menus = menu_rows(set, context.aliases, &context.shown_toolbars, &context.diesel);
+    let menus = menu_rows(
+        set,
+        context.aliases,
+        &context.shown_toolbars,
+        &context.diesel,
+    );
     let roots = set
         .menus
         .iter()
@@ -422,7 +427,13 @@ fn menu_rows(
             set.menus
                 .iter()
                 .map(|menu| {
-                    rows(&menu.items, &set.toolbars, shown_toolbars, &by_command, diesel)
+                    rows(
+                        &menu.items,
+                        &set.toolbars,
+                        shown_toolbars,
+                        &by_command,
+                        diesel,
+                    )
                 })
                 .collect(),
         );
@@ -452,8 +463,7 @@ fn group_aliases(
 /// made it.
 pub fn implemented(line: &str) -> bool {
     built_in(line)
-        || cui::xml::macro_command(line)
-            .is_some_and(|verb| crate::ui::user_commands::exists(&verb))
+        || cui::xml::macro_command(line).is_some_and(|verb| crate::ui::user_commands::exists(&verb))
 }
 
 /// Whether the command a line starts is one of OCS's own.
@@ -481,10 +491,7 @@ pub struct SearchEntry {
 
 /// The label and icon of the first menu item that runs the command line
 /// `line` (ignoring case), whether OCS has the command or not.
-pub fn entry_for_line(
-    menus: &[cui::Menu],
-    line: &str,
-) -> Option<(String, Option<&'static [u8]>)> {
+pub fn entry_for_line(menus: &[cui::Menu], line: &str) -> Option<(String, Option<&'static [u8]>)> {
     fn walk(items: &[cui::MenuItem], line: &str) -> Option<(String, Option<&'static [u8]>)> {
         items.iter().find_map(|item| match item {
             cui::MenuItem::Item(tool)
@@ -970,7 +977,7 @@ mod tests {
         let edit = main
             .menus
             .iter()
-            .position(|m| m.alias == "edit")
+            .position(|m| m.alias == "mnEdit")
             .expect("Edit");
         assert!(rows[edit].iter().any(|row| matches!(
             row,
@@ -980,7 +987,12 @@ mod tests {
 
     #[test]
     fn the_toolbars_submenu_lists_the_toolbars() {
-        let rows = super::menu_rows(&super::MenuSet::default(), &Default::default(), &["draw".to_string()], &[]);
+        let rows = super::menu_rows(
+            &super::MenuSet::default(),
+            &Default::default(),
+            &["draw".to_string()],
+            &[],
+        );
         let toolbars = rows
             .iter()
             .flatten()
@@ -1041,7 +1053,10 @@ mod tests {
     #[test]
     fn a_mnemonic_letter_opens_its_menu() {
         // Without one, the first letter.
-        assert_eq!(super::menu_for_letter(&super::MenuSet::default(), 'f', false).map(|(i, _)| i), Some(0));
+        assert_eq!(
+            super::menu_for_letter(&super::MenuSet::default(), 'f', false).map(|(i, _)| i),
+            Some(0)
+        );
         assert_eq!(super::shown_title("E&xport"), "Export");
         assert_eq!(super::shown_title("Save && Close"), "Save & Close");
     }

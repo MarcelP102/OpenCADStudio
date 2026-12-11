@@ -497,7 +497,7 @@ fn write_menu<'m>(
 ) {
     let uid = if alias.as_deref() == Some(menu.alias.as_str()) {
         // A right-click menu: its alias is the fixed one.
-        format!("cm{}", menu.alias)
+        crate::ui::cui::ids::shortcut_menu_id(&menu.alias)
     } else {
         menu.alias.clone()
     };

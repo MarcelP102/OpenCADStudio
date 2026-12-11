@@ -345,7 +345,7 @@ mod tests {
     }
 
     fn menu_line(app: &OpenCADStudio) -> Tool {
-        let draw = app.cui.resolved().menu("draw").expect("the Draw menu");
+        let draw = app.cui.resolved().menu("mnDraw").expect("the Draw menu");
         draw.items
             .iter()
             .find_map(|item| match item {
@@ -393,13 +393,13 @@ mod tests {
         let _file = crate::app::update::customization_file_lock();
         let mut app = open();
         editor(&mut app, Msg::Node(Node::Menus));
-        let draw = app.cui.resolved().menu("draw").unwrap();
+        let draw = app.cui.resolved().menu("mnDraw").unwrap();
         let index = draw
             .items
             .iter()
             .position(|i| matches!(i, MenuItem::Item(t) if t.cmd == "line"))
             .unwrap();
-        editor(&mut app, Msg::SelectMenu(("draw".into(), vec![index])));
+        editor(&mut app, Msg::SelectMenu(("mnDraw".into(), vec![index])));
         editor(&mut app, Msg::Label("&Line segment".into()));
         assert_eq!(menu_line(&app).title, "&Line segment");
         assert_eq!(draw_line(&app).title, "Line");
@@ -475,10 +475,10 @@ mod tests {
         let _file = crate::app::update::customization_file_lock();
         let mut app = open();
         let commands = app.cui.resolved().commands.len();
-        editor(&mut app, Msg::PickCommand(Some("zoom-e".into())));
+        editor(&mut app, Msg::PickCommand(Some("zoom_e".into())));
         assert_eq!(
             app.cui_editor.as_ref().unwrap().command_pick.as_deref(),
-            Some("zoom-e")
+            Some("zoom_e")
         );
         editor(
             &mut app,
@@ -488,7 +488,7 @@ mod tests {
         assert!(draw
             .items
             .iter()
-            .any(|i| matches!(i, ToolbarItem::Tool(t) if t.cmd == "zoom-e" && t.label.is_empty())));
+            .any(|i| matches!(i, ToolbarItem::Tool(t) if t.cmd == "zoom_e" && t.label.is_empty())));
         assert_eq!(app.cui.resolved().commands.len(), commands);
         // A row of the tree picked: its properties again.
         editor(&mut app, Msg::SelectItem("draw".into(), 0));

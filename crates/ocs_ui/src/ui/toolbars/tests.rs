@@ -460,7 +460,7 @@ mod flyouts {
             .unwrap(),
             "CIRCLE"
         );
-        last.insert(flyout.id.clone(), "fly-circle.circle-ttr".to_string());
+        last.insert(flyout.id.clone(), "fly-circle.circle_ttr".to_string());
         assert_eq!(
             crate::ui::cui::xml::macro_command(
                 &flyout_face(main_cui(), &flyout, &last).unwrap().command

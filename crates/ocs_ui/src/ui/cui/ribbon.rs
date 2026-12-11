@@ -18,7 +18,7 @@
 //!   <RibbonPanelBreak/>
 //!   <RibbonRow>…the slideout…</RibbonRow>
 //! </RibbonPanelSource>
-//! <RibbonTabSource UID="MyTools" Text="My Tools" KeyTip="Y">
+//! <RibbonTabSource UID="rtMyTools" Text="My Tools" KeyTip="Y">
 //!   <Name>My Tools</Name>
 //!   <RibbonPanelSourceReference PanelId="my-draw"/>
 //! </RibbonTabSource>
@@ -27,7 +27,7 @@
 use super::{ControlKind, Tool};
 
 /// The alias of the tab that comes with OCS for the user's own panels.
-pub const MY_TOOLS: &str = "MyTools";
+pub const MY_TOOLS: &str = "rtMyTools";
 
 /// How a panel button shows: its size, and whether and where its text is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

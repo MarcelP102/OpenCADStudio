@@ -16,7 +16,7 @@ use crate::ui::window::cui_editor::{Dialog, Msg, Node, ToolDraft, TreeTarget};
 /// The toolbar a new toolbar entry points at, and the menu a new menu
 /// entry does.
 const FIRST_TOOLBAR: &str = "standard";
-const FIRST_MENU: &str = "file";
+const FIRST_MENU: &str = "mnFile";
 
 impl OpenCADStudio {
     /// A message for the Workspaces node: `Err` gives back one that is not
@@ -694,7 +694,10 @@ mod tests {
         ws(&mut app, WsEdit::Commit);
         editor(&mut app, Msg::Apply);
         assert!(names(&app).contains(&"Bars".to_string()));
-        assert_eq!(app.cui.resolved().workspace("Bars").unwrap().id, "classic");
+        assert_eq!(
+            app.cui.resolved().workspace("Bars").unwrap().id,
+            "wsClassic"
+        );
         ws(&mut app, WsEdit::Delete(index));
         assert!(matches!(
             app.cui_editor.as_ref().unwrap().dialog,

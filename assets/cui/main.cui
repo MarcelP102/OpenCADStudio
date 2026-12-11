@@ -18,107 +18,107 @@
           <Name>civil-classic</Name>
         </WorkspaceConfig>
       </WorkspaceConfigRoot>
-      <Workspace UID="ribbon" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
+      <Workspace UID="wsRibbon" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
         <Name>ribbon</Name>
         <WSPopRoot>
-          <WSPop Display="1" MenuGroup="OCS" pUID="file"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="edit"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="view"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="insert"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="format"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="tools"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="draw"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="dimension"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="modify"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="parametric"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="window"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="help"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnView"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnInsert"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnFormat"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnTools"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnDraw"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnDimension"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnModify"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnParametric"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnWindow"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnHelp"/>
         </WSPopRoot>
         <WSESWRoot>
           <WSESW Display="yes" ClassName="RIBBON"/>
         </WSESWRoot>
       </Workspace>
-      <Workspace UID="classic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
+      <Workspace UID="wsClassic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
         <Name>classic</Name>
         <WSPopRoot>
-          <WSPop Display="1" MenuGroup="OCS" pUID="file"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="edit"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="view"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="insert"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="format"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="tools"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="draw"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="dimension"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="modify"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="parametric"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="window"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="help"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnView"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnInsert"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnFormat"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnTools"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnDraw"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnDimension"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnModify"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnParametric"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnWindow"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnHelp"/>
         </WSPopRoot>
         <WSToolbarRoot>
-          <WSToolbar Display="1" pUID="standard" ToolbarOrient="top" dockrow="0" dockcolumn="0"/>
-          <WSToolbar Display="1" pUID="styles" ToolbarOrient="top" dockrow="0" dockcolumn="1"/>
-          <WSToolbar Display="1" pUID="layers" ToolbarOrient="top" dockrow="1" dockcolumn="0"/>
-          <WSToolbar Display="1" pUID="properties" ToolbarOrient="top" dockrow="1" dockcolumn="1"/>
-          <WSToolbar Display="1" pUID="draw" ToolbarOrient="left" dockrow="0" dockcolumn="0"/>
-          <WSToolbar Display="1" pUID="modify" ToolbarOrient="right" dockrow="0" dockcolumn="0"/>
+          <WSToolbar Display="1" pUID="tbStandard" ToolbarOrient="top" dockrow="0" dockcolumn="0"/>
+          <WSToolbar Display="1" pUID="tbStyles" ToolbarOrient="top" dockrow="0" dockcolumn="1"/>
+          <WSToolbar Display="1" pUID="tbLayers" ToolbarOrient="top" dockrow="1" dockcolumn="0"/>
+          <WSToolbar Display="1" pUID="tbProperties" ToolbarOrient="top" dockrow="1" dockcolumn="1"/>
+          <WSToolbar Display="1" pUID="tbDraw" ToolbarOrient="left" dockrow="0" dockcolumn="0"/>
+          <WSToolbar Display="1" pUID="tbModify" ToolbarOrient="right" dockrow="0" dockcolumn="0"/>
         </WSToolbarRoot>
         <WSESWRoot>
           <WSESW Display="no" ClassName="RIBBON"/>
         </WSESWRoot>
       </Workspace>
-      <Workspace UID="3d-modeling-classic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
+      <Workspace UID="ws3dModelingClassic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
         <Name>3d-modeling-classic</Name>
         <WSPopRoot>
-          <WSPop Display="1" MenuGroup="OCS" pUID="file"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="edit"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="view"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="insert"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="format"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="tools"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="draw"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="dimension"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="modify"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="parametric"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="window"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="help"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnView"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnInsert"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnFormat"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnTools"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnDraw"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnDimension"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnModify"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnParametric"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnWindow"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnHelp"/>
         </WSPopRoot>
         <WSToolbarRoot>
-          <WSToolbar Display="1" pUID="standard" ToolbarOrient="top" dockrow="0" dockcolumn="0"/>
-          <WSToolbar Display="1" pUID="layers" ToolbarOrient="top" dockrow="1" dockcolumn="0"/>
-          <WSToolbar Display="1" pUID="properties" ToolbarOrient="top" dockrow="1" dockcolumn="1"/>
-          <WSToolbar Display="1" pUID="modeling" ToolbarOrient="left" dockrow="0" dockcolumn="0"/>
-          <WSToolbar Display="1" pUID="solid-editing" ToolbarOrient="left" dockrow="1" dockcolumn="0"/>
-          <WSToolbar Display="1" pUID="surface-creation" ToolbarOrient="right" dockrow="0" dockcolumn="0"/>
-          <WSToolbar Display="1" pUID="smooth-mesh" ToolbarOrient="right" dockrow="1" dockcolumn="0"/>
+          <WSToolbar Display="1" pUID="tbStandard" ToolbarOrient="top" dockrow="0" dockcolumn="0"/>
+          <WSToolbar Display="1" pUID="tbLayers" ToolbarOrient="top" dockrow="1" dockcolumn="0"/>
+          <WSToolbar Display="1" pUID="tbProperties" ToolbarOrient="top" dockrow="1" dockcolumn="1"/>
+          <WSToolbar Display="1" pUID="tbModeling" ToolbarOrient="left" dockrow="0" dockcolumn="0"/>
+          <WSToolbar Display="1" pUID="tbSolidEditing" ToolbarOrient="left" dockrow="1" dockcolumn="0"/>
+          <WSToolbar Display="1" pUID="tbSurfaceCreation" ToolbarOrient="right" dockrow="0" dockcolumn="0"/>
+          <WSToolbar Display="1" pUID="tbSmoothMesh" ToolbarOrient="right" dockrow="1" dockcolumn="0"/>
         </WSToolbarRoot>
         <WSESWRoot>
           <WSESW Display="no" ClassName="RIBBON"/>
         </WSESWRoot>
       </Workspace>
-      <Workspace UID="civil-classic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
+      <Workspace UID="wsCivilClassic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
         <Name>civil-classic</Name>
         <WSPopRoot>
-          <WSPop Display="1" MenuGroup="OCS" pUID="file"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="edit"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="view"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="insert"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="format"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="tools"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="draw"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="dimension"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="modify"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="parametric"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="window"/>
-          <WSPop Display="1" MenuGroup="OCS" pUID="help"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnView"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnInsert"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnFormat"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnTools"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnDraw"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnDimension"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnModify"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnParametric"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnWindow"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnHelp"/>
         </WSPopRoot>
         <WSToolbarRoot>
-          <WSToolbar Display="1" pUID="standard" ToolbarOrient="top" dockrow="0" dockcolumn="0"/>
-          <WSToolbar Display="1" pUID="layers" ToolbarOrient="top" dockrow="1" dockcolumn="0"/>
-          <WSToolbar Display="1" pUID="properties" ToolbarOrient="top" dockrow="1" dockcolumn="1"/>
-          <WSToolbar Display="1" pUID="create-points" ToolbarOrient="floating" xval="320" yval="140"/>
-          <WSToolbar Display="1" pUID="civil-ground-data" ToolbarOrient="left" dockrow="0" dockcolumn="0"/>
-          <WSToolbar Display="1" pUID="alignments-profiles" ToolbarOrient="left" dockrow="0" dockcolumn="1"/>
-          <WSToolbar Display="1" pUID="corridors-sections" ToolbarOrient="left" dockrow="1" dockcolumn="0"/>
+          <WSToolbar Display="1" pUID="tbStandard" ToolbarOrient="top" dockrow="0" dockcolumn="0"/>
+          <WSToolbar Display="1" pUID="tbLayers" ToolbarOrient="top" dockrow="1" dockcolumn="0"/>
+          <WSToolbar Display="1" pUID="tbProperties" ToolbarOrient="top" dockrow="1" dockcolumn="1"/>
+          <WSToolbar Display="1" pUID="tbCreatePoints" ToolbarOrient="floating" xval="320" yval="140"/>
+          <WSToolbar Display="1" pUID="tbCivilGroundData" ToolbarOrient="left" dockrow="0" dockcolumn="0"/>
+          <WSToolbar Display="1" pUID="tbAlignmentsProfiles" ToolbarOrient="left" dockrow="0" dockcolumn="1"/>
+          <WSToolbar Display="1" pUID="tbCorridorsSections" ToolbarOrient="left" dockrow="1" dockcolumn="0"/>
         </WSToolbarRoot>
         <WSESWRoot>
           <WSESW Display="no" ClassName="RIBBON"/>
@@ -476,7 +476,7 @@
           <CLICommand>COPYLINK</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="ai-selall">
+      <MenuMacro UID="ai_selall">
         <Macro>
           <Name>Select All</Name>
           <Command>^C^C_AI_SELALL</Command>
@@ -573,7 +573,7 @@
           <CLICommand>DESELECT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="count-c">
+      <MenuMacro UID="count_c">
         <Macro>
           <Name>Count Selection</Name>
           <Command>^C^C_COUNT;_C</Command>
@@ -592,7 +592,7 @@
           <Command>^C</Command>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="grip-undo">
+      <MenuMacro UID="grip_undo">
         <Macro>
           <Name>Undo</Name>
           <Command>_U</Command>
@@ -615,28 +615,28 @@
           <CLICommand>REFEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="refset-a">
+      <MenuMacro UID="refset_a">
         <Macro>
           <Name>Add to Working Set</Name>
           <Command>^C^C_REFSET;_A</Command>
           <CLICommand>REFSET</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="refset-r">
+      <MenuMacro UID="refset_r">
         <Macro>
           <Name>Remove from Working Set</Name>
           <Command>^C^C_REFSET;_R</Command>
           <CLICommand>REFSET</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="refclose-d">
+      <MenuMacro UID="refclose_d">
         <Macro>
           <Name>Discard Changes to Reference</Name>
           <Command>^C^C_REFCLOSE;_D</Command>
           <CLICommand>REFCLOSE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="refclose-s">
+      <MenuMacro UID="refclose_s">
         <Macro>
           <Name>Save Back Changes to Reference</Name>
           <Command>^C^C_REFCLOSE;_S</Command>
@@ -680,7 +680,7 @@
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-p">
+      <MenuMacro UID="zoom_p">
         <Macro>
           <Name>Zoom Previous</Name>
           <Command>^C^C_ZOOM;_P</Command>
@@ -695,70 +695,70 @@
           <CLICommand>VIEW</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-window">
+      <MenuMacro UID="zoom_window">
         <Macro>
           <Name>Zoom Window</Name>
           <Command>^C^C_ZOOM;_WINDOW</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-d">
+      <MenuMacro UID="zoom_d">
         <Macro>
           <Name>Zoom Dynamic</Name>
           <Command>^C^C_ZOOM;_D</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-s">
+      <MenuMacro UID="zoom_s">
         <Macro>
           <Name>Zoom Scale</Name>
           <Command>^C^C_ZOOM;_S</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-c">
+      <MenuMacro UID="zoom_c">
         <Macro>
           <Name>Zoom Center</Name>
           <Command>^C^C_ZOOM;_C</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-o">
+      <MenuMacro UID="zoom_o">
         <Macro>
           <Name>Zoom Object</Name>
           <Command>^C^C_ZOOM;_O</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-in">
+      <MenuMacro UID="zoom_in">
         <Macro>
           <Name>Zoom In</Name>
           <Command>^C^C_ZOOM;_IN</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-out">
+      <MenuMacro UID="zoom_out">
         <Macro>
           <Name>Zoom Out</Name>
           <Command>^C^C_ZOOM;_OUT</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-a">
+      <MenuMacro UID="zoom_a">
         <Macro>
           <Name>Zoom All</Name>
           <Command>^C^C_ZOOM;_A</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-extents">
+      <MenuMacro UID="zoom_extents">
         <Macro>
           <Name>Zoom Extents</Name>
           <Command>^C^C_ZOOM;_EXTENTS</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="layout-n">
+      <MenuMacro UID="layout_n">
         <Macro>
           <Name>New Layout</Name>
           <Command>^C^C_LAYOUT;_N</Command>
@@ -794,7 +794,7 @@
           <CLICommand>VPORTS</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="vports-single">
+      <MenuMacro UID="vports_single">
         <Macro>
           <Name>Single Viewport</Name>
           <Command>^C^C_-VPORTS;_SINGLE</Command>
@@ -843,35 +843,35 @@
           <CLICommand>REGENALL</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-w">
+      <MenuMacro UID="zoom_w">
         <Macro>
           <Name>Window</Name>
           <Command>^C^C_ZOOM;_W</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-2x">
+      <MenuMacro UID="zoom_2x">
         <Macro>
           <Name>In</Name>
           <Command>^C^C_ZOOM;2X</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-5x">
+      <MenuMacro UID="zoom_5x">
         <Macro>
           <Name>Out</Name>
           <Command>^C^C_ZOOM;.5X</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-e">
+      <MenuMacro UID="zoom_e">
         <Macro>
           <Name>Extents</Name>
           <Command>^C^C_ZOOM;_E</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="pan-2">
+      <MenuMacro UID="pan_2">
         <Macro>
           <Name>Point</Name>
           <Command>^C^C_-PAN</Command>
@@ -913,28 +913,28 @@
           <CLICommand>CLEANSCREEN</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="vports-1">
+      <MenuMacro UID="vports_1">
         <Macro>
           <Name>1 Viewport</Name>
           <Command>^C^C_-VPORTS;1</Command>
           <CLICommand>VPORTS</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="vports-2">
+      <MenuMacro UID="vports_2">
         <Macro>
           <Name>2 Viewports</Name>
           <Command>^C^C_-VPORTS;2</Command>
           <CLICommand>VPORTS</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="vports-3">
+      <MenuMacro UID="vports_3">
         <Macro>
           <Name>3 Viewports</Name>
           <Command>^C^C_-VPORTS;3</Command>
           <CLICommand>VPORTS</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="vports-4">
+      <MenuMacro UID="vports_4">
         <Macro>
           <Name>4 Viewports</Name>
           <Command>^C^C_-VPORTS;4</Command>
@@ -962,42 +962,42 @@
           <CLICommand>PLAN</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="vscurrent-2">
+      <MenuMacro UID="vscurrent_2">
         <Macro>
           <Name>2D Wireframe</Name>
           <Command>^C^C_VSCURRENT;2</Command>
           <CLICommand>VSCURRENT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="vscurrent-w">
+      <MenuMacro UID="vscurrent_w">
         <Macro>
           <Name>Wireframe</Name>
           <Command>^C^C_VSCURRENT;_W</Command>
           <CLICommand>VSCURRENT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="vscurrent-h">
+      <MenuMacro UID="vscurrent_h">
         <Macro>
           <Name>Hidden</Name>
           <Command>^C^C_VSCURRENT;_H</Command>
           <CLICommand>VSCURRENT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="vscurrent-r">
+      <MenuMacro UID="vscurrent_r">
         <Macro>
           <Name>Realistic</Name>
           <Command>^C^C_VSCURRENT;_R</Command>
           <CLICommand>VSCURRENT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="vscurrent-c">
+      <MenuMacro UID="vscurrent_c">
         <Macro>
           <Name>Conceptual</Name>
           <Command>^C^C_VSCURRENT;_C</Command>
           <CLICommand>VSCURRENT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="vscurrent-s">
+      <MenuMacro UID="vscurrent_s">
         <Macro>
           <Name>Shaded</Name>
           <Command>^C^C_VSCURRENT;_S</Command>
@@ -1018,28 +1018,28 @@
           <CLICommand>TEXTSCR</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="layout-t">
+      <MenuMacro UID="layout_t">
         <Macro>
           <Name>Layout from Template...</Name>
           <Command>^C^C_LAYOUT;_T</Command>
           <CLICommand>LAYOUT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-dynamic">
+      <MenuMacro UID="zoom_dynamic">
         <Macro>
           <Name>Zoom</Name>
           <Command>^C^C_ZOOM;_DYNAMIC</Command>
           <CLICommand>ZOOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="pan-transparent">
+      <MenuMacro UID="pan_transparent">
         <Macro>
           <Name>Pan</Name>
           <Command>'PAN</Command>
           <CLICommand>PAN</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="zoom-transparent">
+      <MenuMacro UID="zoom_transparent">
         <Macro>
           <Name>Zoom</Name>
           <Command>'ZOOM DYNAMIC</Command>
@@ -1314,49 +1314,49 @@
           <CLICommand>CHSPACE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="grip-stretch">
+      <MenuMacro UID="grip_stretch">
         <Macro>
           <Name>Stretch</Name>
           <Command>_STRETCH</Command>
           <CLICommand>STRETCH</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="grip-move">
+      <MenuMacro UID="grip_move">
         <Macro>
           <Name>Move</Name>
           <Command>_MOVE</Command>
           <CLICommand>MOVE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="grip-rotate">
+      <MenuMacro UID="grip_rotate">
         <Macro>
           <Name>Rotate</Name>
           <Command>_ROTATE</Command>
           <CLICommand>ROTATE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="grip-scale">
+      <MenuMacro UID="grip_scale">
         <Macro>
           <Name>Scale</Name>
           <Command>_SCALE</Command>
           <CLICommand>SCALE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="grip-mirror">
+      <MenuMacro UID="grip_mirror">
         <Macro>
           <Name>Mirror</Name>
           <Command>_MIRROR</Command>
           <CLICommand>MIRROR</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="grip-copy">
+      <MenuMacro UID="grip_copy">
         <Macro>
           <Name>Copy</Name>
           <Command>_COPY</Command>
           <CLICommand>COPY</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="grip-exit">
+      <MenuMacro UID="grip_exit">
         <Macro>
           <Name>Exit</Name>
           <Command>_EXIT</Command>
@@ -1384,63 +1384,63 @@
           <CLICommand>TXTEXP</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="peditext-s">
+      <MenuMacro UID="peditext_s">
         <Macro>
           <Name>Stretch Segment</Name>
           <Command>^C^C_PEDITEXT;_S;</Command>
           <CLICommand>PEDITEXT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="peditext-r">
+      <MenuMacro UID="peditext_r">
         <Macro>
           <Name>Remove Segment</Name>
           <Command>^C^C_PEDITEXT;_R;</Command>
           <CLICommand>PEDITEXT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="peditext-t">
+      <MenuMacro UID="peditext_t">
         <Macro>
           <Name>Remove Multiple Segments</Name>
           <Command>^C^C_PEDITEXT;_T;</Command>
           <CLICommand>PEDITEXT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="peditext-a">
+      <MenuMacro UID="peditext_a">
         <Macro>
           <Name>Add Vertex</Name>
           <Command>^C^C_PEDITEXT;_A;</Command>
           <CLICommand>PEDITEXT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="peditext-m">
+      <MenuMacro UID="peditext_m">
         <Macro>
           <Name>Add Multiple Vertices</Name>
           <Command>^C^C_PEDITEXT;_M;</Command>
           <CLICommand>PEDITEXT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="peditext-v">
+      <MenuMacro UID="peditext_v">
         <Macro>
           <Name>Stretch Vertex</Name>
           <Command>^C^C_PEDITEXT;_V;</Command>
           <CLICommand>PEDITEXT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="peditext-x">
+      <MenuMacro UID="peditext_x">
         <Macro>
           <Name>Remove Vertex</Name>
           <Command>^C^C_PEDITEXT;_X;</Command>
           <CLICommand>PEDITEXT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="peditext-b">
+      <MenuMacro UID="peditext_b">
         <Macro>
           <Name>Add Bulge</Name>
           <Command>^C^C_PEDITEXT;_B;</Command>
           <CLICommand>PEDITEXT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="peditext-unbulge">
+      <MenuMacro UID="peditext_unbulge">
         <Macro>
           <Name>Remove Bulge</Name>
           <Command>^C^C_PEDITEXT;_B;;^C</Command>
@@ -1617,7 +1617,7 @@
           <CLICommand>CUSTOMIZE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="ai-editcustfile">
+      <MenuMacro UID="ai_editcustfile">
         <Macro>
           <Name>Edit Program Parameters (ocad.pgp)</Name>
           <Command>^C^C_AI_EDITCUSTFILE</Command>
@@ -1785,49 +1785,49 @@
           <CLICommand>UCS</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="ucsicon-toggle">
+      <MenuMacro UID="ucsicon_toggle">
         <Macro>
           <Name>UCS Icon</Name>
           <Command>^C^C_UCSICON;_TOGGLE</Command>
           <CLICommand>UCSICON</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="ucs-w">
+      <MenuMacro UID="ucs_w">
         <Macro>
           <Name>World</Name>
           <Command>^C^C_UCS;_W</Command>
           <CLICommand>UCS</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="ucs-o">
+      <MenuMacro UID="ucs_o">
         <Macro>
           <Name>Origin</Name>
           <Command>^C^C_UCS;_O</Command>
           <CLICommand>UCS</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="ucs-3">
+      <MenuMacro UID="ucs_3">
         <Macro>
           <Name>3 Point</Name>
           <Command>^C^C_UCS;3</Command>
           <CLICommand>UCS</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="ucs-ob">
+      <MenuMacro UID="ucs_ob">
         <Macro>
           <Name>Object</Name>
           <Command>^C^C_UCS;_OB</Command>
           <CLICommand>UCS</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="ucs-f">
+      <MenuMacro UID="ucs_f">
         <Macro>
           <Name>Face</Name>
           <Command>^C^C_UCS;_F</Command>
           <CLICommand>UCS</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="ucs-v">
+      <MenuMacro UID="ucs_v">
         <Macro>
           <Name>View</Name>
           <Command>^C^C_UCS;_V</Command>
@@ -1963,7 +1963,7 @@
           <CLICommand>BASE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="grip-base">
+      <MenuMacro UID="grip_base">
         <Macro>
           <Name>Base Point</Name>
           <Command>_BASE</Command>
@@ -2070,21 +2070,21 @@
           <CLICommand>ADJUST</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="projectgeometry-ucs">
+      <MenuMacro UID="projectgeometry_ucs">
         <Macro>
           <Name>Project to UCS</Name>
           <Command>^C^C_PROJECTGEOMETRY;_UCS</Command>
           <CLICommand>PROJECTGEOMETRY</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="projectgeometry-view">
+      <MenuMacro UID="projectgeometry_view">
         <Macro>
           <Name>Project to View</Name>
           <Command>^C^C_PROJECTGEOMETRY;_VIEW</Command>
           <CLICommand>PROJECTGEOMETRY</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="projectgeometry-points">
+      <MenuMacro UID="projectgeometry_points">
         <Macro>
           <Name>Project to 2 Points</Name>
           <Command>^C^C_PROJECTGEOMETRY;_POINTS</Command>
@@ -2098,112 +2098,112 @@
           <CLICommand>CIRCLE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="circle-cd">
+      <MenuMacro UID="circle_cd">
         <Macro>
           <Name>Center, Diameter</Name>
           <Command>^C^C_CIRCLE_CD</Command>
           <CLICommand>CIRCLE_CD</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="circle-2p">
+      <MenuMacro UID="circle_2p">
         <Macro>
           <Name>2-Point</Name>
           <Command>^C^C_CIRCLE_2P</Command>
           <CLICommand>CIRCLE_2P</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="circle-3p">
+      <MenuMacro UID="circle_3p">
         <Macro>
           <Name>3-Point</Name>
           <Command>^C^C_CIRCLE_3P</Command>
           <CLICommand>CIRCLE_3P</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="circle-ttr">
+      <MenuMacro UID="circle_ttr">
         <Macro>
           <Name>Tan, Tan, Radius</Name>
           <Command>^C^C_CIRCLE_TTR</Command>
           <CLICommand>CIRCLE_TTR</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="circle-ttt">
+      <MenuMacro UID="circle_ttt">
         <Macro>
           <Name>Tan, Tan, Tan</Name>
           <Command>^C^C_CIRCLE_TTT</Command>
           <CLICommand>CIRCLE_TTT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-3p">
+      <MenuMacro UID="arc_3p">
         <Macro>
           <Name>3-Point</Name>
           <Command>^C^C_ARC_3P</Command>
           <CLICommand>ARC_3P</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-sce">
+      <MenuMacro UID="arc_sce">
         <Macro>
           <Name>Start, Center, End</Name>
           <Command>^C^C_ARC_SCE</Command>
           <CLICommand>ARC_SCE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-sca">
+      <MenuMacro UID="arc_sca">
         <Macro>
           <Name>Start, Center, Angle</Name>
           <Command>^C^C_ARC_SCA</Command>
           <CLICommand>ARC_SCA</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-scl">
+      <MenuMacro UID="arc_scl">
         <Macro>
           <Name>Start, Center, Length</Name>
           <Command>^C^C_ARC_SCL</Command>
           <CLICommand>ARC_SCL</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-sea">
+      <MenuMacro UID="arc_sea">
         <Macro>
           <Name>Start, End, Angle</Name>
           <Command>^C^C_ARC_SEA</Command>
           <CLICommand>ARC_SEA</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-sed">
+      <MenuMacro UID="arc_sed">
         <Macro>
           <Name>Start, End, Direction</Name>
           <Command>^C^C_ARC_SED</Command>
           <CLICommand>ARC_SED</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-ser">
+      <MenuMacro UID="arc_ser">
         <Macro>
           <Name>Start, End, Radius</Name>
           <Command>^C^C_ARC_SER</Command>
           <CLICommand>ARC_SER</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-cse">
+      <MenuMacro UID="arc_cse">
         <Macro>
           <Name>Center, Start, End</Name>
           <Command>^C^C_ARC_CSE</Command>
           <CLICommand>ARC_CSE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-csa">
+      <MenuMacro UID="arc_csa">
         <Macro>
           <Name>Center, Start, Angle</Name>
           <Command>^C^C_ARC_CSA</Command>
           <CLICommand>ARC_CSA</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-csl">
+      <MenuMacro UID="arc_csl">
         <Macro>
           <Name>Center, Start, Length</Name>
           <Command>^C^C_ARC_CSL</Command>
           <CLICommand>ARC_CSL</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-cont">
+      <MenuMacro UID="arc_cont">
         <Macro>
           <Name>Continue</Name>
           <Command>^C^C_ARC_CONT</Command>
@@ -2217,14 +2217,14 @@
           <CLICommand>RECT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="rect-rot">
+      <MenuMacro UID="rect_rot">
         <Macro>
           <Name>Rectangle - Rotated</Name>
           <Command>^C^C_RECT_ROT</Command>
           <CLICommand>RECT_ROT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="rect-cen">
+      <MenuMacro UID="rect_cen">
         <Macro>
           <Name>Rectangle - Center</Name>
           <Command>^C^C_RECT_CEN</Command>
@@ -2238,21 +2238,21 @@
           <CLICommand>POLY</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="poly-c">
+      <MenuMacro UID="poly_c">
         <Macro>
           <Name>Polygon - Circumscribed</Name>
           <Command>^C^C_POLY_C</Command>
           <CLICommand>POLY_C</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="poly-e">
+      <MenuMacro UID="poly_e">
         <Macro>
           <Name>Polygon - Edge</Name>
           <Command>^C^C_POLY_E</Command>
           <CLICommand>POLY_E</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="ellipse-center">
+      <MenuMacro UID="ellipse_center">
         <Macro>
           <Name>Center, Axes</Name>
           <Command>^C^C_ELLIPSE_CENTER</Command>
@@ -2266,7 +2266,7 @@
           <CLICommand>ELLIPSE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="ellipse-arc">
+      <MenuMacro UID="ellipse_arc">
         <Macro>
           <Name>Ellipse Arc</Name>
           <Command>^C^C_ELLIPSE_ARC</Command>
@@ -2294,21 +2294,21 @@
           <CLICommand>BOUNDARY</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="revcloud-rectangular">
+      <MenuMacro UID="revcloud_rectangular">
         <Macro>
           <Name>Rectangular</Name>
           <Command>^C^C_REVCLOUD_RECTANGULAR</Command>
           <CLICommand>REVCLOUD_RECTANGULAR</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="revcloud-polygonal">
+      <MenuMacro UID="revcloud_polygonal">
         <Macro>
           <Name>Polygonal</Name>
           <Command>^C^C_REVCLOUD_POLYGONAL</Command>
           <CLICommand>REVCLOUD_POLYGONAL</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="revcloud-freehand">
+      <MenuMacro UID="revcloud_freehand">
         <Macro>
           <Name>Freehand</Name>
           <Command>^C^C_REVCLOUD_FREEHAND</Command>
@@ -2350,140 +2350,140 @@
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-sce-2">
+      <MenuMacro UID="arc_sce_2">
         <Macro>
           <Name>Start, Center, End</Name>
           <Command>^C^C_ARC;_SCE</Command>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-sca-2">
+      <MenuMacro UID="arc_sca_2">
         <Macro>
           <Name>Start, Center, Angle</Name>
           <Command>^C^C_ARC;_SCA</Command>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-scl-2">
+      <MenuMacro UID="arc_scl_2">
         <Macro>
           <Name>Start, Center, Length</Name>
           <Command>^C^C_ARC;_SCL</Command>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-sea-2">
+      <MenuMacro UID="arc_sea_2">
         <Macro>
           <Name>Start, End, Angle</Name>
           <Command>^C^C_ARC;_SEA</Command>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-sed-2">
+      <MenuMacro UID="arc_sed_2">
         <Macro>
           <Name>Start, End, Direction</Name>
           <Command>^C^C_ARC;_SED</Command>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-ser-2">
+      <MenuMacro UID="arc_ser_2">
         <Macro>
           <Name>Start, End, Radius</Name>
           <Command>^C^C_ARC;_SER</Command>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-cse-2">
+      <MenuMacro UID="arc_cse_2">
         <Macro>
           <Name>Center, Start, End</Name>
           <Command>^C^C_ARC;_CSE</Command>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-csa-2">
+      <MenuMacro UID="arc_csa_2">
         <Macro>
           <Name>Center, Start, Angle</Name>
           <Command>^C^C_ARC;_CSA</Command>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-csl-2">
+      <MenuMacro UID="arc_csl_2">
         <Macro>
           <Name>Center, Start, Length</Name>
           <Command>^C^C_ARC;_CSL</Command>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="arc-c">
+      <MenuMacro UID="arc_c">
         <Macro>
           <Name>Continue</Name>
           <Command>^C^C_ARC;_C</Command>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="circle-d">
+      <MenuMacro UID="circle_d">
         <Macro>
           <Name>Center, Diameter</Name>
           <Command>^C^C_CIRCLE;_D</Command>
           <CLICommand>CIRCLE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="circle-2p-2">
+      <MenuMacro UID="circle_2p_2">
         <Macro>
           <Name>2 Points</Name>
           <Command>^C^C_CIRCLE;2P</Command>
           <CLICommand>CIRCLE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="circle-3p-2">
+      <MenuMacro UID="circle_3p_2">
         <Macro>
           <Name>3 Points</Name>
           <Command>^C^C_CIRCLE;3P</Command>
           <CLICommand>CIRCLE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="circle-ttr-2">
+      <MenuMacro UID="circle_ttr_2">
         <Macro>
           <Name>Tan, Tan, Radius</Name>
           <Command>^C^C_CIRCLE;_TTR</Command>
           <CLICommand>CIRCLE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="circle-ttt-2">
+      <MenuMacro UID="circle_ttt_2">
         <Macro>
           <Name>Tan, Tan, Tan</Name>
           <Command>^C^C_CIRCLE;_TTT</Command>
           <CLICommand>CIRCLE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="spline-f">
+      <MenuMacro UID="spline_f">
         <Macro>
           <Name>Fit Points</Name>
           <Command>^C^C_SPLINE;_F</Command>
           <CLICommand>SPLINE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="spline-cv">
+      <MenuMacro UID="spline_cv">
         <Macro>
           <Name>Control Vertices</Name>
           <Command>^C^C_SPLINE;_CV</Command>
           <CLICommand>SPLINE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="ellipse-c">
+      <MenuMacro UID="ellipse_c">
         <Macro>
           <Name>Center</Name>
           <Command>^C^C_ELLIPSE;_C</Command>
           <CLICommand>ELLIPSE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="ellipse-a">
+      <MenuMacro UID="ellipse_a">
         <Macro>
           <Name>Arc</Name>
           <Command>^C^C_ELLIPSE;_A</Command>
           <CLICommand>ELLIPSE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="point-m">
+      <MenuMacro UID="point_m">
         <Macro>
           <Name>Multiple Point</Name>
           <Command>^C^C_POINT;_M</Command>
@@ -2625,7 +2625,7 @@
           <CLICommand>DIMTEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="dimstyle-apply">
+      <MenuMacro UID="dimstyle_apply">
         <Macro>
           <Name>Dimension Update</Name>
           <Command>^C^C_-DIMSTYLE;_APPLY</Command>
@@ -2675,42 +2675,42 @@
           <CLICommand>DIMCENTER</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="dimedit-o">
+      <MenuMacro UID="dimedit_o">
         <Macro>
           <Name>Oblique</Name>
           <Command>^C^C_DIMEDIT;_O</Command>
           <CLICommand>DIMEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="dimtedit-h">
+      <MenuMacro UID="dimtedit_h">
         <Macro>
           <Name>Home</Name>
           <Command>^C^C_DIMTEDIT;_H</Command>
           <CLICommand>DIMTEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="dimtedit-a">
+      <MenuMacro UID="dimtedit_a">
         <Macro>
           <Name>Angle</Name>
           <Command>^C^C_DIMTEDIT;_A</Command>
           <CLICommand>DIMTEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="dimtedit-l">
+      <MenuMacro UID="dimtedit_l">
         <Macro>
           <Name>Left</Name>
           <Command>^C^C_DIMTEDIT;_L</Command>
           <CLICommand>DIMTEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="dimtedit-c">
+      <MenuMacro UID="dimtedit_c">
         <Macro>
           <Name>Center</Name>
           <Command>^C^C_DIMTEDIT;_C</Command>
           <CLICommand>DIMTEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="dimtedit-r">
+      <MenuMacro UID="dimtedit_r">
         <Macro>
           <Name>Right</Name>
           <Command>^C^C_DIMTEDIT;_R</Command>
@@ -2724,7 +2724,7 @@
           <CLICommand>DIMOVERRIDE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="dimstyle-a">
+      <MenuMacro UID="dimstyle_a">
         <Macro>
           <Name>Update</Name>
           <Command>^C^C_-DIMSTYLE;_A</Command>
@@ -2738,7 +2738,7 @@
           <CLICommand>DIMREASSOCIATE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="dimstyle-save">
+      <MenuMacro UID="dimstyle_save">
         <Macro>
           <Name>Save Dimension Style</Name>
           <Command>^C^C_-DIMSTYLE;_SAVE</Command>
@@ -2955,35 +2955,35 @@
           <CLICommand>STATUS</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="measuregeom-d">
+      <MenuMacro UID="measuregeom_d">
         <Macro>
           <Name>Distance</Name>
           <Command>^C^C_MEASUREGEOM;_D</Command>
           <CLICommand>MEASUREGEOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="measuregeom-r">
+      <MenuMacro UID="measuregeom_r">
         <Macro>
           <Name>Radius</Name>
           <Command>^C^C_MEASUREGEOM;_R</Command>
           <CLICommand>MEASUREGEOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="measuregeom-a">
+      <MenuMacro UID="measuregeom_a">
         <Macro>
           <Name>Angle</Name>
           <Command>^C^C_MEASUREGEOM;_A</Command>
           <CLICommand>MEASUREGEOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="measuregeom-ar">
+      <MenuMacro UID="measuregeom_ar">
         <Macro>
           <Name>Area</Name>
           <Command>^C^C_MEASUREGEOM;_AR</Command>
           <CLICommand>MEASUREGEOM</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="measuregeom-v">
+      <MenuMacro UID="measuregeom_v">
         <Macro>
           <Name>Volume</Name>
           <Command>^C^C_MEASUREGEOM;_V</Command>
@@ -2999,98 +2999,98 @@
       </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Isometric Views">
-      <MenuMacro UID="view-top">
+      <MenuMacro UID="view_top">
         <Macro>
           <Name>Top</Name>
           <Command>^C^C_VIEW;_TOP</Command>
           <CLICommand>VIEW</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="view-bottom">
+      <MenuMacro UID="view_bottom">
         <Macro>
           <Name>Bottom</Name>
           <Command>^C^C_-VIEW;_BOTTOM</Command>
           <CLICommand>VIEW</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="view-left">
+      <MenuMacro UID="view_left">
         <Macro>
           <Name>Left</Name>
           <Command>^C^C_-VIEW;_LEFT</Command>
           <CLICommand>VIEW</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="view-front">
+      <MenuMacro UID="view_front">
         <Macro>
           <Name>Front</Name>
           <Command>^C^C_VIEW;_FRONT</Command>
           <CLICommand>VIEW</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="view-right">
+      <MenuMacro UID="view_right">
         <Macro>
           <Name>Right</Name>
           <Command>^C^C_VIEW;_RIGHT</Command>
           <CLICommand>VIEW</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="view-back">
+      <MenuMacro UID="view_back">
         <Macro>
           <Name>Back</Name>
           <Command>^C^C_-VIEW;_BACK</Command>
           <CLICommand>VIEW</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="view-iso">
+      <MenuMacro UID="view_iso">
         <Macro>
           <Name>SW Isometric</Name>
           <Command>^C^C_VIEW;_ISO</Command>
           <CLICommand>VIEW</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="view-seiso">
+      <MenuMacro UID="view_seiso">
         <Macro>
           <Name>SE Isometric</Name>
           <Command>^C^C_-VIEW;_SEISO</Command>
           <CLICommand>VIEW</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="view-neiso">
+      <MenuMacro UID="view_neiso">
         <Macro>
           <Name>NE Isometric</Name>
           <Command>^C^C_-VIEW;_NEISO</Command>
           <CLICommand>VIEW</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="view-nwiso">
+      <MenuMacro UID="view_nwiso">
         <Macro>
           <Name>NW Isometric</Name>
           <Command>^C^C_-VIEW;_NWISO</Command>
           <CLICommand>VIEW</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="view-top-2">
+      <MenuMacro UID="view_top_2">
         <Macro>
           <Name>Top</Name>
           <Command>^C^C_-VIEW;_TOP</Command>
           <CLICommand>VIEW</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="view-right-2">
+      <MenuMacro UID="view_right_2">
         <Macro>
           <Name>Right</Name>
           <Command>^C^C_-VIEW;_RIGHT</Command>
           <CLICommand>VIEW</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="view-front-2">
+      <MenuMacro UID="view_front_2">
         <Macro>
           <Name>Front</Name>
           <Command>^C^C_-VIEW;_FRONT</Command>
           <CLICommand>VIEW</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="view-swiso">
+      <MenuMacro UID="view_swiso">
         <Macro>
           <Name>SW Isometric</Name>
           <Command>^C^C_-VIEW;_SWISO</Command>
@@ -3099,28 +3099,28 @@
       </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Draw Order">
-      <MenuMacro UID="draworder-front">
+      <MenuMacro UID="draworder_front">
         <Macro>
           <Name>Bring to Front</Name>
           <Command>^C^C_DRAWORDER_FRONT</Command>
           <CLICommand>DRAWORDER_FRONT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="draworder-back">
+      <MenuMacro UID="draworder_back">
         <Macro>
           <Name>Send to Back</Name>
           <Command>^C^C_DRAWORDER_BACK</Command>
           <CLICommand>DRAWORDER_BACK</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="draworder-above">
+      <MenuMacro UID="draworder_above">
         <Macro>
           <Name>Bring Above Objects</Name>
           <Command>^C^C_DRAWORDER_ABOVE</Command>
           <CLICommand>DRAWORDER_ABOVE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="draworder-under">
+      <MenuMacro UID="draworder_under">
         <Macro>
           <Name>Send Under Objects</Name>
           <Command>^C^C_DRAWORDER_UNDER</Command>
@@ -3148,49 +3148,49 @@
           <CLICommand>DRAWORDER</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="draworder-f">
+      <MenuMacro UID="draworder_f">
         <Macro>
           <Name>Bring to Front</Name>
           <Command>DRAWORDER F</Command>
           <CLICommand>DRAWORDER</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="draworder-b">
+      <MenuMacro UID="draworder_b">
         <Macro>
           <Name>Send to Back</Name>
           <Command>DRAWORDER B</Command>
           <CLICommand>DRAWORDER</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="draworder-a">
+      <MenuMacro UID="draworder_a">
         <Macro>
           <Name>Bring Above Objects</Name>
           <Command>DRAWORDER A</Command>
           <CLICommand>DRAWORDER</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="draworder-u">
+      <MenuMacro UID="draworder_u">
         <Macro>
           <Name>Send Under Objects</Name>
           <Command>DRAWORDER U</Command>
           <CLICommand>DRAWORDER</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="texttofront-t">
+      <MenuMacro UID="texttofront_t">
         <Macro>
           <Name>Bring Text to Front</Name>
           <Command>^C^C_TEXTTOFRONT;_T</Command>
           <CLICommand>TEXTTOFRONT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="texttofront-d">
+      <MenuMacro UID="texttofront_d">
         <Macro>
           <Name>Bring Dimensions to Front</Name>
           <Command>^C^C_TEXTTOFRONT;_D</Command>
           <CLICommand>TEXTTOFRONT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="texttofront-l">
+      <MenuMacro UID="texttofront_l">
         <Macro>
           <Name>Bring Leaders to Front</Name>
           <Command>^C^C_TEXTTOFRONT;_L</Command>
@@ -3308,28 +3308,28 @@
       </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Direct Modeling">
-      <MenuMacro UID="extrude-mo-so">
+      <MenuMacro UID="extrude_mo_so">
         <Macro>
           <Name>Extrude</Name>
           <Command>EXTRUDE;MO;SO</Command>
           <CLICommand>EXTRUDE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="revolve-mo-so">
+      <MenuMacro UID="revolve_mo_so">
         <Macro>
           <Name>Revolve</Name>
           <Command>REVOLVE;MO;SO</Command>
           <CLICommand>REVOLVE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="extrude-mo-su">
+      <MenuMacro UID="extrude_mo_su">
         <Macro>
           <Name>Extrude</Name>
           <Command>EXTRUDE;MO;SU</Command>
           <CLICommand>EXTRUDE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="revolve-mo-su">
+      <MenuMacro UID="revolve_mo_su">
         <Macro>
           <Name>Revolve</Name>
           <Command>REVOLVE;MO;SU</Command>
@@ -3345,14 +3345,14 @@
       </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="3D Solid Editing">
-      <MenuMacro UID="loft-mo-so">
+      <MenuMacro UID="loft_mo_so">
         <Macro>
           <Name>Loft</Name>
           <Command>LOFT;MO;SO</Command>
           <CLICommand>LOFT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="sweep-mo-so">
+      <MenuMacro UID="sweep_mo_so">
         <Macro>
           <Name>Sweep</Name>
           <Command>SWEEP;MO;SO</Command>
@@ -3401,14 +3401,14 @@
           <CLICommand>CHAMFEREDGE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="loft-mo-su">
+      <MenuMacro UID="loft_mo_su">
         <Macro>
           <Name>Loft</Name>
           <Command>LOFT;MO;SU</Command>
           <CLICommand>LOFT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="sweep-mo-su">
+      <MenuMacro UID="sweep_mo_su">
         <Macro>
           <Name>Sweep</Name>
           <Command>SWEEP;MO;SU</Command>
@@ -3436,84 +3436,84 @@
           <CLICommand>IMPRINT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="solidedit-edge-color">
+      <MenuMacro UID="solidedit_edge_color">
         <Macro>
           <Name>Color Edges</Name>
           <Command>^C^C_SOLIDEDIT;_EDGE;_COLOR</Command>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="solidedit-edge-copy">
+      <MenuMacro UID="solidedit_edge_copy">
         <Macro>
           <Name>Copy Edges</Name>
           <Command>^C^C_SOLIDEDIT;_EDGE;_COPY</Command>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="solidedit-face-extrude">
+      <MenuMacro UID="solidedit_face_extrude">
         <Macro>
           <Name>Extrude Faces</Name>
           <Command>^C^C_SOLIDEDIT;_FACE;_EXTRUDE</Command>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="solidedit-face-taper">
+      <MenuMacro UID="solidedit_face_taper">
         <Macro>
           <Name>Taper Faces</Name>
           <Command>^C^C_SOLIDEDIT;_FACE;_TAPER</Command>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="solidedit-face-move">
+      <MenuMacro UID="solidedit_face_move">
         <Macro>
           <Name>Move Faces</Name>
           <Command>^C^C_SOLIDEDIT;_FACE;_MOVE</Command>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="solidedit-face-copy">
+      <MenuMacro UID="solidedit_face_copy">
         <Macro>
           <Name>Copy Faces</Name>
           <Command>^C^C_SOLIDEDIT;_FACE;_COPY</Command>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="solidedit-face-offset">
+      <MenuMacro UID="solidedit_face_offset">
         <Macro>
           <Name>Offset Faces</Name>
           <Command>^C^C_SOLIDEDIT;_FACE;_OFFSET</Command>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="solidedit-face-delete">
+      <MenuMacro UID="solidedit_face_delete">
         <Macro>
           <Name>Delete Faces</Name>
           <Command>^C^C_SOLIDEDIT;_FACE;_DELETE</Command>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="solidedit-face-rotate">
+      <MenuMacro UID="solidedit_face_rotate">
         <Macro>
           <Name>Rotate Faces</Name>
           <Command>^C^C_SOLIDEDIT;_FACE;_ROTATE</Command>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="solidedit-face-color">
+      <MenuMacro UID="solidedit_face_color">
         <Macro>
           <Name>Color Faces</Name>
           <Command>^C^C_SOLIDEDIT;_FACE;_COLOR</Command>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="solidedit-body-separate">
+      <MenuMacro UID="solidedit_body_separate">
         <Macro>
           <Name>Separate</Name>
           <Command>^C^C_SOLIDEDIT;_BODY;_SEPARATE</Command>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="solidedit-body-clean">
+      <MenuMacro UID="solidedit_body_clean">
         <Macro>
           <Name>Clean</Name>
           <Command>^C^C_SOLIDEDIT;_BODY;_CLEAN</Command>
@@ -3527,7 +3527,7 @@
           <CLICommand>SHELL</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="solidedit-body-check">
+      <MenuMacro UID="solidedit_body_check">
         <Macro>
           <Name>Check</Name>
           <Command>^C^C_SOLIDEDIT;_BODY;_CHECK</Command>
@@ -3817,28 +3817,28 @@
           <CLICommand>CONSTRAINTBAR</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="constraintbar-s">
+      <MenuMacro UID="constraintbar_s">
         <Macro>
           <Name>Show All</Name>
           <Command>^C^C_CONSTRAINTBAR;_S</Command>
           <CLICommand>CONSTRAINTBAR</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="constraintbar-h">
+      <MenuMacro UID="constraintbar_h">
         <Macro>
           <Name>Hide All</Name>
           <Command>^C^C_CONSTRAINTBAR;_H</Command>
           <CLICommand>CONSTRAINTBAR</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="dcdisplay-s">
+      <MenuMacro UID="dcdisplay_s">
         <Macro>
           <Name>Show All</Name>
           <Command>^C^C_DCDISPLAY;_S</Command>
           <CLICommand>DCDISPLAY</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="dcdisplay-h">
+      <MenuMacro UID="dcdisplay_h">
         <Macro>
           <Name>Hide All</Name>
           <Command>^C^C_DCDISPLAY;_H</Command>
@@ -3884,14 +3884,14 @@
           <CLICommand>SURFOFFSET</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="surfaceassociativity-toggle">
+      <MenuMacro UID="surfaceassociativity_toggle">
         <Macro>
           <Name>Surface Associativity</Name>
           <Command>^C^C_SURFACEASSOCIATIVITY;_TOGGLE</Command>
           <CLICommand>SURFACEASSOCIATIVITY</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="surfacemodelingmode-toggle">
+      <MenuMacro UID="surfacemodelingmode_toggle">
         <Macro>
           <Name>NURBS Creation</Name>
           <Command>^C^C_SURFACEMODELINGMODE;_TOGGLE</Command>
@@ -3954,7 +3954,7 @@
           <CLICommand>OFFSETEDGE</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="surfaceautotrim-toggle">
+      <MenuMacro UID="surfaceautotrim_toggle">
         <Macro>
           <Name>Auto Trim</Name>
           <Command>^C^C_SURFACEAUTOTRIM;_TOGGLE</Command>
@@ -4040,49 +4040,49 @@
       </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Meshes">
-      <MenuMacro UID="mesh-box">
+      <MenuMacro UID="mesh_box">
         <Macro>
           <Name>Mesh Box</Name>
           <Command>^C^C_MESH;_BOX</Command>
           <CLICommand>MESH</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="mesh-cylinder">
+      <MenuMacro UID="mesh_cylinder">
         <Macro>
           <Name>Mesh Cylinder</Name>
           <Command>^C^C_MESH;_CYLINDER</Command>
           <CLICommand>MESH</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="mesh-cone">
+      <MenuMacro UID="mesh_cone">
         <Macro>
           <Name>Mesh Cone</Name>
           <Command>^C^C_MESH;_CONE</Command>
           <CLICommand>MESH</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="mesh-sphere">
+      <MenuMacro UID="mesh_sphere">
         <Macro>
           <Name>Mesh Sphere</Name>
           <Command>^C^C_MESH;_SPHERE</Command>
           <CLICommand>MESH</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="mesh-pyramid">
+      <MenuMacro UID="mesh_pyramid">
         <Macro>
           <Name>Mesh Pyramid</Name>
           <Command>^C^C_MESH;_PYRAMID</Command>
           <CLICommand>MESH</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="mesh-wedge">
+      <MenuMacro UID="mesh_wedge">
         <Macro>
           <Name>Mesh Wedge</Name>
           <Command>^C^C_MESH;_WEDGE</Command>
           <CLICommand>MESH</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="mesh-torus">
+      <MenuMacro UID="mesh_torus">
         <Macro>
           <Name>Mesh Torus</Name>
           <Command>^C^C_MESH;_TORUS</Command>
@@ -4215,28 +4215,28 @@
           <CLICommand>MESHSPIN</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="smoothmeshconvert-0">
+      <MenuMacro UID="smoothmeshconvert_0">
         <Macro>
           <Name>Smooth, optimized</Name>
           <Command>^C^C_SMOOTHMESHCONVERT;0</Command>
           <CLICommand>SMOOTHMESHCONVERT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="smoothmeshconvert-1">
+      <MenuMacro UID="smoothmeshconvert_1">
         <Macro>
           <Name>Smooth, not optimized</Name>
           <Command>^C^C_SMOOTHMESHCONVERT;1</Command>
           <CLICommand>SMOOTHMESHCONVERT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="smoothmeshconvert-2">
+      <MenuMacro UID="smoothmeshconvert_2">
         <Macro>
           <Name>Faceted, optimized</Name>
           <Command>^C^C_SMOOTHMESHCONVERT;2</Command>
           <CLICommand>SMOOTHMESHCONVERT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="smoothmeshconvert-3">
+      <MenuMacro UID="smoothmeshconvert_3">
         <Macro>
           <Name>Faceted, not optimized</Name>
           <Command>^C^C_SMOOTHMESHCONVERT;3</Command>
@@ -4936,14 +4936,14 @@
       </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Workspaces">
-      <MenuMacro UID="wscurrent-ribbon">
+      <MenuMacro UID="wscurrent_ribbon">
         <Macro>
           <Name>Ribbon</Name>
           <Command>^C^C_WSCURRENT;_RIBBON</Command>
           <CLICommand>WSCURRENT</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="wscurrent-classic">
+      <MenuMacro UID="wscurrent_classic">
         <Macro>
           <Name>Classic</Name>
           <Command>^C^C_WSCURRENT;_CLASSIC</Command>
@@ -4966,28 +4966,28 @@
           <CLICommand>CLOSEALL</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="syswindows-c">
+      <MenuMacro UID="syswindows_c">
         <Macro>
           <Name>Cascade</Name>
           <Command>^C^C_SYSWINDOWS;_C</Command>
           <CLICommand>SYSWINDOWS</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="syswindows-h">
+      <MenuMacro UID="syswindows_h">
         <Macro>
           <Name>Tile Horizontally</Name>
           <Command>^C^C_SYSWINDOWS;_H</Command>
           <CLICommand>SYSWINDOWS</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="syswindows-v">
+      <MenuMacro UID="syswindows_v">
         <Macro>
           <Name>Tile Vertically</Name>
           <Command>^C^C_SYSWINDOWS;_V</Command>
           <CLICommand>SYSWINDOWS</CLICommand>
         </Macro>
       </MenuMacro>
-      <MenuMacro UID="syswindows-a">
+      <MenuMacro UID="syswindows_a">
         <Macro>
           <Name>Arrange Icons</Name>
           <Command>^C^C_SYSWINDOWS;_A</Command>
@@ -5121,7 +5121,7 @@
           <Accelerator>
             <KeyCombo accKeys="Ctrl" AccelChar="A" bUseVirtual="false"/>
             <MenuItem>
-              <MacroRef MenuMacroID="ai-selall"/>
+              <MacroRef MenuMacroID="ai_selall"/>
             </MenuItem>
           </Accelerator>
         </MenuAccelerator>
@@ -5223,7 +5223,7 @@
         </MenuAccelerator>
       </AcceleratorRoot>
       <PopMenuRoot>
-        <PopMenu UID="file">
+        <PopMenu UID="mnFile">
           <Alias>POP1</Alias>
           <Name>File</Name>
           <PopMenuItem>
@@ -5347,7 +5347,7 @@
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
-          <PopMenuRef pUID="file-drawing-utilities"/>
+          <PopMenuRef pUID="mnFileDrawingUtilities"/>
           <PopMenuItem>
             <MenuItem>
               <MacroRef MenuMacroID="send"/>
@@ -5365,7 +5365,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="edit">
+        <PopMenu UID="mnEdit">
           <Alias>POP2</Alias>
           <Name>Edit</Name>
           <PopMenuItem>
@@ -5439,7 +5439,7 @@
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="ai-selall"/>
+              <MacroRef MenuMacroID="ai_selall"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
@@ -5455,7 +5455,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="view">
+        <PopMenu UID="mnView">
           <Alias>POP3</Alias>
           <Name>View</Name>
           <PopMenuItem>
@@ -5474,8 +5474,8 @@
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
-          <PopMenuRef pUID="view-zoom"/>
-          <PopMenuRef pUID="view-pan"/>
+          <PopMenuRef pUID="mnViewZoom"/>
+          <PopMenuRef pUID="mnViewPan"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
@@ -5483,14 +5483,14 @@
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
-          <PopMenuRef pUID="view-viewports"/>
+          <PopMenuRef pUID="mnViewViewports"/>
           <PopMenuItem>
             <NameRef>Named Views...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="view"/>
             </MenuItem>
           </PopMenuItem>
-          <PopMenuRef pUID="view-3d-views"/>
+          <PopMenuRef pUID="mnView3dViews"/>
           <PopMenuItem>
             <MenuItem>
               <MacroRef MenuMacroID="3dorbit"/>
@@ -5502,12 +5502,12 @@
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
-          <PopMenuRef pUID="view-visual-styles"/>
+          <PopMenuRef pUID="mnViewVisualStyles"/>
           <PopMenuItem IsSeparator="true"/>
-          <PopMenuRef pUID="view-display"/>
-          <PopMenuRef pUID="view-toolbars"/>
+          <PopMenuRef pUID="mnViewDisplay"/>
+          <PopMenuRef pUID="mnViewToolbars"/>
         </PopMenu>
-        <PopMenu UID="insert">
+        <PopMenu UID="mnInsert">
           <Alias>POP4</Alias>
           <Name>Insert</Name>
           <PopMenuItem>
@@ -5553,7 +5553,7 @@
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
-          <PopMenuRef pUID="insert-layout"/>
+          <PopMenuRef pUID="mnInsertLayout"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <NameRef>OLE Object...</NameRef>
@@ -5573,7 +5573,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="format">
+        <PopMenu UID="mnFormat">
           <Alias>POP5</Alias>
           <Name>Format</Name>
           <PopMenuItem>
@@ -5593,7 +5593,7 @@
               <MacroRef MenuMacroID="laywalk"/>
             </MenuItem>
           </PopMenuItem>
-          <PopMenuRef pUID="format-layer-tools"/>
+          <PopMenuRef pUID="mnFormatLayerTools"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
@@ -5683,12 +5683,12 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="tools">
+        <PopMenu UID="mnTools">
           <Alias>POP6</Alias>
           <Name>Tools</Name>
-          <PopMenuRef pUID="tools-workspaces"/>
-          <PopMenuRef pUID="tools-palettes"/>
-          <PopMenuRef pUID="tools-toolbars"/>
+          <PopMenuRef pUID="mnToolsWorkspaces"/>
+          <PopMenuRef pUID="mnToolsPalettes"/>
+          <PopMenuRef pUID="mnToolsToolbars"/>
           <PopMenuItem>
             <MenuItem>
               <MacroRef MenuMacroID="commandlinetoggle"/>
@@ -5744,8 +5744,8 @@
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
-          <PopMenuRef pUID="tools-draw-order"/>
-          <PopMenuRef pUID="tools-inquiry"/>
+          <PopMenuRef pUID="mnToolsDrawOrder"/>
+          <PopMenuRef pUID="mnToolsInquiry"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
@@ -5763,7 +5763,7 @@
               <MacroRef MenuMacroID="dataextraction"/>
             </MenuItem>
           </PopMenuItem>
-          <PopMenuRef pUID="tools-xref-and-block-in-place-editing"/>
+          <PopMenuRef pUID="mnToolsXrefAndBlockInPlaceEditing"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
@@ -5781,7 +5781,7 @@
               <MacroRef MenuMacroID="ucsman"/>
             </MenuItem>
           </PopMenuItem>
-          <PopMenuRef pUID="tools-new-ucs"/>
+          <PopMenuRef pUID="mnToolsNewUcs"/>
           <PopMenuItem>
             <MenuItem>
               <MacroRef MenuMacroID="geographiclocation"/>
@@ -5803,14 +5803,14 @@
               <MacroRef MenuMacroID="ungroup"/>
             </MenuItem>
           </PopMenuItem>
-          <PopMenuRef pUID="tools-customize"/>
+          <PopMenuRef pUID="mnToolsCustomize"/>
           <PopMenuItem>
             <MenuItem>
               <MacroRef MenuMacroID="options"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="draw">
+        <PopMenu UID="mnDraw">
           <Alias>POP7</Alias>
           <Name>Draw</Name>
           <PopMenuItem>
@@ -5860,23 +5860,23 @@
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
-          <PopMenuRef pUID="draw-arc"/>
-          <PopMenuRef pUID="draw-circle"/>
+          <PopMenuRef pUID="mnDrawArc"/>
+          <PopMenuRef pUID="mnDrawCircle"/>
           <PopMenuItem>
             <MenuItem>
               <MacroRef MenuMacroID="donut"/>
             </MenuItem>
           </PopMenuItem>
-          <PopMenuRef pUID="draw-spline"/>
-          <PopMenuRef pUID="draw-ellipse"/>
-          <PopMenuRef pUID="draw-block"/>
+          <PopMenuRef pUID="mnDrawSpline"/>
+          <PopMenuRef pUID="mnDrawEllipse"/>
+          <PopMenuRef pUID="mnDrawBlock"/>
           <PopMenuItem>
             <NameRef>Table...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="table"/>
             </MenuItem>
           </PopMenuItem>
-          <PopMenuRef pUID="draw-point"/>
+          <PopMenuRef pUID="mnDrawPoint"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <NameRef>Hatch...</NameRef>
@@ -5912,11 +5912,11 @@
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
-          <PopMenuRef pUID="draw-section"/>
+          <PopMenuRef pUID="mnDrawSection"/>
           <PopMenuItem IsSeparator="true"/>
-          <PopMenuRef pUID="draw-text"/>
+          <PopMenuRef pUID="mnDrawText"/>
         </PopMenu>
-        <PopMenu UID="dimension">
+        <PopMenu UID="mnDimension">
           <Alias>POP8</Alias>
           <Name>Dimension</Name>
           <PopMenuItem>
@@ -6024,10 +6024,10 @@
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="dimedit-o"/>
+              <MacroRef MenuMacroID="dimedit_o"/>
             </MenuItem>
           </PopMenuItem>
-          <PopMenuRef pUID="dimension-align-text"/>
+          <PopMenuRef pUID="mnDimensionAlignText"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <NameRef>Dimension Style...</NameRef>
@@ -6042,7 +6042,7 @@
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="dimstyle-a"/>
+              <MacroRef MenuMacroID="dimstyle_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
@@ -6051,7 +6051,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="modify">
+        <PopMenu UID="mnModify">
           <Alias>POP9</Alias>
           <Name>Modify</Name>
           <PopMenuItem>
@@ -6069,8 +6069,8 @@
               <MacroRef MenuMacroID="setbylayer"/>
             </MenuItem>
           </PopMenuItem>
-          <PopMenuRef pUID="modify-object"/>
-          <PopMenuRef pUID="modify-clip"/>
+          <PopMenuRef pUID="mnModifyObject"/>
+          <PopMenuRef pUID="mnModifyClip"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
@@ -6092,7 +6092,7 @@
               <MacroRef MenuMacroID="offset"/>
             </MenuItem>
           </PopMenuItem>
-          <PopMenuRef pUID="modify-array"/>
+          <PopMenuRef pUID="mnModifyArray"/>
           <PopMenuItem>
             <MenuItem>
               <MacroRef MenuMacroID="overkill"/>
@@ -6172,7 +6172,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="parametric">
+        <PopMenu UID="mnParametric">
           <Alias>POP10</Alias>
           <Name>Parametric</Name>
           <PopMenuItem>
@@ -6181,10 +6181,10 @@
               <MacroRef MenuMacroID="autoconstrain"/>
             </MenuItem>
           </PopMenuItem>
-          <PopMenuRef pUID="parametric-geometric-constraints"/>
-          <PopMenuRef pUID="parametric-constraint-bars"/>
-          <PopMenuRef pUID="parametric-dimensional-constraints"/>
-          <PopMenuRef pUID="parametric-dynamic-dimensions"/>
+          <PopMenuRef pUID="mnParametricGeometricConstraints"/>
+          <PopMenuRef pUID="mnParametricConstraintBars"/>
+          <PopMenuRef pUID="mnParametricDimensionalConstraints"/>
+          <PopMenuRef pUID="mnParametricDynamicDimensions"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
@@ -6203,7 +6203,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="window">
+        <PopMenu UID="mnWindow">
           <Alias>POP11</Alias>
           <Name>Window</Name>
           <PopMenuItem>
@@ -6219,26 +6219,26 @@
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="syswindows-c"/>
+              <MacroRef MenuMacroID="syswindows_c"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="syswindows-h"/>
+              <MacroRef MenuMacroID="syswindows_h"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="syswindows-v"/>
+              <MacroRef MenuMacroID="syswindows_v"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="syswindows-a"/>
+              <MacroRef MenuMacroID="syswindows_a"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="help">
+        <PopMenu UID="mnHelp">
           <Alias>POP12</Alias>
           <Name>Help</Name>
           <PopMenuItem>
@@ -6268,7 +6268,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmCMDEFAULT">
+        <PopMenu UID="cmDefault">
           <Alias>CMDEFAULT</Alias>
           <Name>Default</Name>
           <PopMenuItem>
@@ -6277,7 +6277,7 @@
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
-          <PopMenuRef pUID="Clipboard"/>
+          <PopMenuRef pUID="mnClipboard"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
@@ -6290,7 +6290,7 @@
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
-          <PopMenuRef pUID="Isolate"/>
+          <PopMenuRef pUID="mnIsolate"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
@@ -6299,12 +6299,12 @@
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-dynamic"/>
+              <MacroRef MenuMacroID="zoom_dynamic"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-extents"/>
+              <MacroRef MenuMacroID="zoom_extents"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
@@ -6340,7 +6340,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmCMEDIT">
+        <PopMenu UID="cmEdit">
           <Alias>CMEDIT</Alias>
           <Name>Edit</Name>
           <PopMenuItem>
@@ -6349,7 +6349,7 @@
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
-          <PopMenuRef pUID="Clipboard"/>
+          <PopMenuRef pUID="mnClipboard"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
@@ -6393,9 +6393,9 @@
               <MacroRef MenuMacroID="mirror"/>
             </MenuItem>
           </PopMenuItem>
-          <PopMenuRef pUID="DrawOrder"/>
+          <PopMenuRef pUID="mnDrawOrder"/>
           <PopMenuItem IsSeparator="true"/>
-          <PopMenuRef pUID="Isolate"/>
+          <PopMenuRef pUID="mnIsolate"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
@@ -6404,7 +6404,7 @@
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-dynamic"/>
+              <MacroRef MenuMacroID="zoom_dynamic"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
@@ -6435,7 +6435,7 @@
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="count-c"/>
+              <MacroRef MenuMacroID="count_c"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
@@ -6450,7 +6450,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmCMCOMMAND">
+        <PopMenu UID="cmCommand">
           <Alias>CMCOMMAND</Alias>
           <Name>Command</Name>
           <PopMenuItem>
@@ -6466,16 +6466,16 @@
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="pan-transparent"/>
+              <MacroRef MenuMacroID="pan_transparent"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-transparent"/>
+              <MacroRef MenuMacroID="zoom_transparent"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmGRIPS">
+        <PopMenu UID="cmGrips">
           <Alias>GRIPS</Alias>
           <Name>Grips</Name>
           <PopMenuItem>
@@ -6486,53 +6486,53 @@
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="grip-stretch"/>
+              <MacroRef MenuMacroID="grip_stretch"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="grip-move"/>
+              <MacroRef MenuMacroID="grip_move"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="grip-rotate"/>
+              <MacroRef MenuMacroID="grip_rotate"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="grip-scale"/>
+              <MacroRef MenuMacroID="grip_scale"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="grip-mirror"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem IsSeparator="true"/>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="grip-base"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="grip-copy"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="grip-undo"/>
+              <MacroRef MenuMacroID="grip_mirror"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="grip-exit"/>
+              <MacroRef MenuMacroID="grip_base"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="grip_copy"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="grip_undo"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="grip_exit"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmPOP0">
+        <PopMenu UID="cmSnap">
           <Alias>POP0</Alias>
           <Name>Object Snap</Name>
           <PopMenuItem>
@@ -6629,7 +6629,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_OLE2FRAME">
+        <PopMenu UID="cmObjectOle2frame">
           <Alias>OBJECT_OLE2FRAME</Alias>
           <Name>OLE Object</Name>
           <PopMenuItem>
@@ -6638,7 +6638,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_TEXT">
+        <PopMenu UID="cmObjectText">
           <Alias>OBJECT_TEXT</Alias>
           <Name>Text Object</Name>
           <PopMenuItem>
@@ -6657,7 +6657,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_MTEXT">
+        <PopMenu UID="cmObjectMtext">
           <Alias>OBJECT_MTEXT</Alias>
           <Name>Multiline Text Object</Name>
           <PopMenuItem>
@@ -6676,7 +6676,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_BLOCKREF">
+        <PopMenu UID="cmObjectBlockref">
           <Alias>OBJECT_BLOCKREF</Alias>
           <Name>Block Object</Name>
           <PopMenuItem>
@@ -6707,7 +6707,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_ATTBLOCKREF">
+        <PopMenu UID="cmObjectAttblockref">
           <Alias>OBJECT_ATTBLOCKREF</Alias>
           <Name>Attribute Block Object</Name>
           <PopMenuItem>
@@ -6728,7 +6728,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_XREF">
+        <PopMenu UID="cmObjectXref">
           <Alias>OBJECT_XREF</Alias>
           <Name>Xref Object</Name>
           <PopMenuItem>
@@ -6748,7 +6748,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_2DPOLYLINE">
+        <PopMenu UID="cmObject2dpolyline">
           <Alias>OBJECT_2DPOLYLINE</Alias>
           <Name>2D Polyline Object</Name>
           <PopMenuItem>
@@ -6759,36 +6759,36 @@
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-s"/>
+              <MacroRef MenuMacroID="peditext_s"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-r"/>
+              <MacroRef MenuMacroID="peditext_r"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-t"/>
+              <MacroRef MenuMacroID="peditext_t"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-a"/>
+              <MacroRef MenuMacroID="peditext_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-m"/>
+              <MacroRef MenuMacroID="peditext_m"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-v"/>
+              <MacroRef MenuMacroID="peditext_v"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_3DPOLYLINE">
+        <PopMenu UID="cmObject3dpolyline">
           <Alias>OBJECT_3DPOLYLINE</Alias>
           <Name>3D Polyline Object</Name>
           <PopMenuItem>
@@ -6799,36 +6799,36 @@
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-s"/>
+              <MacroRef MenuMacroID="peditext_s"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-r"/>
+              <MacroRef MenuMacroID="peditext_r"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-t"/>
+              <MacroRef MenuMacroID="peditext_t"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-a"/>
+              <MacroRef MenuMacroID="peditext_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-m"/>
+              <MacroRef MenuMacroID="peditext_m"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-v"/>
+              <MacroRef MenuMacroID="peditext_v"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_LWPOLYLINE">
+        <PopMenu UID="cmObjectLwpolyline">
           <Alias>OBJECT_LWPOLYLINE</Alias>
           <Name>Polyline Object</Name>
           <PopMenuItem>
@@ -6839,58 +6839,58 @@
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-a"/>
+              <MacroRef MenuMacroID="peditext_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-m"/>
+              <MacroRef MenuMacroID="peditext_m"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-v"/>
+              <MacroRef MenuMacroID="peditext_v"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-x"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem IsSeparator="true"/>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="peditext-s"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="peditext-r"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="peditext-t"/>
+              <MacroRef MenuMacroID="peditext_x"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-b"/>
+              <MacroRef MenuMacroID="peditext_s"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="peditext-unbulge"/>
+              <MacroRef MenuMacroID="peditext_r"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="peditext_t"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="peditext_b"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="peditext_unbulge"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_DIMENSION">
+        <PopMenu UID="cmObjectDimension">
           <Alias>OBJECT_DIMENSION</Alias>
           <Name>Dimension Object</Name>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="dimstyle-save"/>
+              <MacroRef MenuMacroID="dimstyle_save"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
@@ -6904,12 +6904,12 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECTS_DIMENSION">
+        <PopMenu UID="cmObjectsDimension">
           <Alias>OBJECTS_DIMENSION</Alias>
           <Name>Dimension Objects</Name>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="dimstyle-save"/>
+              <MacroRef MenuMacroID="dimstyle_save"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
@@ -6923,7 +6923,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_ACAD_TABLE">
+        <PopMenu UID="cmObjectAcadTable">
           <Alias>OBJECT_ACAD_TABLE</Alias>
           <Name>Table Object</Name>
           <PopMenuItem>
@@ -6932,7 +6932,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_HATCH">
+        <PopMenu UID="cmObjectHatch">
           <Alias>OBJECT_HATCH</Alias>
           <Name>Hatch Object</Name>
           <PopMenuItem>
@@ -6941,11 +6941,11 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_LEADER">
+        <PopMenu UID="cmObjectLeader">
           <Alias>OBJECT_LEADER</Alias>
           <Name>Leader Object</Name>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_MULTILEADER">
+        <PopMenu UID="cmObjectMultileader">
           <Alias>OBJECT_MULTILEADER</Alias>
           <Name>Multileader Object</Name>
           <PopMenuItem>
@@ -6959,15 +6959,15 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_ATTDEF">
+        <PopMenu UID="cmObjectAttdef">
           <Alias>OBJECT_ATTDEF</Alias>
           <Name>Attribute Definition Object</Name>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_TOLERANCE">
+        <PopMenu UID="cmObjectTolerance">
           <Alias>OBJECT_TOLERANCE</Alias>
           <Name>Tolerance Object</Name>
         </PopMenu>
-        <PopMenu UID="cmOBJECT_VIEWPORT">
+        <PopMenu UID="cmObjectViewport">
           <Alias>OBJECT_VIEWPORT</Alias>
           <Name>Viewport Object</Name>
           <PopMenuItem>
@@ -6982,11 +6982,11 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="cmOBJECTS_VIEWPORT">
+        <PopMenu UID="cmObjectsViewport">
           <Alias>OBJECTS_VIEWPORT</Alias>
           <Name>Viewport Objects</Name>
         </PopMenu>
-        <PopMenu UID="Clipboard">
+        <PopMenu UID="mnClipboard">
           <Name>Clipboard</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7024,32 +7024,32 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="DrawOrder">
+        <PopMenu UID="mnDrawOrder">
           <Name>Draw Order</Name>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="draworder-f"/>
+              <MacroRef MenuMacroID="draworder_f"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="draworder-b"/>
+              <MacroRef MenuMacroID="draworder_b"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <NameRef>Bring Above Object</NameRef>
             <MenuItem>
-              <MacroRef MenuMacroID="draworder-a"/>
+              <MacroRef MenuMacroID="draworder_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <NameRef>Send Under Object</NameRef>
             <MenuItem>
-              <MacroRef MenuMacroID="draworder-u"/>
+              <MacroRef MenuMacroID="draworder_u"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="Isolate">
+        <PopMenu UID="mnIsolate">
           <Name>Isolate</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7067,7 +7067,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="Clipboard">
+        <PopMenu UID="mnClipboard">
           <Name>Clipboard</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7105,7 +7105,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="Isolate">
+        <PopMenu UID="mnIsolate">
           <Name>Isolate</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7123,7 +7123,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="parametric-geometric-constraints">
+        <PopMenu UID="mnParametricGeometricConstraints">
           <Name>Geometric Constraints</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7186,7 +7186,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="parametric-constraint-bars">
+        <PopMenu UID="mnParametricConstraintBars">
           <Name>Constraint Bars</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7195,16 +7195,16 @@
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="constraintbar-s"/>
+              <MacroRef MenuMacroID="constraintbar_s"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="constraintbar-h"/>
+              <MacroRef MenuMacroID="constraintbar_h"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="parametric-dimensional-constraints">
+        <PopMenu UID="mnParametricDimensionalConstraints">
           <Name>Dimensional Constraints</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7243,7 +7243,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="parametric-dynamic-dimensions">
+        <PopMenu UID="mnParametricDynamicDimensions">
           <Name>Dynamic Dimensions</Name>
           <PopMenuItem>
             <NameRef>Select Objects</NameRef>
@@ -7253,16 +7253,16 @@
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="dcdisplay-s"/>
+              <MacroRef MenuMacroID="dcdisplay_s"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="dcdisplay-h"/>
+              <MacroRef MenuMacroID="dcdisplay_h"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="modify-object">
+        <PopMenu UID="mnModifyObject">
           <Name>Object</Name>
           <PopMenuItem>
             <NameRef>Hatch...</NameRef>
@@ -7294,8 +7294,8 @@
               <MacroRef MenuMacroID="blockdesc"/>
             </MenuItem>
           </PopMenuItem>
-          <PopMenuRef pUID="modify-object-attribute"/>
-          <PopMenuRef pUID="modify-object-multileader"/>
+          <PopMenuRef pUID="mnModifyObjectAttribute"/>
+          <PopMenuRef pUID="mnModifyObjectMultileader"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <NameRef>Text Edit...</NameRef>
@@ -7316,7 +7316,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="modify-object-multileader">
+        <PopMenu UID="mnModifyObjectMultileader">
           <Name>Multileader</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7336,7 +7336,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="modify-object-attribute">
+        <PopMenu UID="mnModifyObjectAttribute">
           <Name>Attribute</Name>
           <PopMenuItem>
             <NameRef>Single...</NameRef>
@@ -7356,7 +7356,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="modify-clip">
+        <PopMenu UID="mnModifyClip">
           <Name>Clip</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7381,7 +7381,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="modify-array">
+        <PopMenu UID="mnModifyArray">
           <Name>Array</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7399,36 +7399,36 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="dimension-align-text">
+        <PopMenu UID="mnDimensionAlignText">
           <Name>Align Text</Name>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="dimtedit-h"/>
+              <MacroRef MenuMacroID="dimtedit_h"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="dimtedit-a"/>
+              <MacroRef MenuMacroID="dimtedit_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="dimtedit-l"/>
+              <MacroRef MenuMacroID="dimtedit_l"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="dimtedit-c"/>
+              <MacroRef MenuMacroID="dimtedit_c"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="dimtedit-r"/>
+              <MacroRef MenuMacroID="dimtedit_r"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="draw-arc">
+        <PopMenu UID="mnDrawArc">
           <Name>Arc</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7437,58 +7437,58 @@
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-sce-2"/>
+              <MacroRef MenuMacroID="arc_sce_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-sca-2"/>
+              <MacroRef MenuMacroID="arc_sca_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-scl-2"/>
+              <MacroRef MenuMacroID="arc_scl_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-sea-2"/>
+              <MacroRef MenuMacroID="arc_sea_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-sed-2"/>
+              <MacroRef MenuMacroID="arc_sed_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-ser-2"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem IsSeparator="true"/>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="arc-cse-2"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="arc-csa-2"/>
-            </MenuItem>
-          </PopMenuItem>
-          <PopMenuItem>
-            <MenuItem>
-              <MacroRef MenuMacroID="arc-csl-2"/>
+              <MacroRef MenuMacroID="arc_ser_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-c"/>
+              <MacroRef MenuMacroID="arc_cse_2"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="arc_csa_2"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="arc_csl_2"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="arc_c"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="draw-circle">
+        <PopMenu UID="mnDrawCircle">
           <Name>Circle</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7497,50 +7497,50 @@
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="circle-d"/>
+              <MacroRef MenuMacroID="circle_d"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="circle-2p-2"/>
+              <MacroRef MenuMacroID="circle_2p_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="circle-3p-2"/>
+              <MacroRef MenuMacroID="circle_3p_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="circle-ttr-2"/>
+              <MacroRef MenuMacroID="circle_ttr_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="circle-ttt-2"/>
+              <MacroRef MenuMacroID="circle_ttt_2"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="draw-spline">
+        <PopMenu UID="mnDrawSpline">
           <Name>Spline</Name>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="spline-f"/>
+              <MacroRef MenuMacroID="spline_f"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="spline-cv"/>
+              <MacroRef MenuMacroID="spline_cv"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="draw-ellipse">
+        <PopMenu UID="mnDrawEllipse">
           <Name>Ellipse</Name>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="ellipse-c"/>
+              <MacroRef MenuMacroID="ellipse_c"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
@@ -7550,11 +7550,11 @@
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="ellipse-a"/>
+              <MacroRef MenuMacroID="ellipse_a"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="draw-block">
+        <PopMenu UID="mnDrawBlock">
           <Name>Block</Name>
           <PopMenuItem>
             <NameRef>Make...</NameRef>
@@ -7579,7 +7579,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="draw-point">
+        <PopMenu UID="mnDrawPoint">
           <Name>Point</Name>
           <PopMenuItem>
             <NameRef>Single Point</NameRef>
@@ -7589,7 +7589,7 @@
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="point-m"/>
+              <MacroRef MenuMacroID="point_m"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
@@ -7604,7 +7604,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="draw-section">
+        <PopMenu UID="mnDrawSection">
           <Name>Section</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7627,7 +7627,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="draw-text">
+        <PopMenu UID="mnDrawText">
           <Name>Text</Name>
           <PopMenuItem>
             <NameRef>Multiline Text...</NameRef>
@@ -7641,16 +7641,16 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="tools-workspaces">
+        <PopMenu UID="mnToolsWorkspaces">
           <Name>Workspaces</Name>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="wscurrent-ribbon"/>
+              <MacroRef MenuMacroID="wscurrent_ribbon"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="wscurrent-classic"/>
+              <MacroRef MenuMacroID="wscurrent_classic"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
@@ -7660,7 +7660,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="tools-palettes">
+        <PopMenu UID="mnToolsPalettes">
           <Name>Palettes</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7705,45 +7705,45 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="tools-toolbars" OcsGenerated="toolbars">
+        <PopMenu UID="mnToolsToolbars" OcsGenerated="toolbars">
           <Name>Toolbars</Name>
         </PopMenu>
-        <PopMenu UID="tools-draw-order">
+        <PopMenu UID="mnToolsDrawOrder">
           <Name>Draw Order</Name>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="draworder-f"/>
+              <MacroRef MenuMacroID="draworder_f"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="draworder-b"/>
+              <MacroRef MenuMacroID="draworder_b"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="draworder-a"/>
+              <MacroRef MenuMacroID="draworder_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="draworder-u"/>
+              <MacroRef MenuMacroID="draworder_u"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="texttofront-t"/>
+              <MacroRef MenuMacroID="texttofront_t"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="texttofront-d"/>
+              <MacroRef MenuMacroID="texttofront_d"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="texttofront-l"/>
+              <MacroRef MenuMacroID="texttofront_l"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
@@ -7752,31 +7752,31 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="tools-inquiry">
+        <PopMenu UID="mnToolsInquiry">
           <Name>Inquiry</Name>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="measuregeom-d"/>
+              <MacroRef MenuMacroID="measuregeom_d"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="measuregeom-r"/>
+              <MacroRef MenuMacroID="measuregeom_r"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="measuregeom-a"/>
+              <MacroRef MenuMacroID="measuregeom_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="measuregeom-ar"/>
+              <MacroRef MenuMacroID="measuregeom_ar"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="measuregeom-v"/>
+              <MacroRef MenuMacroID="measuregeom_v"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
@@ -7812,7 +7812,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="tools-xref-and-block-in-place-editing">
+        <PopMenu UID="mnToolsXrefAndBlockInPlaceEditing">
           <Name>Xref and Block In-place Editing</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7821,56 +7821,56 @@
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="refset-a"/>
+              <MacroRef MenuMacroID="refset_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="refset-r"/>
+              <MacroRef MenuMacroID="refset_r"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <NameRef>Save Reference Edits</NameRef>
             <MenuItem>
-              <MacroRef MenuMacroID="refclose-s"/>
+              <MacroRef MenuMacroID="refclose_s"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <NameRef>Discard Reference Edits</NameRef>
             <MenuItem>
-              <MacroRef MenuMacroID="refclose-d"/>
+              <MacroRef MenuMacroID="refclose_d"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="tools-new-ucs">
+        <PopMenu UID="mnToolsNewUcs">
           <Name>New UCS</Name>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="ucs-w"/>
+              <MacroRef MenuMacroID="ucs_w"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="ucs-o"/>
+              <MacroRef MenuMacroID="ucs_o"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="ucs-3"/>
+              <MacroRef MenuMacroID="ucs_3"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="ucs-ob"/>
+              <MacroRef MenuMacroID="ucs_ob"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="ucs-v"/>
+              <MacroRef MenuMacroID="ucs_v"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="tools-customize">
+        <PopMenu UID="mnToolsCustomize">
           <Name>Customize</Name>
           <PopMenuItem>
             <NameRef>Interface...</NameRef>
@@ -7885,11 +7885,11 @@
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="ai-editcustfile"/>
+              <MacroRef MenuMacroID="ai_editcustfile"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="format-layer-tools">
+        <PopMenu UID="mnFormatLayerTools">
           <Name>Layer Tools</Name>
           <PopMenuItem>
             <MenuItem>
@@ -7970,16 +7970,16 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="insert-layout">
+        <PopMenu UID="mnInsertLayout">
           <Name>Layout</Name>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="layout-n"/>
+              <MacroRef MenuMacroID="layout_n"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="layout-t"/>
+              <MacroRef MenuMacroID="layout_t"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
@@ -7988,7 +7988,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="view-zoom">
+        <PopMenu UID="mnViewZoom">
           <Name>Zoom</Name>
           <PopMenuItem>
             <NameRef>Realtime</NameRef>
@@ -7999,63 +7999,63 @@
           <PopMenuItem>
             <NameRef>Previous</NameRef>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-p"/>
+              <MacroRef MenuMacroID="zoom_p"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-w"/>
+              <MacroRef MenuMacroID="zoom_w"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <NameRef>Dynamic</NameRef>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-d"/>
+              <MacroRef MenuMacroID="zoom_d"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <NameRef>Scale</NameRef>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-s"/>
+              <MacroRef MenuMacroID="zoom_s"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <NameRef>Center</NameRef>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-c"/>
+              <MacroRef MenuMacroID="zoom_c"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <NameRef>Object</NameRef>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-o"/>
+              <MacroRef MenuMacroID="zoom_o"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-2x"/>
+              <MacroRef MenuMacroID="zoom_2x"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-5x"/>
+              <MacroRef MenuMacroID="zoom_5x"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <NameRef>All</NameRef>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-a"/>
+              <MacroRef MenuMacroID="zoom_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-e"/>
+              <MacroRef MenuMacroID="zoom_e"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="view-pan">
+        <PopMenu UID="mnViewPan">
           <Name>Pan</Name>
           <PopMenuItem>
             <NameRef>Realtime</NameRef>
@@ -8065,7 +8065,7 @@
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="pan-2"/>
+              <MacroRef MenuMacroID="pan_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
@@ -8090,7 +8090,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="view-viewports">
+        <PopMenu UID="mnViewViewports">
           <Name>Viewports</Name>
           <PopMenuItem>
             <NameRef>Named Viewports...</NameRef>
@@ -8107,22 +8107,22 @@
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="vports-1"/>
+              <MacroRef MenuMacroID="vports_1"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="vports-2"/>
+              <MacroRef MenuMacroID="vports_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="vports-3"/>
+              <MacroRef MenuMacroID="vports_3"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="vports-4"/>
+              <MacroRef MenuMacroID="vports_4"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
@@ -8143,7 +8143,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="view-3d-views">
+        <PopMenu UID="mnView3dViews">
           <Name>3D Views</Name>
           <PopMenuItem>
             <MenuItem>
@@ -8158,86 +8158,86 @@
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="view-top-2"/>
+              <MacroRef MenuMacroID="view_top_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="view-bottom"/>
+              <MacroRef MenuMacroID="view_bottom"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="view-left"/>
+              <MacroRef MenuMacroID="view_left"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="view-right-2"/>
+              <MacroRef MenuMacroID="view_right_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="view-front-2"/>
+              <MacroRef MenuMacroID="view_front_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="view-back"/>
+              <MacroRef MenuMacroID="view_back"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="view-swiso"/>
+              <MacroRef MenuMacroID="view_swiso"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="view-seiso"/>
+              <MacroRef MenuMacroID="view_seiso"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="view-neiso"/>
+              <MacroRef MenuMacroID="view_neiso"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="view-nwiso"/>
+              <MacroRef MenuMacroID="view_nwiso"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="view-visual-styles">
+        <PopMenu UID="mnViewVisualStyles">
           <Name>Visual Styles</Name>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="vscurrent-2"/>
+              <MacroRef MenuMacroID="vscurrent_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="vscurrent-w"/>
+              <MacroRef MenuMacroID="vscurrent_w"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="vscurrent-h"/>
+              <MacroRef MenuMacroID="vscurrent_h"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="vscurrent-r"/>
+              <MacroRef MenuMacroID="vscurrent_r"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="vscurrent-c"/>
+              <MacroRef MenuMacroID="vscurrent_c"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
             <MenuItem>
-              <MacroRef MenuMacroID="vscurrent-s"/>
+              <MacroRef MenuMacroID="vscurrent_s"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
@@ -8248,7 +8248,7 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="view-display">
+        <PopMenu UID="mnViewDisplay">
           <Name>Display</Name>
           <PopMenuItem>
             <MenuItem>
@@ -8266,10 +8266,10 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
-        <PopMenu UID="view-toolbars" OcsGenerated="toolbars">
+        <PopMenu UID="mnViewToolbars" OcsGenerated="toolbars">
           <Name>Toolbars</Name>
         </PopMenu>
-        <PopMenu UID="file-drawing-utilities">
+        <PopMenu UID="mnFileDrawingUtilities">
           <Name>Drawing Utilities</Name>
           <PopMenuItem>
             <MenuItem>
@@ -8299,7 +8299,7 @@
         </PopMenu>
       </PopMenuRoot>
       <ToolbarRoot>
-        <Toolbar ToolbarOrient="top" ToolbarVisible="show" rows="1" UID="standard" xval="0" yval="0">
+        <Toolbar ToolbarOrient="top" ToolbarVisible="show" rows="1" UID="tbStandard" xval="0" yval="0">
           <Alias>standard</Alias>
           <Name>Standard</Name>
           <ToolbarButton>
@@ -8375,7 +8375,7 @@
           </ToolbarFlyout>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-p"/>
+              <MacroRef MenuMacroID="zoom_p"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton IsSeparator="true"/>
@@ -8411,7 +8411,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="top" ToolbarVisible="show" rows="1" UID="styles" xval="0" yval="0">
+        <Toolbar ToolbarOrient="top" ToolbarVisible="show" rows="1" UID="tbStyles" xval="0" yval="0">
           <Alias>styles</Alias>
           <Name>Styles</Name>
           <ToolbarButton>
@@ -8439,7 +8439,7 @@
           </ToolbarButton>
           <ToolbarControl Control="MLeaderStyleControl"/>
         </Toolbar>
-        <Toolbar ToolbarOrient="top" ToolbarVisible="show" rows="1" UID="layers" xval="0" yval="0">
+        <Toolbar ToolbarOrient="top" ToolbarVisible="show" rows="1" UID="tbLayers" xval="0" yval="0">
           <Alias>layers</Alias>
           <Name>Layers</Name>
           <ToolbarButton>
@@ -8459,7 +8459,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="top" ToolbarVisible="show" rows="1" UID="properties" xval="0" yval="0">
+        <Toolbar ToolbarOrient="top" ToolbarVisible="show" rows="1" UID="tbProperties" xval="0" yval="0">
           <Alias>properties</Alias>
           <Name>Properties</Name>
           <ToolbarControl Control="OPTColorControl"/>
@@ -8467,7 +8467,7 @@
           <ToolbarControl Control="LineWeightControl"/>
           <ToolbarControl Control="PlotStyleControl"/>
         </Toolbar>
-        <Toolbar ToolbarOrient="left" ToolbarVisible="show" rows="1" UID="draw" xval="0" yval="0">
+        <Toolbar ToolbarOrient="left" ToolbarVisible="show" rows="1" UID="tbDraw" xval="0" yval="0">
           <Alias>draw</Alias>
           <Name>Draw</Name>
           <ToolbarButton>
@@ -8563,7 +8563,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="right" ToolbarVisible="show" rows="1" UID="modify" xval="0" yval="0">
+        <Toolbar ToolbarOrient="right" ToolbarVisible="show" rows="1" UID="tbModify" xval="0" yval="0">
           <Alias>modify</Alias>
           <Name>Modify</Name>
           <ToolbarButton>
@@ -8665,7 +8665,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="dimension" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbDimension" xval="0" yval="0">
           <Alias>dimension</Alias>
           <Name>Dimension</Name>
           <ToolbarButton>
@@ -8768,7 +8768,7 @@
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="dimstyle-apply"/>
+              <MacroRef MenuMacroID="dimstyle_apply"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarControl Control="DimensionStyleControl"/>
@@ -8778,7 +8778,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="object-snap" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbObjectSnap" xval="0" yval="0">
           <Alias>object-snap</Alias>
           <Name>Object Snap</Name>
           <ToolbarButton>
@@ -8866,7 +8866,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="inquiry" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbInquiry" xval="0" yval="0">
           <Alias>inquiry</Alias>
           <Name>Inquiry</Name>
           <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-measure">
@@ -8893,7 +8893,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="ucs" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbUcs" xval="0" yval="0">
           <Alias>ucs</Alias>
           <Name>UCS</Name>
           <ToolbarButton>
@@ -8903,44 +8903,44 @@
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="ucsicon-toggle"/>
+              <MacroRef MenuMacroID="ucsicon_toggle"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton IsSeparator="true"/>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="ucs-w"/>
+              <MacroRef MenuMacroID="ucs_w"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="ucs-o"/>
+              <MacroRef MenuMacroID="ucs_o"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="ucs-3"/>
+              <MacroRef MenuMacroID="ucs_3"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="ucs-ob"/>
+              <MacroRef MenuMacroID="ucs_ob"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="ucs-f"/>
+              <MacroRef MenuMacroID="ucs_f"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="ucs-v"/>
+              <MacroRef MenuMacroID="ucs_v"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton IsSeparator="true"/>
           <ToolbarControl Control="UCSControl"/>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="view" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbView" xval="0" yval="0">
           <Alias>view</Alias>
           <Name>View</Name>
           <ToolbarButton>
@@ -8951,136 +8951,136 @@
           <ToolbarButton IsSeparator="true"/>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="view-top"/>
+              <MacroRef MenuMacroID="view_top"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="view-bottom"/>
+              <MacroRef MenuMacroID="view_bottom"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="view-left"/>
+              <MacroRef MenuMacroID="view_left"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="view-front"/>
+              <MacroRef MenuMacroID="view_front"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="view-right"/>
+              <MacroRef MenuMacroID="view_right"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="view-back"/>
+              <MacroRef MenuMacroID="view_back"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="view-iso"/>
+              <MacroRef MenuMacroID="view_iso"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="view-seiso"/>
+              <MacroRef MenuMacroID="view_seiso"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="view-neiso"/>
+              <MacroRef MenuMacroID="view_neiso"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="view-nwiso"/>
+              <MacroRef MenuMacroID="view_nwiso"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton IsSeparator="true"/>
           <ToolbarControl Control="ViewControl"/>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="zoom" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbZoom" xval="0" yval="0">
           <Alias>zoom</Alias>
           <Name>Zoom</Name>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-window"/>
+              <MacroRef MenuMacroID="zoom_window"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-d"/>
+              <MacroRef MenuMacroID="zoom_d"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-s"/>
+              <MacroRef MenuMacroID="zoom_s"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-c"/>
+              <MacroRef MenuMacroID="zoom_c"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-o"/>
-            </MenuItem>
-          </ToolbarButton>
-          <ToolbarButton IsSeparator="true"/>
-          <ToolbarButton>
-            <MenuItem>
-              <MacroRef MenuMacroID="zoom-in"/>
-            </MenuItem>
-          </ToolbarButton>
-          <ToolbarButton>
-            <MenuItem>
-              <MacroRef MenuMacroID="zoom-out"/>
+              <MacroRef MenuMacroID="zoom_o"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton IsSeparator="true"/>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-a"/>
+              <MacroRef MenuMacroID="zoom_in"/>
+            </MenuItem>
+          </ToolbarButton>
+          <ToolbarButton>
+            <MenuItem>
+              <MacroRef MenuMacroID="zoom_out"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton IsSeparator="true"/>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-extents"/>
+              <MacroRef MenuMacroID="zoom_a"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton IsSeparator="true"/>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-p"/>
+              <MacroRef MenuMacroID="zoom_extents"/>
+            </MenuItem>
+          </ToolbarButton>
+          <ToolbarButton IsSeparator="true"/>
+          <ToolbarButton>
+            <MenuItem>
+              <MacroRef MenuMacroID="zoom_p"/>
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="draw-order" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbDrawOrder" xval="0" yval="0">
           <Alias>draw-order</Alias>
           <Name>Draw Order</Name>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="draworder-front"/>
+              <MacroRef MenuMacroID="draworder_front"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="draworder-back"/>
+              <MacroRef MenuMacroID="draworder_back"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="draworder-above"/>
+              <MacroRef MenuMacroID="draworder_above"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="draworder-under"/>
+              <MacroRef MenuMacroID="draworder_under"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton IsSeparator="true"/>
@@ -9095,7 +9095,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="text" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbText" xval="0" yval="0">
           <Alias>text</Alias>
           <Name>Text</Name>
           <ToolbarButton>
@@ -9147,7 +9147,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="insert" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbInsert" xval="0" yval="0">
           <Alias>insert</Alias>
           <Name>Insert</Name>
           <ToolbarButton>
@@ -9190,12 +9190,12 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="layouts" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbLayouts" xval="0" yval="0">
           <Alias>layouts</Alias>
           <Name>Layouts</Name>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="layout-n"/>
+              <MacroRef MenuMacroID="layout_n"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
@@ -9216,7 +9216,7 @@
           </ToolbarButton>
           <ToolbarControl Control="ViewportScaleControl"/>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="modeling" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbModeling" xval="0" yval="0">
           <Alias>modeling</Alias>
           <Name>Modeling</Name>
           <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-primitives">
@@ -9240,22 +9240,22 @@
           <ToolbarButton IsSeparator="true"/>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="extrude-mo-so"/>
+              <MacroRef MenuMacroID="extrude_mo_so"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="revolve-mo-so"/>
+              <MacroRef MenuMacroID="revolve_mo_so"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="loft-mo-so"/>
+              <MacroRef MenuMacroID="loft_mo_so"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="sweep-mo-so"/>
+              <MacroRef MenuMacroID="sweep_mo_so"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
@@ -9264,7 +9264,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="solid-editing" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbSolidEditing" xval="0" yval="0">
           <Alias>solid-editing</Alias>
           <Name>Solid Editing</Name>
           <ToolbarButton>
@@ -9320,7 +9320,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="layers-2" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbLayers2" xval="0" yval="0">
           <Alias>layers-2</Alias>
           <Name>Layers II</Name>
           <ToolbarButton>
@@ -9397,7 +9397,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="modify-2" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbModify2" xval="0" yval="0">
           <Alias>modify-2</Alias>
           <Name>Modify II</Name>
           <ToolbarButton>
@@ -9448,7 +9448,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="group" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbGroup" xval="0" yval="0">
           <Alias>group</Alias>
           <Name>Group</Name>
           <ToolbarButton>
@@ -9473,7 +9473,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="multileader" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbMultileader" xval="0" yval="0">
           <Alias>multileader</Alias>
           <Name>Multileader</Name>
           <ToolbarButton>
@@ -9504,7 +9504,7 @@
           </ToolbarButton>
           <ToolbarControl Control="MLeaderStyleControl"/>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="refedit" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbRefedit" xval="0" yval="0">
           <Alias>refedit</Alias>
           <Name>Refedit</Name>
           <ToolbarButton>
@@ -9514,27 +9514,27 @@
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="refset-a"/>
+              <MacroRef MenuMacroID="refset_a"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="refset-r"/>
+              <MacroRef MenuMacroID="refset_r"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton IsSeparator="true"/>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="refclose-d"/>
+              <MacroRef MenuMacroID="refclose_d"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="refclose-s"/>
+              <MacroRef MenuMacroID="refclose_s"/>
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="viewports" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbViewports" xval="0" yval="0">
           <Alias>viewports</Alias>
           <Name>Viewports</Name>
           <ToolbarButton>
@@ -9544,7 +9544,7 @@
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="vports-single"/>
+              <MacroRef MenuMacroID="vports_single"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
@@ -9566,7 +9566,7 @@
           <ToolbarButton IsSeparator="true"/>
           <ToolbarControl Control="ViewportScaleControl"/>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="visual-styles" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbVisualStyles" xval="0" yval="0">
           <Alias>visual-styles</Alias>
           <Name>Visual Styles</Name>
           <ToolbarButton>
@@ -9587,7 +9587,7 @@
           </ToolbarButton>
           <ToolbarControl Control="VisualStyleControl"/>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="parametric" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbParametric" xval="0" yval="0">
           <Alias>parametric</Alias>
           <Name>Parametric</Name>
           <ToolbarButton>
@@ -9622,7 +9622,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="geometric-constraint" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbGeometricConstraint" xval="0" yval="0">
           <Alias>geometric-constraint</Alias>
           <Name>Geometric Constraint</Name>
           <ToolbarButton>
@@ -9686,7 +9686,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="dimensional-constraint" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbDimensionalConstraint" xval="0" yval="0">
           <Alias>dimensional-constraint</Alias>
           <Name>Dimensional Constraint</Name>
           <ToolbarButton>
@@ -9736,7 +9736,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="surface-creation" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbSurfaceCreation" xval="0" yval="0">
           <Alias>surface-creation</Alias>
           <Name>Surface Creation</Name>
           <ToolbarButton>
@@ -9746,12 +9746,12 @@
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="loft-mo-su"/>
+              <MacroRef MenuMacroID="loft_mo_su"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="sweep-mo-su"/>
+              <MacroRef MenuMacroID="sweep_mo_su"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
@@ -9761,12 +9761,12 @@
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="extrude-mo-su"/>
+              <MacroRef MenuMacroID="extrude_mo_su"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="revolve-mo-su"/>
+              <MacroRef MenuMacroID="revolve_mo_su"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton IsSeparator="true"/>
@@ -9788,12 +9788,12 @@
           <ToolbarButton IsSeparator="true"/>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="surfaceassociativity-toggle"/>
+              <MacroRef MenuMacroID="surfaceassociativity_toggle"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="surfacemodelingmode-toggle"/>
+              <MacroRef MenuMacroID="surfacemodelingmode_toggle"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton IsSeparator="true"/>
@@ -9803,7 +9803,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="surface-editing" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbSurfaceEditing" xval="0" yval="0">
           <Alias>surface-editing</Alias>
           <Name>Surface Editing</Name>
           <ToolbarButton>
@@ -9844,26 +9844,26 @@
           <ToolbarButton IsSeparator="true"/>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="surfaceautotrim-toggle"/>
+              <MacroRef MenuMacroID="surfaceautotrim_toggle"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="projectgeometry-ucs"/>
+              <MacroRef MenuMacroID="projectgeometry_ucs"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="projectgeometry-view"/>
+              <MacroRef MenuMacroID="projectgeometry_view"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="projectgeometry-points"/>
+              <MacroRef MenuMacroID="projectgeometry_points"/>
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="surface-analysis" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbSurfaceAnalysis" xval="0" yval="0">
           <Alias>surface-analysis</Alias>
           <Name>Surface Analysis</Name>
           <ToolbarButton>
@@ -9887,7 +9887,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="control-vertices" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbControlVertices" xval="0" yval="0">
           <Alias>control-vertices</Alias>
           <Name>Control Vertices</Name>
           <ToolbarButton>
@@ -9928,42 +9928,42 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="smooth-mesh-primitives" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbSmoothMeshPrimitives" xval="0" yval="0">
           <Alias>smooth-mesh-primitives</Alias>
           <Name>Smooth Mesh Primitives</Name>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="mesh-box"/>
+              <MacroRef MenuMacroID="mesh_box"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="mesh-cylinder"/>
+              <MacroRef MenuMacroID="mesh_cylinder"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="mesh-cone"/>
+              <MacroRef MenuMacroID="mesh_cone"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="mesh-sphere"/>
+              <MacroRef MenuMacroID="mesh_sphere"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="mesh-pyramid"/>
+              <MacroRef MenuMacroID="mesh_pyramid"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="mesh-wedge"/>
+              <MacroRef MenuMacroID="mesh_wedge"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="mesh-torus"/>
+              <MacroRef MenuMacroID="mesh_torus"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton IsSeparator="true"/>
@@ -9994,7 +9994,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="smooth-mesh" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbSmoothMesh" xval="0" yval="0">
           <Alias>smooth-mesh</Alias>
           <Name>Smooth Mesh</Name>
           <ToolbarButton>
@@ -10078,7 +10078,7 @@
             <FlyoutName>Convert Options</FlyoutName>
           </ToolbarFlyout>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="create-points" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbCreatePoints" xval="0" yval="0">
           <Alias>create-points</Alias>
           <Name>Create Points</Name>
           <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-points-miscellaneous">
@@ -10111,7 +10111,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="civil-ground-data" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbCivilGroundData" xval="0" yval="0">
           <Alias>civil-ground-data</Alias>
           <Name>Civil Ground Data</Name>
           <ToolbarButton>
@@ -10131,7 +10131,7 @@
             <FlyoutName>Surfaces</FlyoutName>
           </ToolbarFlyout>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="alignments-profiles" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbAlignmentsProfiles" xval="0" yval="0">
           <Alias>alignments-profiles</Alias>
           <Name>Alignments &amp; Profiles</Name>
           <ToolbarButton>
@@ -10181,7 +10181,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="corridors-sections" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbCorridorsSections" xval="0" yval="0">
           <Alias>corridors-sections</Alias>
           <Name>Corridors &amp; Sections</Name>
           <ToolbarButton>
@@ -10232,7 +10232,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="pipe-networks" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbPipeNetworks" xval="0" yval="0">
           <Alias>pipe-networks</Alias>
           <Name>Pipe Networks</Name>
           <ToolbarButton>
@@ -10246,7 +10246,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-circle" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyCircle" xval="0" yval="0">
           <Alias>fly-circle</Alias>
           <Name>Circle</Name>
           <ToolbarButton>
@@ -10256,90 +10256,90 @@
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="circle-cd"/>
+              <MacroRef MenuMacroID="circle_cd"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="circle-2p"/>
+              <MacroRef MenuMacroID="circle_2p"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="circle-3p"/>
+              <MacroRef MenuMacroID="circle_3p"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="circle-ttr"/>
+              <MacroRef MenuMacroID="circle_ttr"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="circle-ttt"/>
+              <MacroRef MenuMacroID="circle_ttt"/>
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-arc" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyArc" xval="0" yval="0">
           <Alias>fly-arc</Alias>
           <Name>Arc</Name>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-3p"/>
+              <MacroRef MenuMacroID="arc_3p"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-sce"/>
+              <MacroRef MenuMacroID="arc_sce"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-sca"/>
+              <MacroRef MenuMacroID="arc_sca"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-scl"/>
+              <MacroRef MenuMacroID="arc_scl"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-sea"/>
+              <MacroRef MenuMacroID="arc_sea"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-sed"/>
+              <MacroRef MenuMacroID="arc_sed"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-ser"/>
+              <MacroRef MenuMacroID="arc_ser"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-cse"/>
+              <MacroRef MenuMacroID="arc_cse"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-csa"/>
+              <MacroRef MenuMacroID="arc_csa"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-csl"/>
+              <MacroRef MenuMacroID="arc_csl"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="arc-cont"/>
+              <MacroRef MenuMacroID="arc_cont"/>
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-rectangle" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyRectangle" xval="0" yval="0">
           <Alias>fly-rectangle</Alias>
           <Name>Rectangle</Name>
           <ToolbarButton>
@@ -10349,16 +10349,16 @@
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="rect-rot"/>
+              <MacroRef MenuMacroID="rect_rot"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="rect-cen"/>
+              <MacroRef MenuMacroID="rect_cen"/>
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-polygon" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPolygon" xval="0" yval="0">
           <Alias>fly-polygon</Alias>
           <Name>Polygon</Name>
           <ToolbarButton>
@@ -10368,21 +10368,21 @@
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="poly-c"/>
+              <MacroRef MenuMacroID="poly_c"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="poly-e"/>
+              <MacroRef MenuMacroID="poly_e"/>
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-ellipse" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyEllipse" xval="0" yval="0">
           <Alias>fly-ellipse</Alias>
           <Name>Ellipse</Name>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="ellipse-center"/>
+              <MacroRef MenuMacroID="ellipse_center"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
@@ -10392,11 +10392,11 @@
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="ellipse-arc"/>
+              <MacroRef MenuMacroID="ellipse_arc"/>
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-hatch" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyHatch" xval="0" yval="0">
           <Alias>fly-hatch</Alias>
           <Name>Hatch</Name>
           <ToolbarButton>
@@ -10415,26 +10415,26 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-revcloud" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyRevcloud" xval="0" yval="0">
           <Alias>fly-revcloud</Alias>
           <Name>Revision Cloud</Name>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="revcloud-rectangular"/>
+              <MacroRef MenuMacroID="revcloud_rectangular"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="revcloud-polygonal"/>
+              <MacroRef MenuMacroID="revcloud_polygonal"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="revcloud-freehand"/>
+              <MacroRef MenuMacroID="revcloud_freehand"/>
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-array" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyArray" xval="0" yval="0">
           <Alias>fly-array</Alias>
           <Name>Array</Name>
           <ToolbarButton>
@@ -10453,7 +10453,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-paste" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPaste" xval="0" yval="0">
           <Alias>fly-paste</Alias>
           <Name>Paste</Name>
           <ToolbarButton>
@@ -10482,7 +10482,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-measure" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyMeasure" xval="0" yval="0">
           <Alias>fly-measure</Alias>
           <Name>Measure</Name>
           <ToolbarButton>
@@ -10506,7 +10506,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-primitives" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPrimitives" xval="0" yval="0">
           <Alias>fly-primitives</Alias>
           <Name>Solid Primitives</Name>
           <ToolbarButton>
@@ -10550,7 +10550,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-solid-edges" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlySolidEdges" xval="0" yval="0">
           <Alias>fly-solid-edges</Alias>
           <Name>Edges</Name>
           <ToolbarButton>
@@ -10565,70 +10565,70 @@
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="solidedit-edge-color"/>
+              <MacroRef MenuMacroID="solidedit_edge_color"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="solidedit-edge-copy"/>
+              <MacroRef MenuMacroID="solidedit_edge_copy"/>
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-solid-faces" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlySolidFaces" xval="0" yval="0">
           <Alias>fly-solid-faces</Alias>
           <Name>Faces</Name>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="solidedit-face-extrude"/>
+              <MacroRef MenuMacroID="solidedit_face_extrude"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="solidedit-face-taper"/>
+              <MacroRef MenuMacroID="solidedit_face_taper"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="solidedit-face-move"/>
+              <MacroRef MenuMacroID="solidedit_face_move"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="solidedit-face-copy"/>
+              <MacroRef MenuMacroID="solidedit_face_copy"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="solidedit-face-offset"/>
+              <MacroRef MenuMacroID="solidedit_face_offset"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="solidedit-face-delete"/>
+              <MacroRef MenuMacroID="solidedit_face_delete"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="solidedit-face-rotate"/>
+              <MacroRef MenuMacroID="solidedit_face_rotate"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="solidedit-face-color"/>
+              <MacroRef MenuMacroID="solidedit_face_color"/>
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-solid-body" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlySolidBody" xval="0" yval="0">
           <Alias>fly-solid-body</Alias>
           <Name>Body</Name>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="solidedit-body-separate"/>
+              <MacroRef MenuMacroID="solidedit_body_separate"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="solidedit-body-clean"/>
+              <MacroRef MenuMacroID="solidedit_body_clean"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
@@ -10638,35 +10638,35 @@
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="solidedit-body-check"/>
+              <MacroRef MenuMacroID="solidedit_body_check"/>
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-mesh-convert" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyMeshConvert" xval="0" yval="0">
           <Alias>fly-mesh-convert</Alias>
           <Name>Convert Options</Name>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="smoothmeshconvert-0"/>
+              <MacroRef MenuMacroID="smoothmeshconvert_0"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="smoothmeshconvert-1"/>
+              <MacroRef MenuMacroID="smoothmeshconvert_1"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="smoothmeshconvert-2"/>
+              <MacroRef MenuMacroID="smoothmeshconvert_2"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="smoothmeshconvert-3"/>
+              <MacroRef MenuMacroID="smoothmeshconvert_3"/>
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-civil-surfaces" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyCivilSurfaces" xval="0" yval="0">
           <Alias>fly-civil-surfaces</Alias>
           <Name>Surfaces</Name>
           <ToolbarButton>
@@ -10710,31 +10710,31 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-zoom" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyZoom" xval="0" yval="0">
           <Alias>fly-zoom</Alias>
           <Name>Zoom (Standard)</Name>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-window"/>
+              <MacroRef MenuMacroID="zoom_window"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-in"/>
+              <MacroRef MenuMacroID="zoom_in"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-out"/>
+              <MacroRef MenuMacroID="zoom_out"/>
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton>
             <MenuItem>
-              <MacroRef MenuMacroID="zoom-extents"/>
+              <MacroRef MenuMacroID="zoom_extents"/>
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-insert-underlay" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyInsertUnderlay" xval="0" yval="0">
           <Alias>fly-insert-underlay</Alias>
           <Name>Attach</Name>
           <ToolbarButton>
@@ -10763,7 +10763,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-points-miscellaneous" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPointsMiscellaneous" xval="0" yval="0">
           <Alias>fly-points-miscellaneous</Alias>
           <Name>Miscellaneous</Name>
           <ToolbarButton>
@@ -10847,7 +10847,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-points-intersections" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPointsIntersections" xval="0" yval="0">
           <Alias>fly-points-intersections</Alias>
           <Name>Intersections</Name>
           <ToolbarButton>
@@ -10916,7 +10916,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-points-alignments" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPointsAlignments" xval="0" yval="0">
           <Alias>fly-points-alignments</Alias>
           <Name>Alignments</Name>
           <ToolbarButton>
@@ -10955,7 +10955,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-points-surface" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPointsSurface" xval="0" yval="0">
           <Alias>fly-points-surface</Alias>
           <Name>Surface</Name>
           <ToolbarButton>
@@ -10979,7 +10979,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-points-slope" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPointsSlope" xval="0" yval="0">
           <Alias>fly-points-slope</Alias>
           <Name>Slope</Name>
           <ToolbarButton>
@@ -10998,7 +10998,7 @@
             </MenuItem>
           </ToolbarButton>
         </Toolbar>
-        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="fly-points-interpolate" xval="0" yval="0">
+        <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPointsInterpolate" xval="0" yval="0">
           <Alias>fly-points-interpolate</Alias>
           <Name>Interpolate</Name>
           <ToolbarButton>
@@ -11045,7 +11045,7 @@
       </ToolbarRoot>
       <RibbonRoot>
         <RibbonTabSourceCollection>
-          <RibbonTabSource UID="MyTools" Text="My Tools">
+          <RibbonTabSource UID="rtMyTools" Text="My Tools">
             <Name>My Tools</Name>
           </RibbonTabSource>
         </RibbonTabSourceCollection>

@@ -885,9 +885,9 @@ mod tests {
         use super::super::MenuItem;
         let mut user = CuiFile::default();
         let r = resolved(&user);
-        let file_len = r.menu("file").unwrap().items.len();
+        let file_len = r.menu("mnFile").unwrap().items.len();
         // After the first File item.
-        let path = ("file".to_string(), vec![0]);
+        let path = ("mnFile".to_string(), vec![0]);
         let tool = MenuItem::Item(super::super::Tool {
             id: "x".into(),
             title: "PDF export".into(),
@@ -897,13 +897,13 @@ mod tests {
         let at = insert_menu_entry(&mut user, &r, &path, tool).unwrap();
         assert_eq!(at.1, [1]);
         let r = resolved(&user);
-        assert_eq!(r.menu("file").unwrap().items.len(), file_len + 1);
+        assert_eq!(r.menu("mnFile").unwrap().items.len(), file_len + 1);
         assert!(matches!(menu_entry(&r, &at), Some(MenuItem::Item(t)) if t.command == "EXPORTPDF"));
         // Into a submenu.
         let sub = insert_menu_entry(
             &mut user,
             &r,
-            &("file".into(), vec![]),
+            &("mnFile".into(), vec![]),
             MenuItem::Sub(Default::default()),
         )
         .unwrap();
@@ -917,10 +917,10 @@ mod tests {
         delete_menu_entry(&mut user, &r, &moved).unwrap();
         let r = resolved(&user);
         assert_eq!(
-            delete_menu_entry(&mut user, &r, &("file".into(), vec![])),
+            delete_menu_entry(&mut user, &r, &("mnFile".into(), vec![])),
             Err(EditError::Shipped)
         );
-        assert!(revert_menu(&mut user, "file"));
+        assert!(revert_menu(&mut user, "mnFile"));
         let r = resolved(&user);
         let alias = append_menu(&mut user, &r, "&Mine").unwrap();
         assert_eq!(alias, "mnMine");
@@ -1019,12 +1019,12 @@ mod tests {
             Some(MenuItem::Sub(s)) => s.title.clone(),
             _ => String::new(),
         };
-        let first = title(&r, &("file".into(), vec![0]));
+        let first = title(&r, &("mnFile".into(), vec![0]));
         let to = move_menu_entry_to(
             &mut user,
             &r,
-            &("file".into(), vec![0]),
-            &("file".into(), vec![2]),
+            &("mnFile".into(), vec![0]),
+            &("mnFile".into(), vec![2]),
         )
         .unwrap();
         assert_eq!(to.1, [2]);
@@ -1033,7 +1033,7 @@ mod tests {
         let sub = insert_menu_entry(
             &mut user,
             &r,
-            &("file".into(), vec![]),
+            &("mnFile".into(), vec![]),
             MenuItem::Sub(super::super::Menu {
                 title: "Sub".into(),
                 ..Default::default()
@@ -1046,7 +1046,7 @@ mod tests {
         assert_eq!(title(&resolved(&user), &inside), first);
         // A submenu does not go into itself.
         let r = resolved(&user);
-        let sub_now = ("file".to_string(), vec![sub.1[0] - 1]);
+        let sub_now = ("mnFile".to_string(), vec![sub.1[0] - 1]);
         assert!(move_menu_entry_to(&mut user, &r, &sub_now, &inside).is_err());
 
         // The QAT.

@@ -986,7 +986,7 @@ mod shortcut_menus {
             let Some(MenuItem::Sub(clip)) = menu
                 .items
                 .iter()
-                .find(|i| matches!(i, MenuItem::Sub(s) if s.alias == "Clipboard"))
+                .find(|i| matches!(i, MenuItem::Sub(s) if s.alias == "mnClipboard"))
             else {
                 panic!("Clipboard");
             };
