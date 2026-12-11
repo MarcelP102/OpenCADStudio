@@ -8,7 +8,7 @@
 //!     <WorkspaceRoot>
 //!       <WorkspaceConfigRoot>…the workspaces' names…</WorkspaceConfigRoot>
 //!       <Workspace UID="wsClassic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
-//!         <Name>classic</Name>
+//!         <Name>Classic</Name>
 //!         <WSPopRoot><WSPop Display="1" pUID="mnFile"/></WSPopRoot>
 //!         <WSToolbarRoot><WSToolbar Display="1" pUID="tbDraw" ToolbarOrient="left" dockrow="0" dockcolumn="0"/></WSToolbarRoot>
 //!         <WSRibbonRoot><WSRibbonTabSourceReference TabId="rtMyTools"/></WSRibbonRoot>
@@ -35,9 +35,9 @@
 //!       </PopMenuRoot>
 //!       <ToolbarRoot>
 //!         <Toolbar ToolbarOrient="left" ToolbarVisible="show" rows="1" UID="tbDraw" xval="0" yval="0">
-//!           <Alias>draw</Alias><Name>Draw</Name>
+//!           <Alias>TB_Draw</Alias><Name>Draw</Name>
 //!           <ToolbarButton><MenuItem><MacroRef MenuMacroID="line"/></MenuItem></ToolbarButton>
-//!           <ToolbarFlyout UseOwnIcon="false" pTargetAlias="draw-circle"><FlyoutName>Circle</FlyoutName></ToolbarFlyout>
+//!           <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyCircle"><FlyoutName>Circle</FlyoutName></ToolbarFlyout>
 //!           <ToolbarButton IsSeparator="true"/>
 //!           <ToolbarControl Control="LayerControl"/>
 //!         </Toolbar>

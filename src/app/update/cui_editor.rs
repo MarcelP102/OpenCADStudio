@@ -968,7 +968,7 @@ impl OpenCADStudio {
                     return Ok(Task::none());
                 };
                 // It opens the Zoom flyout's toolbar until another is picked.
-                let target = "fly-zoom";
+                let target = "TB_FlyZoom";
                 let flyout = edit::new_flyout(self.cui.resolved(), &alias, target);
                 self.append_item(flyout);
             }
@@ -1720,12 +1720,12 @@ mod tests {
                 .unwrap_or_default()
         };
         let title = |cui: &crate::ui::cui::merge::Cui| {
-            cui.resolved().toolbar("draw").unwrap().title.clone()
+            cui.resolved().toolbar("TB_Draw").unwrap().title.clone()
         };
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         let shipped = title(&app.cui);
-        let _ = app.open_customize(Some("draw".into()));
+        let _ = app.open_customize(Some("TB_Draw".into()));
         send(&mut app, Msg::Title("Kept Back".into()));
         assert_eq!(title(draft(&app)), "Kept Back");
         assert_eq!(title(&app.cui), shipped);
@@ -1752,7 +1752,7 @@ mod tests {
         assert_eq!(title(&app.cui), "Kept Back");
 
         // Answered "Apply": in effect.
-        let _ = app.open_customize(Some("draw".into()));
+        let _ = app.open_customize(Some("TB_Draw".into()));
         send(&mut app, Msg::Title("Applied".into()));
         send(&mut app, Msg::Close);
         send(&mut app, Msg::CloseAnswer(Some(true)));
@@ -1760,7 +1760,7 @@ mod tests {
         assert_eq!(title(&app.cui), "Applied");
 
         // Nothing changed: it closes without asking.
-        let _ = app.open_customize(Some("draw".into()));
+        let _ = app.open_customize(Some("TB_Draw".into()));
         send(&mut app, Msg::Close);
         assert!(app.cui_editor.is_none());
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
@@ -1773,24 +1773,24 @@ mod tests {
         let _file = crate::app::update::customization_file_lock();
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
-        let _ = app.set_workspace("classic");
-        assert!(app.toolbar_layout().is_shown("draw"));
-        let _ = app.open_customize(Some("draw".into()));
+        let _ = app.set_workspace("Classic");
+        assert!(app.toolbar_layout().is_shown("TB_Draw"));
+        let _ = app.open_customize(Some("TB_Draw".into()));
         send(&mut app, Msg::AliasDraft("draw-renamed".into()));
         send(&mut app, Msg::AliasCommit);
-        assert!(app.toolbar_layout().is_shown("draw"));
+        assert!(app.toolbar_layout().is_shown("TB_Draw"));
         send(&mut app, Msg::Cancel);
         send(&mut app, Msg::CloseAnswer(Some(false)));
-        assert!(app.toolbar_layout().is_shown("draw"));
+        assert!(app.toolbar_layout().is_shown("TB_Draw"));
         assert!(!app.toolbar_layout().is_shown("draw-renamed"));
-        assert!(app.cui.resolved().toolbar("draw").is_some());
+        assert!(app.cui.resolved().toolbar("TB_Draw").is_some());
 
-        let _ = app.open_customize(Some("draw".into()));
+        let _ = app.open_customize(Some("TB_Draw".into()));
         send(&mut app, Msg::AliasDraft("draw-renamed".into()));
         send(&mut app, Msg::AliasCommit);
         send(&mut app, Msg::Ok);
         assert!(app.toolbar_layout().is_shown("draw-renamed"));
-        assert!(!app.toolbar_layout().is_shown("draw"));
+        assert!(!app.toolbar_layout().is_shown("TB_Draw"));
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
@@ -1801,26 +1801,26 @@ mod tests {
         let _file = crate::app::update::customization_file_lock();
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
-        let _ = app.open_customize(Some("draw".into()));
+        let _ = app.open_customize(Some("TB_Draw".into()));
         assert_eq!(app.active_modal, Some(crate::app::ModalKind::Cui));
         assert_eq!(
             app.cui_editor.as_ref().unwrap().toolbar.as_deref(),
-            Some("draw")
+            Some("TB_Draw")
         );
 
         editor(&mut app, Msg::ToolbarDraft("My Toolbar".into()));
         editor(&mut app, Msg::AppendToolbar);
-        assert!(app.toolbar_layout().is_shown("my-toolbar"));
+        assert!(app.toolbar_layout().is_shown("TB_MyToolbar"));
         editor(&mut app, Msg::CommandDraft("LINE".into()));
         editor(&mut app, Msg::AppendTool);
         editor(&mut app, Msg::AppendFlyout);
         editor(&mut app, Msg::AppendSeparator);
         editor(&mut app, Msg::AppendControl);
-        let toolbar = app.cui.resolved().toolbar("my-toolbar").cloned().unwrap();
+        let toolbar = app.cui.resolved().toolbar("TB_MyToolbar").cloned().unwrap();
         assert!(
             matches!(&toolbar.items[0], ToolbarItem::Tool(t) if crate::ui::cui::command::same_macro(&t.command, "LINE"))
         );
-        assert!(matches!(&toolbar.items[1], ToolbarItem::Flyout(f) if f.target == "fly-zoom"));
+        assert!(matches!(&toolbar.items[1], ToolbarItem::Flyout(f) if f.target == "TB_FlyZoom"));
         assert!(matches!(toolbar.items[2], ToolbarItem::Separator));
         assert!(matches!(toolbar.items[3], ToolbarItem::Control(_)));
 
@@ -1830,18 +1830,18 @@ mod tests {
         assert!(app.cui_editor.as_ref().unwrap().error.is_some());
 
         // A shipped toolbar: edited, then reverted.
-        editor(&mut app, Msg::SelectItem("draw".into(), 0));
+        editor(&mut app, Msg::SelectItem("TB_Draw".into(), 0));
         editor(&mut app, Msg::Delete);
-        assert!(app.cui.user().toolbar("draw").is_some());
-        editor(&mut app, Msg::SelectToolbar("draw".into()));
+        assert!(app.cui.user().toolbar("TB_Draw").is_some());
+        editor(&mut app, Msg::SelectToolbar("TB_Draw".into()));
         editor(&mut app, Msg::Revert);
-        assert!(app.cui.user().toolbar("draw").is_none());
+        assert!(app.cui.user().toolbar("TB_Draw").is_none());
 
         // The toolbar of one's own goes again.
-        editor(&mut app, Msg::SelectToolbar("my-toolbar".into()));
+        editor(&mut app, Msg::SelectToolbar("TB_MyToolbar".into()));
         editor(&mut app, Msg::Delete);
-        assert!(app.cui.resolved().toolbar("my-toolbar").is_none());
-        assert!(!app.toolbar_layout().is_shown("my-toolbar"));
+        assert!(app.cui.resolved().toolbar("TB_MyToolbar").is_none());
+        assert!(!app.toolbar_layout().is_shown("TB_MyToolbar"));
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
@@ -1852,13 +1852,14 @@ mod tests {
         let _file = crate::app::update::customization_file_lock();
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
-        let _ = app.open_customize(Some("draw".into()));
+        let _ = app.open_customize(Some("TB_Draw".into()));
         editor(&mut app, Msg::ToolbarDraft("Mine".into()));
         editor(&mut app, Msg::AppendToolbar);
         editor(&mut app, Msg::AppendControl);
-        editor(&mut app, Msg::SelectItem("mine".into(), 0));
+        editor(&mut app, Msg::SelectItem("TB_Mine".into(), 0));
         editor(&mut app, Msg::InsertBefore(Box::new(Msg::AppendSeparator)));
-        let items = |app: &OpenCADStudio| app.cui.resolved().toolbar("mine").unwrap().items.clone();
+        let items =
+            |app: &OpenCADStudio| app.cui.resolved().toolbar("TB_Mine").unwrap().items.clone();
         assert!(matches!(items(&app)[0], ToolbarItem::Separator));
         assert!(matches!(items(&app)[1], ToolbarItem::Control(_)));
         assert_eq!(app.cui_editor.as_ref().unwrap().item, Some(0));
@@ -1883,8 +1884,8 @@ mod tests {
     fn every_node_draws() {
         use crate::ui::window::cui_editor::Node;
         let mut app = OpenCADStudio::new_for_test();
-        let _ = app.open_customize(Some("draw".into()));
-        editor(&mut app, Msg::SelectItem("draw".into(), 0));
+        let _ = app.open_customize(Some("TB_Draw".into()));
+        editor(&mut app, Msg::SelectItem("TB_Draw".into(), 0));
         let _ = app.view_main();
         for node in Node::ALL {
             editor(&mut app, Msg::Node(node));
@@ -1953,10 +1954,10 @@ mod tests {
         let _ = app.view_main();
         editor(
             &mut app,
-            Msg::DropOn(TreeTarget::ToolbarItem("draw".into(), 0)),
+            Msg::DropOn(TreeTarget::ToolbarItem("TB_Draw".into(), 0)),
         );
         editor(&mut app, Msg::DragEnd);
-        let draw = app.cui.resolved().toolbar("draw").cloned().unwrap();
+        let draw = app.cui.resolved().toolbar("TB_Draw").cloned().unwrap();
         assert!(
             matches!(&draw.items[1], ToolbarItem::Tool(t) if crate::ui::cui::command::same_macro(&t.command, "CIRCLE"))
         );
@@ -1968,7 +1969,7 @@ mod tests {
         // A double-click adds after the picked item: the one just dropped.
         editor(&mut app, Msg::DragTool(tool("ARC")));
         editor(&mut app, Msg::AddTool(tool("ARC")));
-        let draw = app.cui.resolved().toolbar("draw").cloned().unwrap();
+        let draw = app.cui.resolved().toolbar("TB_Draw").cloned().unwrap();
         assert!(
             matches!(&draw.items[2], ToolbarItem::Tool(t) if crate::ui::cui::command::same_macro(&t.command, "ARC"))
         );
@@ -2039,10 +2040,13 @@ mod tests {
             &mut app,
             Msg::RightAt(iced::Point::new(40.0, 120.0), iced::Size::new(700.0, 600.0)),
         );
-        send(&mut app, Msg::TreeMenu(TreeTarget::Toolbar("draw".into())));
+        send(
+            &mut app,
+            Msg::TreeMenu(TreeTarget::Toolbar("TB_Draw".into())),
+        );
         let state = app.cui_editor.as_ref().unwrap();
-        assert_eq!(state.toolbar.as_deref(), Some("draw"));
-        assert_eq!(state.tree_menu, Some(TreeTarget::Toolbar("draw".into())));
+        assert_eq!(state.toolbar.as_deref(), Some("TB_Draw"));
+        assert_eq!(state.tree_menu, Some(TreeTarget::Toolbar("TB_Draw".into())));
         assert_eq!(state.menu_at, Some(iced::Point::new(40.0, 120.0)));
         let _ = app.view_main();
 
@@ -2070,7 +2074,7 @@ mod tests {
         );
         let _ = app.view_main();
         send(&mut app, Msg::DialogOk);
-        let draw = draft(&app).resolved().toolbar("draw").cloned().unwrap();
+        let draw = draft(&app).resolved().toolbar("TB_Draw").cloned().unwrap();
         let ToolbarItem::Tool(ring) = draw.items.last().unwrap() else {
             panic!("a tool at the end of Draw");
         };
@@ -2111,13 +2115,13 @@ mod tests {
             command: "LINE".into(),
             ..ToolDraft::default()
         };
-        send(&mut app, Msg::SelectToolbar("draw".into()));
+        send(&mut app, Msg::SelectToolbar("TB_Draw".into()));
         send(&mut app, Msg::DragTool(line));
         send(
             &mut app,
-            Msg::DropOn(TreeTarget::ToolbarItem("draw".into(), 0)),
+            Msg::DropOn(TreeTarget::ToolbarItem("TB_Draw".into(), 0)),
         );
-        let draw = draft(&app).resolved().toolbar("draw").cloned().unwrap();
+        let draw = draft(&app).resolved().toolbar("TB_Draw").cloned().unwrap();
         assert!(matches!(&draw.items[1], ToolbarItem::Tool(t) if t.title == "My Line"));
         assert!(app.cui_editor.as_ref().unwrap().drag.is_none());
 
@@ -2186,13 +2190,13 @@ mod tests {
         let _ = crate::ui::cui::store::save_user(&Default::default());
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
-        let _ = app.open_customize(Some("draw".into()));
+        let _ = app.open_customize(Some("TB_Draw".into()));
         editor(&mut app, Msg::ToolbarDraft("Mine".into()));
         editor(&mut app, Msg::AppendToolbar);
         let list = crate::ui::cui::changes::changes(&app.cui);
         let mine = list
             .iter()
-            .find(|c| c.part == Part::Toolbar("mine".into()))
+            .find(|c| c.part == Part::Toolbar("TB_Mine".into()))
             .expect("the new toolbar is listed");
         assert_eq!(mine.kind, Kind::Added);
 
@@ -2203,13 +2207,13 @@ mod tests {
         assert!(app.cui_editor.as_ref().unwrap().manage.unchecked.is_empty());
         send(
             &mut app,
-            Msg::ManageCheck(Part::Toolbar("mine".into()), false),
+            Msg::ManageCheck(Part::Toolbar("TB_Mine".into()), false),
         );
         send(&mut app, Msg::ManageOk);
         assert!(app.cui_editor.as_ref().unwrap().dialog.is_none());
-        assert!(draft(&app).resolved().toolbar("mine").is_none());
+        assert!(draft(&app).resolved().toolbar("TB_Mine").is_none());
         send(&mut app, Msg::Apply);
-        assert!(app.cui.resolved().toolbar("mine").is_none());
+        assert!(app.cui.resolved().toolbar("TB_Mine").is_none());
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
@@ -2243,22 +2247,29 @@ mod tests {
         use crate::ui::cui::MenuItem;
         use crate::ui::window::cui_editor::Node;
         let mut app = OpenCADStudio::new_for_test();
-        let _ = app.open_customize(Some("draw".into()));
-        let draw = |app: &OpenCADStudio| app.cui.resolved().toolbar("draw").cloned().unwrap().items;
+        let _ = app.open_customize(Some("TB_Draw".into()));
+        let draw = |app: &OpenCADStudio| {
+            app.cui
+                .resolved()
+                .toolbar("TB_Draw")
+                .cloned()
+                .unwrap()
+                .items
+        };
         let before = draw(&app);
         // Pressed and let go on itself: picked, nothing moves.
-        editor(&mut app, Msg::SelectItem("draw".into(), 0));
+        editor(&mut app, Msg::SelectItem("TB_Draw".into(), 0));
         editor(
             &mut app,
-            Msg::DropOn(TreeTarget::ToolbarItem("draw".into(), 0)),
+            Msg::DropOn(TreeTarget::ToolbarItem("TB_Draw".into(), 0)),
         );
         assert_eq!(draw(&app), before);
         assert_eq!(app.cui_editor.as_ref().unwrap().item, Some(0));
         // Dragged down onto the third: after it.
-        editor(&mut app, Msg::SelectItem("draw".into(), 0));
+        editor(&mut app, Msg::SelectItem("TB_Draw".into(), 0));
         editor(
             &mut app,
-            Msg::DropOn(TreeTarget::ToolbarItem("draw".into(), 2)),
+            Msg::DropOn(TreeTarget::ToolbarItem("TB_Draw".into(), 2)),
         );
         editor(&mut app, Msg::DragEnd);
         assert_eq!(draw(&app)[2], before[0]);
@@ -2411,8 +2422,8 @@ mod tests {
         // Workspaces: the one in use follows a toolbar taken out, once
         // applied.
         editor(&mut app, Msg::Node(Node::Workspaces));
-        let _ = app.set_workspace("classic");
-        let alias = app.cui.resolved().workspace("classic").unwrap().toolbars[0]
+        let _ = app.set_workspace("Classic");
+        let alias = app.cui.resolved().workspace("Classic").unwrap().toolbars[0]
             .alias
             .clone();
         assert!(app.toolbar_layout().is_shown(&alias));
@@ -2421,21 +2432,21 @@ mod tests {
         use crate::ui::cui::edit_workspace::WsList;
         editor(
             &mut app,
-            ws(WsEdit::Remove("classic".into(), WsList::Toolbars, 0)),
+            ws(WsEdit::Remove("Classic".into(), WsList::Toolbars, 0)),
         );
         editor(&mut app, Msg::Apply);
         assert!(!app.toolbar_layout().is_shown(&alias));
         assert!(!app
             .cui
             .resolved()
-            .workspace("classic")
+            .workspace("Classic")
             .unwrap()
             .toolbars
             .iter()
             .any(|t| t.alias == alias));
         editor(
             &mut app,
-            ws(WsEdit::Add("classic".into(), WsList::Toolbars, Some(0))),
+            ws(WsEdit::Add("Classic".into(), WsList::Toolbars, Some(0))),
         );
         editor(&mut app, ws(WsEdit::RefId(alias.clone())));
         editor(&mut app, Msg::Apply);

@@ -1,6 +1,7 @@
 //! The IDs of a customization file's elements. Each starts with a prefix
 //! that says what it is, then its name in CamelCase: `wsClassic`,
-//! `tbDraw`, `mnFile`, `cmDefault`, `rtMyTools`, `rpLayers`. Commands are
+//! `tbDraw`, `mnFile`, `cmDefault`, `rtMyTools`, `rpLayers`; a toolbar's
+//! alias is `TB_` and its name (`TB_Draw`). Commands are
 //! named after what they run, in lower case with `_` between the words
 //! (`zoom_in`). A file made elsewhere keeps the IDs it has.
 
@@ -101,6 +102,13 @@ pub fn new_command_id(text: &str, taken: impl Fn(&str) -> bool) -> String {
     numbered(base, "_", taken)
 }
 
+/// The alias that goes with toolbar ID `uid`: `TB_` and the rest of it
+/// (`tbMyToolbar` → `TB_MyToolbar`).
+pub fn toolbar_alias(uid: &str) -> String {
+    let name = uid.strip_prefix(IdKind::Toolbar.prefix()).unwrap_or(uid);
+    format!("TB_{name}")
+}
+
 /// The ID of the right-click menu with fixed name `alias` (`CMDEFAULT` →
 /// `cmDefault`, `OBJECTS_LINE` → `cmObjectsLine`, the snap menu `POP0` →
 /// `cmSnap`).
@@ -183,5 +191,11 @@ mod tests {
         assert_eq!(kind_of("mnFile"), Some(IdKind::Menu));
         assert_eq!(kind_of("table"), None);
         assert_eq!(kind_of("rpx"), None);
+    }
+
+    #[test]
+    fn a_toolbar_alias_is_tb_and_its_name() {
+        assert_eq!(toolbar_alias("tbStyles"), "TB_Styles");
+        assert_eq!(toolbar_alias("tbMyToolbar2"), "TB_MyToolbar2");
     }
 }

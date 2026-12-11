@@ -323,14 +323,14 @@ fn a_workspace_seeds_its_layout() {
     let workspace = Workspace {
         toolbars: vec![
             WorkspaceToolbar {
-                alias: "draw".into(),
+                alias: "TB_Draw".into(),
                 pos: ToolbarPos::Left,
                 row: 3,
                 offset: 0.0,
                 ..WorkspaceToolbar::default()
             },
             WorkspaceToolbar {
-                alias: "zoom".into(),
+                alias: "TB_Zoom".into(),
                 pos: ToolbarPos::Floating,
                 x: 40.0,
                 y: 50.0,
@@ -340,9 +340,12 @@ fn a_workspace_seeds_its_layout() {
         ..Workspace::default()
     };
     let layout = ToolbarLayout::seed(&workspace);
-    assert_eq!(layout.placement("DRAW"), Some(docked(Side::Left, 0, 0.0)));
     assert_eq!(
-        layout.placement("zoom"),
+        layout.placement("TB_DRAW"),
+        Some(docked(Side::Left, 0, 0.0))
+    );
+    assert_eq!(
+        layout.placement("TB_Zoom"),
         Some(Placement::Floating {
             x: 40.0,
             y: 50.0,
@@ -399,7 +402,7 @@ fn reshaping_a_floating_toolbar_reflows_its_buttons() {
     use super::Edge;
     use crate::ui::cui::ButtonSize;
     use crate::ui::style::toolbar_metrics as tm;
-    let draw = main_cui().toolbar("draw").expect("draw");
+    let draw = main_cui().toolbar("TB_Draw").expect("TB_Draw");
     let size = ButtonSize::Small;
     let one_line = frame_size(draw, size, 0);
     let button = tm::button(size);
@@ -424,7 +427,7 @@ fn reshaping_a_floating_toolbar_reflows_its_buttons() {
     let cols = resized_cols(draw, size, Edge::Right, bounds, Point::new(width, 0.0));
     assert!(frame_size(draw, size, cols).width <= width - 10.0 + 0.5);
     // A toolbar with a control keeps one line.
-    let layers = main_cui().toolbar("layers").expect("layers");
+    let layers = main_cui().toolbar("TB_Layers").expect("TB_Layers");
     assert_eq!(frame_size(layers, size, 1), frame_size(layers, size, 0));
 }
 
@@ -438,12 +441,12 @@ mod flyouts {
 
     fn circle_flyout() -> Flyout {
         main_cui()
-            .toolbar("draw")
+            .toolbar("TB_Draw")
             .unwrap()
             .items
             .iter()
             .find_map(|item| match item {
-                ToolbarItem::Flyout(f) if f.target == "fly-circle" => Some(f.clone()),
+                ToolbarItem::Flyout(f) if f.target == "TB_FlyCircle" => Some(f.clone()),
                 _ => None,
             })
             .expect("Draw has a Circle flyout")
@@ -460,7 +463,7 @@ mod flyouts {
             .unwrap(),
             "CIRCLE"
         );
-        last.insert(flyout.id.clone(), "fly-circle.circle_ttr".to_string());
+        last.insert(flyout.id.clone(), "TB_FlyCircle.circle_ttr".to_string());
         assert_eq!(
             crate::ui::cui::xml::macro_command(
                 &flyout_face(main_cui(), &flyout, &last).unwrap().command
@@ -482,8 +485,8 @@ mod flyouts {
     #[test]
     fn a_short_press_runs_the_face_and_a_long_one_opens_the_list() {
         let key = FlyoutKey {
-            toolbar: "draw".into(),
-            flyout: "draw.fly-circle".into(),
+            toolbar: "TB_Draw".into(),
+            flyout: "TB_Draw.fly-circle".into(),
         };
         let face = FlyoutFace {
             id: "x".into(),
@@ -536,11 +539,11 @@ mod right_click_menu {
         assert!(groups[0]
             .1
             .iter()
-            .any(|(alias, _)| alias.starts_with("fly-")));
+            .any(|(alias, _)| alias.starts_with("TB_Fly")));
 
         let mut layout = ToolbarLayout::default();
         layout.show(
-            "draw",
+            "TB_Draw",
             Placement::Docked {
                 side: Side::Left,
                 row: 0,
@@ -553,7 +556,7 @@ mod right_click_menu {
                 crate::ui::dock::PanelId::Properties,
                 true,
             )],
-            workspaces: ["ribbon", "classic"]
+            workspaces: ["Ribbon", "Classic"]
                 .into_iter()
                 .map(|name| crate::ui::cui::SwitchItem {
                     name: name.into(),
@@ -561,7 +564,7 @@ mod right_click_menu {
                     description: String::new(),
                 })
                 .collect(),
-            workspace: "classic".into(),
+            workspace: "Classic".into(),
             menu_bar: true,
             status_bar: false,
             size: ButtonSize::Large,
@@ -675,13 +678,13 @@ fn an_unplaced_floating_toolbar_floats_over_the_drawing() {
         y: 0.0,
     };
     let workspace = Workspace {
-        toolbars: vec![unplaced("dimension"), unplaced("zoom")],
+        toolbars: vec![unplaced("TB_Dimension"), unplaced("TB_Zoom")],
         ..Default::default()
     };
     let layout = ToolbarLayout::seed(&workspace);
     let (x0, y0) = UNPLACED;
     assert_eq!(
-        layout.placement("dimension"),
+        layout.placement("TB_Dimension"),
         Some(Placement::Floating {
             x: x0,
             y: y0,
@@ -689,7 +692,7 @@ fn an_unplaced_floating_toolbar_floats_over_the_drawing() {
         })
     );
     assert_eq!(
-        layout.placement("zoom"),
+        layout.placement("TB_Zoom"),
         Some(Placement::Floating {
             x: x0 + UNPLACED_STEP,
             y: y0 + UNPLACED_STEP,

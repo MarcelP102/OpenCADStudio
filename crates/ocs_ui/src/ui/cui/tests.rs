@@ -86,7 +86,7 @@ fn sample() -> CuiFile {
         }],
         toolbars: vec![
             Toolbar {
-                alias: "draw".into(),
+                alias: "TB_Draw".into(),
                 uid: String::new(),
                 title: "Draw".into(),
                 pos: ToolbarPos::Left,
@@ -116,7 +116,7 @@ fn sample() -> CuiFile {
                     ToolbarItem::Flyout(Flyout {
                         id: "circle.more".into(),
                         title: "More".into(),
-                        target: "draw".into(),
+                        target: "TB_Draw".into(),
                         own_icon: Some(Image::Builtin("draw/circle".into())),
                     }),
                 ],
@@ -165,14 +165,14 @@ fn sample() -> CuiFile {
             menus: Some(vec![WsRef::new("edit"), WsRef::new("file")]),
             toolbars: vec![
                 WorkspaceToolbar {
-                    alias: "draw".into(),
+                    alias: "TB_Draw".into(),
                     pos: ToolbarPos::Left,
                     row: 1,
                     offset: 120.0,
                     ..WorkspaceToolbar::default()
                 },
                 WorkspaceToolbar {
-                    alias: "zoom".into(),
+                    alias: "TB_Zoom".into(),
                     pos: ToolbarPos::Floating,
                     x: 300.0,
                     y: 200.5,
@@ -339,7 +339,7 @@ fn every_item_kind_survives_a_round_trip() {
     let ToolbarItem::Tool(line) = &back.toolbars[0].items[0] else {
         panic!("a tool")
     };
-    assert_eq!(line.id, "draw.line");
+    assert_eq!(line.id, "TB_Draw.line");
 }
 
 #[test]
@@ -481,7 +481,7 @@ mod merging {
     fn base() -> CuiFile {
         CuiFile {
             group: "OCS".into(),
-            toolbars: vec![toolbar("draw", vec![line()]), toolbar("zoom", vec![])],
+            toolbars: vec![toolbar("TB_Draw", vec![line()]), toolbar("TB_Zoom", vec![])],
             ..CuiFile::default()
         }
     }
@@ -509,7 +509,7 @@ mod merging {
                         ..WorkspaceToolbar::default()
                     },
                     WorkspaceToolbar {
-                        alias: "draw".into(),
+                        alias: "TB_Draw".into(),
                         ..WorkspaceToolbar::default()
                     },
                 ],
@@ -530,7 +530,10 @@ mod merging {
     #[test]
     fn a_partial_is_prefixed_and_its_own_references_follow() {
         let cui = Cui::new(base(), vec![partial()], CuiFile::default());
-        assert_eq!(aliases(&cui), ["draw", "zoom", "ET:Blocks", "ET:more"]);
+        assert_eq!(
+            aliases(&cui),
+            ["TB_Draw", "TB_Zoom", "ET:Blocks", "ET:more"]
+        );
         let blocks = cui.resolved().toolbar("et:blocks").expect("prefixed");
         let ToolbarItem::Flyout(flyout) = &blocks.items[0] else {
             panic!("a flyout")
@@ -544,7 +547,7 @@ mod merging {
             .map(|t| t.alias.as_str())
             .collect();
         // A main toolbar it shows keeps its alias.
-        assert_eq!(shown, ["ET:Blocks", "draw"]);
+        assert_eq!(shown, ["ET:Blocks", "TB_Draw"]);
         assert_eq!(group_alias("ET", "et:x"), "et:x");
     }
 
@@ -552,7 +555,7 @@ mod merging {
     fn the_user_file_wins_and_unloading_removes_a_group() {
         let user = CuiFile {
             toolbars: vec![
-                toolbar("draw", vec![ToolbarItem::Separator]),
+                toolbar("TB_Draw", vec![ToolbarItem::Separator]),
                 toolbar("ET:Blocks", vec![]),
                 toolbar("mine", vec![line()]),
             ],
@@ -564,19 +567,19 @@ mod merging {
         let mut cui = Cui::new(base(), vec![partial()], user);
         let resolved = cui.resolved();
         assert_eq!(
-            resolved.toolbar("draw").unwrap().items,
+            resolved.toolbar("TB_Draw").unwrap().items,
             [ToolbarItem::Separator]
         );
         assert!(resolved.toolbar("ET:Blocks").unwrap().items.is_empty());
         assert_eq!(
             aliases(&cui),
-            ["draw", "zoom", "ET:Blocks", "ET:more", "mine"]
+            ["TB_Draw", "TB_Zoom", "ET:Blocks", "ET:more", "mine"]
         );
         assert_eq!(cui.resolved().qat.as_ref().unwrap().items.len(), 1);
 
         assert!(cui.unload_partial("et"));
         // The user's override of a partial toolbar stays, the rest goes.
-        assert_eq!(aliases(&cui), ["draw", "zoom", "ET:Blocks", "mine"]);
+        assert_eq!(aliases(&cui), ["TB_Draw", "TB_Zoom", "ET:Blocks", "mine"]);
         assert!(!cui.unload_partial("et"));
 
         // Loading a group again replaces it.
@@ -893,7 +896,7 @@ mod commands {
         let cui = Cui::new(main_cui().clone(), Vec::new(), user);
         let resolved = cui.resolved();
         let ToolbarItem::Tool(button) = resolved
-            .toolbar("standard")
+            .toolbar("TB_Standard")
             .and_then(|t| {
                 t.items
                     .iter()
@@ -1167,23 +1170,23 @@ mod toolbar_ids {
     #[test]
     fn a_toolbar_keeps_its_id_apart_from_its_alias() {
         let mut file = CuiFile {
-            toolbars: vec![bar("draw", "tbDraw")],
+            toolbars: vec![bar("TB_Draw", "tbDraw")],
             ..CuiFile::default()
         };
         file.workspaces.push(Workspace::named("w", "w"));
         file.workspaces[0].toolbars.push(WorkspaceToolbar {
-            alias: "draw".into(),
+            alias: "TB_Draw".into(),
             ..WorkspaceToolbar::default()
         });
         let text = write(&file);
         assert!(text.contains(r#"UID="tbDraw""#), "{text}");
-        assert!(text.contains("<Alias>draw</Alias>"), "{text}");
+        assert!(text.contains("<Alias>TB_Draw</Alias>"), "{text}");
         assert!(text.contains(r#"pUID="tbDraw""#), "{text}");
         let back = read(&text).expect("reads");
         assert_eq!(back.toolbars[0].uid, "tbDraw");
-        assert_eq!(back.toolbars[0].alias, "draw");
-        assert_eq!(back.workspaces[0].toolbars[0].alias, "draw");
-        assert!(back.toolbar("tbDraw").is_some() && back.toolbar("DRAW").is_some());
+        assert_eq!(back.toolbars[0].alias, "TB_Draw");
+        assert_eq!(back.workspaces[0].toolbars[0].alias, "TB_Draw");
+        assert!(back.toolbar("tbDraw").is_some() && back.toolbar("TB_DRAW").is_some());
     }
 
     /// A workspace of the user's file that names a toolbar of the main file
@@ -1191,7 +1194,7 @@ mod toolbar_ids {
     #[test]
     fn a_workspace_may_name_a_toolbar_of_the_file_below_by_its_id() {
         let main = CuiFile {
-            toolbars: vec![bar("draw", "tbDraw")],
+            toolbars: vec![bar("TB_Draw", "tbDraw")],
             ..CuiFile::default()
         };
         let mut user = CuiFile::default();
@@ -1202,7 +1205,7 @@ mod toolbar_ids {
         });
         let cui = Cui::new(main, Vec::new(), user);
         let shown = &cui.resolved().workspace("mine").expect("there").toolbars[0];
-        assert_eq!(shown.alias, "draw");
+        assert_eq!(shown.alias, "TB_Draw");
     }
 
     /// A new toolbar gets an ID that says it is one, and the alias typed
@@ -1212,7 +1215,7 @@ mod toolbar_ids {
         let main = CuiFile::default();
         let mut user = CuiFile::default();
         let alias = edit::append_toolbar(&mut user, &main, "My Bar").expect("made");
-        assert_eq!(alias, "my-bar");
+        assert_eq!(alias, "TB_MyBar");
         assert_eq!(user.toolbars[0].uid, "tbMyBar");
     }
 }

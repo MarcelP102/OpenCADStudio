@@ -455,7 +455,7 @@ mod toolbar_tests {
         app.automation_op(r#"{"op":"new"}"#);
         let _ = app.dispatch_command("TOOLBAR Dimension Bottom");
         assert!(matches!(
-            app.toolbar_layout().placement("dimension"),
+            app.toolbar_layout().placement("TB_Dimension"),
             Some(Placement::Docked {
                 side: Side::Bottom,
                 ..
@@ -463,16 +463,16 @@ mod toolbar_tests {
         ));
         let _ = app.dispatch_command("-TOOLBAR dimension float");
         assert!(matches!(
-            app.toolbar_layout().placement("dimension"),
+            app.toolbar_layout().placement("TB_Dimension"),
             Some(Placement::Floating { .. })
         ));
         let _ = app.dispatch_command("TOOLBAR Dimension");
-        assert!(!app.toolbar_layout().is_shown("dimension"));
+        assert!(!app.toolbar_layout().is_shown("TB_Dimension"));
         let _ = app.dispatch_command("TOOLBAR All Show");
         let layout = app.toolbar_layout();
-        assert!(layout.is_shown("modeling") && layout.is_shown("draw"));
+        assert!(layout.is_shown("TB_Modeling") && layout.is_shown("TB_Draw"));
         assert!(
-            layout.is_shown("fly-circle"),
+            layout.is_shown("TB_FlyCircle"),
             "a flyout's toolbar is a toolbar like any other"
         );
         let _ = app.dispatch_command("-TOOLBAR All Hide");

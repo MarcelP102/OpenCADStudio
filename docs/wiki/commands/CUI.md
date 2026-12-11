@@ -162,7 +162,7 @@ Every element of a customization file has an ID that says what it is:
 | Ribbon panel | `rp` | `rpMyDraw` |
 | Command | its name in lower_snake_case | `zoom_e`, `new_command_2` |
 
-New elements get such an ID from their name, with a number added when it is taken. A toolbar also has an alias, the name [`TOOLBAR`](TOOLBAR-Command) and flyouts find it by (`draw`); a workspace may name a toolbar by either. Shortcut menus keep their fixed alias (`CMDEFAULT`, `OBJECT_TEXT`), by which OCS knows when to show them.
+New elements get such an ID from their name, with a number added when it is taken. A toolbar also has an alias, `TB_` and its name (`TB_Draw` with ID `tbDraw`), which [`TOOLBAR`](TOOLBAR-Command) and flyouts find it by; a workspace may name a toolbar by either. Shortcut menus keep their fixed alias (`CMDEFAULT`, `OBJECT_TEXT`), by which OCS knows when to show them. A workspace's name is the name you see (`Civil Classic`); the workspaces that come with OCS show it translated.
 
 ## Manage your customizations
 **Manage your customizations…** at the bottom of the window lists every change: the loaded files, and the workspaces, toolbars, menus, right-click menus, ribbon tabs and panels, Quick Access Toolbar and commands you added (green) or changed (blue). Pick one to see what changed, before and now. **Show positional changes** also lists toolbars that were only moved. Uncheck a change, or use **Revert to defaults**, to put it back when you press **OK**; **Retain** keeps them all.

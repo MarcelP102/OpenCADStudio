@@ -151,7 +151,7 @@ mod tests {
             items: vec![ToolbarItem::Flyout(super::super::Flyout {
                 id: "f".into(),
                 title: "Zoom".into(),
-                target: "fly-zoom".into(),
+                target: "TB_FlyZoom".into(),
                 own_icon: None,
             })],
         };

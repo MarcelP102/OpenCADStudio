@@ -22,16 +22,25 @@ impl OpenCADStudio {
             return marked.name.clone();
         }
         let legacy = if self.prefs.ribbon_closed {
-            "classic"
+            crate::ui::cui::CLASSIC_WORKSPACE
         } else {
-            "ribbon"
+            crate::ui::cui::RIBBON_WORKSPACE
         };
-        if resolved.workspace(legacy).is_some() || resolved.workspaces.is_empty() {
-            return legacy.to_string();
-        }
         resolved
-            .default_workspace()
-            .map_or_else(|| legacy.to_string(), |w| w.name.clone())
+            .workspace_by_id(legacy)
+            .or_else(|| resolved.default_workspace())
+            .map_or_else(
+                // A file without workspaces: the layout's own name.
+                || {
+                    if self.prefs.ribbon_closed {
+                        "Classic"
+                    } else {
+                        "Ribbon"
+                    }
+                    .to_string()
+                },
+                |w| w.name.clone(),
+            )
     }
 
     /// The workspace `name` (its name or its shown title, any case) of the
@@ -730,7 +739,7 @@ mod tests {
             y: 200.0,
             cols: 0,
         };
-        app.show_toolbar("zoom", Some(at));
+        app.show_toolbar("TB_Zoom", Some(at));
         at
     }
 
@@ -738,31 +747,31 @@ mod tests {
     fn the_close_strip_hides_a_floating_toolbar() {
         let mut app = OpenCADStudio::new_for_test();
         floating_zoom(&mut app);
-        assert!(app.toolbar_layout().is_shown("zoom"));
-        let _ = app.update_toolbars(Msg::Close("zoom".into()));
-        assert!(!app.toolbar_layout().is_shown("zoom"));
-        assert!(!app.toolbar_layout().z.iter().any(|a| a == "zoom"));
+        assert!(app.toolbar_layout().is_shown("TB_Zoom"));
+        let _ = app.update_toolbars(Msg::Close("TB_Zoom".into()));
+        assert!(!app.toolbar_layout().is_shown("TB_Zoom"));
+        assert!(!app.toolbar_layout().z.iter().any(|a| a == "TB_Zoom"));
     }
 
     #[test]
     fn a_drag_moves_it_and_esc_puts_it_back() {
         let mut app = OpenCADStudio::new_for_test();
         let from = floating_zoom(&mut app);
-        let _ = app.update_toolbars(Msg::DragStart("zoom".into()));
+        let _ = app.update_toolbars(Msg::DragStart("TB_Zoom".into()));
         let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(310.0, 210.0)));
         let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(500.0, 400.0)));
-        let moved = app.toolbar_layout().placement("zoom");
+        let moved = app.toolbar_layout().placement("TB_Zoom");
         assert_ne!(moved, Some(from));
         let _ = app.update_toolbars(Msg::Cancel);
-        assert_eq!(app.toolbar_layout().placement("zoom"), Some(from));
+        assert_eq!(app.toolbar_layout().placement("TB_Zoom"), Some(from));
         assert!(app.toolbars_ui.gesture.is_none());
 
         // Let go: it stays.
-        let _ = app.update_toolbars(Msg::DragStart("zoom".into()));
+        let _ = app.update_toolbars(Msg::DragStart("TB_Zoom".into()));
         let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(310.0, 210.0)));
         let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(500.0, 400.0)));
         let _ = app.update_toolbars(Msg::PointerUp);
-        assert_eq!(app.toolbar_layout().placement("zoom"), moved);
+        assert_eq!(app.toolbar_layout().placement("TB_Zoom"), moved);
     }
 
     #[test]
@@ -777,10 +786,10 @@ mod tests {
                 cols: 0,
             }),
         );
-        let _ = app.update_toolbars(Msg::Raise("zoom".into()));
+        let _ = app.update_toolbars(Msg::Raise("TB_Zoom".into()));
         assert_eq!(
             app.toolbar_layout().z.last().map(String::as_str),
-            Some("zoom")
+            Some("TB_Zoom")
         );
     }
 
@@ -794,7 +803,7 @@ mod tests {
         app.prefs.ribbon_closed = true; // the Classic workspace
         floating_zoom(&mut app);
         let drag = |app: &mut OpenCADStudio, to: iced::Point| {
-            let _ = app.update_toolbars(Msg::DragStart("zoom".into()));
+            let _ = app.update_toolbars(Msg::DragStart("TB_Zoom".into()));
             let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(310.0, 210.0)));
             let _ = app.update_toolbars(Msg::PointerMove(to));
             let tinted = app.toolbars_ui.gesture.as_ref().and_then(|g| g.dock_side());
@@ -805,16 +814,16 @@ mod tests {
         let tinted = drag(&mut app, iced::Point::new(40.0, 400.0));
         assert_eq!(tinted, Some(Side::Left));
         assert!(matches!(
-            app.toolbar_layout().placement("zoom"),
+            app.toolbar_layout().placement("TB_Zoom"),
             Some(Placement::Docked {
                 side: Side::Left,
                 ..
             })
         ));
         // Into the top row 0, right after Standard.
-        let standard = app.toolbar_layout().placement("standard");
+        let standard = app.toolbar_layout().placement("TB_Standard");
         let _ = drag(&mut app, iced::Point::new(700.0, 5.0));
-        match app.toolbar_layout().placement("zoom") {
+        match app.toolbar_layout().placement("TB_Zoom") {
             Some(Placement::Docked {
                 side: Side::Top,
                 row: 0,
@@ -822,13 +831,13 @@ mod tests {
             }) => {}
             other => panic!("{other:?}"),
         }
-        assert_eq!(app.toolbar_layout().placement("standard"), standard);
+        assert_eq!(app.toolbar_layout().placement("TB_Standard"), standard);
         // With Ctrl it floats wherever it is let go.
         app.keys.ctrl_down = true;
         let tinted = drag(&mut app, iced::Point::new(10.0, 5.0));
         assert_eq!(tinted, None);
         assert!(matches!(
-            app.toolbar_layout().placement("zoom"),
+            app.toolbar_layout().placement("TB_Zoom"),
             Some(Placement::Floating { .. })
         ));
     }
@@ -839,15 +848,15 @@ mod tests {
         use crate::ui::toolbars::{FlyoutFace, FlyoutKey};
         let mut app = OpenCADStudio::new_for_test();
         let key = FlyoutKey {
-            toolbar: "draw".into(),
-            flyout: "draw.fly-arc".into(),
+            toolbar: "TB_Draw".into(),
+            flyout: "TB_Draw.TB_FlyArc".into(),
         };
         let _ = app.update_toolbars(Msg::FlyoutOpen(key.clone()));
         assert_eq!(app.toolbars_ui.open_flyout, Some(key.clone()));
         let _ = app.update_toolbars(Msg::FlyoutPick(
             key,
             FlyoutFace {
-                id: "fly-arc.arc-sce".into(),
+                id: "TB_FlyArc.arc_sce".into(),
                 command: "ARC_SCE".into(),
             },
         ));
@@ -855,9 +864,9 @@ mod tests {
         assert_eq!(
             app.prefs
                 .flyout_last
-                .get("draw.fly-arc")
+                .get("TB_Draw.TB_FlyArc")
                 .map(String::as_str),
-            Some("fly-arc.arc-sce")
+            Some("TB_FlyArc.arc_sce")
         );
         let json = serde_json::to_string(&app.prefs).unwrap();
         let back: crate::app::settings::UserSettings = serde_json::from_str(&json).unwrap();
@@ -871,7 +880,7 @@ mod tests {
         use crate::ui::messages::PanelsMsg;
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
-        let id = crate::ui::ribbon::toolbar_list_id("QAT_COLOR", "properties");
+        let id = crate::ui::ribbon::toolbar_list_id("QAT_COLOR", "TB_Properties");
         let _ = app.update(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.clone())));
         assert_eq!(app.ribbon.open_dropdown.as_deref(), Some(id.as_str()));
         let _ = app.update(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id)));
@@ -897,7 +906,7 @@ mod tests {
         assert!(list
             .items
             .iter()
-            .any(|(_, command)| command == "WSCURRENT classic"));
+            .any(|(_, command)| command == "WSCURRENT Classic"));
         let _ = app.update_toolbars(Msg::ListToggle(list.id.clone()));
         assert_eq!(app.toolbars_ui.open_list.as_deref(), Some(list.id.as_str()));
         let _ = app.update_toolbars(Msg::ListPick("REGEN".into()));
@@ -907,11 +916,11 @@ mod tests {
             let id = crate::ui::toolbars::controls::control_id(kind, alias);
             app.toolbar_list_control(kind, id, true)
         };
-        let ucs = control(ControlKind::Ucs, "ucs");
+        let ucs = control(ControlKind::Ucs, "TB_Ucs");
         assert_eq!(ucs.items[0].1, "UCS WORLD");
         // Out of a layout the viewport scale is greyed.
-        assert!(!control(ControlKind::ViewportScale, "layouts").enabled);
-        assert!(!control(ControlKind::PlotStyle, "properties").enabled);
+        assert!(!control(ControlKind::ViewportScale, "TB_Layouts").enabled);
+        assert!(!control(ControlKind::PlotStyle, "TB_Properties").enabled);
         assert_eq!(
             crate::ui::ribbon::history_base("UNDO_HISTORY#standard"),
             crate::ui::ribbon::UNDO_HISTORY_ID
@@ -929,21 +938,21 @@ mod tests {
         app.automation_op(r#"{"op":"new"}"#);
         let _ = app.dispatch_command("LOCKUI 1");
         assert_eq!(app.prefs.lockui, 1);
-        let _ = app.update_toolbars(Msg::DragStart("draw".into()));
+        let _ = app.update_toolbars(Msg::DragStart("TB_Draw".into()));
         assert!(app.toolbars_ui.gesture.is_none());
         app.keys.ctrl_down = true;
-        let _ = app.update_toolbars(Msg::DragStart("draw".into()));
+        let _ = app.update_toolbars(Msg::DragStart("TB_Draw".into()));
         assert!(app.toolbars_ui.gesture.is_some());
         let _ = app.update_toolbars(Msg::Cancel);
         app.keys.ctrl_down = false;
         // A floating toolbar moves, but does not dock while docking is locked.
         floating_zoom(&mut app);
-        let _ = app.update_toolbars(Msg::DragStart("zoom".into()));
+        let _ = app.update_toolbars(Msg::DragStart("TB_Zoom".into()));
         let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(310.0, 210.0)));
         let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(10.0, 400.0)));
         let _ = app.update_toolbars(Msg::PointerUp);
         assert!(!matches!(
-            app.toolbar_layout().placement("zoom"),
+            app.toolbar_layout().placement("TB_Zoom"),
             Some(Placement::Docked {
                 side: Side::Left,
                 ..
@@ -979,13 +988,13 @@ mod tests {
     fn the_menu_list_toggles_a_toolbar() {
         let mut app = OpenCADStudio::new_for_test();
         app.prefs.ribbon_closed = true;
-        let _ = app.update_toolbars(Msg::MenuOpen(Some("draw".into()), iced::Point::ORIGIN));
+        let _ = app.update_toolbars(Msg::MenuOpen(Some("TB_Draw".into()), iced::Point::ORIGIN));
         assert!(app.toolbars_ui.menu.is_some());
-        let _ = app.update_toolbars(Msg::ToggleShown("dimension".into()));
+        let _ = app.update_toolbars(Msg::ToggleShown("TB_Dimension".into()));
         assert!(app.toolbars_ui.menu.is_none());
-        assert!(app.toolbar_layout().is_shown("dimension"));
-        let _ = app.update_toolbars(Msg::ToggleShown("dimension".into()));
-        assert!(!app.toolbar_layout().is_shown("dimension"));
+        assert!(app.toolbar_layout().is_shown("TB_Dimension"));
+        let _ = app.update_toolbars(Msg::ToggleShown("TB_Dimension".into()));
+        assert!(!app.toolbar_layout().is_shown("TB_Dimension"));
     }
 
     /// WSCURRENT switches workspaces, each keeping its own toolbars, seeded
@@ -995,23 +1004,23 @@ mod tests {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         let _ = app.dispatch_command("WSCURRENT 3D Modeling Classic");
-        assert_eq!(app.workspace_name(), "3d-modeling-classic");
+        assert_eq!(app.workspace_name(), "3D Modeling Classic");
         assert!(app.prefs.ribbon_closed && app.prefs.show_menu_bar);
-        assert!(app.toolbar_layout().is_shown("smooth-mesh"));
-        app.hide_toolbar("smooth-mesh");
+        assert!(app.toolbar_layout().is_shown("TB_SmoothMesh"));
+        app.hide_toolbar("TB_SmoothMesh");
 
         let _ = app.dispatch_command("WSCURRENT civil-classic");
-        assert!(app.toolbar_layout().is_shown("create-points"));
-        assert!(!app.toolbar_layout().is_shown("smooth-mesh"));
+        assert!(app.toolbar_layout().is_shown("TB_CreatePoints"));
+        assert!(!app.toolbar_layout().is_shown("TB_SmoothMesh"));
 
         let _ = app.dispatch_command("WSCURRENT 3d-modeling-classic");
         assert!(
-            !app.toolbar_layout().is_shown("smooth-mesh"),
+            !app.toolbar_layout().is_shown("TB_SmoothMesh"),
             "the hide is kept"
         );
 
         let _ = app.dispatch_command("WSCURRENT R");
-        assert_eq!(app.workspace_name(), "ribbon");
+        assert_eq!(app.workspace_name(), "Ribbon");
         assert!(!app.prefs.ribbon_closed);
 
         let _ = app.dispatch_command("WSCURRENT nowhere");
@@ -1020,7 +1029,7 @@ mod tests {
         // Reset toolbars (the right-click menu) reseeds the current workspace.
         let _ = app.dispatch_command("WSCURRENT 3d-modeling-classic");
         let _ = app.update_toolbars(Msg::Reset);
-        assert!(app.toolbar_layout().is_shown("smooth-mesh"));
+        assert!(app.toolbar_layout().is_shown("TB_SmoothMesh"));
     }
 
     /// WSSAVE keeps what is on screen as a workspace of the user's and
@@ -1031,7 +1040,7 @@ mod tests {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         let _ = app.dispatch_command("WSCURRENT 3D Modeling Classic");
-        app.hide_toolbar("smooth-mesh");
+        app.hide_toolbar("TB_SmoothMesh");
         let _ = app.dispatch_command("WSSAVE My Space");
         assert_eq!(app.workspace_name(), "My Space");
         let saved = app
@@ -1042,16 +1051,16 @@ mod tests {
             .expect("saved");
         assert_eq!(saved.menubar, Tristate::On);
         assert_eq!(saved.ribbon, Tristate::Off);
-        assert!(saved.toolbars.iter().any(|t| t.alias == "modeling"));
-        assert!(!saved.toolbars.iter().any(|t| t.alias == "smooth-mesh"));
+        assert!(saved.toolbars.iter().any(|t| t.alias == "TB_Modeling"));
+        assert!(!saved.toolbars.iter().any(|t| t.alias == "TB_SmoothMesh"));
         assert!(app.ribbon.workspaces.iter().any(|ws| ws.name == "My Space"));
         assert_eq!(app.ribbon.current_workspace, "My Space");
 
         // Another workspace and back: its toolbars are as saved.
         let _ = app.dispatch_command("WSCURRENT R");
         let _ = app.dispatch_command("WSCURRENT my space");
-        assert!(!app.toolbar_layout().is_shown("smooth-mesh"));
-        assert!(app.toolbar_layout().is_shown("modeling"));
+        assert!(!app.toolbar_layout().is_shown("TB_SmoothMesh"));
+        assert!(app.toolbar_layout().is_shown("TB_Modeling"));
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
@@ -1071,9 +1080,9 @@ mod tests {
             .panels
             .iter()
             .any(|(_, id, _)| *id == crate::ui::dock::PanelId::Properties));
-        let _ = app.update_toolbars(Msg::Workspace("classic".into()));
-        assert_eq!(app.workspace_name(), "classic");
-        assert_eq!(app.toolbar_menu_state().workspace, "classic");
+        let _ = app.update_toolbars(Msg::Workspace("Classic".into()));
+        assert_eq!(app.workspace_name(), "Classic");
+        assert_eq!(app.toolbar_menu_state().workspace, "Classic");
     }
 
     /// A docked toolbar dragged along its own band stays in it: down the
@@ -1086,7 +1095,7 @@ mod tests {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         app.win_size = (1400.0, 900.0);
-        let _ = app.set_workspace("classic");
+        let _ = app.set_workspace("Classic");
         let draw = |app: &OpenCADStudio| {
             let mut ui = iced_test::Simulator::with_size(
                 iced::Settings::default(),
@@ -1099,7 +1108,7 @@ mod tests {
         draw(&app);
         draw(&app);
         let area = crate::ui::wrap_bar::recent_bounds(crate::ui::toolbars::AREA_ID).unwrap();
-        let left = crate::ui::wrap_bar::recent_bounds(&bounds_id("draw")).unwrap();
+        let left = crate::ui::wrap_bar::recent_bounds(&bounds_id("TB_Draw")).unwrap();
         assert!(
             area.x <= left.x && area.y <= left.y,
             "{area:?} holds {left:?}"
@@ -1107,11 +1116,11 @@ mod tests {
 
         // Down the left band.
         let grip = iced::Point::new(left.x + 4.0, left.y + 4.0);
-        let _ = app.update_toolbars(Msg::DragStart("draw".into()));
+        let _ = app.update_toolbars(Msg::DragStart("TB_Draw".into()));
         let _ = app.update_toolbars(Msg::PointerMove(grip));
         let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(grip.x, grip.y + 120.0)));
         let _ = app.update_toolbars(Msg::PointerUp);
-        match app.toolbar_layout().placement("draw") {
+        match app.toolbar_layout().placement("TB_Draw") {
             Some(Placement::Docked { side, offset, .. }) => {
                 assert_eq!(side, Side::Left);
                 assert!(offset > 60.0, "moved down: {offset}");
@@ -1122,14 +1131,14 @@ mod tests {
         // Along the top band, on the row it is drawn in.
         draw(&app);
         draw(&app);
-        let styles = crate::ui::wrap_bar::recent_bounds(&bounds_id("styles")).unwrap();
+        let styles = crate::ui::wrap_bar::recent_bounds(&bounds_id("TB_Styles")).unwrap();
         let grip = iced::Point::new(styles.x + 4.0, styles.y + styles.height / 2.0);
-        let _ = app.update_toolbars(Msg::DragStart("styles".into()));
+        let _ = app.update_toolbars(Msg::DragStart("TB_Styles".into()));
         let _ = app.update_toolbars(Msg::PointerMove(grip));
         let _ = app.update_toolbars(Msg::PointerMove(iced::Point::new(grip.x + 60.0, grip.y)));
         let _ = app.update_toolbars(Msg::PointerUp);
         assert!(matches!(
-            app.toolbar_layout().placement("styles"),
+            app.toolbar_layout().placement("TB_Styles"),
             Some(Placement::Docked {
                 side: Side::Top,
                 ..
@@ -1137,7 +1146,7 @@ mod tests {
         ));
         draw(&app);
         draw(&app);
-        let moved = crate::ui::wrap_bar::recent_bounds(&bounds_id("styles")).unwrap();
+        let moved = crate::ui::wrap_bar::recent_bounds(&bounds_id("TB_Styles")).unwrap();
         assert_eq!(moved.y, styles.y, "on its row");
         assert!(
             moved.x > styles.x + 40.0,
@@ -1153,7 +1162,7 @@ mod tests {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         app.win_size = (1400.0, 900.0);
-        let _ = app.set_workspace("classic");
+        let _ = app.set_workspace("Classic");
         let draw = |app: &OpenCADStudio| {
             for _ in 0..2 {
                 let mut ui = iced_test::Simulator::with_size(
@@ -1167,8 +1176,8 @@ mod tests {
         let bounds = |alias: &str| crate::ui::wrap_bar::recent_bounds(&bounds_id(alias)).unwrap();
         draw(&app);
         for (alias, step) in [
-            ("draw", iced::Vector::new(0.0, 150.0)),
-            ("styles", iced::Vector::new(70.0, 0.0)),
+            ("TB_Draw", iced::Vector::new(0.0, 150.0)),
+            ("TB_Styles", iced::Vector::new(70.0, 0.0)),
         ] {
             let was = bounds(alias);
             let grip = iced::Point::new(was.x + 4.0, was.y + 4.0);
@@ -1198,8 +1207,8 @@ mod tests {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         app.win_size = (1400.0, 900.0);
-        let _ = app.set_workspace("classic");
-        let aliases = ["zoom", "inquiry", "draw"];
+        let _ = app.set_workspace("Classic");
+        let aliases = ["TB_Zoom", "TB_Inquiry", "TB_Draw"];
         for (i, alias) in aliases.iter().enumerate() {
             let y = 200.0 + 120.0 * i as f32;
             app.show_toolbar(
@@ -1240,17 +1249,17 @@ mod tests {
         let mut settings = (*app.prefs).clone();
         let mut layout = crate::ui::toolbars::ToolbarLayout::default();
         layout.shown.push((
-            "draw".into(),
+            "TB_Draw".into(),
             Placement::Docked {
                 side: Side::Left,
                 row: 2,
                 offset: 0.0,
             },
         ));
-        settings.toolbar_layouts.insert("classic".into(), layout);
+        settings.toolbar_layouts.insert("Classic".into(), layout);
         app.apply_settings(&settings);
         assert_eq!(
-            app.prefs.toolbar_layouts["classic"].placement("draw"),
+            app.prefs.toolbar_layouts["Classic"].placement("TB_Draw"),
             Some(Placement::Docked {
                 side: Side::Left,
                 row: 0,
@@ -1265,8 +1274,8 @@ mod tests {
         let mut app = OpenCADStudio::new_for_test();
         app.prefs.workspace.clear();
         app.prefs.ribbon_closed = true;
-        assert_eq!(app.workspace_name(), "classic");
-        assert!(app.toolbar_layout().is_shown("draw"));
+        assert_eq!(app.workspace_name(), "Classic");
+        assert!(app.toolbar_layout().is_shown("TB_Draw"));
     }
 
     /// Esc closes an open flyout, from the command line or as a shortcut.
@@ -1277,8 +1286,8 @@ mod tests {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         let key = FlyoutKey {
-            toolbar: "draw".into(),
-            flyout: "draw.fly-arc".into(),
+            toolbar: "TB_Draw".into(),
+            flyout: "TB_Draw.TB_FlyArc".into(),
         };
         let escapes = [
             Message::CommandLine(crate::ui::command_line::CommandLineMsg::Escape),

@@ -995,7 +995,7 @@ mod tests {
         let rows = super::menu_rows(
             &super::MenuSet::default(),
             &Default::default(),
-            &["draw".to_string()],
+            &["TB_Draw".to_string()],
             &[],
         );
         let toolbars = rows
@@ -1010,7 +1010,7 @@ mod tests {
         assert!(toolbars.iter().any(|row| matches!(
             row,
             super::Row::Cmd { label, icon: Some(_), on_press: Some(press), .. } if label == "Draw"
-                && matches!(**press, crate::ui::message::Message::Toolbars(crate::ui::toolbars::Msg::ToggleShown(ref a)) if a == "draw")
+                && matches!(**press, crate::ui::message::Message::Toolbars(crate::ui::toolbars::Msg::ToggleShown(ref a)) if a == "TB_Draw")
         )));
         assert!(toolbars.iter().any(|row| matches!(
             row,

@@ -239,10 +239,10 @@ mod tests {
         app
     }
 
-    /// Put `change` into workspace "ribbon" (the user's copy).
+    /// Put `change` into workspace "Ribbon" (the user's copy).
     fn change(app: &mut OpenCADStudio, change: impl FnOnce(&mut crate::ui::cui::Workspace)) {
         app.edit_cui(|user, resolved| {
-            crate::ui::cui::edit::edit_workspace(user, resolved, "ribbon", change)
+            crate::ui::cui::edit::edit_workspace(user, resolved, "Ribbon", change)
         });
     }
 
@@ -260,13 +260,13 @@ mod tests {
         let all = titles(&app);
         let keep = tabs[0].clone();
         change(&mut app, |w| w.ribbon_tabs = Some(vec![WsRef::new(keep)]));
-        let _ = app.switch_workspace("ribbon");
+        let _ = app.switch_workspace("Ribbon");
         assert!(titles(&app) < all);
         // The tabs the user hid are not touched.
         assert!(app.ribbon.layout().hidden_tabs.is_empty());
         // A list of none shows them all again.
         change(&mut app, |w| w.ribbon_tabs = None);
-        let _ = app.switch_workspace("ribbon");
+        let _ = app.switch_workspace("Ribbon");
         assert_eq!(titles(&app), all);
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
@@ -278,7 +278,7 @@ mod tests {
         change(&mut app, |w| {
             w.menus = Some(vec![WsRef::new("mnEdit"), WsRef::new("mnFile")]);
         });
-        let _ = app.switch_workspace("ribbon");
+        let _ = app.switch_workspace("Ribbon");
         let aliases: Vec<String> = app
             .ribbon
             .menu_set
@@ -307,7 +307,7 @@ mod tests {
         });
         let _ = app.dock_set_open(PanelId::QuickCalc, true);
         let files_before = app.dock_panel_visible(PanelId::Files);
-        let _ = app.switch_workspace("ribbon");
+        let _ = app.switch_workspace("Ribbon");
         assert!(app.dock_panel_visible(PanelId::Layers));
         assert_eq!(
             app.dock_ui.dock.location(PanelId::Layers).map(|l| l.0),
@@ -327,7 +327,7 @@ mod tests {
         let _file = crate::app::update::customization_file_lock();
         let mut app = app();
         let running = |app: &OpenCADStudio| app.tabs[app.active_tab].active_cmd.is_some();
-        let _ = app.switch_workspace("ribbon");
+        let _ = app.switch_workspace("Ribbon");
         assert!(!running(&app));
         app.edit_cui(|user, _| {
             user.commands.push(crate::ui::cui::command::CommandDef {
@@ -340,9 +340,9 @@ mod tests {
         });
         change(&mut app, |w| w.on_switch = vec!["test-line".into()]);
         // Making it current without switching (Apply, WSSAVE) runs nothing.
-        let _ = app.set_workspace("ribbon");
+        let _ = app.set_workspace("Ribbon");
         assert!(!running(&app));
-        let _ = app.switch_workspace("ribbon");
+        let _ = app.switch_workspace("Ribbon");
         assert!(running(&app));
     }
 
@@ -356,19 +356,19 @@ mod tests {
             ..WsPanel::default()
         };
         change(&mut app, |w| w.panels = vec![layers(Tristate::Off)]);
-        let _ = app.switch_workspace("ribbon");
+        let _ = app.switch_workspace("Ribbon");
         let _ = app.dock_set_open(PanelId::Layers, true);
         // Off: the workspace stays as saved.
         app.prefs.ws_autosave = false;
-        let _ = app.switch_workspace("classic");
+        let _ = app.switch_workspace("Classic");
         let kept =
-            |app: &OpenCADStudio| app.cui.resolved().workspace("ribbon").unwrap().panels[0].display;
+            |app: &OpenCADStudio| app.cui.resolved().workspace("Ribbon").unwrap().panels[0].display;
         assert_eq!(kept(&app), Tristate::Off);
         // On: it keeps the panel open.
-        let _ = app.switch_workspace("ribbon");
+        let _ = app.switch_workspace("Ribbon");
         let _ = app.dock_set_open(PanelId::Layers, true);
         app.prefs.ws_autosave = true;
-        let _ = app.switch_workspace("classic");
+        let _ = app.switch_workspace("Classic");
         assert_eq!(kept(&app), Tristate::On);
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }

@@ -6,20 +6,20 @@
     <WorkspaceRoot>
       <WorkspaceConfigRoot>
         <WorkspaceConfig Display="true">
-          <Name>ribbon</Name>
+          <Name>Ribbon</Name>
         </WorkspaceConfig>
         <WorkspaceConfig Display="true">
-          <Name>classic</Name>
+          <Name>Classic</Name>
         </WorkspaceConfig>
         <WorkspaceConfig Display="true">
-          <Name>3d-modeling-classic</Name>
+          <Name>3D Modeling Classic</Name>
         </WorkspaceConfig>
         <WorkspaceConfig Display="true">
-          <Name>civil-classic</Name>
+          <Name>Civil Classic</Name>
         </WorkspaceConfig>
       </WorkspaceConfigRoot>
       <Workspace UID="wsRibbon" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
-        <Name>ribbon</Name>
+        <Name>Ribbon</Name>
         <WSPopRoot>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
@@ -39,7 +39,7 @@
         </WSESWRoot>
       </Workspace>
       <Workspace UID="wsClassic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
-        <Name>classic</Name>
+        <Name>Classic</Name>
         <WSPopRoot>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
@@ -67,7 +67,7 @@
         </WSESWRoot>
       </Workspace>
       <Workspace UID="ws3dModelingClassic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
-        <Name>3d-modeling-classic</Name>
+        <Name>3D Modeling Classic</Name>
         <WSPopRoot>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
@@ -96,7 +96,7 @@
         </WSESWRoot>
       </Workspace>
       <Workspace UID="wsCivilClassic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
-        <Name>civil-classic</Name>
+        <Name>Civil Classic</Name>
         <WSPopRoot>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
@@ -8300,7 +8300,7 @@
       </PopMenuRoot>
       <ToolbarRoot>
         <Toolbar ToolbarOrient="top" ToolbarVisible="show" rows="1" UID="tbStandard" xval="0" yval="0">
-          <Alias>standard</Alias>
+          <Alias>TB_Standard</Alias>
           <Name>Standard</Name>
           <ToolbarButton>
             <MenuItem>
@@ -8343,7 +8343,7 @@
               <MacroRef MenuMacroID="copyclip"/>
             </MenuItem>
           </ToolbarButton>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-paste">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyPaste">
             <FlyoutName>Paste</FlyoutName>
           </ToolbarFlyout>
           <ToolbarButton>
@@ -8370,7 +8370,7 @@
               <MacroRef MenuMacroID="zoom"/>
             </MenuItem>
           </ToolbarButton>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-zoom">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyZoom">
             <FlyoutName>Zoom</FlyoutName>
           </ToolbarFlyout>
           <ToolbarButton>
@@ -8412,7 +8412,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="top" ToolbarVisible="show" rows="1" UID="tbStyles" xval="0" yval="0">
-          <Alias>styles</Alias>
+          <Alias>TB_Styles</Alias>
           <Name>Styles</Name>
           <ToolbarButton>
             <MenuItem>
@@ -8440,7 +8440,7 @@
           <ToolbarControl Control="MLeaderStyleControl"/>
         </Toolbar>
         <Toolbar ToolbarOrient="top" ToolbarVisible="show" rows="1" UID="tbLayers" xval="0" yval="0">
-          <Alias>layers</Alias>
+          <Alias>TB_Layers</Alias>
           <Name>Layers</Name>
           <ToolbarButton>
             <MenuItem>
@@ -8460,7 +8460,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="top" ToolbarVisible="show" rows="1" UID="tbProperties" xval="0" yval="0">
-          <Alias>properties</Alias>
+          <Alias>TB_Properties</Alias>
           <Name>Properties</Name>
           <ToolbarControl Control="OPTColorControl"/>
           <ToolbarControl Control="LineTypeControl"/>
@@ -8468,7 +8468,7 @@
           <ToolbarControl Control="PlotStyleControl"/>
         </Toolbar>
         <Toolbar ToolbarOrient="left" ToolbarVisible="show" rows="1" UID="tbDraw" xval="0" yval="0">
-          <Alias>draw</Alias>
+          <Alias>TB_Draw</Alias>
           <Name>Draw</Name>
           <ToolbarButton>
             <MenuItem>
@@ -8490,19 +8490,19 @@
               <MacroRef MenuMacroID="mline"/>
             </MenuItem>
           </ToolbarButton>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-polygon">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyPolygon">
             <FlyoutName>Polygon</FlyoutName>
           </ToolbarFlyout>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-rectangle">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyRectangle">
             <FlyoutName>Rectangle</FlyoutName>
           </ToolbarFlyout>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-arc">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyArc">
             <FlyoutName>Arc</FlyoutName>
           </ToolbarFlyout>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-circle">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyCircle">
             <FlyoutName>Circle</FlyoutName>
           </ToolbarFlyout>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-revcloud">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyRevcloud">
             <FlyoutName>Revision Cloud</FlyoutName>
           </ToolbarFlyout>
           <ToolbarButton>
@@ -8510,7 +8510,7 @@
               <MacroRef MenuMacroID="spline"/>
             </MenuItem>
           </ToolbarButton>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-ellipse">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyEllipse">
             <FlyoutName>Ellipse</FlyoutName>
           </ToolbarFlyout>
           <ToolbarButton>
@@ -8539,7 +8539,7 @@
               <MacroRef MenuMacroID="point"/>
             </MenuItem>
           </ToolbarButton>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-hatch">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyHatch">
             <FlyoutName>Hatch</FlyoutName>
           </ToolbarFlyout>
           <ToolbarButton>
@@ -8564,7 +8564,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="right" ToolbarVisible="show" rows="1" UID="tbModify" xval="0" yval="0">
-          <Alias>modify</Alias>
+          <Alias>TB_Modify</Alias>
           <Name>Modify</Name>
           <ToolbarButton>
             <MenuItem>
@@ -8586,7 +8586,7 @@
               <MacroRef MenuMacroID="offset"/>
             </MenuItem>
           </ToolbarButton>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-array">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyArray">
             <FlyoutName>Array</FlyoutName>
           </ToolbarFlyout>
           <ToolbarButton>
@@ -8666,7 +8666,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbDimension" xval="0" yval="0">
-          <Alias>dimension</Alias>
+          <Alias>TB_Dimension</Alias>
           <Name>Dimension</Name>
           <ToolbarButton>
             <MenuItem>
@@ -8779,7 +8779,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbObjectSnap" xval="0" yval="0">
-          <Alias>object-snap</Alias>
+          <Alias>TB_ObjectSnap</Alias>
           <Name>Object Snap</Name>
           <ToolbarButton>
             <MenuItem>
@@ -8867,9 +8867,9 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbInquiry" xval="0" yval="0">
-          <Alias>inquiry</Alias>
+          <Alias>TB_Inquiry</Alias>
           <Name>Inquiry</Name>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-measure">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyMeasure">
             <FlyoutName>Measure</FlyoutName>
           </ToolbarFlyout>
           <ToolbarButton>
@@ -8894,7 +8894,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbUcs" xval="0" yval="0">
-          <Alias>ucs</Alias>
+          <Alias>TB_Ucs</Alias>
           <Name>UCS</Name>
           <ToolbarButton>
             <MenuItem>
@@ -8941,7 +8941,7 @@
           <ToolbarControl Control="UCSControl"/>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbView" xval="0" yval="0">
-          <Alias>view</Alias>
+          <Alias>TB_View</Alias>
           <Name>View</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9003,7 +9003,7 @@
           <ToolbarControl Control="ViewControl"/>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbZoom" xval="0" yval="0">
-          <Alias>zoom</Alias>
+          <Alias>TB_Zoom</Alias>
           <Name>Zoom</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9061,7 +9061,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbDrawOrder" xval="0" yval="0">
-          <Alias>draw-order</Alias>
+          <Alias>TB_DrawOrder</Alias>
           <Name>Draw Order</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9096,7 +9096,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbText" xval="0" yval="0">
-          <Alias>text</Alias>
+          <Alias>TB_Text</Alias>
           <Name>Text</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9148,7 +9148,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbInsert" xval="0" yval="0">
-          <Alias>insert</Alias>
+          <Alias>TB_Insert</Alias>
           <Name>Insert</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9165,7 +9165,7 @@
               <MacroRef MenuMacroID="externalreferences"/>
             </MenuItem>
           </ToolbarButton>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-insert-underlay">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyInsertUnderlay">
             <FlyoutName>Attach</FlyoutName>
           </ToolbarFlyout>
           <ToolbarButton>
@@ -9191,7 +9191,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbLayouts" xval="0" yval="0">
-          <Alias>layouts</Alias>
+          <Alias>TB_Layouts</Alias>
           <Name>Layouts</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9217,9 +9217,9 @@
           <ToolbarControl Control="ViewportScaleControl"/>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbModeling" xval="0" yval="0">
-          <Alias>modeling</Alias>
+          <Alias>TB_Modeling</Alias>
           <Name>Modeling</Name>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-primitives">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyPrimitives">
             <FlyoutName>Solid Primitives</FlyoutName>
           </ToolbarFlyout>
           <ToolbarButton>
@@ -9265,7 +9265,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbSolidEditing" xval="0" yval="0">
-          <Alias>solid-editing</Alias>
+          <Alias>TB_SolidEditing</Alias>
           <Name>Solid Editing</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9299,13 +9299,13 @@
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton IsSeparator="true"/>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-solid-faces">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlySolidFaces">
             <FlyoutName>Faces</FlyoutName>
           </ToolbarFlyout>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-solid-edges">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlySolidEdges">
             <FlyoutName>Edges</FlyoutName>
           </ToolbarFlyout>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-solid-body">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlySolidBody">
             <FlyoutName>Body</FlyoutName>
           </ToolbarFlyout>
           <ToolbarButton IsSeparator="true"/>
@@ -9321,7 +9321,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbLayers2" xval="0" yval="0">
-          <Alias>layers-2</Alias>
+          <Alias>TB_Layers2</Alias>
           <Name>Layers II</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9398,7 +9398,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbModify2" xval="0" yval="0">
-          <Alias>modify-2</Alias>
+          <Alias>TB_Modify2</Alias>
           <Name>Modify II</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9449,7 +9449,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbGroup" xval="0" yval="0">
-          <Alias>group</Alias>
+          <Alias>TB_Group</Alias>
           <Name>Group</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9474,7 +9474,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbMultileader" xval="0" yval="0">
-          <Alias>multileader</Alias>
+          <Alias>TB_Multileader</Alias>
           <Name>Multileader</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9505,7 +9505,7 @@
           <ToolbarControl Control="MLeaderStyleControl"/>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbRefedit" xval="0" yval="0">
-          <Alias>refedit</Alias>
+          <Alias>TB_Refedit</Alias>
           <Name>Refedit</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9535,7 +9535,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbViewports" xval="0" yval="0">
-          <Alias>viewports</Alias>
+          <Alias>TB_Viewports</Alias>
           <Name>Viewports</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9567,7 +9567,7 @@
           <ToolbarControl Control="ViewportScaleControl"/>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbVisualStyles" xval="0" yval="0">
-          <Alias>visual-styles</Alias>
+          <Alias>TB_VisualStyles</Alias>
           <Name>Visual Styles</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9588,7 +9588,7 @@
           <ToolbarControl Control="VisualStyleControl"/>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbParametric" xval="0" yval="0">
-          <Alias>parametric</Alias>
+          <Alias>TB_Parametric</Alias>
           <Name>Parametric</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9623,7 +9623,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbGeometricConstraint" xval="0" yval="0">
-          <Alias>geometric-constraint</Alias>
+          <Alias>TB_GeometricConstraint</Alias>
           <Name>Geometric Constraint</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9687,7 +9687,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbDimensionalConstraint" xval="0" yval="0">
-          <Alias>dimensional-constraint</Alias>
+          <Alias>TB_DimensionalConstraint</Alias>
           <Name>Dimensional Constraint</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9737,7 +9737,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbSurfaceCreation" xval="0" yval="0">
-          <Alias>surface-creation</Alias>
+          <Alias>TB_SurfaceCreation</Alias>
           <Name>Surface Creation</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9804,7 +9804,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbSurfaceEditing" xval="0" yval="0">
-          <Alias>surface-editing</Alias>
+          <Alias>TB_SurfaceEditing</Alias>
           <Name>Surface Editing</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9864,7 +9864,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbSurfaceAnalysis" xval="0" yval="0">
-          <Alias>surface-analysis</Alias>
+          <Alias>TB_SurfaceAnalysis</Alias>
           <Name>Surface Analysis</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9888,7 +9888,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbControlVertices" xval="0" yval="0">
-          <Alias>control-vertices</Alias>
+          <Alias>TB_ControlVertices</Alias>
           <Name>Control Vertices</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9929,7 +9929,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbSmoothMeshPrimitives" xval="0" yval="0">
-          <Alias>smooth-mesh-primitives</Alias>
+          <Alias>TB_SmoothMeshPrimitives</Alias>
           <Name>Smooth Mesh Primitives</Name>
           <ToolbarButton>
             <MenuItem>
@@ -9995,7 +9995,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbSmoothMesh" xval="0" yval="0">
-          <Alias>smooth-mesh</Alias>
+          <Alias>TB_SmoothMesh</Alias>
           <Name>Smooth Mesh</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10074,29 +10074,29 @@
               <MacroRef MenuMacroID="convtosurface"/>
             </MenuItem>
           </ToolbarButton>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-mesh-convert">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyMeshConvert">
             <FlyoutName>Convert Options</FlyoutName>
           </ToolbarFlyout>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbCreatePoints" xval="0" yval="0">
-          <Alias>create-points</Alias>
+          <Alias>TB_CreatePoints</Alias>
           <Name>Create Points</Name>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-points-miscellaneous">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyPointsMiscellaneous">
             <FlyoutName>Miscellaneous</FlyoutName>
           </ToolbarFlyout>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-points-intersections">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyPointsIntersections">
             <FlyoutName>Intersections</FlyoutName>
           </ToolbarFlyout>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-points-alignments">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyPointsAlignments">
             <FlyoutName>Alignments</FlyoutName>
           </ToolbarFlyout>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-points-surface">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyPointsSurface">
             <FlyoutName>Surface</FlyoutName>
           </ToolbarFlyout>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-points-slope">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyPointsSlope">
             <FlyoutName>Slope</FlyoutName>
           </ToolbarFlyout>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-points-interpolate">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyPointsInterpolate">
             <FlyoutName>Interpolate</FlyoutName>
           </ToolbarFlyout>
           <ToolbarButton IsSeparator="true"/>
@@ -10112,7 +10112,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbCivilGroundData" xval="0" yval="0">
-          <Alias>civil-ground-data</Alias>
+          <Alias>TB_CivilGroundData</Alias>
           <Name>Civil Ground Data</Name>
           <ToolbarButton>
             <Name>Create Point Group</Name>
@@ -10127,12 +10127,12 @@
             </MenuItem>
           </ToolbarButton>
           <ToolbarButton IsSeparator="true"/>
-          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="fly-civil-surfaces">
+          <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_FlyCivilSurfaces">
             <FlyoutName>Surfaces</FlyoutName>
           </ToolbarFlyout>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbAlignmentsProfiles" xval="0" yval="0">
-          <Alias>alignments-profiles</Alias>
+          <Alias>TB_AlignmentsProfiles</Alias>
           <Name>Alignments &amp; Profiles</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10182,7 +10182,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbCorridorsSections" xval="0" yval="0">
-          <Alias>corridors-sections</Alias>
+          <Alias>TB_CorridorsSections</Alias>
           <Name>Corridors &amp; Sections</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10233,7 +10233,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbPipeNetworks" xval="0" yval="0">
-          <Alias>pipe-networks</Alias>
+          <Alias>TB_PipeNetworks</Alias>
           <Name>Pipe Networks</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10247,7 +10247,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyCircle" xval="0" yval="0">
-          <Alias>fly-circle</Alias>
+          <Alias>TB_FlyCircle</Alias>
           <Name>Circle</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10281,7 +10281,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyArc" xval="0" yval="0">
-          <Alias>fly-arc</Alias>
+          <Alias>TB_FlyArc</Alias>
           <Name>Arc</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10340,7 +10340,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyRectangle" xval="0" yval="0">
-          <Alias>fly-rectangle</Alias>
+          <Alias>TB_FlyRectangle</Alias>
           <Name>Rectangle</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10359,7 +10359,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPolygon" xval="0" yval="0">
-          <Alias>fly-polygon</Alias>
+          <Alias>TB_FlyPolygon</Alias>
           <Name>Polygon</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10378,7 +10378,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyEllipse" xval="0" yval="0">
-          <Alias>fly-ellipse</Alias>
+          <Alias>TB_FlyEllipse</Alias>
           <Name>Ellipse</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10397,7 +10397,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyHatch" xval="0" yval="0">
-          <Alias>fly-hatch</Alias>
+          <Alias>TB_FlyHatch</Alias>
           <Name>Hatch</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10416,7 +10416,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyRevcloud" xval="0" yval="0">
-          <Alias>fly-revcloud</Alias>
+          <Alias>TB_FlyRevcloud</Alias>
           <Name>Revision Cloud</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10435,7 +10435,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyArray" xval="0" yval="0">
-          <Alias>fly-array</Alias>
+          <Alias>TB_FlyArray</Alias>
           <Name>Array</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10454,7 +10454,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPaste" xval="0" yval="0">
-          <Alias>fly-paste</Alias>
+          <Alias>TB_FlyPaste</Alias>
           <Name>Paste</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10483,7 +10483,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyMeasure" xval="0" yval="0">
-          <Alias>fly-measure</Alias>
+          <Alias>TB_FlyMeasure</Alias>
           <Name>Measure</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10507,7 +10507,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPrimitives" xval="0" yval="0">
-          <Alias>fly-primitives</Alias>
+          <Alias>TB_FlyPrimitives</Alias>
           <Name>Solid Primitives</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10551,7 +10551,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlySolidEdges" xval="0" yval="0">
-          <Alias>fly-solid-edges</Alias>
+          <Alias>TB_FlySolidEdges</Alias>
           <Name>Edges</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10575,7 +10575,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlySolidFaces" xval="0" yval="0">
-          <Alias>fly-solid-faces</Alias>
+          <Alias>TB_FlySolidFaces</Alias>
           <Name>Faces</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10619,7 +10619,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlySolidBody" xval="0" yval="0">
-          <Alias>fly-solid-body</Alias>
+          <Alias>TB_FlySolidBody</Alias>
           <Name>Body</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10643,7 +10643,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyMeshConvert" xval="0" yval="0">
-          <Alias>fly-mesh-convert</Alias>
+          <Alias>TB_FlyMeshConvert</Alias>
           <Name>Convert Options</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10667,7 +10667,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyCivilSurfaces" xval="0" yval="0">
-          <Alias>fly-civil-surfaces</Alias>
+          <Alias>TB_FlyCivilSurfaces</Alias>
           <Name>Surfaces</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10711,7 +10711,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyZoom" xval="0" yval="0">
-          <Alias>fly-zoom</Alias>
+          <Alias>TB_FlyZoom</Alias>
           <Name>Zoom (Standard)</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10735,7 +10735,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyInsertUnderlay" xval="0" yval="0">
-          <Alias>fly-insert-underlay</Alias>
+          <Alias>TB_FlyInsertUnderlay</Alias>
           <Name>Attach</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10764,7 +10764,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPointsMiscellaneous" xval="0" yval="0">
-          <Alias>fly-points-miscellaneous</Alias>
+          <Alias>TB_FlyPointsMiscellaneous</Alias>
           <Name>Miscellaneous</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10848,7 +10848,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPointsIntersections" xval="0" yval="0">
-          <Alias>fly-points-intersections</Alias>
+          <Alias>TB_FlyPointsIntersections</Alias>
           <Name>Intersections</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10917,7 +10917,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPointsAlignments" xval="0" yval="0">
-          <Alias>fly-points-alignments</Alias>
+          <Alias>TB_FlyPointsAlignments</Alias>
           <Name>Alignments</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10956,7 +10956,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPointsSurface" xval="0" yval="0">
-          <Alias>fly-points-surface</Alias>
+          <Alias>TB_FlyPointsSurface</Alias>
           <Name>Surface</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10980,7 +10980,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPointsSlope" xval="0" yval="0">
-          <Alias>fly-points-slope</Alias>
+          <Alias>TB_FlyPointsSlope</Alias>
           <Name>Slope</Name>
           <ToolbarButton>
             <MenuItem>
@@ -10999,7 +10999,7 @@
           </ToolbarButton>
         </Toolbar>
         <Toolbar ToolbarOrient="floating" ToolbarVisible="hide" rows="1" UID="tbFlyPointsInterpolate" xval="0" yval="0">
-          <Alias>fly-points-interpolate</Alias>
+          <Alias>TB_FlyPointsInterpolate</Alias>
           <Name>Interpolate</Name>
           <ToolbarButton>
             <MenuItem>

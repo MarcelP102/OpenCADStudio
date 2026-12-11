@@ -108,10 +108,10 @@ pub fn append_toolbar(
     if !valid_title(title) {
         return Err(EditError::BadTitle);
     }
-    let alias = unique(&alias_for(title), |a| resolved.toolbar(a).is_some());
     let uid = super::ids::new_id(super::ids::IdKind::Toolbar, title, |id| {
-        resolved.toolbar(id).is_some()
+        resolved.toolbar(id).is_some() || resolved.toolbar(&super::ids::toolbar_alias(id)).is_some()
     });
+    let alias = super::ids::toolbar_alias(&uid);
     user.toolbars.push(Toolbar {
         alias: alias.clone(),
         uid,
@@ -779,7 +779,7 @@ mod tests {
         let mut user = CuiFile::default();
         let r = resolved(&user);
         let alias = append_toolbar(&mut user, &r, "My Toolbar").unwrap();
-        assert_eq!(alias, "my-toolbar");
+        assert_eq!(alias, "TB_MyToolbar");
         assert_eq!(
             append_toolbar(&mut user, &r, "Bad/Name"),
             Err(EditError::BadTitle)
@@ -790,11 +790,11 @@ mod tests {
         let r = resolved(&user);
         insert_item(&mut user, &r, &alias, 9, ToolbarItem::Separator).unwrap();
         let r = resolved(&user);
-        let zoom = new_flyout(&r, &alias, "fly-zoom");
+        let zoom = new_flyout(&r, &alias, "TB_FlyZoom");
         insert_item(&mut user, &r, &alias, 1, zoom).unwrap();
         let r = resolved(&user);
         insert_item(&mut user, &r, &alias, 3, new_control(ControlKind::Layer)).unwrap();
-        let toolbar = resolved(&user).toolbar("my-toolbar").cloned().unwrap();
+        let toolbar = resolved(&user).toolbar("TB_MyToolbar").cloned().unwrap();
         assert!(matches!(toolbar.items[0], ToolbarItem::Tool(_)));
         assert!(matches!(toolbar.items[1], ToolbarItem::Flyout(_)));
         assert!(matches!(toolbar.items[2], ToolbarItem::Separator));
@@ -827,19 +827,22 @@ mod tests {
     fn a_shipped_toolbar_is_overridden_and_reverted() {
         let mut user = CuiFile::default();
         let r = resolved(&user);
-        let before = r.toolbar("draw").unwrap().items.len();
-        insert_item(&mut user, &r, "draw", 0, ToolbarItem::Separator).unwrap();
+        let before = r.toolbar("TB_Draw").unwrap().items.len();
+        insert_item(&mut user, &r, "TB_Draw", 0, ToolbarItem::Separator).unwrap();
         assert_eq!(user.toolbars.len(), 1, "the whole toolbar is copied");
         assert_eq!(
-            resolved(&user).toolbar("draw").unwrap().items.len(),
+            resolved(&user).toolbar("TB_Draw").unwrap().items.len(),
             before + 1
         );
         assert_eq!(
-            delete_toolbar(&mut user, main_cui(), "draw"),
+            delete_toolbar(&mut user, main_cui(), "TB_Draw"),
             Err(EditError::Shipped)
         );
-        assert!(revert_toolbar(&mut user, main_cui(), "draw"));
-        assert_eq!(resolved(&user).toolbar("draw").unwrap().items.len(), before);
+        assert!(revert_toolbar(&mut user, main_cui(), "TB_Draw"));
+        assert_eq!(
+            resolved(&user).toolbar("TB_Draw").unwrap().items.len(),
+            before
+        );
     }
 
     #[test]
@@ -849,7 +852,7 @@ mod tests {
         let alias = append_toolbar(&mut user, &r, "Mine").unwrap();
         let r = resolved(&user);
         let mut props = r.toolbar(&alias).unwrap().clone();
-        props.alias = "draw".into();
+        props.alias = "TB_Draw".into();
         assert_eq!(
             set_toolbar(&mut user, &r, &alias, &props),
             Err(EditError::AliasTaken)
@@ -873,11 +876,11 @@ mod tests {
     #[test]
     fn a_new_item_gets_an_id_no_other_has() {
         let r = resolved(&CuiFile::default());
-        let ToolbarItem::Tool(tool) = new_tool(&r, "fly-circle", "Circle", "CIRCLE") else {
+        let ToolbarItem::Tool(tool) = new_tool(&r, "TB_FlyCircle", "Circle", "CIRCLE") else {
             panic!()
         };
         // fly-circle.circle is taken by the shipped flyout's tool.
-        assert_eq!(tool.id, "fly-circle.circle-2");
+        assert_eq!(tool.id, "TB_FlyCircle.circle-2");
     }
 
     #[test]
@@ -988,29 +991,29 @@ mod tests {
                 .map(|item| format!("{item:?}"))
                 .collect()
         };
-        let before = ids(&user, "draw");
+        let before = ids(&user, "TB_Draw");
         assert_eq!(
-            move_item_to(&mut user, &r, "draw", 0, "draw", Some(2)),
+            move_item_to(&mut user, &r, "TB_Draw", 0, "TB_Draw", Some(2)),
             Ok(2)
         );
-        let after = ids(&user, "draw");
+        let after = ids(&user, "TB_Draw");
         assert_eq!(after[2], before[0]);
         assert_eq!(after[1], before[2]);
         let r = resolved(&user);
         assert_eq!(
-            move_item_to(&mut user, &r, "draw", 2, "draw", Some(0)),
+            move_item_to(&mut user, &r, "TB_Draw", 2, "TB_Draw", Some(0)),
             Ok(0)
         );
-        assert_eq!(ids(&user, "draw"), before);
+        assert_eq!(ids(&user, "TB_Draw"), before);
         let r = resolved(&user);
-        let modify = r.toolbar("modify").unwrap().items.len();
+        let modify = r.toolbar("TB_Modify").unwrap().items.len();
         assert_eq!(
-            move_item_to(&mut user, &r, "draw", 0, "modify", None),
+            move_item_to(&mut user, &r, "TB_Draw", 0, "TB_Modify", None),
             Ok(modify)
         );
-        assert_eq!(ids(&user, "modify").last(), Some(&before[0]));
+        assert_eq!(ids(&user, "TB_Modify").last(), Some(&before[0]));
         let r = resolved(&user);
-        assert!(move_item_to(&mut user, &r, "draw", 1, "draw", Some(1)).is_err());
+        assert!(move_item_to(&mut user, &r, "TB_Draw", 1, "TB_Draw", Some(1)).is_err());
 
         // Menus: down among siblings, then into a submenu.
         let r = resolved(&user);

@@ -211,6 +211,13 @@ impl CuiFile {
 
     /// The workspace used when none is current: the one marked default,
     /// else the first.
+    /// The workspace with ID `id`.
+    pub fn workspace_by_id(&self, id: &str) -> Option<&Workspace> {
+        self.workspaces
+            .iter()
+            .find(|w| w.uid().eq_ignore_ascii_case(id))
+    }
+
     pub fn default_workspace(&self) -> Option<&Workspace> {
         self.workspaces
             .iter()
@@ -265,8 +272,8 @@ pub struct Toolbar {
     /// Its ID in the file (`tbDraw`): workspaces may refer to it by that.
     /// Empty when the file has none; the alias is written then.
     pub uid: String,
-    /// The shown name. A shipped title is translated through
-    /// `cui-toolbar-<alias>`; a user's title is shown as typed.
+    /// The shown name. A shipped title is translated by its English
+    /// text; a user's title is shown as typed.
     pub title: String,
     /// Default placement the first time a workspace shows it.
     pub pos: ToolbarPos,
@@ -502,34 +509,33 @@ pub struct QatDef {
     pub items: Vec<ToolbarItem>,
 }
 
-/// A workspace's name as shown: a shipped one translated
-/// (`cui-workspace-<name>`), another with its words capitalised.
 /// The file dialogs' filter name for customization files.
 pub fn file_filter() -> String {
     crate::tr!("cui", "file-filter")
 }
 
+/// The ID of the shipped Ribbon workspace, the Interface Settings' Ribbon
+/// layout.
+pub const RIBBON_WORKSPACE: &str = "wsRibbon";
+/// The ID of the shipped Classic workspace, the Toolbar layout.
+pub const CLASSIC_WORKSPACE: &str = "wsClassic";
+
+/// A workspace's name as shown: one that comes with OCS, under its name,
+/// translated by its ID; any other as it is written.
 pub fn workspace_title(name: &str) -> String {
-    let shipped = match name.to_ascii_lowercase().as_str() {
-        "ribbon" => Some(crate::tr!("cui", "workspace-ribbon")),
-        "classic" => Some(crate::tr!("cui", "workspace-classic")),
-        "3d-modeling-classic" => Some(crate::tr!("cui", "workspace-3d-modeling-classic")),
-        "civil-classic" => Some(crate::tr!("cui", "workspace-civil-classic")),
+    let id = main_cui()
+        .workspaces
+        .iter()
+        .find(|w| w.name.eq_ignore_ascii_case(name))
+        .map(|w| w.uid());
+    let shipped = match id {
+        Some(RIBBON_WORKSPACE) => Some(crate::tr!("cui", "workspace-ribbon")),
+        Some(CLASSIC_WORKSPACE) => Some(crate::tr!("cui", "workspace-classic")),
+        Some("ws3dModelingClassic") => Some(crate::tr!("cui", "workspace-3d-modeling-classic")),
+        Some("wsCivilClassic") => Some(crate::tr!("cui", "workspace-civil-classic")),
         _ => None,
     };
-    shipped.unwrap_or_else(|| {
-        name.split(['-', '_', ' '])
-            .filter(|word| !word.is_empty())
-            .map(|word| {
-                let mut chars = word.chars();
-                chars
-                    .next()
-                    .map(|first| first.to_uppercase().chain(chars).collect::<String>())
-                    .unwrap_or_default()
-            })
-            .collect::<Vec<_>>()
-            .join(" ")
-    })
+    shipped.unwrap_or_else(|| name.to_string())
 }
 
 /// The tool button size: 16, 24 or 32 px.

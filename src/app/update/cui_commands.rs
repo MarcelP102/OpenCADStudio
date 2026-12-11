@@ -338,7 +338,7 @@ mod tests {
     }
 
     fn draw_line(app: &OpenCADStudio) -> Tool {
-        match app.cui.resolved().toolbar("draw").map(|t| &t.items[0]) {
+        match app.cui.resolved().toolbar("TB_Draw").map(|t| &t.items[0]) {
             Some(ToolbarItem::Tool(tool)) => tool.clone(),
             other => panic!("{other:?}"),
         }
@@ -360,7 +360,7 @@ mod tests {
     fn open() -> OpenCADStudio {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
-        let _ = app.open_customize(Some("draw".into()));
+        let _ = app.open_customize(Some("TB_Draw".into()));
         app
     }
 
@@ -370,7 +370,7 @@ mod tests {
     fn a_command_changed_at_one_place_changes_everywhere() {
         let _file = crate::app::update::customization_file_lock();
         let mut app = open();
-        editor(&mut app, Msg::SelectItem("draw".into(), 0));
+        editor(&mut app, Msg::SelectItem("TB_Draw".into(), 0));
         assert_eq!(draw_line(&app).cmd, "line");
         editor(&mut app, Msg::SmallImage("draw/arc".into()));
         let arc = Some(Image::Builtin("draw/arc".into()));
@@ -427,17 +427,17 @@ mod tests {
             command: "ZOOM E".into(),
             ..ToolDraft::default()
         };
-        editor(&mut app, Msg::SelectItem("draw".into(), 0));
+        editor(&mut app, Msg::SelectItem("TB_Draw".into(), 0));
         editor(&mut app, Msg::DragTool(draft.clone()));
         editor(
             &mut app,
-            Msg::DropOn(TreeTarget::ToolbarItem("draw".into(), 0)),
+            Msg::DropOn(TreeTarget::ToolbarItem("TB_Draw".into(), 0)),
         );
         // The place refers to a command with that macro.
         let placed = app
             .cui
             .resolved()
-            .toolbar("draw")
+            .toolbar("TB_Draw")
             .unwrap()
             .items
             .iter()
@@ -458,7 +458,7 @@ mod tests {
         assert!(!app
             .cui
             .resolved()
-            .toolbar("draw")
+            .toolbar("TB_Draw")
             .unwrap()
             .items
             .iter()
@@ -482,16 +482,16 @@ mod tests {
         );
         editor(
             &mut app,
-            Msg::DropOn(TreeTarget::ToolbarItem("draw".into(), 0)),
+            Msg::DropOn(TreeTarget::ToolbarItem("TB_Draw".into(), 0)),
         );
-        let draw = app.cui.resolved().toolbar("draw").unwrap();
+        let draw = app.cui.resolved().toolbar("TB_Draw").unwrap();
         assert!(draw
             .items
             .iter()
             .any(|i| matches!(i, ToolbarItem::Tool(t) if t.cmd == "zoom_e" && t.label.is_empty())));
         assert_eq!(app.cui.resolved().commands.len(), commands);
         // A row of the tree picked: its properties again.
-        editor(&mut app, Msg::SelectItem("draw".into(), 0));
+        editor(&mut app, Msg::SelectItem("TB_Draw".into(), 0));
         assert!(app.cui_editor.as_ref().unwrap().command_pick.is_none());
     }
 

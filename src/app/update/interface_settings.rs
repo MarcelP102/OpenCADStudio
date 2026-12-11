@@ -129,7 +129,14 @@ impl OpenCADStudio {
     /// RIBBON and RIBBONCLOSE only open or close the ribbon.
     pub(in crate::app) fn set_interface_layout(&mut self, toolbar: bool) {
         // The Toolbar layout is the Classic workspace, Ribbon the Ribbon one.
-        self.prefs.workspace = if toolbar { "classic" } else { "ribbon" }.to_string();
+        let id = if toolbar {
+            crate::ui::cui::CLASSIC_WORKSPACE
+        } else {
+            crate::ui::cui::RIBBON_WORKSPACE
+        };
+        if let Some(workspace) = self.cui.resolved().workspace_by_id(id) {
+            self.prefs.workspace = workspace.name.clone();
+        }
         self.prefs.ribbon_closed = toolbar;
         self.ribbon.closed = toolbar;
         if toolbar {
@@ -218,11 +225,11 @@ mod tests {
         let _ = app.update(Message::Interface(M::Layout(true)));
         assert!(app.prefs.ribbon_closed);
         assert!(app.prefs.show_menu_bar);
-        assert_eq!(app.workspace_name(), "classic");
-        assert!(app.toolbar_layout().is_shown("draw"));
+        assert_eq!(app.workspace_name(), "Classic");
+        assert!(app.toolbar_layout().is_shown("TB_Draw"));
         let _ = app.update(Message::Interface(M::Layout(false)));
         assert!(!app.prefs.ribbon_closed);
-        assert_eq!(app.workspace_name(), "ribbon");
+        assert_eq!(app.workspace_name(), "Ribbon");
     }
 
     #[test]

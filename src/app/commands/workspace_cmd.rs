@@ -270,7 +270,7 @@ mod tests {
         let _file = crate::app::update::customization_file_lock();
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
-        let id = app.cui.resolved().workspace("classic").unwrap().id.clone();
+        let id = app.cui.resolved().workspace("Classic").unwrap().id.clone();
         let _ = app.dispatch_command("WSCURRENT classic");
         let _ = app.dispatch_command(r#"WORKSPACE R "classic" "Bars""#);
         let renamed = app.cui.resolved().workspace("Bars").expect("renamed");
@@ -280,7 +280,7 @@ mod tests {
         assert!(app.cui.resolved().workspace("Bars").is_none());
         assert_ne!(app.workspace_name(), "Bars");
         let _ = app.dispatch_command("WORKSPACE C ribbon");
-        assert_eq!(app.workspace_name(), "ribbon");
+        assert_eq!(app.workspace_name(), "Ribbon");
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 }

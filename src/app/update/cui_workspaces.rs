@@ -15,7 +15,7 @@ use crate::ui::window::cui_editor::{Dialog, Msg, Node, ToolDraft, TreeTarget};
 
 /// The toolbar a new toolbar entry points at, and the menu a new menu
 /// entry does.
-const FIRST_TOOLBAR: &str = "standard";
+const FIRST_TOOLBAR: &str = "TB_Standard";
 const FIRST_MENU: &str = "mnFile";
 
 impl OpenCADStudio {
@@ -670,16 +670,16 @@ mod tests {
         let mut app = open();
         ws(
             &mut app,
-            WsEdit::Add("classic".into(), WsList::Menus, Some(0)),
+            WsEdit::Add("Classic".into(), WsList::Menus, Some(0)),
         );
         assert_eq!(
             app.ws_pick(),
-            Some(TreeTarget::WsItem("classic".into(), WsList::Menus, 0))
+            Some(TreeTarget::WsItem("Classic".into(), WsList::Menus, 0))
         );
         ws(&mut app, WsEdit::RefId("edit".into()));
         ws(&mut app, WsEdit::Display(false));
         editor(&mut app, Msg::Apply);
-        let w = app.cui.resolved().workspace("classic").cloned().unwrap();
+        let w = app.cui.resolved().workspace("Classic").cloned().unwrap();
         let first = &w.menus.as_ref().unwrap()[0];
         assert_eq!((first.id.as_str(), first.display), ("edit", false));
     }
@@ -688,7 +688,7 @@ mod tests {
     fn a_workspace_is_renamed_and_deleted_after_asking() {
         let _file = crate::app::update::customization_file_lock();
         let mut app = open();
-        let index = names(&app).iter().position(|n| n == "classic").unwrap();
+        let index = names(&app).iter().position(|n| n == "Classic").unwrap();
         ws(&mut app, WsEdit::Select(TreeTarget::WsEntry(index)));
         ws(&mut app, WsEdit::Draft(WsField::Name, "Bars".into()));
         ws(&mut app, WsEdit::Commit);
@@ -706,7 +706,7 @@ mod tests {
         ws(&mut app, WsEdit::DeleteAnswer(true));
         editor(&mut app, Msg::Apply);
         assert!(app.cui.resolved().workspace("Bars").is_none());
-        assert!(!names(&app).contains(&"classic".to_string()));
+        assert!(!names(&app).contains(&"Classic".to_string()));
     }
 
     #[test]
@@ -715,7 +715,7 @@ mod tests {
         let mut app = open();
         ws(
             &mut app,
-            WsEdit::Add("classic".into(), WsList::OnSwitch, None),
+            WsEdit::Add("Classic".into(), WsList::OnSwitch, None),
         );
         editor(&mut app, Msg::DialogCreate(true));
         editor(
@@ -727,7 +727,7 @@ mod tests {
         );
         editor(&mut app, Msg::DialogOk);
         editor(&mut app, Msg::Apply);
-        let w = app.cui.resolved().workspace("classic").cloned().unwrap();
+        let w = app.cui.resolved().workspace("Classic").cloned().unwrap();
         assert_eq!(w.on_switch.len(), 1);
         assert!(app.cui.resolved().command(&w.on_switch[0]).is_some());
     }
@@ -739,7 +739,7 @@ mod tests {
         let mut other = crate::ui::cui::CuiFile::default();
         other
             .workspaces
-            .push(crate::ui::cui::Workspace::named("classic", "x1"));
+            .push(crate::ui::cui::Workspace::named("Classic", "x1"));
         other
             .workspaces
             .push(crate::ui::cui::Workspace::named("Skipped", "x2"));
@@ -755,8 +755,8 @@ mod tests {
         editor(&mut app, Msg::DialogOk);
         editor(&mut app, Msg::Apply);
         let all = names(&app);
-        assert!(all.contains(&"classic".to_string()));
-        assert!(all.contains(&"classic-2".to_string()));
+        assert!(all.contains(&"Classic".to_string()));
+        assert!(all.contains(&"Classic-2".to_string()));
         assert!(!all.contains(&"Skipped".to_string()));
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
@@ -765,11 +765,11 @@ mod tests {
     fn workspace_settings_picks_the_workspace_in_use() {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
-        let _ = app.set_workspace("classic");
+        let _ = app.set_workspace("Classic");
         let _ = app.dispatch_command("WSSETTINGS");
         let state = app.cui_editor.as_ref().expect("the window is open");
         assert_eq!(state.node, Node::Workspaces);
-        let index = names(&app).iter().position(|n| n == "classic").unwrap();
+        let index = names(&app).iter().position(|n| n == "Classic").unwrap();
         assert_eq!(state.ws_pick, Some(TreeTarget::WsEntry(index)));
         assert!(state.open_ws.contains(&fold_key("classic", None)));
     }
@@ -786,7 +786,7 @@ mod tests {
         assert_eq!(app.cui_editor.as_ref().unwrap().node, Node::Menus);
         // Asked for a toolbar, it shows the toolbars.
         editor(&mut app, Msg::Close);
-        let _ = app.open_customize(Some("standard".into()));
+        let _ = app.open_customize(Some("TB_Standard".into()));
         assert_eq!(app.cui_editor.as_ref().unwrap().node, Node::Toolbars);
     }
 }

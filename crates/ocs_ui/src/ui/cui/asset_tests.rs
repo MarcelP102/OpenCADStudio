@@ -153,7 +153,7 @@ fn workspaces_name_known_toolbars() {
     let names: Vec<&str> = file.workspaces.iter().map(|w| w.name.as_str()).collect();
     assert_eq!(
         names,
-        ["ribbon", "classic", "3d-modeling-classic", "civil-classic"]
+        ["Ribbon", "Classic", "3D Modeling Classic", "Civil Classic"]
     );
     for workspace in &file.workspaces {
         for shown in &workspace.toolbars {
@@ -161,7 +161,7 @@ fn workspaces_name_known_toolbars() {
                 .toolbar(&shown.alias)
                 .unwrap_or_else(|| panic!("{}: no toolbar {}", workspace.name, shown.alias));
             assert!(
-                !toolbar.alias.starts_with("fly-"),
+                !toolbar.alias.starts_with("TB_Fly"),
                 "{} shows a flyout target",
                 workspace.name
             );
@@ -175,11 +175,11 @@ fn workspaces_name_known_toolbars() {
             .find(|t| t.alias == alias)
             .map(|t| t.pos)
     };
-    for top in ["standard", "styles", "layers", "properties"] {
+    for top in ["TB_Standard", "TB_Styles", "TB_Layers", "TB_Properties"] {
         assert_eq!(at(top), Some(ToolbarPos::Top), "{top}");
     }
-    assert_eq!(at("draw"), Some(ToolbarPos::Left));
-    assert_eq!(at("modify"), Some(ToolbarPos::Right));
+    assert_eq!(at("TB_Draw"), Some(ToolbarPos::Left));
+    assert_eq!(at("TB_Modify"), Some(ToolbarPos::Right));
 }
 
 #[test]
