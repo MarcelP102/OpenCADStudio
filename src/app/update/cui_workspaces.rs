@@ -789,4 +789,34 @@ mod tests {
         let _ = app.open_customize(Some("TB_Standard".into()));
         assert_eq!(app.cui_editor.as_ref().unwrap().node, Node::Toolbars);
     }
+
+    /// A double-click on a toolbar, menu or ribbon tab of a workspace opens
+    /// its page with it picked.
+    #[test]
+    fn a_workspace_entry_opens_on_its_page() {
+        use crate::ui::window::cui_editor::{Node, TreeTarget};
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = open();
+        editor(&mut app, Msg::Reveal(TreeTarget::Toolbar("TB_Draw".into())));
+        let state = app.cui_editor.as_ref().expect("open");
+        assert_eq!(state.node, Node::Toolbars);
+        assert_eq!(state.toolbar.as_deref(), Some("TB_Draw"));
+        editor(
+            &mut app,
+            Msg::Reveal(TreeTarget::Menu(("mnFile".into(), Vec::new()))),
+        );
+        let state = app.cui_editor.as_ref().expect("open");
+        assert_eq!(state.node, Node::Menus);
+        assert_eq!(state.menu, Some(("mnFile".into(), Vec::new())));
+        editor(
+            &mut app,
+            Msg::Reveal(TreeTarget::RibbonTab("rtMyTools".into())),
+        );
+        let state = app.cui_editor.as_ref().expect("open");
+        assert_eq!(state.node, Node::RibbonTabs);
+        assert_eq!(
+            state.ribbon_pick,
+            Some(TreeTarget::RibbonTab("rtMyTools".into()))
+        );
+    }
 }

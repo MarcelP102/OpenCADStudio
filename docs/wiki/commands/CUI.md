@@ -116,7 +116,7 @@ Your panels are drawn like the ribbon's own: the same buttons and lists, a slide
 Right-click a ribbon button and choose **Add to My Tools** to put its command on the last panel of My Tools (a panel is made when there is none); choose it again to take it off your panels.
 
 ## Workspaces
-The **Workspaces** node lists the workspaces and separators in the order the switch lists show them. Drag a row to move it. Unfold a workspace to see its **Menus**, **Toolbars**, **Palettes**, **Ribbon Tabs** and **On Switch** tools.
+The **Workspaces** node lists the workspaces and separators in the order the switch lists show them. Drag a row to move it. Unfold a workspace to see its **Menus**, **Toolbars**, **Palettes**, **Ribbon Tabs** and **On Switch** tools. Double-click a menu, toolbar or ribbon tab of yours there to open it on its own page.
 
 Right-click menus:
 
@@ -135,11 +135,11 @@ A new workspace starts with the default workspace's menus, toolbars and ribbon t
 Properties:
 
 - **Workspace**: Name, ID, Description (the tip in the switch lists), Display (whether the switch lists show it), Default (used at the first start and when the current one is gone), Menu bar and Ribbon (On, Off or Don't change), the Quick Access Toolbar's place and the toolbar button size.
-- **Menu**, **Toolbar**, **Ribbon tab**: which one (ID) and whether it shows. A workspace that lists menus shows only those, in that order; one that lists ribbon tabs shows only those of the tabs that come with OCS. The tabs you hid yourself stay hidden in every workspace, and a menu or tab that a later version of OCS adds is added to a workspace that lists its own.
+- **Menu**, **Toolbar**, **Ribbon tab**: which one (ID) and whether it shows. A workspace that lists menus shows only those, in that order; one that lists ribbon tabs shows only those, in that order. The tabs you hid yourself stay hidden in every workspace, and a menu or tab that a later version of OCS adds is added to a workspace that lists its own.
 - **Palette**: Display (Yes, No or Don't change) and where it goes: Floating with its place and size, docked Left or Right with its order and width, or Don't change.
 - **On Switch tool**: the command it runs. The tools run in order each time you switch to the workspace, not at start-up and not when you press Apply.
 
-Changes to the workspace in use show once applied. Switch workspaces with [`WSCURRENT`](WSCURRENT-Command) or [`WORKSPACE`](WORKSPACE-Command), the Workspace Switching gear in the status bar or the workspace list in the Quick Access Toolbar; [`WSSAVE`](WSSAVE-Command) keeps what is on screen as a workspace. With [`WSAUTOSAVE`](WSAUTOSAVE-System-Variable) on, the workspace you leave keeps its palettes, menu bar and ribbon as they were.
+Changes to the workspace in use show once applied. Switch workspaces with [`WSCURRENT`](WSCURRENT-Command) or [`WORKSPACE`](WORKSPACE-Command), the Workspace Switching gear in the status bar or the workspace list in the Quick Access Toolbar; a switch starts on the first ribbon tab. [`WSSAVE`](WSSAVE-Command) keeps what is on screen as a workspace. With [`WSAUTOSAVE`](WSAUTOSAVE-System-Variable) on, the workspace you leave keeps its palettes, menu bar and ribbon as they were.
 
 ## File menu
 The **File** button at the top right of the window:

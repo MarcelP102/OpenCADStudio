@@ -706,6 +706,23 @@ impl OpenCADStudio {
                     let _ = self.update_cui_node(select);
                 }
             }
+            Msg::Reveal(target) => {
+                use crate::ui::window::cui_editor::ribbon::RibbonEdit;
+                let (node, select) = match &target {
+                    TreeTarget::Toolbar(alias) => {
+                        (Node::Toolbars, Msg::SelectToolbar(alias.clone()))
+                    }
+                    TreeTarget::Menu(path) => (Node::Menus, Msg::SelectMenu(path.clone())),
+                    TreeTarget::RibbonTab(_) => (
+                        Node::RibbonTabs,
+                        Msg::Ribbon(RibbonEdit::Select(target.clone())),
+                    ),
+                    _ => return Ok(Task::none()),
+                };
+                state.tree_menu = None;
+                let _ = self.update_cui_node(Msg::Node(node));
+                let _ = self.update_cui_node(select);
+            }
             Msg::MenuClose => state.tree_menu = None,
             Msg::ManageCheck(part, keep) => {
                 if keep {

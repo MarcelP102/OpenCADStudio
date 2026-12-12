@@ -213,6 +213,36 @@ fn entry_label(
     }
 }
 
+/// Where entry `index` of list `which` is edited: its toolbar, menu or
+/// ribbon tab on that page, when the customization has it.
+fn entry_target(
+    ctx: &Ctx<'_>,
+    workspace: &Workspace,
+    which: WsList,
+    index: usize,
+) -> Option<TreeTarget> {
+    match which {
+        WsList::Menus => {
+            let id = match &workspace.menus {
+                Some(menus) => menus.get(index)?.id.clone(),
+                None => ctx.cui.menus.get(index)?.alias.clone(),
+            };
+            let menu = ctx.cui.menu(&id)?;
+            Some(TreeTarget::Menu((menu.alias.clone(), Vec::new())))
+        }
+        WsList::Toolbars => {
+            let toolbar = ctx.cui.toolbar(&workspace.toolbars.get(index)?.alias)?;
+            Some(TreeTarget::Toolbar(toolbar.alias.clone()))
+        }
+        WsList::Ribbon => {
+            let id = &workspace.ribbon_tabs.as_ref()?.get(index)?.id;
+            let tab = ctx.cui.ribbon_tab(id)?;
+            Some(TreeTarget::RibbonTab(tab.alias.clone()))
+        }
+        WsList::Panels | WsList::OnSwitch => None,
+    }
+}
+
 fn panel_label(panel: &WsPanel) -> (String, bool) {
     let title = if panel.title.trim().is_empty() {
         panel.id.clone()
@@ -296,13 +326,11 @@ fn list_rows<'a>(ctx: &Ctx<'a>, workspace: &'a Workspace, out: &mut Vec<Element<
             let (label, known) = entry_label(ctx, workspace, which, index);
             let shown = ref_shown(ctx.cui, workspace, which, index);
             let target = TreeTarget::WsItem(name.clone(), which, index);
-            out.push(super::tree::drop_target(
-                ctx,
-                row_line(ctx, label, 4, target.clone())
-                    .muted(!known || !shown)
-                    .view(),
-                target,
-            ));
+            let mut row = row_line(ctx, label, 4, target.clone()).muted(!known || !shown);
+            if let Some(found) = entry_target(ctx, workspace, which, index) {
+                row = row.on_double_click(msg(Msg::Reveal(found)));
+            }
+            out.push(super::tree::drop_target(ctx, row.view(), target));
         }
     }
 }

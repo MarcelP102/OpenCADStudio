@@ -60,10 +60,20 @@ impl Ribbon {
         self.user_generation = self.user_generation.wrapping_add(1);
         match active_id.and_then(|id| self.modules.iter().position(|m| m.id() == id)) {
             Some(index) => self.active = index,
-            None if self.active >= self.modules.len() => {
-                self.active = self.modules.len().saturating_sub(1)
-            }
-            None => {}
+            // The tab on show went: the first tab comes up, never whatever
+            // module slid into its place (a contextual one, say).
+            None => self.show_first_tab(),
+        }
+    }
+
+    /// Bring up the first tab of the tab row, as a workspace switch does.
+    pub fn show_first_tab(&mut self) {
+        let first = self
+            .shown_tabs()
+            .into_iter()
+            .find(|&index| !self.is_contextual(self.modules[index].id()));
+        if let Some(index) = first {
+            self.active = index;
         }
     }
 
@@ -305,6 +315,27 @@ mod tests {
             panels: panels.iter().map(|p| p.to_string()).collect(),
             ..RibbonTabDef::default()
         }
+    }
+
+    /// When the tab on show goes, the first tab comes up, not a contextual
+    /// one that slid into its place; a switch asks for the first tab too.
+    #[test]
+    fn the_first_tab_comes_up_not_a_contextual_one() {
+        let mut ribbon = Ribbon::new();
+        let tabs = [tab("Mine", &["a"])];
+        ribbon.set_user_ribbon(&tabs, &[panel("a")], |_| true);
+        ribbon.active = ribbon.user_tab_index("Mine").expect("shown");
+        ribbon.set_user_ribbon(&tabs, &[panel("a")], |_| false);
+        let first = ribbon.shown_tabs()[0];
+        assert_eq!(ribbon.active, first);
+        let table = ribbon
+            .modules
+            .iter()
+            .position(|m| m.id() == "table_cell")
+            .expect("a table tab");
+        ribbon.active = table;
+        ribbon.show_first_tab();
+        assert_eq!(ribbon.active, first);
     }
 
     /// A workspace that lists its tabs shows them in its order, the user's

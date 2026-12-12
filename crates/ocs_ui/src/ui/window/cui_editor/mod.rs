@@ -490,6 +490,9 @@ pub struct State {
 pub enum Msg {
     Node(Node),
     Tab(Tab),
+    /// Open the page of a toolbar, menu or ribbon tab with it picked (a
+    /// double-click on it in a workspace).
+    Reveal(TreeTarget),
     /// A right-click on a tree row: it is picked and its menu opens.
     TreeMenu(TreeTarget),
     /// Where the last right-click was, and the window's size.
@@ -745,7 +748,14 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         None,
         Tab::ALL
             .iter()
-            .map(|page| t::nav_item(page.icon(), page.label(), *page == tab, msg(Msg::Tab(*page))))
+            .map(|page| {
+                t::nav_item(
+                    page.icon(),
+                    page.label(),
+                    *page == tab,
+                    msg(Msg::Tab(*page)),
+                )
+            })
             .collect(),
     );
     let head = page_head(&ctx, tab);
@@ -854,7 +864,11 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         .keys
         .as_ref()
         .and_then(super::shortcuts::reset_popup)
-        .or_else(|| ctx.aliases.as_ref().and_then(super::alias_editor::reset_popup))
+        .or_else(|| {
+            ctx.aliases
+                .as_ref()
+                .and_then(super::alias_editor::reset_popup)
+        })
         .unwrap_or_else(none);
     iced::widget::stack![body, preview, menu, ask].into()
 }
@@ -864,9 +878,12 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
 fn page_head<'a>(ctx: &Ctx<'a>, tab: Tab) -> Element<'a, Message> {
     use crate::ui::window::cui_look as t;
     let state = ctx.state;
-    let mut head = row![t::page_header(tab.label(), tab.hint()), Space::new().width(Length::Fill)]
-        .spacing(km::FORM_BUTTON_GAP)
-        .align_y(iced::Center);
+    let mut head = row![
+        t::page_header(tab.label(), tab.hint()),
+        Space::new().width(Length::Fill)
+    ]
+    .spacing(km::FORM_BUTTON_GAP)
+    .align_y(iced::Center);
     if !matches!(tab, Tab::Keyboard | Tab::Aliases) {
         head = head.push(
             kit::search_field(&crate::tr!("cui", "search"), &state.search, |s| {
@@ -1006,23 +1023,33 @@ fn file_menu<'a>(state: &State, main_replaced: bool) -> Element<'a, Message> {
     use crate::ui::dropdown_list::DropdownList;
     const ID: &str = "file";
     let open = state.list == Some(ID);
-    let option = |label: String, key: &'static str, m: Msg| {
-        kit::dropdown_option(label, key, msg(m), false)
-    };
+    let option =
+        |label: String, key: &'static str, m: Msg| kit::dropdown_option(label, key, msg(m), false);
     let mut rows = vec![
         option(crate::tr!("cui", "load-main"), "main", Msg::LoadMain),
         option(crate::tr!("cui", "save-main-as"), "save", Msg::SaveMainAs),
     ];
     if main_replaced {
-        rows.push(option(crate::tr!("cui", "restore-main"), "shipped", Msg::RestoreMain));
+        rows.push(option(
+            crate::tr!("cui", "restore-main"),
+            "shipped",
+            Msg::RestoreMain,
+        ));
     }
     rows.extend([
         option(crate::tr!("cui", "load-partial"), "load", Msg::LoadPartial),
         option(crate::tr!("cui", "new-partial"), "new", Msg::NewPartial),
-        option(crate::tr!("cui", "import-workspaces"), "workspaces", Msg::ImportWorkspaces),
+        option(
+            crate::tr!("cui", "import-workspaces"),
+            "workspaces",
+            Msg::ImportWorkspaces,
+        ),
         option(crate::tr!("cui", "show-file"), "folder", Msg::ShowFile),
     ]);
-    let head = kit::form::button(crate::tr!("cui", "file"), msg(Msg::List((!open).then_some(ID))));
+    let head = kit::form::button(
+        crate::tr!("cui", "file"),
+        msg(Msg::List((!open).then_some(ID))),
+    );
     kit::dropdown(
         head,
         DropdownList::new(rows).on_escape(msg(Msg::List(None))),

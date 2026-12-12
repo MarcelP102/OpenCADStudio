@@ -35,6 +35,8 @@ impl OpenCADStudio {
             self.keep_workspace_state();
         }
         let shown = self.set_workspace(&workspace.name);
+        // A switch starts on the first tab of the new ribbon.
+        self.ribbon.show_first_tab();
         Task::batch([shown, self.run_on_switch(&workspace)])
     }
 
