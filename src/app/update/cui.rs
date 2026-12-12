@@ -177,6 +177,21 @@ impl OpenCADStudio {
         self.ribbon.current_workspace = self.workspace_name();
         let resolved = self.cui.resolved();
         let workspace = resolved.workspace(&self.workspace_name()).cloned();
+        // A workspace that lists ribbon tabs shows only those of the tabs
+        // that come with OCS; one that lists none shows them all. The tabs
+        // the user hid stay hidden either way. At start too, not only on a
+        // switch: a partial file's workspace shows its own tabs alone.
+        self.ribbon.set_workspace_tabs(
+            workspace
+                .as_ref()
+                .and_then(|w| w.ribbon_tabs.as_ref())
+                .map(|tabs| {
+                    tabs.iter()
+                        .filter(|t| t.display)
+                        .map(|t| t.id.clone())
+                        .collect()
+                }),
+        );
         let tabs = resolved.ribbon_tabs.clone();
         let panels = resolved.ribbon_panels.clone();
         // A workspace that lists no tabs shows them all, but one of OCS or

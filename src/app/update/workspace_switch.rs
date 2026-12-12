@@ -57,16 +57,7 @@ impl OpenCADStudio {
             .next_for(self.cui.resolved(), &workspace.name);
         let mut layout = self.ribbon.layout().clone();
         layout.qat_position = workspace.qat_position;
-        // A workspace that lists ribbon tabs shows only those of the tabs
-        // that come with OCS; one that lists none shows them all. The tabs
-        // the user hid stay hidden either way.
-        self.ribbon
-            .set_workspace_tabs(workspace.ribbon_tabs.as_ref().map(|tabs| {
-                tabs.iter()
-                    .filter(|t| t.display)
-                    .map(|t| t.id.clone())
-                    .collect()
-            }));
+        // Its ribbon tabs follow in `show_user_ribbon`.
         if layout != *self.ribbon.layout() {
             self.ribbon.set_layout(layout);
         }
@@ -270,6 +261,25 @@ mod tests {
         change(&mut app, |w| w.ribbon_tabs = None);
         let _ = app.switch_workspace("Ribbon");
         assert_eq!(titles(&app), all);
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
+
+    /// At start the workspace in use shows only the tabs it lists, as it
+    /// does after a switch.
+    #[test]
+    fn the_workspace_in_use_at_start_shows_only_its_tabs() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = app();
+        let _ = app.set_workspace("Ribbon");
+        let titles = |app: &OpenCADStudio| app.ribbon.tab_titles().len();
+        let all = titles(&app);
+        let keep = app.ribbon.shipped_tabs()[0].0.to_string();
+        change(&mut app, |w| w.ribbon_tabs = Some(vec![WsRef::new(keep)]));
+        // A fresh start: the ribbon shows every tab until the file is read.
+        app.ribbon.set_workspace_tabs(None);
+        assert_eq!(titles(&app), all);
+        app.load_customization();
+        assert!(titles(&app) < all);
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
