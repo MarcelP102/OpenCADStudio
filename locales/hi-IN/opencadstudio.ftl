@@ -12090,6 +12090,7 @@ cui =
     .prop-position = स्थिति
     .prop-display = डिफ़ॉल्ट रूप से दिखाया गया
     .prop-rows = पंक्तियाँ
+    .prop-order = Order
     .prop-x = X (फ़्लोटिंग)
     .prop-y = Y (फ़्लोटिंग)
     .prop-command = कमांड

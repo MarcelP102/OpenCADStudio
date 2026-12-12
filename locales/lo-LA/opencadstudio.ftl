@@ -12093,6 +12093,7 @@ cui =
     .prop-position = ຕຳແໜ່ງ
     .prop-display = ສະແດງຕາມຄ່າເລີ່ມຕົ້ນ
     .prop-rows = ແຖວ
+    .prop-order = Order
     .prop-x = X (ລອຍ)
     .prop-y = Y (ລອຍ)
     .prop-command = ຄຳສັ່ງ

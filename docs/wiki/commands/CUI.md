@@ -17,11 +17,14 @@ Changes show in the window first. **Apply** puts them in effect and keeps them i
 ## Command List
 Each command is defined once: its name, macro, help and images. Toolbar buttons, menu items, the Quick Access Toolbar and your ribbon panels refer to it, so a change to the command shows everywhere it is used.
 
-- The list shows the **customization's commands** (a shipped one you changed is marked *edited*), **all commands** OCS knows, or the commands of one **command group** (Draw, Modify, Dimensions, …, and the groups of the partial files you loaded). The search above narrows it.
-- Click a command to see its properties. Drag it into the tree, or double-click it to add it after the picked row; the new button or menu item refers to that command.
-- **New command** makes a command of your own, in the group the list shows (else in **Custom**): give it a name and a macro in its properties, then drag it where you want it.
+- The list is a tree, **Available tools**: the main file (OCS) and each partial file you loaded, with their **toolboxes** (Draw, Modify, Dimensions, …) and the tools in each. A shipped tool you changed is marked *edited*. **All commands** at the end lists every command OCS knows. Each row folds by its caret; the search above narrows the tree and opens what it finds.
+- Click a tool to see its properties. Drag it into the tree of the page, or double-click it to add it after the picked row; the new button or menu item refers to that tool.
+- Click a file to see its name and where it is kept; click a toolbox to rename it (type the name, press Enter).
+- Right-click a file to load or create a partial file, unload it, or **Append toolbox**. Right-click a toolbox for **Add tool…** (title, help, command and image) or **Delete**; right-click a tool for **Insert tool…** before it, or **Delete**. A toolbox is only deleted when it is empty, and a tool only when no menu, toolbar or shortcut uses it and it did not come with OCS; otherwise a message says why.
+- Drag a tool onto another toolbox to move it there (the toolbox opens), or onto a tool to put it in that place.
+- Changes to the main file's toolboxes are kept in your customization file; a partial file's toolboxes are saved in that file on Apply or OK.
 
-A command's properties are **Name**, **Command ID** (fixed), **Command** (the macro), **Command name** (a name of its own to type it by at the command line; empty: it is typed as the command its macro starts), **Help**, **Small** and **Large image** (**Browse…** picks an SVG or PNG file of your own), and **Used in** (the toolbars, menus and panels that use it). Changing them changes every place. A shipped command you changed has **Revert to default**; a command of your own has **Delete command**, which names the places that use it and removes them too. Picking a button or menu item in the tree shows its command's properties, with its own properties above them.
+A command's properties are **Name**, **Command ID** (fixed), **Command** (the macro), **Command name** (a name of its own to type it by at the command line; empty: it is typed as the command its macro starts), **Help**, **Small** and **Large image** (**Browse…** picks an SVG or PNG file of your own), and **Used in** (the toolbars, menus and panels that use it). Changing them changes every place. A shipped command you changed has **Revert to default**; a tool of your own, or a partial file's, has **Delete tool**, as in its right-click menu. Picking a button or menu item in the tree shows its command's properties, with its own properties above them.
 
 ## Toolbars
 - **Add toolbar**: type a name and press Enter. The new toolbar floats and shows.

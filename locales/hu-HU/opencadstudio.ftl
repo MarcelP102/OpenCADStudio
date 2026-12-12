@@ -12080,6 +12080,7 @@ cui =
     .prop-position = Pozíció
     .prop-display = Alapértelmezetten látható
     .prop-rows = Sorok
+    .prop-order = Order
     .prop-x = X (lebegő)
     .prop-y = Y (lebegő)
     .prop-command = Parancs

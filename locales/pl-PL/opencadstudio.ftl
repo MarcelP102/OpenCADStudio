@@ -12104,6 +12104,7 @@ cui =
     .prop-position = Położenie
     .prop-display = Domyślnie widoczny
     .prop-rows = Wiersze
+    .prop-order = Order
     .prop-x = X (pływający)
     .prop-y = Y (pływający)
     .prop-command = Polecenie

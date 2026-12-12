@@ -12101,6 +12101,7 @@ cui =
     .prop-position = Joylashuv
     .prop-display = Standart bo'yicha ko'rsatiladi
     .prop-rows = Qatorlar
+    .prop-order = Order
     .prop-x = X (suzuvchi)
     .prop-y = Y (suzuvchi)
     .prop-command = Buyruq

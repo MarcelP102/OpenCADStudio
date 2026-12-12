@@ -426,8 +426,6 @@ pub struct State {
     /// The file or toolbox picked in the Available tools; its properties
     /// show until another row is picked.
     pub tools_pick: Option<TreeTarget>,
-    /// The partial files the window changed (by group): saved on Apply.
-    pub partials_edited: BTreeSet<String>,
     /// The picked toolbox's name as typed, before Enter.
     pub toolbox_draft: Option<String>,
     /// Where the Command List is scrolled to and how high its visible part

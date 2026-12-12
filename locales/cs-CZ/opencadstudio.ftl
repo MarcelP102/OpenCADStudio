@@ -12108,6 +12108,7 @@ cui =
     .prop-position = Umístění
     .prop-display = Zobrazit ve výchozím stavu
     .prop-rows = Řádky
+    .prop-order = Order
     .prop-x = X (plovoucí)
     .prop-y = Y (plovoucí)
     .prop-command = Příkaz

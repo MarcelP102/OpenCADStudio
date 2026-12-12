@@ -133,7 +133,7 @@ impl OpenCADStudio {
 
     /// Run a toolbox edit on the user's and the partial files, as
     /// [`Self::edit_cui`] does on the user's: the partial files it changes
-    /// are kept to be saved on Apply.
+    /// are written on Apply.
     pub(super) fn edit_toolboxes<T>(
         &mut self,
         change: impl FnOnce(crate::ui::cui::edit_toolbox::Files<'_>, &CuiFile) -> Result<T, EditError>,
@@ -150,21 +150,13 @@ impl OpenCADStudio {
         );
         match result {
             Ok(value) => {
-                let edited: Vec<String> = partials
-                    .iter()
-                    .zip(self.cui.partials())
-                    .filter(|(after, before)| after != before)
-                    .map(|(after, _)| after.group.clone())
-                    .collect();
                 self.cui.set_edited(user, partials);
                 match self.cui_editor.as_mut() {
-                    Some(state) => {
-                        state.error = None;
-                        state.partials_edited.extend(edited);
-                    }
+                    Some(state) => state.error = None,
                     None => {
                         self.cui_changed();
                         self.save_cui_user();
+                        self.save_cui_partials();
                     }
                 }
                 Some(value)
@@ -176,6 +168,14 @@ impl OpenCADStudio {
                 }
                 None
             }
+        }
+    }
+
+    /// Write the loaded partial files (a toolbox edit changes them).
+    fn save_cui_partials(&mut self) {
+        if let Err(error) = crate::ui::cui::store::save_partials(self.cui.partials()) {
+            self.command_line
+                .push_error(&crate::tr!("cui", "save-failed", error = error));
         }
     }
 
@@ -232,6 +232,7 @@ impl OpenCADStudio {
             .and_then(|state| state.draft.as_ref())
             .is_some_and(|draft| {
                 draft.cui.user() != self.cui.user()
+                    || draft.cui.partials() != self.cui.partials()
                     || draft.layouts != self.prefs.toolbar_layouts
                     || draft.sizes != self.prefs.toolbar_button_sizes
             })
@@ -250,6 +251,7 @@ impl OpenCADStudio {
             return;
         };
         let user_changed = draft.cui.user() != self.cui.user();
+        let partials_changed = draft.cui.partials() != self.cui.partials();
         let current = |app: &Self| {
             let name = app.workspace_name();
             app.cui.resolved().workspace(&name).cloned()
@@ -261,6 +263,9 @@ impl OpenCADStudio {
         self.cui_changed();
         if user_changed {
             self.save_cui_user();
+        }
+        if partials_changed {
+            self.save_cui_partials();
         }
         // The workspace in use, changed, shows as it is now defined (its
         // toolbars too); its On Switch commands do not run.

@@ -12091,6 +12091,7 @@ cui =
     .prop-position = 위치
     .prop-display = 기본적으로 표시
     .prop-rows = 행
+    .prop-order = Order
     .prop-x = X(부동)
     .prop-y = Y(부동)
     .prop-command = 명령

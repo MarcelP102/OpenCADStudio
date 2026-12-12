@@ -12102,6 +12102,7 @@ cui =
     .prop-position = Position
     .prop-display = Affichée par défaut
     .prop-rows = Lignes
+    .prop-order = Order
     .prop-x = X (flottante)
     .prop-y = Y (flottante)
     .prop-command = Commande

@@ -12099,6 +12099,7 @@ cui =
     .prop-position = Vị trí
     .prop-display = Hiển thị mặc định
     .prop-rows = Hàng
+    .prop-order = Order
     .prop-x = X (nổi)
     .prop-y = Y (nổi)
     .prop-command = Lệnh

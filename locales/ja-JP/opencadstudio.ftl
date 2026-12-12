@@ -12080,6 +12080,7 @@ cui =
     .prop-position = 位置
     .prop-display = 既定で表示
     .prop-rows = 行数
+    .prop-order = Order
     .prop-x = X (フローティング)
     .prop-y = Y (フローティング)
     .prop-command = コマンド

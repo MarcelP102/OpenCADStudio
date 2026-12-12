@@ -246,3 +246,25 @@ fn only_an_unused_tool_of_its_own_is_deleted() {
     run(&mut cui, |f, _, r, base| delete_tool(f, base, r, "ET:x")).unwrap();
     assert!(ids(&cui, "ET:Draw").is_empty());
 }
+
+/// A renamed shipped toolbox is a change in "Manage your
+/// customizations"; reverting it brings back the shipped name.
+#[test]
+fn a_renamed_toolbox_is_a_change_that_goes_back() {
+    use crate::ui::cui::changes::{changes, revert, Kind, Part};
+    let mut cui = setup();
+    run(&mut cui, |f, b, r, _| {
+        rename_toolbox(f, b, r, "Draw", "Shapes")
+    })
+    .unwrap();
+    let change = changes(&cui)
+        .into_iter()
+        .find(|c| c.part == Part::Toolbox("Shapes".into()))
+        .expect("listed");
+    assert_eq!(change.kind, Kind::Modified);
+    let mut user = cui.user().clone();
+    revert(&mut user, &change.part);
+    cui.set_user(user);
+    assert!(cui.resolved().toolbox("Draw").is_some());
+    assert!(cui.resolved().toolbox("Shapes").is_none());
+}

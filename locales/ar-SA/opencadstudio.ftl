@@ -12105,6 +12105,7 @@ cui =
     .prop-position = الموضع
     .prop-display = معروض افتراضيًا
     .prop-rows = الصفوف
+    .prop-order = Order
     .prop-x = X (عائم)
     .prop-y = Y (عائم)
     .prop-command = الأمر

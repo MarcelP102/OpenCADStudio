@@ -12021,6 +12021,7 @@ cui =
     .prop-position = Konum
     .prop-display = Varsayılan olarak gösterilir
     .prop-rows = Satırlar
+    .prop-order = Order
     .prop-x = X (kayan)
     .prop-y = Y (kayan)
     .prop-command = Komut

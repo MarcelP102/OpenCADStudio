@@ -12071,6 +12071,7 @@ cui =
     .prop-position = 位置
     .prop-display = 默认显示
     .prop-rows = 行数
+    .prop-order = Order
     .prop-x = X(浮动)
     .prop-y = Y(浮动)
     .prop-command = 命令

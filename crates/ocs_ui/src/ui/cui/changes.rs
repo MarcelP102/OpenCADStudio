@@ -31,6 +31,9 @@ pub enum Part {
     RibbonPanel(String),
     Qat,
     Command(String),
+    /// A toolbox of the Available tools: added, renamed, reordered or
+    /// removed (by the name it has in the user's file).
+    Toolbox(String),
 }
 
 /// The headings the list is grouped under, in order.
@@ -56,7 +59,7 @@ impl Part {
             Part::ShortcutMenu(_) => Category::ShortcutMenus,
             Part::RibbonTab(_) | Part::RibbonPanel(_) => Category::Ribbon,
             Part::Qat => Category::Qat,
-            Part::Command(_) => Category::Commands,
+            Part::Command(_) | Part::Toolbox(_) => Category::Commands,
         }
     }
 }
@@ -98,6 +101,7 @@ pub fn changes(cui: &Cui) -> Vec<Change> {
     workspace_changes(base, user, &mut out);
     toolbar_and_menu_changes(base, user, &mut out);
     ribbon_changes(base, user, &mut out);
+    toolbox_changes(cui, &mut out);
     command_changes(cui, &mut out);
     out.sort_by(|a, b| {
         (a.part.category(), a.title.to_lowercase())
@@ -306,6 +310,43 @@ fn ribbon_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
     }
 }
 
+/// The toolboxes of the main file the user added, renamed, reordered or
+/// removed.
+fn toolbox_changes(cui: &Cui, out: &mut Vec<Change>) {
+    let below = cui.below_user();
+    for toolbox in &cui.user().toolboxes {
+        let was = if toolbox.was.is_empty() {
+            &toolbox.name
+        } else {
+            &toolbox.was
+        };
+        let before = below.toolbox(was);
+        let order = |names: &[String]| names.join(", ");
+        out.push(Change {
+            part: Part::Toolbox(toolbox.name.clone()),
+            title: toolbox.name.clone(),
+            kind: kind_of(before.is_some()),
+            positional: false,
+            props: vec![
+                prop(
+                    "prop-name",
+                    before.map(|t| t.name.clone()),
+                    if toolbox.deleted {
+                        String::new()
+                    } else {
+                        toolbox.name.clone()
+                    },
+                ),
+                prop(
+                    "prop-order",
+                    before.map(|t| order(&t.order)),
+                    order(&toolbox.order),
+                ),
+            ],
+        });
+    }
+}
+
 /// The commands of the Command List.
 fn command_changes(cui: &Cui, out: &mut Vec<Change>) {
     let user = cui.user();
@@ -360,6 +401,7 @@ pub fn revert(user: &mut CuiFile, part: &Part) {
         Part::RibbonPanel(alias) => user.ribbon_panels.retain(|p| !same(&p.alias, alias)),
         Part::Qat => user.qat = None,
         Part::Command(id) => user.commands.retain(|c| !same(&c.id, id)),
+        Part::Toolbox(name) => user.toolboxes.retain(|t| !same(&t.name, name)),
     }
 }
 

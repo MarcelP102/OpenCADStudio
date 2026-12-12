@@ -12100,6 +12100,7 @@ cui =
     .prop-position = Position
     .prop-display = Standardmäßig angezeigt
     .prop-rows = Zeilen
+    .prop-order = Order
     .prop-x = X (unverankert)
     .prop-y = Y (unverankert)
     .prop-command = Befehl

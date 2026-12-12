@@ -12101,6 +12101,7 @@ cui =
     .prop-position = Posizione
     .prop-display = Visibile per impostazione predefinita
     .prop-rows = Righe
+    .prop-order = Order
     .prop-x = X (mobile)
     .prop-y = Y (mobile)
     .prop-command = Comando

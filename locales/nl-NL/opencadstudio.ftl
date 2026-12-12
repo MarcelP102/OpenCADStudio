@@ -12100,6 +12100,7 @@ cui =
     .prop-position = Positie
     .prop-display = Standaard zichtbaar
     .prop-rows = Rijen
+    .prop-order = Volgorde
     .prop-x = X (zwevend)
     .prop-y = Y (zwevend)
     .prop-command = Opdracht

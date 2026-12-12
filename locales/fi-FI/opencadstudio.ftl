@@ -12099,6 +12099,7 @@ cui =
     .prop-position = Sijainti
     .prop-display = Näytetään oletuksena
     .prop-rows = Rivit
+    .prop-order = Order
     .prop-x = X (kelluva)
     .prop-y = Y (kelluva)
     .prop-command = Komento

@@ -12101,6 +12101,7 @@ cui =
     .prop-position = Position
     .prop-display = Shown by default
     .prop-rows = Rows
+    .prop-order = Order
     .prop-x = X (floating)
     .prop-y = Y (floating)
     .prop-command = Command

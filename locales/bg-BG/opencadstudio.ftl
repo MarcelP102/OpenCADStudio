@@ -12102,6 +12102,7 @@ cui =
     .prop-position = Позиция
     .prop-display = Показва се по подразбиране
     .prop-rows = Редове
+    .prop-order = Order
     .prop-x = X (плаващо)
     .prop-y = Y (плаващо)
     .prop-command = Команда

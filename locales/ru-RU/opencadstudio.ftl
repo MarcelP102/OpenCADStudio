@@ -12106,6 +12106,7 @@ cui =
     .prop-position = Положение
     .prop-display = Показывать по умолчанию
     .prop-rows = Строки
+    .prop-order = Order
     .prop-x = X (плавающая)
     .prop-y = Y (плавающая)
     .prop-command = Команда

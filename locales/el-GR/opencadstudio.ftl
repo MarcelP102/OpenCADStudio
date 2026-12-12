@@ -12102,6 +12102,7 @@ cui =
     .prop-position = Θέση
     .prop-display = Εμφανίζεται από προεπιλογή
     .prop-rows = Γραμμές
+    .prop-order = Order
     .prop-x = X (κινητό)
     .prop-y = Y (κινητό)
     .prop-command = Εντολή
