@@ -135,10 +135,11 @@ pub(super) fn command_props<'a>(
             msg(Msg::RevertCommand(id.to_string())),
         ));
     }
-    if !is_shipped(ctx.base, id) {
+    // The user's own and a partial file's can be deleted, when unused.
+    if !is_shipped(ctx.base, id) || super::tools::owner(&ctx.partials, id).is_some() {
         buttons.push(kit::form::button(
-            crate::tr!("cui", "delete-command"),
-            msg(Msg::DeleteCommand(id.to_string())),
+            crate::tr!("cui", "delete-tool"),
+            msg(Msg::DeleteTool(id.to_string())),
         ));
     }
     if !buttons.is_empty() {

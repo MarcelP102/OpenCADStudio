@@ -53,7 +53,40 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
     }
     match target {
         // The Available tools' rows (see `tools`).
-        TreeTarget::FileGroup(_) | TreeTarget::Toolbox(_) => Vec::new(),
+        TreeTarget::FileGroup(group) => {
+            let mut out = vec![
+                item!("load-partial", Msg::LoadPartial),
+                item!("new-partial", Msg::NewPartial),
+            ];
+            if let Some(group) = group {
+                out.push(Item::new(
+                    crate::tr!("cui", "unload-group", group = group.clone()),
+                    msg(Msg::UnloadPartial(group.clone())),
+                ));
+            }
+            out.push(Item::Separator);
+            out.push(item!(dialog "append-toolbox", Msg::AppendToolbox(group.clone())));
+            out
+        }
+        TreeTarget::Toolbox(name) => vec![
+            item!(dialog "append-tool", Msg::NewToolIn(name.clone(), None)),
+            Item::Separator,
+            item!("delete", Msg::DeleteToolbox(name.clone())),
+        ],
+        TreeTarget::Tool(id) => {
+            let mut out = Vec::new();
+            if let Some(command) = ctx.cui.command(id) {
+                let at = ctx
+                    .cui
+                    .toolbox_tools(&command.group)
+                    .iter()
+                    .position(|c| c.id.eq_ignore_ascii_case(id));
+                out.push(item!(dialog "insert-tool", Msg::NewToolIn(command.group.clone(), at)));
+                out.push(Item::Separator);
+            }
+            out.push(item!("delete", Msg::DeleteTool(id.clone())));
+            out
+        }
         TreeTarget::Group => {
             let mut out = vec![
                 item!("load-partial", Msg::LoadPartial),

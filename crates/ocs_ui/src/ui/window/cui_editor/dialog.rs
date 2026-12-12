@@ -263,9 +263,11 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
                 TitleFor::Menu => crate::tr!("cui", "append-menu"),
                 TitleFor::Submenu => crate::tr!("cui", "append-submenu"),
                 TitleFor::Workspace(_) => crate::tr!("cui", "ws-add-workspace"),
+                TitleFor::Toolbox(_) => crate::tr!("cui", "add-toolbox"),
             };
             let label = match kind {
                 TitleFor::Workspace(_) => crate::tr!("cui", "ws-name"),
+                TitleFor::Toolbox(_) => crate::tr!("cui", "prop-name"),
                 _ => crate::tr!("cui", "prop-title"),
             };
             popover(
@@ -283,7 +285,35 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
         } => tool_dialog(ctx, *create, picked.as_ref(), toolbox, draft),
         Dialog::Manage => manage_dialog(ctx),
         Dialog::ObjectMenu { several } => object_menu_dialog(ctx, *several),
-        Dialog::ConfirmDelete(id) => confirm_delete_dialog(ctx, id),
+        Dialog::NewTool { into, draft, .. } => new_tool_dialog(ctx, into, draft),
+        Dialog::Notice(heading, text) => popover(
+            heading.clone(),
+            close.clone(),
+            kit::form::rows(vec![kit::form::hint(text.clone(), false)]),
+            Some(kit::form::footer(vec![kit::form::button(
+                crate::tr!("cui", "ok"),
+                close.clone(),
+            )])),
+        ),
+        Dialog::ConfirmToolbox(name) => confirm_dialog(
+            crate::tr!("cui", "delete-toolbox"),
+            crate::tr!(
+                "cui",
+                "delete-toolbox-ask",
+                name = super::tools::toolbox_title(&ctx.partials, name)
+            ),
+        ),
+        Dialog::ConfirmTool(id) => confirm_dialog(
+            crate::tr!("cui", "delete-tool"),
+            crate::tr!(
+                "cui",
+                "delete-tool-ask",
+                name = ctx.cui.command(id).map_or_else(
+                    || id.clone(),
+                    |c| crate::ui::toolbars::button::title(&c.name)
+                )
+            ),
+        ),
         Dialog::PickTab(_, _, picked) => pick_tab_dialog(ctx, picked.as_deref()),
         Dialog::ConfirmWorkspace(index) => confirm_workspace_dialog(ctx, *index),
         Dialog::ImportWorkspaces(import) => import_dialog(ctx, import),
@@ -485,33 +515,52 @@ fn object_menu_dialog<'a>(ctx: &Ctx<'a>, several: bool) -> Element<'a, Message> 
     )
 }
 
-/// Delete command `id`: it names the places that use it, which go too.
-fn confirm_delete_dialog<'a>(ctx: &Ctx<'a>, id: &str) -> Element<'a, Message> {
-    let back = msg(Msg::DeleteCommandAnswer(false));
-    let name = ctx
-        .cui
-        .command(id)
-        .map_or_else(|| id.to_string(), |c| c.name.clone());
-    let places = crate::ui::cui::command::places_of(ctx.cui, id);
-    let text = if places.is_empty() {
-        crate::tr!("cui", "confirm-delete-unused", name = name)
-    } else {
-        crate::tr!(
-            "cui",
-            "confirm-delete-text",
-            name = name,
-            places = places.join(", ")
-        )
+/// "Add tool" into a toolbox: the new tool's title, help, command and
+/// image.
+fn new_tool_dialog<'a>(ctx: &Ctx<'a>, into: &str, draft: &ToolDraft) -> Element<'a, Message> {
+    let close = msg(Msg::Dialog(None));
+    let row = |name: String, value: &str, field: ToolField| {
+        kit::form::row(name, tool_input(value, Some(field)))
     };
     popover(
-        crate::tr!("cui", "delete-command"),
+        crate::tr!("cui", "append-tool"),
+        close,
+        kit::form::rows(vec![
+            kit::form::row(
+                crate::tr!("cui", "toolbox"),
+                tool_input(&super::tools::toolbox_title(&ctx.partials, into), None),
+            ),
+            row(
+                crate::tr!("cui", "prop-title"),
+                &draft.title,
+                ToolField::Title,
+            ),
+            row(crate::tr!("cui", "prop-help"), &draft.help, ToolField::Help),
+            row(
+                crate::tr!("cui", "prop-command"),
+                &draft.command,
+                ToolField::Command,
+            ),
+            row(
+                crate::tr!("cui", "prop-image"),
+                &draft.image,
+                ToolField::Image,
+            ),
+            kit::form::hint(crate::tr!("cui", "image-hint"), false),
+        ]),
+        Some(ok_cancel(!draft.title.trim().is_empty())),
+    )
+}
+
+/// A question to delete a toolbox or a tool: Delete or Cancel.
+fn confirm_dialog<'a>(heading: String, text: String) -> Element<'a, Message> {
+    let back = msg(Msg::DeleteAnswer(false));
+    popover(
+        heading,
         back.clone(),
         kit::form::rows(vec![kit::form::hint(text, false)]),
         Some(kit::form::footer(vec![
-            kit::form::button(
-                crate::tr!("cui", "delete"),
-                msg(Msg::DeleteCommandAnswer(true)),
-            ),
+            kit::form::button(crate::tr!("cui", "delete"), msg(Msg::DeleteAnswer(true))),
             kit::form::button(crate::tr!("cui", "cancel"), back),
         ])),
     )

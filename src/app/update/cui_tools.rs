@@ -1,0 +1,169 @@
+//! The Customize window's Available tools: picking a file or toolbox,
+//! renaming a toolbox, and the right-click menus' toolbox and tool edits
+//! with their questions (see `ui::cui::edit_toolbox`).
+
+use iced::Task;
+
+use crate::app::OpenCADStudio;
+use crate::ui::cui::edit_toolbox::{self, NewTool};
+use crate::ui::message::Message;
+use crate::ui::window::cui_editor::{tools, Dialog, Msg, TitleFor, ToolDraft, TreeTarget};
+
+impl OpenCADStudio {
+    /// The Available tools' messages, on the working copy. `Err` gives
+    /// back a message they do not handle.
+    pub(super) fn update_cui_tools(&mut self, msg: Msg) -> Result<Task<Message>, Msg> {
+        match msg {
+            Msg::ToolboxDraft(text) => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.toolbox_draft = Some(text);
+                }
+            }
+            Msg::PickTools(target) => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.toolbox_draft = None;
+                    state.tools_pick = Some(target);
+                    state.command_pick = None;
+                    state.list = None;
+                }
+            }
+            Msg::RenameToolbox(name, new) => {
+                let below = self.cui.below_user().clone();
+                if let Some(new) = self.edit_toolboxes(|files, resolved| {
+                    edit_toolbox::rename_toolbox(files, &below, resolved, &name, &new)
+                }) {
+                    if let Some(state) = self.cui_editor.as_mut() {
+                        if state.open_toolboxes.remove(&tools::box_key(&name)) {
+                            state.open_toolboxes.insert(tools::box_key(&new));
+                        }
+                        state.tools_pick = Some(TreeTarget::Toolbox(new));
+                        state.toolbox_draft = None;
+                    }
+                }
+            }
+            Msg::AppendToolbox(group) => {
+                self.open_cui_dialog(Dialog::Title(TitleFor::Toolbox(group), String::new()));
+            }
+            Msg::NewToolIn(into, at) => self.open_cui_dialog(Dialog::NewTool {
+                into,
+                at,
+                draft: ToolDraft::default(),
+            }),
+            Msg::DeleteToolbox(name) => {
+                let heading = crate::tr!("cui", "delete-toolbox");
+                let dialog = if self.cui.resolved().toolbox_tools(&name).is_empty() {
+                    Dialog::ConfirmToolbox(name)
+                } else {
+                    Dialog::Notice(heading, crate::tr!("cui", "toolbox-not-empty"))
+                };
+                self.open_cui_dialog(dialog);
+            }
+            Msg::DeleteTool(id) => {
+                let heading = crate::tr!("cui", "delete-tool");
+                let places = crate::ui::cui::command::places_of(self.cui.resolved(), &id);
+                let shipped = !self.cui.from_partial(&id)
+                    && crate::ui::cui::edit_command::is_shipped(self.cui.base_commands(), &id);
+                let dialog = if !places.is_empty() {
+                    Dialog::Notice(
+                        heading,
+                        crate::tr!("cui", "tool-in-use", places = places.join(", ")),
+                    )
+                } else if shipped {
+                    Dialog::Notice(heading, crate::tr!("cui", "tool-shipped"))
+                } else {
+                    Dialog::ConfirmTool(id)
+                };
+                self.open_cui_dialog(dialog);
+            }
+            Msg::DeleteAnswer(yes) => {
+                let dialog = self.cui_editor.as_mut().and_then(|s| s.dialog.take());
+                if !yes {
+                    return Ok(Task::none());
+                }
+                match dialog {
+                    Some(Dialog::ConfirmToolbox(name)) => {
+                        let below = self.cui.below_user().clone();
+                        if self
+                            .edit_toolboxes(|files, resolved| {
+                                edit_toolbox::delete_toolbox(files, &below, resolved, &name)
+                            })
+                            .is_some()
+                        {
+                            if let Some(state) = self.cui_editor.as_mut() {
+                                state.tools_pick = None;
+                            }
+                        }
+                    }
+                    Some(Dialog::ConfirmTool(id)) => {
+                        let base = self.cui.base_commands().to_vec();
+                        if self
+                            .edit_toolboxes(|files, resolved| {
+                                edit_toolbox::delete_tool(files, &base, resolved, &id)
+                            })
+                            .is_some()
+                        {
+                            if let Some(state) = self.cui_editor.as_mut() {
+                                state.command_pick = None;
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            msg => return Err(msg),
+        }
+        Ok(Task::none())
+    }
+
+    /// Open `dialog` in the window, the right-click menu closed.
+    fn open_cui_dialog(&mut self, dialog: Dialog) {
+        if let Some(state) = self.cui_editor.as_mut() {
+            state.tree_menu = None;
+            state.list = None;
+            state.dialog_at = iced::Vector::ZERO;
+            state.dialog_grab = None;
+            state.dialog = Some(dialog);
+        }
+    }
+
+    /// OK in "Add toolbox": the toolbox is made, unfolded and picked.
+    pub(super) fn cui_add_toolbox(&mut self, group: Option<String>, name: &str) {
+        let made = self.edit_toolboxes(|files, resolved| {
+            edit_toolbox::append_toolbox(files, resolved, group.as_deref(), name)
+        });
+        if let (Some(name), Some(state)) = (made, self.cui_editor.as_mut()) {
+            state.folded.remove(&tools::group_key(group.as_deref()));
+            state.open_toolboxes.insert(tools::box_key(&name));
+            state.tools_pick = Some(TreeTarget::Toolbox(name));
+            state.command_pick = None;
+        }
+    }
+
+    /// OK in "Add tool": the tool is made in its toolbox and picked.
+    /// Answers whether it was (else the dialog stays, with the reason).
+    pub(super) fn cui_add_new_tool(
+        &mut self,
+        into: &str,
+        at: Option<usize>,
+        draft: &ToolDraft,
+    ) -> bool {
+        let tool = NewTool {
+            title: draft.title.clone(),
+            help: draft.help.clone(),
+            command: draft.command.clone(),
+            image: draft.image.clone(),
+        };
+        let made = self.edit_toolboxes(|files, resolved| {
+            edit_toolbox::add_tool(files, resolved, into, at, &tool)
+        });
+        match (made, self.cui_editor.as_mut()) {
+            (Some(id), Some(state)) => {
+                state.open_toolboxes.insert(tools::box_key(into));
+                state.command_pick = Some(id);
+                state.tools_pick = None;
+                true
+            }
+            _ => false,
+        }
+    }
+}

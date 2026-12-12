@@ -70,7 +70,9 @@ fn dialog_edit(state: &mut crate::ui::window::cui_editor::State, msg: Msg) {
             }
         }
         Msg::DialogField(field, text) => {
-            if let Some(Dialog::Tool { draft, .. }) = state.dialog.as_mut() {
+            if let Some(Dialog::Tool { draft, .. } | Dialog::NewTool { draft, .. }) =
+                state.dialog.as_mut()
+            {
                 match field {
                     ToolField::Title => draft.title = text,
                     ToolField::Help => draft.help = text,
@@ -526,6 +528,10 @@ impl OpenCADStudio {
     }
 
     fn update_cui_draft_now(&mut self, msg: Msg) -> Task<Message> {
+        let msg = match self.update_cui_tools(msg) {
+            Ok(task) => return task,
+            Err(msg) => msg,
+        };
         let msg = match self.update_cui_commands(msg) {
             Ok(task) => return task,
             Err(msg) => msg,
@@ -746,6 +752,18 @@ impl OpenCADStudio {
                     TreeTarget::WsEntry(_) | TreeTarget::WsNode(..) | TreeTarget::WsItem(..) => {
                         Some(Msg::Ws(WsEdit::Select(target.clone())))
                     }
+                    // The Available tools' rows: picked there, not dragged.
+                    TreeTarget::FileGroup(_) | TreeTarget::Toolbox(_) => {
+                        state.tools_pick = Some(target.clone());
+                        state.toolbox_draft = None;
+                        state.command_pick = None;
+                        None
+                    }
+                    TreeTarget::Tool(id) => {
+                        state.command_pick = Some(id.clone());
+                        state.tools_pick = None;
+                        None
+                    }
                     target => Some(Msg::Ribbon(
                         crate::ui::window::cui_editor::ribbon::RibbonEdit::Select(target.clone()),
                     )),
@@ -884,6 +902,10 @@ impl OpenCADStudio {
                         self.ws_add_workspace(&title, at);
                         return Task::none();
                     }
+                    TitleFor::Toolbox(group) => {
+                        self.cui_add_toolbox(group, &title);
+                        return Task::none();
+                    }
                     TitleFor::Toolbar => {
                         state.toolbar_draft = title;
                         Msg::AppendToolbar
@@ -918,9 +940,18 @@ impl OpenCADStudio {
                     }
                 }
             }
-            Dialog::ConfirmDelete(_) => {
-                return self.update_cui_editor(Msg::DeleteCommandAnswer(true));
+            Dialog::NewTool { into, at, draft } => {
+                if !self.cui_add_new_tool(&into, at, &draft) {
+                    if let Some(state) = self.cui_editor.as_mut() {
+                        state.dialog = Some(Dialog::NewTool { into, at, draft });
+                    }
+                }
             }
+            dialog @ (Dialog::ConfirmToolbox(_) | Dialog::ConfirmTool(_)) => {
+                state.dialog = Some(dialog);
+                return self.update_cui_editor(Msg::DeleteAnswer(true));
+            }
+            Dialog::Notice(..) => {}
             Dialog::PickTab(name, at, Some(id)) => self.ws_pick_tab_ok(&name, at, &id),
             Dialog::PickTab(name, at, None) => state.dialog = Some(Dialog::PickTab(name, at, None)),
             Dialog::ImportWorkspaces(import) => self.with_cui_draft(|app| app.ws_import(&import)),

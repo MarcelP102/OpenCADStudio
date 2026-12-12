@@ -347,7 +347,8 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     .fold(*open, msg(Msg::FoldTree(group_key(*group))))
                     .selected(picked(target.clone()))
                     .active(ctx.active)
-                    .on_press(msg(Msg::PickTools(target)))
+                    .on_press(msg(Msg::PickTools(target.clone())))
+                    .on_right_press(msg(Msg::TreeMenu(target)))
                     .view()
             }
             Entry::Toolbox(name, open) => {
@@ -357,7 +358,8 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     .fold(*open, msg(Msg::FoldToolbox(box_key(name))))
                     .selected(picked(target.clone()))
                     .active(ctx.active)
-                    .on_press(msg(Msg::PickTools(target)))
+                    .on_press(msg(Msg::PickTools(target.clone())))
+                    .on_right_press(msg(Msg::TreeMenu(target)))
                     .view()
             }
             Entry::Command(command) => {
@@ -374,6 +376,7 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     .active(ctx.active)
                     .on_press(msg(Msg::PickCommand(Some(command.id.clone()))))
                     .on_double_click(msg(Msg::AddTool(draft)))
+                    .on_right_press(msg(Msg::TreeMenu(TreeTarget::Tool(command.id.clone()))))
                     .view()
             }
             Entry::AllHead(open) => tree_row(crate::tr!("cui", "all-commands"))

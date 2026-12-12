@@ -229,6 +229,8 @@ pub enum TreeTarget {
     FileGroup(Option<String>),
     /// A toolbox of the Available tools, by its resolved name.
     Toolbox(String),
+    /// A tool of the Available tools, by its command id.
+    Tool(String),
 }
 
 /// A tool as the "Add tool" dialog and a drag from the available tools
@@ -266,7 +268,7 @@ pub enum Drag {
 }
 
 /// What a title dialog names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TitleFor {
     Toolbar,
     Menu,
@@ -274,6 +276,9 @@ pub enum TitleFor {
     /// A new workspace, at that place in the switch list (the end when
     /// `None`).
     Workspace(Option<usize>),
+    /// A new toolbox of the Available tools, in the main file (`None`)
+    /// or the partial file of that group.
+    Toolbox(Option<String>),
 }
 
 /// "Manage your customizations…": the changes unchecked (put back on OK),
@@ -306,9 +311,19 @@ pub enum Dialog {
     /// The window closed (Cancel, ✕ or Esc) with edits not applied: apply
     /// them, drop them, or go back to the window.
     ConfirmClose,
-    /// Delete a command of the user's: it names the places that use it,
-    /// which go too.
-    ConfirmDelete(String),
+    /// "Add tool": a new tool for toolbox `into` (resolved name), at place
+    /// `at` there (the end when `None`).
+    NewTool {
+        into: String,
+        at: Option<usize>,
+        draft: ToolDraft,
+    },
+    /// A message with OK: its heading and text (an edit that was refused).
+    Notice(String, String),
+    /// Delete the empty toolbox (resolved name)?
+    ConfirmToolbox(String),
+    /// Delete the unused tool (command id)?
+    ConfirmTool(String),
     /// "New Object Menu…": the kind of object, one or several.
     ObjectMenu { several: bool },
     /// "Select Ribbon Tab": the tab picked, for workspace `.0`'s ribbon
@@ -586,14 +601,21 @@ pub enum Msg {
     ToolboxDraft(String),
     /// The Command List scrolled: its offset and visible height.
     ListScroll(f32, f32),
-    /// A new command of the user's, picked.
-    NewCommand,
     /// Put the shipped command back.
     RevertCommand(String),
-    /// Ask to delete the user's command.
-    DeleteCommand(String),
-    /// The answer: delete it and its places, or not.
-    DeleteCommandAnswer(bool),
+    /// Ask for a new toolbox's name, for the main file (`None`) or the
+    /// partial file of that group.
+    AppendToolbox(Option<String>),
+    /// Ask for a new tool for the toolbox (resolved name), at that place
+    /// (the end when `None`).
+    NewToolIn(String, Option<usize>),
+    /// Delete the toolbox: asks when it is empty, else says why not.
+    DeleteToolbox(String),
+    /// Delete the tool (command id): asks when nothing uses it, else says
+    /// why not.
+    DeleteTool(String),
+    /// The answer to a delete question: yes or no.
+    DeleteAnswer(bool),
     /// A right-click menu of the user's for objects of a kind (its key).
     NewObjectMenu(String),
     // Tool, flyout and control properties.

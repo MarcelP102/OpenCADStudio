@@ -33,50 +33,9 @@ impl OpenCADStudio {
                     }
                 }
             }
-            Msg::ToolboxDraft(text) => {
-                if let Some(state) = self.cui_editor.as_mut() {
-                    state.toolbox_draft = Some(text);
-                }
-            }
-            Msg::PickTools(target) => {
-                if let Some(state) = self.cui_editor.as_mut() {
-                    state.toolbox_draft = None;
-                    state.tools_pick = Some(target);
-                    state.command_pick = None;
-                    state.list = None;
-                }
-            }
-            Msg::RenameToolbox(name, new) => {
-                let below = self.cui.below_user().clone();
-                if let Some(new) = self.edit_toolboxes(|files, resolved| {
-                    crate::ui::cui::edit_toolbox::rename_toolbox(
-                        files, &below, resolved, &name, &new,
-                    )
-                }) {
-                    if let Some(state) = self.cui_editor.as_mut() {
-                        let key = crate::ui::window::cui_editor::tools::box_key(&name);
-                        if state.open_toolboxes.remove(&key) {
-                            state
-                                .open_toolboxes
-                                .insert(crate::ui::window::cui_editor::tools::box_key(&new));
-                        }
-                        state.tools_pick = Some(TreeTarget::Toolbox(new));
-                        state.toolbox_draft = None;
-                    }
-                }
-            }
             Msg::ListScroll(offset, height) => {
                 if let Some(state) = self.cui_editor.as_mut() {
                     state.list_view = (offset, height);
-                }
-            }
-            Msg::NewCommand => {
-                if let Some(id) = self
-                    .edit_cui(|user, resolved| Ok(edit_command::new_command(user, resolved, "")))
-                {
-                    if let Some(state) = self.cui_editor.as_mut() {
-                        state.command_pick = Some(id);
-                    }
                 }
             }
             Msg::RevertCommand(id) => {
@@ -86,37 +45,6 @@ impl OpenCADStudio {
                         .then_some(())
                         .ok_or(EditError::Missing)
                 });
-            }
-            Msg::DeleteCommand(id) => {
-                if let Some(state) = self.cui_editor.as_mut() {
-                    state.tree_menu = None;
-                    state.dialog_at = iced::Vector::ZERO;
-                    state.dialog = Some(Dialog::ConfirmDelete(id));
-                }
-            }
-            Msg::DeleteCommandAnswer(yes) => {
-                let Some(Dialog::ConfirmDelete(id)) =
-                    self.cui_editor.as_mut().and_then(|s| s.dialog.take())
-                else {
-                    return Ok(Task::none());
-                };
-                if yes {
-                    let base = self.cui.base_commands().to_vec();
-                    if self
-                        .edit_cui(|user, resolved| {
-                            edit_command::delete_command(user, resolved, &base, &id)
-                        })
-                        .is_some()
-                    {
-                        if let Some(state) = self.cui_editor.as_mut() {
-                            // What was picked may be gone with it.
-                            state.command_pick = None;
-                            state.item = None;
-                            state.menu = None;
-                            state.qat_item = None;
-                        }
-                    }
-                }
             }
             Msg::Label(text) => self.edit_picked_place(|tool| tool.label = text),
             Msg::NewObjectMenu(kind) => {
@@ -417,34 +345,40 @@ mod tests {
         assert_eq!(draw_line(&app).title, "Line");
     }
 
-    /// A command of the user's still placed on a toolbar is not deleted.
+    /// A tool is added to a toolbox through "Add tool"; one placed on a
+    /// toolbar, or shipped, is not deleted (a message says why), an unused
+    /// one is after the question.
     #[test]
-    fn a_command_in_use_is_not_deleted() {
+    fn a_tool_is_added_and_only_an_unused_one_deleted() {
+        use crate::ui::window::cui_editor::ToolField;
         let _file = crate::app::update::customization_file_lock();
         let mut app = open();
-        editor(&mut app, Msg::NewCommand);
-        let id = app
-            .cui_editor
-            .as_ref()
-            .unwrap()
-            .command_pick
-            .clone()
-            .unwrap();
-        editor(&mut app, Msg::Command("ZOOM E".into()));
-        editor(&mut app, Msg::ToolTitle("My zoom".into()));
+        let add = |app: &mut OpenCADStudio, title: &str| -> String {
+            editor(app, Msg::NewToolIn("Draw".into(), None));
+            editor(app, Msg::DialogField(ToolField::Title, title.into()));
+            editor(app, Msg::DialogField(ToolField::Command, "ZOOM E".into()));
+            editor(app, Msg::DialogOk);
+            let state = app.cui_editor.as_ref().unwrap();
+            assert!(state.dialog.is_none());
+            state.command_pick.clone().unwrap()
+        };
+        let id = add(&mut app, "My zoom");
+        let tools = app.cui.resolved().toolbox_tools("Draw");
+        assert_eq!(tools.last().map(|c| c.id.as_str()), Some(id.as_str()));
         assert_eq!(app.cui.resolved().command(&id).unwrap().macro_, "ZOOM E");
+        // Placed on a toolbar: a message, and it stays.
         let draft = ToolDraft {
             title: "My zoom".into(),
             command: "ZOOM E".into(),
             ..ToolDraft::default()
         };
+        editor(&mut app, Msg::PickCommand(Some(id.clone())));
         editor(&mut app, Msg::SelectItem("TB_Draw".into(), 0));
-        editor(&mut app, Msg::DragTool(draft.clone()));
+        editor(&mut app, Msg::DragTool(draft));
         editor(
             &mut app,
             Msg::DropOn(TreeTarget::ToolbarItem("TB_Draw".into(), 0)),
         );
-        // The place refers to a command with that macro.
         let placed = app
             .cui
             .resolved()
@@ -453,25 +387,75 @@ mod tests {
             .items
             .iter()
             .find_map(|i| match i {
-                ToolbarItem::Tool(t) if t.command == "ZOOM E" && t.title == "My zoom" => {
-                    Some(t.cmd.clone())
-                }
+                ToolbarItem::Tool(t) if t.title == "My zoom" => Some(t.cmd.clone()),
                 _ => None,
             })
             .expect("placed");
-        editor(&mut app, Msg::DeleteCommand(placed.clone()));
+        editor(&mut app, Msg::DeleteTool(placed.clone()));
         assert!(matches!(
             app.cui_editor.as_ref().unwrap().dialog,
-            Some(Dialog::ConfirmDelete(_))
+            Some(Dialog::Notice(..))
         ));
-        editor(&mut app, Msg::DeleteCommandAnswer(true));
-        // Still used on the toolbar: it stays.
         assert!(app.cui.resolved().command(&placed).is_some());
-        // A shipped command is not deleted.
-        editor(&mut app, Msg::DeleteCommand("line".into()));
-        editor(&mut app, Msg::DeleteCommandAnswer(true));
+        // Shipped: a message too.
+        editor(&mut app, Msg::DeleteTool("line".into()));
+        assert!(matches!(
+            app.cui_editor.as_ref().unwrap().dialog,
+            Some(Dialog::Notice(..))
+        ));
+        // Unused: asked, and gone.
+        let unused = add(&mut app, "Spare");
+        editor(&mut app, Msg::DeleteTool(unused.clone()));
+        assert!(matches!(
+            app.cui_editor.as_ref().unwrap().dialog,
+            Some(Dialog::ConfirmTool(_))
+        ));
+        editor(&mut app, Msg::DeleteAnswer(true));
+        assert!(app.cui.resolved().command(&unused).is_none());
         assert!(app.cui.resolved().command("line").is_some());
     }
+
+    /// A toolbox is appended and picked; one with tools is not deleted, an
+    /// empty one is after the question.
+    #[test]
+    fn a_toolbox_is_appended_and_only_an_empty_one_deleted() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = open();
+        editor(&mut app, Msg::AppendToolbox(None));
+        editor(&mut app, Msg::DialogTitle("Mine".into()));
+        editor(&mut app, Msg::DialogOk);
+        assert_eq!(
+            app.cui_editor.as_ref().unwrap().tools_pick,
+            Some(TreeTarget::Toolbox("Mine".into()))
+        );
+        assert!(app
+            .cui
+            .resolved()
+            .toolbox_names()
+            .iter()
+            .any(|n| n == "Mine"));
+        editor(&mut app, Msg::DeleteToolbox("Draw".into()));
+        assert!(matches!(
+            app.cui_editor.as_ref().unwrap().dialog,
+            Some(Dialog::Notice(..))
+        ));
+        editor(&mut app, Msg::Dialog(None));
+        editor(&mut app, Msg::DeleteToolbox("Mine".into()));
+        editor(&mut app, Msg::DeleteAnswer(true));
+        assert!(!app
+            .cui
+            .resolved()
+            .toolbox_names()
+            .iter()
+            .any(|n| n == "Mine"));
+        assert!(app
+            .cui
+            .resolved()
+            .toolbox_names()
+            .iter()
+            .any(|n| n == "Draw"));
+    }
+
     /// A command picked in the Command List and let go on a toolbar is
     /// placed there referring to that command, not a copy.
     #[test]
