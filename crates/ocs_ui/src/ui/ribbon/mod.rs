@@ -17,8 +17,8 @@ use document::types::{Color as AcadColor, LineWeight};
 use iced::widget::{button, column, container, mouse_area, row, text, Space};
 use iced::{Background, Border, Color, Element, Fill, Length, Padding, Theme};
 
-use crate::ui::message::Message;
 use crate::modules::{CadModule, IconKind, RibbonGroup, RibbonItem, ToolDef};
+use crate::ui::message::Message;
 use crate::ui::properties::{linetype_display_name, lw_options, LinetypeItem};
 
 mod draw_panel;
@@ -34,10 +34,10 @@ pub use context_tools::{
     pdf_underlay_tools, point_cloud_tools, table_cell_alignments, table_cell_tools, xref_tools,
     UnderlayContext,
 };
-use widgets::{StyleContext, *};
 pub use widgets::{
     history_base, set_disabled_tools, tool_enabled, REDO_HISTORY_ID, UNDO_HISTORY_ID,
 };
+use widgets::{StyleContext, *};
 mod app_menu;
 mod collapse;
 mod floating;
@@ -54,8 +54,12 @@ mod stretch_column;
 pub mod text_editor;
 mod wheel;
 use crate::t;
+use crate::ui::messages::HistoryMsg;
+use crate::ui::messages::PanelsMsg;
 use crate::ui::style::{chrome, ribbon_metrics as metrics, text as ui_text};
 use crate::ui::user_commands::UserCommand;
+use crate::ui::window::layer_state_manager::LayerStateMsg;
+use crate::ui::window::layers::LayerMsg;
 use crate::ui::wrap_bar::{CenterSpan, PosReport, WrapBar, WrapFlow};
 pub use app_menu::{works_without_drawing, APP_MENU_ID};
 pub use collapse::CollapseMode;
@@ -71,18 +75,14 @@ pub use keytips::{
 };
 pub use layout::CustomPanel;
 pub use layout::{
-    default_qat, FloatingPanel, MinimizePref, QatBuiltin, QatItem, QatPosition,
-    RibbonLayout, RibbonMinimize,
+    default_qat, FloatingPanel, MinimizePref, QatBuiltin, QatItem, QatPosition, RibbonLayout,
+    RibbonMinimize,
 };
 pub use minimize::{MinimizeMsg, Opener};
 pub use qat::{list_source as qat_list_source, toolbar_list_id, workspace_actions, QAT_SWITCH_ID};
 pub use qat::{QatMsg, QatOutcome, QAT_PICKER_INPUT};
 pub use ribbon_menu::{MenuTarget, RibbonMenuMsg, Submenu};
 pub use search::{results_scroll_id, SearchMsg, SearchOutcome, SEARCH_INPUT_ID};
-use crate::ui::window::layer_state_manager::LayerStateMsg;
-use crate::ui::window::layers::LayerMsg;
-use crate::ui::messages::PanelsMsg;
-use crate::ui::messages::HistoryMsg;
 
 /// A line over the items of a split button whose face names the chosen item.
 fn dropdown_header(id: &str) -> Option<&'static str> {
@@ -365,7 +365,6 @@ fn panel_height(titles: bool) -> f32 {
         TOOL_BAR_H_UNTITLED
     }
 }
-
 
 // ── Ribbon state ───────────────────────────────────────────────────────────
 
@@ -1085,7 +1084,10 @@ impl Ribbon {
     /// leaves out its own toolbar, MTEXTTOOLBAR 2).
     pub fn text_editor_tab_shown(&self) -> bool {
         self.text_editor_open.is_some()
-            && self.modules.get(self.active).is_some_and(|m| m.id() == "text_editor")
+            && self
+                .modules
+                .get(self.active)
+                .is_some_and(|m| m.id() == "text_editor")
     }
 
     /// The id of the tab shown now, and whether the tab `id` is in the bar.
@@ -1113,7 +1115,8 @@ impl Ribbon {
     /// The plugin tabs that are contextual (API v27).
     pub fn set_plugin_contextual(&mut self, ids: rustc_hash::FxHashSet<&'static str>) {
         self.plugin_contextual = ids;
-        self.plugin_context_on.retain(|id| self.plugin_contextual.contains(id));
+        self.plugin_context_on
+            .retain(|id| self.plugin_contextual.contains(id));
     }
 
     /// Show the plugin contextual tabs `on` matches, bringing the first one
@@ -1404,7 +1407,8 @@ impl Ribbon {
         };
         // The contextual tabs' panels and the test-block Close panel stay in
         // the ribbon.
-        let floatable = !self.is_contextual(module_id) && !(module_id == "draw" && g.title == "Close");
+        let floatable =
+            !self.is_contextual(module_id) && !(module_id == "draw" && g.title == "Close");
         // Each form reports where it is, for docking a floating panel
         // between two.
         let row_id = row_panel_id(module_id, g.title);
@@ -1439,7 +1443,10 @@ impl Ribbon {
             .ordered_groups(index)
             .iter()
             .any(|group| group.title == title);
-        if !known || self.is_contextual(module) || self.layout.floating_panel(module, title).is_some() {
+        if !known
+            || self.is_contextual(module)
+            || self.layout.floating_panel(module, title).is_some()
+        {
             return false;
         }
         let z = self.top_float_z() + 1;
@@ -1611,96 +1618,95 @@ impl Ribbon {
         // header with a faint wash of the button's blue, pointing at where the
         // button lives without competing with the selected tab's outline.
         let holding_tab = self.tab_holding_active_tool();
-        let tab_items = self.modules.iter().enumerate().fold(
-            Vec::<Element<'_, Message>>::new(),
-            |mut acc, (i, module)| {
-                // The Layout module no longer has a ribbon tab — its paper-space
-                // tools live in the right-edge side toolbar (see ui::side_toolbar).
-                if !self.tab_shows(i, module.id()) {
-                    return acc;
-                }
+        // The Layout module has no ribbon tab: its paper-space tools live in
+        // the right-edge side toolbar (see ui::side_toolbar).
+        let tab_items =
+            self.shown_tabs()
+                .into_iter()
+                .fold(Vec::<Element<'_, Message>>::new(), |mut acc, i| {
+                    let module = &self.modules[i];
 
-                let is_active = i == self.active;
-                let is_contextual = self.is_contextual(module.id());
-                let holds_tool = holding_tab == Some(i);
-                let tab = button(
-                    container(
-                        text(crate::i18n::ribbon_module_title(
-                            module.id(),
-                            module.title(),
-                        ))
-                        .size(TAB_TEXT_SIZE)
-                        .line_height(crate::ui::style::text::large_line())
-                        .wrapping(iced::widget::text::Wrapping::None),
+                    let is_active = i == self.active;
+                    let is_contextual = self.is_contextual(module.id());
+                    let holds_tool = holding_tab == Some(i);
+                    let tab = button(
+                        container(
+                            text(crate::i18n::ribbon_module_title(
+                                module.id(),
+                                module.title(),
+                            ))
+                            .size(TAB_TEXT_SIZE)
+                            .line_height(crate::ui::style::text::large_line())
+                            .wrapping(iced::widget::text::Wrapping::None),
+                        )
+                        .center_y(Fill)
+                        .padding(Padding {
+                            bottom: metrics::TAB_TEXT_RAISE,
+                            ..Padding::ZERO
+                        }),
                     )
-                    .center_y(Fill)
-                    .padding(Padding {
-                        bottom: metrics::TAB_TEXT_RAISE,
-                        ..Padding::ZERO
-                    }),
-                )
-                .on_press(Message::Ribbon(RibbonMsg::SelectTab(i)))
-                .style(move |theme: &Theme, status| {
-                    let hovered =
-                        matches!(status, button::Status::Hovered | button::Status::Pressed);
-                    let background = if is_active || hovered {
-                        Some(chrome::panel(theme))
-                    } else if holds_tool {
-                        Some(chrome::lit(theme))
-                    } else {
-                        None
-                    };
-                    button::Style {
-                        background: background.map(Background::Color),
-                        text_color: if is_active || hovered || holds_tool {
-                            chrome::strong(theme)
+                    .on_press(Message::Ribbon(RibbonMsg::SelectTab(i)))
+                    .style(move |theme: &Theme, status| {
+                        let hovered =
+                            matches!(status, button::Status::Hovered | button::Status::Pressed);
+                        let background = if is_active || hovered {
+                            Some(chrome::panel(theme))
+                        } else if holds_tool {
+                            Some(chrome::lit(theme))
                         } else {
-                            chrome::tab_text(theme)
-                        },
-                        ..Default::default()
-                    }
-                })
-                .height(TAB_H)
-                .padding([0, 9]);
-                // The active tab shares the tool area's colour and opens into
-                // it. A contextual tab is outlined on three sides, also while
-                // another tab is on show, so it is easy to find again.
-                let tab: Element<'_, Message> = if is_contextual {
-                    // The tool area's accent line leaves a gap under it.
-                    PosReport::new(CONTEXTUAL_TAB_ID, tab_outline(tab.into())).into()
-                } else {
-                    tab.into()
-                };
-                // On the Start tab each tab fades like the tool area: the
-                // active one toward the colour the tool area fades to, the
-                // others toward the tab row's.
-                let tab: Element<'_, Message> = if is_start {
-                    let colour: fn(&Theme) -> Color =
-                        if is_active { chrome::page } else { chrome::bar };
-                    iced::widget::stack![tab, start_shield(colour)].into()
-                } else {
-                    tab
-                };
-                // Tabs stand on the bottom of the tab row, on the tool area.
-                let row_h = self.tab_row_h();
-                let btn = container(tab).height(row_h).align_bottom(row_h);
-                // Minimized to tabs, resting on a tab opens its tool area.
-                let btn: Element<'_, Message> = if self.layout.minimize == RibbonMinimize::Tabs {
-                    mouse_area(btn)
-                        .on_enter(Message::RibbonMinimize(MinimizeMsg::EnterOpener(
-                            Opener::Tab(i),
-                        )))
-                        .on_exit(Message::RibbonMinimize(MinimizeMsg::LeaveOpener(
-                            Opener::Tab(i),
-                        )))
-                        .into()
-                } else {
-                    btn.into()
-                };
-                acc.push(keytips::anchor_with(|| format!("tab:{}", module.id()), btn));
-                acc
-            },
-        );
+                            None
+                        };
+                        button::Style {
+                            background: background.map(Background::Color),
+                            text_color: if is_active || hovered || holds_tool {
+                                chrome::strong(theme)
+                            } else {
+                                chrome::tab_text(theme)
+                            },
+                            ..Default::default()
+                        }
+                    })
+                    .height(TAB_H)
+                    .padding([0, 9]);
+                    // The active tab shares the tool area's colour and opens into
+                    // it. A contextual tab is outlined on three sides, also while
+                    // another tab is on show, so it is easy to find again.
+                    let tab: Element<'_, Message> = if is_contextual {
+                        // The tool area's accent line leaves a gap under it.
+                        PosReport::new(CONTEXTUAL_TAB_ID, tab_outline(tab.into())).into()
+                    } else {
+                        tab.into()
+                    };
+                    // On the Start tab each tab fades like the tool area: the
+                    // active one toward the colour the tool area fades to, the
+                    // others toward the tab row's.
+                    let tab: Element<'_, Message> = if is_start {
+                        let colour: fn(&Theme) -> Color =
+                            if is_active { chrome::page } else { chrome::bar };
+                        iced::widget::stack![tab, start_shield(colour)].into()
+                    } else {
+                        tab
+                    };
+                    // Tabs stand on the bottom of the tab row, on the tool area.
+                    let row_h = self.tab_row_h();
+                    let btn = container(tab).height(row_h).align_bottom(row_h);
+                    // Minimized to tabs, resting on a tab opens its tool area.
+                    let btn: Element<'_, Message> = if self.layout.minimize == RibbonMinimize::Tabs
+                    {
+                        mouse_area(btn)
+                            .on_enter(Message::RibbonMinimize(MinimizeMsg::EnterOpener(
+                                Opener::Tab(i),
+                            )))
+                            .on_exit(Message::RibbonMinimize(MinimizeMsg::LeaveOpener(
+                                Opener::Tab(i),
+                            )))
+                            .into()
+                    } else {
+                        btn.into()
+                    };
+                    acc.push(keytips::anchor_with(|| format!("tab:{}", module.id()), btn));
+                    acc
+                });
         let mut tab_items = tab_items;
         // A minimized ribbon has no tool row to be tight.
         if self.layout.minimize != RibbonMinimize::Off
@@ -1970,8 +1976,10 @@ impl Ribbon {
         } else {
             0.0
         };
-        let start =
-            app_menu::COMPACT_W + TAB_ROW_GAP + qat + crate::ui::menu_bar::menus_width(&self.menu_set, is_start);
+        let start = app_menu::COMPACT_W
+            + TAB_ROW_GAP
+            + qat
+            + crate::ui::menu_bar::menus_width(&self.menu_set, is_start);
         crate::ui::title_bar::name_room(self.win_w, start, search::MAGNIFIER_W)
             >= metrics::TITLE_NAME_MIN
     }
@@ -2096,16 +2104,17 @@ impl Ribbon {
                 metrics::THIN_STRIP_H
             };
             let collapse = CollapsePanels::new(panels, self.panel_h())
-                .draggable(strip, move |titles| Message::Ribbon(RibbonMsg::ReorderPanels {
-                    module,
-                    titles,
-                }))
-                .on_float(move |title, at| Message::Ribbon(RibbonMsg::FloatPanel {
-                    module,
-                    title,
-                    x: at.x,
-                    y: at.y,
-                }))
+                .draggable(strip, move |titles| {
+                    Message::Ribbon(RibbonMsg::ReorderPanels { module, titles })
+                })
+                .on_float(move |title, at| {
+                    Message::Ribbon(RibbonMsg::FloatPanel {
+                        module,
+                        title,
+                        x: at.x,
+                        y: at.y,
+                    })
+                })
                 .measure_key(measure_key)
                 .report_height(self.tool_bar_h.clone())
                 .report_tight(self.collapse_tight.clone())
@@ -2360,7 +2369,11 @@ impl Ribbon {
 
     /// The list of the tool dropdown `open_id` of the tab on show or of a
     /// floating panel, under it.
-    pub(super) fn tool_dropdown_list(&self, open_id: &str, win: (f32, f32)) -> Option<Element<'_, Message>> {
+    pub(super) fn tool_dropdown_list(
+        &self,
+        open_id: &str,
+        win: (f32, f32),
+    ) -> Option<Element<'_, Message>> {
         // The tab's panels, and the floating ones, whose dropdowns open from
         // any tab.
         let floating = self.floating_groups();
@@ -2651,7 +2664,10 @@ impl Ribbon {
             .padding([6, 10])
         };
         let state_manager = column![
-            footer_row(format!("{}…", t!("Layer Manager")), Message::MenuCommand("LAYERS".into())),
+            footer_row(
+                format!("{}…", t!("Layer Manager")),
+                Message::MenuCommand("LAYERS".into())
+            ),
             footer_row(
                 t!("Layer State Manager…").into_owned(),
                 Message::LayerState(LayerStateMsg::ManagerOpen),
@@ -3177,7 +3193,13 @@ fn render_group<'a>(
                 items: items.clone(),
                 default: *default,
             };
-            small_buf.push(render_small(&labeled, active_tool, open_dd, last_cmd, state));
+            small_buf.push(render_small(
+                &labeled,
+                active_tool,
+                open_dd,
+                last_cmd,
+                state,
+            ));
             if small_buf.len() == 3 {
                 flush_small_col(&mut small_buf, &mut items_row);
             }
@@ -3309,8 +3331,9 @@ pub(super) fn collapsed_button<'a>(
     let (content, height, strip) = if titles {
         let content = column![icon, crate::ui::icons::dropdown_arrow()];
         // The title opens the peek too, as it did inside the button.
-        let strip = mouse_area(container(label).center_y(PANEL_TITLE_H))
-            .on_press(Message::RibbonMinimize(minimize::MinimizeMsg::Click(opener)));
+        let strip = mouse_area(container(label).center_y(PANEL_TITLE_H)).on_press(
+            Message::RibbonMinimize(minimize::MinimizeMsg::Click(opener)),
+        );
         (content, LARGE_H, Some(strip))
     } else {
         let content = column![icon, label, crate::ui::icons::dropdown_arrow()];
@@ -3375,7 +3398,6 @@ impl Default for Ribbon {
         Self::new()
     }
 }
-
 
 /// The ribbon: its tabs, panels, quick access toolbar and controls: the messages it sends the application.
 #[derive(Debug, Clone)]
@@ -3465,13 +3487,11 @@ pub enum RibbonMsg {
 
 #[cfg(test)]
 mod tests {
+    use super::widgets::is_active_tool;
+    use super::{panel_measure_key_at, QatPosition, Ribbon, RibbonLayout, StyleContext};
+    use crate::modules::{IconKind, ModuleEvent, RibbonGroup, RibbonItem, ToolDef};
     use crate::ui::messages::PanelsMsg;
     use crate::ui::ribbon::RibbonMsg;
-    use super::widgets::is_active_tool;
-    use super::{
-        panel_measure_key_at, QatPosition, Ribbon, RibbonLayout, StyleContext,
-    };
-    use crate::modules::{IconKind, ModuleEvent, RibbonGroup, RibbonItem, ToolDef};
     use rustc_hash::FxHashMap;
 
     #[test]
@@ -3544,7 +3564,8 @@ mod tests {
             ui.point_at(iced::Point::new(label.x - 20., label.center_y()));
             ui.simulate(iced_test::simulator::click());
             let messages: Vec<_> = ui.into_messages().collect();
-            let [Message::Panels(PanelsMsg::ToggleRibbonDropdown(target))] = messages.as_slice() else {
+            let [Message::Panels(PanelsMsg::ToggleRibbonDropdown(target))] = messages.as_slice()
+            else {
                 panic!("The colour button must open only its own palette");
             };
             assert_eq!(target, &format!("LAYER_COLOR:{id}:Walls"));
@@ -3776,8 +3797,7 @@ mod tests {
         // Logo and toolbar 200 px wide: the box shows while the name keeps
         // its room between the two ends, as the title bar places it.
         ribbon.title_start_w.store(200f32.to_bits(), Relaxed);
-        let need = 200.0
-            + crate::ui::style::ribbon_metrics::TITLE_NAME_ROOM
+        let need = 200.0 + crate::ui::style::ribbon_metrics::TITLE_NAME_ROOM
             - crate::ui::title_bar::name_room(200.0, 200.0, super::search::BOX_W);
         ribbon.set_window_size((need, 768.0));
         assert!(!ribbon.narrow());

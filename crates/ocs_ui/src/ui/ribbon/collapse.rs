@@ -697,9 +697,8 @@ impl<'a> Widget<Message, Theme, Renderer> for CollapsePanels<'a> {
         let state = tree.state.downcast_mut::<State>();
         let bounds = layout.bounds();
         let (back, on) = scroll_arrows(bounds, state.scroll, state.overflow);
-        let on_arrow = |at: Point| {
-            back.is_some_and(|r| r.contains(at)) || on.is_some_and(|r| r.contains(at))
-        };
+        let on_arrow =
+            |at: Point| back.is_some_and(|r| r.contains(at)) || on.is_some_and(|r| r.contains(at));
         // Android and Windows turn a tap into a mouse press too; the browser
         // sends the finger alone.
         let pressed = match event {
@@ -730,16 +729,14 @@ impl<'a> Widget<Message, Theme, Renderer> for CollapsePanels<'a> {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)) => {
                 cursor.position_over(bounds).map(PanPhase::Press)
             }
-            Event::Mouse(mouse::Event::CursorMoved { position }) => {
-                Some(PanPhase::Move(*position))
-            }
+            Event::Mouse(mouse::Event::CursorMoved { position }) => Some(PanPhase::Move(*position)),
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
                 Some(PanPhase::Release)
             }
             #[cfg(target_arch = "wasm32")]
-            Event::Touch(iced::touch::Event::FingerPressed { position, .. }) => {
-                bounds.contains(*position).then_some(PanPhase::Press(*position))
-            }
+            Event::Touch(iced::touch::Event::FingerPressed { position, .. }) => bounds
+                .contains(*position)
+                .then_some(PanPhase::Press(*position)),
             #[cfg(target_arch = "wasm32")]
             Event::Touch(iced::touch::Event::FingerMoved { position, .. }) => {
                 Some(PanPhase::Move(*position))
@@ -993,8 +990,7 @@ impl<'a> Widget<Message, Theme, Renderer> for CollapsePanels<'a> {
                 };
                 iced::advanced::svg::Renderer::draw_svg(
                     renderer,
-                    iced::advanced::svg::Svg::new(arrow_svg(path))
-                        .color(chrome::title_text(theme)),
+                    iced::advanced::svg::Svg::new(arrow_svg(path)).color(chrome::title_text(theme)),
                     icon,
                     area,
                 );
@@ -1260,7 +1256,6 @@ fn arrow_svg(path: &'static str) -> iced::advanced::svg::Handle {
         handle
     })
 }
-
 
 impl<'a> From<CollapsePanels<'a>> for Element<'a, Message> {
     fn from(w: CollapsePanels<'a>) -> Self {
@@ -1660,7 +1655,12 @@ mod tests {
         // (340); 80 spare lets the first right panel be compact again.
         assert_eq!(
             decide_levels(CollapseMode::Auto, &widths, 420.0),
-            vec![Level::Compact, Level::Compact, Level::Collapsed, Level::Collapsed]
+            vec![
+                Level::Compact,
+                Level::Compact,
+                Level::Collapsed,
+                Level::Collapsed
+            ]
         );
     }
 

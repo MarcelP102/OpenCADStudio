@@ -17,21 +17,21 @@ use iced::{
     Theme, Vector,
 };
 
-use crate::ui::message::Message;
 use crate::modules::{IconKind, ModuleEvent, RibbonItem, StyleKey, ToolDef};
 use crate::t;
 use crate::ui::icons;
+use crate::ui::message::Message;
 use crate::ui::properties::{acad_color_display, linetype_display_name, LwItem};
 use crate::ui::style::{chrome, ribbon_metrics as metrics, text as ui_text};
 use crate::ui::wrap_bar::PosReport;
 
 use super::LayerInfo;
-use crate::ui::ribbon::RibbonMsg;
-use crate::ui::messages::PanelsMsg;
+use crate::ui::messages::DocumentFileMsg;
 use crate::ui::messages::FileOpenMsg;
 use crate::ui::messages::HistoryMsg;
-use crate::ui::messages::DocumentFileMsg;
+use crate::ui::messages::PanelsMsg;
 use crate::ui::messages::RenderMenuMsg;
+use crate::ui::ribbon::RibbonMsg;
 
 /// Live on/off state of every ribbon toggle button. Passed as a single value
 /// through the render path so adding a new toggle only touches `is_active_tool`
@@ -442,7 +442,8 @@ fn command_title(command: &str) -> &'static str {
 }
 
 const PROP_COLOR_ICON: &[u8] = include_bytes!("../../../../../assets/icons/color_palette.svg");
-const PROP_LINETYPE_ICON: &[u8] = include_bytes!("../../../../../assets/icons/attributes/linetype.svg");
+const PROP_LINETYPE_ICON: &[u8] =
+    include_bytes!("../../../../../assets/icons/attributes/linetype.svg");
 const PROP_LW_ICON: &[u8] = include_bytes!("../../../../../assets/icons/attributes/lineweight.svg");
 
 // ── Style context (passed from Ribbon to render_large) ────────────────────
@@ -641,7 +642,9 @@ pub(super) fn layer_combo_face<'a>(
             .height(12),
     )
     .padding(0)
-    .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(format!("LAYER_COLOR:{id}"))))
+    .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(format!(
+        "LAYER_COLOR:{id}"
+    ))))
     .style(button::text);
 
     const FIXED_COMBO_W: f32 = 14.0 * 3.0 + 12.0 + 9.0 + 4.0 * 4.0 + 8.0 * 2.0;
@@ -649,9 +652,8 @@ pub(super) fn layer_combo_face<'a>(
     // The closed label is cut where the name box ends, in the middle so
     // names that differ only at the end still read apart; the dropdown
     // itself keeps the complete layer name available.
-    let name_label = || {
-        crate::ui::kit::one_line_middle(text(active_layer.to_string())).size(ui_text::UI)
-    };
+    let name_label =
+        || crate::ui::kit::one_line_middle(text(active_layer.to_string())).size(ui_text::UI);
     let label: Element<'a, Message> = if keytip_label {
         super::keytips::label_anchor(|| super::keytips::label_id(id), name_label())
     } else {
@@ -670,7 +672,9 @@ pub(super) fn layer_combo_face<'a>(
         .spacing(4)
         .align_y(iced::Center),
     )
-    .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())))
+    .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+        id.to_string(),
+    )))
     .style(move |theme: &Theme, status| combo_btn_style(theme, is_open, status, 3.0))
     .padding([0, 8])
     .height(metrics::COMBO_H)
@@ -791,9 +795,7 @@ pub(super) fn tool_tip_text(label: &str, id: &str) -> String {
 /// its id.
 fn tip_command(t: &ToolDef) -> &str {
     match &t.event {
-        ModuleEvent::Command(cmd) if !cmd.starts_with('_') && !cmd.trim().is_empty() => {
-            cmd.trim()
-        }
+        ModuleEvent::Command(cmd) if !cmd.starts_with('_') && !cmd.trim().is_empty() => cmd.trim(),
         _ => t.id,
     }
 }
@@ -827,7 +829,8 @@ fn labeled_tool<'a>(
     .align_y(iced::Center);
     let btn = button(content)
         .on_press_maybe(
-            tool_enabled(&tool_id).then(|| Message::Ribbon(RibbonMsg::ToolClick { tool_id, event })),
+            tool_enabled(&tool_id)
+                .then(|| Message::Ribbon(RibbonMsg::ToolClick { tool_id, event })),
         )
         .style(move |theme: &Theme, status| tool_btn_style(theme, active, status))
         .width(width)
@@ -954,14 +957,28 @@ fn small_button_sized<'a>(
             icon,
             items,
             default,
-        } => small_labeled_dropdown(id, label, icon, items, default, active_tool, open_dd, last_cmd, labeled),
+        } => small_labeled_dropdown(
+            id,
+            label,
+            icon,
+            items,
+            default,
+            active_tool,
+            open_dd,
+            last_cmd,
+            labeled,
+        ),
 
         _ => text("").into(),
     }
 }
 
 /// A small tool button: its icon, its command's tip.
-fn small_tool<'a>(t: &ToolDef, active_tool: &Option<String>, state: ToggleState) -> Element<'a, Message> {
+fn small_tool<'a>(
+    t: &ToolDef,
+    active_tool: &Option<String>,
+    state: ToggleState,
+) -> Element<'a, Message> {
     let active = is_active_tool(t.id, active_tool, &state);
     let event = t.event.clone();
     let tool_id = t.id.to_string();
@@ -1046,7 +1063,9 @@ fn small_dropdown<'a>(
             .align_x(iced::Center)
             .align_y(iced::Center),
     )
-    .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())))
+    .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+        id.to_string(),
+    )))
     .style(move |theme: &Theme, status| split_part_style(theme, dd_open, status))
     .width(Length::Fixed(ARROW_W))
     .height(ROW_H)
@@ -1109,7 +1128,12 @@ fn small_labeled_dropdown<'a>(
                 .find(|(candidate, _, _)| *candidate == cmd)
                 .map(|(_, _, item_icon)| *item_icon)
         })
-        .or_else(|| items.first().filter(|_| follows).map(|(_, _, item_icon)| *item_icon))
+        .or_else(|| {
+            items
+                .first()
+                .filter(|_| follows)
+                .map(|(_, _, item_icon)| *item_icon)
+        })
         .unwrap_or(*icon);
     let localized_label = if label.is_empty() {
         items
@@ -1146,7 +1170,11 @@ fn small_labeled_dropdown<'a>(
         .height(ROW_H)
         .padding(Padding {
             top: 0.0,
-            right: if labeled == Fill { 0.0 } else { metrics::LABEL_PAD_RIGHT },
+            right: if labeled == Fill {
+                0.0
+            } else {
+                metrics::LABEL_PAD_RIGHT
+            },
             bottom: 0.0,
             left: SMALL_PAD,
         });
@@ -1157,12 +1185,18 @@ fn small_labeled_dropdown<'a>(
             .align_x(iced::Center)
             .align_y(iced::Center),
     )
-    .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())))
+    .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+        id.to_string(),
+    )))
     .style(move |theme: &Theme, status| split_part_style(theme, dd_open, status))
     .width(Length::Fixed(ARROW_W))
     .height(ROW_H)
     .padding(0);
-    let face_tip = if follows { tool_tip_text(&localized_label, last) } else { localized_label.clone() };
+    let face_tip = if follows {
+        tool_tip_text(&localized_label, last)
+    } else {
+        localized_label.clone()
+    };
     let arrow_tip = format!("{} {}", localized_label, t!("options"));
     let parts = row![
         crate::ui::kit::tooltip_gap(
@@ -1255,7 +1289,11 @@ pub(super) fn render_large_dropdown<'a>(
     let names_item = explicit_label == Some("");
     // No default: the face opens the list and keeps its own icon.
     let follows = !default.is_empty();
-    let cur_icon = if names_item || !follows { icon } else { cur_icon };
+    let cur_icon = if names_item || !follows {
+        icon
+    } else {
+        cur_icon
+    };
     let explicit_label = explicit_label.filter(|label| !label.is_empty());
     let label = t!(explicit_label.unwrap_or(cur_label)).into_owned();
     let tip_text = tool_tip_text(&t!(cur_label), last);
@@ -1324,7 +1362,9 @@ pub(super) fn render_large_dropdown<'a>(
         || super::keytips::label_id(id),
         lines,
     ))
-    .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())))
+    .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+        id.to_string(),
+    )))
     .style(move |theme: &Theme, status| split_part_style(theme, dd_open, status))
     .width(Fill)
     .height(Fill)
@@ -1368,11 +1408,14 @@ pub(super) fn render_large_dropdown<'a>(
 /// A 1 px line between two groups of tool columns, as tall as two rows.
 fn group_line<'a>() -> Element<'a, Message> {
     container(
-        container(iced::widget::Space::new().width(icons::hairline()).height(Fill)).style(|theme: &Theme| {
-            container::Style {
-                background: Some(Background::Color(chrome::border(theme))),
-                ..Default::default()
-            }
+        container(
+            iced::widget::Space::new()
+                .width(icons::hairline())
+                .height(Fill),
+        )
+        .style(|theme: &Theme| container::Style {
+            background: Some(Background::Color(chrome::border(theme))),
+            ..Default::default()
         }),
     )
     .height(ROW_H * 2.0 + ROW_GAP)
@@ -1384,8 +1427,7 @@ fn tool_row<'a>(tools: &[ToolDef], active_tool: &Option<String>) -> Element<'a, 
     let btns: Vec<Element<Message>> = tools
         .iter()
         .map(|t| {
-            let is_active =
-                active_tool.as_deref() == Some(t.id) || super::text_editor::lit(t.id);
+            let is_active = active_tool.as_deref() == Some(t.id) || super::text_editor::lit(t.id);
             let tip = t!(t.label);
             let event = t.event.clone();
             let icon_el: Element<Message> = make_icon(t.icon, SMALL_ICON);
@@ -1484,8 +1526,9 @@ fn large_item<'a>(
                 .width(Fill),
             )
             .on_press_maybe(
-            tool_enabled(&tool_id).then(|| Message::Ribbon(RibbonMsg::ToolClick { tool_id, event })),
-        )
+                tool_enabled(&tool_id)
+                    .then(|| Message::Ribbon(RibbonMsg::ToolClick { tool_id, event })),
+            )
             .style(move |theme: &Theme, status| tool_btn_style(theme, active, status))
             .width(Fill)
             .height(Length::Fixed(LARGE_H))
@@ -1582,7 +1625,9 @@ fn large_item<'a>(
             let mut groups: Vec<Element<'a, Message>> = Vec::new();
             let mut start = 0;
             for end in super::user_panel::LAYER_GROUP_ENDS {
-                let cut = |tools: &[ToolDef]| tools[start.min(tools.len())..end.min(tools.len())].to_vec();
+                let cut = |tools: &[ToolDef]| {
+                    tools[start.min(tools.len())..end.min(tools.len())].to_vec()
+                };
                 let (top, bottom) = (cut(row2), cut(row3));
                 if top.is_empty() && bottom.is_empty() {
                     break;
@@ -1663,7 +1708,9 @@ fn large_item<'a>(
                     .spacing(4)
                     .align_y(iced::Center),
                 )
-                .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(dd_id.to_string())))
+                .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+                    dd_id.to_string(),
+                )))
                 .style(move |theme: &Theme, status| combo_btn_style(theme, is_open, status, 2.0))
                 .padding([0, 8])
                 .height(metrics::COMBO_H)
@@ -1766,7 +1813,9 @@ fn large_item<'a>(
                 .spacing(4)
                 .align_y(iced::Center),
             )
-            .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(combo_id.to_string())))
+            .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+                combo_id.to_string(),
+            )))
             .style(move |theme: &Theme, status| combo_btn_style(theme, is_open, status, 3.0))
             .padding([0, 8])
             .height(metrics::COMBO_H)
@@ -1921,7 +1970,9 @@ pub(super) fn layer_combo<'a>(
     let combo = button(
         row![
             make_icon(
-                IconKind::Svg(include_bytes!("../../../../../assets/icons/underlay_layers.svg")),
+                IconKind::Svg(include_bytes!(
+                    "../../../../../assets/icons/underlay_layers.svg"
+                )),
                 12.0
             ),
             swatch,
@@ -1937,7 +1988,9 @@ pub(super) fn layer_combo<'a>(
         .spacing(4)
         .align_y(iced::Center),
     )
-    .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())))
+    .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+        id.to_string(),
+    )))
     .style(move |theme: &Theme, status| combo_btn_style(theme, open, status, 3.0))
     .padding([3, 8])
     .width(Fill);
@@ -2132,7 +2185,9 @@ pub(super) fn render_history_control<'a>(
         .height(TOP_BUTTON_H)
         .padding(0);
         let btn = if active {
-            btn.on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(dropdown_id.to_string())))
+            btn.on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+                dropdown_id.to_string(),
+            )))
         } else {
             btn
         };
@@ -2203,4 +2258,3 @@ pub(super) fn top_hist_btn_style(
 // Two label lines fit under the icon of a large button, checked when the
 // crate compiles.
 const _: () = assert!(3.0 + LARGE_ICON + 2.0 + LARGE_LABEL_LINES * LARGE_LABEL_LINE <= LARGE_H);
-

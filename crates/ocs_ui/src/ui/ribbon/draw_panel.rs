@@ -12,15 +12,15 @@ use iced::{Background, Element, Fill, Length, Padding, Theme};
 use super::extras::{self, Layout, MoreGroup, MoreTool, PanelExtras};
 use super::widgets::{make_icon, tool_btn_style, PANEL_TITLE_H, PANEL_TITLE_SIZE};
 use super::{dropdown_backdrop, keytips, position_ribbon_dropdown, Ribbon, RibbonMinimize};
-use crate::ui::message::Message;
 use crate::modules::IconKind;
 use crate::t;
 use crate::ui::icons;
-use crate::ui::style::{chrome, ribbon_metrics as metrics, text as ui_text};
-use crate::ui::wrap_bar::{dropdown_bounds, recent_bounds, PosReport};
-use crate::ui::window::xref_manager::XrefMsg;
-use crate::ui::ribbon::RibbonMsg;
+use crate::ui::message::Message;
 use crate::ui::messages::PanelsMsg;
+use crate::ui::ribbon::RibbonMsg;
+use crate::ui::style::{chrome, ribbon_metrics as metrics, text as ui_text};
+use crate::ui::window::xref_manager::XrefMsg;
+use crate::ui::wrap_bar::{dropdown_bounds, recent_bounds, PosReport};
 
 /// The title strip at the bottom of a panel and the line over it, which an
 /// open slide-out covers.
@@ -379,7 +379,9 @@ pub(super) fn group_title<'a>(
         launcher,
         press: match look {
             SlideLook::Pinned => None,
-            _ => Some(Message::Panels(PanelsMsg::ToggleRibbonDropdown(panel.id.to_string()))),
+            _ => Some(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+                panel.id.to_string(),
+            ))),
         },
     }
 }
@@ -725,7 +727,9 @@ fn text_layers<'a>(ribbon: &Ribbon) -> Element<'a, Message> {
     let list_height = ((ribbon.layer_infos.len() + 1) as f32 * ROW).min(MAX_H);
     let title = row![
         make_icon(
-            IconKind::Svg(include_bytes!("../../../../../assets/icons/underlay_layers.svg")),
+            IconKind::Svg(include_bytes!(
+                "../../../../../assets/icons/underlay_layers.svg"
+            )),
             metrics::SMALL_ICON
         ),
         text(t!("Text Layer"))
@@ -846,7 +850,9 @@ fn slide_out_button(
     }
     // The arrow opens the tool's submenu under itself.
     let arrow = button(container(icons::dropdown_arrow()).center(Fill))
-        .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(command.to_string())))
+        .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+            command.to_string(),
+        )))
         .style(move |theme: &Theme, status| tool_btn_style(theme, false, status))
         .width(SPLIT_W)
         .height(cell)
@@ -859,7 +865,9 @@ fn slide_out_button(
 fn fade_row<'a>(fade: i32, panel_id: &'static str) -> Element<'a, Message> {
     let on = fade > 0;
     let switch = button(make_icon(
-        IconKind::Svg(include_bytes!("../../../../../assets/icons/underlay_frames.svg")),
+        IconKind::Svg(include_bytes!(
+            "../../../../../assets/icons/underlay_frames.svg"
+        )),
         16.0,
     ))
     .on_press(Message::Xref(XrefMsg::FadeToggle))
@@ -938,7 +946,11 @@ pub(super) struct FooterParts<'a> {
 
 /// A slide-out's footer: the pin while `show_pin`, the title with ▴ in the
 /// middle, the launcher at the right end.
-pub(super) fn footer_row<'a>(parts: FooterParts<'a>, show_pin: bool, pinned: bool) -> Element<'a, Message> {
+pub(super) fn footer_row<'a>(
+    parts: FooterParts<'a>,
+    show_pin: bool,
+    pinned: bool,
+) -> Element<'a, Message> {
     const SIDE: f32 = 20.0;
     let key = parts.key;
     let pin: Element<'a, Message> = if show_pin {
@@ -977,7 +989,9 @@ pub(super) fn footer_row<'a>(parts: FooterParts<'a>, show_pin: bool, pinned: boo
         ..tool_btn_style(theme, false, status)
     })
     .padding([0, 4]);
-    let launcher = parts.launcher.unwrap_or_else(|| Space::new().width(SIDE).into());
+    let launcher = parts
+        .launcher
+        .unwrap_or_else(|| Space::new().width(SIDE).into());
     let bar = container(
         row![
             pin,
@@ -1032,7 +1046,8 @@ fn options_list<'a>(
             DropdownRow::item(anchored, translated, msg)
         })
         .collect();
-    let dd_list = DropdownList::new(rows).on_escape(Message::Panels(PanelsMsg::CloseRibbonDropdown));
+    let dd_list =
+        DropdownList::new(rows).on_escape(Message::Panels(PanelsMsg::CloseRibbonDropdown));
     let list = container(dd_list)
         .style(crate::ui::kit::menu::frame_style)
         .width(OPTIONS_W);

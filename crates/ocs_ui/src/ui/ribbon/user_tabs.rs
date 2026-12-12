@@ -260,11 +260,9 @@ impl Ribbon {
 
     /// The titles of the tabs on the tab row, in order.
     pub fn tab_titles(&self) -> Vec<String> {
-        self.modules
-            .iter()
-            .enumerate()
-            .filter(|(index, module)| self.tab_shows(*index, module.id()))
-            .map(|(_, module)| crate::t!(module.title()).into_owned())
+        self.shown_tabs()
+            .into_iter()
+            .map(|index| crate::t!(self.modules[index].title()).into_owned())
             .collect()
     }
 
@@ -307,6 +305,21 @@ mod tests {
             panels: panels.iter().map(|p| p.to_string()).collect(),
             ..RibbonTabDef::default()
         }
+    }
+
+    /// A workspace that lists its tabs shows them in its order, the user's
+    /// tabs mixed in among those of OCS, not in the file's order.
+    #[test]
+    fn the_tab_row_follows_the_workspace_order() {
+        let mut ribbon = Ribbon::new();
+        let tabs = [tab("Zeta", &["a"]), tab("Alpha", &["a"])];
+        ribbon.set_user_ribbon(&tabs, &[panel("a")], |_| true);
+        let home = ribbon.modules[0].id().to_string();
+        ribbon.set_workspace_tabs(Some(vec!["alpha".into(), home, "Zeta".into()]));
+        let titles = ribbon.tab_titles();
+        assert_eq!(titles.len(), 3, "{titles:?}");
+        assert_eq!(titles[0], "Alpha");
+        assert_eq!(titles[2], "Zeta");
     }
 
     /// A tab shows when the workspace lets it and it holds a panel that

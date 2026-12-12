@@ -21,8 +21,8 @@ use super::layout::FloatingPanel;
 use super::{extras, floating_id, panel_frame, render_group, Ribbon, Strip};
 use crate::modules::RibbonGroup;
 use crate::ui::message::Message;
-use crate::ui::style::{chrome, ribbon_metrics as metrics};
 use crate::ui::snap::snap;
+use crate::ui::style::{chrome, ribbon_metrics as metrics};
 use crate::ui::wrap_bar::PosReport;
 
 impl Ribbon {

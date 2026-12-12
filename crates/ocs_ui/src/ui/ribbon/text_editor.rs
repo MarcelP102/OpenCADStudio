@@ -10,13 +10,13 @@ use document::types::Color as AcadColor;
 use iced::widget::{column, container, row, text, text_input};
 use iced::{Element, Fill, Length, Theme};
 
-use crate::ui::message::Message;
 use crate::t;
 use crate::ui::font_picker::{FontChoice, FontPickerEvent};
-use crate::ui::style::text as ui_text;
-use crate::ui::ribbon::RibbonMsg;
-use crate::ui::messages::MTextMsg;
+use crate::ui::message::Message;
 use crate::ui::messages::ColorWindowMsg;
+use crate::ui::messages::MTextMsg;
+use crate::ui::ribbon::RibbonMsg;
+use crate::ui::style::text as ui_text;
 
 /// What the tab shows of the open editor.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -254,7 +254,10 @@ fn format_lists<'a>(state: &TextEditorRibbon) -> Element<'a, Message> {
         },
         |v0| Message::MText(MTextMsg::ColorChanged(v0)),
         Message::MText(MTextMsg::ColorPickerToggle),
-        Message::ColorWindow(ColorWindowMsg::OpenColorWindow(crate::ui::messages::ColorPickTarget::MText, state.color)),
+        Message::ColorWindow(ColorWindowMsg::OpenColorWindow(
+            crate::ui::messages::ColorPickTarget::MText,
+            state.color,
+        )),
     ))
     .width(LIST_W);
     let mut layers = vec![t!("Use Current").into_owned()];

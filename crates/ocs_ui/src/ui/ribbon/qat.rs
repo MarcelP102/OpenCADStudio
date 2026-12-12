@@ -19,13 +19,13 @@ use super::widgets::{
     TOP_HIST_GAP,
 };
 use super::{Ribbon, REDO_HISTORY_ID, UNDO_HISTORY_ID};
-use crate::ui::message::Message;
 use crate::modules::IconKind;
 use crate::ui::icons;
+use crate::ui::message::Message;
+use crate::ui::messages::PanelsMsg;
+use crate::ui::messages::TabMsg;
 use crate::ui::style::{chrome, ribbon_metrics as metrics};
 use crate::ui::wrap_bar::PosReport;
-use crate::ui::messages::TabMsg;
-use crate::ui::messages::PanelsMsg;
 
 /// The layer combo in the toolbar; it opens the ribbon combo's list.
 pub const QAT_LAYER_COMBO_ID: &str = "QAT_LAYER_COMBO";
@@ -344,7 +344,8 @@ impl Ribbon {
                 icon: FaceIcon::Tool(icon),
             };
         }
-        if let Some((label, icon)) = crate::ui::menu_bar::entry_for_line(self.menu_set.menus(), cmd) {
+        if let Some((label, icon)) = crate::ui::menu_bar::entry_for_line(self.menu_set.menus(), cmd)
+        {
             // A menu entry with no picture of its own (File > Close) takes
             // the command's registered icon.
             let icon = icon.or_else(|| crate::modules::registry::command_icon(cmd));
@@ -486,9 +487,9 @@ impl Ribbon {
         match item {
             QatItem::Separator => 2.0 * metrics::QAT_SEPARATOR_MARGIN + 1.0,
             QatItem::Builtin(QatBuiltin::LayerCombo) => combo(metrics::QAT_COMBO_W),
-            QatItem::Builtin(
-                QatBuiltin::Color | QatBuiltin::Linetype | QatBuiltin::Lineweight,
-            ) => combo(metrics::QAT_PROP_COMBO_W),
+            QatItem::Builtin(QatBuiltin::Color | QatBuiltin::Linetype | QatBuiltin::Lineweight) => {
+                combo(metrics::QAT_PROP_COMBO_W)
+            }
             QatItem::Builtin(
                 QatBuiltin::SwitchWindows
                 | QatBuiltin::UserInterface
@@ -518,7 +519,13 @@ impl Ribbon {
         let widths: Vec<f32> = measured
             .iter()
             .zip(&self.layout.qat)
-            .map(|(w, item)| if w.is_nan() { Self::qat_item_estimate(item) } else { *w })
+            .map(|(w, item)| {
+                if w.is_nan() {
+                    Self::qat_item_estimate(item)
+                } else {
+                    *w
+                }
+            })
             .collect();
         // Each item and the customize button keep a gap before the next.
         let row = |k: usize| {
@@ -563,8 +570,7 @@ impl Ribbon {
             })
             .collect();
         let overflow = shown < self.layout.qat.len();
-        *self.title_qat_overflow.borrow_mut() =
-            overflow.then_some((shown, undo_count, redo_count));
+        *self.title_qat_overflow.borrow_mut() = overflow.then_some((shown, undo_count, redo_count));
         items.push(self.customize_button(overflow));
         let row: Element<'_, Message> = iced::widget::Row::with_children(items)
             .spacing(TOP_HIST_GAP)
@@ -587,13 +593,19 @@ impl Ribbon {
         );
         let btn = button(
             container(icons::line_icon(
-                if overflow { OVERFLOW_ICON } else { CUSTOMIZE_ICON },
+                if overflow {
+                    OVERFLOW_ICON
+                } else {
+                    CUSTOMIZE_ICON
+                },
                 metrics::STRIP_ICON,
             ))
-                .center_x(Fill)
-                .center_y(Fill),
+            .center_x(Fill)
+            .center_y(Fill),
         )
-        .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(QAT_CUSTOMIZE_ID.to_string())))
+        .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+            QAT_CUSTOMIZE_ID.to_string(),
+        )))
         .style(move |theme: &Theme, status| top_hist_btn_style(theme, true, open, status))
         .width(Length::Fixed(metrics::QAT_CUSTOMIZE_W))
         .height(metrics::QAT_BUTTON)
@@ -711,7 +723,8 @@ impl Ribbon {
                 Message::RibbonQat(QatMsg::SetPosition(place_after(below))),
             ));
         }
-        let list = DropdownList::new(items).on_escape(Message::Panels(PanelsMsg::CloseRibbonDropdown));
+        let list =
+            DropdownList::new(items).on_escape(Message::Panels(PanelsMsg::CloseRibbonDropdown));
         let panel = container(list)
             .style(crate::ui::kit::menu::frame_style)
             .padding(icons::hairline())
@@ -810,17 +823,16 @@ impl Ribbon {
         undo_count: usize,
         redo_count: usize,
     ) -> Element<'_, Message> {
-        let row: Element<'_, Message> =
-            iced::widget::Row::with_children(
-                self.qat_items(undo_count, redo_count)
-                    .into_iter()
-                    .chain(std::iter::once(self.customize_button(false))),
-            )
-            .spacing(TOP_HIST_GAP)
-                .align_y(iced::Center)
-                .wrap()
-                .vertical_spacing(0.0)
-                .into();
+        let row: Element<'_, Message> = iced::widget::Row::with_children(
+            self.qat_items(undo_count, redo_count)
+                .into_iter()
+                .chain(std::iter::once(self.customize_button(false))),
+        )
+        .spacing(TOP_HIST_GAP)
+        .align_y(iced::Center)
+        .wrap()
+        .vertical_spacing(0.0)
+        .into();
         // The Start tab has no drawing: the whole toolbar fades, as the
         // tabs do, and takes no clicks.
         if is_start {
@@ -921,7 +933,9 @@ impl Ribbon {
                 .center_x(Fill)
                 .center_y(Fill),
         )
-        .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(open_id.clone())))
+        .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+            open_id.clone(),
+        )))
         .style(move |theme: &Theme, status| qat_split_part_style(theme, true, open, status))
         .width(Length::Fixed(metrics::QAT_SPLIT_ARROW_W))
         .height(metrics::QAT_BUTTON)
@@ -953,8 +967,7 @@ impl Ribbon {
         let anchor = super::keytips::quick_access_anchor(id);
         super::keytips::anchor_with(
             move || anchor,
-            container(self.list_face(control, id, width))
-                .padding([0.0, metrics::QAT_COMBO_MARGIN]),
+            container(self.list_face(control, id, width)).padding([0.0, metrics::QAT_COMBO_MARGIN]),
         )
     }
 
@@ -1042,7 +1055,9 @@ impl Ribbon {
             .spacing(4)
             .align_y(iced::Center),
         )
-        .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())))
+        .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+            id.to_string(),
+        )))
         .style(move |theme: &Theme, status| combo_btn_style(theme, open, status, 3.0))
         .padding([0, 8])
         .height(metrics::COMBO_H)
@@ -1059,7 +1074,12 @@ impl Ribbon {
         } else {
             ("Redo", REDO_HISTORY_ID)
         };
-        render_history_control(label, &format!("{base}#{toolbar}"), count, &self.open_dropdown)
+        render_history_control(
+            label,
+            &format!("{base}#{toolbar}"),
+            count,
+            &self.open_dropdown,
+        )
     }
 
     /// A list `control` on toolbar `toolbar`: the ribbon list's face, opening
@@ -1120,7 +1140,9 @@ impl Ribbon {
                 .spacing(metrics::QAT_ARROW_GAP)
                 .align_y(iced::Center),
         )
-        .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())))
+        .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+            id.to_string(),
+        )))
         .style(move |theme: &Theme, status| top_hist_btn_style(theme, true, open, status))
         .width(Length::Fixed(metrics::QAT_MENU_BUTTON_W))
         .height(metrics::QAT_BUTTON)
@@ -1175,7 +1197,11 @@ impl Ribbon {
                 let rows: Vec<(String, bool, Option<Message>)> = drawings
                     .iter()
                     .map(|(index, name, current)| {
-                        (name.clone(), *current, Some(Message::Tab(TabMsg::Switch(*index))))
+                        (
+                            name.clone(),
+                            *current,
+                            Some(Message::Tab(TabMsg::Switch(*index))),
+                        )
                     })
                     .collect();
                 let rows = if rows.is_empty() {
@@ -1285,7 +1311,9 @@ impl Ribbon {
             .spacing(metrics::QAT_ARROW_GAP)
             .align_y(iced::Center),
         )
-        .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())))
+        .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+            id.to_string(),
+        )))
         .style(move |theme: &Theme, status| top_hist_btn_style(theme, true, open, status))
         .width(Length::Fixed(metrics::QAT_WORKSPACE_W))
         .height(metrics::QAT_BUTTON)

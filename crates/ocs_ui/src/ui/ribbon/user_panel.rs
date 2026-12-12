@@ -1035,18 +1035,20 @@ fn group_large_items(alias: &str, item: &RibbonItem) -> Vec<PanelItem> {
             let mut rows = vec![PanelRow {
                 items: vec![PanelItem::Control(ControlKind::Layer)],
             }];
-            rows.extend(group_small_rows(alias, &[row2.clone(), row3.clone()]).into_iter().map(
-                |row| {
-                    let mut items = Vec::new();
-                    for (index, item) in row.items.into_iter().enumerate() {
-                        if index > 0 && LAYER_GROUP_ENDS.contains(&index) {
-                            items.push(PanelItem::Separator);
+            rows.extend(
+                group_small_rows(alias, &[row2.clone(), row3.clone()])
+                    .into_iter()
+                    .map(|row| {
+                        let mut items = Vec::new();
+                        for (index, item) in row.items.into_iter().enumerate() {
+                            if index > 0 && LAYER_GROUP_ENDS.contains(&index) {
+                                items.push(PanelItem::Separator);
+                            }
+                            items.push(item);
                         }
-                        items.push(item);
-                    }
-                    PanelRow { items }
-                },
-            ));
+                        PanelRow { items }
+                    }),
+            );
             vec![PanelItem::SubPanel(rows)]
         }
         // Each list led by the small button of its property's command, a

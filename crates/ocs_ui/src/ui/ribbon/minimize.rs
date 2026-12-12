@@ -15,11 +15,11 @@ use super::{
     draw_panel, extras, first_tool_icon, keytips, position_ribbon_dropdown, render_group,
     ribbon_menu, visibility_panel, MinimizePref, Ribbon, RibbonMinimize, Strip,
 };
-use crate::ui::message::Message;
 use crate::ui::icons;
+use crate::ui::message::Message;
+use crate::ui::messages::PanelsMsg;
 use crate::ui::style::{chrome, ribbon_metrics as metrics};
 use crate::ui::wrap_bar::{dropdown_bounds, recent_bounds, PosReport};
-use crate::ui::messages::PanelsMsg;
 
 /// The dropdown that picks what the minimize button does.
 pub const MINIMIZE_MENU_ID: &str = "RIBBON_MINIMIZE";
@@ -423,7 +423,9 @@ impl Ribbon {
             tooltip::Position::Bottom,
         );
         let arrow = button(container(icons::dropdown_arrow()).center(Fill))
-            .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(MINIMIZE_MENU_ID.to_string())))
+            .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+                MINIMIZE_MENU_ID.to_string(),
+            )))
             .style(part_style)
             .width(metrics::SPLIT_ARROW_W)
             .height(metrics::QAT_BUTTON)
