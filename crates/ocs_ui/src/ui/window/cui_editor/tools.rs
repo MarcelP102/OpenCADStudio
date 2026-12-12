@@ -255,7 +255,7 @@ fn entries<'a: 'c, 'c>(ctx: &'c Ctx<'a>) -> Vec<Entry<'c>> {
     let state = ctx.state;
     let needle = state.search.trim().to_lowercase();
     let searching = !needle.is_empty();
-    let names = ctx.cui.toolbox_names();
+    let toolboxes = ctx.cui.toolboxes_with_tools();
     let mut out = vec![Entry::Root];
     let groups = std::iter::once(None).chain(ctx.partials.iter().map(|g| Some(g.as_str())));
     for group in groups {
@@ -264,11 +264,13 @@ fn entries<'a: 'c, 'c>(ctx: &'c Ctx<'a>) -> Vec<Entry<'c>> {
         if !open {
             continue;
         }
-        for name in names.iter().filter(|n| owner(&ctx.partials, n) == group) {
-            let tools: Vec<&CommandDef> = ctx
-                .cui
-                .toolbox_tools(name)
-                .into_iter()
+        for (name, tools) in toolboxes
+            .iter()
+            .filter(|(n, _)| owner(&ctx.partials, n) == group)
+        {
+            let tools: Vec<&CommandDef> = tools
+                .iter()
+                .copied()
                 .filter(|c| found(&needle, &c.name) || found(&needle, &c.macro_))
                 .collect();
             if searching && tools.is_empty() {

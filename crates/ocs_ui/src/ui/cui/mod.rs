@@ -160,37 +160,70 @@ impl CuiFile {
     /// The commands of toolbox `name`, in its order: those its order lists
     /// first, then the others filed under it in file order.
     pub fn toolbox_tools(&self, name: &str) -> Vec<&command::CommandDef> {
-        let order: &[String] = self.toolbox(name).map_or(&[], |t| t.order.as_slice());
         let mut tools: Vec<&command::CommandDef> = self
             .commands
             .iter()
             .filter(|c| c.group.trim().eq_ignore_ascii_case(name.trim()))
             .collect();
-        tools.sort_by_key(|c| {
-            order
-                .iter()
-                .position(|id| id.eq_ignore_ascii_case(&c.id))
+        self.sort_tools(name, &mut tools);
+        tools
+    }
+
+    /// Every toolbox in order (see [`Self::toolbox_names`]) with its tools
+    /// (see [`Self::toolbox_tools`]), in one pass over the commands.
+    pub fn toolboxes_with_tools(&self) -> Vec<(String, Vec<&command::CommandDef>)> {
+        let mut at: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+        let mut out: Vec<(String, Vec<&command::CommandDef>)> = Vec::new();
+        for toolbox in self.toolboxes.iter().filter(|t| !t.deleted) {
+            let name = toolbox.name.trim();
+            if let std::collections::hash_map::Entry::Vacant(slot) =
+                at.entry(name.to_ascii_lowercase())
+            {
+                slot.insert(out.len());
+                out.push((name.to_string(), Vec::new()));
+            }
+        }
+        for command in &self.commands {
+            let group = command.group.trim();
+            let index = *at.entry(group.to_ascii_lowercase()).or_insert_with(|| {
+                out.push((group.to_string(), Vec::new()));
+                out.len() - 1
+            });
+            out[index].1.push(command);
+        }
+        for (name, tools) in &mut out {
+            self.sort_tools(name, tools);
+        }
+        out
+    }
+
+    /// `tools` of toolbox `name` in its order, the others after them as
+    /// they were.
+    fn sort_tools(&self, name: &str, tools: &mut [&command::CommandDef]) {
+        let order: &[String] = self.toolbox(name).map_or(&[], |t| t.order.as_slice());
+        if order.is_empty() {
+            return;
+        }
+        let rank: std::collections::HashMap<String, usize> = order
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(i, id)| (id.to_ascii_lowercase(), i))
+            .collect();
+        tools.sort_by_cached_key(|c| {
+            rank.get(&c.id.to_ascii_lowercase())
+                .copied()
                 .unwrap_or(order.len())
         });
-        tools
     }
 
     /// The toolbox names in order: those listed, then any group a command
     /// is filed under that none lists.
     pub fn toolbox_names(&self) -> Vec<String> {
-        let mut names: Vec<String> = self
-            .toolboxes
-            .iter()
-            .filter(|t| !t.deleted)
-            .map(|t| t.name.trim().to_string())
-            .collect();
-        for command in &self.commands {
-            let group = command.group.trim();
-            if !names.iter().any(|n| n.eq_ignore_ascii_case(group)) {
-                names.push(group.to_string());
-            }
-        }
-        names
+        self.toolboxes_with_tools()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect()
     }
 
     /// The toolbar with alias `alias`, else the one with that ID.
