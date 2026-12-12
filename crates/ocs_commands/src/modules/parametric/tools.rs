@@ -9,7 +9,7 @@ pub mod horizontal {
             id: "GCHORIZONTAL",
             label: "Horizontal",
             icon: IconKind::Svg(include_bytes!(
-                "../../../../../assets/icons/constrain/horizontal.svg"
+                "../../../../../assets/icons/constrain/gc_horizontal.svg"
             )),
             event: ModuleEvent::Command("GCHORIZONTAL".to_string()),
         }
@@ -23,7 +23,7 @@ pub mod vertical {
             id: "VCONSTRAINT",
             label: "Vertical",
             icon: IconKind::Svg(include_bytes!(
-                "../../../../../assets/icons/constrain/vertical.svg"
+                "../../../../../assets/icons/constrain/gc_vertical.svg"
             )),
             event: ModuleEvent::Command("VCONSTRAINT".to_string()),
         }
@@ -37,7 +37,7 @@ pub mod parallel {
             id: "PCONSTRAINT",
             label: "Parallel",
             icon: IconKind::Svg(include_bytes!(
-                "../../../../../assets/icons/constrain/parallel.svg"
+                "../../../../../assets/icons/constrain/gc_parallel.svg"
             )),
             event: ModuleEvent::Command("PCONSTRAINT".to_string()),
         }
@@ -51,7 +51,7 @@ pub mod perpendicular {
             id: "QCONSTRAINT",
             label: "Perpendicular",
             icon: IconKind::Svg(include_bytes!(
-                "../../../../../assets/icons/constrain/perpendicular.svg"
+                "../../../../../assets/icons/constrain/gc_perpendicular.svg"
             )),
             event: ModuleEvent::Command("GCPERPENDICULAR".to_string()),
         }
@@ -64,7 +64,7 @@ pub mod equal {
         ToolDef {
             id: "ECONSTRAINT",
             label: "Equal",
-            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/constrain/equal.svg")),
+            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/constrain/gc_equal.svg")),
             event: ModuleEvent::Command("ECONSTRAINT".to_string()),
         }
     }
@@ -77,7 +77,7 @@ pub mod tangent {
             id: "TCONSTRAINT",
             label: "Tangent",
             icon: IconKind::Svg(include_bytes!(
-                "../../../../../assets/icons/constrain/tangent.svg"
+                "../../../../../assets/icons/constrain/gc_tangent.svg"
             )),
             event: ModuleEvent::Command("TCONSTRAINT".to_string()),
         }
@@ -91,7 +91,7 @@ pub mod concentric {
             id: "GCCONCENTRIC",
             label: "Concentric",
             icon: IconKind::Svg(include_bytes!(
-                "../../../../../assets/icons/constrain/concentric.svg"
+                "../../../../../assets/icons/constrain/gc_concentric.svg"
             )),
             event: ModuleEvent::Command("GCCONCENTRIC".to_string()),
         }
@@ -111,7 +111,7 @@ pub mod normal {
         ToolDef {
             id: "NRCONSTRAINT",
             label: "Normal",
-            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/constrain/normal.svg")),
+            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/constrain/gc_normal.svg")),
             event: ModuleEvent::Command("NRCONSTRAINT".to_string()),
         }
     }
@@ -124,7 +124,7 @@ pub mod colinear {
             id: "LCONSTRAINT",
             label: "Colinear",
             icon: IconKind::Svg(include_bytes!(
-                "../../../../../assets/icons/constrain/colinear.svg"
+                "../../../../../assets/icons/constrain/gc_collinear.svg"
             )),
             event: ModuleEvent::Command("LCONSTRAINT".to_string()),
         }
@@ -137,7 +137,7 @@ pub mod fixed {
         ToolDef {
             id: "FXCONSTRAINT",
             label: "Fix",
-            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/constrain/fixed.svg")),
+            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/constrain/gc_fix.svg")),
             event: ModuleEvent::Command("FXCONSTRAINT".to_string()),
         }
     }
@@ -150,7 +150,7 @@ pub mod symmetric {
             id: "SYCONSTRAINT",
             label: "Symmetric",
             icon: IconKind::Svg(include_bytes!(
-                "../../../../../assets/icons/constrain/symmetric.svg"
+                "../../../../../assets/icons/constrain/gc_symmetric.svg"
             )),
             event: ModuleEvent::Command("SYCONSTRAINT".to_string()),
         }

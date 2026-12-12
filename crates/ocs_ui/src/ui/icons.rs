@@ -32,14 +32,36 @@ include!(concat!(env!("OUT_DIR"), "/icon_pairs.rs"));
 include!(concat!(env!("OUT_DIR"), "/icon_names.rs"));
 
 /// The 16 px drawing of the built-in icon `name` (`draw/line`), for a
-/// customization file's pictures.
+/// customization file's pictures. Also found: by its file name alone when
+/// no other icon has it (`gc_horizontal`, `constrain/gc_horizontal` from
+/// another folder), and by the ID another CAD program's file uses for it
+/// (see `other_ids`).
 pub fn builtin_icon(name: &str) -> Option<&'static [u8]> {
     let name = name.trim().trim_end_matches(".svg");
-    ICON_NAMES
-        .binary_search_by(|(known, _)| (*known).cmp(name))
+    if let Some(bytes) = icon_named(name) {
+        return Some(bytes);
+    }
+    // Another program's ID for it.
+    if let Some(bytes) = lookup(other_ids::OTHER_IDS, name).and_then(icon_named) {
+        return Some(bytes);
+    }
+    // Its file name alone, in whatever folder it now is.
+    let leaf = name.rsplit('/').next().unwrap_or(name);
+    lookup(ICON_LEAVES, leaf).and_then(icon_named)
+}
+
+/// The icon at path `name` below `assets/icons`, exactly.
+fn icon_named(name: &str) -> Option<&'static [u8]> {
+    lookup(ICON_NAMES, name)
+}
+
+/// The value for `key` in a table sorted by key.
+fn lookup<T: Copy>(table: &[(&str, T)], key: &str) -> Option<T> {
+    table
+        .binary_search_by(|(known, _)| (*known).cmp(key))
         .ok()
-        .and_then(|index| ICON_NAMES.get(index))
-        .map(|(_, bytes)| *bytes)
+        .and_then(|index| table.get(index))
+        .map(|(_, value)| *value)
 }
 
 /// The name of the built-in icon drawn by `bytes`, if it is one.
@@ -98,6 +120,7 @@ pub fn art_for(bytes: &'static [u8], size: f32) -> &'static [u8] {
 // ── Sharp rendering of pixel-grid art ─────────────────────────────────────
 
 mod grid;
+mod other_ids;
 
 /// How many physical px wide an icon `size` logical px wide is drawn.
 fn physical_pixels(size: f32) -> u32 {

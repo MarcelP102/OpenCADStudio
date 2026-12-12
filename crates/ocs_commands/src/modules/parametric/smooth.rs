@@ -11,7 +11,7 @@ pub fn smooth_tool() -> crate::modules::ToolDef {
         id: "GCSMOOTH",
         label: "Smooth",
         icon: crate::modules::IconKind::Svg(include_bytes!(
-            "../../../../../assets/icons/constrain/smooth.svg"
+            "../../../../../assets/icons/constrain/gc_smooth.svg"
         )),
         event: crate::modules::ModuleEvent::Command("GCSMOOTH".into()),
     }

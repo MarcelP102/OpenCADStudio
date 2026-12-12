@@ -510,7 +510,7 @@ impl StatusBar {
         if let Some(enabled) = constraint_status {
             pills.push(tip(
                 toggle_pill(
-                    include_bytes!("../../../../../assets/icons/constrain/fixed.svg"),
+                    include_bytes!("../../../../../assets/icons/constrain/gc_fix.svg"),
                     enabled,
                     Message::BlockEditorSettings(BlockEditorSettingsMsg::ToggleBlockConstraintStatus),
                 ),

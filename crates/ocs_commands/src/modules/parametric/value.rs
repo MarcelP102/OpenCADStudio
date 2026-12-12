@@ -56,7 +56,7 @@ pub mod distance_tool {
             id: "DCONSTRAINT",
             label: "Distance",
             icon: IconKind::Svg(include_bytes!(
-                "../../../../../assets/icons/constrain/distance.svg"
+                "../../../../../assets/icons/constrain/dc_linear.svg"
             )),
             event: ModuleEvent::Command("DCONSTRAINT".to_string()),
         }
@@ -86,14 +86,14 @@ pub mod dimensional_tools {
         command(
             "DCHORIZONTAL",
             "Horizontal",
-            include_bytes!("../../../../../assets/icons/constrain/distance_x.svg"),
+            include_bytes!("../../../../../assets/icons/constrain/dc_horizontal.svg"),
         )
     }
     pub fn vertical() -> ToolDef {
         command(
             "DCVERTICAL",
             "Vertical",
-            include_bytes!("../../../../../assets/icons/constrain/distance_y.svg"),
+            include_bytes!("../../../../../assets/icons/constrain/dc_vertical.svg"),
         )
     }
     pub fn aligned() -> ToolDef {
@@ -128,7 +128,7 @@ pub mod dimensional_tools {
         command(
             "DCCONVERT",
             "Convert",
-            include_bytes!("../../../../../assets/icons/constrain/convert.svg"),
+            include_bytes!("../../../../../assets/icons/constrain/dc_convert.svg"),
         )
     }
 }
@@ -139,7 +139,7 @@ pub mod angle_tool {
         ToolDef {
             id: "ACONSTRAINT",
             label: "Angle",
-            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/constrain/angle.svg")),
+            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/constrain/dc_angular.svg")),
             event: ModuleEvent::Command("ACONSTRAINT".to_string()),
         }
     }

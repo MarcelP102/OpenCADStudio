@@ -151,7 +151,7 @@ impl CadModule for BlockEditorModule {
                 manage.tools.push(command(
                     "BCONSTATUSMODE TOGGLE",
                     "Constraint Status",
-                    include_bytes!("../../../../../assets/icons/constrain/fixed.svg"),
+                    include_bytes!("../../../../../assets/icons/constrain/gc_fix.svg"),
                 ));
                 manage.tools.push(RibbonItem::LargeDropdown {
                     id: "BLOCK_CONSTRUCTION",

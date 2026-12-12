@@ -1,6 +1,7 @@
 //! Build script: pairs the 32 px icons with their 16 px drawings for the
 //! UI (`icon_pairs.rs` in `OUT_DIR`), and names every 16 px icon for the
-//! customization file (`icon_names.rs`).
+//! customization file (`icon_names.rs`, with `ICON_LEAVES` for the file
+//! names no other icon has).
 
 use std::path::{Path, PathBuf};
 
@@ -47,6 +48,32 @@ fn write_icon_names() {
         ));
     }
     source.push_str("];\n");
+    // The file names without their folder that only one icon has, sorted:
+    // `gc_horizontal` finds `constrain/gc_horizontal` whatever its folder.
+    let mut leaves: Vec<(String, String)> = named
+        .iter()
+        .map(|(name, _)| {
+            let leaf = name.rsplit('/').next().unwrap_or(name).to_string();
+            (leaf, name.clone())
+        })
+        .collect();
+    leaves.sort();
+    let unique: Vec<&(String, String)> = leaves
+        .iter()
+        .enumerate()
+        .filter(|(i, (leaf, _))| {
+            let before = i.checked_sub(1).and_then(|j| leaves.get(j));
+            let after = leaves.get(i + 1);
+            before.is_none_or(|(other, _)| other != leaf)
+                && after.is_none_or(|(other, _)| other != leaf)
+        })
+        .map(|(_, pair)| pair)
+        .collect();
+    source.push_str("pub static ICON_LEAVES: &[(&str, &str)] = &[\n");
+    for (leaf, name) in unique {
+        source.push_str(&format!("    ({leaf:?}, {name:?}),\n"));
+    }
+    source.push_str("];\n");
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("icon_names.rs");
     std::fs::write(out, source).expect("write icon_names.rs");
 }
@@ -81,7 +108,10 @@ fn write_icon_pairs() {
 
     let mut source = String::from("pub static ICON_PAIRS: &[(&[u8], &[u8])] = &[\n");
     for path in &relative {
-        let large_rel = Path::new("../../assets").join("icons").join("32").join(path);
+        let large_rel = Path::new("../../assets")
+            .join("icons")
+            .join("32")
+            .join(path);
         println!("cargo:rerun-if-changed={}", large_rel.display());
         let small = icons.join(path);
         if !small.is_file() {
