@@ -78,6 +78,18 @@ fn sample() -> CuiFile {
             command_def("pdf", "PDF", "EXPORTPDF", "File"),
             command_def("qsave", "Save", "QSAVE", "File"),
         ],
+        toolboxes: [
+            ("Draw", &["line", "circle", "pline"][..]),
+            ("", &["mine"][..]),
+            ("File", &["new", "pdf", "qsave"][..]),
+        ]
+        .into_iter()
+        .map(|(name, ids)| crate::ui::cui::Toolbox {
+            name: name.into(),
+            order: ids.iter().map(|id| id.to_string()).collect(),
+            ..Default::default()
+        })
+        .collect(),
         shortcut_menus: vec![Menu {
             alias: "CMEDIT".into(),
             title: "Edit".into(),

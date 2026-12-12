@@ -78,7 +78,7 @@ pub fn write(file: &CuiFile) -> String {
         &[("Name", file.group.clone())],
         false,
     );
-    write_commands(&mut out, &file.commands, 2);
+    write_commands(&mut out, &file, 2);
     open(&mut out, 2, "MenuRoot", &[], false);
     write_accelerators(&mut out, &file, &kept(Home::Accelerators), 3);
     write_menus(&mut out, &file, &kept(Home::PopMenus), 3);
@@ -341,25 +341,51 @@ fn write_panels(out: &mut String, workspace: &Workspace, depth: usize) {
     close(out, depth, "WSESWRoot");
 }
 
-/// The commands, by group in the order each group first comes.
-fn write_commands(out: &mut String, commands: &[CommandDef], depth: usize) {
-    let group_of = |c: &CommandDef| {
-        if c.group.trim().is_empty() {
-            CUSTOM_GROUP.to_string()
-        } else {
-            c.group.clone()
-        }
-    };
-    let mut groups: Vec<String> = Vec::new();
-    for c in commands {
-        let group = group_of(c);
-        if !groups.contains(&group) {
-            groups.push(group);
+/// The toolboxes in order, each with its commands in its order, empty
+/// ones too. A toolbox whose order names commands the file does not hold
+/// (the user's file ordering shipped ones) keeps it as `OcsOrder`.
+fn write_commands(out: &mut String, file: &CuiFile, depth: usize) {
+    let mut names = file.toolbox_names();
+    // A removed toolbox is written to say so.
+    for toolbox in file.toolboxes.iter().filter(|t| t.deleted) {
+        let name = toolbox.name.trim();
+        if !names.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+            names.push(name.to_string());
         }
     }
-    for group in groups {
-        open(out, depth, "MacroGroup", &[("Name", group.clone())], false);
-        for c in commands.iter().filter(|c| group_of(c) == group) {
+    for name in names {
+        let toolbox = file.toolbox(&name);
+        let tools = file.toolbox_tools(&name);
+        let shown = if name.is_empty() {
+            CUSTOM_GROUP.to_string()
+        } else {
+            name.clone()
+        };
+        let mut attrs = vec![("Name", shown)];
+        if let Some(toolbox) = toolbox {
+            let written: Vec<&str> = tools.iter().map(|c| c.id.as_str()).collect();
+            let own_order = toolbox.order.len() == written.len()
+                && toolbox
+                    .order
+                    .iter()
+                    .zip(&written)
+                    .all(|(a, b)| a.eq_ignore_ascii_case(b));
+            if !own_order && !toolbox.order.is_empty() {
+                attrs.push(("OcsOrder", toolbox.order.join(" ")));
+            }
+            if !toolbox.was.trim().is_empty() {
+                attrs.push(("OcsWas", toolbox.was.clone()));
+            }
+            if toolbox.deleted {
+                attrs.push(("OcsDeleted", "1".to_string()));
+            }
+        }
+        if tools.is_empty() {
+            open(out, depth, "MacroGroup", &attrs, true);
+            continue;
+        }
+        open(out, depth, "MacroGroup", &attrs, false);
+        for c in tools {
             write_command(out, c, depth + 1);
         }
         close(out, depth, "MacroGroup");

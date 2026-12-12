@@ -349,3 +349,25 @@ fn every_shipped_id_starts_with_its_kind() {
     }
     assert!(wrong.is_empty(), "IDs without their prefix: {wrong:?}");
 }
+
+/// Each toolbox of the shipped file comes once, and every command is in
+/// one the file lists.
+#[test]
+fn every_shipped_command_is_in_a_listed_toolbox() {
+    let file = main();
+    let mut seen = BTreeSet::new();
+    for toolbox in &file.toolboxes {
+        assert!(
+            seen.insert(toolbox.name.to_lowercase()),
+            "toolbox {:?} twice",
+            toolbox.name
+        );
+    }
+    for command in &file.commands {
+        assert!(
+            file.toolbox(&command.group).is_some(),
+            "{} is in no toolbox",
+            command.id
+        );
+    }
+}

@@ -118,9 +118,24 @@ impl<'a, 'input> Reader<'a, 'input> {
                         name if name == super::CUSTOM_GROUP => "",
                         name => name,
                     };
+                    let mut order = Vec::new();
                     for macro_node in child.children().filter(|c| c.has_tag_name("MenuMacro")) {
-                        file.commands.push(self.command(macro_node, group)?);
+                        let command = self.command(macro_node, group)?;
+                        order.push(command.id.clone());
+                        file.commands.push(command);
                     }
+                    // The user's file orders commands of the files below
+                    // it too.
+                    let listed = attr(child, "OcsOrder");
+                    if !listed.trim().is_empty() {
+                        order = listed.split_whitespace().map(str::to_string).collect();
+                    }
+                    file.toolboxes.push(crate::ui::cui::Toolbox {
+                        name: group.to_string(),
+                        order,
+                        was: attr(child, "OcsWas").to_string(),
+                        deleted: attr(child, "OcsDeleted") == "1",
+                    });
                 }
                 "MenuRoot" => self.menu_root(child, file, got)?,
                 _ => file.extra.push(self.raw(child)),

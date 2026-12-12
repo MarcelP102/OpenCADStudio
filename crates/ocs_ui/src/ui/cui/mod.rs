@@ -99,6 +99,10 @@ pub struct CuiFile {
     pub group: String,
     /// The command list the buttons and menu items refer to.
     pub commands: Vec<command::CommandDef>,
+    /// The toolboxes (command groups) in order, empty ones too, each with
+    /// the order of its tools. Which toolbox a command is in is its
+    /// `group`; this keeps the order and the toolboxes without tools.
+    pub toolboxes: Vec<Toolbox>,
     pub toolbars: Vec<Toolbar>,
     /// The pull-down menus, in menu-bar order.
     pub menus: Vec<Menu>,
@@ -127,7 +131,67 @@ pub struct CuiFile {
     pub extra: Vec<String>,
 }
 
+/// A toolbox: a group of commands in the Command List (the file's
+/// `MacroGroup`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Toolbox {
+    /// Its name; empty for the commands filed under none (Custom).
+    pub name: String,
+    /// Its commands' IDs in order. In the user's file it may name commands
+    /// of the files below it (written as `OcsOrder`).
+    pub order: Vec<String>,
+    /// In the user's file: the name of the toolbox below it this one
+    /// renames (`OcsWas`).
+    pub was: String,
+    /// In the user's file: the toolbox below it of this name is removed
+    /// (`OcsDeleted`).
+    pub deleted: bool,
+}
+
 impl CuiFile {
+    /// The toolbox named `name` (any case).
+    pub fn toolbox(&self, name: &str) -> Option<&Toolbox> {
+        self.toolboxes
+            .iter()
+            .find(|t| t.name.trim().eq_ignore_ascii_case(name.trim()))
+    }
+
+    /// The commands of toolbox `name`, in its order: those its order lists
+    /// first, then the others filed under it in file order.
+    pub fn toolbox_tools(&self, name: &str) -> Vec<&command::CommandDef> {
+        let order: &[String] = self.toolbox(name).map_or(&[], |t| t.order.as_slice());
+        let mut tools: Vec<&command::CommandDef> = self
+            .commands
+            .iter()
+            .filter(|c| c.group.trim().eq_ignore_ascii_case(name.trim()))
+            .collect();
+        tools.sort_by_key(|c| {
+            order
+                .iter()
+                .position(|id| id.eq_ignore_ascii_case(&c.id))
+                .unwrap_or(order.len())
+        });
+        tools
+    }
+
+    /// The toolbox names in order: those listed, then any group a command
+    /// is filed under that none lists.
+    pub fn toolbox_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .toolboxes
+            .iter()
+            .filter(|t| !t.deleted)
+            .map(|t| t.name.trim().to_string())
+            .collect();
+        for command in &self.commands {
+            let group = command.group.trim();
+            if !names.iter().any(|n| n.eq_ignore_ascii_case(group)) {
+                names.push(group.to_string());
+            }
+        }
+        names
+    }
+
     /// The toolbar with alias `alias`, else the one with that ID.
     pub fn toolbar(&self, alias: &str) -> Option<&Toolbar> {
         self.toolbars

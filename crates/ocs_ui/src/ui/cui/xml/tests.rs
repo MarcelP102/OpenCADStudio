@@ -416,3 +416,60 @@ fn a_typed_name_reads_back() {
     assert_eq!(mine[0].sequence, "_CIRCLE;5,5;2;");
     assert_eq!(mine[0].icon.as_deref(), Some("pic.svg"));
 }
+
+/// A toolbox without tools, and the order of the tools in one, survive a
+/// save; the user's order of commands of the files below, a rename and a
+/// removal are kept too.
+#[test]
+fn toolboxes_round_trip_with_their_order() {
+    use crate::ui::cui::command::CommandDef;
+    use crate::ui::cui::{CuiFile, Toolbox};
+    let command = |id: &str, group: &str| CommandDef {
+        id: id.into(),
+        name: id.into(),
+        macro_: format!("^C^C_{id}"),
+        group: group.into(),
+        ..CommandDef::default()
+    };
+    let file = CuiFile {
+        group: "OCS".into(),
+        commands: vec![command("a", "Draw"), command("b", "Draw"), command("c", "")],
+        toolboxes: vec![
+            Toolbox {
+                name: "Draw".into(),
+                order: vec!["b".into(), "a".into()],
+                ..Toolbox::default()
+            },
+            Toolbox {
+                name: "Empty".into(),
+                ..Toolbox::default()
+            },
+            Toolbox {
+                name: "Mine".into(),
+                order: vec!["line".into(), "circle".into()],
+                was: "Theirs".into(),
+                ..Toolbox::default()
+            },
+            Toolbox {
+                name: "Gone".into(),
+                deleted: true,
+                ..Toolbox::default()
+            },
+        ],
+        ..CuiFile::default()
+    };
+    let back = read(&write(&file)).expect("reads back");
+    let ids = |name: &str| -> Vec<String> {
+        back.toolbox_tools(name)
+            .iter()
+            .map(|c| c.id.clone())
+            .collect()
+    };
+    assert_eq!(ids("Draw"), ["b", "a"]);
+    assert_eq!(back.toolbox_names(), ["Draw", "Empty", "Mine", ""]);
+    let mine = back.toolbox("Mine").expect("kept");
+    assert_eq!(mine.order, ["line", "circle"]);
+    assert_eq!(mine.was, "Theirs");
+    assert!(back.toolbox("Gone").expect("kept").deleted);
+    assert_eq!(ids(""), ["c"]);
+}
