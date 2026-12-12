@@ -648,7 +648,13 @@ impl OpenCADStudio {
             }
             TreeTarget::Menu(path) => state.menu = Some(path),
             TreeTarget::QatItem(index) => state.qat_item = Some(index),
-            TreeTarget::Group | TreeTarget::Partial(_) => return Task::none(),
+            TreeTarget::Group | TreeTarget::Partial(_) | TreeTarget::FileGroup(_) => {
+                return Task::none()
+            }
+            target @ (TreeTarget::Toolbox(_) | TreeTarget::Tool(_)) => {
+                self.cui_drop_tool(&tool, target);
+                return Task::none();
+            }
             TreeTarget::WsRoot | TreeTarget::WsEntry(_) => return Task::none(),
             target @ (TreeTarget::WsNode(..) | TreeTarget::WsItem(..)) => {
                 return self.ws_add_tool(tool, Some(target))

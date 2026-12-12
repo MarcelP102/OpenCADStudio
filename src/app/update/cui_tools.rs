@@ -126,6 +126,53 @@ impl OpenCADStudio {
         }
     }
 
+    /// The picked tool, dragged, let go on a toolbox (to its end) or on a
+    /// tool (taking its place): it moves there, the toolbox unfolds and it
+    /// stays picked. A dragged name of All commands is no tool: nothing.
+    pub(super) fn cui_drop_tool(&mut self, dragged: &ToolDraft, target: TreeTarget) {
+        let resolved = self.cui.resolved();
+        let Some(id) = self
+            .cui_editor
+            .as_ref()
+            .and_then(|s| s.command_pick.clone())
+            .filter(|id| {
+                resolved
+                    .command(id)
+                    .is_some_and(|c| tools::command_draft(c) == *dragged)
+            })
+        else {
+            return;
+        };
+        let (to, at) = match target {
+            TreeTarget::Toolbox(name) => (name, None),
+            TreeTarget::Tool(other) => {
+                if other.eq_ignore_ascii_case(&id) {
+                    return;
+                }
+                let Some(group) = resolved.command(&other).map(|c| c.group.clone()) else {
+                    return;
+                };
+                // Its place in the list as it is: before it when coming
+                // from below, after it when coming from above.
+                let at = resolved
+                    .toolbox_tools(&group)
+                    .iter()
+                    .position(|c| c.id.eq_ignore_ascii_case(&other));
+                (group, at)
+            }
+            _ => return,
+        };
+        let base = self.cui.base_commands().to_vec();
+        let landed = self.edit_toolboxes(|files, resolved| {
+            edit_toolbox::move_tool(files, &base, resolved, &id, &to, at)
+        });
+        if let (Some(landed), Some(state)) = (landed, self.cui_editor.as_mut()) {
+            state.open_toolboxes.insert(tools::box_key(&to));
+            state.command_pick = Some(landed);
+            state.tools_pick = None;
+        }
+    }
+
     /// OK in "Add toolbox": the toolbox is made, unfolded and picked.
     pub(super) fn cui_add_toolbox(&mut self, group: Option<String>, name: &str) {
         let made = self.edit_toolboxes(|files, resolved| {

@@ -573,6 +573,47 @@ mod tests {
         editor(&mut app, Msg::PickCommand(Some(draw[0].clone())));
         assert!(app.cui_editor.as_ref().unwrap().tools_pick.is_none());
     }
+
+    /// A tool dragged onto another toolbox goes to its end and the
+    /// toolbox unfolds; onto a tool of its own toolbox it takes that
+    /// tool's place, from above and from below.
+    #[test]
+    fn a_tool_is_dragged_to_another_toolbox_and_reordered() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = open();
+        let ids = |app: &OpenCADStudio, name: &str| -> Vec<String> {
+            app.cui
+                .resolved()
+                .toolbox_tools(name)
+                .iter()
+                .map(|c| c.id.clone())
+                .collect()
+        };
+        let draw = ids(&app, "Draw");
+        assert!(draw.len() > 3);
+        // Down: the first onto the third lands third.
+        editor(&mut app, Msg::PickCommand(Some(draw[0].clone())));
+        editor(&mut app, Msg::DropOn(TreeTarget::Tool(draw[2].clone())));
+        assert_eq!(
+            ids(&app, "Draw")[..3],
+            [draw[1].clone(), draw[2].clone(), draw[0].clone()]
+        );
+        // Up: back onto the first lands first.
+        let now = ids(&app, "Draw");
+        editor(&mut app, Msg::PickCommand(Some(draw[0].clone())));
+        editor(&mut app, Msg::DropOn(TreeTarget::Tool(now[0].clone())));
+        assert_eq!(ids(&app, "Draw")[..3], draw[..3]);
+        // Into another toolbox: at its end, unfolded and still picked.
+        editor(&mut app, Msg::PickCommand(Some(draw[1].clone())));
+        editor(&mut app, Msg::DropOn(TreeTarget::Toolbox("Modify".into())));
+        assert_eq!(ids(&app, "Modify").last(), Some(&draw[1]));
+        assert!(!ids(&app, "Draw").contains(&draw[1]));
+        let state = app.cui_editor.as_ref().unwrap();
+        assert!(state
+            .open_toolboxes
+            .contains(&crate::ui::window::cui_editor::tools::box_key("Modify")));
+        assert_eq!(state.command_pick.as_deref(), Some(draw[1].as_str()));
+    }
 }
 
 /// Ask for a picture file for command `id`'s small or `large` picture.

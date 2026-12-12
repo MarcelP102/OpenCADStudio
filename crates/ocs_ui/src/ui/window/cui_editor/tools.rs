@@ -353,14 +353,16 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             }
             Entry::Toolbox(name, open) => {
                 let target = TreeTarget::Toolbox(name.clone());
-                tree_row(toolbox_title(&ctx.partials, name))
+                let row = tree_row(toolbox_title(&ctx.partials, name))
                     .depth(2)
                     .fold(*open, msg(Msg::FoldToolbox(box_key(name))))
                     .selected(picked(target.clone()))
                     .active(ctx.active)
                     .on_press(msg(Msg::PickTools(target.clone())))
-                    .on_right_press(msg(Msg::TreeMenu(target)))
-                    .view()
+                    .on_right_press(msg(Msg::TreeMenu(target.clone())))
+                    .view();
+                // A tool let go here goes to its end.
+                super::tree::drop_target(ctx, row, target)
             }
             Entry::Command(command) => {
                 let mut title = crate::ui::toolbars::button::title(&command.name);
@@ -368,7 +370,8 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     title = format!("{title}  ({edited_mark})");
                 }
                 let draft = command_draft(command);
-                tree_row(title)
+                let target = TreeTarget::Tool(command.id.clone());
+                let row = tree_row(title)
                     .depth(3)
                     .caret_room()
                     .icon(crate::ui::icons::tool(draft_picture(&draft), km::ROW_ICON))
@@ -376,8 +379,10 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     .active(ctx.active)
                     .on_press(msg(Msg::PickCommand(Some(command.id.clone()))))
                     .on_double_click(msg(Msg::AddTool(draft)))
-                    .on_right_press(msg(Msg::TreeMenu(TreeTarget::Tool(command.id.clone()))))
-                    .view()
+                    .on_right_press(msg(Msg::TreeMenu(target.clone())))
+                    .view();
+                // A tool let go here takes its place.
+                super::tree::drop_target(ctx, row, target)
             }
             Entry::AllHead(open) => tree_row(crate::tr!("cui", "all-commands"))
                 .depth(1)
