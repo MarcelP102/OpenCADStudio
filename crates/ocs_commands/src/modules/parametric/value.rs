@@ -100,7 +100,7 @@ pub mod dimensional_tools {
         command(
             "DCALIGNED",
             "Aligned",
-            include_bytes!("../../../../../assets/icons/dim_aligned.svg"),
+            include_bytes!("../../../../../assets/icons/constrain/dc_aligned.svg"),
         )
     }
     pub fn angular() -> ToolDef {
@@ -114,14 +114,14 @@ pub mod dimensional_tools {
         command(
             "DCRADIUS",
             "Radius",
-            include_bytes!("../../../../../assets/icons/dim_radius.svg"),
+            include_bytes!("../../../../../assets/icons/constrain/dc_radius.svg"),
         )
     }
     pub fn diameter() -> ToolDef {
         command(
             "DCDIAMETER",
             "Diameter",
-            include_bytes!("../../../../../assets/icons/dim_diameter.svg"),
+            include_bytes!("../../../../../assets/icons/constrain/dc_diameter.svg"),
         )
     }
     pub fn convert() -> ToolDef {

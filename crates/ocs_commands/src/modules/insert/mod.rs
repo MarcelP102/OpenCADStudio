@@ -147,9 +147,9 @@ impl CadModule for InsertModule {
                             label: "Attach Underlay",
                             icon: pdf_attach::ICON,
                             items: vec![
-                                ("PDFATTACH", "Attach PDF", pdf_attach::ICON),
+                                ("PDFATTACH", "Attach PDF", IconKind::Svg(include_bytes!("../../../../../assets/icons/pdf_attach.svg"))),
                                 ("IMAGEATTACH", "Attach Image", pdf_attach::ICON),
-                                ("DWFATTACH", "Attach DWF", pdf_attach::ICON),
+                                ("DWFATTACH", "Attach DWF", IconKind::Svg(include_bytes!("../../../../../assets/icons/dwf_attach.svg"))),
                                 ("DGNATTACH", "Attach DGN", pdf_attach::ICON),
                                 ("POINTCLOUDATTACH", "Attach Point Cloud", pc_attach::ICON),
                             ],
@@ -213,7 +213,7 @@ impl CadModule for InsertModule {
                         RibbonItem::LabeledTool(ToolDef {
                             id: "PDFSHXTEXT",
                             label: "Recognize SHX Text",
-                            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/text.svg")),
+                            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/pdf_shx_text.svg")),
                             event: ModuleEvent::Command("PDFSHXTEXT".to_string()),
                         }),
                         RibbonItem::LabeledTool(ToolDef {
@@ -225,7 +225,7 @@ impl CadModule for InsertModule {
                         RibbonItem::LargeTool(ToolDef {
                             id: "TXT2MTXT",
                             label: "Combine Text",
-                            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/mtext.svg")),
+                            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/text_to_mtext.svg")),
                             event: ModuleEvent::Command("TXT2MTXT".to_string()),
                         }),
                     ],
@@ -237,15 +237,13 @@ impl CadModule for InsertModule {
                         RibbonItem::LargeTool(ToolDef {
                             id: "FIELD",
                             label: "Field",
-                            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/text.svg")),
+                            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/field.svg")),
                             event: ModuleEvent::Command("FIELD".to_string()),
                         }),
                         RibbonItem::LabeledTool(ToolDef {
                             id: "UPDATEFIELD",
                             label: "Update Fields",
-                            icon: IconKind::Svg(include_bytes!(
-                                "../../../../../assets/icons/ui/refresh.svg"
-                            )),
+                            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/field_update.svg")),
                             event: ModuleEvent::Command("UPDATEFIELD".to_string()),
                         }),
                         RibbonItem::LabeledTool(ToolDef {

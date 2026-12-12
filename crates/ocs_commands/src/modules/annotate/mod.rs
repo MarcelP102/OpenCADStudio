@@ -195,7 +195,7 @@ impl CadModule for AnnotateModule {
                                 text_tool(
                                     "TEXTALIGN",
                                     "Text Align",
-                                    include_bytes!("../../../../../assets/icons/align_left.svg"),
+                                    include_bytes!("../../../../../assets/icons/text_align.svg"),
                                 ),
                                 text_tool(
                                     "JUSTIFYTEXT",
@@ -226,7 +226,7 @@ impl CadModule for AnnotateModule {
                         RibbonItem::LargeTool(crate::modules::ToolDef {
                             id: "DIM",
                             label: "Dimension",
-                            icon: linear_dim::ICON,
+                            icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_smart.svg")),
                             event: crate::modules::ModuleEvent::Command("DIM".to_string()),
                         }),
                         RibbonItem::StyleComboGroup {
@@ -250,7 +250,7 @@ impl CadModule for AnnotateModule {
                                     dim_tool(
                                         "DIMJOGLINE",
                                         "Jog Line",
-                                        include_bytes!("../../../../../assets/icons/dim_jog.svg"),
+                                        include_bytes!("../../../../../assets/icons/dim_jog_line.svg"),
                                         "DIMJOGLINE",
                                     ),
                                 ],

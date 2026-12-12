@@ -19,7 +19,7 @@ pub fn tool() -> ToolDef {
     ToolDef {
         id: "SKETCH",
         label: "Sketch",
-        icon: IconKind::Svg(include_bytes!("../../../../../../assets/icons/line.svg")),
+        icon: IconKind::Svg(include_bytes!("../../../../../../assets/icons/sketch.svg")),
         event: ModuleEvent::Command("SKETCH".to_string()),
     }
 }

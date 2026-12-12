@@ -616,7 +616,7 @@ pub fn ribbon_commands() -> &'static HashMap<String, (&'static str, IconKind)> {
             (
                 "DIMCENTER",
                 "Dim Center",
-                include_bytes!("../../../../assets/icons/line.svg"),
+                include_bytes!("../../../../assets/icons/dim_center.svg"),
             ),
             (
                 "MLEADERSTYLE",
@@ -639,8 +639,16 @@ pub fn ribbon_commands() -> &'static HashMap<String, (&'static str, IconKind)> {
                 "Uncrop Point Cloud",
                 include_bytes!("../../../../assets/icons/xclip_remove.svg"),
             ),
-            ("3DFACE", "3D Face", crate::icon_assets::MESH),
-            ("3DMESH", "3D Mesh", crate::icon_assets::MESH),
+            (
+                "3DFACE",
+                "3D Face",
+                include_bytes!("../../../../assets/icons/face_3d.svg"),
+            ),
+            (
+                "3DMESH",
+                "3D Mesh",
+                include_bytes!("../../../../assets/icons/mesh_3d.svg"),
+            ),
             ("MESH", "Mesh", crate::icon_assets::MESH),
             (
                 "LAYOUT",
@@ -672,7 +680,11 @@ pub fn ribbon_commands() -> &'static HashMap<String, (&'static str, IconKind)> {
                 "Block Action",
                 include_bytes!("../../../../assets/icons/ui/bolt.svg"),
             ),
-            ("RESETBLOCK", "Reset Block", crate::icon_assets::REFRESH),
+            (
+                "RESETBLOCK",
+                "Reset Block",
+                include_bytes!("../../../../assets/icons/blocks/reset_block.svg"),
+            ),
             ("LIST", "List", crate::icon_assets::LIST),
             ("REDRAW", "Redraw", crate::icon_assets::REFRESH),
             (
@@ -725,6 +737,185 @@ pub fn ribbon_commands() -> &'static HashMap<String, (&'static str, IconKind)> {
         for sysvar in system_variables() {
             out.entry(sysvar.to_string())
                 .or_insert(("System Variable", IconKind::Svg(SYSVAR_ICON)));
+        }
+        // Commands with an icon of their own that would otherwise borrow one
+        // through COMMAND_ICON_ALIASES (or have none); these win over the
+        // ribbon tools' and the aliases' icons.
+        let own: [(&str, &'static str, &'static [u8]); 34] = [
+            (
+                "ARRAY",
+                "Array",
+                include_bytes!("../../../../assets/icons/array.svg"),
+            ),
+            (
+                "BACTIONTOOL",
+                "Action Tool",
+                include_bytes!("../../../../assets/icons/blocks/action_tool.svg"),
+            ),
+            (
+                "BLOOKUPTABLE",
+                "Lookup Table",
+                include_bytes!("../../../../assets/icons/blocks/lookup_table.svg"),
+            ),
+            (
+                "BVSTATE",
+                "Visibility States",
+                include_bytes!("../../../../assets/icons/blocks/visibility_state.svg"),
+            ),
+            (
+                "CENTERDISASSOCIATE",
+                "Disassociate Centerline",
+                include_bytes!("../../../../assets/icons/center_disassociate.svg"),
+            ),
+            (
+                "CENTERREASSOCIATE",
+                "Reassociate Centerline",
+                include_bytes!("../../../../assets/icons/center_reassociate.svg"),
+            ),
+            (
+                "CENTERRESET",
+                "Reset Centerline",
+                include_bytes!("../../../../assets/icons/center_reset.svg"),
+            ),
+            (
+                "COPYBASE",
+                "Copy with Base Point",
+                include_bytes!("../../../../assets/icons/copy_base.svg"),
+            ),
+            (
+                "EATTEDIT",
+                "Edit Block Attributes",
+                include_bytes!("../../../../assets/icons/attribute_edit_enhanced.svg"),
+            ),
+            (
+                "IMAGEADJUST",
+                "Adjust Image",
+                include_bytes!("../../../../assets/icons/image_adjust.svg"),
+            ),
+            (
+                "IMAGECLIP",
+                "Clip Image",
+                include_bytes!("../../../../assets/icons/image_clip.svg"),
+            ),
+            (
+                "PDFADJUST",
+                "Adjust PDF",
+                include_bytes!("../../../../assets/icons/pdf_adjust.svg"),
+            ),
+            (
+                "PDFCLIP",
+                "Clip PDF",
+                include_bytes!("../../../../assets/icons/pdf_clip.svg"),
+            ),
+            (
+                "PDFIMPORT",
+                "PDF Import",
+                include_bytes!("../../../../assets/icons/pdf_import.svg"),
+            ),
+            (
+                "SOLID",
+                "2D Solid",
+                include_bytes!("../../../../assets/icons/solid_2d.svg"),
+            ),
+            (
+                "CONSTRAINTBAR",
+                "Show/Hide Geometric Constraint",
+                include_bytes!("../../../../assets/icons/constrain/gc_show_hide.svg"),
+            ),
+            (
+                "DCDISPLAY",
+                "Show/Hide Dimensional Constraint",
+                include_bytes!("../../../../assets/icons/constrain/dc_show_hide.svg"),
+            ),
+            (
+                "DIMDISASSOCIATE",
+                "Disassociate Dimensions",
+                include_bytes!("../../../../assets/icons/dim_disassociate.svg"),
+            ),
+            (
+                "MLEADEREDIT",
+                "Edit Multileader",
+                include_bytes!("../../../../assets/icons/mleader_edit.svg"),
+            ),
+            (
+                "MLINE",
+                "Multiline",
+                include_bytes!("../../../../assets/icons/mline.svg"),
+            ),
+            (
+                "REFCLOSE",
+                "Close Reference",
+                include_bytes!("../../../../assets/icons/ref_close.svg"),
+            ),
+            (
+                "REFSET",
+                "Add/Remove from Working Set",
+                include_bytes!("../../../../assets/icons/ref_set.svg"),
+            ),
+            (
+                "LIMITS",
+                "Drawing Limits",
+                include_bytes!("../../../../assets/icons/limits.svg"),
+            ),
+            (
+                "APPLOAD",
+                "Load Application",
+                include_bytes!("../../../../assets/icons/app_load.svg"),
+            ),
+            (
+                "ARRAYEDIT",
+                "Edit Array",
+                include_bytes!("../../../../assets/icons/array_edit.svg"),
+            ),
+            (
+                "DVIEW",
+                "Dynamic View",
+                include_bytes!("../../../../assets/icons/dview.svg"),
+            ),
+            (
+                "POINTCLOUDCOLORMAP",
+                "Point Cloud Color Map",
+                include_bytes!("../../../../assets/icons/pointcloud_colormap.svg"),
+            ),
+            (
+                "POINTCLOUDCROP",
+                "Crop Point Cloud",
+                include_bytes!("../../../../assets/icons/pointcloud_crop.svg"),
+            ),
+            (
+                "TORIENT",
+                "Orient Text",
+                include_bytes!("../../../../assets/icons/text_orient.svg"),
+            ),
+            (
+                "CONSTRAINTSETTINGS",
+                "Constraint Settings",
+                include_bytes!("../../../../assets/icons/constrain/settings.svg"),
+            ),
+            (
+                "GEOMCONSTRAINT",
+                "Geometric Constraint",
+                include_bytes!("../../../../assets/icons/constrain/geometric.svg"),
+            ),
+            (
+                "PTYPE",
+                "Point Style",
+                include_bytes!("../../../../assets/icons/point_style.svg"),
+            ),
+            (
+                "MLEDIT",
+                "Edit Multiline",
+                include_bytes!("../../../../assets/icons/mline_edit.svg"),
+            ),
+            (
+                "TXTEXP",
+                "Explode Text",
+                include_bytes!("../../../../assets/icons/text_explode.svg"),
+            ),
+        ];
+        for (command, label, icon) in own {
+            let label = out.get(command).map_or(label, |known| known.0);
+            out.insert(command.to_string(), (label, IconKind::Svg(icon)));
         }
         // Propagate icons to command synonyms, sub-command variants, and `-` forms.
         for &(alias, target) in COMMAND_ICON_ALIASES {
@@ -886,11 +1077,8 @@ mod tests {
             ("POLYGON", "POLY"),
             ("ARC", "ARC_3P"),
             ("PASTE", "PASTECLIP"),
-            ("ARRAY", "ARRAYRECT"),
             ("CONSTRUCTIONLINE", "XLINE"),
             ("XCLIP", "CLIP"),
-            ("IMAGECLIP", "CLIP"),
-            ("IMAGEADJUST", "ADJUST"),
             ("LAYER", "LAYERS"),
             ("-LAYER", "LAYERS"),
             ("QLEADER", "LEADER"),
@@ -914,8 +1102,6 @@ mod tests {
             ("FLATTEN", "FLATSHOT"),
             ("INF", "INTERFERE"),
             ("BPARAMETER", "PARAMETERS"),
-            ("BACTIONTOOL", "BACTION"),
-            ("BLOOKUPTABLE", "TABLE"),
             ("REGEN", "REDRAW"),
             ("LI", "LIST"),
             ("REC", "RECT"),
@@ -1323,5 +1509,4 @@ mod quad_registry_tests {
         assert!(quad_entity_commands("NotAnEntity").is_empty());
         assert!(quad_entity_commands("").is_empty());
     }
-
 }

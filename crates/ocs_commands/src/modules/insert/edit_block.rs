@@ -4,7 +4,7 @@ pub fn tool() -> ToolDef {
     ToolDef {
         id: "BEDIT",
         label: "Edit Block",
-        icon: ICON,
+        icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/blocks/block_edit.svg")),
         event: ModuleEvent::Command("BEDIT".to_string()),
     }
 }

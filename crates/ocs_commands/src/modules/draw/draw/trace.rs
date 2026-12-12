@@ -29,7 +29,7 @@ pub fn tool() -> ToolDef {
     ToolDef {
         id: "TRACE",
         label: "Trace",
-        icon: IconKind::Svg(include_bytes!("../../../../../../assets/icons/line.svg")),
+        icon: IconKind::Svg(include_bytes!("../../../../../../assets/icons/trace.svg")),
         event: ModuleEvent::Command("TRACE".to_string()),
     }
 }

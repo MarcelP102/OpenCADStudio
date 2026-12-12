@@ -41,7 +41,7 @@ pub fn tool() -> ToolDef {
     ToolDef {
         id: "MEASUREGEOM",
         label: "Measure Geometry",
-        icon: IconKind::Svg(include_bytes!("../../../../../../assets/icons/line.svg")),
+        icon: IconKind::Svg(include_bytes!("../../../../../../assets/icons/measure_geometry.svg")),
         event: ModuleEvent::Command("MEASUREGEOM".to_string()),
     }
 }

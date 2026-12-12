@@ -27,7 +27,7 @@ pub fn tool() -> ToolDef {
     ToolDef {
         id: "DIM",
         label: "Dimension",
-        icon: ICON,
+        icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_smart.svg")),
         event: ModuleEvent::Command("DIM".to_string()),
     }
 }

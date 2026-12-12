@@ -405,7 +405,7 @@ fn build() -> Vec<(&'static str, PanelExtras)> {
                 vec![tool(
                     "REFEDIT",
                     "Edit Reference",
-                    include_bytes!("../../../../../assets/icons/edit_block.svg"),
+                    include_bytes!("../../../../../assets/icons/ref_edit.svg"),
                 )],
             ),
         ),

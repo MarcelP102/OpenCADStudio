@@ -21,7 +21,7 @@ pub fn tool() -> ToolDef {
     ToolDef {
         id: "MINSERT",
         label: "Array Insert",
-        icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/blocks/insert.svg")),
+        icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/blocks/minsert.svg")),
         event: ModuleEvent::Command("MINSERT".to_string()),
     }
 }

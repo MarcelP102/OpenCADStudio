@@ -49,7 +49,7 @@ impl CadModule for BlockEditorModule {
                     command(
                         "BEDIT",
                         "Edit Block",
-                        include_bytes!("../../../../../assets/icons/edit_block.svg"),
+                        include_bytes!("../../../../../assets/icons/blocks/block_edit.svg"),
                     ),
                     RibbonItem::LargeDropdown {
                         id: "BLOCK_SAVE",
@@ -59,7 +59,7 @@ impl CadModule for BlockEditorModule {
                             (
                                 "BSAVE",
                                 "Save Block",
-                                IconKind::Svg(include_bytes!("../../../../../assets/icons/mt_ok.svg")),
+                                IconKind::Svg(include_bytes!("../../../../../assets/icons/blocks/save.svg")),
                             ),
                             (
                                 "BSAVEAS",
@@ -72,7 +72,7 @@ impl CadModule for BlockEditorModule {
                     command(
                         "BTESTBLOCK",
                         "Test Block",
-                        include_bytes!("../../../../../assets/icons/edit_block.svg"),
+                        include_bytes!("../../../../../assets/icons/blocks/test_block.svg"),
                     ),
                 ],
             }];

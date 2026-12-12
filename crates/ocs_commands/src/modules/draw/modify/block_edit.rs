@@ -28,7 +28,7 @@ pub fn block_edit_tools() -> Vec<ToolDef> {
         ToolDef {
             id: "BSAVE",
             label: "Save Block",
-            icon: IconKind::Svg(include_bytes!("../../../../../../assets/icons/mt_ok.svg")),
+            icon: IconKind::Svg(include_bytes!("../../../../../../assets/icons/blocks/save.svg")),
             event: ModuleEvent::Command("BSAVE".to_string()),
         },
         ToolDef {

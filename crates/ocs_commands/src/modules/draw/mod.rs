@@ -236,7 +236,7 @@ impl CadModule for DrawModule {
                         label: "Measure",
                         icon: dist::ICON,
                         items: vec![
-                            ("DIST", "Distance", dist::ICON),
+                            ("DIST", "Distance", IconKind::Svg(include_bytes!("../../../../../assets/icons/distance.svg"))),
                             ("MEASURERADIUS", "Radius", measuregeom::RADIUS_ICON),
                             ("MEASUREANGLE", "Angle", measuregeom::ANGLE_ICON),
                             ("AREA", "Area", area::ICON),
@@ -249,7 +249,7 @@ impl CadModule for DrawModule {
                     tools: vec![RibbonItem::LargeTool(ToolDef {
                         id: "BCLOSETESTBLOCK",
                         label: "Close Test Block",
-                        icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/mt_ok.svg")),
+                        icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/blocks/close_test_block.svg")),
                         event: ModuleEvent::Command("BCLOSETESTBLOCK".into()),
                     })],
                 },

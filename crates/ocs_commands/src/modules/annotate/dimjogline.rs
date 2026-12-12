@@ -16,7 +16,7 @@ pub fn tool() -> ToolDef {
     ToolDef {
         id: "DIMJOGLINE",
         label: "Jog Line",
-        icon: ICON,
+        icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_jog_line.svg")),
         event: ModuleEvent::Command("DIMJOGLINE".to_string()),
     }
 }

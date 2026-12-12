@@ -110,12 +110,12 @@ impl CadModule for ParametricModule {
                         RibbonItem::LabeledTool(command(
                             "GCSHOWALL",
                             "Show All",
-                            crate::icon_assets::EYE_ALL,
+                            include_bytes!("../../../../../assets/icons/constrain/gc_show_all.svg"),
                         )),
                         RibbonItem::LabeledTool(command(
                             "GCHIDEALL",
                             "Hide All",
-                            crate::icon_assets::EYE_OFF,
+                            include_bytes!("../../../../../assets/icons/constrain/gc_hide_all.svg"),
                         )),
                     ],
                 },
@@ -158,12 +158,12 @@ impl CadModule for ParametricModule {
                         RibbonItem::LabeledTool(command(
                             "DCSHOWALL",
                             "Show All",
-                            crate::icon_assets::EYE_ALL,
+                            include_bytes!("../../../../../assets/icons/constrain/dc_show_all.svg"),
                         )),
                         RibbonItem::LabeledTool(command(
                             "DCHIDEALL",
                             "Hide All",
-                            crate::icon_assets::EYE_OFF,
+                            include_bytes!("../../../../../assets/icons/constrain/dc_hide_all.svg"),
                         )),
                     ],
                 },

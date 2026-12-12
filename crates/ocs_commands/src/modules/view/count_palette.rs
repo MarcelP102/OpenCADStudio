@@ -5,7 +5,7 @@ pub fn tool() -> ToolDef {
     ToolDef {
         id: "COUNTLIST",
         label: "Count",
-        icon: ICON,
+        icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/count_list.svg")),
         event: ModuleEvent::Command("_COUNTLISTTOGGLE".to_string()),
     }
 }
