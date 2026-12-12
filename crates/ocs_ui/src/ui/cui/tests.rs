@@ -551,6 +551,49 @@ mod merging {
         assert_eq!(group_alias("ET", "et:x"), "et:x");
     }
 
+    /// A partial file's workspace shows the partial's own File menu, and
+    /// a workspace of the user's that knew the main menus does not take the
+    /// partial's menus in as newer ones.
+    #[test]
+    fn a_partial_keeps_its_menus_to_its_own_workspaces() {
+        let menu = |alias: &str, title: &str| Menu {
+            alias: alias.into(),
+            title: title.into(),
+            ..Menu::default()
+        };
+        let mut main = CuiFile {
+            menus: vec![menu("mnFile", "File")],
+            ..CuiFile::default()
+        };
+        let mut ours = Workspace::named("Classic", "wsClassic");
+        ours.menus = Some(vec![WsRef::new("mnFile")]);
+        main.workspaces.push(ours.clone());
+        let mut theirs = CuiFile {
+            group: "OTHER".into(),
+            menus: vec![menu("mnFile", "&File")],
+            ..CuiFile::default()
+        };
+        let mut drafting = Workspace::named("Drafting", "wsDrafting");
+        drafting.menus = Some(vec![WsRef::new("mnFile")]);
+        theirs.workspaces.push(drafting);
+        let mut user = CuiFile::default();
+        ours.known_menus = vec!["mnFile".into()];
+        user.workspaces.push(ours);
+        let cui = Cui::new(main, vec![theirs], user);
+        let ids = |name: &str| -> Vec<String> {
+            let workspace = cui.resolved().workspace(name).expect("there");
+            workspace
+                .menus
+                .clone()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|r| r.id)
+                .collect()
+        };
+        assert_eq!(ids("Drafting"), ["OTHER:mnFile"]);
+        assert_eq!(ids("Classic"), ["mnFile"]);
+    }
+
     #[test]
     fn the_user_file_wins_and_unloading_removes_a_group() {
         let user = CuiFile {

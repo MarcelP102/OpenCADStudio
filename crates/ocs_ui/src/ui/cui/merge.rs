@@ -290,7 +290,7 @@ impl Cui {
         }
         workspace_toolbars_by_alias(&mut out);
         out.shipped_tabs = self.shipped_tabs.clone();
-        add_newer_entries(&mut out);
+        add_newer_entries(&mut out, &self.partials);
         out.workspace_list = Some(switch_list(&self.main, &self.partials, user_list, &out));
         command::resolve(&mut out);
         self.resolved = out;
@@ -420,10 +420,26 @@ pub fn prefixed(partial: &CuiFile) -> CuiFile {
             .iter()
             .any(|tab| tab.alias.eq_ignore_ascii_case(alias))
     };
+    let own_menu = |alias: &str| {
+        partial
+            .menus
+            .iter()
+            .any(|menu| menu.alias.eq_ignore_ascii_case(alias))
+    };
     for workspace in &mut out.workspaces {
         for shown in &mut workspace.toolbars {
             if own(&shown.alias) {
                 shown.alias = group_alias(group, &shown.alias);
+            }
+        }
+        for menu in workspace.menus.iter_mut().flatten() {
+            if own_menu(&menu.id) {
+                menu.id = group_alias(group, &menu.id);
+            }
+        }
+        for known in &mut workspace.known_menus {
+            if own_menu(known) {
+                *known = group_alias(group, known);
             }
         }
         for tab in workspace.ribbon_tabs.iter_mut().flatten() {
@@ -506,13 +522,31 @@ fn has(ids: &[String], id: &str) -> bool {
 /// A workspace that lists its menus or ribbon tabs gets those that came
 /// after the list was written (not among what it knew of), each after the
 /// one before it.
-fn add_newer_entries(out: &mut CuiFile) {
-    let menus: Vec<String> = out.menus.iter().map(|m| m.alias.clone()).collect();
+fn add_newer_entries(out: &mut CuiFile, partials: &[CuiFile]) {
+    // A partial file's menus and tabs are its own workspaces' business.
+    let theirs: Vec<String> = partials
+        .iter()
+        .map(prefixed)
+        .flat_map(|p| {
+            p.menus
+                .into_iter()
+                .map(|m| m.alias)
+                .chain(p.ribbon_tabs.into_iter().map(|t| t.alias))
+        })
+        .collect();
+    let ours = |alias: &String| !has(&theirs, alias);
+    let menus: Vec<String> = out
+        .menus
+        .iter()
+        .map(|m| m.alias.clone())
+        .filter(ours)
+        .collect();
     let tabs: Vec<String> = out
         .shipped_tabs
         .iter()
         .cloned()
         .chain(out.ribbon_tabs.iter().map(|t| t.alias.clone()))
+        .filter(ours)
         .collect();
     for workspace in &mut out.workspaces {
         if let Some(list) = workspace.menus.as_mut() {

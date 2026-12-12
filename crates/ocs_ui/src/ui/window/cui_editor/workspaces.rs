@@ -108,8 +108,10 @@ fn list_label(which: WsList) -> String {
 }
 
 /// The shown name of a menu or toolbar title (without its `&`).
+/// A menu's or toolbar's title as the menu bar shows it: translated, and
+/// without the `&` before its access key (`&File` → `File`).
 fn plain(title: &str) -> String {
-    crate::ui::toolbars::button::title(title)
+    crate::ui::menu_bar::shown_title(title)
 }
 
 /// A ribbon tab's shown name, by its id: one of the user's, else one that
