@@ -14,7 +14,7 @@ mod dialog;
 mod props;
 pub mod ribbon;
 pub mod tools;
-mod tree;
+pub mod tree;
 pub use tree::control_name;
 pub use tree::flyout_fold_key;
 mod tree_menu;
@@ -483,6 +483,9 @@ pub struct State {
     pub keys_selected: Option<usize>,
     /// The Command Aliases rows were taken from the aliases in use.
     pub aliases_loaded: bool,
+    /// The tree's groups (the main file and each partial file) and the
+    /// Ribbon's Tabs and Panels folded shut (see `tree::fold_key`).
+    pub folded: BTreeSet<String>,
 }
 
 /// What happens in the window.
@@ -490,6 +493,9 @@ pub struct State {
 pub enum Msg {
     Node(Node),
     Tab(Tab),
+    /// Fold a group of the tree, or the Ribbon's Tabs or Panels, open or
+    /// shut (see `tree::fold_key`).
+    FoldTree(String),
     /// Open the page of a toolbar, menu or ribbon tab with it picked (a
     /// double-click on it in a workspace).
     Reveal(TreeTarget),
@@ -670,6 +676,16 @@ const PROPS_H: f32 = 190.0;
 /// The search box.
 const SEARCH_W: f32 = 200.0;
 const FILE_MENU_W: f32 = 260.0;
+
+impl Ctx<'_> {
+    /// How much shallower the page's rows sit: a page of one kind of
+    /// element shows no row for that kind, its elements right under the
+    /// group.
+    pub fn indent(&self, depth: u16) -> u16 {
+        let single = self.state.node.tab().nodes().len() == 1;
+        depth.saturating_sub(u16::from(single))
+    }
+}
 
 /// What the window reads.
 pub struct Ctx<'a> {

@@ -819,4 +819,16 @@ mod tests {
             Some(TreeTarget::RibbonTab("rtMyTools".into()))
         );
     }
+
+    /// A group of the tree folds shut and open again.
+    #[test]
+    fn a_tree_group_folds() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = open();
+        let key = crate::ui::window::cui_editor::tree::fold_key("group:");
+        editor(&mut app, Msg::FoldTree(key.clone()));
+        assert!(app.cui_editor.as_ref().unwrap().folded.contains(&key));
+        editor(&mut app, Msg::FoldTree(key.clone()));
+        assert!(!app.cui_editor.as_ref().unwrap().folded.contains(&key));
+    }
 }

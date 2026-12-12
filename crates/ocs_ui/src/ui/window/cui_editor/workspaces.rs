@@ -260,7 +260,7 @@ fn panel_label(panel: &WsPanel) -> (String, bool) {
 
 fn row_line<'a>(ctx: &Ctx<'a>, label: String, depth: u16, target: TreeTarget) -> kit::TreeRow<'a> {
     tree_row(label)
-        .depth(depth)
+        .depth(ctx.indent(depth))
         .caret_room()
         .selected(ctx.state.ws_pick.as_ref() == Some(&target))
         .active(ctx.active)

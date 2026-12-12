@@ -706,6 +706,11 @@ impl OpenCADStudio {
                     let _ = self.update_cui_node(select);
                 }
             }
+            Msg::FoldTree(key) => {
+                if !state.folded.remove(&key) {
+                    state.folded.insert(key);
+                }
+            }
             Msg::Reveal(target) => {
                 use crate::ui::window::cui_editor::ribbon::RibbonEdit;
                 let (node, select) = match &target {

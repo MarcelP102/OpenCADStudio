@@ -84,7 +84,7 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
     out.push(drop_target(
         ctx,
         tree_row(title)
-            .depth(2)
+            .depth(ctx.indent(2))
             .fold(open, msg(Msg::Fold(alias.clone())))
             .selected(picked && state.item.is_none())
             .active(ctx.active)
@@ -105,7 +105,7 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
             _ => None,
         };
         let fold_key = flyout_fold_key(&alias, index);
-        let row = tree_row(item_label(ctx.cui, item)).depth(3);
+        let row = tree_row(item_label(ctx.cui, item)).depth(ctx.indent(3));
         let row = match target {
             Some(_) => row.fold(
                 state.open.contains(&fold_key),
@@ -149,7 +149,7 @@ fn flyout_rows<'a>(ctx: &Ctx<'a>, target: &'a Toolbar, out: &mut Vec<Element<'a,
         out.push(drop_target(
             ctx,
             tree_row(item_label(ctx.cui, item))
-                .depth(4)
+                .depth(ctx.indent(4))
                 .caret_room()
                 .icon(item_icon(ctx.cui, item))
                 .selected(picked && state.item == Some(index))
@@ -252,6 +252,20 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     column(rows).into()
 }
 
+/// The key a group's or node's fold is kept under in `State::folded`.
+pub fn fold_key(what: &str) -> String {
+    format!("tree:{what}")
+}
+
+/// Whether page `node` is on show with nothing of it picked.
+fn nothing_picked(ctx: &Ctx<'_>, node: Node) -> bool {
+    ctx.state.node == node
+        && ctx.state.toolbar.is_none()
+        && ctx.state.menu.is_none()
+        && ctx.state.ribbon_pick.is_none()
+        && ctx.state.ws_pick.is_none()
+}
+
 /// One group's rows: its name, then the page's nodes with the elements in
 /// effect that come from it. A partial file's group shows only when it
 /// adds something to the page.
@@ -274,32 +288,55 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
         None => (group_name(ctx.main), TreeTarget::Group),
         Some(group) => (group.to_string(), TreeTarget::Partial(group.to_string())),
     };
-    rows.push(
-        tree_row(name)
-            .on_right_press(msg(Msg::TreeMenu(target.clone())))
-            .view(),
-    );
+    // A page of one kind of element shows no row for it: the group's row
+    // stands in for it (its menu, and picking nothing).
+    let single = nodes.len() == 1;
+    let group_key = fold_key(&format!("group:{}", group.unwrap_or_default()));
+    let group_open = !ctx.state.folded.contains(&group_key);
+    let menu_target = match nodes {
+        [Node::Workspaces] if group.is_none() => TreeTarget::WsRoot,
+        _ => target.clone(),
+    };
+    let mut head = tree_row(name)
+        .fold(group_open, msg(Msg::FoldTree(group_key)))
+        .on_right_press(msg(Msg::TreeMenu(menu_target)));
+    if single && group.is_none() {
+        head = head
+            .selected(nothing_picked(ctx, nodes[0]))
+            .active(ctx.active)
+            .on_press(msg(Msg::Node(nodes[0])));
+    }
+    rows.push(head.view());
+    if !group_open {
+        return;
+    }
     for &node in nodes {
-        rows.push(
-            tree_row(node.label())
-                .depth(1)
-                .selected(
-                    group.is_none()
-                        && ctx.state.node == node
-                        && ctx.state.toolbar.is_none()
-                        && ctx.state.menu.is_none()
-                        && ctx.state.ribbon_pick.is_none()
-                        && ctx.state.ws_pick.is_none(),
-                )
-                .active(ctx.active)
-                .on_press(msg(Msg::Node(node)))
-                .on_right_press(msg(Msg::TreeMenu(if node == Node::Workspaces {
-                    TreeTarget::WsRoot
-                } else {
-                    target.clone()
-                })))
-                .view(),
-        );
+        // The Ribbon's Tabs and Panels fold shut each.
+        let node_key = fold_key(&format!(
+            "node:{}:{}",
+            group.unwrap_or_default(),
+            node.key()
+        ));
+        let node_open = !ctx.state.folded.contains(&node_key);
+        if !single {
+            rows.push(
+                tree_row(node.label())
+                    .depth(1)
+                    .fold(node_open, msg(Msg::FoldTree(node_key)))
+                    .selected(group.is_none() && nothing_picked(ctx, node))
+                    .active(ctx.active)
+                    .on_press(msg(Msg::Node(node)))
+                    .on_right_press(msg(Msg::TreeMenu(if node == Node::Workspaces {
+                        TreeTarget::WsRoot
+                    } else {
+                        target.clone()
+                    })))
+                    .view(),
+            );
+            if !node_open {
+                continue;
+            }
+        }
         // The Ribbon tab shows its tabs and its panels at once: a panel is
         // dragged onto a tab.
         if ctx.state.node != node && node.tab() != super::Tab::Ribbon {
@@ -330,7 +367,7 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
                     rows.push(drop_target(
                         ctx,
                         tree_row(item_label(ctx.cui, item))
-                            .depth(2)
+                            .depth(ctx.indent(2))
                             .caret_room()
                             .icon(item_icon(ctx.cui, item))
                             .selected(ctx.state.qat_item == Some(index))
@@ -454,7 +491,7 @@ fn menu_rows<'a>(
     out.push(drop_target(
         ctx,
         tree_row(title)
-            .depth(depth)
+            .depth(ctx.indent(depth))
             .fold(open, msg(Msg::FoldMenu(key)))
             .muted(!menu.generated.is_empty())
             .selected(picked)
@@ -478,7 +515,7 @@ fn menu_rows<'a>(
             MenuItem::Item(tool) => out.push(drop_target(
                 ctx,
                 tree_row(crate::ui::menu_bar::shown_title(&tool.title))
-                    .depth(depth + 1)
+                    .depth(ctx.indent(depth + 1))
                     .caret_room()
                     .icon(crate::ui::icons::tool(
                         crate::ui::toolbars::button::tool_picture(tool, None),
@@ -505,7 +542,7 @@ fn menu_rows<'a>(
                     MenuItem::Kept(text) => kept_label(text),
                     _ => "———".to_string(),
                 })
-                .depth(depth + 1)
+                .depth(ctx.indent(depth + 1))
                 .caret_room()
                 .on_right_press(msg(Msg::TreeMenu(TreeTarget::Menu((
                     top.to_string(),

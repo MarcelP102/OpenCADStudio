@@ -8,7 +8,7 @@ web: Available in the web app.
 ## Usage
 Start the command, or right-click a toolbar and choose **Customize…** to open the window on that toolbar. **Customize…** at the bottom of the right-click menu in the drawing opens it on that menu, and **Customize…** in Interface Settings opens it on the ribbon or the toolbars, as the layout shows. **Customize…** in the ribbon's right-click menu opens it on your ribbon panels, with the panel of your tab on show picked.
 
-The pages are listed in a column on the left: **Workspaces**, **Ribbon**, **Toolbars**, **Quick Access Toolbar**, **Menus**, **Right-click Menus**, **Keyboard Shortcuts** and **Command Aliases**. A page shows its tree, the **Command List** beside it, the properties of what is picked below them and, for toolbars and ribbon panels, a preview. The search box at the top finds commands; Enter (or F3) goes to the next match. Each partial customization file you loaded is a group of its own in the tree, under the main file's; right-click its name to unload it.
+The pages are listed in a column on the left: **Workspaces**, **Ribbon**, **Toolbars**, **Quick Access Toolbar**, **Menus**, **Right-click Menus**, **Keyboard Shortcuts** and **Command Aliases**. A page shows its tree, the **Command List** beside it, the properties of what is picked below them and, for toolbars and ribbon panels, a preview. The search box at the top finds commands; Enter (or F3) goes to the next match. Each partial customization file you loaded is a group of its own in the tree, under the main file's; right-click its name to unload it. Each group folds shut by its caret, as do the Ribbon page's **Tabs** and **Panels**.
 
 A property you changed since the window opened shows its name in bold.
 
