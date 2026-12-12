@@ -139,6 +139,16 @@ impl Cui {
         from_partial(&self.partials, alias)
     }
 
+    /// The group of the partial file toolbox `name` (as resolved, with
+    /// that group in front) belongs to; `None` for the main file's and the
+    /// user's.
+    pub fn toolbox_owner(&self, name: &str) -> Option<&str> {
+        self.partials
+            .iter()
+            .find(|p| from_partial(std::slice::from_ref(p), name))
+            .map(|p| p.group.as_str())
+    }
+
     /// Load a partial file, replacing a loaded one of the same group.
     /// Answers whether one was replaced.
     pub fn load_partial(&mut self, partial: CuiFile) -> bool {
@@ -232,6 +242,7 @@ impl Cui {
             for command in partial.commands {
                 put(&mut out.commands, command, |c| &c.id);
             }
+            out.toolboxes.extend(partial.toolboxes);
             for toolbar in partial.toolbars {
                 put(&mut out.toolbars, toolbar, |t| &t.alias);
             }
@@ -258,6 +269,7 @@ impl Cui {
         for command in user.commands {
             put(&mut out.commands, command, |c| &c.id);
         }
+        user_toolboxes(&mut out, &user.toolboxes, &self.partials);
         for toolbar in user.toolbars {
             put(&mut out.toolbars, toolbar, |t| &t.alias);
         }
@@ -384,6 +396,14 @@ pub fn prefixed(partial: &CuiFile) -> CuiFile {
     };
     for command in &mut out.commands {
         command.id = group_alias(group, &command.id);
+        command.group = group_alias(group, &command.group);
+    }
+    // Its toolboxes are its own: a main toolbox of the same name is another.
+    for toolbox in &mut out.toolboxes {
+        toolbox.name = group_alias(group, &toolbox.name);
+        for id in &mut toolbox.order {
+            *id = group_alias(group, id);
+        }
     }
     command::for_each_tool(&mut out, &mut |tool| {
         if own_command(&tool.cmd) {
@@ -524,6 +544,57 @@ fn switch_list(
 
 fn has(ids: &[String], id: &str) -> bool {
     ids.iter().any(|known| known.eq_ignore_ascii_case(id))
+}
+
+/// The user's toolboxes over those below: a removed one goes, a renamed
+/// one takes its new name (its commands too), an order given replaces the
+/// one below, and a toolbox of the user's own comes after the main file's.
+fn user_toolboxes(out: &mut CuiFile, user: &[super::Toolbox], partials: &[CuiFile]) {
+    let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
+    for mine in user {
+        let below = if mine.was.trim().is_empty() {
+            &mine.name
+        } else {
+            &mine.was
+        };
+        let at = out.toolboxes.iter().position(|t| same(&t.name, below));
+        if mine.deleted {
+            if let Some(at) = at {
+                out.toolboxes.remove(at);
+            }
+            continue;
+        }
+        match at {
+            Some(at) => {
+                if !same(below, &mine.name) {
+                    for command in &mut out.commands {
+                        if same(&command.group, below) {
+                            command.group = mine.name.trim().to_string();
+                        }
+                    }
+                }
+                let toolbox = &mut out.toolboxes[at];
+                toolbox.name = mine.name.trim().to_string();
+                if !mine.order.is_empty() {
+                    toolbox.order = mine.order.clone();
+                }
+            }
+            None => {
+                let place = out
+                    .toolboxes
+                    .iter()
+                    .rposition(|t| !from_partial(partials, &t.name))
+                    .map_or(0, |p| p + 1);
+                let mut toolbox = mine.clone();
+                toolbox.name = toolbox.name.trim().to_string();
+                out.toolboxes.insert(place, toolbox);
+            }
+        }
+    }
+    for toolbox in &mut out.toolboxes {
+        toolbox.was.clear();
+        toolbox.deleted = false;
+    }
 }
 
 /// Whether `alias` has the group of one of `partials` in front.

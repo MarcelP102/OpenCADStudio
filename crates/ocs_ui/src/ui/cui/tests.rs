@@ -606,6 +606,80 @@ mod merging {
         assert_eq!(ids("Classic"), ["mnFile"]);
     }
 
+    /// Toolboxes merge: a partial file's are its own (prefixed), the
+    /// user's order, rename and removal win, a moved command leaves its old
+    /// toolbox, and a toolbox of the user's own comes after the main ones.
+    #[test]
+    fn toolboxes_merge_by_owner() {
+        use crate::ui::cui::command::CommandDef;
+        use crate::ui::cui::Toolbox;
+        let command = |id: &str, group: &str| CommandDef {
+            id: id.into(),
+            name: id.into(),
+            macro_: id.into(),
+            group: group.into(),
+            ..CommandDef::default()
+        };
+        let toolbox = |name: &str, order: &[&str]| Toolbox {
+            name: name.into(),
+            order: order.iter().map(|s| s.to_string()).collect(),
+            ..Toolbox::default()
+        };
+        let main = CuiFile {
+            commands: vec![
+                command("a", "Draw"),
+                command("b", "Draw"),
+                command("c", "Edit"),
+            ],
+            toolboxes: vec![
+                toolbox("Draw", &["a", "b"]),
+                toolbox("Edit", &["c"]),
+                toolbox("Old", &[]),
+            ],
+            ..CuiFile::default()
+        };
+        let theirs = CuiFile {
+            group: "ET".into(),
+            commands: vec![command("x", "Draw")],
+            toolboxes: vec![toolbox("Draw", &["x"])],
+            ..CuiFile::default()
+        };
+        let user = CuiFile {
+            // b moved to Edit.
+            commands: vec![command("b", "Edit")],
+            toolboxes: vec![
+                Toolbox {
+                    was: "Edit".into(),
+                    ..toolbox("Changes", &["b", "c"])
+                },
+                Toolbox {
+                    deleted: true,
+                    ..toolbox("Old", &[])
+                },
+                toolbox("Mine", &[]),
+            ],
+            ..CuiFile::default()
+        };
+        let cui = Cui::new(main, vec![theirs], user);
+        let resolved = cui.resolved();
+        let ids = |name: &str| -> Vec<String> {
+            resolved
+                .toolbox_tools(name)
+                .iter()
+                .map(|c| c.id.clone())
+                .collect()
+        };
+        assert_eq!(
+            resolved.toolbox_names(),
+            ["Draw", "Changes", "Mine", "ET:Draw"]
+        );
+        assert_eq!(ids("Draw"), ["a"]);
+        assert_eq!(ids("Changes"), ["b", "c"]);
+        assert_eq!(ids("ET:Draw"), ["ET:x"]);
+        assert_eq!(cui.toolbox_owner("et:Draw"), Some("ET"));
+        assert_eq!(cui.toolbox_owner("Draw"), None);
+    }
+
     /// A workspace that shows every menu shows OCS's and the user's, not a
     /// partial file's; one of the partial's that lists none shows them all.
     #[test]
