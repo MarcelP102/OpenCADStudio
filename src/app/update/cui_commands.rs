@@ -405,10 +405,9 @@ mod tests {
         assert_eq!(draw_line(&app).title, "Line");
     }
 
-    /// A command of the user's, placed on a toolbar and in a menu, goes
-    /// with both places when deleted, after the window asks.
+    /// A command of the user's still placed on a toolbar is not deleted.
     #[test]
-    fn deleting_a_command_takes_its_places_with_it() {
+    fn a_command_in_use_is_not_deleted() {
         let _file = crate::app::update::customization_file_lock();
         let mut app = open();
         editor(&mut app, Msg::NewCommand);
@@ -454,15 +453,8 @@ mod tests {
             Some(Dialog::ConfirmDelete(_))
         ));
         editor(&mut app, Msg::DeleteCommandAnswer(true));
-        assert!(app.cui.resolved().command(&placed).is_none());
-        assert!(!app
-            .cui
-            .resolved()
-            .toolbar("TB_Draw")
-            .unwrap()
-            .items
-            .iter()
-            .any(|i| matches!(i, ToolbarItem::Tool(t) if t.cmd == placed)));
+        // Still used on the toolbar: it stays.
+        assert!(app.cui.resolved().command(&placed).is_some());
         // A shipped command is not deleted.
         editor(&mut app, Msg::DeleteCommand("line".into()));
         editor(&mut app, Msg::DeleteCommandAnswer(true));

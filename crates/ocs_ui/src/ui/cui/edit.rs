@@ -22,6 +22,10 @@ pub enum EditError {
     NameTaken,
     /// The last workspace cannot be removed.
     LastWorkspace,
+    /// A toolbox that still holds tools cannot be deleted.
+    NotEmpty,
+    /// A tool still used cannot be deleted: the places that use it.
+    InUse(Vec<String>),
 }
 
 /// Whether `title` may name a toolbar: letters, digits, `-`, `_`, spaces.

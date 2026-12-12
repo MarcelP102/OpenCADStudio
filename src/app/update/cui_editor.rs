@@ -90,6 +90,8 @@ fn error_text(error: EditError) -> String {
         EditError::Shipped => crate::tr!("cui", "shipped"),
         EditError::NameTaken => crate::tr!("cui", "ws-name-taken"),
         EditError::LastWorkspace => crate::tr!("cui", "ws-last"),
+        EditError::NotEmpty => crate::tr!("cui", "toolbox-not-empty"),
+        EditError::InUse(places) => crate::tr!("cui", "tool-in-use", places = places.join(", ")),
         EditError::Missing => String::new(),
     }
 }
