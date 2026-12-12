@@ -129,6 +129,54 @@ impl OpenCADStudio {
         }
     }
 
+    /// Run a toolbox edit on the user's and the partial files, as
+    /// [`Self::edit_cui`] does on the user's: the partial files it changes
+    /// are kept to be saved on Apply.
+    pub(super) fn edit_toolboxes<T>(
+        &mut self,
+        change: impl FnOnce(crate::ui::cui::edit_toolbox::Files<'_>, &CuiFile) -> Result<T, EditError>,
+    ) -> Option<T> {
+        let mut user = self.cui.user().clone();
+        let mut partials = self.cui.partials().to_vec();
+        let resolved = self.cui.resolved().clone();
+        let result = change(
+            crate::ui::cui::edit_toolbox::Files {
+                user: &mut user,
+                partials: &mut partials,
+            },
+            &resolved,
+        );
+        match result {
+            Ok(value) => {
+                let edited: Vec<String> = partials
+                    .iter()
+                    .zip(self.cui.partials())
+                    .filter(|(after, before)| after != before)
+                    .map(|(after, _)| after.group.clone())
+                    .collect();
+                self.cui.set_edited(user, partials);
+                match self.cui_editor.as_mut() {
+                    Some(state) => {
+                        state.error = None;
+                        state.partials_edited.extend(edited);
+                    }
+                    None => {
+                        self.cui_changed();
+                        self.save_cui_user();
+                    }
+                }
+                Some(value)
+            }
+            Err(error) => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    let text = error_text(error);
+                    state.error = (!text.is_empty()).then_some(text);
+                }
+                None
+            }
+        }
+    }
+
     /// Write the user's customization file.
     fn save_cui_user(&mut self) {
         if let Err(error) = crate::ui::cui::store::save_user(self.cui.user()) {

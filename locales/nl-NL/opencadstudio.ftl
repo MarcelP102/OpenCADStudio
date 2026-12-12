@@ -12063,6 +12063,7 @@ cui =
     .kept-apart = Deze gereedschappen kregen een eigen opdracht, omdat hun help of afbeelding verschilt van de opdracht met dezelfde macro: { $list }
     .prop-file = Bestand
     .menu-group = Menugroep
+    .toolbox = Gereedschapskist
     .pick-qat = Kies een knop van de werkbalk Snelle toegang in de boom.
     .file = Bestand
     .load-partial = Gedeeltelijk aanpassingsbestand laden…

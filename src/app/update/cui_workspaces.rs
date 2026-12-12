@@ -78,6 +78,7 @@ impl OpenCADStudio {
         state.node = Node::Workspaces;
         state.ws_pick = target;
         state.command_pick = None;
+        state.tools_pick = None;
         state.list = None;
     }
 

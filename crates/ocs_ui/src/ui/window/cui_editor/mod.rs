@@ -224,6 +224,11 @@ pub enum TreeTarget {
     WsNode(String, crate::ui::cui::edit_workspace::WsList),
     /// Entry `n` of a list of workspace `name`.
     WsItem(String, crate::ui::cui::edit_workspace::WsList, usize),
+    /// A file of the Available tools: the main file (`None`) or a loaded
+    /// partial file, by its group.
+    FileGroup(Option<String>),
+    /// A toolbox of the Available tools, by its resolved name.
+    Toolbox(String),
 }
 
 /// A tool as the "Add tool" dialog and a drag from the available tools
@@ -371,19 +376,6 @@ pub struct Draft {
     pub sizes: std::collections::BTreeMap<String, u8>,
 }
 
-/// What the Command List lists.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum CommandFilter {
-    /// The commands of the customization files.
-    #[default]
-    Cui,
-    /// Every command OCS knows.
-    All,
-    /// The commands of one command group (the file's `MacroGroup`; empty
-    /// for those filed under none).
-    Group(String),
-}
-
 /// The window's own state.
 #[derive(Clone, Debug, Default)]
 pub struct State {
@@ -416,8 +408,13 @@ pub struct State {
     /// The command picked in the Command List; its properties show until
     /// a row of the tree is picked.
     pub command_pick: Option<String>,
-    /// What the Command List lists.
-    pub command_filter: CommandFilter,
+    /// The file or toolbox picked in the Available tools; its properties
+    /// show until another row is picked.
+    pub tools_pick: Option<TreeTarget>,
+    /// The partial files the window changed (by group): saved on Apply.
+    pub partials_edited: BTreeSet<String>,
+    /// The picked toolbox's name as typed, before Enter.
+    pub toolbox_draft: Option<String>,
     /// Where the Command List is scrolled to and how high its visible part
     /// is: only the rows there are built.
     pub list_view: (f32, f32),
@@ -581,8 +578,12 @@ pub enum Msg {
     Label(String),
     /// Pick a command of the Command List (none: the tree's pick again).
     PickCommand(Option<String>),
-    /// What the Command List lists.
-    CommandFilter(CommandFilter),
+    /// Pick a file or toolbox of the Available tools.
+    PickTools(TreeTarget),
+    /// Rename the toolbox (resolved name) to the name typed.
+    RenameToolbox(String, String),
+    /// The picked toolbox's name as typed.
+    ToolboxDraft(String),
     /// The Command List scrolled: its offset and visible height.
     ListScroll(f32, f32),
     /// A new command of the user's, picked.

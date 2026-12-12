@@ -10,7 +10,7 @@
 use iced::widget::column;
 use iced::Element;
 
-use super::{msg, CommandFilter, Ctx, Msg, ToolDraft};
+use super::{msg, Ctx, Msg, ToolDraft, TreeTarget};
 use crate::ui::cui::command::CommandDef;
 use crate::ui::cui::{CuiFile, Tool, ToolbarItem};
 use crate::ui::kit::tree_row;
@@ -193,69 +193,107 @@ fn found(needle: &str, text: &str) -> bool {
     needle.is_empty() || text.to_lowercase().contains(needle)
 }
 
-/// The Command List's head: its title, New command, and the filter.
-pub fn head<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
-    let state = ctx.state;
-    let mut filters = vec![CommandFilter::Cui, CommandFilter::All];
-    let mut labels = vec![
-        crate::tr!("cui", "filter-cui"),
-        crate::tr!("cui", "filter-all"),
-    ];
-    for group in groups(&ctx.cui.commands) {
-        labels.push(group_title(&group));
-        filters.push(CommandFilter::Group(group));
-    }
-    let current = filters
-        .iter()
-        .position(|f| *f == state.command_filter)
-        .unwrap_or(0);
-    let options: Vec<(usize, String)> = labels.into_iter().enumerate().collect();
-    let pick = move |i: usize| Msg::CommandFilter(filters.get(i).cloned().unwrap_or_default());
-    // The title and New command, then the filter under them: the pane is
-    // too narrow for the three on one line.
-    iced::widget::column![
-        iced::widget::row![
-            iced::widget::text(crate::tr!("cui", "command-list")).size(crate::ui::style::text::UI),
-            iced::widget::Space::new().width(iced::Length::Fill),
-            crate::ui::kit::form::button(crate::tr!("cui", "new-command"), msg(Msg::NewCommand)),
-        ]
-        .spacing(km::FORM_BUTTON_GAP)
-        .align_y(iced::Center),
-        super::props::select(ctx, "command-filter", current, options, pick),
-    ]
-    .spacing(km::FORM_BUTTON_GAP)
-    .into()
+/// The Command List's head: its title.
+pub fn head<'a>(_ctx: &Ctx<'a>) -> Element<'a, Message> {
+    iced::widget::text(crate::tr!("cui", "command-list"))
+        .size(crate::ui::style::text::UI)
+        .into()
 }
 
-/// The id the Command List's scrolling area goes by: a new filter or search
-/// takes it back to the top.
 pub const LIST_ID: &str = "cui-command-list";
 
-/// Rows built beyond either edge of the visible part, so a quick scroll
-/// does not show a blank before the next frame.
 const OVERSCAN: usize = 4;
 
-/// One entry of the Command List, before it is drawn.
+/// The key a toolbox's fold is kept under in `State::open_toolboxes`.
+pub fn box_key(name: &str) -> String {
+    format!("box:{}", name.to_lowercase())
+}
+
+/// The key the All commands node's fold is kept under.
+pub const ALL_KEY: &str = "all";
+
+/// The key a file group's fold is kept under in `State::folded` (open
+/// unless there).
+pub fn group_key(group: Option<&str>) -> String {
+    format!("tools:file:{}", group.unwrap_or_default().to_lowercase())
+}
+
+/// A row of the tree.
 enum Entry<'b> {
+    Root,
+    Group(Option<&'b str>, bool),
+    Toolbox(String, bool),
     Command(&'b CommandDef),
+    AllHead(bool),
     Name(&'static str),
 }
 
-/// The command groups of `commands`, each once (any case), by name; the
-/// commands filed under none come as the empty group.
-pub fn groups(commands: &[CommandDef]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for command in commands {
-        let group = command.group.trim();
-        if !out.iter().any(|g| g.eq_ignore_ascii_case(group)) {
-            out.push(group.to_string());
+/// The partial file toolbox `name` (as resolved) belongs to.
+pub fn owner<'p>(partials: &'p [String], name: &str) -> Option<&'p str> {
+    partials
+        .iter()
+        .find(|group| {
+            let prefix = format!("{group}:");
+            name.get(..prefix.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(&prefix))
+        })
+        .map(String::as_str)
+}
+
+/// Toolbox `name` as shown: without its file's group, Custom for none.
+pub fn toolbox_title(partials: &[String], name: &str) -> String {
+    let plain = match owner(partials, name) {
+        Some(group) => &name[group.len() + 1..],
+        None => name,
+    };
+    group_title(plain)
+}
+
+/// The tree's rows from the top: the files, their toolboxes (those with
+/// matches while searching, unfolded) and tools, then All commands.
+fn entries<'a: 'c, 'c>(ctx: &'c Ctx<'a>) -> Vec<Entry<'c>> {
+    let state = ctx.state;
+    let needle = state.search.trim().to_lowercase();
+    let searching = !needle.is_empty();
+    let names = ctx.cui.toolbox_names();
+    let mut out = vec![Entry::Root];
+    let groups = std::iter::once(None).chain(ctx.partials.iter().map(|g| Some(g.as_str())));
+    for group in groups {
+        let open = searching || !state.folded.contains(&group_key(group));
+        out.push(Entry::Group(group, open));
+        if !open {
+            continue;
+        }
+        for name in names.iter().filter(|n| owner(&ctx.partials, n) == group) {
+            let tools: Vec<&CommandDef> = ctx
+                .cui
+                .toolbox_tools(name)
+                .into_iter()
+                .filter(|c| found(&needle, &c.name) || found(&needle, &c.macro_))
+                .collect();
+            if searching && tools.is_empty() {
+                continue;
+            }
+            let open = searching || state.open_toolboxes.contains(&box_key(name));
+            out.push(Entry::Toolbox(name.clone(), open));
+            if open {
+                out.extend(tools.into_iter().map(Entry::Command));
+            }
         }
     }
-    out.sort_by_cached_key(|g| group_title(g).to_lowercase());
+    let open = searching || state.open_toolboxes.contains(ALL_KEY);
+    out.push(Entry::AllHead(open));
+    if open {
+        out.extend(
+            crate::command::all_registered_command_names()
+                .into_iter()
+                .filter(|n| found(&needle, n))
+                .map(Entry::Name),
+        );
+    }
     out
 }
 
-/// A group's name as the list shows it.
 pub fn group_title(group: &str) -> String {
     if group.trim().is_empty() {
         crate::ui::cui::xml::CUSTOM_GROUP.to_string()
@@ -264,47 +302,10 @@ pub fn group_title(group: &str) -> String {
     }
 }
 
-/// The Command List: what its filter lists (the customization's commands,
-/// every command OCS knows, or one command group), narrowed by the
-/// search. A press picks a command (its properties show) and may drag it
-/// into the tree; a double-click adds it after the picked row.
-///
-/// Only the rows in view are built (the window is rebuilt on every frame
-/// of the drawing too): the rest is room of the same height, so the scroll
-/// bar is right.
+/// The Available tools tree: only the rows in view are built.
 pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     let state = ctx.state;
-    let needle = state.search.trim().to_lowercase();
-    let entries: Vec<Entry<'a>> = match &state.command_filter {
-        CommandFilter::Cui => {
-            let mut commands: Vec<&CommandDef> = ctx
-                .cui
-                .commands
-                .iter()
-                .filter(|c| found(&needle, &c.name) || found(&needle, &c.macro_))
-                .collect();
-            commands
-                .sort_by_cached_key(|c| crate::ui::toolbars::button::title(&c.name).to_lowercase());
-            commands.into_iter().map(Entry::Command).collect()
-        }
-        CommandFilter::All => crate::command::all_registered_command_names()
-            .into_iter()
-            .filter(|n| found(&needle, n))
-            .map(Entry::Name)
-            .collect(),
-        CommandFilter::Group(wanted) => {
-            let mut commands: Vec<&CommandDef> = ctx
-                .cui
-                .commands
-                .iter()
-                .filter(|c| c.group.eq_ignore_ascii_case(wanted))
-                .filter(|c| found(&needle, &c.name) || found(&needle, &c.macro_))
-                .collect();
-            commands
-                .sort_by_cached_key(|c| crate::ui::toolbars::button::title(&c.name).to_lowercase());
-            commands.into_iter().map(Entry::Command).collect()
-        }
-    };
+    let entries = entries(ctx);
     let (offset, view_h) = state.list_view;
     let view_h = if view_h > 0.0 {
         view_h
@@ -315,7 +316,6 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     let shown = (view_h / km::ROW_H).ceil() as usize + 2 * OVERSCAN;
     let first = first.min(entries.len());
     let last = (first + shown).min(entries.len());
-    // The shipped commands the user changed, once rather than per row.
     let edited: std::collections::HashSet<&str> = ctx
         .user
         .commands
@@ -324,6 +324,7 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
         .map(|c| c.id.as_str())
         .collect();
     let edited_mark = crate::tr!("cui", "edited");
+    let picked = |target: TreeTarget| state.tools_pick.as_ref() == Some(&target);
     let mut out: Vec<Element<'a, Message>> = Vec::with_capacity(last - first + 2);
     out.push(
         iced::widget::Space::new()
@@ -332,6 +333,33 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     );
     for entry in &entries[first..last] {
         out.push(match entry {
+            Entry::Root => tree_row(crate::tr!("cui", "available-tools"))
+                .muted(true)
+                .view(),
+            Entry::Group(group, open) => {
+                let name = match group {
+                    Some(group) => group.to_string(),
+                    None => super::tree::group_name(ctx.main),
+                };
+                let target = TreeTarget::FileGroup(group.map(str::to_string));
+                tree_row(name)
+                    .depth(1)
+                    .fold(*open, msg(Msg::FoldTree(group_key(*group))))
+                    .selected(picked(target.clone()))
+                    .active(ctx.active)
+                    .on_press(msg(Msg::PickTools(target)))
+                    .view()
+            }
+            Entry::Toolbox(name, open) => {
+                let target = TreeTarget::Toolbox(name.clone());
+                tree_row(toolbox_title(&ctx.partials, name))
+                    .depth(2)
+                    .fold(*open, msg(Msg::FoldToolbox(box_key(name))))
+                    .selected(picked(target.clone()))
+                    .active(ctx.active)
+                    .on_press(msg(Msg::PickTools(target)))
+                    .view()
+            }
             Entry::Command(command) => {
                 let mut title = crate::ui::toolbars::button::title(&command.name);
                 if edited.contains(command.id.as_str()) {
@@ -339,7 +367,8 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 }
                 let draft = command_draft(command);
                 tree_row(title)
-                    .depth(1)
+                    .depth(3)
+                    .caret_room()
                     .icon(crate::ui::icons::tool(draft_picture(&draft), km::ROW_ICON))
                     .selected(state.command_pick.as_deref() == Some(command.id.as_str()))
                     .active(ctx.active)
@@ -347,12 +376,18 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     .on_double_click(msg(Msg::AddTool(draft)))
                     .view()
             }
+            Entry::AllHead(open) => tree_row(crate::tr!("cui", "all-commands"))
+                .depth(1)
+                .fold(*open, msg(Msg::FoldToolbox(ALL_KEY.to_string())))
+                .on_press(msg(Msg::FoldToolbox(ALL_KEY.to_string())))
+                .view(),
             Entry::Name(name) => {
                 let draft = command_tool(&ctx.cui.menus, name);
                 let bytes = crate::modules::registry::command_icon(name)
                     .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon);
                 tree_row(name.to_string())
-                    .depth(1)
+                    .depth(2)
+                    .caret_room()
                     .icon(crate::ui::icons::tool(bytes, km::ROW_ICON))
                     .active(ctx.active)
                     .on_press(msg(Msg::DragTool(draft.clone())))
@@ -374,19 +409,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_command_group_shows_once_by_name() {
-        let command = |group: &str| CommandDef {
-            group: group.into(),
-            ..CommandDef::default()
-        };
-        let list = [
-            command("Modify"),
-            command("draw"),
-            command(""),
-            command("Draw"),
-            command("Modify"),
-        ];
-        assert_eq!(groups(&list), ["", "draw", "Modify"]);
+    fn a_partial_files_toolbox_shows_without_its_group() {
+        let partials = vec!["ET".to_string()];
+        assert_eq!(toolbox_title(&partials, "et:Draw"), "Draw");
+        assert_eq!(
+            toolbox_title(&partials, "ET:"),
+            crate::ui::cui::xml::CUSTOM_GROUP
+        );
+        assert_eq!(toolbox_title(&partials, "Draw"), "Draw");
+        assert_eq!(owner(&partials, "Draw"), None);
         assert_eq!(group_title(""), crate::ui::cui::xml::CUSTOM_GROUP);
     }
 }

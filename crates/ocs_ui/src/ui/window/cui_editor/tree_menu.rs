@@ -52,6 +52,8 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
         return items;
     }
     match target {
+        // The Available tools' rows (see `tools`).
+        TreeTarget::FileGroup(_) | TreeTarget::Toolbox(_) => Vec::new(),
         TreeTarget::Group => {
             let mut out = vec![
                 item!("load-partial", Msg::LoadPartial),

@@ -83,6 +83,7 @@ pub fn user_file() -> Option<std::path::PathBuf> {
 /// Save the user's file. An empty file is removed instead.
 pub fn save_user(user: &CuiFile) -> Result<(), String> {
     let empty = user.commands.is_empty()
+        && user.toolboxes.is_empty()
         && user.toolbars.is_empty()
         && user.menus.is_empty()
         && user.shortcut_menus.is_empty()
@@ -94,6 +95,23 @@ pub fn save_user(user: &CuiFile) -> Result<(), String> {
         && user.extra.is_empty();
     let text = (!empty).then(|| xml::write(user));
     write_user_text(text.as_deref())
+}
+
+/// Where the copy of the partial file of group `group` is kept, as shown:
+/// its path on the desktop.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn partial_file(group: &str) -> Option<std::path::PathBuf> {
+    disk::folder().map(|folder| {
+        folder
+            .join("partials")
+            .join(format!("{}.cui", file_stem(group)))
+    })
+}
+
+/// Where the copy of a partial file is kept: the browser's storage.
+#[cfg(target_arch = "wasm32")]
+pub fn partial_file(_group: &str) -> Option<std::path::PathBuf> {
+    None
 }
 
 /// Save the loaded partial files, in load order.

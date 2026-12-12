@@ -12062,6 +12062,7 @@ cui =
     .kept-apart = These tools got a command of their own, because their help or picture differs from the command with the same macro: { $list }
     .prop-file = Tiedosto
     .menu-group = Valikkoryhmä
+    .toolbox = Toolbox
     .pick-qat = Valitse puusta pikatyökalurivin painike.
     .file = Tiedosto
     .load-partial = Lataa osittainen mukautustiedosto…

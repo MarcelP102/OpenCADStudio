@@ -12062,6 +12062,7 @@ cui =
     .kept-apart = These tools got a command of their own, because their help or picture differs from the command with the same macro: { $list }
     .prop-file = Tệp
     .menu-group = Nhóm menu
+    .toolbox = Toolbox
     .pick-qat = Chọn một nút của thanh truy cập nhanh trong cây.
     .file = Tệp
     .load-partial = Tải tệp tùy chỉnh một phần…

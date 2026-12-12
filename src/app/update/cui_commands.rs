@@ -26,18 +26,44 @@ impl OpenCADStudio {
                     .map(crate::ui::window::cui_editor::tools::command_draft);
                 if let Some(state) = self.cui_editor.as_mut() {
                     state.command_pick = id;
+                    state.tools_pick = None;
                     if let Some(draft) = draft {
                         state.drag = Some(crate::ui::window::cui_editor::Drag::Tool(draft));
                         state.drag_at = None;
                     }
                 }
             }
-            Msg::CommandFilter(filter) => {
+            Msg::ToolboxDraft(text) => {
                 if let Some(state) = self.cui_editor.as_mut() {
-                    state.command_filter = filter;
+                    state.toolbox_draft = Some(text);
+                }
+            }
+            Msg::PickTools(target) => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.toolbox_draft = None;
+                    state.tools_pick = Some(target);
+                    state.command_pick = None;
                     state.list = None;
                 }
-                return Ok(self.command_list_to_top());
+            }
+            Msg::RenameToolbox(name, new) => {
+                let below = self.cui.below_user().clone();
+                if let Some(new) = self.edit_toolboxes(|files, resolved| {
+                    crate::ui::cui::edit_toolbox::rename_toolbox(
+                        files, &below, resolved, &name, &new,
+                    )
+                }) {
+                    if let Some(state) = self.cui_editor.as_mut() {
+                        let key = crate::ui::window::cui_editor::tools::box_key(&name);
+                        if state.open_toolboxes.remove(&key) {
+                            state
+                                .open_toolboxes
+                                .insert(crate::ui::window::cui_editor::tools::box_key(&new));
+                        }
+                        state.tools_pick = Some(TreeTarget::Toolbox(new));
+                        state.toolbox_draft = None;
+                    }
+                }
             }
             Msg::ListScroll(offset, height) => {
                 if let Some(state) = self.cui_editor.as_mut() {
@@ -45,25 +71,10 @@ impl OpenCADStudio {
                 }
             }
             Msg::NewCommand => {
-                // It goes into the group the list shows, and the list keeps
-                // showing it.
-                let group = match self.cui_editor.as_ref().map(|s| &s.command_filter) {
-                    Some(crate::ui::window::cui_editor::CommandFilter::Group(group)) => {
-                        Some(group.clone())
-                    }
-                    _ => None,
-                };
-                if let Some(id) = self.edit_cui(|user, resolved| {
-                    Ok(edit_command::new_command(
-                        user,
-                        resolved,
-                        group.as_deref().unwrap_or_default(),
-                    ))
-                }) {
+                if let Some(id) = self
+                    .edit_cui(|user, resolved| Ok(edit_command::new_command(user, resolved, "")))
+                {
                     if let Some(state) = self.cui_editor.as_mut() {
-                        if group.is_none() {
-                            state.command_filter = Default::default();
-                        }
                         state.command_pick = Some(id);
                     }
                 }
@@ -156,6 +167,7 @@ impl OpenCADStudio {
             | Msg::Ribbon(crate::ui::window::cui_editor::ribbon::RibbonEdit::Select(_)) => {
                 if let Some(state) = self.cui_editor.as_mut() {
                     state.command_pick = None;
+                    state.tools_pick = None;
                 }
                 return Err(msg);
             }
@@ -535,14 +547,47 @@ mod tests {
         let mut app = open();
         editor(&mut app, Msg::ListScroll(360.0, 240.0));
         assert_eq!(app.cui_editor.as_ref().unwrap().list_view, (360.0, 240.0));
-        editor(
-            &mut app,
-            Msg::CommandFilter(crate::ui::window::cui_editor::CommandFilter::All),
-        );
-        assert_eq!(app.cui_editor.as_ref().unwrap().list_view.0, 0.0);
         editor(&mut app, Msg::ListScroll(90.0, 240.0));
         editor(&mut app, Msg::Search("line".into()));
         assert_eq!(app.cui_editor.as_ref().unwrap().list_view.0, 0.0);
+    }
+
+    /// A toolbox picked in the Available tools shows its name; a new name
+    /// typed and entered renames it, its tools with it, and it stays
+    /// picked.
+    #[test]
+    fn a_toolbox_is_picked_and_renamed() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = open();
+        let draw: Vec<String> = app
+            .cui
+            .resolved()
+            .toolbox_tools("Draw")
+            .iter()
+            .map(|c| c.id.clone())
+            .collect();
+        assert!(!draw.is_empty());
+        editor(&mut app, Msg::PickTools(TreeTarget::Toolbox("Draw".into())));
+        assert_eq!(
+            app.cui_editor.as_ref().unwrap().tools_pick,
+            Some(TreeTarget::Toolbox("Draw".into()))
+        );
+        editor(&mut app, Msg::ToolboxDraft("Shapes".into()));
+        editor(&mut app, Msg::RenameToolbox("Draw".into(), "Shapes".into()));
+        let state = app.cui_editor.as_ref().unwrap();
+        assert_eq!(state.tools_pick, Some(TreeTarget::Toolbox("Shapes".into())));
+        assert!(state.toolbox_draft.is_none());
+        let shapes: Vec<String> = app
+            .cui
+            .resolved()
+            .toolbox_tools("Shapes")
+            .iter()
+            .map(|c| c.id.clone())
+            .collect();
+        assert_eq!(shapes, draw);
+        // Picking a command shows it instead.
+        editor(&mut app, Msg::PickCommand(Some(draw[0].clone())));
+        assert!(app.cui_editor.as_ref().unwrap().tools_pick.is_none());
     }
 }
 

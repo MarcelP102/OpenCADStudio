@@ -157,6 +157,15 @@ impl Cui {
         replaced
     }
 
+    /// The partial files edited in place (same groups, same order) and the
+    /// user's file, in one go.
+    pub fn set_edited(&mut self, user: CuiFile, partials: Vec<CuiFile>) {
+        if partials.len() == self.partials.len() {
+            self.partials = partials;
+        }
+        self.set_user(user);
+    }
+
     /// Unload the partial group `group`. Answers whether it was loaded.
     pub fn unload_partial(&mut self, group: &str) -> bool {
         let before = self.partials.len();

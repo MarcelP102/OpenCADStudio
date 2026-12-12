@@ -12053,6 +12053,7 @@ cui =
     .kept-apart = These tools got a command of their own, because their help or picture differs from the command with the same macro: { $list }
     .prop-file = फ़ाइल
     .menu-group = मेनू समूह
+    .toolbox = Toolbox
     .pick-qat = ट्री में क्विक एक्सेस टूलबार का एक बटन चुनें।
     .file = फ़ाइल
     .load-partial = आंशिक अनुकूलन फ़ाइल लोड करें…

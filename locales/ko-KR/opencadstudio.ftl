@@ -12054,6 +12054,7 @@ cui =
     .kept-apart = These tools got a command of their own, because their help or picture differs from the command with the same macro: { $list }
     .prop-file = 파일
     .menu-group = 메뉴 그룹
+    .toolbox = Toolbox
     .pick-qat = 트리에서 신속 접근 도구막대의 버튼을 선택하십시오.
     .file = 파일
     .load-partial = 부분 사용자화 파일 로드…

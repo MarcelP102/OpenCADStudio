@@ -12043,6 +12043,7 @@ cui =
     .kept-apart = These tools got a command of their own, because their help or picture differs from the command with the same macro: { $list }
     .prop-file = ファイル
     .menu-group = メニュー グループ
+    .toolbox = Toolbox
     .pick-qat = ツリーでクイック アクセス ツールバーのボタンを選択してください。
     .file = ファイル
     .load-partial = 部分カスタマイズ ファイルを読み込む…

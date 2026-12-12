@@ -303,7 +303,7 @@ fn every_shipped_command_has_a_group() {
         .map(|c| c.id.as_str())
         .collect();
     assert!(missing.is_empty(), "{missing:?}");
-    let groups = crate::ui::window::cui_editor::tools::groups(&file.commands);
+    let groups = file.toolbox_names();
     for wanted in ["Draw", "Modify", "Dimensions", "View", "Civil", "Surfaces"] {
         assert!(groups.iter().any(|g| g == wanted), "{wanted}");
     }

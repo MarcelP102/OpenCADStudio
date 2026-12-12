@@ -5,7 +5,7 @@
 use iced::widget::{text_input, Space};
 use iced::{Element, Length};
 
-use super::{msg, Ctx, Msg, Node};
+use super::{msg, Ctx, Msg, Node, TreeTarget};
 use crate::ui::cui::{ControlKind, Image, Toolbar, ToolbarItem, ToolbarPos};
 use crate::ui::dropdown_list::DropdownList;
 use crate::ui::kit;
@@ -360,6 +360,12 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
         parts.push(Space::new().height(km::FORM_SECTION_GAP).into());
         return kit::form::rows(parts).width(Length::Fill).into();
     }
+    // So does a file or toolbox picked there.
+    if let Some(target) = &state.tools_pick {
+        parts.extend(tools_props(ctx, target));
+        parts.push(Space::new().height(km::FORM_SECTION_GAP).into());
+        return kit::form::rows(parts).width(Length::Fill).into();
+    }
     match state.node {
         // Pages of rows of their own, without a tree.
         Node::Keyboard | Node::Aliases => {}
@@ -416,6 +422,47 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     }
     parts.push(Space::new().height(km::FORM_SECTION_GAP).into());
     kit::form::rows(parts).width(Length::Fill).into()
+}
+
+/// A file's or a toolbox's properties, picked in the Available tools.
+fn tools_props<'a>(ctx: &Ctx<'a>, target: &TreeTarget) -> Vec<Element<'a, Message>> {
+    match target {
+        TreeTarget::FileGroup(None) => group_props(ctx),
+        TreeTarget::FileGroup(Some(group)) => vec![
+            kit::form::section(crate::tr!("cui", "menu-group")),
+            read_only(crate::tr!("cui", "prop-name"), group),
+            read_only(
+                crate::tr!("cui", "prop-file"),
+                &crate::ui::cui::store::partial_file(group)
+                    .map(|path| path.display().to_string())
+                    .unwrap_or_default(),
+            ),
+        ],
+        TreeTarget::Toolbox(name) => {
+            let shown = super::tools::toolbox_title(&ctx.partials, name);
+            let typed = ctx
+                .state
+                .toolbox_draft
+                .clone()
+                .unwrap_or_else(|| shown.clone());
+            let old = name.clone();
+            let submit = typed.clone();
+            vec![
+                kit::form::section(crate::tr!("cui", "toolbox")),
+                kit::form::row(
+                    crate::tr!("cui", "prop-name"),
+                    text_input("", &typed)
+                        .on_input(|s| msg(Msg::ToolboxDraft(s)))
+                        .on_submit(msg(Msg::RenameToolbox(old, submit)))
+                        .size(ui_text::UI)
+                        .padding([2, 6])
+                        .style(field_style)
+                        .into(),
+                ),
+            ]
+        }
+        _ => Vec::new(),
+    }
 }
 
 /// The group's properties: its name and file.

@@ -12065,6 +12065,7 @@ cui =
     .kept-apart = These tools got a command of their own, because their help or picture differs from the command with the same macro: { $list }
     .prop-file = Archivo
     .menu-group = Grupo de menús
+    .toolbox = Toolbox
     .pick-qat = Elija un botón de la barra de acceso rápido en el árbol.
     .file = Archivo
     .load-partial = Cargar archivo de personalización parcial…
