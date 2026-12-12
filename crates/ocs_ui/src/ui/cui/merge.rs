@@ -133,6 +133,12 @@ impl Cui {
         &self.partials
     }
 
+    /// Whether `alias` (a menu, toolbar or tab) comes from a partial file:
+    /// it has that file's group in front (`ET:Blocks`).
+    pub fn from_partial(&self, alias: &str) -> bool {
+        from_partial(&self.partials, alias)
+    }
+
     /// Load a partial file, replacing a loaded one of the same group.
     /// Answers whether one was replaced.
     pub fn load_partial(&mut self, partial: CuiFile) -> bool {
@@ -290,6 +296,7 @@ impl Cui {
         }
         workspace_toolbars_by_alias(&mut out);
         out.shipped_tabs = self.shipped_tabs.clone();
+        own_menus_for_all(&mut out, &self.partials);
         add_newer_entries(&mut out, &self.partials);
         out.workspace_list = Some(switch_list(&self.main, &self.partials, user_list, &out));
         command::resolve(&mut out);
@@ -517,6 +524,41 @@ fn switch_list(
 
 fn has(ids: &[String], id: &str) -> bool {
     ids.iter().any(|known| known.eq_ignore_ascii_case(id))
+}
+
+/// Whether `alias` has the group of one of `partials` in front.
+fn from_partial(partials: &[CuiFile], alias: &str) -> bool {
+    partials.iter().any(|partial| {
+        let prefix = format!("{}:", partial.group);
+        !partial.group.is_empty()
+            && alias
+                .get(..prefix.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(&prefix))
+    })
+}
+
+/// A workspace of the main or the user's file that shows every menu shows
+/// those of OCS and the user's own: with a partial file loaded it lists
+/// them, so the partial's menus stay with the partial's workspaces.
+fn own_menus_for_all(out: &mut CuiFile, partials: &[CuiFile]) {
+    if partials.is_empty() {
+        return;
+    }
+    let theirs: Vec<String> = partials
+        .iter()
+        .flat_map(|p| p.workspaces.iter().map(|w| keyed(w.clone()).id))
+        .collect();
+    let ours: Vec<super::WsRef> = out
+        .menus
+        .iter()
+        .filter(|m| !from_partial(partials, &m.alias))
+        .map(|m| super::WsRef::new(m.alias.clone()))
+        .collect();
+    for workspace in &mut out.workspaces {
+        if workspace.menus.is_none() && !has(&theirs, &workspace.id) {
+            workspace.menus = Some(ours.clone());
+        }
+    }
 }
 
 /// A workspace that lists its menus or ribbon tabs gets those that came

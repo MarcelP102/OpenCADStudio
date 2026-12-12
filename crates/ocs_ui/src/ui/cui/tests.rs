@@ -594,6 +594,53 @@ mod merging {
         assert_eq!(ids("Classic"), ["mnFile"]);
     }
 
+    /// A workspace that shows every menu shows OCS's and the user's, not a
+    /// partial file's; one of the partial's that lists none shows them all.
+    #[test]
+    fn every_menu_means_ours_with_a_partial_loaded() {
+        let menu = |alias: &str| Menu {
+            alias: alias.into(),
+            title: alias.into(),
+            ..Menu::default()
+        };
+        let mut main = CuiFile {
+            menus: vec![menu("mnFile")],
+            ..CuiFile::default()
+        };
+        main.workspaces.push(Workspace::named("Ribbon", "wsRibbon"));
+        let mut theirs = CuiFile {
+            group: "OTHER".into(),
+            menus: vec![menu("mnTools")],
+            ..CuiFile::default()
+        };
+        theirs
+            .workspaces
+            .push(Workspace::named("Drafting", "wsDrafting"));
+        let user = CuiFile {
+            menus: vec![menu("mnMine")],
+            ..CuiFile::default()
+        };
+        let cui = Cui::new(main, vec![theirs], user);
+        let ids: Vec<String> = cui
+            .resolved()
+            .workspace("Ribbon")
+            .unwrap()
+            .menus
+            .clone()
+            .unwrap()
+            .into_iter()
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(ids, ["mnFile", "mnMine"]);
+        assert!(cui
+            .resolved()
+            .workspace("Drafting")
+            .unwrap()
+            .menus
+            .is_none());
+        assert!(cui.from_partial("other:mnTools") && !cui.from_partial("mnFile"));
+    }
+
     #[test]
     fn the_user_file_wins_and_unloading_removes_a_group() {
         let user = CuiFile {

@@ -179,9 +179,21 @@ impl OpenCADStudio {
         let workspace = resolved.workspace(&self.workspace_name()).cloned();
         let tabs = resolved.ribbon_tabs.clone();
         let panels = resolved.ribbon_panels.clone();
-        self.ribbon.set_user_ribbon(&tabs, &panels, |alias| {
-            workspace.as_ref().is_none_or(|w| w.shows_ribbon_tab(alias))
+        // A workspace that lists no tabs shows them all, but one of OCS or
+        // the user's own leaves out a partial file's.
+        let cui = &self.cui;
+        let partial_workspace = workspace.as_ref().is_some_and(|w| {
+            cui.partials().iter().any(|p| {
+                p.workspaces
+                    .iter()
+                    .any(|pw| pw.uid().eq_ignore_ascii_case(w.uid()))
+            })
         });
+        self.ribbon
+            .set_user_ribbon(&tabs, &panels, |alias| match &workspace {
+                Some(w) if w.ribbon_tabs.is_some() => w.shows_ribbon_tab(alias),
+                _ => partial_workspace || !cui.from_partial(alias),
+            });
     }
 
     /// The commands an older settings file kept move into the user's
