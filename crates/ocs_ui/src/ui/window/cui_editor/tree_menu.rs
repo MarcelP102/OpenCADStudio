@@ -44,12 +44,28 @@ fn edits(out: &mut Vec<Item>, can_move: bool) {
     out.push(item!("delete", Msg::Delete));
 }
 
+/// Load partial… and New partial…, the main-file row's first items.
+fn partial_items() -> Vec<Item> {
+    vec![
+        item!("load-partial", Msg::LoadPartial),
+        item!("new-partial", Msg::NewPartial),
+    ]
+}
+
 pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
-    if let Some(items) = super::ribbon::menu_items(ctx, target) {
-        return items;
-    }
-    if let Some(items) = super::workspaces::menu_items(ctx, target) {
-        return items;
+    let page = super::ribbon::menu_items(ctx, target)
+        .or_else(|| super::workspaces::menu_items(ctx, target));
+    if let Some(items) = page {
+        // Every page's main-file row loads or starts a partial file first.
+        if !matches!(target, TreeTarget::Group | TreeTarget::WsRoot) {
+            return items;
+        }
+        let mut out = partial_items();
+        if !items.is_empty() {
+            out.push(Item::Separator);
+            out.extend(items);
+        }
+        return out;
     }
     match target {
         // The Available tools' rows (see `tools`).
@@ -88,10 +104,7 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
             out
         }
         TreeTarget::Group => {
-            let mut out = vec![
-                item!("load-partial", Msg::LoadPartial),
-                item!("new-partial", Msg::NewPartial),
-            ];
+            let mut out = partial_items();
             match ctx.state.node {
                 Node::Toolbars => {
                     out.push(Item::Separator);
@@ -178,7 +191,9 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
                 out.push(Item::Separator);
                 out.push(item!(dialog "insert-item", before(add_tool())));
                 if !shortcut {
-                    out.push(item!(dialog "insert-submenu", before(title_dialog(TitleFor::Submenu))));
+                    out.push(
+                        item!(dialog "insert-submenu", before(title_dialog(TitleFor::Submenu))),
+                    );
                 }
                 out.push(item!("insert-separator", before(Msg::AppendMenuSeparator)));
                 edits(&mut out, true);
