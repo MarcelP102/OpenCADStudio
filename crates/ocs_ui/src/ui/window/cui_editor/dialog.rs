@@ -346,10 +346,17 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
             picked,
             toolbox,
             draft,
-        } => tool_dialog(ctx, *create, picked.as_ref(), toolbox, draft),
+        } => tool_dialog(ctx, *create, picked.as_ref(), toolbox, draft, None),
         Dialog::Manage => manage_dialog(ctx),
         Dialog::ContextMenu(draft) => super::context_menu::view(ctx, draft),
-        Dialog::NewTool { into, draft, .. } => new_tool_dialog(ctx, into, draft),
+        Dialog::Picture(draft) => super::picture::view(draft),
+        Dialog::NewTool {
+            into,
+            create,
+            picked,
+            draft,
+            ..
+        } => tool_dialog(ctx, *create, picked.as_ref(), "", draft, Some(into)),
         Dialog::Notice(heading, text) => popover(
             heading.clone(),
             close.clone(),
@@ -438,6 +445,7 @@ fn tool_dialog<'a>(
     picked: Option<&ToolDraft>,
     toolbox: &str,
     draft: &ToolDraft,
+    into: Option<&str>,
 ) -> Element<'a, Message> {
     let close = msg(Msg::Dialog(None));
     // Which: an available tool, or a new one, in a framed group.
@@ -469,9 +477,14 @@ fn tool_dialog<'a>(
     };
     let mut parts = vec![
         choice.into(),
+        // The toolbox it goes into (Command List), else the one the
+        // picked tool comes from.
         kit::form::row(
             crate::tr!("cui", "prop-toolbox"),
-            tool_input(if create { "" } else { toolbox }, None),
+            match into {
+                Some(into) => tool_input(&super::tools::toolbox_title(&ctx.partials, into), None),
+                None => tool_input(if create { "" } else { toolbox }, None),
+            },
         ),
         tool_field(
             crate::tr!("cui", "prop-title"),
@@ -533,43 +546,6 @@ fn tool_dialog<'a>(
         Some(ok_cancel(ok)),
         TOOL_W,
         Some(msg(Msg::DialogGrab)),
-    )
-}
-
-/// "Add tool" into a toolbox: the new tool's title, help, command and
-/// image.
-fn new_tool_dialog<'a>(ctx: &Ctx<'a>, into: &str, draft: &ToolDraft) -> Element<'a, Message> {
-    let close = msg(Msg::Dialog(None));
-    let row = |name: String, value: &str, field: ToolField| {
-        kit::form::row(name, tool_input(value, Some(field)))
-    };
-    popover(
-        crate::tr!("cui", "append-tool"),
-        close,
-        kit::form::rows(vec![
-            kit::form::row(
-                crate::tr!("cui", "toolbox"),
-                tool_input(&super::tools::toolbox_title(&ctx.partials, into), None),
-            ),
-            row(
-                crate::tr!("cui", "prop-title"),
-                &draft.title,
-                ToolField::Title,
-            ),
-            row(crate::tr!("cui", "prop-help"), &draft.help, ToolField::Help),
-            row(
-                crate::tr!("cui", "prop-command"),
-                &draft.command,
-                ToolField::Command,
-            ),
-            row(
-                crate::tr!("cui", "prop-image"),
-                &draft.image,
-                ToolField::Image,
-            ),
-            kit::form::hint(crate::tr!("cui", "image-hint"), false),
-        ]),
-        Some(ok_cancel(!draft.title.trim().is_empty())),
     )
 }
 

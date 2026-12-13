@@ -70,6 +70,7 @@ impl OpenCADStudio {
                 });
             }
             Msg::BrowsePicture(id, large) => return Ok(browse_picture(id, large)),
+            Msg::Pic(change) => return Ok(self.picture_edit(change)),
             Msg::PicturePicked(id, large, picked) => self.take_picture(&id, large, picked),
             // A row of the tree picked: its properties show, not the
             // command list's pick.
@@ -113,6 +114,14 @@ impl OpenCADStudio {
                 .map_err(|refused| crate::i18n::plain(refused.text())),
             Some(Err(error)) => Err(error),
         };
+        // Picked in Tool Image: it shows there, until OK.
+        if let (Ok(file), Some(Dialog::Picture(draft))) = (
+            &stored,
+            self.cui_editor.as_mut().and_then(|s| s.dialog.as_mut()),
+        ) {
+            draft.take_file(large, file.clone());
+            return;
+        }
         match stored {
             Ok(file) => {
                 let image = Some(Image::File(file));
@@ -299,6 +308,46 @@ impl OpenCADStudio {
     }
 }
 
+impl OpenCADStudio {
+    /// An edit of "Tool Image": "…" by a file picks one, OK gives the
+    /// command its pictures.
+    fn picture_edit(
+        &mut self,
+        change: crate::ui::window::cui_editor::picture::PicEdit,
+    ) -> Task<Message> {
+        use crate::ui::window::cui_editor::picture::PicEdit;
+        let Some(Dialog::Picture(draft)) = self.cui_editor.as_mut().and_then(|s| s.dialog.as_mut())
+        else {
+            return Task::none();
+        };
+        match change {
+            PicEdit::Browse(large) => browse_picture(draft.id.clone(), large),
+            PicEdit::Ok => {
+                let Some((small, large)) = draft.images() else {
+                    return Task::none();
+                };
+                let id = draft.id.clone();
+                let done = self.edit_cui(|user, resolved| {
+                    edit_command::set_command(user, resolved, &id, |command| {
+                        command.small = small;
+                        command.large = large;
+                    })
+                });
+                if done.is_some() {
+                    if let Some(state) = self.cui_editor.as_mut() {
+                        state.dialog = None;
+                    }
+                }
+                Task::none()
+            }
+            change => {
+                draft.apply(change);
+                Task::none()
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::app::OpenCADStudio;
@@ -348,6 +397,48 @@ mod tests {
         app.automation_op(r#"{"op":"new"}"#);
         let _ = app.open_customize(Some("TB_Draw".into()));
         app
+    }
+
+    /// Tool Image: letters chosen for a command become its small and
+    /// large pictures, kept as `(ABC)` in the file; None takes them off.
+    #[test]
+    fn tool_image_sets_both_pictures() {
+        use crate::ui::window::cui_editor::picture::{PicDraft, PicEdit, PicKind};
+        use crate::ui::window::cui_editor::Dialog;
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = open();
+        let id = app.cui.resolved().commands[0].id.clone();
+        let pic = |app: &mut OpenCADStudio, edits: Vec<PicEdit>| {
+            editor(
+                app,
+                Msg::Dialog(Some(Dialog::Picture(Box::new(PicDraft::of(
+                    &id, None, None,
+                ))))),
+            );
+            for edit in edits {
+                editor(app, Msg::Pic(edit));
+            }
+        };
+        pic(
+            &mut app,
+            vec![
+                PicEdit::Kind(PicKind::Text),
+                PicEdit::Text("ab".into()),
+                PicEdit::Ok,
+            ],
+        );
+        let command = app.cui.resolved().command(&id).unwrap().clone();
+        assert_eq!(command.small, Some(Image::Text("AB".into())));
+        assert_eq!(command.large, command.small);
+        assert!(app.cui_editor.as_ref().unwrap().dialog.is_none());
+        let back = crate::ui::cui::xml::read(&crate::ui::cui::xml::write(app.cui.user())).unwrap();
+        assert_eq!(
+            back.command(&id).and_then(|c| c.small.clone()),
+            Some(Image::Text("AB".into()))
+        );
+        pic(&mut app, vec![PicEdit::Kind(PicKind::None), PicEdit::Ok]);
+        assert_eq!(app.cui.resolved().command(&id).unwrap().small, None);
+        let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
     /// LINE's picture changed on the Draw toolbar's button shows on the
@@ -401,6 +492,7 @@ mod tests {
         let mut app = open();
         let add = |app: &mut OpenCADStudio, title: &str| -> String {
             editor(app, Msg::NewToolIn("Draw".into(), None));
+            editor(app, Msg::DialogCreate(true));
             editor(app, Msg::DialogField(ToolField::Title, title.into()));
             editor(app, Msg::DialogField(ToolField::Command, "ZOOM E".into()));
             editor(app, Msg::DialogOk);

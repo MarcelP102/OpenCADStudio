@@ -88,10 +88,7 @@ fn own_icon(tool: &Tool, large: bool) -> Option<&'static [u8]> {
     } else {
         tool.small.as_ref()
     };
-    match image {
-        Some(crate::ui::cui::Image::Builtin(name)) => crate::ui::icons::builtin_icon(name),
-        _ => None,
-    }
+    image.and_then(crate::ui::cui::Image::picture)
 }
 
 /// One thing of a panel row, as the ribbon draws it.

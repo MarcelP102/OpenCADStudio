@@ -6,6 +6,7 @@
 //! only holds definitions and the *default* placement of each toolbar;
 //! where a toolbar actually sits is kept per workspace in the settings.
 
+pub mod abbrev;
 pub mod changes;
 pub mod command;
 pub mod edit;
@@ -83,6 +84,7 @@ pub fn tool_icon(tool: &Tool) -> Option<&'static [u8]> {
             crate::ui::icons::builtin_icon(name).or_else(|| command_icon(&tool.command))
         }
         Some(Image::File(file)) => crate::ui::user_commands::art_for_picture(file),
+        Some(Image::Text(text)) => abbrev::picture(text),
         None => command_icon(&tool.command),
     }
 }
@@ -479,6 +481,8 @@ pub enum Image {
     Builtin(String),
     /// An SVG or PNG file.
     File(String),
+    /// 1 to 3 letters drawn as the picture, `(LOL)` in the file.
+    Text(String),
 }
 
 impl Image {
@@ -489,6 +493,17 @@ impl Image {
         match self {
             Image::Builtin(name) => name.clone(),
             Image::File(path) => format!("{}{path}", Self::FILE_PREFIX),
+            Image::Text(text) => format!("({text})"),
+        }
+    }
+
+    /// Its picture: a built-in icon, a picture file the user gave, or the
+    /// letters drawn.
+    pub fn picture(&self) -> Option<&'static [u8]> {
+        match self {
+            Image::Builtin(name) => crate::ui::icons::builtin_icon(name),
+            Image::File(file) => crate::ui::user_commands::art_for_picture(file),
+            Image::Text(text) => abbrev::picture(text),
         }
     }
 
@@ -498,6 +513,13 @@ impl Image {
             None
         } else if let Some(path) = text.strip_prefix(Self::FILE_PREFIX) {
             Some(Image::File(path.to_string()))
+        } else if let Some(letters) = text
+            .strip_prefix('(')
+            .and_then(|t| t.strip_suffix(')'))
+            .map(abbrev::clean)
+            .filter(|l| !l.is_empty())
+        {
+            Some(Image::Text(letters))
         } else {
             Some(Image::Builtin(text.to_string()))
         }

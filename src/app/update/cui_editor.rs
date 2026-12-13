@@ -46,12 +46,20 @@ fn dialog_edit(state: &mut crate::ui::window::cui_editor::State, msg: Msg) {
             }
         }
         Msg::DialogCreate(on) => {
-            if let Some(Dialog::Tool {
-                create,
-                picked,
-                draft,
-                ..
-            }) = state.dialog.as_mut()
+            if let Some(
+                Dialog::Tool {
+                    create,
+                    picked,
+                    draft,
+                    ..
+                }
+                | Dialog::NewTool {
+                    create,
+                    picked,
+                    draft,
+                    ..
+                },
+            ) = state.dialog.as_mut()
             {
                 *create = on;
                 // The picked tool's text, now to edit into a new one.
@@ -62,15 +70,16 @@ fn dialog_edit(state: &mut crate::ui::window::cui_editor::State, msg: Msg) {
                 }
             }
         }
-        Msg::DialogPick(tool, from) => {
-            if let Some(Dialog::Tool {
+        Msg::DialogPick(tool, from) => match state.dialog.as_mut() {
+            Some(Dialog::Tool {
                 picked, toolbox, ..
-            }) = state.dialog.as_mut()
-            {
+            }) => {
                 *picked = Some(tool);
                 *toolbox = from;
             }
-        }
+            Some(Dialog::NewTool { picked, .. }) => *picked = Some(tool),
+            _ => {}
+        },
         Msg::DialogField(field, text) => {
             if let Some(Dialog::Tool { draft, .. } | Dialog::NewTool { draft, .. }) =
                 state.dialog.as_mut()
@@ -985,10 +994,27 @@ impl OpenCADStudio {
                     }
                 }
             }
-            Dialog::NewTool { into, at, draft } => {
-                if !self.cui_add_new_tool(&into, at, &draft) {
+            Dialog::NewTool {
+                into,
+                at,
+                create,
+                picked,
+                draft,
+            } => {
+                // A picked tool is copied into the toolbox.
+                let tool = match (create, &picked) {
+                    (false, Some(picked)) => picked.clone(),
+                    _ => draft.clone(),
+                };
+                if !self.cui_add_new_tool(&into, at, &tool) {
                     if let Some(state) = self.cui_editor.as_mut() {
-                        state.dialog = Some(Dialog::NewTool { into, at, draft });
+                        state.dialog = Some(Dialog::NewTool {
+                            into,
+                            at,
+                            create,
+                            picked,
+                            draft,
+                        });
                     }
                 }
             }
@@ -1004,7 +1030,8 @@ impl OpenCADStudio {
                 state.dialog = Some(Dialog::ConfirmWorkspace(index));
                 return self.update_cui_editor(Msg::Ws(WsEdit::DeleteAnswer(true)));
             }
-            Dialog::Manage | Dialog::ConfirmClose | Dialog::ContextMenu(_) => {}
+            Dialog::Manage | Dialog::ConfirmClose | Dialog::ContextMenu(_) | Dialog::Picture(_) => {
+            }
         }
         Task::none()
     }

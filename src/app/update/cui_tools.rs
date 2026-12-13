@@ -56,6 +56,8 @@ impl OpenCADStudio {
             Msg::NewToolIn(into, at) => self.open_cui_dialog(Dialog::NewTool {
                 into,
                 at,
+                create: false,
+                picked: None,
                 draft: ToolDraft::default(),
             }),
             Msg::DeleteToolbox(name) => {

@@ -57,12 +57,10 @@ pub fn toolboxes<'a>(files: &[&'a CuiFile], search: &str) -> Vec<(String, Vec<&'
 /// A dragged tool's picture: its image, else its command's icon, else the
 /// placeholder.
 pub fn draft_picture(tool: &ToolDraft) -> &'static [u8] {
-    match crate::ui::cui::Image::from_attr(&tool.image) {
-        Some(crate::ui::cui::Image::Builtin(name)) => crate::ui::icons::builtin_icon(&name),
-        _ => None,
-    }
-    .or_else(|| crate::ui::cui::command_icon(&tool.command))
-    .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon)
+    crate::ui::cui::Image::from_attr(&tool.image)
+        .and_then(|image| image.picture())
+        .or_else(|| crate::ui::cui::command_icon(&tool.command))
+        .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon)
 }
 
 /// A command found by the search, as a tool.

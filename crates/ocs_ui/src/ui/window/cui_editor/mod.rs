@@ -12,6 +12,7 @@
 pub mod commands;
 pub mod context_menu;
 mod dialog;
+pub mod picture;
 mod props;
 pub mod ribbon;
 pub mod tools;
@@ -314,11 +315,15 @@ pub enum Dialog {
     /// The window closed (Cancel, ✕ or Esc) with edits not applied: apply
     /// them, drop them, or go back to the window.
     ConfirmClose,
-    /// "Add tool": a new tool for toolbox `into` (resolved name), at place
-    /// `at` there (the end when `None`).
+    /// "Add tool": a tool for toolbox `into` (resolved name), at place
+    /// `at` there (the end when `None`): a copy of an available tool
+    /// (`create` off, the `picked` one) or a new one typed into `draft`,
+    /// in the same window as [`Dialog::Tool`].
     NewTool {
         into: String,
         at: Option<usize>,
+        create: bool,
+        picked: Option<ToolDraft>,
         draft: ToolDraft,
     },
     /// A message with OK: its heading and text (an edit that was refused).
@@ -330,6 +335,8 @@ pub enum Dialog {
     /// "Append context menu…" or "Edit menu aliases": a right-click
     /// menu's aliases.
     ContextMenu(Box<context_menu::CtxDraft>),
+    /// "Tool Image": a command's picture.
+    Picture(Box<picture::PicDraft>),
     /// "Select Ribbon Tab": the tab picked, for workspace `.0`'s ribbon
     /// list at `.1` (the end when `None`).
     PickTab(String, Option<usize>, Option<String>),
@@ -627,6 +634,8 @@ pub enum Msg {
     /// A right-click menu of the user's for objects of a kind (its key).
     /// An edit of "Append context menu…" / "Edit menu aliases".
     Ctx(context_menu::CtxEdit),
+    /// An edit of "Tool Image".
+    Pic(picture::PicEdit),
     // Tool, flyout and control properties.
     ToolTitle(String),
     Help(String),

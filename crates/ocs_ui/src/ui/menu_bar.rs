@@ -680,8 +680,7 @@ fn rows(
 /// A menu item's picture: its own, else its command's ribbon icon.
 fn item_icon(tool: &cui::Tool) -> Option<&'static [u8]> {
     match &tool.small {
-        Some(cui::Image::Builtin(name)) => crate::ui::icons::builtin_icon(name),
-        Some(cui::Image::File(file)) => crate::ui::user_commands::art_for_picture(file),
+        Some(image) => image.picture(),
         None => command_icon(&tool.command),
     }
 }

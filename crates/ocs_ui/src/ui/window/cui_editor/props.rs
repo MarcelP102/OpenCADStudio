@@ -109,20 +109,12 @@ pub(super) fn command_props<'a>(
         ),
         kit::form::row_marked(
             crate::tr!("cui", "prop-image-small"),
-            with_browse(
-                field(CmdField::Small, &image_text(&command.small)),
-                id,
-                false,
-            ),
+            with_picker(field(CmdField::Small, &image_text(&command.small)), command),
             changed(&image_text(&command.small), |c| image_text(&c.small)),
         ),
         kit::form::row_marked(
             crate::tr!("cui", "prop-image-large"),
-            with_browse(
-                field(CmdField::Large, &image_text(&command.large)),
-                id,
-                true,
-            ),
+            with_picker(field(CmdField::Large, &image_text(&command.large)), command),
             changed(&image_text(&command.large), |c| image_text(&c.large)),
         ),
         kit::form::hint(crate::tr!("cui", "image-hint"), false),
@@ -152,17 +144,19 @@ pub(super) fn command_props<'a>(
     out
 }
 
-/// A picture's field with Browse…, which keeps a copy of a picture file
-/// for the command `id`'s small or `large` picture.
-fn with_browse<'a>(field: Element<'a, Message>, id: &str, large: bool) -> Element<'a, Message> {
-    if cfg!(target_arch = "wasm32") {
-        return field;
-    }
+/// A picture's field with "…", which opens Tool Image for the command's
+/// pictures.
+fn with_picker<'a>(
+    field: Element<'a, Message>,
+    command: &crate::ui::cui::command::CommandDef,
+) -> Element<'a, Message> {
+    let open =
+        super::picture::PicDraft::of(&command.id, command.small.as_ref(), command.large.as_ref());
     iced::widget::row![
         iced::widget::container(field).width(iced::Length::Fill),
         kit::form::button(
-            crate::tr!("cui", "image-browse"),
-            msg(Msg::BrowsePicture(id.to_string(), large)),
+            "…",
+            msg(Msg::Dialog(Some(super::Dialog::Picture(Box::new(open))))),
         ),
     ]
     .spacing(km::FORM_BUTTON_GAP)
