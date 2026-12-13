@@ -186,7 +186,8 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
                     && shipped;
                 out.push(Item::Separator);
                 out.push(item!("revert", Msg::Revert).enabled(edited));
-                out.push(item!("delete", Msg::Delete).enabled(!shipped));
+                // A shipped right-click menu stays: OCS opens it.
+                out.push(item!("delete", Msg::Delete).enabled(!shipped || !shortcut));
             } else {
                 out.push(Item::Separator);
                 out.push(item!(dialog "insert-item", before(add_tool())));

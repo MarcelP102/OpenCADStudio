@@ -481,8 +481,27 @@ pub fn delete_menu_entry(
 ) -> Result<(), EditError> {
     if path.1.is_empty() {
         let main = super::main_cui();
-        if main.menu(&path.0).is_some() || main.shortcut_menu(&path.0).is_some() {
+        if main.shortcut_menu(&path.0).is_some() {
             return Err(EditError::Shipped);
+        }
+        // A menu of the main or a partial file (one the user's file does
+        // not make) stays marked as taken out.
+        let own = user
+            .menus
+            .iter()
+            .any(|m| m.alias.eq_ignore_ascii_case(&path.0));
+        let below = main.menu(&path.0).is_some() || !own;
+        if let Some(shipped) = resolved.menu(&path.0).filter(|_| below) {
+            let gone = super::Menu {
+                alias: shipped.alias.clone(),
+                title: shipped.title.clone(),
+                deleted: true,
+                ..super::Menu::default()
+            };
+            user.menus
+                .retain(|m| !m.alias.eq_ignore_ascii_case(&path.0));
+            user.menus.push(gone);
+            return Ok(());
         }
         let before = user.menus.len() + user.shortcut_menus.len();
         user.menus
@@ -922,12 +941,14 @@ mod tests {
         assert_eq!(moved.1, [0]);
         let r = resolved(&user);
         delete_menu_entry(&mut user, &r, &moved).unwrap();
+        // A shipped menu deleted stays marked as taken out: gone from the
+        // menus until reverted.
         let r = resolved(&user);
-        assert_eq!(
-            delete_menu_entry(&mut user, &r, &("mnFile".into(), vec![])),
-            Err(EditError::Shipped)
-        );
+        delete_menu_entry(&mut user, &r, &("mnFile".into(), vec![])).unwrap();
+        assert!(user.menu("mnFile").is_some_and(|m| m.deleted));
+        assert!(resolved(&user).menu("mnFile").is_none());
         assert!(revert_menu(&mut user, "mnFile"));
+        assert!(resolved(&user).menu("mnFile").is_some());
         let r = resolved(&user);
         let alias = append_menu(&mut user, &r, "&Mine").unwrap();
         assert_eq!(alias, "mnMine");

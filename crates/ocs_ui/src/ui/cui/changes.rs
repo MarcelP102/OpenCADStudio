@@ -182,6 +182,43 @@ fn workspace_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
             });
         }
     }
+    // A workspace of the main or a partial file the user's list leaves
+    // out (not one renamed: that keeps its ID).
+    if let Some(list) = &user.workspace_list {
+        let mut count: std::collections::HashMap<String, usize> = Default::default();
+        for entry in base.switch_list() {
+            let key = switch_key(&entry);
+            let n = next(&mut count, &key);
+            if entry.is_separator() || list.iter().any(|e| switch_key(e) == key) {
+                continue;
+            }
+            let renamed = base
+                .workspaces
+                .iter()
+                .find(|w| w.name.eq_ignore_ascii_case(&entry.name))
+                .is_some_and(|w| {
+                    user.workspaces
+                        .iter()
+                        .any(|u| u.uid().eq_ignore_ascii_case(w.uid()))
+                });
+            if renamed {
+                continue;
+            }
+            out.push(Change {
+                part: Part::Child(Box::new(Part::SwitchList), format!("entries/-{key}#{n}")),
+                heading: None,
+                children: Vec::new(),
+                title: super::workspace_title(&entry.name),
+                kind: Kind::Removed,
+                positional: false,
+                props: vec![prop(
+                    "prop-name",
+                    Some(entry.name.clone()),
+                    entry.name.clone(),
+                )],
+            });
+        }
+    }
     for workspace in &user.workspaces {
         let before = base.workspaces.iter().find(|w| {
             w.uid().eq_ignore_ascii_case(workspace.uid())
@@ -246,12 +283,23 @@ fn toolbar_and_menu_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change
             if before == Some(menu) {
                 continue;
             }
+            // A removed one shows as it was.
+            let removed = menu.deleted && before.is_some();
+            let menu = if removed {
+                before.unwrap_or(menu)
+            } else {
+                menu
+            };
             out.push(Change {
                 part: part(menu.alias.clone()),
                 heading: None,
                 children: Vec::new(),
                 title: super::command::plain_name(&menu.title).replace('&', ""),
-                kind: kind_of(before.is_some()),
+                kind: if removed {
+                    Kind::Removed
+                } else {
+                    kind_of(before.is_some())
+                },
                 positional: false,
                 props: vec![
                     prop(
@@ -587,7 +635,7 @@ fn children(cui: &Cui, part: &Part) -> Vec<Change> {
                     &file.menus
                 };
                 list.iter()
-                    .find(|m| same(&m.alias, alias))
+                    .find(|m| same(&m.alias, alias) && !m.deleted)
                     .map(|m| m.items.clone())
             };
             match find(user) {
@@ -732,6 +780,15 @@ fn next(count: &mut std::collections::HashMap<String, usize>, key: &str) -> usiz
     *n - 1
 }
 
+/// A switch list entry's key: its workspace's name, `|` for a separator.
+fn switch_key(entry: &super::WsListEntry) -> String {
+    if entry.is_separator() {
+        "|".to_string()
+    } else {
+        entry.name.to_lowercase()
+    }
+}
+
 /// Put entry `id` (`list/key#n`, `list/-key#n`) of element `parent` back as
 /// the main and partial files have it.
 fn revert_child(user: &mut CuiFile, below: &CuiFile, parent: &Part, id: &str) {
@@ -740,6 +797,12 @@ fn revert_child(user: &mut CuiFile, below: &CuiFile, parent: &Part, id: &str) {
         return;
     };
     match parent {
+        Part::SwitchList => {
+            let was = below.switch_list();
+            if let Some(now) = user.workspace_list.as_mut() {
+                revert_entry(now, &was, entry, switch_key);
+            }
+        }
         Part::Workspace(name) => {
             let Some(now) = user.workspaces.iter_mut().find(|w| same(&w.name, name)) else {
                 return;
@@ -1240,6 +1303,59 @@ mod tests {
         revert(&mut back, main_cui(), &removed[0].part);
         assert_eq!(back.workspaces[0].toolbars[0], gone);
         assert_eq!(back.workspaces[0].toolbars, shipped.toolbars);
+    }
+
+    /// A shipped menu deleted shows as removed, as it was, and comes back.
+    #[test]
+    fn a_deleted_menu_shows_as_removed_and_comes_back() {
+        let shipped = main_cui().menus[0].clone();
+        let user = CuiFile {
+            menus: vec![crate::ui::cui::Menu {
+                alias: shipped.alias.clone(),
+                title: shipped.title.clone(),
+                deleted: true,
+                ..Default::default()
+            }],
+            ..CuiFile::default()
+        };
+        let cui = Cui::new(main_cui().clone(), Vec::new(), user.clone());
+        assert!(cui.resolved().menu(&shipped.alias).is_none());
+        let list = changes(&cui);
+        let change = list
+            .iter()
+            .find(|c| c.part == Part::Menu(shipped.alias.clone()))
+            .expect("listed");
+        assert_eq!(change.kind, Kind::Removed);
+        assert!(change.children.is_empty(), "no items of its own");
+        let mut back = user;
+        revert(&mut back, main_cui(), &change.part);
+        assert!(back.menus.is_empty());
+    }
+
+    /// A shipped workspace taken out of the list shows as removed, and
+    /// goes back where it was.
+    #[test]
+    fn a_deleted_workspace_shows_as_removed_and_comes_back() {
+        let list = main_cui().switch_list();
+        let at = list
+            .iter()
+            .position(|e| !e.is_separator())
+            .expect("a workspace");
+        let mut mine = list.clone();
+        let gone = mine.remove(at);
+        let user = CuiFile {
+            workspace_list: Some(mine),
+            ..CuiFile::default()
+        };
+        let cui = Cui::new(main_cui().clone(), Vec::new(), user.clone());
+        let changes = changes(&cui);
+        let removed: Vec<&Change> = changes.iter().filter(|c| c.kind == Kind::Removed).collect();
+        assert_eq!(removed.len(), 1, "{changes:?}");
+        assert_eq!(removed[0].part.category(), Category::Workspaces);
+        let mut back = user;
+        revert(&mut back, main_cui(), &removed[0].part);
+        assert_eq!(back.workspace_list.as_ref().unwrap()[at], gone);
+        assert_eq!(back.workspace_list.unwrap(), list);
     }
 
     /// Nothing changed: nothing listed.

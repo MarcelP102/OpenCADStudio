@@ -611,6 +611,7 @@ impl<'a, 'input> Reader<'a, 'input> {
             alias: self.required(node, "UID")?,
             title: child_text(node, "Name"),
             generated: attr(node, "OcsGenerated").to_string(),
+            deleted: attr(node, "OcsDeleted") == "1",
             ..Menu::default()
         };
         for child in node.children().filter(Node::is_element) {

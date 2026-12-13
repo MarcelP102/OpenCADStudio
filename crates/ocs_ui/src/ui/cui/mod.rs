@@ -589,6 +589,8 @@ pub struct Menu {
     pub generated: String,
     pub items: Vec<MenuItem>,
     pub extra: Vec<String>,
+    /// A menu of the main or a partial file the user's file takes out.
+    pub deleted: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]

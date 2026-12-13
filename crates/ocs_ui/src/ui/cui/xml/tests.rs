@@ -473,3 +473,19 @@ fn toolboxes_round_trip_with_their_order() {
     assert!(back.toolbox("Gone").expect("kept").deleted);
     assert_eq!(ids(""), ["c"]);
 }
+
+/// A shipped menu the user deleted is written to say so, and read back.
+#[test]
+fn a_deleted_menu_is_kept_in_the_file() {
+    let file = crate::ui::cui::CuiFile {
+        menus: vec![crate::ui::cui::Menu {
+            alias: "mnFile".into(),
+            title: "&File".into(),
+            deleted: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let back = read(&write(&file)).expect("reads back");
+    assert!(back.menu("mnFile").expect("kept").deleted);
+}

@@ -531,6 +531,9 @@ fn write_menu<'m>(
     if !menu.generated.is_empty() {
         attrs.push(("OcsGenerated", menu.generated.clone()));
     }
+    if menu.deleted {
+        attrs.push(("OcsDeleted", "1".to_string()));
+    }
     open(out, depth, "PopMenu", &attrs, false);
     if let Some(alias) = alias {
         text_element(out, depth + 1, "Alias", &alias);
