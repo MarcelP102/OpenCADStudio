@@ -1437,7 +1437,7 @@ mod toolbar_ids {
     }
 }
 
-/// Taking the switch list back to the files' own, then saving and reading
+/// Putting a removed workspace back, then saving and reading
 /// the user's file again, keeps every workspace: what the list knew of went
 /// with it (it once stayed, and every workspace but the user's own read as
 /// taken out).
@@ -1460,8 +1460,14 @@ fn a_reverted_switch_list_keeps_every_workspace_after_a_restart() {
         .clone();
     edit_workspace::remove_entry(&mut user, &resolved, 0).expect("removed");
     user.workspaces.push(Workspace::named("Mine", "wsMine"));
-    // Then puts the list back.
-    changes::revert(&mut user, &main, &changes::Part::SwitchList);
+    // Then puts it back, from Manage customizations.
+    let back = merge::Cui::new(main.clone(), vec![], user.clone());
+    let removed = changes::changes(&back)
+        .into_iter()
+        .find(|c| c.kind == changes::Kind::Removed)
+        .expect("the removed workspace");
+    changes::revert(&mut user, &main, &removed.part);
+    assert!(user.workspace_list.is_none() && user.workspace_known.is_empty());
     let again = read(&write(&user)).expect("the user's file");
     let back = names(&merge::Cui::new(main.clone(), vec![], again));
     for name in &all[1..] {
@@ -1473,4 +1479,56 @@ fn a_reverted_switch_list_keeps_every_workspace_after_a_restart() {
     let again = read(&write(&old)).expect("the user's file");
     let back = names(&merge::Cui::new(main, vec![], again));
     assert!(back.iter().any(|n| n == "Ribbon") && back.iter().any(|n| n == "Classic"));
+}
+
+/// Manage customizations shows no row for the whole switch list: one for
+/// its order and separators, one for each workspace shown or hidden in it,
+/// and each goes back alone.
+#[test]
+fn the_switch_list_changes_show_as_order_and_per_workspace() {
+    let main = main_cui().clone();
+    let files = main.switch_list();
+    let names: Vec<String> = files
+        .iter()
+        .filter(|e| !e.is_separator())
+        .map(|e| e.name.clone())
+        .collect();
+    let mut list = files.clone();
+    list.reverse();
+    let hidden = names[0].clone();
+    for e in list.iter_mut() {
+        if e.name == hidden {
+            e.display = false;
+        }
+    }
+    let mut user = CuiFile {
+        workspace_list: Some(list),
+        ..CuiFile::default()
+    };
+    let rows = changes::changes(&merge::Cui::new(main.clone(), vec![], user.clone()));
+    let parts: Vec<&changes::Part> = rows
+        .iter()
+        .filter(|c| c.part.category() == changes::Category::Workspaces)
+        .map(|c| &c.part)
+        .collect();
+    let display = changes::Part::Child(
+        Box::new(changes::Part::SwitchList),
+        format!("display/{}", hidden.to_lowercase()),
+    );
+    assert_eq!(parts.len(), 2, "{parts:?}");
+    assert!(parts.contains(&&changes::Part::SwitchList) && parts.contains(&&display));
+    // The order goes back; the workspace stays hidden.
+    changes::revert(&mut user, &main, &changes::Part::SwitchList);
+    let now = user.workspace_list.clone().expect("still the user's");
+    let keys = |l: &[WsListEntry]| l.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
+    assert_eq!(keys(&now), keys(&files));
+    assert!(
+        !now.iter()
+            .find(|e| e.name == hidden)
+            .expect("listed")
+            .display
+    );
+    // Shown again, the list is the files' own: it goes.
+    changes::revert(&mut user, &main, &display);
+    assert!(user.workspace_list.is_none());
 }

@@ -137,6 +137,10 @@ fn change_rows<'a>(
 /// "Manage your customizations…": the user's changes by category as a
 /// tree, each element with what changed inside it, each checked to keep or
 /// unchecked to put back on OK, the picked one's properties beside them.
+/// A value longer than this (in characters) shows on lines of its own in
+/// Manage's details.
+const LONG_VALUE: usize = 40;
+
 fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     use iced::widget::{row, text};
     let state = &ctx.state.manage;
@@ -181,13 +185,24 @@ fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             let style = move |theme: &iced::Theme| text::Style {
                 color: changed.then(|| kind_color(theme, Kind::Modified)),
             };
-            props.push(kit::form::row_named(
-                text(crate::ui::cui::changes::prop_label(prop.name))
-                    .size(ui_text::UI)
-                    .style(style)
-                    .into(),
-                text(prop.now.clone()).size(ui_text::UI).style(style).into(),
-            ));
+            let name = text(crate::ui::cui::changes::prop_label(prop.name))
+                .size(ui_text::UI)
+                .style(style);
+            // A long value (the order of a list) wraps under its name: the
+            // row would cut it.
+            if prop.now.chars().count() > LONG_VALUE {
+                props.push(name.into());
+                props.push(
+                    container(text(prop.now.clone()).size(ui_text::UI).style(style))
+                        .padding(iced::Padding::ZERO.left(km::INDENT).bottom(km::TOOL_GAP))
+                        .into(),
+                );
+            } else {
+                props.push(kit::form::row_named(
+                    name.into(),
+                    text(prop.now.clone()).size(ui_text::UI).style(style).into(),
+                ));
+            }
         }
         let hint = match change.kind {
             Kind::Added => crate::tr!("cui", "manage-hint-added"),

@@ -26,7 +26,9 @@ pub enum Part {
     /// A loaded partial file, by its group.
     Partial(String),
     Workspace(String),
-    /// The order of the switch list, its separators and what it shows.
+    /// The order of the switch list and its separators. Its entries
+    /// (`Child`): a workspace taken out (`entries/-key#n`), or one shown or
+    /// hidden in it (`display/key`).
     SwitchList,
     Toolbar(String),
     Menu(String),
@@ -155,9 +157,14 @@ fn file_changes(cui: &Cui, out: &mut Vec<Change>) {
 /// The switch list and the workspaces.
 fn workspace_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
     if let Some(list) = &user.workspace_list {
-        let show = |list: &[super::WsListEntry]| {
-            list.iter()
-                .filter(|e| e.display)
+        let base_list = base.switch_list();
+        // The order and the separators, of the workspaces in both lists.
+        let in_both = |e: &super::WsListEntry, other: &[super::WsListEntry]| {
+            e.is_separator() || other.iter().any(|o| switch_key(o) == switch_key(e))
+        };
+        let order = |from: &[super::WsListEntry], other: &[super::WsListEntry]| {
+            from.iter()
+                .filter(|e| in_both(e, other))
                 .map(|e| {
                     if e.is_separator() {
                         "|".to_string()
@@ -168,18 +175,46 @@ fn workspace_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
                 .collect::<Vec<_>>()
                 .join(", ")
         };
-        let before = show(&base.switch_list());
-        let now = show(list);
+        let (before, now) = (order(&base_list, list), order(list, &base_list));
         if before != now {
             out.push(Change {
                 part: Part::SwitchList,
                 heading: None,
                 children: Vec::new(),
-                title: crate::tr!("cui", "ws-switch-list"),
+                title: crate::tr!("cui", "ws-order"),
                 kind: Kind::Modified,
                 positional: false,
-                props: vec![prop("prop-name", Some(before), now)],
+                props: vec![prop("ws-order", Some(before), now)],
             });
+        }
+        // A workspace the switch lists now show or hide.
+        let yes_no = |on: bool| {
+            if on {
+                crate::tr!("cui", "ws-shown")
+            } else {
+                crate::tr!("cui", "ws-hidden")
+            }
+        };
+        for entry in list.iter().filter(|e| !e.is_separator()) {
+            let key = switch_key(entry);
+            let Some(was) = base_list.iter().find(|e| switch_key(e) == key) else {
+                continue;
+            };
+            if was.display != entry.display {
+                out.push(Change {
+                    part: Part::Child(Box::new(Part::SwitchList), format!("display/{key}")),
+                    heading: None,
+                    children: Vec::new(),
+                    title: super::workspace_title(&entry.name),
+                    kind: Kind::Modified,
+                    positional: false,
+                    props: vec![prop(
+                        "ws-in-list",
+                        Some(yes_no(was.display)),
+                        yes_no(entry.display),
+                    )],
+                });
+            }
         }
     }
     // A workspace of the main or a partial file the user's list leaves
@@ -484,10 +519,13 @@ pub fn revert(user: &mut CuiFile, below: &CuiFile, part: &Part) {
         Part::Child(parent, id) => revert_child(user, below, parent, id),
         Part::MainFile | Part::Partial(_) => {}
         Part::Workspace(name) => user.workspaces.retain(|w| !same(&w.name, name)),
-        // Back to the files' own list, which leaves nothing out.
+        // The files' order and separators again; what the user took out,
+        // added or hid stays.
         Part::SwitchList => {
-            user.workspace_list = None;
-            user.workspace_known.clear();
+            if let Some(now) = user.workspace_list.as_mut() {
+                *now = files_order(now, &below.switch_list());
+            }
+            plain_list(user, below);
         }
         Part::Toolbar(alias) => user.toolbars.retain(|t| !same(&t.alias, alias)),
         Part::Menu(alias) => user.menus.retain(|m| !same(&m.alias, alias)),
@@ -784,6 +822,49 @@ fn next(count: &mut std::collections::HashMap<String, usize>, key: &str) -> usiz
     *n - 1
 }
 
+/// `now` in the order of `files` with its separators: the workspaces only
+/// `now` has after the entry before them, as `now` shows or hides them.
+fn files_order(
+    now: &[super::WsListEntry],
+    files: &[super::WsListEntry],
+) -> Vec<super::WsListEntry> {
+    let find = |list: &[super::WsListEntry], key: &str| {
+        list.iter()
+            .position(|e| !e.is_separator() && switch_key(e) == key)
+    };
+    let mut out: Vec<super::WsListEntry> = files
+        .iter()
+        .filter_map(|e| {
+            if e.is_separator() {
+                return Some(e.clone());
+            }
+            find(now, &switch_key(e)).map(|i| now[i].clone())
+        })
+        .collect();
+    for (i, e) in now.iter().enumerate() {
+        if e.is_separator() || find(files, &switch_key(e)).is_some() {
+            continue;
+        }
+        let at = now[..i]
+            .iter()
+            .rev()
+            .filter(|p| !p.is_separator())
+            .find_map(|p| find(&out, &switch_key(p)).map(|j| j + 1))
+            .unwrap_or(out.len());
+        out.insert(at, e.clone());
+    }
+    out
+}
+
+/// A user's list that is the files' own again says nothing: it goes, with
+/// what it knew of.
+fn plain_list(user: &mut CuiFile, below: &CuiFile) {
+    if user.workspace_list.as_ref() == Some(&below.switch_list()) {
+        user.workspace_list = None;
+        user.workspace_known.clear();
+    }
+}
+
 /// A switch list entry's key: its workspace's name, `|` for a separator.
 fn switch_key(entry: &super::WsListEntry) -> String {
     if entry.is_separator() {
@@ -804,8 +885,21 @@ fn revert_child(user: &mut CuiFile, below: &CuiFile, parent: &Part, id: &str) {
         Part::SwitchList => {
             let was = below.switch_list();
             if let Some(now) = user.workspace_list.as_mut() {
-                revert_entry(now, &was, entry, switch_key);
+                if list == "display" {
+                    let shown = was
+                        .iter()
+                        .find(|e| switch_key(e) == entry)
+                        .map(|e| e.display);
+                    if let (Some(shown), Some(e)) =
+                        (shown, now.iter_mut().find(|e| switch_key(e) == entry))
+                    {
+                        e.display = shown;
+                    }
+                } else {
+                    revert_entry(now, &was, entry, switch_key);
+                }
             }
+            plain_list(user, below);
         }
         Part::Workspace(name) => {
             let Some(now) = user.workspaces.iter_mut().find(|w| same(&w.name, name)) else {
@@ -1106,6 +1200,8 @@ pub fn prop_label(name: &str) -> String {
         "prop-help" => crate::tr!("cui", "prop-help"),
         "ws-toolbars" => crate::tr!("cui", "ws-toolbars"),
         "ws-state" => crate::tr!("cui", "ws-state"),
+        "ws-order" => crate::tr!("cui", "ws-order"),
+        "ws-in-list" => crate::tr!("cui", "ws-in-list"),
         _ => crate::tr!("cui", "manage-entries"),
     }
 }
@@ -1358,8 +1454,14 @@ mod tests {
         assert_eq!(removed[0].part.category(), Category::Workspaces);
         let mut back = user;
         revert(&mut back, main_cui(), &removed[0].part);
-        assert_eq!(back.workspace_list.as_ref().unwrap()[at], gone);
-        assert_eq!(back.workspace_list.unwrap(), list);
+        // The files' own list again: the user's goes, and the workspace is
+        // back where it was.
+        assert!(back.workspace_list.is_none(), "{:?}", back.workspace_list);
+        let merged = Cui::new(main_cui().clone(), Vec::new(), back)
+            .resolved()
+            .switch_list();
+        assert_eq!(merged[at], gone);
+        assert_eq!(merged, list);
     }
 
     /// Nothing changed: nothing listed.
