@@ -12123,7 +12123,6 @@ cui =
     .prop-help = Help
     .prop-image-small = Kleine afbeelding
     .prop-image-large = Grote afbeelding
-    .image-hint = Een ingebouwd pictogram op naam (draw/line), een afbeeldingsbestand, of letters tussen haakjes zoals (ABC); … kiest er een. Leeg: het pictogram van de opdracht.
     .prop-cli = Opdrachtnaam
     .cli-hint = Getypt op de opdrachtregel om deze opdracht uit te voeren. Leeg: de opdracht waarmee de macro begint.
     .pic-title = Gereedschapsafbeelding

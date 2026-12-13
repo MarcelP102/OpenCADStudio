@@ -12124,7 +12124,6 @@ cui =
     .prop-help = Yordam
     .prop-image-small = Kichik rasm
     .prop-image-large = Katta rasm
-    .image-hint = Nomi bo'yicha o'rnatilgan belgi (draw/line) yoki file: va SVG yoki PNG yo'li. Bo'sh: buyruq belgisi.
     .prop-cli = Command name
     .cli-hint = Typed at the command line to run this command. Empty: the command its macro starts.
     .pic-title = Tool Image

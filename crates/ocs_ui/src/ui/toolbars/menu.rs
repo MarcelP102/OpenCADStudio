@@ -1,5 +1,6 @@
 //! The toolbars' right-click menu: the palettes, the
-//! toolbars (a tick at each shown, the customization groups as headings),
+//! toolbars (a tick at each shown; with partial files loaded, a submenu
+//! per customization group),
 //! the toolbar size, the workspaces, the menu bar and status bar, Clean
 //! Screen and Customize…; and the widget that opens it.
 
@@ -67,6 +68,7 @@ pub fn items(
     state: &MenuState,
     toolbar: Option<String>,
     sub: Option<usize>,
+    group: Option<usize>,
 ) -> Vec<Item> {
     let msg = |m: Msg| Message::Toolbars(m);
     let submenu = |label: String, index: usize, rows: Vec<Item>| {
@@ -79,17 +81,27 @@ pub fn items(
             Item::new(title.clone(), msg(Msg::TogglePanel(*id))).mark(Mark::Check(*open))
         })
         .collect();
-    // The toolbars, a heading per customization group when there are more.
-    let headed = groups.len() > 1;
+    // The toolbars; with more customization groups, a submenu of each.
+    let toggles = |list: Vec<(String, String)>| -> Vec<Item> {
+        list.into_iter()
+            .map(|(alias, title)| {
+                Item::new(title, msg(Msg::ToggleShown(alias.clone())))
+                    .mark(Mark::Check(layout.is_shown(&alias)))
+            })
+            .collect()
+    };
     let mut toolbars = Vec::new();
-    for (group, list) in groups {
-        if headed {
-            toolbars.push(Item::Heading(group));
+    if groups.len() > 1 {
+        for (k, (name, list)) in groups.into_iter().enumerate() {
+            toolbars.push(
+                Item::submenu(name, msg(Msg::MenuGroup(Some(k))), toggles(list))
+                    .open(group == Some(k)),
+            );
         }
-        toolbars.extend(list.into_iter().map(|(alias, title)| {
-            Item::new(title, msg(Msg::ToggleShown(alias.clone())))
-                .mark(Mark::Check(layout.is_shown(&alias)))
-        }));
+    } else {
+        for (_, list) in groups {
+            toolbars.extend(toggles(list));
+        }
     }
     toolbars.push(Item::Separator);
     toolbars.push(Item::Heading(crate::tr!("toolbar", "menu-lock")));
@@ -188,13 +200,7 @@ pub fn popup<'a>(items: Vec<Item>, at: Point, area: Size) -> Element<'a, Message
     let close = Message::Toolbars(Msg::MenuClose);
     let width = crate::ui::kit::menu::width(&items);
     let height = crate::ui::kit::menu::height(&items);
-    let flyout = items
-        .iter()
-        .filter_map(|it| match it {
-            Item::Submenu { items, .. } => Some(crate::ui::kit::menu::width(items)),
-            _ => None,
-        })
-        .fold(0.0_f32, f32::max);
+    let flyout = crate::ui::kit::menu::flyout_width(&items);
     // The submenus open to the right; near the right edge the whole menu
     // moves in.
     let x = at.x.min((area.width - width - flyout).max(0.0));
@@ -205,8 +211,11 @@ pub fn popup<'a>(items: Vec<Item>, at: Point, area: Size) -> Element<'a, Message
     let room = area.height - y;
     // Coming onto another row closes the open submenu, not the menu.
     let leave_sub = Message::Toolbars(Msg::MenuSub(None));
-    let menu = container(crate::ui::kit::menu::with_submenus_within(
-        items, leave_sub, room,
+    let leave_group = Message::Toolbars(Msg::MenuGroup(None));
+    let menu = container(crate::ui::kit::menu::with_submenus_nested(
+        items,
+        vec![leave_sub, leave_group],
+        room,
     ))
     .width(Length::Fill)
     .height(Length::Fill)
@@ -390,5 +399,48 @@ mod tests {
         assert!(!sent
             .iter()
             .any(|m| matches!(m, Message::Toolbars(Msg::MenuClose))));
+    }
+
+    /// With a partial file loaded, Toolbars lists the groups first, each a
+    /// submenu of its toolbars; with none, the toolbars themselves.
+    #[test]
+    fn toolbars_are_grouped_by_file() {
+        let groups = vec![
+            ("OCS".to_string(), vec![("TB_DRAW".into(), "Draw".into())]),
+            ("ET".to_string(), vec![("ET:TB_X".into(), "Extra".into())]),
+        ];
+        let layout = ToolbarLayout::default();
+        let state = MenuState::default();
+        let toolbars = |groups, group| {
+            let items = items(groups, &layout, &state, None, Some(SUB_TOOLBARS), group);
+            match items.into_iter().nth(SUB_TOOLBARS) {
+                Some(Item::Submenu { items, .. }) => items,
+                _ => panic!("the Toolbars submenu"),
+            }
+        };
+        let rows = toolbars(groups.clone(), Some(1));
+        let labels: Vec<(String, bool)> = rows
+            .iter()
+            .filter_map(|it| match it {
+                Item::Submenu { label, open, .. } => Some((label.clone(), *open)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(labels, [("OCS".into(), false), ("ET".into(), true)]);
+        match &rows[1] {
+            Item::Submenu { items, .. } => {
+                assert!(matches!(&items[0], Item::Action { label, .. } if label == "Extra"))
+            }
+            _ => panic!("ET's toolbars"),
+        }
+        let flat = toolbars(groups[..1].to_vec(), None);
+        assert!(matches!(&flat[0], Item::Action { label, .. } if label == "Draw"));
+        // Laid out with both submenus open, it does not panic.
+        let all = items(groups, &layout, &state, None, Some(SUB_TOOLBARS), Some(1));
+        let _ = iced_test::simulator::Simulator::with_size(
+            iced::Settings::default(),
+            (900.0, 400.0),
+            popup(all, Point::new(20.0, 20.0), Size::new(900.0, 400.0)),
+        );
     }
 }

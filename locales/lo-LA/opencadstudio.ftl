@@ -12116,7 +12116,6 @@ cui =
     .prop-help = ຊ່ວຍເຫຼືອ
     .prop-image-small = ຮູບນ້ອຍ
     .prop-image-large = ຮູບໃຫຍ່
-    .image-hint = ໄອຄອນໃນຕົວຕາມຊື່ (draw/line) ຫຼື file: ແລະ ເສັ້ນທາງໄປຫາ SVG ຫຼື PNG. ຫວ່າງ: ໄອຄອນຂອງຄຳສັ່ງ.
     .prop-cli = Command name
     .cli-hint = Typed at the command line to run this command. Empty: the command its macro starts.
     .pic-title = Tool Image

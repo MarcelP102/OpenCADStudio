@@ -12113,7 +12113,6 @@ cui =
     .prop-help = सहायता
     .prop-image-small = छोटी छवि
     .prop-image-large = बड़ी छवि
-    .image-hint = नाम से अंतर्निहित आइकन (draw/line), या file: और SVG या PNG का पथ। खाली: कमांड का आइकन।
     .prop-cli = Command name
     .cli-hint = Typed at the command line to run this command. Empty: the command its macro starts.
     .pic-title = Tool Image

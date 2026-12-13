@@ -323,8 +323,8 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
     let popover = match dialog {
         Dialog::Title(kind, title) => {
             let heading = match kind {
-                TitleFor::Toolbar => crate::tr!("cui", "append-toolbar"),
-                TitleFor::Menu => crate::tr!("cui", "append-menu"),
+                TitleFor::Toolbar(_) => crate::tr!("cui", "append-toolbar"),
+                TitleFor::Menu(_) => crate::tr!("cui", "append-menu"),
                 TitleFor::Submenu => crate::tr!("cui", "append-submenu"),
                 TitleFor::Workspace(_) => crate::tr!("cui", "ws-add-workspace"),
                 TitleFor::Toolbox(_) => crate::tr!("cui", "add-toolbox"),

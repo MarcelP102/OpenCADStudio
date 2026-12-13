@@ -52,12 +52,57 @@ fn a_partial_file_shows_as_a_group_of_its_own() {
         let toolbar = ui.find("My toolbar").expect("its toolbar").bounds();
         assert!(toolbar.y > group.y, "the toolbar shows under its group");
     }
-    // A file holds menus too: its group shows on Menus, empty, as a file
-    // just made does; not on a page of what a file does not hold.
+    // A file holds menus and ribbon tabs too: its group shows on Menus
+    // and Ribbon, empty, as a file just made does; not on a page of what
+    // a file does not hold.
     send(&mut app, Msg::Tab(Tab::Menus));
     assert!(window(&app).find("MYTOOLS").is_ok(), "its group on Menus");
     send(&mut app, Msg::Tab(Tab::Ribbon));
-    assert!(window(&app).find("MYTOOLS").is_err(), "no group on Ribbon");
+    assert!(window(&app).find("MYTOOLS").is_ok(), "its group on Ribbon");
+    send(&mut app, Msg::Tab(Tab::Qat));
+    assert!(window(&app).find("MYTOOLS").is_err(), "no group on the QAT");
+}
+
+/// "Append toolbar…" and "Append menu…" on a partial file's row put the
+/// new one in that file, under its group.
+#[test]
+fn a_partial_file_takes_a_new_toolbar_and_menu() {
+    use crate::ui::window::cui_editor::{Dialog, TitleFor};
+    let mut app = OpenCADStudio::new_for_test();
+    let _ = app.open_customize_at(crate::ui::window::cui_editor::Node::Toolbars);
+    if let Some(draft) = app.cui_editor.as_mut().and_then(|s| s.draft.as_mut()) {
+        draft.cui.load_partial(partial());
+    }
+    let group = || Some("MYTOOLS".to_string());
+    for (kind, title) in [
+        (TitleFor::Toolbar(group()), "Mine A"),
+        (TitleFor::Toolbar(group()), "Mine A"),
+        (TitleFor::Menu(group()), "Mine B"),
+    ] {
+        send(
+            &mut app,
+            Msg::Dialog(Some(Dialog::Title(kind, title.into()))),
+        );
+        send(&mut app, Msg::DialogOk);
+    }
+    let state = app.cui_editor.as_ref().expect("open");
+    let draft = state.draft.as_ref().expect("a working copy");
+    let file = &draft.cui.partials()[0];
+    assert_eq!(
+        file.toolbars.iter().filter(|t| t.title == "Mine A").count(),
+        2
+    );
+    assert!(file.menus.iter().any(|m| m.title == "Mine B"));
+    assert!(draft
+        .cui
+        .user()
+        .toolbars
+        .iter()
+        .all(|t| t.title != "Mine A"));
+    assert!(state
+        .menu
+        .as_ref()
+        .is_some_and(|(alias, _)| alias.starts_with("MYTOOLS:")));
 }
 
 /// The window as it shows, written to `target/cui-screens/<name>.png`.
@@ -101,11 +146,17 @@ fn cui_screens() {
         send(&mut app, Msg::SelectItem(alias.clone(), 1));
         send(
             &mut app,
-            Msg::RightAt(iced::Point::new(330.0, 160.0), iced::Size::new(1100.0, 720.0)),
+            Msg::RightAt(
+                iced::Point::new(330.0, 160.0),
+                iced::Size::new(1100.0, 720.0),
+            ),
         );
         send(
             &mut app,
-            Msg::TreeMenu(crate::ui::window::cui_editor::TreeTarget::ToolbarItem(alias.clone(), 1)),
+            Msg::TreeMenu(crate::ui::window::cui_editor::TreeTarget::ToolbarItem(
+                alias.clone(),
+                1,
+            )),
         );
         picture(&app, "insert-menu", &theme);
         send(&mut app, Msg::MenuClose);
@@ -168,16 +219,23 @@ fn workspace_screens() {
     let mut app = OpenCADStudio::new_for_test();
     let _ = app.automation_op(r#"{"op":"new"}"#);
     let _ = app.automation_op(r#"{"op":"run","cmd":"WSCURRENT R"}"#);
-    let _ = app.update(Message::Panels(crate::ui::messages::PanelsMsg::ToggleRibbonDropdown(
-        crate::ui::ribbon::qat::QAT_WORKSPACE_ID.to_string(),
-    )));
+    let _ = app.update(Message::Panels(
+        crate::ui::messages::PanelsMsg::ToggleRibbonDropdown(
+            crate::ui::ribbon::qat::QAT_WORKSPACE_ID.to_string(),
+        ),
+    ));
     {
-        let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, app.view(window));
+        let mut ui =
+            iced_test::Simulator::with_size(iced::Settings::default(), size, app.view(window));
         app_picture(&mut ui, "qat-workspaces");
     }
-    let _ = app.update(Message::Panels(crate::ui::messages::PanelsMsg::CloseRibbonDropdown));
+    let _ = app.update(Message::Panels(
+        crate::ui::messages::PanelsMsg::CloseRibbonDropdown,
+    ));
     let _ = app.automation_op(r#"{"op":"run","cmd":"WSCURRENT 3D Modeling Classic"}"#);
-    let _ = app.update(Message::StatusBar(crate::ui::messages::StatusBarMsg::ToggleWorkspaceLabel));
+    let _ = app.update(Message::StatusBar(
+        crate::ui::messages::StatusBarMsg::ToggleWorkspaceLabel,
+    ));
     let mut ui = iced_test::Simulator::with_size(iced::Settings::default(), size, app.view(window));
     app_picture(&mut ui, "statusbar-gear");
     let title = crate::ui::cui::workspace_title("3d-modeling-classic");
@@ -228,22 +286,42 @@ fn workspaces_page_screens() {
     ws(&mut app, WsEdit::Select(TreeTarget::WsEntry(at)));
     picture(&app, "ws-workspace", &theme);
     // Right-click a workspace row.
-    send(&mut app, Msg::RightAt(iced::Point::new(200.0, 140.0), iced::Size::new(1100.0, 720.0)));
+    send(
+        &mut app,
+        Msg::RightAt(
+            iced::Point::new(200.0, 140.0),
+            iced::Size::new(1100.0, 720.0),
+        ),
+    );
     send(&mut app, Msg::TreeMenu(TreeTarget::WsEntry(at)));
     picture(&app, "ws-entry-menu", &theme);
     send(&mut app, Msg::MenuClose);
     // Right-click a menu of the workspace.
-    send(&mut app, Msg::RightAt(iced::Point::new(240.0, 200.0), iced::Size::new(1100.0, 720.0)));
-    send(&mut app, Msg::TreeMenu(TreeTarget::WsItem(name.clone(), WsList::Menus, 0)));
+    send(
+        &mut app,
+        Msg::RightAt(
+            iced::Point::new(240.0, 200.0),
+            iced::Size::new(1100.0, 720.0),
+        ),
+    );
+    send(
+        &mut app,
+        Msg::TreeMenu(TreeTarget::WsItem(name.clone(), WsList::Menus, 0)),
+    );
     picture(&app, "ws-menu-menu", &theme);
     send(&mut app, Msg::MenuClose);
     // A panel's properties.
-    ws(&mut app, WsEdit::Select(TreeTarget::WsItem(name.clone(), WsList::Panels, 0)));
+    ws(
+        &mut app,
+        WsEdit::Select(TreeTarget::WsItem(name.clone(), WsList::Panels, 0)),
+    );
     picture(&app, "ws-panel", &theme);
     // The import dialog, over the window.
     let mut other = crate::ui::cui::CuiFile::default();
     for (n, id) in [("classic", "x1"), ("Survey", "x2"), ("Sheets", "x3")] {
-        other.workspaces.push(crate::ui::cui::Workspace::named(n, id));
+        other
+            .workspaces
+            .push(crate::ui::cui::Workspace::named(n, id));
     }
     if let Some(state) = app.cui_editor.as_mut() {
         state.dialog = Some(Dialog::ImportWorkspaces(Box::new(WsImport::new(
@@ -272,9 +350,11 @@ fn workspaces_page_screens() {
     // Applied: the Quick Access Toolbar's list shows the separator.
     send(&mut app, Msg::Apply);
     send(&mut app, Msg::CloseAnswer(Some(false)));
-    let _ = app.update(Message::Panels(crate::ui::messages::PanelsMsg::ToggleRibbonDropdown(
-        crate::ui::ribbon::qat::QAT_WORKSPACE_ID.to_string(),
-    )));
+    let _ = app.update(Message::Panels(
+        crate::ui::messages::PanelsMsg::ToggleRibbonDropdown(
+            crate::ui::ribbon::qat::QAT_WORKSPACE_ID.to_string(),
+        ),
+    ));
     let size = iced::Size::new(1400.0, 860.0);
     let mut ui = iced_test::Simulator::with_size(
         iced::Settings::default(),

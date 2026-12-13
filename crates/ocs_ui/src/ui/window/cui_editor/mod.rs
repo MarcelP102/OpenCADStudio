@@ -220,6 +220,8 @@ pub enum TreeTarget {
     PanelPart(String, crate::ui::cui::ribbon::Part),
     /// The Workspaces node.
     WsRoot,
+    /// The Ribbon page's Tabs or Panels node, of the main group.
+    RibbonNode(Node),
     /// Entry `n` of the switch list: a workspace or a separator.
     WsEntry(usize),
     /// A list of workspace `name`.
@@ -272,8 +274,11 @@ pub enum Drag {
 /// What a title dialog names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TitleFor {
-    Toolbar,
-    Menu,
+    /// A new toolbar, in the user's file (`None`) or the partial file of
+    /// that group.
+    Toolbar(Option<String>),
+    /// A new menu, likewise.
+    Menu(Option<String>),
     Submenu,
     /// A new workspace, at that place in the switch list (the end when
     /// `None`).

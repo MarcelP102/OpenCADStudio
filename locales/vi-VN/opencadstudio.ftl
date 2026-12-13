@@ -12122,7 +12122,6 @@ cui =
     .prop-help = Trợ giúp
     .prop-image-small = Ảnh nhỏ
     .prop-image-large = Ảnh lớn
-    .image-hint = Biểu tượng có sẵn theo tên (draw/line), hoặc file: và đường dẫn tới SVG hoặc PNG. Để trống: biểu tượng của lệnh.
     .prop-cli = Command name
     .cli-hint = Typed at the command line to run this command. Empty: the command its macro starts.
     .pic-title = Tool Image

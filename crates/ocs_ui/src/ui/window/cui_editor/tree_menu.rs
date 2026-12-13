@@ -115,11 +115,11 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
             match ctx.state.node {
                 Node::Toolbars => {
                     out.push(Item::Separator);
-                    out.push(item!(dialog "append-toolbar", title_dialog(TitleFor::Toolbar)));
+                    out.push(item!(dialog "append-toolbar", title_dialog(TitleFor::Toolbar(None))));
                 }
                 Node::Menus => {
                     out.push(Item::Separator);
-                    out.push(item!(dialog "append-menu", title_dialog(TitleFor::Menu)));
+                    out.push(item!(dialog "append-menu", title_dialog(TitleFor::Menu(None))));
                 }
                 Node::Qat => {
                     out.push(Item::Separator);
@@ -146,11 +146,21 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
                 item!("load-partial", Msg::LoadPartial),
                 item!("new-partial", Msg::NewPartial),
             ];
-            if ctx.state.node == Node::ShortcutMenus {
-                out.push(Item::Separator);
-                out.push(
-                    item!(dialog "append-context-menu", append_context_menu(Some(group.clone()))),
-                );
+            let into = Some(group.clone());
+            match ctx.state.node {
+                Node::Toolbars => {
+                    out.push(Item::Separator);
+                    out.push(item!(dialog "append-toolbar", title_dialog(TitleFor::Toolbar(into))));
+                }
+                Node::Menus => {
+                    out.push(Item::Separator);
+                    out.push(item!(dialog "append-menu", title_dialog(TitleFor::Menu(into))));
+                }
+                Node::ShortcutMenus => {
+                    out.push(Item::Separator);
+                    out.push(item!(dialog "append-context-menu", append_context_menu(into)));
+                }
+                _ => {}
             }
             out
         }
@@ -222,6 +232,7 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
         | TreeTarget::ShippedPanel(..)
         | TreeTarget::PanelPart(..)
         | TreeTarget::WsRoot
+        | TreeTarget::RibbonNode(_)
         | TreeTarget::WsEntry(_)
         | TreeTarget::WsNode(..)
         | TreeTarget::WsItem(..) => Vec::new(),

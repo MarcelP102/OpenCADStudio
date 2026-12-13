@@ -1209,6 +1209,45 @@ fn the_switch_list_merges_with_separators() {
     assert_eq!(names, ["b", workspace::SEPARATOR, "mine"]);
 }
 
+/// A partial file's workspaces come after the main file's behind a
+/// separator, also when the user has a list of their own.
+#[test]
+fn a_partial_files_workspaces_follow_a_separator() {
+    let ws = |name: &str| Workspace::named(name, name);
+    let main = CuiFile {
+        workspaces: vec![ws("a"), ws("b")],
+        ..CuiFile::default()
+    };
+    let partial = CuiFile {
+        group: "ET".into(),
+        workspaces: vec![ws("extra")],
+        ..CuiFile::default()
+    };
+    let names = |user: CuiFile| -> Vec<String> {
+        let cui = merge::Cui::new(main.clone(), vec![partial.clone()], user);
+        cui.resolved()
+            .switch_items()
+            .into_iter()
+            .map(|item| {
+                if item.is_separator() {
+                    "-".into()
+                } else {
+                    item.name
+                }
+            })
+            .collect()
+    };
+    assert_eq!(names(CuiFile::default()), ["a", "b", "-", "extra"]);
+    let user = CuiFile {
+        workspace_list: Some(vec![
+            WsListEntry::workspace("b"),
+            WsListEntry::workspace("a"),
+        ]),
+        ..CuiFile::default()
+    };
+    assert_eq!(names(user), ["b", "a", "-", "extra"]);
+}
+
 /// The default workspace is the one marked so, else the first.
 #[test]
 fn the_default_workspace_is_marked_or_first() {

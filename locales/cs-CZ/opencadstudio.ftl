@@ -12131,7 +12131,6 @@ cui =
     .prop-help = Nápověda
     .prop-image-small = Malý obrázek
     .prop-image-large = Velký obrázek
-    .image-hint = Vestavěná ikona podle názvu (draw/line), nebo file: a cesta k SVG či PNG. Prázdné: ikona příkazu.
     .prop-cli = Command name
     .cli-hint = Typed at the command line to run this command. Empty: the command its macro starts.
     .pic-title = Tool Image

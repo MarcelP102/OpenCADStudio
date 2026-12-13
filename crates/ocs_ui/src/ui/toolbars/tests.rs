@@ -576,6 +576,7 @@ mod right_click_menu {
             &state,
             Some("draw".into()),
             Some(SUB_TOOLBARS),
+            Some(0),
         );
         let labels: Vec<String> = menu
             .iter()
@@ -604,8 +605,17 @@ mod right_click_menu {
             panic!("the Toolbars submenu");
         };
         assert!(open);
+        // A submenu per group, then the locks: all their rows.
+        let rows: Vec<&Item> = rows
+            .iter()
+            .flat_map(|row| match row {
+                Item::Submenu { items, .. } => items.iter().collect::<Vec<_>>(),
+                row => vec![row],
+            })
+            .collect();
         let ticked: Vec<&str> = rows
             .iter()
+            .copied()
             .filter_map(|row| match row {
                 Item::Action {
                     mark: Mark::Check(true),
@@ -617,10 +627,13 @@ mod right_click_menu {
             .collect();
         // Draw, and the docked lock (LOCKUI 1).
         assert_eq!(ticked, ["Draw", "Docked toolbars"]);
-        // Every toolbar is listed: the partial group under its heading.
-        assert!(rows
+        // Every toolbar is listed: the partial group's in its submenu.
+        let Item::Submenu { items: menus, .. } = &menu[SUB_TOOLBARS] else {
+            panic!("the Toolbars submenu");
+        };
+        assert!(menus
             .iter()
-            .any(|row| matches!(row, Item::Heading(group) if group == "ET")));
+            .any(|row| matches!(row, Item::Submenu { label, .. } if label == "ET")));
         assert!(rows
             .iter()
             .any(|row| matches!(row, Item::Action { label, .. } if label == "Blocks")));

@@ -12124,7 +12124,6 @@ cui =
     .prop-help = Guida
     .prop-image-small = Immagine piccola
     .prop-image-large = Immagine grande
-    .image-hint = Un'icona integrata per nome (draw/line), oppure file: e il percorso di un SVG o PNG. Vuoto: l'icona del comando.
     .prop-cli = Command name
     .cli-hint = Typed at the command line to run this command. Empty: the command its macro starts.
     .pic-title = Tool Image

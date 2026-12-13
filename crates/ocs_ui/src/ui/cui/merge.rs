@@ -502,8 +502,10 @@ pub fn prefixed(partial: &CuiFile) -> CuiFile {
 }
 
 /// The resolved switch list: the user's own when it has one, else the main
-/// file's followed by the partial files' workspaces. A workspace no list
-/// names comes at the end; a name without a workspace is dropped.
+/// file's followed by the partial files' workspaces, each file's after a
+/// separator. A partial file's workspaces the user's list does not name
+/// come at its end, after a separator; any other workspace no list names
+/// after the one before it; a name without a workspace is dropped.
 fn switch_list(
     main: &CuiFile,
     partials: &[CuiFile],
@@ -515,7 +517,11 @@ fn switch_list(
         None => {
             let mut list = main.switch_list();
             for partial in partials {
-                list.extend(partial.switch_list());
+                let own = partial.switch_list();
+                if !own.is_empty() {
+                    list.push(crate::ui::cui::WsListEntry::separator());
+                    list.extend(own);
+                }
             }
             list
         }
@@ -531,6 +537,26 @@ fn switch_list(
         seen.push(key);
         first
     });
+    // A partial file's the list does not name: together at the end.
+    if user_list.is_some() {
+        for partial in partials {
+            let named = |list: &[crate::ui::cui::WsListEntry], name: &str| {
+                list.iter()
+                    .any(|e| !e.is_separator() && e.name.eq_ignore_ascii_case(name))
+            };
+            let new: Vec<_> = partial
+                .switch_list()
+                .into_iter()
+                .filter(|e| {
+                    !e.is_separator() && out.workspace(&e.name).is_some() && !named(&list, &e.name)
+                })
+                .collect();
+            if !new.is_empty() {
+                list.push(crate::ui::cui::WsListEntry::separator());
+                list.extend(new);
+            }
+        }
+    }
     // One no list names (one that came later): after the workspace before
     // it in file order, else at the end.
     for (i, workspace) in out.workspaces.iter().enumerate() {

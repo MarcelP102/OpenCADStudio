@@ -12160,7 +12160,6 @@ cui =
     .prop-help = 說明
     .prop-image-small = 小影像
     .prop-image-large = 大影像
-    .image-hint = 依名稱的內建圖示(draw/line)，或 file: 加 SVG/PNG 路徑。留空：指令的圖示。
     .prop-cli = Command name
     .cli-hint = Typed at the command line to run this command. Empty: the command its macro starts.
     .pic-title = Tool Image

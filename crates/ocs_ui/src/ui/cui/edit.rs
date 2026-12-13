@@ -113,7 +113,13 @@ pub fn append_toolbar(
         return Err(EditError::BadTitle);
     }
     let uid = super::ids::new_id(super::ids::IdKind::Toolbar, title, |id| {
-        resolved.toolbar(id).is_some() || resolved.toolbar(&super::ids::toolbar_alias(id)).is_some()
+        let alias = super::ids::toolbar_alias(id);
+        resolved.toolbar(id).is_some()
+            || resolved.toolbar(&alias).is_some()
+            || user
+                .toolbars
+                .iter()
+                .any(|t| t.alias.eq_ignore_ascii_case(&alias))
     });
     let alias = super::ids::toolbar_alias(&uid);
     user.toolbars.push(Toolbar {
@@ -451,7 +457,9 @@ pub fn append_menu(
         return Err(EditError::BadTitle);
     }
     let alias = super::ids::new_id(super::ids::IdKind::Menu, &plain, |a| {
-        top_menu(resolved, a).is_some() || resolved.menus.iter().any(|m| has_menu(m, a))
+        top_menu(resolved, a).is_some()
+            || resolved.menus.iter().any(|m| has_menu(m, a))
+            || user.menus.iter().any(|m| m.alias.eq_ignore_ascii_case(a))
     });
     user.menus.push(super::Menu {
         alias: alias.clone(),

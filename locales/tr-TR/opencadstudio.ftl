@@ -12044,7 +12044,6 @@ cui =
     .prop-help = Yardım
     .prop-image-small = Küçük görüntü
     .prop-image-large = Büyük görüntü
-    .image-hint = Ada göre yerleşik simge (draw/line) veya file: ve bir SVG ya da PNG yolu. Boş: komutun simgesi.
     .prop-cli = Command name
     .cli-hint = Typed at the command line to run this command. Empty: the command its macro starts.
     .pic-title = Tool Image

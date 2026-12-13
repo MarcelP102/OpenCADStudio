@@ -241,7 +241,7 @@ fn owner<'a>(ctx: &Ctx<'a>, node: Node, key: &str) -> Option<&'a str> {
         .find(|partial| {
             let prefix = format!("{}:", partial.group);
             match node {
-                Node::Toolbars | Node::Menus => key
+                Node::Toolbars | Node::Menus | Node::RibbonTabs | Node::RibbonPanels => key
                     .get(..prefix.len())
                     .is_some_and(|start| start.eq_ignore_ascii_case(&prefix)),
                 Node::ShortcutMenus => partial.shortcut_menu(key).is_some(),
@@ -298,9 +298,16 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
         });
         // A file holds toolbars, menus and right-click menus: on their
         // pages it shows while still empty, as a file just made does.
-        let holds = nodes
-            .iter()
-            .any(|n| matches!(n, Node::Toolbars | Node::Menus | Node::ShortcutMenus));
+        let holds = nodes.iter().any(|n| {
+            matches!(
+                n,
+                Node::Toolbars
+                    | Node::Menus
+                    | Node::ShortcutMenus
+                    | Node::RibbonTabs
+                    | Node::RibbonPanels
+            )
+        });
         if !adds && !holds {
             return;
         }
@@ -338,20 +345,26 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
         ));
         let node_open = !ctx.state.folded.contains(&node_key);
         if !single {
-            rows.push(
-                tree_row(node.label())
-                    .depth(1)
-                    .fold(node_open, msg(Msg::FoldTree(node_key)))
-                    .selected(group.is_none() && nothing_picked(ctx, node))
-                    .active(ctx.active)
-                    .on_press(msg(Msg::Node(node)))
-                    .on_right_press(msg(Msg::TreeMenu(if node == Node::Workspaces {
-                        TreeTarget::WsRoot
-                    } else {
-                        target.clone()
-                    })))
-                    .view(),
-            );
+            // The main file's Ribbon Tabs and Panels make new ones; a
+            // partial file's take nothing new.
+            let menu = match node {
+                Node::Workspaces => Some(TreeTarget::WsRoot),
+                Node::RibbonTabs | Node::RibbonPanels if group.is_none() => {
+                    Some(TreeTarget::RibbonNode(node))
+                }
+                Node::RibbonTabs | Node::RibbonPanels => None,
+                _ => Some(target.clone()),
+            };
+            let row = tree_row(node.label())
+                .depth(1)
+                .fold(node_open, msg(Msg::FoldTree(node_key)))
+                .selected(group.is_none() && nothing_picked(ctx, node))
+                .active(ctx.active)
+                .on_press(msg(Msg::Node(node)));
+            rows.push(match menu {
+                Some(menu) => row.on_right_press(msg(Msg::TreeMenu(menu))).view(),
+                None => row.view(),
+            });
             if !node_open {
                 continue;
             }
@@ -411,10 +424,10 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
                     menu_rows(ctx, &menu.alias, menu, Vec::new(), 2, rows);
                 }
             }
-            Node::RibbonTabs | Node::RibbonPanels if group.is_none() => {
-                super::ribbon::tree_rows(ctx, node, rows);
+            Node::RibbonTabs | Node::RibbonPanels => {
+                super::ribbon::tree_rows(ctx, node, group, rows);
             }
-            Node::Qat | Node::RibbonTabs | Node::RibbonPanels => {}
+            Node::Qat => {}
         }
     }
 }

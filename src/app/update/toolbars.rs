@@ -570,11 +570,20 @@ impl OpenCADStudio {
                     at,
                     toolbar,
                     sub: None,
+                    group: None,
                 });
             }
             Msg::MenuSub(sub) => {
                 if let Some(menu) = self.toolbars_ui.menu.as_mut() {
+                    if menu.sub != sub {
+                        menu.group = None;
+                    }
                     menu.sub = sub;
+                }
+            }
+            Msg::MenuGroup(group) => {
+                if let Some(menu) = self.toolbars_ui.menu.as_mut() {
+                    menu.group = group;
                 }
             }
             Msg::MenuClose => self.toolbars_ui.menu = None,

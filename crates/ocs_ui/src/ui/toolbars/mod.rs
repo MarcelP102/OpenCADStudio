@@ -66,6 +66,9 @@ pub enum Msg {
     MenuOpen(Option<String>, Point),
     /// The right-click menu's submenu opens (its index), or none.
     MenuSub(Option<usize>),
+    /// A group of the Toolbars submenu opens its toolbars (its index), or
+    /// none.
+    MenuGroup(Option<usize>),
     /// The right-click menu closes.
     MenuClose,
     /// Show or hide a toolbar (from the menu's list).
@@ -99,6 +102,9 @@ pub struct ToolbarMenu {
     pub at: Point,
     pub toolbar: Option<String>,
     pub sub: Option<usize>,
+    /// The customization group whose toolbars show beside the Toolbars
+    /// submenu (its index in `menu::groups`), if one does.
+    pub group: Option<usize>,
 }
 
 /// A flyout button: the toolbar it is on and the flyout's id.

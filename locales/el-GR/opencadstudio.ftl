@@ -12125,7 +12125,6 @@ cui =
     .prop-help = Βοήθεια
     .prop-image-small = Μικρή εικόνα
     .prop-image-large = Μεγάλη εικόνα
-    .image-hint = Ενσωματωμένο εικονίδιο με όνομα (draw/line) ή file: και διαδρομή σε SVG ή PNG. Κενό: το εικονίδιο της εντολής.
     .prop-cli = Command name
     .cli-hint = Typed at the command line to run this command. Empty: the command its macro starts.
     .pic-title = Tool Image

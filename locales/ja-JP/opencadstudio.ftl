@@ -12103,7 +12103,6 @@ cui =
     .prop-help = ヘルプ
     .prop-image-small = 小さいイメージ
     .prop-image-large = 大きいイメージ
-    .image-hint = 名前で組み込みアイコン (draw/line)、または file: と SVG/PNG のパス。空欄: コマンドのアイコン。
     .prop-cli = Command name
     .cli-hint = Typed at the command line to run this command. Empty: the command its macro starts.
     .pic-title = Tool Image

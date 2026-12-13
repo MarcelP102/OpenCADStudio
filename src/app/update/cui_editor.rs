@@ -66,6 +66,8 @@ fn dialog_edit(state: &mut crate::ui::window::cui_editor::State, msg: Msg) {
                 if on && *draft == ToolDraft::default() {
                     if let Some(picked) = picked {
                         *draft = picked.clone();
+                        // The picture it shows, kept to edit too.
+                        draft.image = crate::ui::window::cui_editor::tools::shown_image(picked);
                     }
                 }
             }
@@ -178,6 +180,40 @@ impl OpenCADStudio {
                     state.error = (!text.is_empty()).then_some(text);
                 }
                 None
+            }
+        }
+    }
+
+    /// A new toolbar (`toolbar`) or menu titled `title` in the partial
+    /// file of `group`: shown and picked.
+    pub(super) fn cui_append_in_partial(&mut self, group: &str, title: &str, toolbar: bool) {
+        let made = self.edit_toolboxes(|files, resolved| {
+            let file = files
+                .partials
+                .iter_mut()
+                .find(|p| p.group.eq_ignore_ascii_case(group))
+                .ok_or(EditError::Missing)?;
+            if toolbar {
+                edit::append_toolbar(file, resolved, title)
+            } else {
+                edit::append_menu(file, resolved, title)
+            }
+        });
+        let Some(alias) = made.map(|alias| crate::ui::cui::merge::group_alias(group, &alias))
+        else {
+            return;
+        };
+        if toolbar {
+            self.show_toolbar(&alias, None);
+            self.save_config();
+        }
+        if let Some(state) = self.cui_editor.as_mut() {
+            if toolbar {
+                state.open.insert(alias.clone());
+                state.toolbar = Some(alias);
+                state.item = None;
+            } else {
+                state.menu = Some((alias, Vec::new()));
             }
         }
     }
@@ -786,7 +822,7 @@ impl OpenCADStudio {
             }
             Msg::TreeMenu(target) => {
                 let select = match &target {
-                    TreeTarget::Group | TreeTarget::Partial(_) => None,
+                    TreeTarget::Group | TreeTarget::Partial(_) | TreeTarget::RibbonNode(_) => None,
                     TreeTarget::Toolbar(alias) => Some(Msg::SelectToolbar(alias.clone())),
                     TreeTarget::ToolbarItem(alias, index) => {
                         Some(Msg::SelectItem(alias.clone(), *index))
@@ -979,11 +1015,19 @@ impl OpenCADStudio {
                         self.cui_add_toolbox(group, &title);
                         return Task::none();
                     }
-                    TitleFor::Toolbar => {
+                    TitleFor::Toolbar(Some(group)) => {
+                        self.cui_append_in_partial(&group, &title, true);
+                        return Task::none();
+                    }
+                    TitleFor::Menu(Some(group)) => {
+                        self.cui_append_in_partial(&group, &title, false);
+                        return Task::none();
+                    }
+                    TitleFor::Toolbar(None) => {
                         state.toolbar_draft = title;
                         Msg::AppendToolbar
                     }
-                    TitleFor::Menu => {
+                    TitleFor::Menu(None) => {
                         state.menu_draft = title;
                         Msg::AppendMenu
                     }
@@ -2058,7 +2102,7 @@ mod tests {
         send(
             &mut app,
             Msg::InsertBefore(Box::new(Msg::Dialog(Some(Dialog::Title(
-                TitleFor::Toolbar,
+                TitleFor::Toolbar(None),
                 String::new(),
             ))))),
         );
@@ -2312,7 +2356,7 @@ mod tests {
         // "Add toolbar…": a title.
         send(
             &mut app,
-            Msg::Dialog(Some(Dialog::Title(TitleFor::Toolbar, String::new()))),
+            Msg::Dialog(Some(Dialog::Title(TitleFor::Toolbar(None), String::new()))),
         );
         let _ = app.view_main();
         send(&mut app, Msg::DialogTitle("Mine".into()));

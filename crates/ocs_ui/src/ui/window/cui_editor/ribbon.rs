@@ -184,10 +184,27 @@ fn item_icon<'a>(item: &PanelItem) -> Element<'a, Message> {
     }
 }
 
-/// The panels the user can change: those in effect that come from no
-/// other file than the user's or a partial one.
-fn own_panels<'a>(ctx: &Ctx<'a>) -> impl Iterator<Item = &'a RibbonPanelDef> {
-    ctx.cui.ribbon_panels.iter()
+/// Whether ribbon tab or panel `alias` (as resolved) comes from the
+/// partial file of `group`, or (`None`) from no partial file.
+fn from_group(ctx: &Ctx<'_>, alias: &str, group: Option<&str>) -> bool {
+    let owner = ctx.partials.iter().find(|g| {
+        let prefix = format!("{g}:");
+        alias
+            .get(..prefix.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(&prefix))
+    });
+    owner.map(String::as_str) == group
+}
+
+/// The panels in effect of `group` (see [`from_group`]).
+fn own_panels<'a, 'c>(
+    ctx: &'c Ctx<'a>,
+    group: Option<&'c str>,
+) -> impl Iterator<Item = &'a RibbonPanelDef> + 'c {
+    ctx.cui
+        .ribbon_panels
+        .iter()
+        .filter(move |p| from_group(ctx, &p.alias, group))
 }
 
 fn row_line<'a>(
@@ -273,11 +290,21 @@ fn panel_rows<'a>(
 }
 
 /// The tree's rows under Tabs or Panels.
-pub fn tree_rows<'a>(ctx: &Ctx<'a>, node: Node, out: &mut Vec<Element<'a, Message>>) {
+pub fn tree_rows<'a>(
+    ctx: &Ctx<'a>,
+    node: Node,
+    group: Option<&str>,
+    out: &mut Vec<Element<'a, Message>>,
+) {
     let state = ctx.state;
     match node {
         Node::RibbonTabs => {
-            for tab in &ctx.cui.ribbon_tabs {
+            for tab in ctx
+                .cui
+                .ribbon_tabs
+                .iter()
+                .filter(|t| from_group(ctx, &t.alias, group))
+            {
                 let key = tab_key(&tab.alias);
                 let open = state.open_ribbon.contains(&key);
                 let target = TreeTarget::RibbonTab(tab.alias.clone());
@@ -311,7 +338,7 @@ pub fn tree_rows<'a>(ctx: &Ctx<'a>, node: Node, out: &mut Vec<Element<'a, Messag
             }
         }
         Node::RibbonPanels => {
-            for panel in own_panels(ctx) {
+            for panel in own_panels(ctx, group) {
                 let key = panel_key(&panel.alias);
                 let open = state.open_ribbon.contains(&key);
                 let target = TreeTarget::RibbonPanel(panel.alias.clone());
@@ -349,7 +376,8 @@ pub fn tree_rows<'a>(ctx: &Ctx<'a>, node: Node, out: &mut Vec<Element<'a, Messag
                 ));
                 panel_rows(ctx, alias, &panel.rows[main..], &[], main, 3, out);
             }
-            let Some(ribbon) = ctx.ribbon else {
+            // The panels that come with OCS: the main group's.
+            let (Some(ribbon), None) = (ctx.ribbon, group) else {
                 return;
             };
             let open = state.open_ribbon.contains(SHIPPED_KEY);
@@ -391,13 +419,14 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
     let paste_panel = matches!(ctx.state.ribbon_clip, Some(RibbonClip::Panel(_)));
     let paste_item = matches!(ctx.state.ribbon_clip, Some(RibbonClip::Item(_)));
     Some(match target {
-        TreeTarget::Group if ctx.state.node == Node::RibbonPanels => vec![
+        // The main file's row only loads or starts a partial file (added
+        // by the caller); its Tabs and Panels make new ones.
+        TreeTarget::Group if ctx.state.node.tab() == super::Tab::Ribbon => Vec::new(),
+        TreeTarget::RibbonNode(Node::RibbonPanels) => vec![
             item!("new-panel", RibbonEdit::NewPanel),
             item!("paste", RibbonEdit::Paste).enabled(paste_panel),
         ],
-        TreeTarget::Group if ctx.state.node == Node::RibbonTabs => {
-            vec![item!("new-tab", RibbonEdit::NewTab)]
-        }
+        TreeTarget::RibbonNode(Node::RibbonTabs) => vec![item!("new-tab", RibbonEdit::NewTab)],
         TreeTarget::RibbonTab(alias) => vec![
             item!("paste", RibbonEdit::Paste).enabled(paste_panel),
             Item::Separator,

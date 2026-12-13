@@ -12114,7 +12114,6 @@ cui =
     .prop-help = 도움말
     .prop-image-small = 작은 이미지
     .prop-image-large = 큰 이미지
-    .image-hint = 이름으로 기본 제공 아이콘(draw/line), 또는 file:과 SVG/PNG 경로. 비우면 명령 아이콘.
     .prop-cli = Command name
     .cli-hint = Typed at the command line to run this command. Empty: the command its macro starts.
     .pic-title = Tool Image

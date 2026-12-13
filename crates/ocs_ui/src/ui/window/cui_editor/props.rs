@@ -117,7 +117,6 @@ pub(super) fn command_props<'a>(
             with_picker(field(CmdField::Large, &image_text(&command.large)), command),
             changed(&image_text(&command.large), |c| image_text(&c.large)),
         ),
-        kit::form::hint(crate::tr!("cui", "image-hint"), false),
         read_only(crate::tr!("cui", "used-in"), &used),
     ];
     let mut buttons: Vec<Element<'a, Message>> = Vec::new();

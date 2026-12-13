@@ -12103,7 +12103,6 @@ cui =
     .prop-help = Súgó
     .prop-image-small = Kis kép
     .prop-image-large = Nagy kép
-    .image-hint = Beépített ikon név szerint (draw/line), vagy file: és egy SVG vagy PNG elérési útja. Üres: a parancs ikonja.
     .prop-cli = Command name
     .cli-hint = Typed at the command line to run this command. Empty: the command its macro starts.
     .pic-title = Tool Image

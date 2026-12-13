@@ -427,6 +427,22 @@ pub fn with_submenus_within<'a>(
     close: Message,
     room: f32,
 ) -> Element<'a, Message> {
+    with_submenus_nested(items, vec![close], room)
+}
+
+/// [`with_submenus_within`] whose submenus may hold submenus of their own:
+/// `closes[n]` is what coming onto a plain row of level `n` sends (it shuts
+/// the submenu open below that level); deeper levels send the last one.
+pub fn with_submenus_nested<'a>(
+    items: Vec<Item>,
+    mut closes: Vec<Message>,
+    room: f32,
+) -> Element<'a, Message> {
+    let close = if closes.len() > 1 {
+        closes.remove(0)
+    } else {
+        closes.first().cloned().unwrap_or(Message::Noop)
+    };
     let main_w = width(&items);
     let flyout_w = items
         .iter()
@@ -477,7 +493,10 @@ pub fn with_submenus_within<'a>(
         Some((at, items)) => {
             let tall = height(&items);
             let top = (at - km::MENU_PAD_Y - km::LINE).min(room - tall).max(0.0);
-            let list: Element<'a, Message> = if tall > room {
+            let nested = items.iter().any(|it| matches!(it, Item::Submenu { .. }));
+            let list: Element<'a, Message> = if nested {
+                with_submenus_nested(items, closes, room - top)
+            } else if tall > room {
                 iced::widget::scrollable(view(items))
                     .height(Length::Fixed(room))
                     .into()
@@ -491,6 +510,18 @@ pub fn with_submenus_within<'a>(
     row![main, side]
         .align_y(iced::alignment::Vertical::Top)
         .into()
+}
+
+/// How wide the submenus beside a menu of `items` reach at most: the
+/// widest submenu, and the widest of its own beside it.
+pub fn flyout_width(items: &[Item]) -> f32 {
+    items
+        .iter()
+        .filter_map(|it| match it {
+            Item::Submenu { items, .. } => Some(width(items) + flyout_width(items)),
+            _ => None,
+        })
+        .fold(0.0_f32, f32::max)
 }
 
 /// Height of one item's row.
