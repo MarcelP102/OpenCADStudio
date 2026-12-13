@@ -9906,6 +9906,7 @@ toolbar =
     .size-extra-large = Extra groot
     .menu-lock = Werkbalken vergrendelen
     .menu-reset = Werkbalken herstellen
+    .menu-more = Meer
     .lock-docked = Vastgezette werkbalken
     .lock-floating = Zwevende werkbalken
     .menu-customize = Aanpassen…

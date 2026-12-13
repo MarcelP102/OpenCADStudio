@@ -9905,6 +9905,7 @@ toolbar =
     .size-extra-large = Rất lớn
     .menu-lock = Khóa thanh công cụ
     .menu-reset = Đặt lại thanh công cụ
+    .menu-more = More
     .lock-docked = Thanh công cụ được neo
     .lock-floating = Thanh công cụ nổi
     .menu-customize = Tùy chỉnh…

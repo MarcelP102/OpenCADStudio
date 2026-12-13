@@ -9827,6 +9827,7 @@ toolbar =
     .size-extra-large = Çok büyük
     .menu-lock = Araç çubuklarını kilitle
     .menu-reset = Araç çubuklarını sıfırla
+    .menu-more = More
     .lock-docked = Yerleştirilmiş araç çubukları
     .lock-floating = Kayan araç çubukları
     .menu-customize = Özelleştir…

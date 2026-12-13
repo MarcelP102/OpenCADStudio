@@ -9945,6 +9945,7 @@ toolbar =
     .size-extra-large = 特大
     .menu-lock = 鎖定工具列
     .menu-reset = 重設工具列
+    .menu-more = More
     .lock-docked = 固定的工具列
     .lock-floating = 浮動的工具列
     .menu-customize = 自訂…

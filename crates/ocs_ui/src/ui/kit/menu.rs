@@ -512,16 +512,113 @@ pub fn with_submenus_nested<'a>(
         .into()
 }
 
-/// How wide the submenus beside a menu of `items` reach at most: the
-/// widest submenu, and the widest of its own beside it.
+/// How wide the submenus beside a menu of `items` reach: the widest
+/// submenu, and beside it the open one's own, level after level.
 pub fn flyout_width(items: &[Item]) -> f32 {
+    let widest = items
+        .iter()
+        .filter_map(|it| match it {
+            Item::Submenu { items, .. } => Some(width(items)),
+            _ => None,
+        })
+        .fold(0.0_f32, f32::max);
+    let deeper = items
+        .iter()
+        .find_map(|it| match it {
+            Item::Submenu {
+                items, open: true, ..
+            } => Some(flyout_width(items)),
+            _ => None,
+        })
+        .unwrap_or(0.0);
+    widest + deeper
+}
+
+/// The rows a menu shows at most in `room` px of height.
+pub fn rows_within(room: f32) -> usize {
+    ((room - 2.0 * km::MENU_PAD_Y - 2.0 * km::LINE) / km::MENU_ITEM_H)
+        .floor()
+        .max(3.0) as usize
+}
+
+/// A list longer than `max` rows (submenus' too) shows its first ones, a
+/// separator and a `more` submenu with the rest, which is cut the same way.
+pub fn with_more(items: Vec<Item>, max: usize, more: &str) -> Vec<Item> {
+    let max = max.max(3);
+    let mut items: Vec<Item> = items
+        .into_iter()
+        .map(|it| match it {
+            Item::Submenu {
+                label,
+                icon,
+                open,
+                on_open,
+                items,
+            } => Item::Submenu {
+                label,
+                icon,
+                open,
+                on_open,
+                items: with_more(items, max, more),
+            },
+            it => it,
+        })
+        .collect();
+    if items.len() <= max {
+        return items;
+    }
+    let rest = items.split_off(max - 2);
+    items.push(Item::Separator);
+    items.push(Item::submenu(
+        more.to_string(),
+        Message::Noop,
+        with_more(rest, max, more),
+    ));
+    items
+}
+
+/// Each submenu of `items`, at every depth, opens with `on_open(level,
+/// index)` and is open when `open` names it: `open[level]` is the index of
+/// the open submenu's row at that level.
+pub fn wire(items: &mut [Item], open: &[usize], on_open: &dyn Fn(usize, usize) -> Message) {
+    fn walk(
+        items: &mut [Item],
+        level: usize,
+        open: &[usize],
+        on_open: &dyn Fn(usize, usize) -> Message,
+    ) {
+        for (index, it) in items.iter_mut().enumerate() {
+            if let Item::Submenu {
+                open: shown,
+                on_open: message,
+                items,
+                ..
+            } = it
+            {
+                if message.is_none() {
+                    continue;
+                }
+                *message = Some(Box::new(on_open(level, index)));
+                *shown = open.get(level) == Some(&index);
+                if *shown {
+                    walk(items, level + 1, open, on_open);
+                }
+            }
+        }
+    }
+    walk(items, 0, open, on_open);
+}
+
+/// How many levels of submenus `items` hold below them.
+pub fn depth(items: &[Item]) -> usize {
     items
         .iter()
         .filter_map(|it| match it {
-            Item::Submenu { items, .. } => Some(width(items) + flyout_width(items)),
+            Item::Submenu { items, .. } => Some(1 + depth(items)),
             _ => None,
         })
-        .fold(0.0_f32, f32::max)
+        .max()
+        .unwrap_or(0)
 }
 
 /// Height of one item's row.

@@ -59,20 +59,66 @@ pub const SUB_TOOLBARS: usize = 1;
 pub const SUB_SIZE: usize = 2;
 pub const SUB_WORKSPACES: usize = 3;
 
-/// The menu's items, on `toolbar` (`None`: an empty band); `sub` is the
-/// open submenu (one of the `SUB_` indices).
+/// The first word of a toolbar's title: toolbars that share it are
+/// bundled under it.
+fn first_word(title: &str) -> String {
+    title
+        .split(|c: char| c.is_whitespace() || c == '(')
+        .find(|w| !w.is_empty())
+        .unwrap_or(title)
+        .to_string()
+}
+
+/// A group's toolbars, A to Z; those whose titles start with the same word
+/// in a submenu of that word, also A to Z.
+fn bundled(list: Vec<(String, String)>, toggle: &dyn Fn(String, String) -> Item) -> Vec<Item> {
+    let mut list = list;
+    list.sort_by_key(|(_, title)| title.to_lowercase());
+    let mut bundles: Vec<(String, Vec<(String, String)>)> = Vec::new();
+    for (alias, title) in list {
+        let word = first_word(&title);
+        match bundles
+            .iter_mut()
+            .find(|(w, _)| w.eq_ignore_ascii_case(&word))
+        {
+            Some((_, tools)) => tools.push((alias, title)),
+            None => bundles.push((word, vec![(alias, title)])),
+        }
+    }
+    let mut out: Vec<(String, Item)> = bundles
+        .into_iter()
+        .map(|(word, mut tools)| {
+            if tools.len() == 1 {
+                let (alias, title) = tools.remove(0);
+                (title.to_lowercase(), toggle(alias, title))
+            } else {
+                let rows = tools.into_iter().map(|(a, t)| toggle(a, t)).collect();
+                (
+                    word.to_lowercase(),
+                    Item::submenu(word, Message::Noop, rows),
+                )
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out.into_iter().map(|(_, item)| item).collect()
+}
+
+/// The menu's items, on `toolbar` (`None`: an empty band); `open` holds the
+/// open submenus level by level (the first one of the `SUB_` indices), and
+/// no list is longer than `max_rows` (the rest goes under More).
 pub fn items(
     groups: Vec<(String, Vec<(String, String)>)>,
     layout: &ToolbarLayout,
     state: &MenuState,
     toolbar: Option<String>,
-    sub: Option<usize>,
-    group: Option<usize>,
+    open: &[usize],
+    max_rows: usize,
 ) -> Vec<Item> {
     let msg = |m: Msg| Message::Toolbars(m);
-    let submenu = |label: String, index: usize, rows: Vec<Item>| {
-        Item::submenu(label, msg(Msg::MenuSub(Some(index))), rows).open(sub == Some(index))
-    };
+    // Opened and shown by `wire` below.
+    let submenu =
+        |label: String, _index: usize, rows: Vec<Item>| Item::submenu(label, Message::Noop, rows);
     let panels = state
         .panels
         .iter()
@@ -81,20 +127,13 @@ pub fn items(
         })
         .collect();
     // The toolbars: a submenu of each customization group's.
-    let toggles = |list: Vec<(String, String)>| -> Vec<Item> {
-        list.into_iter()
-            .map(|(alias, title)| {
-                Item::new(title, msg(Msg::ToggleShown(alias.clone())))
-                    .mark(Mark::Check(layout.is_shown(&alias)))
-            })
-            .collect()
+    let toggle = |alias: String, title: String| {
+        let shown = layout.is_shown(&alias);
+        Item::new(title, msg(Msg::ToggleShown(alias))).mark(Mark::Check(shown))
     };
     let mut toolbars: Vec<Item> = groups
         .into_iter()
-        .enumerate()
-        .map(|(k, (name, list))| {
-            Item::submenu(name, msg(Msg::MenuGroup(Some(k))), toggles(list)).open(group == Some(k))
-        })
+        .map(|(name, list)| Item::submenu(name, Message::Noop, bundled(list, &toggle)))
         .collect();
     toolbars.push(Item::Separator);
     toolbars.push(Item::Heading(crate::tr!("toolbar", "menu-lock")));
@@ -155,7 +194,7 @@ pub fn items(
     if state.lockui > 0 {
         toolbars_row = toolbars_row.icon(crate::icon_assets::LOCK);
     }
-    vec![
+    let items = vec![
         submenu(crate::tr!("toolbar", "menu-panels"), SUB_PANELS, panels),
         toolbars_row,
         submenu(crate::tr!("toolbar", "menu-size"), SUB_SIZE, sizes),
@@ -184,7 +223,13 @@ pub fn items(
             crate::tr!("toolbar", "menu-customize"),
             msg(Msg::Customize(toolbar)),
         ),
-    ]
+    ];
+    let mut items =
+        crate::ui::kit::menu::with_more(items, max_rows, &crate::tr!("toolbar", "menu-more"));
+    crate::ui::kit::menu::wire(&mut items, open, &|level, row| {
+        msg(Msg::MenuAt(level, Some(row)))
+    });
+    items
 }
 
 /// The menu at `at` in a window `area` big, over a layer that closes it.
@@ -202,13 +247,13 @@ pub fn popup<'a>(items: Vec<Item>, at: Point, area: Size) -> Element<'a, Message
         .on_press(close.clone())
         .on_right_press(close.clone());
     let room = area.height - y;
-    // Coming onto another row closes the open submenu, not the menu.
-    let leave_sub = Message::Toolbars(Msg::MenuSub(None));
-    let leave_group = Message::Toolbars(Msg::MenuGroup(None));
+    // Coming onto another row closes the submenu open from its level,
+    // not the menu.
+    let closes = (0..=crate::ui::kit::menu::depth(&items))
+        .map(|level| Message::Toolbars(Msg::MenuAt(level, None)))
+        .collect();
     let menu = container(crate::ui::kit::menu::with_submenus_nested(
-        items,
-        vec![leave_sub, leave_group],
-        room,
+        items, closes, room,
     ))
     .width(Length::Fill)
     .height(Length::Fill)
@@ -388,7 +433,7 @@ mod tests {
         let sent: Vec<Message> = ui.into_messages().collect();
         assert!(sent
             .iter()
-            .any(|m| matches!(m, Message::Toolbars(Msg::MenuSub(None)))));
+            .any(|m| matches!(m, Message::Toolbars(Msg::MenuAt(0, None)))));
         assert!(!sent
             .iter()
             .any(|m| matches!(m, Message::Toolbars(Msg::MenuClose))));
@@ -404,8 +449,9 @@ mod tests {
         ];
         let layout = ToolbarLayout::default();
         let state = MenuState::default();
-        let toolbars = |groups, group| {
-            let items = items(groups, &layout, &state, None, Some(SUB_TOOLBARS), group);
+        let toolbars = |groups, group: Option<usize>| {
+            let open: Vec<usize> = std::iter::once(SUB_TOOLBARS).chain(group).collect();
+            let items = items(groups, &layout, &state, None, &open, 40);
             match items.into_iter().nth(SUB_TOOLBARS) {
                 Some(Item::Submenu { items, .. }) => items,
                 _ => panic!("the Toolbars submenu"),
@@ -430,11 +476,59 @@ mod tests {
         assert!(matches!(&one[0], Item::Submenu { label, .. } if label == "OCS"));
         assert!(matches!(&one[1], Item::Separator));
         // Laid out with both submenus open, it does not panic.
-        let all = items(groups, &layout, &state, None, Some(SUB_TOOLBARS), Some(1));
+        let all = items(groups, &layout, &state, None, &[SUB_TOOLBARS, 1], 40);
         let _ = iced_test::simulator::Simulator::with_size(
             iced::Settings::default(),
             (900.0, 400.0),
             popup(all, Point::new(20.0, 20.0), Size::new(900.0, 400.0)),
         );
+    }
+
+    /// A group's toolbars come A to Z, those that start with the same word
+    /// in a submenu of it; a list too long ends in More with the rest.
+    #[test]
+    fn toolbars_are_sorted_bundled_and_cut_with_more() {
+        let titles = [
+            "Zoom",
+            "Assembly Explode",
+            "Draw",
+            "Assembly",
+            "Arcs",
+            "Assembly Insert",
+            "Zoom (Standard)",
+            "Circles",
+            "Edit",
+            "Fillet",
+            "Hatch",
+        ];
+        let list = titles
+            .iter()
+            .map(|t| (format!("TB_{t}"), t.to_string()))
+            .collect();
+        let toggle = |alias: String, title: String| Item::new(title, Message::Noop).tip(alias);
+        let label = |it: &Item| match it {
+            Item::Action { label, .. } | Item::Submenu { label, .. } => label.clone(),
+            Item::Separator => "-".into(),
+            Item::Heading(h) => h.clone(),
+        };
+        let rows = bundled(list, &toggle);
+        let names: Vec<String> = rows.iter().map(label).collect();
+        assert_eq!(
+            names,
+            ["Arcs", "Assembly", "Circles", "Draw", "Edit", "Fillet", "Hatch", "Zoom"]
+        );
+        let Item::Submenu { items, .. } = &rows[1] else {
+            panic!("the Assembly bundle");
+        };
+        let inside: Vec<String> = items.iter().map(label).collect();
+        assert_eq!(inside, ["Assembly", "Assembly Explode", "Assembly Insert"]);
+        // Cut at 5 rows: 3, a separator, More with the rest, cut again.
+        let cut = crate::ui::kit::menu::with_more(rows, 5, "More");
+        let names: Vec<String> = cut.iter().map(label).collect();
+        assert_eq!(names, ["Arcs", "Assembly", "Circles", "-", "More"]);
+        let Item::Submenu { items: more, .. } = &cut[4] else {
+            panic!("More");
+        };
+        assert_eq!(more.len(), 5);
     }
 }

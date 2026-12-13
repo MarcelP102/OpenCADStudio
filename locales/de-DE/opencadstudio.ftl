@@ -9906,6 +9906,7 @@ toolbar =
     .size-extra-large = Sehr groß
     .menu-lock = Werkzeugkästen sperren
     .menu-reset = Werkzeugkästen zurücksetzen
+    .menu-more = More
     .lock-docked = Verankerte Werkzeugkästen
     .lock-floating = Unverankerte Werkzeugkästen
     .menu-customize = Anpassen…

@@ -569,21 +569,16 @@ impl OpenCADStudio {
                 self.toolbars_ui.menu = Some(crate::ui::toolbars::ToolbarMenu {
                     at,
                     toolbar,
-                    sub: None,
-                    group: None,
+                    open: Vec::new(),
                 });
             }
-            Msg::MenuSub(sub) => {
+            Msg::MenuAt(level, row) => {
                 if let Some(menu) = self.toolbars_ui.menu.as_mut() {
-                    if menu.sub != sub {
-                        menu.group = None;
+                    // Coming back onto the open row keeps what hangs from it.
+                    if row.is_none() || menu.open.get(level) != row.as_ref() {
+                        menu.open.truncate(level);
+                        menu.open.extend(row);
                     }
-                    menu.sub = sub;
-                }
-            }
-            Msg::MenuGroup(group) => {
-                if let Some(menu) = self.toolbars_ui.menu.as_mut() {
-                    menu.group = group;
                 }
             }
             Msg::MenuClose => self.toolbars_ui.menu = None,

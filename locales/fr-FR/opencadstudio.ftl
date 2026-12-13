@@ -9908,6 +9908,7 @@ toolbar =
     .size-extra-large = Très grande
     .menu-lock = Verrouiller les barres d'outils
     .menu-reset = Réinitialiser les barres d'outils
+    .menu-more = More
     .lock-docked = Barres ancrées
     .lock-floating = Barres flottantes
     .menu-customize = Personnaliser…

@@ -9910,6 +9910,7 @@ toolbar =
     .size-extra-large = Bardzo duży
     .menu-lock = Zablokuj paski
     .menu-reset = Przywróć paski narzędzi
+    .menu-more = More
     .lock-docked = Zadokowane paski
     .lock-floating = Pływające paski
     .menu-customize = Dostosuj…

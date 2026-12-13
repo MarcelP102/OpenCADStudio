@@ -9914,6 +9914,7 @@ toolbar =
     .size-extra-large = Extra velká
     .menu-lock = Zamknout panely
     .menu-reset = Obnovit panely nástrojů
+    .menu-more = More
     .lock-docked = Ukotvené panely
     .lock-floating = Plovoucí panely
     .menu-customize = Přizpůsobit…

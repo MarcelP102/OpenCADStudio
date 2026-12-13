@@ -9911,6 +9911,7 @@ toolbar =
     .size-extra-large = كبير جدًا
     .menu-lock = قفل أشرطة الأدوات
     .menu-reset = إعادة تعيين أشرطة الأدوات
+    .menu-more = More
     .lock-docked = أشرطة الأدوات المثبتة
     .lock-floating = أشرطة الأدوات العائمة
     .menu-customize = تخصيص…

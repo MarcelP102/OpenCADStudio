@@ -9908,6 +9908,7 @@ toolbar =
     .size-extra-large = Πολύ μεγάλο
     .menu-lock = Κλείδωμα γραμμών εργαλείων
     .menu-reset = Επαναφορά γραμμών εργαλείων
+    .menu-more = More
     .lock-docked = Προσαρτημένες γραμμές
     .lock-floating = Κινητές γραμμές
     .menu-customize = Προσαρμογή…

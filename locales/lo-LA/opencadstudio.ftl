@@ -9899,6 +9899,7 @@ toolbar =
     .size-extra-large = ໃຫຍ່ພິເສດ
     .menu-lock = ລັອກແຖບເຄື່ອງມື
     .menu-reset = ຕັ້ງແຖບເຄື່ອງມືຄືນໃໝ່
+    .menu-more = More
     .lock-docked = ແຖບເຄື່ອງມືທີ່ຕິດຢູ່
     .lock-floating = ແຖບເຄື່ອງມືລອຍ
     .menu-customize = ປັບແຕ່ງ…

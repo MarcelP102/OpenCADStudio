@@ -9908,6 +9908,7 @@ toolbar =
     .size-extra-large = Много голям
     .menu-lock = Заключване на лентите
     .menu-reset = Възстановяване на лентите с инструменти
+    .menu-more = More
     .lock-docked = Закачени ленти
     .lock-floating = Плаващи ленти
     .menu-customize = Персонализиране…

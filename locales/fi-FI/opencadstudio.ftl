@@ -9905,6 +9905,7 @@ toolbar =
     .size-extra-large = Erittäin suuri
     .menu-lock = Lukitse työkalurivit
     .menu-reset = Palauta työkalurivit
+    .menu-more = More
     .lock-docked = Kiinnitetyt työkalurivit
     .lock-floating = Kelluvat työkalurivit
     .menu-customize = Mukauta…

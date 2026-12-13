@@ -9897,6 +9897,7 @@ toolbar =
     .size-extra-large = 매우 크게
     .menu-lock = 도구막대 잠금
     .menu-reset = 도구막대 재설정
+    .menu-more = More
     .lock-docked = 고정된 도구막대
     .lock-floating = 부동 도구막대
     .menu-customize = 사용자화…

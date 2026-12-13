@@ -9886,6 +9886,7 @@ toolbar =
     .size-extra-large = Extra nagy
     .menu-lock = Eszköztárak zárolása
     .menu-reset = Eszköztárak visszaállítása
+    .menu-more = More
     .lock-docked = Rögzített eszköztárak
     .lock-floating = Lebegő eszköztárak
     .menu-customize = Testreszabás…

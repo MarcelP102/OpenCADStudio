@@ -161,8 +161,8 @@ impl OpenCADStudio {
                 &layout,
                 &self.toolbar_menu_state(),
                 menu.toolbar.clone(),
-                menu.sub,
-                menu.group,
+                &menu.open,
+                crate::ui::kit::menu::rows_within(self.win_size.1),
             );
             layers.push(crate::ui::toolbars::menu::popup(
                 items,

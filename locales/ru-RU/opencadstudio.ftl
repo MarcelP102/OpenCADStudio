@@ -9912,6 +9912,7 @@ toolbar =
     .size-extra-large = Очень крупный
     .menu-lock = Закрепить панели
     .menu-reset = Сбросить панели инструментов
+    .menu-more = More
     .lock-docked = Закреплённые панели
     .lock-floating = Плавающие панели
     .menu-customize = Адаптация…

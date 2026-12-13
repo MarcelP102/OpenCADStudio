@@ -9896,6 +9896,7 @@ toolbar =
     .size-extra-large = बहुत बड़ा
     .menu-lock = टूलबार लॉक करें
     .menu-reset = टूलबार रीसेट करें
+    .menu-more = More
     .lock-docked = डॉक किए गए टूलबार
     .lock-floating = फ़्लोटिंग टूलबार
     .menu-customize = अनुकूलित करें…

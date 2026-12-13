@@ -575,8 +575,8 @@ mod right_click_menu {
             &layout,
             &state,
             Some("draw".into()),
-            Some(SUB_TOOLBARS),
-            Some(0),
+            &[SUB_TOOLBARS, 0],
+            100,
         );
         let labels: Vec<String> = menu
             .iter()
@@ -605,14 +605,17 @@ mod right_click_menu {
             panic!("the Toolbars submenu");
         };
         assert!(open);
-        // A submenu per group, then the locks: all their rows.
-        let rows: Vec<&Item> = rows
-            .iter()
-            .flat_map(|row| match row {
-                Item::Submenu { items, .. } => items.iter().collect::<Vec<_>>(),
-                row => vec![row],
-            })
-            .collect();
+        // A submenu per group (bundles in it), then the locks: all rows.
+        fn flat(items: &[Item]) -> Vec<&Item> {
+            items
+                .iter()
+                .flat_map(|row| match row {
+                    Item::Submenu { items, .. } => flat(items),
+                    row => vec![row],
+                })
+                .collect()
+        }
+        let rows = flat(rows);
         let ticked: Vec<&str> = rows
             .iter()
             .copied()

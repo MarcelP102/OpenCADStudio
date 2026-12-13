@@ -9886,6 +9886,7 @@ toolbar =
     .size-extra-large = 特大
     .menu-lock = ツールバーをロック
     .menu-reset = ツールバーをリセット
+    .menu-more = More
     .lock-docked = ドッキングされたツールバー
     .lock-floating = フローティング ツールバー
     .menu-customize = カスタマイズ…

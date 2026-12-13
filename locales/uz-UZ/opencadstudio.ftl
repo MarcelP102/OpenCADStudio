@@ -9907,6 +9907,7 @@ toolbar =
     .size-extra-large = Juda katta
     .menu-lock = Panellarni qulflash
     .menu-reset = Asboblar panellarini tiklaş
+    .menu-more = More
     .lock-docked = Biriktirilgan panellar
     .lock-floating = Suzuvchi panellar
     .menu-customize = Moslash…
