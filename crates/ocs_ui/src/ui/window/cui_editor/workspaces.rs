@@ -294,6 +294,7 @@ pub fn tree_rows<'a>(ctx: &Ctx<'a>, out: &mut Vec<Element<'a, Message>>) {
         out.push(super::tree::drop_target(
             ctx,
             row_line(ctx, label, 2, target.clone())
+                .shown(entry.display)
                 .muted(!entry.display)
                 .fold(open, edit(WsEdit::Fold(key)))
                 .view(),
@@ -326,7 +327,9 @@ fn list_rows<'a>(ctx: &Ctx<'a>, workspace: &'a Workspace, out: &mut Vec<Element<
             let (label, known) = entry_label(ctx, workspace, which, index);
             let shown = ref_shown(ctx.cui, workspace, which, index);
             let target = TreeTarget::WsItem(name.clone(), which, index);
-            let mut row = row_line(ctx, label, 4, target.clone()).muted(!known || !shown);
+            let mut row = row_line(ctx, label, 4, target.clone())
+                .shown(shown)
+                .muted(!known || !shown);
             if let Some(found) = entry_target(ctx, workspace, which, index) {
                 row = row.on_double_click(msg(Msg::Reveal(found)));
             }

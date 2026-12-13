@@ -18,6 +18,7 @@ pub struct TreeRow<'a> {
     selected: bool,
     active: bool,
     muted: bool,
+    shown: Option<bool>,
     on_press: Option<Message>,
     on_double_click: Option<Message>,
     on_right_press: Option<Message>,
@@ -35,6 +36,7 @@ pub fn tree_row<'a>(label: impl Into<String>) -> TreeRow<'a> {
         selected: false,
         active: true,
         muted: false,
+        shown: None,
         on_press: None,
         on_double_click: None,
         on_right_press: None,
@@ -92,6 +94,13 @@ impl<'a> TreeRow<'a> {
         self
     }
 
+    /// A dot before the label when `shown`, none when the element is set
+    /// not to show: the label stays readable either way.
+    pub fn shown(mut self, shown: bool) -> Self {
+        self.shown = Some(shown);
+        self
+    }
+
     /// Send `message` when the row is pressed.
     pub fn on_press(mut self, message: Message) -> Self {
         self.on_press = Some(message);
@@ -135,6 +144,14 @@ impl<'a> TreeRow<'a> {
         }
         if let Some(icon) = self.icon {
             cells = cells.push(container(icon).padding(Padding::ZERO.right(km::TOOL_GAP)));
+        }
+        if let Some(shown) = self.shown {
+            let dot = if shown { "•" } else { "" };
+            cells = cells.push(
+                container(label(dot).size(text::UI).line_height(text::line()))
+                    .width(Length::Fixed(km::INDENT))
+                    .center_x(Length::Fixed(km::INDENT)),
+            );
         }
         let muted = self.muted;
         cells = cells.push(
