@@ -1,6 +1,5 @@
 //! The toolbars' right-click menu: the palettes, the
-//! toolbars (a tick at each shown; with partial files loaded, a submenu
-//! per customization group),
+//! toolbars (a submenu per customization group, a tick at each shown),
 //! the toolbar size, the workspaces, the menu bar and status bar, Clean
 //! Screen and Customize…; and the widget that opens it.
 
@@ -81,7 +80,7 @@ pub fn items(
             Item::new(title.clone(), msg(Msg::TogglePanel(*id))).mark(Mark::Check(*open))
         })
         .collect();
-    // The toolbars; with more customization groups, a submenu of each.
+    // The toolbars: a submenu of each customization group's.
     let toggles = |list: Vec<(String, String)>| -> Vec<Item> {
         list.into_iter()
             .map(|(alias, title)| {
@@ -90,19 +89,13 @@ pub fn items(
             })
             .collect()
     };
-    let mut toolbars = Vec::new();
-    if groups.len() > 1 {
-        for (k, (name, list)) in groups.into_iter().enumerate() {
-            toolbars.push(
-                Item::submenu(name, msg(Msg::MenuGroup(Some(k))), toggles(list))
-                    .open(group == Some(k)),
-            );
-        }
-    } else {
-        for (_, list) in groups {
-            toolbars.extend(toggles(list));
-        }
-    }
+    let mut toolbars: Vec<Item> = groups
+        .into_iter()
+        .enumerate()
+        .map(|(k, (name, list))| {
+            Item::submenu(name, msg(Msg::MenuGroup(Some(k))), toggles(list)).open(group == Some(k))
+        })
+        .collect();
     toolbars.push(Item::Separator);
     toolbars.push(Item::Heading(crate::tr!("toolbar", "menu-lock")));
     let on = |bit: i16| state.lockui > 0 && state.lockui & bit != 0;
@@ -401,8 +394,8 @@ mod tests {
             .any(|m| matches!(m, Message::Toolbars(Msg::MenuClose))));
     }
 
-    /// With a partial file loaded, Toolbars lists the groups first, each a
-    /// submenu of its toolbars; with none, the toolbars themselves.
+    /// Toolbars lists the groups first, each a submenu of its toolbars;
+    /// also when there is only the main one.
     #[test]
     fn toolbars_are_grouped_by_file() {
         let groups = vec![
@@ -433,8 +426,9 @@ mod tests {
             }
             _ => panic!("ET's toolbars"),
         }
-        let flat = toolbars(groups[..1].to_vec(), None);
-        assert!(matches!(&flat[0], Item::Action { label, .. } if label == "Draw"));
+        let one = toolbars(groups[..1].to_vec(), None);
+        assert!(matches!(&one[0], Item::Submenu { label, .. } if label == "OCS"));
+        assert!(matches!(&one[1], Item::Separator));
         // Laid out with both submenus open, it does not panic.
         let all = items(groups, &layout, &state, None, Some(SUB_TOOLBARS), Some(1));
         let _ = iced_test::simulator::Simulator::with_size(

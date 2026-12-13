@@ -52,13 +52,18 @@ fn a_partial_file_shows_as_a_group_of_its_own() {
         let toolbar = ui.find("My toolbar").expect("its toolbar").bounds();
         assert!(toolbar.y > group.y, "the toolbar shows under its group");
     }
-    // A file holds menus and ribbon tabs too: its group shows on Menus
-    // and Ribbon, empty, as a file just made does; not on a page of what
+    // A file holds menus, ribbon tabs and workspaces too: its group shows
+    // on Menus, Ribbon and Workspaces, empty, as a file just made does; not on a page of what
     // a file does not hold.
     send(&mut app, Msg::Tab(Tab::Menus));
     assert!(window(&app).find("MYTOOLS").is_ok(), "its group on Menus");
     send(&mut app, Msg::Tab(Tab::Ribbon));
     assert!(window(&app).find("MYTOOLS").is_ok(), "its group on Ribbon");
+    send(&mut app, Msg::Tab(Tab::Workspaces));
+    assert!(
+        window(&app).find("MYTOOLS").is_ok(),
+        "its group on Workspaces"
+    );
     send(&mut app, Msg::Tab(Tab::Qat));
     assert!(window(&app).find("MYTOOLS").is_err(), "no group on the QAT");
 }

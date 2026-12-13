@@ -235,7 +235,7 @@ fn partial_files<'a, 'c>(ctx: &'c Ctx<'a>) -> impl DoubleEndedIterator<Item = &'
 
 /// The partial file an element of `node` (in effect, by its alias or its
 /// name) comes from; `None` for the main file and the user's own.
-fn owner<'a>(ctx: &Ctx<'a>, node: Node, key: &str) -> Option<&'a str> {
+pub(super) fn owner<'a>(ctx: &Ctx<'a>, node: Node, key: &str) -> Option<&'a str> {
     partial_files(ctx)
         .rev()
         .find(|partial| {
@@ -306,6 +306,7 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
                     | Node::ShortcutMenus
                     | Node::RibbonTabs
                     | Node::RibbonPanels
+                    | Node::Workspaces
             )
         });
         if !adds && !holds {
@@ -411,11 +412,7 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
                     ));
                 }
             }
-            Node::Workspaces => {
-                if group.is_none() {
-                    super::workspaces::tree_rows(ctx, rows);
-                }
-            }
+            Node::Workspaces => super::workspaces::tree_rows(ctx, group, rows),
             Node::ShortcutMenus => {
                 for menu in shortcut_menus(ctx.cui)
                     .into_iter()

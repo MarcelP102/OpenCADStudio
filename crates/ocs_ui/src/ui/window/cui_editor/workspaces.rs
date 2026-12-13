@@ -5,7 +5,7 @@
 use iced::widget::text_input;
 use iced::Element;
 
-use super::{msg, Ctx, Dialog, Msg, TitleFor, ToolDraft, TreeTarget};
+use super::{msg, Ctx, Dialog, Msg, Node, TitleFor, ToolDraft, TreeTarget};
 use crate::ui::cui::edit_workspace::{ref_shown, WsList};
 use crate::ui::cui::{
     ButtonSize, CuiFile, PanelState, ToolbarPos, Tristate, Workspace, WsListEntry, WsPanel,
@@ -269,9 +269,27 @@ fn row_line<'a>(ctx: &Ctx<'a>, label: String, depth: u16, target: TreeTarget) ->
 }
 
 /// The tree's rows under Workspaces.
-pub fn tree_rows<'a>(ctx: &Ctx<'a>, out: &mut Vec<Element<'a, Message>>) {
-    for (index, entry) in ctx.cui.switch_list().into_iter().enumerate() {
+pub fn tree_rows<'a>(ctx: &Ctx<'a>, group: Option<&str>, out: &mut Vec<Element<'a, Message>>) {
+    let list = ctx.cui.switch_list();
+    // Each file's workspaces under its own name; a separator shows with
+    // the workspace after it.
+    let owner = |name: &str| super::tree::owner(ctx, Node::Workspaces, name);
+    let next_owner = |from: usize| {
+        list[from..]
+            .iter()
+            .find(|e| !e.is_separator())
+            .map(|e| owner(&e.name))
+    };
+    for (index, entry) in list.iter().cloned().enumerate() {
         let target = TreeTarget::WsEntry(index);
+        let mine = if entry.is_separator() {
+            group.is_none() && next_owner(index) == Some(None)
+        } else {
+            owner(&entry.name) == group
+        };
+        if !mine {
+            continue;
+        }
         if entry.is_separator() {
             out.push(super::tree::drop_target(
                 ctx,
