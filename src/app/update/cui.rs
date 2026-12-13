@@ -132,6 +132,18 @@ impl OpenCADStudio {
         self.migrate_user_commands();
         self.migrate_ribbon_panels();
         self.cui_changed();
+        // The workspace in use is gone: the one in its place shows as it
+        // says (its ribbon, menu bar and panels), not as the old one left
+        // the screen.
+        if !self.prefs.workspace.is_empty()
+            && self
+                .cui
+                .resolved()
+                .workspace(&self.prefs.workspace)
+                .is_none()
+        {
+            let _ = self.set_workspace(&self.workspace_name());
+        }
         for problem in loaded.problems {
             self.command_line
                 .push_error(&crate::tr!("cui", "read-failed", problem = problem));

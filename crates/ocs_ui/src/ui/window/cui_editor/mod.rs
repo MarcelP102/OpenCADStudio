@@ -220,8 +220,9 @@ pub enum TreeTarget {
     PanelPart(String, crate::ui::cui::ribbon::Part),
     /// The Workspaces node.
     WsRoot,
-    /// The Ribbon page's Tabs or Panels node, of the main group.
-    RibbonNode(Node),
+    /// The Ribbon page's Tabs or Panels node, of the main group (`None`)
+    /// or a partial file's.
+    RibbonNode(Node, Option<String>),
     /// Entry `n` of the switch list: a workspace or a separator.
     WsEntry(usize),
     /// A list of workspace `name`.

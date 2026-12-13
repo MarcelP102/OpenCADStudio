@@ -1436,3 +1436,41 @@ mod toolbar_ids {
         assert_eq!(user.toolbars[0].uid, "tbMyBar");
     }
 }
+
+/// Taking the switch list back to the files' own, then saving and reading
+/// the user's file again, keeps every workspace: what the list knew of went
+/// with it (it once stayed, and every workspace but the user's own read as
+/// taken out).
+#[test]
+fn a_reverted_switch_list_keeps_every_workspace_after_a_restart() {
+    let main = main_cui().clone();
+    let names = |cui: &merge::Cui| -> Vec<String> {
+        cui.resolved()
+            .workspaces
+            .iter()
+            .map(|w| w.name.clone())
+            .collect()
+    };
+    let all = names(&merge::Cui::new(main.clone(), vec![], CuiFile::default()));
+    assert!(all.len() > 2);
+    // The user takes the first one out, and keeps a workspace of their own.
+    let mut user = CuiFile::default();
+    let resolved = merge::Cui::new(main.clone(), vec![], user.clone())
+        .resolved()
+        .clone();
+    edit_workspace::remove_entry(&mut user, &resolved, 0).expect("removed");
+    user.workspaces.push(Workspace::named("Mine", "wsMine"));
+    // Then puts the list back.
+    changes::revert(&mut user, &main, &changes::Part::SwitchList);
+    let again = read(&write(&user)).expect("the user's file");
+    let back = names(&merge::Cui::new(main.clone(), vec![], again));
+    for name in &all[1..] {
+        assert!(back.contains(name), "{name} is gone: {back:?}");
+    }
+    // Written without a list of its own, the old file still reads whole.
+    let mut old = user.clone();
+    old.workspace_known = vec!["wsRibbon".into(), "wsClassic".into()];
+    let again = read(&write(&old)).expect("the user's file");
+    let back = names(&merge::Cui::new(main, vec![], again));
+    assert!(back.iter().any(|n| n == "Ribbon") && back.iter().any(|n| n == "Classic"));
+}

@@ -27,6 +27,8 @@ pub enum RibbonEdit {
     Fold(String),
     NewPanel,
     NewTab,
+    /// A new panel (`false`) or tab (`true`) in partial file `group`.
+    NewIn(String, bool),
     NewRow,
     NewSubPanel,
     AddFlyout,
@@ -422,11 +424,26 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
         // The main file's row only loads or starts a partial file (added
         // by the caller); its Tabs and Panels make new ones.
         TreeTarget::Group if ctx.state.node.tab() == super::Tab::Ribbon => Vec::new(),
-        TreeTarget::RibbonNode(Node::RibbonPanels) => vec![
+        TreeTarget::RibbonNode(Node::RibbonPanels, None) => vec![
             item!("new-panel", RibbonEdit::NewPanel),
             item!("paste", RibbonEdit::Paste).enabled(paste_panel),
         ],
-        TreeTarget::RibbonNode(Node::RibbonTabs) => vec![item!("new-tab", RibbonEdit::NewTab)],
+        TreeTarget::RibbonNode(Node::RibbonTabs, None) => {
+            vec![item!("new-tab", RibbonEdit::NewTab)]
+        }
+        // A partial file's: a new one in that file.
+        TreeTarget::RibbonNode(node, Some(group)) => {
+            let tab = *node == Node::RibbonTabs;
+            let label = if tab {
+                crate::tr!("cui", "new-tab")
+            } else {
+                crate::tr!("cui", "new-panel")
+            };
+            vec![Item::new(
+                label,
+                edit(RibbonEdit::NewIn(group.clone(), tab)),
+            )]
+        }
         TreeTarget::RibbonTab(alias) => vec![
             item!("paste", RibbonEdit::Paste).enabled(paste_panel),
             Item::Separator,

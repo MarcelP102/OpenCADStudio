@@ -232,7 +232,7 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
         | TreeTarget::ShippedPanel(..)
         | TreeTarget::PanelPart(..)
         | TreeTarget::WsRoot
-        | TreeTarget::RibbonNode(_)
+        | TreeTarget::RibbonNode(..)
         | TreeTarget::WsEntry(_)
         | TreeTarget::WsNode(..)
         | TreeTarget::WsItem(..) => Vec::new(),

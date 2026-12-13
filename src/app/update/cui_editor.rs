@@ -822,7 +822,7 @@ impl OpenCADStudio {
             }
             Msg::TreeMenu(target) => {
                 let select = match &target {
-                    TreeTarget::Group | TreeTarget::Partial(_) | TreeTarget::RibbonNode(_) => None,
+                    TreeTarget::Group | TreeTarget::Partial(_) | TreeTarget::RibbonNode(..) => None,
                     TreeTarget::Toolbar(alias) => Some(Msg::SelectToolbar(alias.clone())),
                     TreeTarget::ToolbarItem(alias, index) => {
                         Some(Msg::SelectItem(alias.clone(), *index))

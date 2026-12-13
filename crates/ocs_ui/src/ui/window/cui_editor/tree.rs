@@ -346,14 +346,12 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
         ));
         let node_open = !ctx.state.folded.contains(&node_key);
         if !single {
-            // The main file's Ribbon Tabs and Panels make new ones; a
-            // partial file's take nothing new.
+            // The Ribbon's Tabs and Panels make new ones, in their file.
             let menu = match node {
                 Node::Workspaces => Some(TreeTarget::WsRoot),
-                Node::RibbonTabs | Node::RibbonPanels if group.is_none() => {
-                    Some(TreeTarget::RibbonNode(node))
+                Node::RibbonTabs | Node::RibbonPanels => {
+                    Some(TreeTarget::RibbonNode(node, group.map(str::to_string)))
                 }
-                Node::RibbonTabs | Node::RibbonPanels => None,
                 _ => Some(target.clone()),
             };
             let row = tree_row(node.label())

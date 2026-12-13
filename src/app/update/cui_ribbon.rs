@@ -396,6 +396,38 @@ impl OpenCADStudio {
                     self.set_ribbon_pick(Some(TreeTarget::RibbonPanel(alias)));
                 }
             }
+            RibbonEdit::NewIn(group, tab) => {
+                self.close_ribbon_menu();
+                let resolved = self.cui.resolved();
+                let title = if tab {
+                    crate::tr!("cui", "new-tab-title", n = resolved.ribbon_tabs.len() + 1)
+                } else {
+                    crate::tr!(
+                        "cui",
+                        "new-panel-title",
+                        n = resolved.ribbon_panels.len() + 1
+                    )
+                };
+                let made = self.edit_toolboxes(|files, resolved| {
+                    let file = files
+                        .partials
+                        .iter_mut()
+                        .find(|p| p.group.eq_ignore_ascii_case(&group))
+                        .ok_or(crate::ui::cui::edit::EditError::Missing)?;
+                    Ok(if tab {
+                        er::new_tab(file, resolved, &title)
+                    } else {
+                        er::new_panel(file, resolved, &title)
+                    })
+                });
+                if let Some(alias) = made {
+                    self.set_ribbon_pick(Some(if tab {
+                        TreeTarget::RibbonTab(alias)
+                    } else {
+                        TreeTarget::RibbonPanel(alias)
+                    }));
+                }
+            }
             RibbonEdit::NewTab => {
                 self.close_ribbon_menu();
                 let n = self.cui.resolved().ribbon_tabs.len() + 1;
@@ -670,6 +702,7 @@ impl OpenCADStudio {
             }
             RibbonEdit::NewPanel
             | RibbonEdit::NewTab
+            | RibbonEdit::NewIn(..)
             | RibbonEdit::NewRow
             | RibbonEdit::NewSubPanel
             | RibbonEdit::AddFlyout
@@ -776,6 +809,37 @@ mod tests {
 
     fn pick(app: &OpenCADStudio) -> Option<TreeTarget> {
         app.cui_editor.as_ref().and_then(|s| s.ribbon_pick.clone())
+    }
+
+    /// A partial file's Tabs and Panels make a new tab and panel in that
+    /// file, picked.
+    #[test]
+    fn a_partial_files_tabs_and_panels_take_new_ones() {
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        let _ = app.open_customize(None);
+        if let Some(draft) = app.cui_editor.as_mut().and_then(|s| s.draft.as_mut()) {
+            draft.cui.load_partial(crate::ui::cui::CuiFile {
+                group: "MINE".into(),
+                ..Default::default()
+            });
+        }
+        send(&mut app, Msg::Node(Node::RibbonPanels));
+        ribbon(&mut app, RibbonEdit::NewIn("MINE".into(), false));
+        let Some(TreeTarget::RibbonPanel(panel)) = pick(&app) else {
+            panic!("the new panel is picked");
+        };
+        ribbon(&mut app, RibbonEdit::NewIn("MINE".into(), true));
+        let Some(TreeTarget::RibbonTab(tab)) = pick(&app) else {
+            panic!("the new tab is picked");
+        };
+        let state = app.cui_editor.as_ref().expect("Customize");
+        let cui = &state.draft.as_ref().expect("a working copy").cui;
+        let mine = &cui.partials()[0];
+        assert!(mine.ribbon_panel(&panel).is_some());
+        assert!(mine.ribbon_tabs.iter().any(|t| t.alias == tab));
+        assert!(cui.user().ribbon_panels.is_empty() && cui.user().ribbon_tabs.is_empty());
     }
 
     /// A panel is made, a dragged command goes in, its style changes, it is

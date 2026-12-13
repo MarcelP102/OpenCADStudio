@@ -139,7 +139,14 @@ fn write_workspaces(out: &mut String, file: &CuiFile, depth: usize) {
         out,
         depth + 1,
         "WorkspaceConfigRoot",
-        &known_attr(&file.workspace_known),
+        // What a list knew of goes only with a list of the file's own: with
+        // the list its workspaces make, every other one would read as taken
+        // out.
+        &known_attr(if file.workspace_list.is_some() {
+            &file.workspace_known
+        } else {
+            &[]
+        }),
         false,
     );
     for entry in file.switch_list() {

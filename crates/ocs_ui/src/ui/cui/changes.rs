@@ -484,7 +484,11 @@ pub fn revert(user: &mut CuiFile, below: &CuiFile, part: &Part) {
         Part::Child(parent, id) => revert_child(user, below, parent, id),
         Part::MainFile | Part::Partial(_) => {}
         Part::Workspace(name) => user.workspaces.retain(|w| !same(&w.name, name)),
-        Part::SwitchList => user.workspace_list = None,
+        // Back to the files' own list, which leaves nothing out.
+        Part::SwitchList => {
+            user.workspace_list = None;
+            user.workspace_known.clear();
+        }
         Part::Toolbar(alias) => user.toolbars.retain(|t| !same(&t.alias, alias)),
         Part::Menu(alias) => user.menus.retain(|m| !same(&m.alias, alias)),
         Part::ShortcutMenu(alias) => user.shortcut_menus.retain(|m| !same(&m.alias, alias)),
