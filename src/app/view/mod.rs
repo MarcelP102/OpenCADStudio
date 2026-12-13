@@ -5133,6 +5133,7 @@ impl OpenCADStudio {
             shown_toolbars: self.shown_toolbar_aliases(),
             set: &self.ribbon.menu_set,
             diesel: self.menu_diesel(),
+            room: self.win_size.1,
         }
     }
 

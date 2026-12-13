@@ -69,9 +69,14 @@ fn first_word(title: &str) -> String {
         .to_string()
 }
 
-/// A group's toolbars, A to Z; those whose titles start with the same word
-/// in a submenu of that word, also A to Z.
-fn bundled(list: Vec<(String, String)>, toggle: &dyn Fn(String, String) -> Item) -> Vec<Item> {
+/// Toolbars (alias, title), A to Z; those whose titles start with the same
+/// word in a bundle of that word, also A to Z. `leaf` makes a toolbar's row,
+/// `bundle` a word's submenu of rows.
+pub fn bundle<T>(
+    list: Vec<(String, String)>,
+    leaf: &dyn Fn(String, String) -> T,
+    bundle: &dyn Fn(String, Vec<T>) -> T,
+) -> Vec<T> {
     let mut list = list;
     list.sort_by_key(|(_, title)| title.to_lowercase());
     let mut bundles: Vec<(String, Vec<(String, String)>)> = Vec::new();
@@ -85,23 +90,27 @@ fn bundled(list: Vec<(String, String)>, toggle: &dyn Fn(String, String) -> Item)
             None => bundles.push((word, vec![(alias, title)])),
         }
     }
-    let mut out: Vec<(String, Item)> = bundles
+    let mut out: Vec<(String, T)> = bundles
         .into_iter()
         .map(|(word, mut tools)| {
             if tools.len() == 1 {
                 let (alias, title) = tools.remove(0);
-                (title.to_lowercase(), toggle(alias, title))
+                (title.to_lowercase(), leaf(alias, title))
             } else {
-                let rows = tools.into_iter().map(|(a, t)| toggle(a, t)).collect();
-                (
-                    word.to_lowercase(),
-                    Item::submenu(word, Message::Noop, rows),
-                )
+                let rows = tools.into_iter().map(|(a, t)| leaf(a, t)).collect();
+                (word.to_lowercase(), bundle(word, rows))
             }
         })
         .collect();
     out.sort_by(|a, b| a.0.cmp(&b.0));
-    out.into_iter().map(|(_, item)| item).collect()
+    out.into_iter().map(|(_, row)| row).collect()
+}
+
+/// [`bundle`] as menu items.
+fn bundled(list: Vec<(String, String)>, toggle: &dyn Fn(String, String) -> Item) -> Vec<Item> {
+    bundle(list, toggle, &|word, rows| {
+        Item::submenu(word, Message::Noop, rows)
+    })
 }
 
 /// The menu's items, on `toolbar` (`None`: an empty band); `open` holds the

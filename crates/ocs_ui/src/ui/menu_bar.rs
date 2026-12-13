@@ -191,6 +191,8 @@ pub struct MenuContext<'a> {
     pub set: &'a MenuSet,
     /// The DIESEL labels (see [`diesel_labels`]) and their values now.
     pub diesel: Vec<(String, String)>,
+    /// The height the menus can hang down in: a longer list ends in More.
+    pub room: f32,
 }
 
 /// The menu bar, one pull-down per menu, as a row across the window.
@@ -231,13 +233,21 @@ fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Messa
                 }));
             }
             let rows: Vec<&Row> = rows.iter().chain(&extra).collect();
+            // The menu hangs from under its title.
+            let top = TITLE_H + 1.0;
             Item::with_menu(
                 Title::new(
                     container(text(shown_title(&def.title)).size(12))
                         .center_y(TITLE_H)
                         .padding([0, 9]),
                 ),
-                menu(&rows, 0.0),
+                menu(
+                    &rows,
+                    0.0,
+                    rows_within(context.room - top),
+                    top,
+                    context.room,
+                ),
             )
         })
         .collect::<Vec<_>>();
@@ -573,13 +583,63 @@ impl Row {
     }
 }
 
+/// The rows a menu shows at most in `room` px of height (at least 3).
+fn rows_within(room: f32) -> usize {
+    ((room - 2.0) / ENTRY_H).floor().max(3.0) as usize
+}
+
+/// Where a submenu of `len` rows from the row at `y` goes in a window
+/// `h` high: the most rows it shows and its top. It hangs down from the
+/// row; one that does not fit is moved up to end at the row, so it takes
+/// the side with more room.
+fn place(y: f32, len: usize, h: f32) -> (usize, f32) {
+    let (below, above) = (h - y, y + ENTRY_H);
+    let tall = |n: usize| n as f32 * ENTRY_H + 2.0;
+    if tall(len) <= below || below >= above {
+        (rows_within(below), y)
+    } else {
+        let max = rows_within(above);
+        (max, above - tall(len.min(max)))
+    }
+}
+
 /// A menu as wide as its widest row, `offset` from its title or item: a
 /// submenu overlaps its parent by their border, so the two share one line.
-fn menu<'a>(rows: &[&Row], offset: f32) -> Menu<'a, Message, Theme, Renderer> {
-    let width = rows.iter().map(|row| row.width()).fold(0.0, f32::max) + 2.0;
-    let items = rows
+/// A list longer than `max` rows shows its first ones, a separator and a
+/// More submenu with the rest, cut the same way; the menu's top is at `top`
+/// in a window `h` high, so its submenus can be cut to fit where they open.
+fn menu<'a>(
+    rows: &[&Row],
+    offset: f32,
+    max: usize,
+    top: f32,
+    h: f32,
+) -> Menu<'a, Message, Theme, Renderer> {
+    let (shown, rest) = if rows.len() > max {
+        rows.split_at(max - 2)
+    } else {
+        (rows, &[][..])
+    };
+    let more = crate::tr!("toolbar", "menu-more");
+    let mut width = shown.iter().map(|row| row.width()).fold(0.0, f32::max);
+    if !rest.is_empty() {
+        width = width.max(Row::Sub(more.clone(), Vec::new()).width());
+    }
+    let width = width + 2.0;
+    // Each row's top, for where its submenu opens.
+    let mut y = top + 1.0;
+    let mut at = |row: &Row| {
+        let here = y;
+        y += match row {
+            Row::Sep => km::MENU_SEPARATOR_H,
+            _ => ENTRY_H,
+        };
+        here
+    };
+    let mut items: Vec<Item<'a, Message, Theme, Renderer>> = shown
         .iter()
-        .map(|row| match row {
+        .map(|row| (at(row), row))
+        .map(|(row_y, row)| match row {
             Row::Cmd {
                 icon,
                 label,
@@ -593,15 +653,29 @@ fn menu<'a>(rows: &[&Row], offset: f32) -> Menu<'a, Message, Theme, Renderer> {
                 false,
             )),
             Row::Sep => Item::new(idle(separator())),
-            Row::Sub(label, rows) => Item::with_menu(
-                entry(None, label.clone(), String::new(), None, true),
-                menu(
-                    &rows.iter().collect::<Vec<_>>(),
-                    -crate::ui::icons::hairline(),
-                ),
-            ),
+            Row::Sub(label, rows) => {
+                let (max, top) = place(row_y, rows.len(), h);
+                Item::with_menu(
+                    entry(None, label.clone(), String::new(), None, true),
+                    menu(
+                        &rows.iter().collect::<Vec<_>>(),
+                        -crate::ui::icons::hairline(),
+                        max,
+                        top,
+                        h,
+                    ),
+                )
+            }
         })
         .collect();
+    if !rest.is_empty() {
+        items.push(Item::new(idle(separator())));
+        let (max, top) = place(y + km::MENU_SEPARATOR_H, rest.len(), h);
+        items.push(Item::with_menu(
+            entry(None, more, String::new(), None, true),
+            menu(rest, -crate::ui::icons::hairline(), max, top, h),
+        ));
+    }
     // The rows sit just inside the one-pixel border, with no room above the
     // first or below the last; the menu's edge lines up with its title.
     Menu::new(items)
@@ -652,22 +726,29 @@ fn rows(
             cui::MenuItem::Separator | cui::MenuItem::Kept(_) => Row::Sep,
             // The toolbar list: a tick at each toolbar on show; an entry
             // shows or hides its toolbar.
+            // A to Z, those that start with the same word bundled, as in
+            // the toolbars' right-click menu.
             cui::MenuItem::Sub(sub) if sub.generated == "toolbars" => Row::Sub(
                 shown_title(&sub.title),
-                toolbars
-                    .iter()
-                    .map(|(alias, title)| Row::Cmd {
+                crate::ui::toolbars::menu::bundle(
+                    toolbars
+                        .iter()
+                        // A toolbar's name has no mnemonic: its `&` stays.
+                        .map(|(alias, title)| (alias.clone(), crate::t!(title).into_owned()))
+                        .collect(),
+                    &|alias, title| Row::Cmd {
                         icon: shown
                             .iter()
-                            .any(|known| known.eq_ignore_ascii_case(alias))
+                            .any(|known| known.eq_ignore_ascii_case(&alias))
                             .then_some(crate::icon_assets::CHECK),
-                        label: shown_title(title),
+                        label: title,
                         tail: String::new(),
                         on_press: Some(Box::new(Message::Toolbars(
-                            crate::ui::toolbars::Msg::ToggleShown(alias.clone()),
+                            crate::ui::toolbars::Msg::ToggleShown(alias),
                         ))),
-                    })
-                    .collect(),
+                    },
+                    &Row::Sub,
+                ),
             ),
             cui::MenuItem::Sub(sub) => Row::Sub(
                 marked_title(&sub.title, diesel).0,
@@ -938,6 +1019,7 @@ mod tests {
             shown_toolbars: Vec::new(),
             set: &set,
             diesel: Vec::new(),
+            room: 600.0,
         };
         // In the title bar the menus take their own width, so the rest of
         // the row still moves the window; the row of its own spans it.
@@ -1005,6 +1087,22 @@ mod tests {
                 _ => None,
             })
             .expect("a Toolbars submenu");
+        // Bundles of the same first word come first: Draw holds Draw and
+        // Draw Order.
+        assert!(toolbars.iter().any(|row| matches!(
+            row,
+            super::Row::Sub(label, inner) if label == "Draw"
+                && inner.iter().any(|r| matches!(r, super::Row::Cmd { label, .. } if label == "Draw Order"))
+        )));
+        fn flat(rows: &[super::Row]) -> Vec<&super::Row> {
+            rows.iter()
+                .flat_map(|row| match row {
+                    super::Row::Sub(_, inner) => flat(inner),
+                    row => vec![row],
+                })
+                .collect()
+        }
+        let toolbars = flat(toolbars);
         // A tick at a toolbar on show, none at one hidden; each toggles.
         assert!(toolbars.iter().any(|row| matches!(
             row,
