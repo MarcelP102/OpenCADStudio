@@ -1542,6 +1542,55 @@
           <CLICommand>DIMEDIT</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="dimedit_n">
+        <Macro>
+          <Name>New Text</Name>
+          <Command>^C^C_DIMEDIT;_N</Command>
+          <CLICommand>DIMEDIT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dimedit_h">
+        <Macro>
+          <Name>Home Text</Name>
+          <Command>^C^C_DIMEDIT;_H</Command>
+          <CLICommand>DIMEDIT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dimedit_r">
+        <Macro>
+          <Name>Rotate Text</Name>
+          <Command>^C^C_DIMEDIT;_R</Command>
+          <CLICommand>DIMEDIT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dimstyle_restore">
+        <Macro>
+          <Name>Restore Dimension Style</Name>
+          <Command>^C^C_-DIMSTYLE;_RESTORE</Command>
+          <CLICommand>-DIMSTYLE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dimstyle_status">
+        <Macro>
+          <Name>Dimension Style Status</Name>
+          <Command>^C^C_-DIMSTYLE;_STATUS</Command>
+          <CLICommand>-DIMSTYLE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="objectscale">
+        <Macro>
+          <Name>Add/Delete Scales</Name>
+          <Command>^C^C_OBJECTSCALE</Command>
+          <CLICommand>OBJECTSCALE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="annoreset">
+        <Macro>
+          <Name>Sync Scale Positions</Name>
+          <Command>^C^C_ANNORESET</Command>
+          <CLICommand>ANNORESET</CLICommand>
+        </Macro>
+      </MenuMacro>
       <MenuMacro UID="dimtedit_h">
         <Macro>
           <Name>Home</Name>
@@ -6656,6 +6705,21 @@
               <MacroRef MenuMacroID="txtexp"/>
             </MenuItem>
           </PopMenuItem>
+          <PopMenuRef pUID="cmObjectTextScale"/>
+        </PopMenu>
+        <PopMenu UID="cmObjectTextScale">
+          <Name>Annotative Object Scale</Name>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="objectscale"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="annoreset"/>
+            </MenuItem>
+          </PopMenuItem>
         </PopMenu>
         <PopMenu UID="cmObjectMtext">
           <Alias>OBJECT_MTEXT</Alias>
@@ -6673,6 +6737,21 @@
           <PopMenuItem>
             <MenuItem>
               <MacroRef MenuMacroID="txtexp"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuRef pUID="cmObjectMtextScale"/>
+        </PopMenu>
+        <PopMenu UID="cmObjectMtextScale">
+          <Name>Annotative Object Scale</Name>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="objectscale"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="annoreset"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
@@ -6706,6 +6785,21 @@
               <MacroRef MenuMacroID="rename"/>
             </MenuItem>
           </PopMenuItem>
+          <PopMenuRef pUID="cmObjectBlockrefScale"/>
+        </PopMenu>
+        <PopMenu UID="cmObjectBlockrefScale">
+          <Name>Annotative Object Scale</Name>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="objectscale"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="annoreset"/>
+            </MenuItem>
+          </PopMenuItem>
         </PopMenu>
         <PopMenu UID="cmObjectAttblockref">
           <Alias>OBJECT_ATTBLOCKREF</Alias>
@@ -6725,6 +6819,21 @@
             <NameRef>Edit Block Attributes</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="eattedit"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuRef pUID="cmObjectAttblockrefScale"/>
+        </PopMenu>
+        <PopMenu UID="cmObjectAttblockrefScale">
+          <Name>Annotative Object Scale</Name>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="objectscale"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="annoreset"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
@@ -6893,6 +7002,7 @@
               <MacroRef MenuMacroID="dimstyle_save"/>
             </MenuItem>
           </PopMenuItem>
+          <PopMenuRef pUID="cmObjectDimensionEdit"/>
           <PopMenuItem>
             <MenuItem>
               <MacroRef MenuMacroID="dimdisassociate"/>
@@ -6901,6 +7011,84 @@
           <PopMenuItem>
             <MenuItem>
               <MacroRef MenuMacroID="dimreassociate"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuRef pUID="cmObjectDimensionScale"/>
+        </PopMenu>
+        <PopMenu UID="cmObjectDimensionEdit">
+          <Name>Dimension Edit</Name>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="dimedit_n"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <NameRef>Move Text</NameRef>
+            <MenuItem>
+              <MacroRef MenuMacroID="dimtedit"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="dimedit_h"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="dimedit_r"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="dimbreak"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="dimoverride"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <NameRef>Oblique</NameRef>
+            <MenuItem>
+              <MacroRef MenuMacroID="dimedit_o"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="dimstyle_apply"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="dimstyle_save"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="dimstyle_restore"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="dimstyle_status"/>
+            </MenuItem>
+          </PopMenuItem>
+        </PopMenu>
+        <PopMenu UID="cmObjectDimensionScale">
+          <Name>Annotative Object Scale</Name>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="objectscale"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="annoreset"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
@@ -6922,6 +7110,21 @@
               <MacroRef MenuMacroID="dimreassociate"/>
             </MenuItem>
           </PopMenuItem>
+          <PopMenuRef pUID="cmObjectsDimensionScale"/>
+        </PopMenu>
+        <PopMenu UID="cmObjectsDimensionScale">
+          <Name>Annotative Object Scale</Name>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="objectscale"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="annoreset"/>
+            </MenuItem>
+          </PopMenuItem>
         </PopMenu>
         <PopMenu UID="cmObjectAcadTable">
           <Alias>OBJECT_ACAD_TABLE</Alias>
@@ -6940,10 +7143,40 @@
               <MacroRef MenuMacroID="hatchedit"/>
             </MenuItem>
           </PopMenuItem>
+          <PopMenuRef pUID="cmObjectHatchScale"/>
+        </PopMenu>
+        <PopMenu UID="cmObjectHatchScale">
+          <Name>Annotative Object Scale</Name>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="objectscale"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="annoreset"/>
+            </MenuItem>
+          </PopMenuItem>
         </PopMenu>
         <PopMenu UID="cmObjectLeader">
           <Alias>OBJECT_LEADER</Alias>
           <Name>Leader Object</Name>
+          <PopMenuRef pUID="cmObjectLeaderScale"/>
+        </PopMenu>
+        <PopMenu UID="cmObjectLeaderScale">
+          <Name>Annotative Object Scale</Name>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="objectscale"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="annoreset"/>
+            </MenuItem>
+          </PopMenuItem>
         </PopMenu>
         <PopMenu UID="cmObjectMultileader">
           <Alias>OBJECT_MULTILEADER</Alias>
@@ -6958,14 +7191,59 @@
               <MacroRef MenuMacroID="aimleadereditremove"/>
             </MenuItem>
           </PopMenuItem>
+          <PopMenuRef pUID="cmObjectMultileaderScale"/>
+        </PopMenu>
+        <PopMenu UID="cmObjectMultileaderScale">
+          <Name>Annotative Object Scale</Name>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="objectscale"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="annoreset"/>
+            </MenuItem>
+          </PopMenuItem>
         </PopMenu>
         <PopMenu UID="cmObjectAttdef">
           <Alias>OBJECT_ATTDEF</Alias>
           <Name>Attribute Definition Object</Name>
+          <PopMenuRef pUID="cmObjectAttdefScale"/>
+        </PopMenu>
+        <PopMenu UID="cmObjectAttdefScale">
+          <Name>Annotative Object Scale</Name>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="objectscale"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="annoreset"/>
+            </MenuItem>
+          </PopMenuItem>
         </PopMenu>
         <PopMenu UID="cmObjectTolerance">
           <Alias>OBJECT_TOLERANCE</Alias>
           <Name>Tolerance Object</Name>
+          <PopMenuRef pUID="cmObjectToleranceScale"/>
+        </PopMenu>
+        <PopMenu UID="cmObjectToleranceScale">
+          <Name>Annotative Object Scale</Name>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="objectscale"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem IsSeparator="true"/>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="annoreset"/>
+            </MenuItem>
+          </PopMenuItem>
         </PopMenu>
         <PopMenu UID="cmObjectViewport">
           <Alias>OBJECT_VIEWPORT</Alias>

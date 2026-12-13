@@ -371,3 +371,38 @@ fn every_shipped_command_is_in_a_listed_toolbox() {
         );
     }
 }
+
+/// The object menus' submenus (Dimension Edit, Annotative Object Scale)
+/// read as submenus of their right-click menu, not as menus of the bar.
+#[test]
+fn object_menus_hold_their_submenus() {
+    let file = main();
+    let subs = |alias: &str| -> Vec<String> {
+        file.shortcut_menu(alias)
+            .unwrap_or_else(|| panic!("{alias} is shipped"))
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                MenuItem::Sub(sub) => Some(sub.title.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(
+        subs("OBJECT_DIMENSION"),
+        ["Dimension Edit", "Annotative Object Scale"]
+    );
+    for alias in [
+        "OBJECT_HATCH",
+        "OBJECT_MTEXT",
+        "OBJECT_LEADER",
+        "OBJECTS_DIMENSION",
+    ] {
+        assert_eq!(subs(alias), ["Annotative Object Scale"], "{alias}");
+    }
+    assert!(file.menu("cmObjectDimensionEdit").is_none());
+    assert!(!file
+        .menus
+        .iter()
+        .any(|m| m.title == "Annotative Object Scale"));
+}
