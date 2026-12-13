@@ -497,11 +497,20 @@ fn tool_dialog<'a>(
             &shown.command,
             ToolField::Command,
         ),
-        tool_field(
-            crate::tr!("cui", "prop-image"),
-            &shown.image,
-            ToolField::Image,
-        ),
+        kit::form::row(crate::tr!("cui", "prop-image"), {
+            let input = tool_input(&shown.image, create.then_some(ToolField::Image));
+            if create {
+                iced::widget::row![
+                    iced::widget::container(input).width(Length::Fill),
+                    kit::form::button("…", msg(Msg::ToolImage)),
+                ]
+                .spacing(km::FORM_BUTTON_GAP)
+                .align_y(iced::Center)
+                .into()
+            } else {
+                input
+            }
+        }),
     ];
     if create {
         parts.push(kit::form::hint(crate::tr!("cui", "image-hint"), false));

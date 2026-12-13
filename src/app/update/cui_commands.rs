@@ -322,6 +322,29 @@ impl OpenCADStudio {
         };
         match change {
             PicEdit::Browse(large) => browse_picture(draft.id.clone(), large),
+            PicEdit::Cancel => {
+                let back = draft.back.take().map(|back| *back);
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.dialog = back;
+                }
+                Task::none()
+            }
+            PicEdit::Ok if draft.back.is_some() => {
+                let Some((small, _)) = draft.images() else {
+                    return Task::none();
+                };
+                let mut back = draft.back.take().map(|back| *back);
+                if let Some(
+                    Dialog::Tool { draft: tool, .. } | Dialog::NewTool { draft: tool, .. },
+                ) = back.as_mut()
+                {
+                    tool.image = small.map(|image| image.to_attr()).unwrap_or_default();
+                }
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.dialog = back;
+                }
+                Task::none()
+            }
             PicEdit::Ok => {
                 let Some((small, large)) = draft.images() else {
                     return Task::none();
@@ -439,6 +462,32 @@ mod tests {
         pic(&mut app, vec![PicEdit::Kind(PicKind::None), PicEdit::Ok]);
         assert_eq!(app.cui.resolved().command(&id).unwrap().small, None);
         let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
+
+    /// "…" by Add tool's Image opens Tool Image over it: OK puts the
+    /// picture in the Image field and goes back, Cancel just goes back.
+    #[test]
+    fn tool_image_fills_a_new_tools_image() {
+        use crate::ui::window::cui_editor::picture::{PicEdit, PicKind};
+        use crate::ui::window::cui_editor::Dialog;
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = open();
+        editor(&mut app, Msg::NewToolIn("Draw".into(), None));
+        editor(&mut app, Msg::DialogCreate(true));
+        let image = |app: &OpenCADStudio| match app.cui_editor.as_ref().unwrap().dialog.as_ref() {
+            Some(Dialog::NewTool { draft, .. }) => Some(draft.image.clone()),
+            _ => None,
+        };
+        editor(&mut app, Msg::ToolImage);
+        assert!(image(&app).is_none());
+        editor(&mut app, Msg::Pic(PicEdit::Kind(PicKind::Text)));
+        editor(&mut app, Msg::Pic(PicEdit::Text("xy".into())));
+        editor(&mut app, Msg::Pic(PicEdit::Ok));
+        assert_eq!(image(&app).as_deref(), Some("(XY)"));
+        editor(&mut app, Msg::ToolImage);
+        editor(&mut app, Msg::Pic(PicEdit::Kind(PicKind::None)));
+        editor(&mut app, Msg::Pic(PicEdit::Cancel));
+        assert_eq!(image(&app).as_deref(), Some("(XY)"));
     }
 
     /// LINE's picture changed on the Draw toolbar's button shows on the

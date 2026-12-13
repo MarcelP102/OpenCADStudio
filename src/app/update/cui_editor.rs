@@ -878,6 +878,25 @@ impl OpenCADStudio {
             | Msg::DialogCreate(_)
             | Msg::DialogPick(..)
             | Msg::DialogField(..) => dialog_edit(state, msg),
+            Msg::ToolImage => {
+                if let Some(back @ (Dialog::Tool { .. } | Dialog::NewTool { .. })) =
+                    state.dialog.take()
+                {
+                    let image = match &back {
+                        Dialog::Tool { draft, .. } | Dialog::NewTool { draft, .. } => {
+                            draft.image.clone()
+                        }
+                        _ => String::new(),
+                    };
+                    state.dialog = Some(Dialog::Picture(Box::new(
+                        crate::ui::window::cui_editor::picture::PicDraft::for_new_tool(
+                            &image, back,
+                        ),
+                    )));
+                } else {
+                    state.dialog = None;
+                }
+            }
             Msg::DialogOk => return Ok(self.cui_adding(Self::cui_dialog_ok)),
             Msg::FoldToolbox(name) => {
                 if !state.open_toolboxes.remove(&name) {
@@ -1399,6 +1418,7 @@ impl OpenCADStudio {
             | Msg::DialogMove(_)
             | Msg::DialogDrop
             | Msg::DialogField(..)
+            | Msg::ToolImage
             | Msg::DialogOk
             | Msg::NewPartial
             | Msg::RestoreMain

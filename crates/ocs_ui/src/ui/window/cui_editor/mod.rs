@@ -636,6 +636,8 @@ pub enum Msg {
     Ctx(context_menu::CtxEdit),
     /// An edit of "Tool Image".
     Pic(picture::PicEdit),
+    /// "…" by Add tool's Image: Tool Image for the new tool's picture.
+    ToolImage,
     // Tool, flyout and control properties.
     ToolTitle(String),
     Help(String),

@@ -50,6 +50,9 @@ pub struct PicDraft {
     pub small: String,
     pub large: String,
     pub text: String,
+    /// Opened from Add tool: OK and Cancel go back to it, OK with the
+    /// picture in its Image field (one picture, for both sizes).
+    pub back: Option<Box<super::Dialog>>,
 }
 
 /// An edit of the window.
@@ -63,6 +66,7 @@ pub enum PicEdit {
     /// "…" by a file: pick the small or the `large` one.
     Browse(bool),
     Ok,
+    Cancel,
 }
 
 impl PicDraft {
@@ -78,6 +82,7 @@ impl PicDraft {
             small: String::new(),
             large: String::new(),
             text: String::new(),
+            back: None,
         };
         match small.or(large) {
             Some(Image::Builtin(name)) => {
@@ -101,6 +106,15 @@ impl PicDraft {
         draft
     }
 
+    /// The window for a new tool's Image field (`image`, as typed),
+    /// going back to `back` after.
+    pub fn for_new_tool(image: &str, back: super::Dialog) -> PicDraft {
+        let image = Image::from_attr(image.trim());
+        let mut draft = PicDraft::of("", image.as_ref(), image.as_ref());
+        draft.back = Some(Box::new(back));
+        draft
+    }
+
     /// Apply every edit but Browse and OK (the caller's).
     pub fn apply(&mut self, edit: PicEdit) {
         match edit {
@@ -109,14 +123,14 @@ impl PicDraft {
             PicEdit::Search(text) => self.search = text,
             PicEdit::Two(on) => self.two = on,
             PicEdit::Text(text) => self.text = abbrev::clean(&text),
-            PicEdit::Browse(_) | PicEdit::Ok => {}
+            PicEdit::Browse(_) | PicEdit::Ok | PicEdit::Cancel => {}
         }
     }
 
     /// A picture file was picked (kept as `file`) for the small or the
     /// `large` one; in one-file mode it is both.
     pub fn take_file(&mut self, large: bool, file: String) {
-        if large && self.two {
+        if large && self.two && self.back.is_none() {
             self.large = file;
         } else {
             self.small = file;
@@ -132,10 +146,11 @@ impl PicDraft {
                 Some((Some(image.clone()), Some(image)))
             }
             PicKind::File => {
-                if self.small.is_empty() || (self.two && self.large.is_empty()) {
+                let two = self.two && self.back.is_none();
+                if self.small.is_empty() || (two && self.large.is_empty()) {
                     return None;
                 }
-                let large = if self.two { &self.large } else { &self.small };
+                let large = if two { &self.large } else { &self.small };
                 Some((
                     Some(Image::File(self.small.clone())),
                     Some(Image::File(large.clone())),
@@ -218,11 +233,11 @@ pub fn view<'a>(draft: &PicDraft) -> Element<'a, Message> {
     let ready = draft.images().is_some();
     kit::form::popover_w(
         crate::tr!("cui", "pic-title"),
-        msg(Msg::Dialog(None)),
+        edit(PicEdit::Cancel),
         kit::form::rows(vec![content.into()]),
         Some(kit::form::footer(vec![
             kit::form::button_enabled(crate::tr!("cui", "ok"), edit(PicEdit::Ok), ready),
-            kit::form::button(crate::tr!("cui", "cancel"), msg(Msg::Dialog(None))),
+            kit::form::button(crate::tr!("cui", "cancel"), edit(PicEdit::Cancel)),
         ])),
         PICTURE_W,
         Some(msg(Msg::DialogGrab)),
@@ -318,6 +333,13 @@ fn cell<'a>(name: &'static str, on: bool) -> Element<'a, Message> {
 /// One picture file for both sizes, or a small and a large one, each with
 /// its preview and "…".
 fn file_view<'a>(draft: &PicDraft) -> Element<'a, Message> {
+    if draft.back.is_some() {
+        let mut parts = vec![file_row(&draft.small, false)];
+        if cfg!(target_arch = "wasm32") {
+            parts.push(kit::form::hint(crate::tr!("cui", "pic-no-files"), true));
+        }
+        return column(parts).spacing(km::FORM_ROW_GAP).into();
+    }
     let mut parts: Vec<Element<'a, Message>> = vec![
         kit::form::radio(
             crate::tr!("cui", "pic-one-file"),
