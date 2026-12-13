@@ -19,6 +19,7 @@ pub struct TreeRow<'a> {
     active: bool,
     muted: bool,
     shown: Option<bool>,
+    tint: Option<Box<dyn Fn(&Theme) -> iced::Color + 'a>>,
     on_press: Option<Message>,
     on_double_click: Option<Message>,
     on_right_press: Option<Message>,
@@ -37,6 +38,7 @@ pub fn tree_row<'a>(label: impl Into<String>) -> TreeRow<'a> {
         active: true,
         muted: false,
         shown: None,
+        tint: None,
         on_press: None,
         on_double_click: None,
         on_right_press: None,
@@ -101,6 +103,13 @@ impl<'a> TreeRow<'a> {
         self
     }
 
+    /// The label in a colour of its own (a change's: added, modified,
+    /// removed).
+    pub fn tint(mut self, color: impl Fn(&Theme) -> iced::Color + 'a) -> Self {
+        self.tint = Some(Box::new(color));
+        self
+    }
+
     /// Send `message` when the row is pressed.
     pub fn on_press(mut self, message: Message) -> Self {
         self.on_press = Some(message);
@@ -154,16 +163,17 @@ impl<'a> TreeRow<'a> {
             );
         }
         let muted = self.muted;
+        let tint = self.tint;
         cells = cells.push(
             super::one_line(label(self.label))
                 .size(text::UI)
                 .line_height(text::line())
                 .width(Length::Fill)
                 .style(move |theme: &Theme| iced::widget::text::Style {
-                    color: Some(if muted {
-                        chrome::muted(theme)
-                    } else {
-                        chrome::text(theme)
+                    color: Some(match &tint {
+                        Some(tint) => tint(theme),
+                        None if muted => chrome::muted(theme),
+                        None => chrome::text(theme),
                     }),
                 }),
         );

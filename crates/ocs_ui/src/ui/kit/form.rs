@@ -5,8 +5,8 @@
 //! every size come from mockup B of Interface Settings; the sizes are the
 //! `kit_metrics::FORM_*` constants.
 
-use crate::ui::message::Message;
 use crate::ui::dropdown_list::DropdownList;
+use crate::ui::message::Message;
 use crate::ui::style::{chrome, kit_metrics as km, text};
 use iced::widget::button as btn;
 use iced::widget::{checkbox, column, container, mouse_area, text as label, Space};
@@ -161,9 +161,17 @@ pub fn frame_style(theme: &Theme) -> container::Style {
 pub fn tool_frame_style(active: bool) -> impl Fn(&Theme) -> container::Style {
     move |theme| {
         let (y, blur, alpha) = if active {
-            (km::TOOL_SHADOW_Y, km::TOOL_SHADOW_BLUR, km::TOOL_SHADOW_ALPHA)
+            (
+                km::TOOL_SHADOW_Y,
+                km::TOOL_SHADOW_BLUR,
+                km::TOOL_SHADOW_ALPHA,
+            )
         } else {
-            (km::FORM_SHADOW_Y, km::FORM_SHADOW_BLUR, km::FORM_SHADOW_ALPHA)
+            (
+                km::FORM_SHADOW_Y,
+                km::FORM_SHADOW_BLUR,
+                km::FORM_SHADOW_ALPHA,
+            )
         };
         container::Style {
             shadow: Shadow {
@@ -272,6 +280,15 @@ pub fn row<'a>(name: impl Into<String>, control: Element<'a, Message>) -> Elemen
     halves(name.into(), control)
 }
 
+/// A [`row`] with a name of its own making (a coloured one).
+pub fn row_named<'a>(
+    name: Element<'a, Message>,
+    control: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let name = container(name).padding(Padding::ZERO.left(km::FORM_LABEL_X));
+    halves(name.into(), control)
+}
+
 /// A [`row`] whose name is bold when `changed`: a value edited since the
 /// window opened.
 pub fn row_marked<'a>(
@@ -357,7 +374,11 @@ pub fn check<'a>(
 /// A choice of several: a round button, filled with a dot while
 /// `selected`; a press on it or its name sends `on_select`. Laid out as a
 /// [`check`] row.
-pub fn radio<'a>(name: impl Into<String>, selected: bool, on_select: Message) -> Element<'a, Message> {
+pub fn radio<'a>(
+    name: impl Into<String>,
+    selected: bool,
+    on_select: Message,
+) -> Element<'a, Message> {
     let dot = iced::widget::radio("", (), selected.then_some(()), {
         let on_select = on_select.clone();
         move |_| on_select.clone()
@@ -365,13 +386,18 @@ pub fn radio<'a>(name: impl Into<String>, selected: bool, on_select: Message) ->
     .size(km::FORM_CHECK)
     .spacing(0)
     .style(radio_style);
-    let name = mouse_area(container(row_label(name.into(), true)).width(Length::Fill)).on_press(on_select);
-    container(iced::widget::row![dot, name].spacing(km::FORM_CHECK_GAP).align_y(iced::Center))
-        .width(Length::Fill)
-        .height(Length::Fixed(km::FORM_ROW_H))
-        .padding(Padding::ZERO.left(km::FORM_LABEL_X))
-        .align_y(iced::Center)
-        .into()
+    let name =
+        mouse_area(container(row_label(name.into(), true)).width(Length::Fill)).on_press(on_select);
+    container(
+        iced::widget::row![dot, name]
+            .spacing(km::FORM_CHECK_GAP)
+            .align_y(iced::Center),
+    )
+    .width(Length::Fill)
+    .height(Length::Fixed(km::FORM_ROW_H))
+    .padding(Padding::ZERO.left(km::FORM_LABEL_X))
+    .align_y(iced::Center)
+    .into()
 }
 
 /// A radio button in the check box's colours: the accent ring and dot
@@ -404,21 +430,37 @@ fn radio_style(theme: &Theme, status: iced::widget::radio::Status) -> iced::widg
 /// children are partly checked. A press sends `on_press`.
 pub fn tri_check<'a>(state: Option<bool>, on_press: Message) -> Element<'a, Message> {
     match state {
-        Some(checked) => checkbox(checked).on_toggle(move |_| on_press.clone()).size(km::FORM_CHECK).style(check_style).into(),
-        None => btn(
-            container(crate::ui::icons::tinted(crate::ui::icons::MINUS, km::FORM_CHECK - 2.0, chrome::on_accent)).center(Length::Fill),
-        )
+        Some(checked) => checkbox(checked)
+            .on_toggle(move |_| on_press.clone())
+            .size(km::FORM_CHECK)
+            .style(check_style)
+            .into(),
+        None => btn(container(crate::ui::icons::tinted(
+            crate::ui::icons::MINUS,
+            km::FORM_CHECK - 2.0,
+            chrome::on_accent,
+        ))
+        .center(Length::Fill))
         .on_press(on_press)
         .padding(0)
         .width(Length::Fixed(km::FORM_CHECK))
         .height(Length::Fixed(km::FORM_CHECK))
         .style(|theme: &Theme, status| {
-            let s = check_style(theme, match status {
-                btn::Status::Hovered | btn::Status::Pressed => checkbox::Status::Hovered { is_checked: true },
-                btn::Status::Disabled => checkbox::Status::Disabled { is_checked: true },
-                btn::Status::Active => checkbox::Status::Active { is_checked: true },
-            });
-            btn::Style { background: Some(s.background), border: s.border, ..Default::default() }
+            let s = check_style(
+                theme,
+                match status {
+                    btn::Status::Hovered | btn::Status::Pressed => {
+                        checkbox::Status::Hovered { is_checked: true }
+                    }
+                    btn::Status::Disabled => checkbox::Status::Disabled { is_checked: true },
+                    btn::Status::Active => checkbox::Status::Active { is_checked: true },
+                },
+            );
+            btn::Style {
+                background: Some(s.background),
+                border: s.border,
+                ..Default::default()
+            }
         })
         .into(),
     }

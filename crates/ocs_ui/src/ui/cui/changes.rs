@@ -1,6 +1,8 @@
 //! What the user changed against the main and partial files: the list
 //! "Manage your customizations" shows, each change added (not in those
-//! files) or modified (there, but changed), and how one goes back.
+//! files), modified (there, but changed) or removed, with the changes
+//! inside it (a menu's items, a workspace's toolbars), and how one goes
+//! back.
 
 use super::merge::Cui;
 use super::{CuiFile, Toolbar};
@@ -12,6 +14,8 @@ pub enum Kind {
     Added,
     /// In them, but changed.
     Modified,
+    /// In them, but taken out.
+    Removed,
 }
 
 /// An element a change is about.
@@ -34,6 +38,9 @@ pub enum Part {
     /// A toolbox of the Available tools: added, renamed, reordered or
     /// removed (by the name it has in the user's file).
     Toolbox(String),
+    /// A change inside an element: one of its entries (a menu's item, a
+    /// workspace's toolbar), by `list/key#n`, `list/-key#n` when removed.
+    Child(Box<Part>, String),
 }
 
 /// The headings the list is grouped under, in order.
@@ -60,6 +67,7 @@ impl Part {
             Part::RibbonTab(_) | Part::RibbonPanel(_) => Category::Ribbon,
             Part::Qat => Category::Qat,
             Part::Command(_) | Part::Toolbox(_) => Category::Commands,
+            Part::Child(parent, _) => parent.category(),
         }
     }
 }
@@ -76,6 +84,11 @@ pub struct Change {
     /// Its properties: a name, the value before (`None` when added), and
     /// the value now.
     pub props: Vec<Prop>,
+    /// The list of its parent's it is in, when the parent has more than
+    /// one (a workspace's Menus, Toolbars, …): the heading it shows under.
+    pub heading: Option<&'static str>,
+    /// The changes inside it.
+    pub children: Vec<Change>,
 }
 
 /// A property of a changed element.
@@ -103,6 +116,9 @@ pub fn changes(cui: &Cui) -> Vec<Change> {
     ribbon_changes(base, user, &mut out);
     toolbox_changes(cui, &mut out);
     command_changes(cui, &mut out);
+    for change in &mut out {
+        change.children = children(cui, &change.part);
+    }
     out.sort_by(|a, b| {
         (a.part.category(), a.title.to_lowercase())
             .cmp(&(b.part.category(), b.title.to_lowercase()))
@@ -115,6 +131,8 @@ fn file_changes(cui: &Cui, out: &mut Vec<Change>) {
     if cui.main_replaced() {
         out.push(Change {
             part: Part::MainFile,
+            heading: None,
+            children: Vec::new(),
             title: group_title(cui.main()),
             kind: Kind::Modified,
             positional: false,
@@ -124,6 +142,8 @@ fn file_changes(cui: &Cui, out: &mut Vec<Change>) {
     for partial in cui.partials() {
         out.push(Change {
             part: Part::Partial(partial.group.clone()),
+            heading: None,
+            children: Vec::new(),
             title: partial.group.clone(),
             kind: Kind::Added,
             positional: false,
@@ -153,6 +173,8 @@ fn workspace_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
         if before != now {
             out.push(Change {
                 part: Part::SwitchList,
+                heading: None,
+                children: Vec::new(),
                 title: crate::tr!("cui", "ws-switch-list"),
                 kind: Kind::Modified,
                 positional: false,
@@ -170,6 +192,8 @@ fn workspace_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
         }
         out.push(Change {
             part: Part::Workspace(workspace.name.clone()),
+            heading: None,
+            children: Vec::new(),
             title: super::workspace_title(&workspace.name),
             kind: kind_of(before.is_some()),
             positional: false,
@@ -199,6 +223,8 @@ fn toolbar_and_menu_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change
         }
         out.push(Change {
             part: Part::Toolbar(toolbar.alias.clone()),
+            heading: None,
+            children: Vec::new(),
             title: crate::ui::toolbars::button::title(&toolbar.title),
             kind: kind_of(before.is_some()),
             positional: before.is_some_and(|before| only_moved(before, toolbar)),
@@ -222,6 +248,8 @@ fn toolbar_and_menu_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change
             }
             out.push(Change {
                 part: part(menu.alias.clone()),
+                heading: None,
+                children: Vec::new(),
                 title: super::command::plain_name(&menu.title).replace('&', ""),
                 kind: kind_of(before.is_some()),
                 positional: false,
@@ -245,6 +273,8 @@ fn toolbar_and_menu_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change
         if before != Some(qat) {
             out.push(Change {
                 part: Part::Qat,
+                heading: None,
+                children: Vec::new(),
                 title: String::new(),
                 kind: kind_of(before.is_some()),
                 positional: false,
@@ -267,6 +297,8 @@ fn ribbon_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
         }
         out.push(Change {
             part: Part::RibbonTab(tab.alias.clone()),
+            heading: None,
+            children: Vec::new(),
             title: tab.title.clone(),
             kind: kind_of(before.is_some()),
             positional: false,
@@ -291,6 +323,8 @@ fn ribbon_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
         }
         out.push(Change {
             part: Part::RibbonPanel(panel.alias.clone()),
+            heading: None,
+            children: Vec::new(),
             title: panel.title.clone(),
             kind: kind_of(before.is_some()),
             positional: false,
@@ -324,8 +358,14 @@ fn toolbox_changes(cui: &Cui, out: &mut Vec<Change>) {
         let order = |names: &[String]| names.join(", ");
         out.push(Change {
             part: Part::Toolbox(toolbox.name.clone()),
+            heading: None,
+            children: Vec::new(),
             title: toolbox.name.clone(),
-            kind: kind_of(before.is_some()),
+            kind: if toolbox.deleted && before.is_some() {
+                Kind::Removed
+            } else {
+                kind_of(before.is_some())
+            },
             positional: false,
             props: vec![
                 prop(
@@ -360,6 +400,8 @@ fn command_changes(cui: &Cui, out: &mut Vec<Change>) {
         }
         out.push(Change {
             part: Part::Command(command.id.clone()),
+            heading: None,
+            children: Vec::new(),
             title: super::command::plain_name(&command.name),
             kind: kind_of(before.is_some()),
             positional: false,
@@ -385,12 +427,13 @@ fn command_changes(cui: &Cui, out: &mut Vec<Change>) {
 }
 
 /// Take the user's change to `part` back out of the user's file: the
-/// element is as the main and partial files have it again (or gone, when
-/// it was the user's own). A loaded file is not in the user's file: its
-/// caller unloads it.
-pub fn revert(user: &mut CuiFile, part: &Part) {
+/// element is as the main and partial files (`below`) have it again (or
+/// gone, when it was the user's own); one entry of it goes back alone. A
+/// loaded file is not in the user's file: its caller unloads it.
+pub fn revert(user: &mut CuiFile, below: &CuiFile, part: &Part) {
     let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
     match part {
+        Part::Child(parent, id) => revert_child(user, below, parent, id),
         Part::MainFile | Part::Partial(_) => {}
         Part::Workspace(name) => user.workspaces.retain(|w| !same(&w.name, name)),
         Part::SwitchList => user.workspace_list = None,
@@ -403,6 +446,583 @@ pub fn revert(user: &mut CuiFile, part: &Part) {
         Part::Command(id) => user.commands.retain(|c| !same(&c.id, id)),
         Part::Toolbox(name) => user.toolboxes.retain(|t| !same(&t.name, name)),
     }
+}
+
+/// The changes inside the element `part` names: its entries added,
+/// changed or taken out, against the main and partial files.
+fn children(cui: &Cui, part: &Part) -> Vec<Change> {
+    let (below, user) = (cui.below_user(), cui.user());
+    let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
+    match part {
+        Part::Workspace(name) => {
+            let Some(now) = user.workspaces.iter().find(|w| same(&w.name, name)) else {
+                return Vec::new();
+            };
+            let before = below
+                .workspaces
+                .iter()
+                .find(|w| same(w.uid(), now.uid()) || same(&w.name, &now.name));
+            let refs = |w: Option<&super::Workspace>, tabs: bool| -> Vec<super::WsRef> {
+                w.and_then(|w| {
+                    if tabs {
+                        w.ribbon_tabs.clone()
+                    } else {
+                        w.menus.clone()
+                    }
+                })
+                .unwrap_or_default()
+            };
+            let menu_title = |id: &str| {
+                below.menu(id).or_else(|| user.menu(id)).map_or_else(
+                    || id.to_string(),
+                    |m| super::command::plain_name(&m.title).replace('&', ""),
+                )
+            };
+            let tab_title = |id: &str| {
+                below
+                    .ribbon_tab(id)
+                    .or_else(|| user.ribbon_tab(id))
+                    .map_or_else(|| id.to_string(), |t| t.title.clone())
+            };
+            let ref_props = |b: Option<&super::WsRef>, n: &super::WsRef| {
+                vec![prop(
+                    "prop-display",
+                    b.map(|b| yes_no(b.display)),
+                    yes_no(n.display),
+                )]
+            };
+            let mut out = list_children(
+                part,
+                ("menus", Some("ws-menus")),
+                &refs(before, false),
+                &refs(Some(now), false),
+                |r| r.id.to_lowercase(),
+                |r| menu_title(&r.id),
+                ref_props,
+            );
+            out.extend(list_children(
+                part,
+                ("toolbars", Some("ws-toolbars")),
+                before.map_or(&[][..], |w| w.toolbars.as_slice()),
+                &now.toolbars,
+                |t| t.alias.to_lowercase(),
+                |t| {
+                    below
+                        .toolbar(&t.alias)
+                        .or_else(|| user.toolbar(&t.alias))
+                        .map_or_else(
+                            || t.alias.clone(),
+                            |t| crate::ui::toolbars::button::title(&t.title),
+                        )
+                },
+                |b, n| {
+                    let pos = |t: &super::WorkspaceToolbar| t.pos.key().to_string();
+                    vec![
+                        prop(
+                            "prop-display",
+                            b.map(|b| yes_no(b.display)),
+                            yes_no(n.display),
+                        ),
+                        prop("prop-position", b.map(pos), pos(n)),
+                        prop("prop-x", b.map(|b| b.x.to_string()), n.x.to_string()),
+                        prop("prop-y", b.map(|b| b.y.to_string()), n.y.to_string()),
+                    ]
+                },
+            ));
+            out.extend(list_children(
+                part,
+                ("panels", Some("ws-panels")),
+                before.map_or(&[][..], |w| w.panels.as_slice()),
+                &now.panels,
+                |p| p.id.to_lowercase(),
+                |p| {
+                    if p.title.trim().is_empty() {
+                        p.id.clone()
+                    } else {
+                        p.title.clone()
+                    }
+                },
+                |b, n| {
+                    let display = |p: &super::WsPanel| format!("{:?}", p.display).to_lowercase();
+                    let state = |p: &super::WsPanel| {
+                        p.state
+                            .map(|s| format!("{s:?}").to_lowercase())
+                            .unwrap_or_default()
+                    };
+                    vec![
+                        prop("prop-display", b.map(display), display(n)),
+                        prop("ws-state", b.map(state), state(n)),
+                    ]
+                },
+            ));
+            out.extend(list_children(
+                part,
+                ("tabs", Some("ws-ribbon")),
+                &refs(before, true),
+                &refs(Some(now), true),
+                |r| r.id.to_lowercase(),
+                |r| tab_title(&r.id),
+                ref_props,
+            ));
+            out
+        }
+        Part::Toolbar(alias) => match user.toolbar(alias) {
+            Some(now) => list_children(
+                part,
+                ("items", None),
+                below.toolbar(alias).map_or(&[][..], |t| t.items.as_slice()),
+                &now.items,
+                toolbar_item_key,
+                toolbar_item_title,
+                toolbar_item_props,
+            ),
+            None => Vec::new(),
+        },
+        Part::Menu(alias) | Part::ShortcutMenu(alias) => {
+            let shortcut = matches!(part, Part::ShortcutMenu(_));
+            let find = |file: &'_ CuiFile| -> Option<Vec<super::MenuItem>> {
+                let list = if shortcut {
+                    &file.shortcut_menus
+                } else {
+                    &file.menus
+                };
+                list.iter()
+                    .find(|m| same(&m.alias, alias))
+                    .map(|m| m.items.clone())
+            };
+            match find(user) {
+                Some(now) => list_children(
+                    part,
+                    ("items", None),
+                    &find(below).unwrap_or_default(),
+                    &now,
+                    menu_item_key,
+                    menu_item_title,
+                    menu_item_props,
+                ),
+                None => Vec::new(),
+            }
+        }
+        Part::Qat => match &user.qat {
+            Some(now) => list_children(
+                part,
+                ("items", None),
+                below.qat.as_ref().map_or(&[][..], |q| q.items.as_slice()),
+                &now.items,
+                toolbar_item_key,
+                toolbar_item_title,
+                toolbar_item_props,
+            ),
+            None => Vec::new(),
+        },
+        Part::RibbonTab(alias) => match user.ribbon_tab(alias) {
+            Some(now) => list_children(
+                part,
+                ("panels", None),
+                below
+                    .ribbon_tab(alias)
+                    .map_or(&[][..], |t| t.panels.as_slice()),
+                &now.panels,
+                |p| p.to_lowercase(),
+                |p| {
+                    below
+                        .ribbon_panel(p)
+                        .or_else(|| user.ribbon_panel(p))
+                        .map_or_else(|| p.clone(), |panel| panel.title.clone())
+                },
+                |b, n| vec![prop("prop-name", b.cloned(), n.clone())],
+            ),
+            None => Vec::new(),
+        },
+        Part::Toolbox(name) => match user.toolboxes.iter().find(|t| same(&t.name, name)) {
+            Some(now) => {
+                let was = if now.was.is_empty() {
+                    &now.name
+                } else {
+                    &now.was
+                };
+                let title = |id: &String| {
+                    cui.resolved()
+                        .command(id)
+                        .or_else(|| below.command(id))
+                        .map_or_else(|| id.clone(), |c| super::command::plain_name(&c.name))
+                };
+                list_children(
+                    part,
+                    ("tools", None),
+                    below.toolbox(was).map_or(&[][..], |t| t.order.as_slice()),
+                    &now.order,
+                    |id| id.to_lowercase(),
+                    title,
+                    |b, n| vec![prop("prop-name", b.cloned(), n.clone())],
+                )
+            }
+            None => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
+/// The entries of one list of an element's, `before` against `now`: those
+/// added, changed or taken out, in the order they stand (a removed one
+/// where it was). `list` names the list in the entries' parts, with the
+/// heading it shows under when its element has more than one.
+fn list_children<T: PartialEq>(
+    parent: &Part,
+    (list, heading): (&str, Option<&'static str>),
+    before: &[T],
+    now: &[T],
+    key: impl Fn(&T) -> String,
+    title: impl Fn(&T) -> String,
+    props: impl Fn(Option<&T>, &T) -> Vec<Prop>,
+) -> Vec<Change> {
+    let child = |id: String, item: &T, kind: Kind, props: Vec<Prop>| Change {
+        part: Part::Child(Box::new(parent.clone()), format!("{list}/{id}")),
+        heading,
+        children: Vec::new(),
+        title: title(item),
+        kind,
+        positional: false,
+        props,
+    };
+    let mut used = vec![false; before.len()];
+    let mut count: std::collections::HashMap<String, usize> = Default::default();
+    // Each entry sorted by where it stands in `before`: a new one after
+    // the entry before it.
+    let mut rows: Vec<(f64, Change)> = Vec::new();
+    let mut at = -1.0_f64;
+    for item in now {
+        let k = key(item);
+        let n = next(&mut count, &k);
+        match (0..before.len()).find(|&j| !used[j] && key(&before[j]) == k) {
+            Some(j) => {
+                used[j] = true;
+                at = j as f64;
+                if before[j] != *item {
+                    let p = props(Some(&before[j]), item);
+                    rows.push((at, child(format!("{k}#{n}"), item, Kind::Modified, p)));
+                }
+            }
+            None => {
+                at += 0.001;
+                rows.push((
+                    at,
+                    child(format!("{k}#{n}"), item, Kind::Added, props(None, item)),
+                ));
+            }
+        }
+    }
+    let mut count: std::collections::HashMap<String, usize> = Default::default();
+    for (j, item) in before.iter().enumerate() {
+        let k = key(item);
+        let n = next(&mut count, &k);
+        if !used[j] {
+            let p = props(Some(item), item);
+            rows.push((j as f64, child(format!("-{k}#{n}"), item, Kind::Removed, p)));
+        }
+    }
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    rows.into_iter().map(|(_, change)| change).collect()
+}
+
+/// How often `key` came before, counting this one.
+fn next(count: &mut std::collections::HashMap<String, usize>, key: &str) -> usize {
+    let n = count.entry(key.to_string()).or_insert(0);
+    *n += 1;
+    *n - 1
+}
+
+/// Put entry `id` (`list/key#n`, `list/-key#n`) of element `parent` back as
+/// the main and partial files have it.
+fn revert_child(user: &mut CuiFile, below: &CuiFile, parent: &Part, id: &str) {
+    let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
+    let Some((list, entry)) = id.split_once('/') else {
+        return;
+    };
+    match parent {
+        Part::Workspace(name) => {
+            let Some(now) = user.workspaces.iter_mut().find(|w| same(&w.name, name)) else {
+                return;
+            };
+            let before = below
+                .workspaces
+                .iter()
+                .find(|w| same(w.uid(), now.uid()) || same(&w.name, &now.name));
+            match list {
+                "menus" | "tabs" => {
+                    let pick = |w: &super::Workspace| {
+                        if list == "tabs" {
+                            w.ribbon_tabs.clone()
+                        } else {
+                            w.menus.clone()
+                        }
+                    };
+                    let was = before.and_then(pick).unwrap_or_default();
+                    let refs = if list == "tabs" {
+                        &mut now.ribbon_tabs
+                    } else {
+                        &mut now.menus
+                    };
+                    revert_entry(refs.get_or_insert_with(Vec::new), &was, entry, |r| {
+                        r.id.to_lowercase()
+                    });
+                }
+                "toolbars" => revert_entry(
+                    &mut now.toolbars,
+                    before.map_or(&[][..], |w| w.toolbars.as_slice()),
+                    entry,
+                    |t| t.alias.to_lowercase(),
+                ),
+                "panels" => revert_entry(
+                    &mut now.panels,
+                    before.map_or(&[][..], |w| w.panels.as_slice()),
+                    entry,
+                    |p| p.id.to_lowercase(),
+                ),
+                _ => {}
+            }
+        }
+        Part::Toolbar(alias) => {
+            let was = below
+                .toolbar(alias)
+                .map(|t| t.items.clone())
+                .unwrap_or_default();
+            if let Some(now) = user.toolbars.iter_mut().find(|t| same(&t.alias, alias)) {
+                revert_entry(&mut now.items, &was, entry, toolbar_item_key);
+            }
+        }
+        Part::Menu(alias) | Part::ShortcutMenu(alias) => {
+            let shortcut = matches!(parent, Part::ShortcutMenu(_));
+            let list_of = |file: &CuiFile| -> Vec<super::MenuItem> {
+                let list = if shortcut {
+                    &file.shortcut_menus
+                } else {
+                    &file.menus
+                };
+                list.iter()
+                    .find(|m| same(&m.alias, alias))
+                    .map(|m| m.items.clone())
+                    .unwrap_or_default()
+            };
+            let was = list_of(below);
+            let menus = if shortcut {
+                &mut user.shortcut_menus
+            } else {
+                &mut user.menus
+            };
+            if let Some(now) = menus.iter_mut().find(|m| same(&m.alias, alias)) {
+                revert_entry(&mut now.items, &was, entry, menu_item_key);
+            }
+        }
+        Part::Qat => {
+            let was = below
+                .qat
+                .as_ref()
+                .map(|q| q.items.clone())
+                .unwrap_or_default();
+            if let Some(now) = user.qat.as_mut() {
+                revert_entry(&mut now.items, &was, entry, toolbar_item_key);
+            }
+        }
+        Part::RibbonTab(alias) => {
+            let was = below
+                .ribbon_tab(alias)
+                .map(|t| t.panels.clone())
+                .unwrap_or_default();
+            if let Some(now) = user.ribbon_tabs.iter_mut().find(|t| same(&t.alias, alias)) {
+                revert_entry(&mut now.panels, &was, entry, |p| p.to_lowercase());
+            }
+        }
+        Part::Toolbox(name) => {
+            let Some(now) = user.toolboxes.iter_mut().find(|t| same(&t.name, name)) else {
+                return;
+            };
+            let was = if now.was.is_empty() {
+                now.name.clone()
+            } else {
+                now.was.clone()
+            };
+            let order = below
+                .toolbox(&was)
+                .map(|t| t.order.clone())
+                .unwrap_or_default();
+            revert_entry(&mut now.order, &order, entry, |id| id.to_lowercase());
+        }
+        _ => {}
+    }
+}
+
+/// Put entry `entry` (`key#n`, `-key#n` when it was taken out) of `now`
+/// back as `before` has it: a removed one where it stood, a changed one as
+/// it was, an added one out.
+fn revert_entry<T: Clone>(now: &mut Vec<T>, before: &[T], entry: &str, key: impl Fn(&T) -> String) {
+    let Some((k, n)) = entry.rsplit_once('#') else {
+        return;
+    };
+    let Ok(n) = n.parse::<usize>() else {
+        return;
+    };
+    let nth = |list: &[T], k: &str, n: usize| {
+        list.iter()
+            .enumerate()
+            .filter(|(_, t)| key(t) == k)
+            .nth(n)
+            .map(|(i, _)| i)
+    };
+    if let Some(k) = k.strip_prefix('-') {
+        let Some(j) = nth(before, k, n) else {
+            return;
+        };
+        // After the nearest entry before it that is still there.
+        let at = (0..j)
+            .rev()
+            .find_map(|i| {
+                let ki = key(&before[i]);
+                let occurrence = before[..i].iter().filter(|t| key(t) == ki).count();
+                nth(now, &ki, occurrence).map(|p| p + 1)
+            })
+            .unwrap_or(0);
+        now.insert(at.min(now.len()), before[j].clone());
+    } else if let Some(i) = nth(now, k, n) {
+        match nth(before, k, n) {
+            Some(j) => now[i] = before[j].clone(),
+            None => {
+                now.remove(i);
+            }
+        }
+    }
+}
+
+fn toolbar_item_key(item: &super::ToolbarItem) -> String {
+    use super::ToolbarItem as I;
+    match item {
+        I::Tool(tool) => format!("tool:{}", tool_key(tool)),
+        I::Flyout(flyout) => format!("flyout:{}", flyout.target.to_lowercase()),
+        I::Separator => "separator".to_string(),
+        I::Control(kind) => format!("control:{kind:?}").to_lowercase(),
+        I::Kept(text) => format!("kept:{text}"),
+    }
+}
+
+fn toolbar_item_title(item: &super::ToolbarItem) -> String {
+    use super::ToolbarItem as I;
+    match item {
+        I::Tool(tool) => crate::ui::toolbars::button::title(&tool.title),
+        I::Flyout(flyout) => flyout.target.clone(),
+        I::Separator => "———".to_string(),
+        I::Control(kind) => format!("{kind:?}"),
+        I::Kept(text) => kept_name(text),
+    }
+}
+
+fn toolbar_item_props(before: Option<&super::ToolbarItem>, now: &super::ToolbarItem) -> Vec<Prop> {
+    use super::ToolbarItem as I;
+    let tool = |item: &super::ToolbarItem| match item {
+        I::Tool(tool) => Some(tool.clone()),
+        _ => None,
+    };
+    match tool(now) {
+        Some(n) => tool_props(before.and_then(tool).as_ref(), &n),
+        None => vec![prop(
+            "prop-name",
+            before.map(toolbar_item_title),
+            toolbar_item_title(now),
+        )],
+    }
+}
+
+fn menu_item_key(item: &super::MenuItem) -> String {
+    use super::MenuItem as I;
+    match item {
+        I::Item(tool) => format!("item:{}", tool_key(tool)),
+        I::Sub(menu) => format!("sub:{}", menu.alias.to_lowercase()),
+        I::Separator => "separator".to_string(),
+        I::Kept(text) => format!("kept:{text}"),
+    }
+}
+
+fn menu_item_title(item: &super::MenuItem) -> String {
+    use super::MenuItem as I;
+    let plain = |t: &str| super::command::plain_name(t).replace('&', "");
+    match item {
+        I::Item(tool) => plain(&tool.title),
+        I::Sub(menu) => plain(&menu.title),
+        I::Separator => "———".to_string(),
+        I::Kept(text) => kept_name(text),
+    }
+}
+
+fn menu_item_props(before: Option<&super::MenuItem>, now: &super::MenuItem) -> Vec<Prop> {
+    use super::MenuItem as I;
+    match (before, now) {
+        (b, I::Item(n)) => {
+            let b = match b {
+                Some(I::Item(b)) => Some(b),
+                _ => None,
+            };
+            tool_props(b, n)
+        }
+        (b, I::Sub(n)) => {
+            let b = match b {
+                Some(I::Sub(b)) => Some(b),
+                _ => None,
+            };
+            vec![
+                prop("prop-title", b.map(|b| b.title.clone()), n.title.clone()),
+                prop(
+                    "manage-entries",
+                    b.map(|b| b.items.len().to_string()),
+                    n.items.len().to_string(),
+                ),
+            ]
+        }
+        (b, n) => vec![prop(
+            "prop-name",
+            b.map(menu_item_title),
+            menu_item_title(n),
+        )],
+    }
+}
+
+/// A button's or item's key among its siblings: its command, else its
+/// title.
+fn tool_key(tool: &super::Tool) -> String {
+    let key = if tool.cmd.trim().is_empty() {
+        &tool.title
+    } else {
+        &tool.cmd
+    };
+    key.trim().to_lowercase()
+}
+
+fn tool_props(before: Option<&super::Tool>, now: &super::Tool) -> Vec<Prop> {
+    vec![
+        prop(
+            "prop-title",
+            before.map(|t| t.title.clone()),
+            now.title.clone(),
+        ),
+        prop(
+            "prop-command",
+            before.map(|t| t.cmd.clone()),
+            now.cmd.clone(),
+        ),
+    ]
+}
+
+/// The element name of a kept piece of the file.
+fn kept_name(text: &str) -> String {
+    let name: String = text
+        .trim_start()
+        .trim_start_matches('<')
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || *c == '_')
+        .collect();
+    format!("‹{name}›")
+}
+
+fn yes_no(on: bool) -> String {
+    if on { "yes" } else { "no" }.to_string()
 }
 
 /// A property's shown name.
@@ -418,6 +1038,7 @@ pub fn prop_label(name: &str) -> String {
         "prop-command" => crate::tr!("cui", "prop-command"),
         "prop-help" => crate::tr!("cui", "prop-help"),
         "ws-toolbars" => crate::tr!("cui", "ws-toolbars"),
+        "ws-state" => crate::tr!("cui", "ws-state"),
         _ => crate::tr!("cui", "manage-entries"),
     }
 }
@@ -530,12 +1151,95 @@ mod tests {
             .any(|p| p.name == "prop-title" && p.changed()));
 
         let mut back = user;
-        revert(&mut back, &Part::Toolbar("MyOwn".into()));
-        revert(&mut back, &Part::Toolbar(renamed.alias.clone()));
+        revert(&mut back, main_cui(), &Part::Toolbar("MyOwn".into()));
+        revert(&mut back, main_cui(), &Part::Toolbar(renamed.alias.clone()));
         let cui = Cui::new(main_cui().clone(), Vec::new(), back);
         let list = changes(&cui);
         assert_eq!(list.len(), 1, "{list:?}");
         assert_eq!(list[0].part, Part::Toolbar(moved.alias));
+    }
+
+    /// A menu with an item taken out and one added lists both inside it,
+    /// in place; each goes back on its own.
+    #[test]
+    fn a_menus_items_are_listed_and_go_back_one_by_one() {
+        use crate::ui::cui::{MenuItem, Tool};
+        let shipped = main_cui()
+            .menus
+            .iter()
+            .find(|m| {
+                m.items
+                    .iter()
+                    .filter(|i| matches!(i, MenuItem::Item(_)))
+                    .count()
+                    > 2
+            })
+            .cloned()
+            .expect("a shipped menu");
+        let mut menu = shipped.clone();
+        let gone = menu.items.remove(1);
+        menu.items.push(MenuItem::Item(Tool {
+            title: "Mine".into(),
+            cmd: "mine".into(),
+            ..Tool::default()
+        }));
+        let user = CuiFile {
+            menus: vec![menu],
+            ..CuiFile::default()
+        };
+        let cui = Cui::new(main_cui().clone(), Vec::new(), user.clone());
+        let list = changes(&cui);
+        let change = list
+            .iter()
+            .find(|c| c.part == Part::Menu(shipped.alias.clone()))
+            .expect("the menu listed");
+        let kinds: Vec<Kind> = change.children.iter().map(|c| c.kind).collect();
+        assert_eq!(kinds, [Kind::Removed, Kind::Added], "{:?}", change.children);
+        assert_eq!(change.children[0].title, menu_item_title(&gone));
+
+        // The removed item back: where it was; the added one stays.
+        let mut back = user.clone();
+        revert(&mut back, main_cui(), &change.children[0].part);
+        assert_eq!(back.menus[0].items[1], gone);
+        assert_eq!(back.menus[0].items.len(), shipped.items.len() + 1);
+        // The added one out too: the menu as shipped.
+        revert(&mut back, main_cui(), &change.children[1].part);
+        assert_eq!(back.menus[0].items, shipped.items);
+    }
+
+    /// A workspace's toolbar taken out shows as removed under its list's
+    /// heading, and goes back.
+    #[test]
+    fn a_workspaces_toolbar_taken_out_shows_and_goes_back() {
+        let shipped = main_cui()
+            .workspaces
+            .iter()
+            .find(|w| w.toolbars.len() > 1)
+            .cloned()
+            .expect("a workspace with toolbars");
+        let mut workspace = shipped.clone();
+        let gone = workspace.toolbars.remove(0);
+        let user = CuiFile {
+            workspaces: vec![workspace],
+            ..CuiFile::default()
+        };
+        let cui = Cui::new(main_cui().clone(), Vec::new(), user.clone());
+        let list = changes(&cui);
+        let change = list
+            .iter()
+            .find(|c| c.part == Part::Workspace(shipped.name.clone()))
+            .expect("the workspace listed");
+        let removed: Vec<&Change> = change
+            .children
+            .iter()
+            .filter(|c| c.kind == Kind::Removed)
+            .collect();
+        assert_eq!(removed.len(), 1, "{:?}", change.children);
+        assert_eq!(removed[0].heading, Some("ws-toolbars"));
+        let mut back = user;
+        revert(&mut back, main_cui(), &removed[0].part);
+        assert_eq!(back.workspaces[0].toolbars[0], gone);
+        assert_eq!(back.workspaces[0].toolbars, shipped.toolbars);
     }
 
     /// Nothing changed: nothing listed.

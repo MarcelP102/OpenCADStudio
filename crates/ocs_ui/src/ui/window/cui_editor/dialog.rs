@@ -7,7 +7,7 @@ use iced::widget::{column, container, mouse_area, scrollable, text_input, Space}
 use iced::{Element, Length};
 
 use super::{msg, Ctx, Dialog, Msg, TitleFor, ToolDraft, ToolField};
-use crate::ui::cui::changes::{Category, Change, Kind};
+use crate::ui::cui::changes::{Category, Change, Kind, Part};
 use crate::ui::kit;
 use crate::ui::message::Message;
 use crate::ui::style::form::field_style;
@@ -32,12 +32,13 @@ fn category_name(category: Category) -> String {
     }
 }
 
-/// A change's colour: added green, modified blue.
+/// A change's colour: added green, modified blue, removed red.
 fn kind_color(theme: &iced::Theme, kind: Kind) -> iced::Color {
     use crate::ui::style::chrome;
     let color = match kind {
         Kind::Added => chrome::success(theme),
         Kind::Modified => chrome::accent(theme),
+        Kind::Removed => chrome::danger(theme),
     };
     // Lighter on a dark theme, so a name reads on the list's background.
     if chrome::is_dark(theme) {
@@ -47,11 +48,97 @@ fn kind_color(theme: &iced::Theme, kind: Kind) -> iced::Color {
     }
 }
 
-/// "Manage your customizations…": the user's changes by category, each
-/// checked to keep or unchecked to put back on OK, the picked one's
-/// properties beside them.
+/// The heading of a list of a change's (a workspace's Menus, …).
+fn list_name(key: &str) -> String {
+    match key {
+        "ws-menus" => crate::tr!("cui", "ws-menus"),
+        "ws-toolbars" => crate::tr!("cui", "ws-toolbars"),
+        "ws-panels" => crate::tr!("cui", "ws-panels"),
+        _ => crate::tr!("cui", "ws-ribbon"),
+    }
+}
+
+/// The key a heading of the list (a category, a change, a list of a
+/// change's) is folded shut under.
+fn manage_key(what: &str) -> String {
+    format!("manage:{what}")
+}
+
+/// The change `part` names, an entry of one too.
+fn find_change<'c>(changes: &'c [Change], part: &Part) -> Option<&'c Change> {
+    changes.iter().find_map(|change| {
+        if &change.part == part {
+            Some(change)
+        } else {
+            find_change(&change.children, part)
+        }
+    })
+}
+
+/// A change's row, then (unfolded) the changes inside it under the
+/// headings of their lists.
+fn change_rows<'a>(
+    ctx: &Ctx<'a>,
+    change: &Change,
+    depth: u16,
+    out: &mut Vec<Element<'a, Message>>,
+) {
+    use iced::widget::checkbox;
+    let state = &ctx.state.manage;
+    let part = change.part.clone();
+    let key = manage_key(&format!("{:?}", change.part));
+    let open = !state.closed.contains(&key);
+    let kind = change.kind;
+    let title = if change.title.is_empty() {
+        category_name(change.part.category())
+    } else {
+        change.title.clone()
+    };
+    let check = part.clone();
+    let mut row = kit::tree_row(title)
+        .depth(depth)
+        .icon(
+            checkbox(!state.unchecked.contains(&change.part))
+                .on_toggle(move |on| msg(Msg::ManageCheck(check.clone(), on)))
+                .size(km::FORM_CHECK),
+        )
+        .tint(move |theme| kind_color(theme, kind))
+        .selected(state.picked.as_ref() == Some(&change.part))
+        .active(ctx.active)
+        .on_press(msg(Msg::ManagePick(part)));
+    row = if change.children.is_empty() {
+        row.caret_room()
+    } else {
+        row.fold(open, msg(Msg::ManageFold(key)))
+    };
+    out.push(row.view());
+    if !open {
+        return;
+    }
+    let mut heading: Option<&'static str> = None;
+    for child in &change.children {
+        let mut at = depth + 1;
+        if let Some(name) = child.heading {
+            if heading != Some(name) {
+                heading = Some(name);
+                out.push(
+                    kit::tree_row(list_name(name))
+                        .depth(depth + 1)
+                        .caret_room()
+                        .view(),
+                );
+            }
+            at += 1;
+        }
+        change_rows(ctx, child, at, out);
+    }
+}
+
+/// "Manage your customizations…": the user's changes by category as a
+/// tree, each element with what changed inside it, each checked to keep or
+/// unchecked to put back on OK, the picked one's properties beside them.
 fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
-    use iced::widget::{checkbox, row, text};
+    use iced::widget::{row, text};
     let state = &ctx.state.manage;
     let close = msg(Msg::Dialog(None));
     let shown: Vec<&Change> = ctx
@@ -61,50 +148,22 @@ fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
         .collect();
     let mut list: Vec<Element<'a, Message>> = Vec::new();
     let mut heading = None;
+    let mut open = true;
     for change in &shown {
         let category = change.part.category();
         if heading != Some(category) {
             heading = Some(category);
-            list.push(kit::form::section(category_name(category)));
+            let key = manage_key(&format!("{category:?}"));
+            open = !state.closed.contains(&key);
+            list.push(
+                kit::tree_row(category_name(category))
+                    .fold(open, msg(Msg::ManageFold(key)))
+                    .view(),
+            );
         }
-        let kept = !state.unchecked.contains(&change.part);
-        let part = change.part.clone();
-        let kind = change.kind;
-        let picked = state.picked.as_ref() == Some(&change.part);
-        let title = if change.title.is_empty() {
-            category_name(category)
-        } else {
-            change.title.clone()
-        };
-        let name = mouse_area(
-            container(
-                text(title)
-                    .size(ui_text::UI)
-                    .style(move |theme: &iced::Theme| text::Style {
-                        color: Some(kind_color(theme, kind)),
-                    }),
-            )
-            .width(Length::Fill)
-            .padding([1.0, km::CELL_PAD_X])
-            .style(move |theme: &iced::Theme| container::Style {
-                background: picked.then(|| {
-                    iced::Background::Color(crate::ui::style::chrome::row_selected(theme))
-                }),
-                ..Default::default()
-            }),
-        )
-        .on_press(msg(Msg::ManagePick(part.clone())));
-        list.push(
-            row![
-                checkbox(kept)
-                    .on_toggle(move |on| msg(Msg::ManageCheck(part.clone(), on)))
-                    .size(km::FORM_CHECK),
-                name,
-            ]
-            .spacing(km::FORM_BUTTON_GAP)
-            .align_y(iced::Center)
-            .into(),
-        );
+        if open {
+            change_rows(ctx, change, 1, &mut list);
+        }
     }
     if shown.is_empty() {
         list.push(kit::form::hint(crate::tr!("cui", "manage-none"), false));
@@ -112,26 +171,30 @@ fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     let picked = state
         .picked
         .as_ref()
-        .and_then(|part| ctx.changes.iter().find(|c| &c.part == part));
+        .and_then(|part| find_change(&ctx.changes, part));
     let mut props: Vec<Element<'a, Message>> = Vec::new();
     if let Some(change) = picked {
+        // A value that differs from the main file's shows in blue, its
+        // name too.
         for prop in &change.props {
-            let changed = prop.changed();
-            let value =
-                text(prop.now.clone())
+            let changed = change.kind == Kind::Modified && prop.changed();
+            let style = move |theme: &iced::Theme| text::Style {
+                color: changed.then(|| kind_color(theme, Kind::Modified)),
+            };
+            props.push(kit::form::row_named(
+                text(crate::ui::cui::changes::prop_label(prop.name))
                     .size(ui_text::UI)
-                    .style(move |theme: &iced::Theme| text::Style {
-                        color: changed.then(|| kind_color(theme, Kind::Modified)),
-                    });
-            props.push(kit::form::row(
-                crate::ui::cui::changes::prop_label(prop.name),
-                value.into(),
+                    .style(style)
+                    .into(),
+                text(prop.now.clone()).size(ui_text::UI).style(style).into(),
             ));
         }
-        props.push(kit::form::hint(
-            crate::tr!("cui", "manage-kept-hint"),
-            false,
-        ));
+        let hint = match change.kind {
+            Kind::Added => crate::tr!("cui", "manage-hint-added"),
+            Kind::Modified => crate::tr!("cui", "manage-hint-modified"),
+            Kind::Removed => crate::tr!("cui", "manage-hint-removed"),
+        };
+        props.push(kit::form::hint(hint, false));
     }
     let frame = |content: Element<'a, Message>| {
         container(scrollable(container(content).padding(km::FORM_TILE_PAD)))
@@ -157,7 +220,7 @@ fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     let body = column![
         kit::form::hint(crate::tr!("cui", "manage-intro"), false),
         row![
-            frame(column(list).spacing(2).into()),
+            frame(column(list).into()),
             frame(kit::form::rows(props).into()),
         ]
         .spacing(km::FORM_BUTTON_GAP),
@@ -169,6 +232,7 @@ fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             ),
             legend(Kind::Added, crate::tr!("cui", "manage-added")),
             legend(Kind::Modified, crate::tr!("cui", "manage-modified")),
+            legend(Kind::Removed, crate::tr!("cui", "manage-removed")),
         ]
         .spacing(km::FORM_SECTION_GAP)
         .align_y(iced::Center),

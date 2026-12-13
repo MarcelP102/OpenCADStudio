@@ -433,9 +433,21 @@ impl OpenCADStudio {
                 let unchecked = std::mem::take(&mut state.manage.unchecked);
                 state.dialog = None;
                 self.with_cui_draft(|app| {
+                    use crate::ui::cui::changes::{revert, Part};
+                    let below = app.cui.below_user().clone();
+                    // The elements first, then an entry of one that stays.
+                    let (entries, elements): (Vec<&Part>, Vec<&Part>) =
+                        unchecked.iter().partition(|p| matches!(p, Part::Child(..)));
                     app.edit_cui(|user, _| {
-                        for part in &unchecked {
-                            crate::ui::cui::changes::revert(user, part);
+                        for part in &elements {
+                            revert(user, &below, part);
+                        }
+                        for part in entries.iter().rev() {
+                            if let Part::Child(parent, _) = part {
+                                if !unchecked.contains(parent.as_ref()) {
+                                    revert(user, &below, part);
+                                }
+                            }
                         }
                         Ok(())
                     })
@@ -817,6 +829,11 @@ impl OpenCADStudio {
             }
             Msg::ManagePick(part) => state.manage.picked = Some(part),
             Msg::ManagePositional(on) => state.manage.positional = on,
+            Msg::ManageFold(key) => {
+                if !state.manage.closed.remove(&key) {
+                    state.manage.closed.insert(key);
+                }
+            }
             Msg::ManageAll(keep) => {
                 state.manage.unchecked = if keep {
                     Default::default()

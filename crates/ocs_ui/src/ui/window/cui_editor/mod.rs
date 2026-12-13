@@ -289,6 +289,8 @@ pub struct Manage {
     pub unchecked: BTreeSet<crate::ui::cui::changes::Part>,
     pub picked: Option<crate::ui::cui::changes::Part>,
     pub positional: bool,
+    /// The headings and elements of the list folded shut.
+    pub closed: BTreeSet<String>,
 }
 
 /// A small dialog over the window.
@@ -535,6 +537,8 @@ pub enum Msg {
     ManagePick(crate::ui::cui::changes::Part),
     /// Manage: list changes of only where a toolbar starts out too.
     ManagePositional(bool),
+    /// Manage: fold a heading or an element open or shut.
+    ManageFold(String),
     /// Manage: Retain customizations (`true`, all checked) or Revert to
     /// defaults (all unchecked).
     ManageAll(bool),

@@ -263,7 +263,8 @@ fn a_renamed_toolbox_is_a_change_that_goes_back() {
         .expect("listed");
     assert_eq!(change.kind, Kind::Modified);
     let mut user = cui.user().clone();
-    revert(&mut user, &change.part);
+    let below = cui.below_user().clone();
+    revert(&mut user, &below, &change.part);
     cui.set_user(user);
     assert!(cui.resolved().toolbox("Draw").is_some());
     assert!(cui.resolved().toolbox("Shapes").is_none());
