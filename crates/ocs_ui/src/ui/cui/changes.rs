@@ -96,7 +96,9 @@ pub struct Change {
 /// A property of a changed element.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Prop {
-    pub name: &'static str,
+    /// Its label's key, or `attr:<name>` for an attribute OCS keeps as it
+    /// is.
+    pub name: std::borrow::Cow<'static, str>,
     pub before: Option<String>,
     pub now: String,
 }
@@ -208,11 +210,14 @@ fn workspace_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
                     title: super::workspace_title(&entry.name),
                     kind: Kind::Modified,
                     positional: false,
-                    props: vec![prop(
-                        "ws-in-list",
-                        Some(yes_no(was.display)),
-                        yes_no(entry.display),
-                    )],
+                    props: vec![
+                        prop(
+                            "ws-in-list",
+                            Some(yes_no(was.display)),
+                            yes_no(entry.display),
+                        ),
+                        prop("ws-prop-name", Some(entry.name.clone()), entry.name.clone()),
+                    ],
                 });
             }
         }
@@ -269,20 +274,72 @@ fn workspace_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
             title: super::workspace_title(&workspace.name),
             kind: kind_of(before.is_some()),
             positional: false,
-            props: vec![
-                prop(
-                    "prop-name",
-                    before.map(|w| w.name.clone()),
-                    workspace.name.clone(),
-                ),
-                prop(
-                    "ws-toolbars",
-                    before.map(|w| w.toolbars.len().to_string()),
-                    workspace.toolbars.len().to_string(),
-                ),
-            ],
+            props: workspace_props(before, workspace),
         });
     }
+}
+
+/// Every property of `workspace`, as the Workspaces page shows them, with
+/// what they were in the files (`before`, `None` for a workspace of the
+/// user's own): the changed ones show in blue.
+fn workspace_props(before: Option<&super::Workspace>, workspace: &super::Workspace) -> Vec<Prop> {
+    use super::workspace::Tristate;
+    use super::ButtonSize;
+    let tristate = |t: Tristate| match t {
+        Tristate::On => crate::tr!("cui", "ws-on"),
+        Tristate::Off => crate::tr!("cui", "ws-off"),
+        Tristate::Keep => crate::tr!("cui", "ws-keep"),
+    };
+    let yes_no = |on: bool| {
+        if on {
+            crate::tr!("cui", "ws-yes")
+        } else {
+            crate::tr!("cui", "ws-no")
+        }
+    };
+    let size = |s: ButtonSize| match s {
+        ButtonSize::Small => crate::tr!("toolbar", "size-small"),
+        ButtonSize::Large => crate::tr!("toolbar", "size-large"),
+        ButtonSize::ExtraLarge => crate::tr!("toolbar", "size-extra-large"),
+    };
+    let one = |name: &'static str, value: &dyn Fn(&super::Workspace) -> String| {
+        prop(name, before.map(value), value(workspace))
+    };
+    let mut props = vec![
+        one("ws-prop-name", &|w| w.name.clone()),
+        one("ws-prop-description", &|w| w.description.clone()),
+        one("ws-prop-id", &|w| w.uid().to_string()),
+        one("ws-prop-menubar", &|w| tristate(w.menubar)),
+        one("ws-prop-ribbon", &|w| tristate(w.ribbon)),
+        one("ws-prop-default", &|w| yes_no(w.default)),
+        one("ws-prop-qat", &|w| {
+            crate::ui::interface_settings::qat_position_label(w.qat_position)
+        }),
+        one("ws-size", &|w| size(w.button_size)),
+        one("ws-on-switch", &|w| w.on_switch.join(", ")),
+    ];
+    // The attributes OCS keeps without using them.
+    let attr = |w: &super::Workspace, name: &str| {
+        w.attrs
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.clone())
+            .unwrap_or_default()
+    };
+    let mut names: Vec<&String> = workspace.attrs.iter().map(|(n, _)| n).collect();
+    if let Some(was) = before {
+        names.extend(was.attrs.iter().map(|(n, _)| n));
+    }
+    names.sort_by_key(|n| n.to_lowercase());
+    names.dedup();
+    for name in names {
+        props.push(Prop {
+            name: format!("attr:{name}").into(),
+            before: before.map(|w| attr(w, name)),
+            now: attr(workspace, name),
+        });
+    }
+    props
 }
 
 /// The toolbars, the menus, the right-click menus and the Quick Access
@@ -343,6 +400,16 @@ fn toolbar_and_menu_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change
                         menu.title.clone(),
                     ),
                     prop(
+                        "prop-alias",
+                        before.map(|m| m.alias.clone()),
+                        menu.alias.clone(),
+                    ),
+                    prop(
+                        "prop-aliases",
+                        before.map(|m| m.aliases.join(", ")),
+                        menu.aliases.join(", "),
+                    ),
+                    prop(
                         "manage-entries",
                         before.map(|m| m.items.len().to_string()),
                         menu.items.len().to_string(),
@@ -392,9 +459,19 @@ fn ribbon_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
                     tab.title.clone(),
                 ),
                 prop(
-                    "manage-entries",
-                    before.map(|t| t.panels.len().to_string()),
-                    tab.panels.len().to_string(),
+                    "prop-alias",
+                    before.map(|t| t.alias.clone()),
+                    tab.alias.clone(),
+                ),
+                prop(
+                    "prop-keytip",
+                    before.map(|t| t.keytip.clone()),
+                    tab.keytip.clone(),
+                ),
+                prop(
+                    "prop-panels",
+                    before.map(|t| panel_titles(base, user, &t.panels)),
+                    panel_titles(base, user, &tab.panels),
                 ),
             ],
         });
@@ -418,13 +495,51 @@ fn ribbon_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
                     panel.title.clone(),
                 ),
                 prop(
+                    "prop-alias",
+                    before.map(|p| p.alias.clone()),
+                    panel.alias.clone(),
+                ),
+                prop(
+                    "prop-keytip",
+                    before.map(|p| p.keytip.clone()),
+                    panel.keytip.clone(),
+                ),
+                prop(
+                    "prop-launcher",
+                    before.map(|p| p.launcher.clone().unwrap_or_default()),
+                    panel.launcher.clone().unwrap_or_default(),
+                ),
+                prop(
                     "prop-rows",
                     before.map(|p| p.rows.len().to_string()),
                     panel.rows.len().to_string(),
                 ),
+                prop(
+                    "prop-slideout",
+                    before.map(|p| slideout(p.slideout_from)),
+                    slideout(panel.slideout_from),
+                ),
             ],
         });
     }
+}
+
+/// The titles of the panels `aliases` names, in order.
+fn panel_titles(base: &CuiFile, user: &CuiFile, aliases: &[String]) -> String {
+    aliases
+        .iter()
+        .map(|a| {
+            user.ribbon_panel(a)
+                .or_else(|| base.ribbon_panel(a))
+                .map_or_else(|| a.clone(), |p| p.title.clone())
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The row a panel's slideout starts at, counted from 1; empty for none.
+fn slideout(from: Option<usize>) -> String {
+    from.map(|row| (row + 1).to_string()).unwrap_or_default()
 }
 
 /// The toolboxes of the main file the user added, renamed, reordered or
@@ -503,6 +618,31 @@ fn command_changes(cui: &Cui, out: &mut Vec<Change>) {
                     "prop-help",
                     before.map(|c| c.help.clone()),
                     command.help.clone(),
+                ),
+                prop(
+                    "prop-cli",
+                    before.map(|c| c.cli.clone()),
+                    command.cli.clone(),
+                ),
+                prop(
+                    "prop-toolbox",
+                    before.map(|c| c.group.clone()),
+                    command.group.clone(),
+                ),
+                prop(
+                    "prop-image-small",
+                    before.map(|c| image(&c.small)),
+                    image(&command.small),
+                ),
+                prop(
+                    "prop-image-large",
+                    before.map(|c| image(&c.large)),
+                    image(&command.large),
+                ),
+                prop(
+                    "prop-command-id",
+                    before.map(|c| c.id.clone()),
+                    command.id.clone(),
                 ),
             ],
         });
@@ -1082,6 +1222,22 @@ fn toolbar_item_props(before: Option<&super::ToolbarItem>, now: &super::ToolbarI
         I::Tool(tool) => Some(tool.clone()),
         _ => None,
     };
+    let flyout = |item: &super::ToolbarItem| match item {
+        I::Flyout(f) => Some(f.clone()),
+        _ => None,
+    };
+    if let Some(n) = flyout(now) {
+        let b = before.and_then(flyout);
+        let one = |name: &'static str, value: &dyn Fn(&super::Flyout) -> String| {
+            prop(name, b.as_ref().map(value), value(&n))
+        };
+        return vec![
+            one("prop-title", &|f| f.title.clone()),
+            one("prop-target", &|f| f.target.clone()),
+            one("prop-image", &|f| image(&f.own_icon)),
+            one("prop-tool-id", &|f| f.id.clone()),
+        ];
+    }
     match tool(now) {
         Some(n) => tool_props(before.and_then(tool).as_ref(), &n),
         None => vec![prop(
@@ -1157,17 +1313,19 @@ fn tool_key(tool: &super::Tool) -> String {
 }
 
 fn tool_props(before: Option<&super::Tool>, now: &super::Tool) -> Vec<Prop> {
+    let one = |name: &'static str, value: &dyn Fn(&super::Tool) -> String| {
+        prop(name, before.map(value), value(now))
+    };
     vec![
-        prop(
-            "prop-title",
-            before.map(|t| t.title.clone()),
-            now.title.clone(),
-        ),
-        prop(
-            "prop-command",
-            before.map(|t| t.cmd.clone()),
-            now.cmd.clone(),
-        ),
+        one("prop-title", &|t| t.title.clone()),
+        one("prop-label", &|t| t.label.clone()),
+        one("prop-command", &|t| t.command.clone()),
+        one("prop-help", &|t| t.help.clone()),
+        one("prop-shortcut", &|t| t.shortcut.clone()),
+        one("prop-image-small", &|t| image(&t.small)),
+        one("prop-image-large", &|t| image(&t.large)),
+        one("prop-command-id", &|t| t.cmd.clone()),
+        one("prop-tool-id", &|t| t.id.clone()),
     ]
 }
 
@@ -1183,7 +1341,19 @@ fn kept_name(text: &str) -> String {
 }
 
 fn yes_no(on: bool) -> String {
-    if on { "yes" } else { "no" }.to_string()
+    if on {
+        crate::tr!("cui", "ws-yes")
+    } else {
+        crate::tr!("cui", "ws-no")
+    }
+}
+
+/// A picture as the file keeps it; empty for none.
+fn image(image: &Option<super::Image>) -> String {
+    image
+        .as_ref()
+        .map(super::Image::to_attr)
+        .unwrap_or_default()
 }
 
 /// A property's shown name.
@@ -1201,6 +1371,34 @@ pub fn prop_label(name: &str) -> String {
         "ws-toolbars" => crate::tr!("cui", "ws-toolbars"),
         "ws-state" => crate::tr!("cui", "ws-state"),
         "ws-order" => crate::tr!("cui", "ws-order"),
+        "prop-alias" => crate::tr!("cui", "prop-alias"),
+        "prop-aliases" => crate::tr!("cui", "prop-aliases"),
+        "prop-element-id" => crate::tr!("cui", "prop-element-id"),
+        "prop-tool-id" => crate::tr!("cui", "prop-tool-id"),
+        "prop-command-id" => crate::tr!("cui", "prop-command-id"),
+        "prop-label" => crate::tr!("cui", "prop-label"),
+        "prop-shortcut" => crate::tr!("cui", "prop-shortcut"),
+        "prop-image-small" => crate::tr!("cui", "prop-image-small"),
+        "prop-image-large" => crate::tr!("cui", "prop-image-large"),
+        "prop-cli" => crate::tr!("cui", "prop-cli"),
+        "prop-toolbox" => crate::tr!("cui", "prop-toolbox"),
+        "prop-target" => crate::tr!("cui", "prop-target"),
+        "prop-image" => crate::tr!("cui", "prop-image"),
+        "prop-keytip" => crate::tr!("cui", "keytip"),
+        "prop-launcher" => crate::tr!("cui", "launcher-command"),
+        "prop-slideout" => crate::tr!("cui", "slideout"),
+        "prop-panels" => crate::tr!("cui", "ws-panels"),
+        "ws-prop-name" => crate::tr!("cui", "ws-prop-name"),
+        "ws-prop-description" => crate::tr!("cui", "ws-prop-description"),
+        "ws-prop-id" => crate::tr!("cui", "ws-prop-id"),
+        "ws-prop-menubar" => crate::tr!("cui", "ws-prop-menubar"),
+        "ws-prop-ribbon" => crate::tr!("cui", "ws-prop-ribbon"),
+        "ws-prop-default" => crate::tr!("cui", "ws-prop-default"),
+        "ws-prop-qat" => crate::tr!("cui", "ws-prop-qat"),
+        "ws-prop-display" => crate::tr!("cui", "ws-prop-display"),
+        "ws-size" => crate::tr!("toolbar", "menu-size"),
+        "ws-on-switch" => crate::tr!("cui", "ws-on-switch"),
+        _ if name.starts_with("attr:") => name["attr:".len()..].to_string(),
         "ws-in-list" => crate::tr!("cui", "ws-in-list"),
         _ => crate::tr!("cui", "manage-entries"),
     }
@@ -1215,7 +1413,11 @@ fn kind_of(was_there: bool) -> Kind {
 }
 
 fn prop(name: &'static str, before: Option<String>, now: String) -> Prop {
-    Prop { name, before, now }
+    Prop {
+        name: name.into(),
+        before,
+        now,
+    }
 }
 
 fn group_title(file: &CuiFile) -> String {
@@ -1249,8 +1451,8 @@ fn toolbar_props(before: Option<&Toolbar>, now: &Toolbar) -> Vec<Prop> {
         prop("prop-position", before.map(pos), pos(now)),
         prop(
             "prop-display",
-            before.map(|t| t.display.to_string()),
-            now.display.to_string(),
+            before.map(|t| yes_no(t.display)),
+            yes_no(now.display),
         ),
         prop(
             "prop-rows",
@@ -1263,6 +1465,16 @@ fn toolbar_props(before: Option<&Toolbar>, now: &Toolbar) -> Vec<Prop> {
             "manage-entries",
             before.map(|t| t.items.len().to_string()),
             now.items.len().to_string(),
+        ),
+        prop(
+            "prop-element-id",
+            before.map(|t| t.uid.clone()),
+            now.uid.clone(),
+        ),
+        prop(
+            "prop-alias",
+            before.map(|t| t.alias.clone()),
+            now.alias.clone(),
         ),
     ]
 }

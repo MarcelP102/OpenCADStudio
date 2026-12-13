@@ -185,7 +185,7 @@ fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             let style = move |theme: &iced::Theme| text::Style {
                 color: changed.then(|| kind_color(theme, Kind::Modified)),
             };
-            let name = text(crate::ui::cui::changes::prop_label(prop.name))
+            let name = text(crate::ui::cui::changes::prop_label(&prop.name))
                 .size(ui_text::UI)
                 .style(style);
             // A long value (the order of a list) wraps under its name: the
