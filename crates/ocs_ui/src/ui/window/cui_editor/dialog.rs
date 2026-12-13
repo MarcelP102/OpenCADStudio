@@ -495,9 +495,11 @@ fn tool_dialog<'a>(
     }
     // The tools to pick from, still while a new one is made.
     parts.push(
-        kit::search_field(&crate::tr!("cui", "search"), &ctx.state.search, |s| {
-            msg(Msg::Search(s))
-        })
+        kit::search_field(
+            &crate::tr!("cui", "search"),
+            &ctx.state.dialog_search,
+            |s| msg(Msg::DialogSearch(s)),
+        )
         .into(),
     );
     let rows = super::tools::rows(

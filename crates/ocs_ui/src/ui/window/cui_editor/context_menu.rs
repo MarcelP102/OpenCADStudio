@@ -96,21 +96,37 @@ impl CtxDraft {
         }
     }
 
+    /// The aliases the chosen kind of menu allows, as listed: the fixed
+    /// ones for a regular menu, the others on specific entities. OK keeps
+    /// these alone.
+    pub fn shown(&self) -> Vec<String> {
+        self.aliases
+            .iter()
+            .filter(|a| is_fixed(a) != self.entities)
+            .cloned()
+            .collect()
+    }
+
     /// Whether OK can go ahead: an alias, and a new menu's title.
     pub fn ready(&self) -> bool {
-        !self.aliases.is_empty() && (self.editing.is_some() || !self.title.trim().is_empty())
+        !self.shown().is_empty() && (self.editing.is_some() || !self.title.trim().is_empty())
     }
 
     /// Apply every edit but the window's OK (the caller's to carry out).
     pub fn apply(&mut self, edit: CtxEdit) {
         match edit {
-            CtxEdit::Entities(on) => self.entities = on,
+            CtxEdit::Entities(on) => {
+                self.entities = on;
+                self.picked = None;
+            }
             CtxEdit::Pick(i) => self.picked = Some(i),
             CtxEdit::Remove => {
-                if let Some(i) = self.picked.take() {
-                    if i < self.aliases.len() {
-                        self.aliases.remove(i);
-                    }
+                if let Some(gone) = self
+                    .picked
+                    .take()
+                    .and_then(|i| self.shown().get(i).cloned())
+                {
+                    self.aliases.retain(|a| *a != gone);
                 }
             }
             CtxEdit::Title(text) => self.title = text,
@@ -162,7 +178,7 @@ impl CtxDraft {
 /// The aliases a step adds.
 fn added(add: &CtxAdd) -> Vec<String> {
     match add {
-        CtxAdd::Fixed(Some(i)) => shortcut::FIXED
+        CtxAdd::Fixed(Some(i)) => fixed_sorted()
             .get(*i)
             .map(|a| vec![a.to_string()])
             .unwrap_or_default(),
@@ -190,6 +206,22 @@ fn added(add: &CtxAdd) -> Vec<String> {
     }
 }
 
+/// The fixed aliases, in alphabetical order.
+fn fixed_sorted() -> Vec<&'static str> {
+    let mut out = shortcut::FIXED.to_vec();
+    out.sort_unstable();
+    out
+}
+
+/// A fixed alias with what it is: "POP0 (Object Snap)".
+fn fixed_label(alias: &str) -> String {
+    let menu = crate::ui::cui::Menu {
+        alias: alias.to_string(),
+        ..Default::default()
+    };
+    format!("{alias} ({})", super::tree::shortcut_title(&menu))
+}
+
 fn is_fixed(alias: &str) -> bool {
     shortcut::FIXED
         .iter()
@@ -213,18 +245,19 @@ pub fn view<'a>(ctx: &Ctx<'a>, draft: &CtxDraft) -> Element<'a, Message> {
 /// A list of `rows` in a frame of its own, `height` high.
 fn list<'a>(rows: Vec<Element<'a, Message>>, height: f32) -> Element<'a, Message> {
     iced::widget::container(scrollable(column(rows)).height(Length::Fixed(height)))
-        .style(kit::form::frame_style)
+        .padding(km::line())
+        .style(super::well_style)
         .width(Length::Fill)
         .into()
 }
 
 fn main_view<'a>(draft: &CtxDraft) -> Element<'a, Message> {
     let rows: Vec<Element<'a, Message>> = draft
-        .aliases
-        .iter()
+        .shown()
+        .into_iter()
         .enumerate()
         .map(|(i, alias)| {
-            kit::tree_row(alias.clone())
+            kit::tree_row(alias)
                 .selected(draft.picked == Some(i))
                 .active(true)
                 .on_press(edit(CtxEdit::Pick(i)))
@@ -307,11 +340,11 @@ fn main_view<'a>(draft: &CtxDraft) -> Element<'a, Message> {
 fn add_view<'a>(add: &CtxAdd) -> Element<'a, Message> {
     let (heading, parts): (String, Vec<Element<'a, Message>>) = match add {
         CtxAdd::Fixed(picked) => {
-            let rows = shortcut::FIXED
-                .iter()
+            let rows = fixed_sorted()
+                .into_iter()
                 .enumerate()
                 .map(|(i, alias)| {
-                    kit::tree_row(alias.to_string())
+                    kit::tree_row(fixed_label(alias))
                         .selected(*picked == Some(i))
                         .active(true)
                         .on_press(edit(CtxEdit::FixedPick(i)))
@@ -414,6 +447,31 @@ mod tests {
         draft.apply(CtxEdit::Pick(0));
         draft.apply(CtxEdit::Remove);
         assert_eq!(draft.aliases, ["OBJECTS_LINE", "mine"]);
+    }
+
+    /// A regular menu lists and keeps only the fixed aliases, one on
+    /// entities only the others; the fixed ones are listed A to Z.
+    #[test]
+    fn each_kind_lists_its_own_aliases() {
+        let mut draft = CtxDraft::editing(
+            "cmMine",
+            "Mine",
+            vec!["OBJECT_ATTDEF".into(), "CMDEFAULT".into()],
+        );
+        assert_eq!(draft.shown(), ["OBJECT_ATTDEF"]);
+        draft.apply(CtxEdit::Entities(false));
+        assert_eq!(draft.shown(), ["CMDEFAULT"]);
+        draft.apply(CtxEdit::AddFixed);
+        draft.apply(CtxEdit::FixedPick(0));
+        draft.apply(CtxEdit::AddOk);
+        assert_eq!(draft.shown(), ["CMDEFAULT", "CMCOMMAND"]);
+        draft.apply(CtxEdit::Pick(1));
+        draft.apply(CtxEdit::Remove);
+        assert_eq!(draft.shown(), ["CMDEFAULT"]);
+        assert_eq!(
+            fixed_sorted(),
+            ["CMCOMMAND", "CMDEFAULT", "CMEDIT", "GRIPS", "POP0"]
+        );
     }
 
     /// Editing a menu with a typed alias shows it, and opens on entities.

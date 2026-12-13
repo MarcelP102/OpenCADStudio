@@ -2112,7 +2112,10 @@ mod tests {
             let _ = app.update_cui_editor(Msg::Dialog(Some(Dialog::ContextMenu(Box::new(
                 CtxDraft::new(None),
             )))));
-            let fixed = crate::ui::cui::shortcut::FIXED
+            // The fixed aliases are listed A to Z.
+            let mut sorted = crate::ui::cui::shortcut::FIXED.to_vec();
+            sorted.sort_unstable();
+            let fixed = sorted
                 .iter()
                 .position(|a| *a == crate::ui::cui::shortcut::DEFAULT)
                 .expect("the idle alias");

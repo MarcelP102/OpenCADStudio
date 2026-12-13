@@ -275,7 +275,7 @@ impl OpenCADStudio {
         let key = match &draft.editing {
             Some(key) => self
                 .edit_cui(|user, resolved| {
-                    edit::set_menu_aliases(user, resolved, key, draft.aliases.clone())
+                    edit::set_menu_aliases(user, resolved, key, draft.shown())
                 })
                 .map(|()| key.clone()),
             None => self.edit_toolboxes(|files, resolved| {
@@ -287,7 +287,7 @@ impl OpenCADStudio {
                         .ok_or(EditError::Missing)?,
                     None => files.user,
                 };
-                edit::append_context_menu(file, resolved, &draft.title, draft.aliases.clone())
+                edit::append_context_menu(file, resolved, &draft.title, draft.shown())
             }),
         };
         if let Some(key) = key {

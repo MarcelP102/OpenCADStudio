@@ -104,7 +104,13 @@ pub enum Mode<'b> {
 /// The tree's rows.
 pub fn rows<'a>(ctx: &Ctx<'a>, mode: Mode<'_>) -> Vec<Element<'a, Message>> {
     let state = ctx.state;
-    let searching = !state.search.trim().is_empty();
+    // A dialog's list follows its own search box, the window's list the
+    // window's.
+    let (search, commands) = match mode {
+        Mode::Drag => (&state.search, ctx.commands),
+        Mode::Pick { .. } => (&state.dialog_search, state.dialog_matches.as_slice()),
+    };
+    let searching = !search.trim().is_empty();
     let mut out: Vec<Element<'a, Message>> = vec![tree_row(crate::tr!("cui", "available-tools"))
         .muted(true)
         .view()];
@@ -135,7 +141,7 @@ pub fn rows<'a>(ctx: &Ctx<'a>, mode: Mode<'_>) -> Vec<Element<'a, Message>> {
         };
         out.push(row.view());
     };
-    for (title, tools) in toolboxes(&ctx.toolboxes, &state.search) {
+    for (title, tools) in toolboxes(&ctx.toolboxes, search) {
         let open = searching || state.open_toolboxes.contains(&title);
         out.push(
             tree_row(title.clone())
@@ -156,7 +162,7 @@ pub fn rows<'a>(ctx: &Ctx<'a>, mode: Mode<'_>) -> Vec<Element<'a, Message>> {
             );
         }
     }
-    if searching && !ctx.commands.is_empty() {
+    if searching && !commands.is_empty() {
         let all = crate::tr!("cui", "all-commands");
         out.push(
             tree_row(crate::tr!("cui", "all-commands"))
@@ -164,7 +170,7 @@ pub fn rows<'a>(ctx: &Ctx<'a>, mode: Mode<'_>) -> Vec<Element<'a, Message>> {
                 .fold(true, msg(Msg::FoldToolbox(COMMANDS.to_string())))
                 .view(),
         );
-        for tool in ctx.commands {
+        for tool in commands {
             let bytes = crate::ui::cui::command_icon(&tool.command)
                 .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon);
             tool_row(tool.clone(), &all, bytes, &mut out);

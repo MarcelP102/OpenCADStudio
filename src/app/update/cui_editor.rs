@@ -23,6 +23,8 @@ fn dialog_edit(state: &mut crate::ui::window::cui_editor::State, msg: Msg) {
                 state.manage = Default::default();
             }
             state.dialog = dialog;
+            state.dialog_search.clear();
+            state.dialog_matches.clear();
             state.dialog_at = iced::Vector::ZERO;
             state.dialog_grab = None;
         }
@@ -169,6 +171,21 @@ impl OpenCADStudio {
                 None
             }
         }
+    }
+
+    /// The commands a search for `text` finds, as tools.
+    fn search_tools(&self, text: &str) -> Vec<crate::ui::window::cui_editor::ToolDraft> {
+        let mut matches = crate::ui::command_line::ranked_matches(
+            text,
+            &self.command_line.dynamic_commands,
+            &self.command_aliases,
+        );
+        matches.truncate(crate::ui::window::cui_editor::commands::MAX_ROWS);
+        let menus = &self.cui.resolved().menus;
+        matches
+            .iter()
+            .map(|command| crate::ui::window::cui_editor::tools::command_tool(menus, command))
+            .collect()
     }
 
     /// Write the loaded partial files (a toolbox edit changes them).
@@ -1314,20 +1331,15 @@ impl OpenCADStudio {
                 });
             }
 
+            Msg::DialogSearch(text) => {
+                let matches = self.search_tools(&text);
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.dialog_search = text;
+                    state.dialog_matches = matches;
+                }
+            }
             Msg::Search(text) => {
-                let mut matches = crate::ui::command_line::ranked_matches(
-                    &text,
-                    &self.command_line.dynamic_commands,
-                    &self.command_aliases,
-                );
-                matches.truncate(crate::ui::window::cui_editor::commands::MAX_ROWS);
-                let menus = &self.cui.resolved().menus;
-                let matches: Vec<_> = matches
-                    .iter()
-                    .map(|command| {
-                        crate::ui::window::cui_editor::tools::command_tool(menus, command)
-                    })
-                    .collect();
+                let matches = self.search_tools(&text);
                 if let Some(state) = self.cui_editor.as_mut() {
                     state.search = text;
                     state.matches = matches;
@@ -2022,6 +2034,37 @@ mod tests {
             editor(&mut app, Msg::Node(node));
             let _ = app.view_main();
         }
+    }
+
+    /// A dialog's search finds tools in its own list only: the window's
+    /// search stays as typed, and opening a dialog starts it empty.
+    #[test]
+    fn a_dialog_searches_apart_from_the_window() {
+        use crate::ui::window::cui_editor::{Dialog, ToolDraft};
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = OpenCADStudio::new_for_test();
+        let _ = app.open_customize(None);
+        editor(&mut app, Msg::Search("line".into()));
+        let tool = || Dialog::Tool {
+            create: false,
+            picked: None,
+            toolbox: String::new(),
+            draft: ToolDraft::default(),
+        };
+        editor(&mut app, Msg::Dialog(Some(tool())));
+        editor(&mut app, Msg::DialogSearch("circle".into()));
+        let state = app.cui_editor.as_ref().expect("open");
+        assert_eq!(state.search, "line");
+        assert_eq!(state.dialog_search, "circle");
+        assert!(state
+            .dialog_matches
+            .iter()
+            .any(|t| t.command.contains("CIRCLE")));
+        assert!(state.matches.iter().all(|t| !t.command.contains("CIRCLE")));
+        editor(&mut app, Msg::Dialog(None));
+        editor(&mut app, Msg::Dialog(Some(tool())));
+        let state = app.cui_editor.as_ref().expect("open");
+        assert!(state.dialog_search.is_empty() && state.dialog_matches.is_empty());
     }
 
     /// A command from the list goes where it is dropped, or after the

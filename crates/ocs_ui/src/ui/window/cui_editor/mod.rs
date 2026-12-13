@@ -457,6 +457,10 @@ pub struct State {
     /// The command search, and the match F3 is on.
     pub search: String,
     pub hit: usize,
+    /// The search in a dialog's list of tools (Add tool), apart from the
+    /// window's.
+    pub dialog_search: String,
+    pub dialog_matches: Vec<ToolDraft>,
     /// The commands the search finds, as tools (titled from the menus),
     /// found when it changes rather than on every frame.
     pub matches: Vec<ToolDraft>,
@@ -658,6 +662,8 @@ pub enum Msg {
     Ribbon(ribbon::RibbonEdit),
     /// The command search, as typed.
     Search(String),
+    /// A dialog's tool search, as typed.
+    DialogSearch(String),
     /// F3 (forward) or Shift+F3: the next or previous match.
     FindNext(bool),
     /// Add what the message adds before the picked row, not after it.

@@ -203,6 +203,21 @@ fn item_icon<'a>(cui: &CuiFile, item: &ToolbarItem) -> Element<'a, Message> {
     }
 }
 
+/// A menu item's row with its tool's icon; one without an icon (Enter,
+/// Cancel) shows its name where the icon would be, as a menu does.
+fn menu_item_icon<'a>(
+    row: crate::ui::kit::TreeRow<'a>,
+    tool: &crate::ui::cui::Tool,
+) -> crate::ui::kit::TreeRow<'a> {
+    match crate::ui::cui::tool_icon(tool) {
+        Some(bytes) => row.icon(crate::ui::icons::tool(
+            bytes,
+            crate::ui::style::kit_metrics::ROW_ICON,
+        )),
+        None => row,
+    }
+}
+
 /// The group at the tree's root: the main file's group name.
 pub fn group_name(cui: &CuiFile) -> String {
     if cui.group.trim().is_empty() {
@@ -518,26 +533,25 @@ fn menu_rows<'a>(
             MenuItem::Sub(sub) => menu_rows(ctx, top, sub, child, depth + 1, out),
             MenuItem::Item(tool) => out.push(drop_target(
                 ctx,
-                tree_row(crate::ui::menu_bar::shown_title(&tool.title))
-                    .depth(ctx.indent(depth + 1))
-                    .caret_room()
-                    .icon(crate::ui::icons::tool(
-                        crate::ui::toolbars::button::tool_picture(tool, None),
-                        crate::ui::style::kit_metrics::ROW_ICON,
-                    ))
-                    .on_right_press(msg(Msg::TreeMenu(TreeTarget::Menu((
-                        top.to_string(),
-                        child.clone(),
-                    )))))
-                    .selected(
-                        ctx.state
-                            .menu
-                            .as_ref()
-                            .is_some_and(|(t, p)| t == top && *p == child),
-                    )
-                    .active(ctx.active)
-                    .on_press(msg(Msg::SelectMenu((top.to_string(), child.clone()))))
-                    .view(),
+                menu_item_icon(
+                    tree_row(crate::ui::menu_bar::shown_title(&tool.title))
+                        .depth(ctx.indent(depth + 1))
+                        .caret_room(),
+                    tool,
+                )
+                .on_right_press(msg(Msg::TreeMenu(TreeTarget::Menu((
+                    top.to_string(),
+                    child.clone(),
+                )))))
+                .selected(
+                    ctx.state
+                        .menu
+                        .as_ref()
+                        .is_some_and(|(t, p)| t == top && *p == child),
+                )
+                .active(ctx.active)
+                .on_press(msg(Msg::SelectMenu((top.to_string(), child.clone()))))
+                .view(),
                 TreeTarget::Menu((top.to_string(), child)),
             )),
             MenuItem::Separator | MenuItem::Kept(_) => out.push(drop_target(
