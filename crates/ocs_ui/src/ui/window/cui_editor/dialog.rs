@@ -348,7 +348,7 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
             draft,
         } => tool_dialog(ctx, *create, picked.as_ref(), toolbox, draft),
         Dialog::Manage => manage_dialog(ctx),
-        Dialog::ObjectMenu { several } => object_menu_dialog(ctx, *several),
+        Dialog::ContextMenu(draft) => super::context_menu::view(ctx, draft),
         Dialog::NewTool { into, draft, .. } => new_tool_dialog(ctx, into, draft),
         Dialog::Notice(heading, text) => popover(
             heading.clone(),
@@ -531,51 +531,6 @@ fn tool_dialog<'a>(
         Some(ok_cancel(ok)),
         TOOL_W,
         Some(msg(Msg::DialogGrab)),
-    )
-}
-
-/// "New Object Menu…": the kind of object, for one or `several`.
-fn object_menu_dialog<'a>(ctx: &Ctx<'a>, several: bool) -> Element<'a, Message> {
-    use crate::ui::cui::shortcut::{object_alias, OBJECT_KINDS};
-    let back = msg(Msg::Dialog(None));
-    let mut rows: Vec<Element<'a, Message>> = vec![
-        kit::form::hint(crate::tr!("cui", "object-menu-hint"), false),
-        kit::form::check(
-            crate::tr!("cui", "object-menu-several"),
-            several,
-            Some(msg(Msg::Dialog(Some(Dialog::ObjectMenu {
-                several: !several,
-            })))),
-        ),
-    ];
-    let mut kinds: Vec<(String, &str)> = OBJECT_KINDS
-        .iter()
-        .filter(|(key, _)| ctx.cui.shortcut_menu(&object_alias(key, several)).is_none())
-        .map(|(key, name)| (crate::t!(*name).into_owned(), *key))
-        .collect();
-    kinds.sort();
-    let list: Vec<Element<'a, Message>> = kinds
-        .into_iter()
-        .map(|(name, key)| {
-            kit::tree_row(name)
-                .active(true)
-                .on_press(msg(Msg::NewObjectMenu(key.to_string())))
-                .view()
-        })
-        .collect();
-    rows.push(
-        iced::widget::scrollable(iced::widget::column(list))
-            .height(Length::Fixed(km::FORM_PICK_LIST_H))
-            .into(),
-    );
-    popover(
-        crate::tr!("cui", "new-object-menu"),
-        back.clone(),
-        kit::form::rows(rows),
-        Some(kit::form::footer(vec![kit::form::button(
-            crate::tr!("cui", "cancel"),
-            back,
-        )])),
     )
 }
 

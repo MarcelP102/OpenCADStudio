@@ -502,7 +502,12 @@ fn write_menus(out: &mut String, file: &CuiFile, kept: &[String], depth: usize) 
         );
     }
     for menu in &file.shortcut_menus {
-        write_menu(out, menu, Some(menu.alias.clone()), depth + 1, &mut subs);
+        if menu.aliases.is_empty() {
+            write_menu(out, menu, Some(menu.alias.clone()), depth + 1, &mut subs);
+        } else {
+            // Its own ID, and each of its aliases.
+            write_menu(out, menu, None, depth + 1, &mut subs);
+        }
     }
     // Submenus are menus of their own the items refer to.
     while let Some(sub) = subs.pop() {
@@ -537,6 +542,9 @@ fn write_menu<'m>(
     open(out, depth, "PopMenu", &attrs, false);
     if let Some(alias) = alias {
         text_element(out, depth + 1, "Alias", &alias);
+    }
+    for alias in &menu.aliases {
+        text_element(out, depth + 1, "Alias", alias);
     }
     text_element(out, depth + 1, "Name", &menu.title);
     let mut found = Vec::new();

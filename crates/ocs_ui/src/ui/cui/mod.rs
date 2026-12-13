@@ -244,10 +244,21 @@ impl CuiFile {
             .find(|m| m.alias.eq_ignore_ascii_case(alias))
     }
 
+    /// The right-click menu known as `alias`, else the first that shows
+    /// for it (one with an ID of its own).
     pub fn shortcut_menu(&self, alias: &str) -> Option<&Menu> {
         self.shortcut_menus
             .iter()
             .find(|m| m.alias.eq_ignore_ascii_case(alias))
+            .or_else(|| self.shortcut_menus.iter().find(|m| m.answers_to(alias)))
+    }
+
+    /// The right-click menus that show for `alias`, in their order.
+    pub fn shortcut_menus_for(&self, alias: &str) -> Vec<&Menu> {
+        self.shortcut_menus
+            .iter()
+            .filter(|m| !m.deleted && m.answers_to(alias))
+            .collect()
     }
 
     pub fn ribbon_panel(&self, alias: &str) -> Option<&ribbon::RibbonPanelDef> {
@@ -591,6 +602,26 @@ pub struct Menu {
     pub extra: Vec<String>,
     /// A menu of the main or a partial file the user's file takes out.
     pub deleted: bool,
+    /// A right-click menu's aliases, when it has more than one or an ID of
+    /// its own (then `alias` is that ID): every alias it shows for, in
+    /// order, typed ones too. Empty: `alias` alone.
+    pub aliases: Vec<String>,
+}
+
+impl Menu {
+    /// The aliases a right-click menu shows for.
+    pub fn answers(&self) -> Vec<&str> {
+        if self.aliases.is_empty() {
+            vec![self.alias.as_str()]
+        } else {
+            self.aliases.iter().map(String::as_str).collect()
+        }
+    }
+
+    /// Whether the right-click menu shows for `alias`.
+    pub fn answers_to(&self, alias: &str) -> bool {
+        self.answers().iter().any(|a| a.eq_ignore_ascii_case(alias))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

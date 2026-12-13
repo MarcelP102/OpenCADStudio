@@ -47,20 +47,7 @@ impl OpenCADStudio {
                 });
             }
             Msg::Label(text) => self.edit_picked_place(|tool| tool.label = text),
-            Msg::NewObjectMenu(kind) => {
-                let several = matches!(
-                    self.cui_editor.as_ref().and_then(|s| s.dialog.as_ref()),
-                    Some(Dialog::ObjectMenu { several: true })
-                );
-                if let Some(alias) = self.edit_cui(|user, resolved| {
-                    edit::new_object_menu(user, resolved, &kind, several)
-                }) {
-                    if let Some(state) = self.cui_editor.as_mut() {
-                        state.dialog = None;
-                        state.menu = Some((alias, Vec::new()));
-                    }
-                }
-            }
+            Msg::Ctx(change) => self.context_menu_edit(change),
             // A command's name, macro, help and pictures: changed for every
             // place that uses it. Off the right-click menu, whose added
             // rows are no commands of the list.
@@ -262,6 +249,52 @@ impl OpenCADStudio {
             }
             Node::RibbonTabs | Node::RibbonPanels => self.edit_picked_tool(change, None),
             Node::Workspaces | Node::Keyboard | Node::Aliases => {}
+        }
+    }
+}
+
+impl OpenCADStudio {
+    /// An edit of "Append context menu…" / "Edit menu aliases"; its OK
+    /// makes the menu (in the user's or the partial file) or sets the
+    /// menu's aliases.
+    fn context_menu_edit(&mut self, change: crate::ui::window::cui_editor::context_menu::CtxEdit) {
+        use crate::ui::window::cui_editor::context_menu::CtxEdit;
+        let Some(Dialog::ContextMenu(draft)) =
+            self.cui_editor.as_mut().and_then(|s| s.dialog.as_mut())
+        else {
+            return;
+        };
+        if change != CtxEdit::Ok {
+            draft.apply(change);
+            return;
+        }
+        if !draft.ready() {
+            return;
+        }
+        let draft = (**draft).clone();
+        let key = match &draft.editing {
+            Some(key) => self
+                .edit_cui(|user, resolved| {
+                    edit::set_menu_aliases(user, resolved, key, draft.aliases.clone())
+                })
+                .map(|()| key.clone()),
+            None => self.edit_toolboxes(|files, resolved| {
+                let file = match &draft.file {
+                    Some(group) => files
+                        .partials
+                        .iter_mut()
+                        .find(|p| p.group.eq_ignore_ascii_case(group))
+                        .ok_or(EditError::Missing)?,
+                    None => files.user,
+                };
+                edit::append_context_menu(file, resolved, &draft.title, draft.aliases.clone())
+            }),
+        };
+        if let Some(key) = key {
+            if let Some(state) = self.cui_editor.as_mut() {
+                state.dialog = None;
+                state.menu = Some((key, Vec::new()));
+            }
         }
     }
 }

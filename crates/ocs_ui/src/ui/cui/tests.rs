@@ -160,6 +160,7 @@ fn sample() -> CuiFile {
             ],
             extra: Vec::new(),
             deleted: false,
+            aliases: Vec::new(),
         }],
         qat: Some(QatDef {
             items: vec![

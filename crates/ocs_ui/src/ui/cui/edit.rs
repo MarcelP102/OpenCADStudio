@@ -359,31 +359,54 @@ pub fn top_menu<'f>(resolved: &'f CuiFile, alias: &str) -> Option<&'f super::Men
         .or_else(|| resolved.shortcut_menu(alias))
 }
 
-/// A new, empty right-click menu of the user's for objects of `kind` (one,
-/// or `several`): its alias.
-pub fn new_object_menu(
-    user: &mut CuiFile,
+/// A new right-click menu `title` in `file` (the user's or a partial
+/// file), showing for `aliases`: its ID.
+pub fn append_context_menu(
+    file: &mut CuiFile,
     resolved: &CuiFile,
-    kind: &str,
-    several: bool,
+    title: &str,
+    aliases: Vec<String>,
 ) -> Result<String, EditError> {
-    use super::shortcut::{kind_name, object_alias};
-    let alias = object_alias(kind, several);
-    if resolved.shortcut_menu(&alias).is_some() {
-        return Err(EditError::AliasTaken);
+    let title = title.trim();
+    if !valid_title(&title.replace('&', "")) {
+        return Err(EditError::BadTitle);
     }
-    let name = kind_name(kind);
-    let title = if several {
-        format!("{name} Objects")
-    } else {
-        format!("{name} Object")
+    if aliases.is_empty() {
+        return Err(EditError::Missing);
+    }
+    let taken = |id: &str| {
+        let same = |m: &super::Menu| m.alias.eq_ignore_ascii_case(id);
+        resolved.shortcut_menus.iter().any(same)
+            || resolved.menus.iter().any(same)
+            || file.shortcut_menus.iter().any(same)
     };
-    user.shortcut_menus.push(super::Menu {
-        alias: alias.clone(),
-        title,
+    let id = super::ids::new_id(super::ids::IdKind::ShortcutMenu, title, taken);
+    file.shortcut_menus.push(super::Menu {
+        alias: id.clone(),
+        title: title.to_string(),
+        aliases,
         ..super::Menu::default()
     });
-    Ok(alias)
+    Ok(id)
+}
+
+/// Right-click menu `key` shows for `aliases` from now on.
+pub fn set_menu_aliases(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    key: &str,
+    aliases: Vec<String>,
+) -> Result<(), EditError> {
+    if aliases.is_empty() {
+        return Err(EditError::Missing);
+    }
+    let menu = own_menu(user, resolved, key)?;
+    // Its own alias alone: known by it, as before.
+    menu.aliases = match aliases.as_slice() {
+        [one] if one.eq_ignore_ascii_case(&menu.alias) => Vec::new(),
+        _ => aliases,
+    };
+    Ok(())
 }
 
 /// The items list that holds the entry at `path` (the menu itself for a
@@ -481,38 +504,36 @@ pub fn delete_menu_entry(
 ) -> Result<(), EditError> {
     if path.1.is_empty() {
         let main = super::main_cui();
-        if main.shortcut_menu(&path.0).is_some() {
-            return Err(EditError::Shipped);
-        }
+        let same = |m: &super::Menu| m.alias.eq_ignore_ascii_case(&path.0);
+        let shortcut = resolved.menu(&path.0).is_none();
+        let (list, shipped, found) = if shortcut {
+            (
+                &mut user.shortcut_menus,
+                main.shortcut_menus.iter().any(same),
+                resolved.shortcut_menus.iter().find(|m| same(m)),
+            )
+        } else {
+            (
+                &mut user.menus,
+                main.menu(&path.0).is_some(),
+                resolved.menu(&path.0),
+            )
+        };
         // A menu of the main or a partial file (one the user's file does
         // not make) stays marked as taken out.
-        let own = user
-            .menus
-            .iter()
-            .any(|m| m.alias.eq_ignore_ascii_case(&path.0));
-        let below = main.menu(&path.0).is_some() || !own;
-        if let Some(shipped) = resolved.menu(&path.0).filter(|_| below) {
-            let gone = super::Menu {
-                alias: shipped.alias.clone(),
-                title: shipped.title.clone(),
+        let own = list.iter().any(same);
+        let found = found.ok_or(EditError::Missing)?;
+        list.retain(|m| !same(m));
+        if shipped || !own {
+            list.push(super::Menu {
+                alias: found.alias.clone(),
+                title: found.title.clone(),
+                aliases: found.aliases.clone(),
                 deleted: true,
                 ..super::Menu::default()
-            };
-            user.menus
-                .retain(|m| !m.alias.eq_ignore_ascii_case(&path.0));
-            user.menus.push(gone);
-            return Ok(());
+            });
         }
-        let before = user.menus.len() + user.shortcut_menus.len();
-        user.menus
-            .retain(|m| !m.alias.eq_ignore_ascii_case(&path.0));
-        user.shortcut_menus
-            .retain(|m| !m.alias.eq_ignore_ascii_case(&path.0));
-        return if before == user.menus.len() + user.shortcut_menus.len() {
-            Err(EditError::Missing)
-        } else {
-            Ok(())
-        };
+        return Ok(());
     }
     let menu = own_menu(user, resolved, &path.0)?;
     let (items, index) = menu_slot(menu, &path.1)?;
@@ -975,18 +996,33 @@ mod tests {
         assert!(user.menus.is_empty());
         assert!(revert_menu(&mut user, super::super::shortcut::EDIT));
         let r = resolved(&user);
-        let alias = new_object_menu(&mut user, &r, "CIRCLE", false).unwrap();
-        assert_eq!(alias, "OBJECT_CIRCLE");
-        let again = resolved(&user);
-        assert_eq!(
-            new_object_menu(&mut user, &again, "CIRCLE", false),
-            Err(EditError::AliasTaken)
-        );
+        let alias =
+            append_context_menu(&mut user, &r, "Circles", vec!["OBJECT_CIRCLE".into()]).unwrap();
+        assert!(resolved(&user)
+            .shortcut_menu("OBJECT_CIRCLE")
+            .is_some_and(|m| m.alias == alias));
+        // Its aliases change; one alone that is its ID needs no list.
+        let r = resolved(&user);
+        set_menu_aliases(
+            &mut user,
+            &r,
+            &alias,
+            vec!["OBJECT_CIRCLE".into(), "OBJECTS_CIRCLE".into()],
+        )
+        .unwrap();
+        assert!(resolved(&user).shortcut_menu("OBJECTS_CIRCLE").is_some());
         let r = resolved(&user);
         assert_eq!(
-            delete_menu_entry(&mut user, &r, &("OBJECT_HATCH".into(), Vec::new())),
-            Err(EditError::Shipped)
+            set_menu_aliases(&mut user, &r, &alias, Vec::new()),
+            Err(EditError::Missing)
         );
+        let r = resolved(&user);
+        // A shipped one is marked as taken out.
+        delete_menu_entry(&mut user, &r, &("OBJECT_HATCH".into(), Vec::new())).unwrap();
+        assert!(user
+            .shortcut_menu("OBJECT_HATCH")
+            .is_some_and(|m| m.deleted));
+        assert!(revert_menu(&mut user, "OBJECT_HATCH"));
         delete_menu_entry(&mut user, &r, &(alias, Vec::new())).unwrap();
         assert!(user.shortcut_menus.is_empty());
         let r = resolved(&user);

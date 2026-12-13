@@ -407,18 +407,20 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 None => parts.push(kit::form::hint(crate::tr!("cui", "pick-qat"), false)),
             }
         }
-        Node::ShortcutMenus => {
-            // A whole menu has no properties of its own here: its alias
-            // says when it shows.
-            if state.menu.as_ref().is_none_or(|(_, path)| path.is_empty()) {
-                parts.push(kit::form::hint(
+        Node::ShortcutMenus => match state.menu.as_ref() {
+            Some((key, path)) if path.is_empty() => match ctx.cui.shortcut_menu(key) {
+                Some(menu) => parts.extend(shortcut_menu_props(ctx, menu)),
+                None => parts.push(kit::form::hint(
                     crate::tr!("cui", "shortcut-menus-hint"),
                     false,
-                ));
-            } else {
-                parts.extend(menu_props(ctx));
-            }
-        }
+                )),
+            },
+            Some(_) => parts.extend(menu_props(ctx)),
+            None => parts.push(kit::form::hint(
+                crate::tr!("cui", "shortcut-menus-hint"),
+                false,
+            )),
+        },
         Node::Workspaces => parts.extend(super::workspaces::props(ctx)),
     }
     parts.push(Space::new().height(km::FORM_SECTION_GAP).into());
@@ -480,6 +482,45 @@ fn group_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
 
 /// A row whose value is shown, not edited.
 /// The ID the file keeps an element by (`tbDraw`, `mnFile`), not edited.
+/// A whole right-click menu: its title, ID and the aliases it shows for,
+/// with "…" to change them.
+fn shortcut_menu_props<'a>(
+    ctx: &Ctx<'a>,
+    menu: &crate::ui::cui::Menu,
+) -> Vec<Element<'a, Message>> {
+    let changed = ctx
+        .applied
+        .shortcut_menu(&menu.alias)
+        .map_or(true, |m| m.title != menu.title);
+    let aliases: Vec<String> = menu.answers().iter().map(|a| a.to_string()).collect();
+    let edit = msg(Msg::Dialog(Some(super::Dialog::ContextMenu(Box::new(
+        super::context_menu::CtxDraft::editing(&menu.alias, &menu.title, aliases.clone()),
+    )))));
+    vec![
+        kit::form::section(crate::tr!("cui", "menu-props")),
+        kit::form::row_marked(
+            crate::tr!("cui", "prop-title"),
+            field(&menu.title, Msg::MenuTitle),
+            changed,
+        ),
+        element_id(&menu.alias),
+        kit::form::row(
+            crate::tr!("cui", "prop-aliases"),
+            iced::widget::row![
+                text_input("", &aliases.join(", "))
+                    .size(ui_text::UI)
+                    .padding([2, 6])
+                    .style(field_style),
+                kit::form::button("…", edit),
+            ]
+            .spacing(4)
+            .align_y(iced::Center)
+            .into(),
+        ),
+        kit::form::hint(crate::tr!("cui", "shortcut-menus-hint"), false),
+    ]
+}
+
 pub(super) fn element_id<'a>(id: &str) -> Element<'a, Message> {
     read_only(crate::tr!("cui", "prop-element-id"), id)
 }

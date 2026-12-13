@@ -489,3 +489,31 @@ fn a_deleted_menu_is_kept_in_the_file() {
     let back = read(&write(&file)).expect("reads back");
     assert!(back.menu("mnFile").expect("kept").deleted);
 }
+
+/// A right-click menu with an ID of its own keeps every alias, a typed one
+/// too; one with only a typed alias is still a right-click menu.
+#[test]
+fn a_menus_aliases_round_trip() {
+    use crate::ui::cui::Menu;
+    let file = crate::ui::cui::CuiFile {
+        shortcut_menus: vec![
+            Menu {
+                alias: "cmMine".into(),
+                title: "Mine".into(),
+                aliases: vec!["CMEDIT".into(), "GRIPS".into(), "mine".into()],
+                ..Default::default()
+            },
+            Menu {
+                alias: "cmTyped".into(),
+                title: "Typed".into(),
+                aliases: vec!["typed".into()],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let back = read(&write(&file)).expect("reads back");
+    assert_eq!(back.shortcut_menus, file.shortcut_menus);
+    assert!(back.menus.is_empty());
+    assert_eq!(back.shortcut_menus_for("GRIPS").len(), 1);
+}

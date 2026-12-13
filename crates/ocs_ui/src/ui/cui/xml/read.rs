@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use super::names::{cli_command, control_from_name, is_shortcut_menu_alias, KeyCombo};
 use super::{attr, child_text, yes, CuiError, Node, Reader};
 use crate::ui::cui::command::CommandDef;
+use crate::ui::cui::ids::shortcut_menu_id;
 use crate::ui::cui::ribbon::{
     ButtonStyle, PanelItem, PanelRow, RibbonPanelDef, RibbonTabDef, SplitBehavior, SplitDef,
 };
@@ -583,9 +584,29 @@ impl<'a, 'input> Reader<'a, 'input> {
         }
         for node in &got.menus {
             let uid = attr(*node, "UID");
-            if let Some(alias) = shortcut_alias(*node) {
+            if let Some(aliases) = shortcut_aliases(*node) {
                 let mut menu = self.menu(*node, &by_uid, 0)?;
-                menu.alias = alias;
+                // One fixed alias and the ID made from it: known by the
+                // alias. Else by its ID, with all its aliases.
+                let single = match aliases.as_slice() {
+                    [one]
+                        if is_shortcut_menu_alias(one)
+                            && (uid.is_empty()
+                                || uid.eq_ignore_ascii_case(&shortcut_menu_id(one))) =>
+                    {
+                        Some(one.to_ascii_uppercase())
+                    }
+                    _ => None,
+                };
+                match single {
+                    Some(alias) => menu.alias = alias,
+                    None => {
+                        if !uid.is_empty() {
+                            menu.alias = uid.to_string();
+                        }
+                        menu.aliases = aliases;
+                    }
+                }
                 file.shortcut_menus.push(menu);
             } else if referred.contains(uid) {
                 // Read as part of the menu that refers to it.
@@ -662,14 +683,27 @@ impl<'a, 'input> Reader<'a, 'input> {
     }
 }
 
-/// A right-click menu's alias, when `node` is one.
-fn shortcut_alias(node: Node<'_, '_>) -> Option<String> {
-    node.children()
+/// A right-click menu's aliases, when `node` is one: it has an alias a
+/// right-click menu has, or only aliases a pull-down menu does not
+/// (`POP1`…: typed ones).
+fn shortcut_aliases(node: Node<'_, '_>) -> Option<Vec<String>> {
+    let aliases: Vec<String> = node
+        .children()
         .filter(|c| c.has_tag_name("Alias"))
         .filter_map(|c| c.text())
         .map(str::trim)
-        .find(|alias| is_shortcut_menu_alias(alias))
-        .map(str::to_ascii_uppercase)
+        .filter(|a| !a.is_empty())
+        .map(str::to_string)
+        .collect();
+    let pull_down = |a: &String| {
+        a.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("POP"))
+            && a.len() > 3
+            && a[3..].chars().all(|c| c.is_ascii_digit())
+            && !is_shortcut_menu_alias(a)
+    };
+    let shortcut = aliases.iter().any(|a| is_shortcut_menu_alias(a))
+        || (!aliases.is_empty() && !aliases.iter().any(pull_down));
+    shortcut.then_some(aliases)
 }
 
 /// The command and key of a `MenuAccelerator`.

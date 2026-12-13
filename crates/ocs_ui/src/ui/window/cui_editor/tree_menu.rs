@@ -14,6 +14,13 @@ fn add_tool() -> Msg {
     }))
 }
 
+/// "Append context menu…" into the user's file or partial file `file`.
+fn append_context_menu(file: Option<String>) -> Msg {
+    Msg::Dialog(Some(Dialog::ContextMenu(Box::new(
+        super::context_menu::CtxDraft::new(file),
+    ))))
+}
+
 fn title_dialog(kind: TitleFor) -> Msg {
     Msg::Dialog(Some(Dialog::Title(kind, String::new())))
 }
@@ -122,22 +129,31 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
                 }
                 Node::ShortcutMenus => {
                     out.push(Item::Separator);
-                    out.push(item!(dialog "new-object-menu", Msg::Dialog(Some(Dialog::ObjectMenu { several: false }))));
+                    out.push(item!(dialog "append-context-menu", append_context_menu(None)));
                 }
                 _ => {}
             }
             out
         }
         // A partial file: unload it, or load or start another.
-        TreeTarget::Partial(group) => vec![
-            Item::new(
-                crate::tr!("cui", "unload-group", group = group.clone()),
-                msg(Msg::UnloadPartial(group.clone())),
-            ),
-            Item::Separator,
-            item!("load-partial", Msg::LoadPartial),
-            item!("new-partial", Msg::NewPartial),
-        ],
+        TreeTarget::Partial(group) => {
+            let mut out = vec![
+                Item::new(
+                    crate::tr!("cui", "unload-group", group = group.clone()),
+                    msg(Msg::UnloadPartial(group.clone())),
+                ),
+                Item::Separator,
+                item!("load-partial", Msg::LoadPartial),
+                item!("new-partial", Msg::NewPartial),
+            ];
+            if ctx.state.node == Node::ShortcutMenus {
+                out.push(Item::Separator);
+                out.push(
+                    item!(dialog "append-context-menu", append_context_menu(Some(group.clone()))),
+                );
+            }
+            out
+        }
         TreeTarget::Toolbar(alias) => {
             let shipped = ctx.below_user.toolbar(alias).is_some();
             let edited = ctx.user.toolbar(alias).is_some();
@@ -186,8 +202,7 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
                     && shipped;
                 out.push(Item::Separator);
                 out.push(item!("revert", Msg::Revert).enabled(edited));
-                // A shipped right-click menu stays: OCS opens it.
-                out.push(item!("delete", Msg::Delete).enabled(!shipped || !shortcut));
+                out.push(item!("delete", Msg::Delete));
             } else {
                 out.push(Item::Separator);
                 out.push(item!(dialog "insert-item", before(add_tool())));

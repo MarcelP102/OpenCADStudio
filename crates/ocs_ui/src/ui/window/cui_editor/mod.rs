@@ -10,6 +10,7 @@
 //! changes not applied asks whether to apply them first.
 
 pub mod commands;
+pub mod context_menu;
 mod dialog;
 mod props;
 pub mod ribbon;
@@ -326,8 +327,9 @@ pub enum Dialog {
     ConfirmToolbox(String),
     /// Delete the unused tool (command id)?
     ConfirmTool(String),
-    /// "New Object Menu…": the kind of object, one or several.
-    ObjectMenu { several: bool },
+    /// "Append context menu…" or "Edit menu aliases": a right-click
+    /// menu's aliases.
+    ContextMenu(Box<context_menu::CtxDraft>),
     /// "Select Ribbon Tab": the tab picked, for workspace `.0`'s ribbon
     /// list at `.1` (the end when `None`).
     PickTab(String, Option<usize>, Option<String>),
@@ -619,7 +621,8 @@ pub enum Msg {
     /// The answer to a delete question: yes or no.
     DeleteAnswer(bool),
     /// A right-click menu of the user's for objects of a kind (its key).
-    NewObjectMenu(String),
+    /// An edit of "Append context menu…" / "Edit menu aliases".
+    Ctx(context_menu::CtxEdit),
     // Tool, flyout and control properties.
     ToolTitle(String),
     Help(String),

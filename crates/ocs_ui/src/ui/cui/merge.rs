@@ -290,6 +290,7 @@ impl Cui {
         }
         // A menu the user took out goes.
         out.menus.retain(|m| !m.deleted);
+        out.shortcut_menus.retain(|m| !m.deleted);
         for workspace in user.workspaces {
             put(&mut out.workspaces, keyed(workspace), |w| &w.id);
         }

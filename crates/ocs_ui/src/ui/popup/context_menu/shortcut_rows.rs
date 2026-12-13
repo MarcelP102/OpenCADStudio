@@ -41,9 +41,18 @@ pub fn rows(
     known: &dyn Fn(&str) -> bool,
     open: Option<SubmenuId>,
 ) -> Vec<MenuRow> {
-    let Some(menu) = cui.shortcut_menu(alias_for(ctx)) else {
+    // Every menu that shows for it, one after the other.
+    let menus = cui.shortcut_menus_for(alias_for(ctx));
+    if menus.is_empty() {
         return Vec::new();
-    };
+    }
+    let mut items: Vec<&cui::MenuItem> = Vec::new();
+    for (n, menu) in menus.iter().enumerate() {
+        if n > 0 {
+            items.push(&cui::MenuItem::Separator);
+        }
+        items.extend(&menu.items);
+    }
     let build = Build {
         cui,
         ctx,
@@ -53,7 +62,7 @@ pub fn rows(
     let mut rows = Vec::new();
     let mut live_added = false;
     let mut subs = 0u16;
-    for item in &menu.items {
+    for item in items {
         match item {
             cui::MenuItem::Separator => {
                 rows.push(MenuRow::Separator);
@@ -132,12 +141,22 @@ impl Build<'_> {
                 ..
             } => {
                 if *has_selection {
-                    if let Some(object) =
-                        object_menus.iter().find_map(|a| self.cui.shortcut_menu(a))
-                    {
-                        // Its rows with their separators (a submenu in it
-                        // shows its items in line).
-                        for item in &object.items {
+                    let objects = object_menus
+                        .iter()
+                        .map(|a| self.cui.shortcut_menus_for(a))
+                        .find(|menus| !menus.is_empty())
+                        .unwrap_or_default();
+                    if !objects.is_empty() {
+                        // Their rows with their separators (a submenu in
+                        // one shows its items in line), one after the other.
+                        let mut items: Vec<&cui::MenuItem> = Vec::new();
+                        for (n, object) in objects.iter().enumerate() {
+                            if n > 0 {
+                                items.push(&cui::MenuItem::Separator);
+                            }
+                            items.extend(&object.items);
+                        }
+                        for item in items {
                             match item {
                                 cui::MenuItem::Item(tool) => {
                                     rows.extend(self.item(tool).map(MenuRow::Item))

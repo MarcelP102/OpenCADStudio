@@ -987,7 +987,7 @@ impl OpenCADStudio {
                 state.dialog = Some(Dialog::ConfirmWorkspace(index));
                 return self.update_cui_editor(Msg::Ws(WsEdit::DeleteAnswer(true)));
             }
-            Dialog::Manage | Dialog::ConfirmClose | Dialog::ObjectMenu { .. } => {}
+            Dialog::Manage | Dialog::ConfirmClose | Dialog::ContextMenu(_) => {}
         }
         Task::none()
     }
