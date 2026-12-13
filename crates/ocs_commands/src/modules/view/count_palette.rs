@@ -1,11 +1,12 @@
 use crate::modules::{IconKind, ModuleEvent, ToolDef};
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/data_extract.svg"));
+pub const ICON: IconKind =
+    IconKind::Svg(include_bytes!("../../../../../assets/icons/count_list.svg"));
 /// View › Palettes › Count: opens or closes the Count palette.
 pub fn tool() -> ToolDef {
     ToolDef {
         id: "COUNTLIST",
         label: "Count",
-        icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/count_list.svg")),
+        icon: ICON,
         event: ModuleEvent::Command("_COUNTLISTTOGGLE".to_string()),
     }
 }
