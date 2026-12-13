@@ -428,8 +428,8 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
 /// A file's or a toolbox's properties, picked in the Available tools.
 fn tools_props<'a>(ctx: &Ctx<'a>, target: &TreeTarget) -> Vec<Element<'a, Message>> {
     match target {
-        TreeTarget::FileGroup(None) => group_props(ctx),
-        TreeTarget::FileGroup(Some(group)) => vec![
+        TreeTarget::FileGroup(None) | TreeTarget::Group => group_props(ctx),
+        TreeTarget::FileGroup(Some(group)) | TreeTarget::Partial(group) => vec![
             kit::form::section(crate::tr!("cui", "menu-group")),
             read_only(crate::tr!("cui", "prop-name"), group),
             read_only(

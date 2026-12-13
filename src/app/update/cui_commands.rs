@@ -295,6 +295,19 @@ mod tests {
             .expect("Line in the Draw menu")
     }
 
+    /// A file's row of the tree is picked on any page, the Ribbon's too:
+    /// nothing else stays picked.
+    #[test]
+    fn a_files_row_is_picked_on_every_page() {
+        let mut app = open();
+        editor(&mut app, Msg::Node(Node::RibbonTabs));
+        editor(&mut app, Msg::SelectToolbar("TB_Draw".into()));
+        editor(&mut app, Msg::PickTools(TreeTarget::Group));
+        let state = app.cui_editor.as_ref().unwrap();
+        assert_eq!(state.tools_pick, Some(TreeTarget::Group));
+        assert!(state.toolbar.is_none());
+    }
+
     /// The window open on Draw. Apply writes the user's file: a test that
     /// applies holds [`crate::app::update::customization_file_lock`].
     fn open() -> OpenCADStudio {

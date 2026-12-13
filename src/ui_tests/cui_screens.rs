@@ -34,8 +34,8 @@ fn partial() -> crate::ui::cui::CuiFile {
     .expect("the partial file reads")
 }
 
-/// A loaded partial file shows as a group of its own on the pages it adds
-/// to, with its toolbar under it; not on the others.
+/// A loaded partial file shows as a group of its own, with its toolbar
+/// under it, on the pages of what a file holds; not on the others.
 #[test]
 fn a_partial_file_shows_as_a_group_of_its_own() {
     let mut app = OpenCADStudio::new_for_test();
@@ -52,9 +52,12 @@ fn a_partial_file_shows_as_a_group_of_its_own() {
         let toolbar = ui.find("My toolbar").expect("its toolbar").bounds();
         assert!(toolbar.y > group.y, "the toolbar shows under its group");
     }
+    // A file holds menus too: its group shows on Menus, empty, as a file
+    // just made does; not on a page of what a file does not hold.
     send(&mut app, Msg::Tab(Tab::Menus));
-    let mut ui = window(&app);
-    assert!(ui.find("MYTOOLS").is_err(), "no menus: no group on Menus");
+    assert!(window(&app).find("MYTOOLS").is_ok(), "its group on Menus");
+    send(&mut app, Msg::Tab(Tab::Ribbon));
+    assert!(window(&app).find("MYTOOLS").is_err(), "no group on Ribbon");
 }
 
 /// The window as it shows, written to `target/cui-screens/<name>.png`.

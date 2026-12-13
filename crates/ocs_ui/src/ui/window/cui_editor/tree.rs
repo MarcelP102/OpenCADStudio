@@ -264,11 +264,12 @@ fn nothing_picked(ctx: &Ctx<'_>, node: Node) -> bool {
         && ctx.state.menu.is_none()
         && ctx.state.ribbon_pick.is_none()
         && ctx.state.ws_pick.is_none()
+        && ctx.state.tools_pick.is_none()
 }
 
 /// One group's rows: its name, then the page's nodes with the elements in
-/// effect that come from it. A partial file's group shows only when it
-/// adds something to the page.
+/// effect that come from it. A partial file's group shows on the pages of
+/// what a file holds, and elsewhere only when it adds something.
 fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<'a, Message>>) {
     let mine = |node: Node, key: &str| owner(ctx, node, key) == group;
     let nodes = ctx.state.node.tab().nodes();
@@ -280,7 +281,12 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
             Node::Workspaces => false,
             _ => false,
         });
-        if !adds {
+        // A file holds toolbars, menus and right-click menus: on their
+        // pages it shows while still empty, as a file just made does.
+        let holds = nodes
+            .iter()
+            .any(|n| matches!(n, Node::Toolbars | Node::Menus | Node::ShortcutMenus));
+        if !adds && !holds {
             return;
         }
     }
@@ -297,15 +303,13 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
         [Node::Workspaces] if group.is_none() => TreeTarget::WsRoot,
         _ => target.clone(),
     };
-    let mut head = tree_row(name)
+    // Picked, the file shows its name and where it is kept.
+    let head = tree_row(name)
         .fold(group_open, msg(Msg::FoldTree(group_key)))
+        .selected(ctx.state.tools_pick.as_ref() == Some(&target))
+        .active(ctx.active)
+        .on_press(msg(Msg::PickTools(target.clone())))
         .on_right_press(msg(Msg::TreeMenu(menu_target)));
-    if single && group.is_none() {
-        head = head
-            .selected(nothing_picked(ctx, nodes[0]))
-            .active(ctx.active)
-            .on_press(msg(Msg::Node(nodes[0])));
-    }
     rows.push(head.view());
     if !group_open {
         return;

@@ -21,6 +21,15 @@ impl OpenCADStudio {
             }
             Msg::PickTools(target) => {
                 if let Some(state) = self.cui_editor.as_mut() {
+                    // A file's row of the tree: nothing else of it picked.
+                    if matches!(target, TreeTarget::Group | TreeTarget::Partial(_)) {
+                        state.toolbar = None;
+                        state.item = None;
+                        state.menu = None;
+                        state.qat_item = None;
+                        state.ribbon_pick = None;
+                        state.ws_pick = None;
+                    }
                     state.toolbox_draft = None;
                     state.tools_pick = Some(target);
                     state.command_pick = None;
