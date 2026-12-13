@@ -1,11 +1,8 @@
-//! The Command List (see [`view`]), and the available tools the "Add tool"
-//! dialog picks from: every tool of the shipped and the loaded partial
-//! files, grouped by the toolbox (the toolbar) it comes from (the user's
-//! own changes are left out: a tool added to a toolbar stays out of its
-//! toolbox), and while searching the commands
-//! the search finds. A tool is dragged from here into the tree on the
-//! left; a double-click adds it after the picked row. The "Add tool"
-//! dialog lists the same tree to pick from.
+//! The Command List (see [`list`]): the commands of each file, grouped by
+//! their toolbox, and every registered command. A tool is dragged from
+//! here into the tree on the left; a double-click adds it after the
+//! picked row. The "Add tool" dialog lists the same toolboxes to pick
+//! from ([`pick_rows`]).
 
 use iced::widget::column;
 use iced::Element;
@@ -87,94 +84,121 @@ pub fn match_count(files: &[&CuiFile], commands: usize, search: &str) -> usize {
         + commands
 }
 
-/// How a row of the tree answers.
-pub enum Mode<'b> {
-    /// The window's own list: drag, double-click to add.
-    Drag,
-    /// The dialog's: a press picks the tool (`picked` is lit); greyed and
-    /// still while the dialog makes a new tool (`enabled` off).
-    Pick {
-        picked: Option<&'b ToolDraft>,
-        enabled: bool,
-    },
+/// The key that folds a file group of the Add tool dialog's list (kept
+/// apart from the window's own folds).
+fn pick_group_key(group: Option<&str>) -> String {
+    format!("\u{1}pick-group\u{0}{}", group.unwrap_or(""))
 }
 
-/// The tree's rows.
-pub fn rows<'a>(ctx: &Ctx<'a>, mode: Mode<'_>) -> Vec<Element<'a, Message>> {
+/// The key that unfolds a toolbox of the Add tool dialog's list.
+fn pick_box_key(name: &str) -> String {
+    format!("\u{1}pick-box\u{0}{}", name.to_lowercase())
+}
+
+/// The Add tool dialog's list to pick from: the same files and toolboxes
+/// as the Command List, then the commands its search finds. A press picks
+/// a tool (`picked` is lit); greyed and still while the dialog makes a
+/// new tool (`enabled` off).
+pub fn pick_rows<'a>(
+    ctx: &Ctx<'a>,
+    picked: Option<&ToolDraft>,
+    enabled: bool,
+) -> Vec<Element<'a, Message>> {
     let state = ctx.state;
-    // A dialog's list follows its own search box, the window's list the
-    // window's.
-    let (search, commands) = match mode {
-        Mode::Drag => (&state.search, ctx.commands),
-        Mode::Pick { .. } => (&state.dialog_search, state.dialog_matches.as_slice()),
-    };
-    let searching = !search.trim().is_empty();
+    let needle = state.dialog_search.trim().to_lowercase();
+    let searching = !needle.is_empty();
     let mut out: Vec<Element<'a, Message>> = vec![tree_row(crate::tr!("cui", "available-tools"))
         .muted(true)
         .view()];
-    let mut k = 0usize;
-    let mut tool_row = |draft: ToolDraft,
-                        toolbox: &str,
-                        bytes: &'static [u8],
-                        out: &mut Vec<Element<'a, Message>>| {
-        let lit = match &mode {
-            Mode::Drag => searching && k == state.hit,
-            Mode::Pick { picked, .. } => picked.is_some_and(|p| *p == draft),
-        };
-        k += 1;
-        let row = tree_row(crate::ui::toolbars::button::title(&draft.title))
-            .depth(2)
-            .caret_room()
-            .icon(crate::ui::icons::tool(bytes, km::ROW_ICON))
-            .selected(lit)
-            .active(matches!(mode, Mode::Pick { .. }) || ctx.active);
-        let row = match &mode {
-            Mode::Drag => row
-                .on_press(msg(Msg::DragTool(draft.clone())))
-                .on_double_click(msg(Msg::AddTool(draft.clone()))),
-            Mode::Pick { enabled: true, .. } => {
+    let tool_row =
+        |draft: ToolDraft, toolbox: &str, depth: u16, out: &mut Vec<Element<'a, Message>>| {
+            let lit = picked.is_some_and(|p| *p == draft);
+            let row = tree_row(crate::ui::toolbars::button::title(&draft.title))
+                .depth(depth)
+                .caret_room()
+                .icon(crate::ui::icons::tool(draft_picture(&draft), km::ROW_ICON))
+                .selected(lit)
+                .active(true);
+            let row = if enabled {
                 row.on_press(msg(Msg::DialogPick(draft, toolbox.to_string())))
-            }
-            Mode::Pick { enabled: false, .. } => row.muted(true),
+            } else {
+                row.muted(true)
+            };
+            out.push(row.view());
         };
-        out.push(row.view());
-    };
-    for (title, tools) in toolboxes(&ctx.toolboxes, search) {
-        let open = searching || state.open_toolboxes.contains(&title);
+    let toolboxes = ctx.cui.toolboxes_with_tools();
+    let groups = std::iter::once(None).chain(ctx.partials.iter().map(|g| Some(g.as_str())));
+    for group in groups {
+        let key = pick_group_key(group);
+        let open = searching || !state.open_toolboxes.contains(&key);
+        let name = match group {
+            Some(group) => group.to_string(),
+            None => super::tree::group_name(ctx.main),
+        };
         out.push(
-            tree_row(title.clone())
+            tree_row(name)
                 .depth(1)
-                .fold(open, msg(Msg::FoldToolbox(title.clone())))
-                .on_press(msg(Msg::FoldToolbox(title.clone())))
+                .fold(open, msg(Msg::FoldToolbox(key.clone())))
+                .on_press(msg(Msg::FoldToolbox(key)))
                 .view(),
         );
         if !open {
             continue;
         }
-        for tool in tools {
-            tool_row(
-                ToolDraft::of(tool),
-                &title,
-                crate::ui::toolbars::button::tool_picture(tool, None),
-                &mut out,
+        for (name, tools) in toolboxes
+            .iter()
+            .filter(|(n, _)| owner(&ctx.partials, n) == group)
+        {
+            let tools: Vec<&CommandDef> = tools
+                .iter()
+                .copied()
+                .filter(|c| found(&needle, &c.name) || found(&needle, &c.macro_))
+                .collect();
+            if tools.is_empty() {
+                continue;
+            }
+            let key = pick_box_key(name);
+            let open = searching || state.open_toolboxes.contains(&key);
+            out.push(
+                tree_row(toolbox_title(&ctx.partials, name))
+                    .depth(2)
+                    .fold(open, msg(Msg::FoldToolbox(key.clone())))
+                    .on_press(msg(Msg::FoldToolbox(key)))
+                    .view(),
             );
+            if open {
+                let title = toolbox_title(&ctx.partials, name);
+                for command in tools {
+                    tool_row(command_draft(command), &title, 3, &mut out);
+                }
+            }
         }
     }
-    if searching && !commands.is_empty() {
+    if searching && !state.dialog_matches.is_empty() {
         let all = crate::tr!("cui", "all-commands");
         out.push(
             tree_row(crate::tr!("cui", "all-commands"))
                 .depth(1)
-                .fold(true, msg(Msg::FoldToolbox(COMMANDS.to_string())))
+                .fold(true, Message::Noop)
                 .view(),
         );
-        for tool in commands {
-            let bytes = crate::ui::cui::command_icon(&tool.command)
-                .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon);
-            tool_row(tool.clone(), &all, bytes, &mut out);
+        for tool in &state.dialog_matches {
+            tool_row(tool.clone(), &all, 2, &mut out);
         }
     }
     out
+}
+
+/// The image a picked tool shows in the dialog: its own, else the name of
+/// its command's built-in icon.
+pub fn shown_image(tool: &ToolDraft) -> String {
+    if !tool.image.trim().is_empty() {
+        return tool.image.clone();
+    }
+    crate::ui::cui::command_icon(&tool.command)
+        .and_then(crate::ui::icons::builtin_icon_name)
+        .map(str::to_string)
+        .unwrap_or_default()
 }
 
 /// A command of the list as a tool to drag: placed, it refers to that
@@ -433,5 +457,24 @@ mod tests {
         assert_eq!(toolbox_title(&partials, "Draw"), "Draw");
         assert_eq!(owner(&partials, "Draw"), None);
         assert_eq!(group_title(""), crate::ui::cui::xml::CUSTOM_GROUP);
+    }
+}
+
+#[cfg(test)]
+mod pick_tests {
+    use super::*;
+
+    /// A picked tool with no picture of its own shows its command's
+    /// built-in icon by name; its own picture wins.
+    #[test]
+    fn a_picked_tool_shows_its_icons_name() {
+        let mut tool = ToolDraft {
+            command: "^C^C_LINE".into(),
+            ..ToolDraft::default()
+        };
+        let name = shown_image(&tool);
+        assert!(crate::ui::icons::builtin_icon(&name).is_some(), "{name}");
+        tool.image = "(AB)".into();
+        assert_eq!(shown_image(&tool), "(AB)");
     }
 }

@@ -497,24 +497,24 @@ fn tool_dialog<'a>(
             &shown.command,
             ToolField::Command,
         ),
-        kit::form::row(crate::tr!("cui", "prop-image"), {
-            let input = tool_input(&shown.image, create.then_some(ToolField::Image));
-            if create {
-                iced::widget::row![
-                    iced::widget::container(input).width(Length::Fill),
-                    kit::form::button("…", msg(Msg::ToolImage)),
-                ]
-                .spacing(km::FORM_BUTTON_GAP)
-                .align_y(iced::Center)
-                .into()
-            } else {
-                input
-            }
-        }),
+        // A picked tool shows its picture's name; "…" waits for a new
+        // tool.
+        kit::form::row(
+            crate::tr!("cui", "prop-image"),
+            iced::widget::row![
+                iced::widget::container(if create {
+                    tool_input(&shown.image, Some(ToolField::Image))
+                } else {
+                    tool_input(&super::tools::shown_image(shown), None)
+                })
+                .width(Length::Fill),
+                kit::form::button_enabled("…", msg(Msg::ToolImage), create),
+            ]
+            .spacing(km::FORM_BUTTON_GAP)
+            .align_y(iced::Center)
+            .into(),
+        ),
     ];
-    if create {
-        parts.push(kit::form::hint(crate::tr!("cui", "image-hint"), false));
-    }
     // The tools to pick from, still while a new one is made.
     parts.push(
         kit::search_field(
@@ -524,13 +524,7 @@ fn tool_dialog<'a>(
         )
         .into(),
     );
-    let rows = super::tools::rows(
-        ctx,
-        super::tools::Mode::Pick {
-            picked,
-            enabled: !create,
-        },
-    );
+    let rows = super::tools::pick_rows(ctx, picked, !create);
     parts.push(
         container(scrollable(column(rows)).height(Length::Fill))
             .height(Length::Fixed(PICK_H))
