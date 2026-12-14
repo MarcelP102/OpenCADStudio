@@ -391,6 +391,7 @@ impl<'a, 'input> Reader<'a, 'input> {
                         behavior,
                         image: Image::from_attr(attr(child, "OcsImage")),
                         default: attr(child, "OcsDefault").to_string(),
+                        keytip: attr(child, "KeyTip").to_string(),
                         ..SplitDef::default()
                     };
                     for entry in child.children().filter(Node::is_element) {

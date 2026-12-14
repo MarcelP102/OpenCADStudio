@@ -215,6 +215,8 @@ pub struct SplitDef {
     pub image: Option<super::Image>,
     /// The command line the face starts with; empty: its first tool's.
     pub default: String,
+    /// Its key tip on the ribbon; empty: one made from its text.
+    pub keytip: String,
 }
 
 /// A line of a split button's list: a tool, or a separator.

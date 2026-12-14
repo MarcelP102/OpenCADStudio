@@ -45,6 +45,8 @@ pub enum RibbonEdit {
     // Panel and tab.
     /// The text on the ribbon (the label).
     Title(String),
+    /// The picked button's or split button's key tip.
+    ItemKeyTip(String),
     /// The title in the Customize tree.
     TreeName(String),
     KeyTip(String),
@@ -79,6 +81,8 @@ pub enum Field {
     Title,
     TreeName,
     KeyTip,
+    /// A button's or split button's key tip.
+    ItemKeyTip,
     Launcher,
     ToolTitle,
     Command,
@@ -96,6 +100,7 @@ impl Field {
             Field::Title => RibbonEdit::Title(text),
             Field::TreeName => RibbonEdit::TreeName(text),
             Field::KeyTip => RibbonEdit::KeyTip(text),
+            Field::ItemKeyTip => RibbonEdit::ItemKeyTip(text),
             Field::Launcher => RibbonEdit::Launcher(text),
             Field::ToolTitle => RibbonEdit::ToolTitle(text),
             Field::Command => RibbonEdit::Command(text),
@@ -688,6 +693,10 @@ fn tool_props<'a>(ctx: &Ctx<'a>, tool: &crate::ui::cui::Tool) -> Vec<Element<'a,
             field(ctx, Field::ToolTitle, &tool.label),
         ),
         kit::form::hint(crate::tr!("cui", "label-hint"), false),
+        kit::form::row(
+            crate::tr!("cui", "keytip"),
+            field(ctx, Field::ItemKeyTip, &tool.keytip),
+        ),
     ];
     let draft = |which: CmdField, value: &str| {
         let which = match which {
@@ -718,6 +727,10 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
                 kit::form::row(
                     crate::tr!("cui", "prop-title"),
                     field(ctx, Field::ToolTitle, &flyout.title),
+                ),
+                kit::form::row(
+                    crate::tr!("cui", "keytip"),
+                    field(ctx, Field::ItemKeyTip, &flyout.keytip),
                 ),
                 kit::form::row(
                     crate::tr!("cui", "split-behavior"),

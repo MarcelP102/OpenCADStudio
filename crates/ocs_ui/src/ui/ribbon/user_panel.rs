@@ -52,7 +52,7 @@ pub fn command_verb(command: &str) -> &str {
 
 /// The command line a tool runs: its macro without the leading `^C^C`
 /// (starting a command cancels the running one anyway).
-fn run_line(command: &str) -> &str {
+pub(super) fn run_line(command: &str) -> &str {
     let mut line = command.trim();
     while let Some(rest) = line.strip_prefix("^C").or_else(|| line.strip_prefix("^c")) {
         line = rest.trim_start();
@@ -1017,6 +1017,7 @@ fn group_flyout(
     };
     let title = if label == FOLLOW_CHOSEN { "" } else { label };
     PanelItem::Split(SplitDef {
+        keytip: String::new(),
         id: format!("{alias}.{id}"),
         title: title.replace('\n', " "),
         tools: items
@@ -1159,6 +1160,7 @@ fn group_slideout(alias: &str, extras: &super::extras::PanelExtras) -> Vec<Panel
                             .map(|(command, label)| listed_tool(alias, command, label)),
                     );
                     PanelItem::Split(SplitDef {
+                        keytip: String::new(),
                         id: format!("{alias}.{}.more", extra.tool.id),
                         title: String::new(),
                         tools,

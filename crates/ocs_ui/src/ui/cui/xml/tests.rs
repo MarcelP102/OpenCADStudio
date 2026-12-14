@@ -226,6 +226,29 @@ fn a_tab_keeps_its_label_and_its_title() {
     assert!(back.ribbon_tabs[0].tree_name.is_empty());
 }
 
+/// A split button's key tip is read and written back.
+#[test]
+fn a_split_button_keeps_its_key_tip() {
+    use crate::ui::cui::ribbon::{PanelItem, SplitDef};
+    let mut file = read(REFERENCE).expect("reads");
+    file.ribbon_panels[0].rows[0]
+        .items
+        .push(PanelItem::Split(SplitDef {
+            id: "my-split".into(),
+            keytip: "SP".into(),
+            ..SplitDef::default()
+        }));
+    let back = read(&write(&file)).expect("reads back");
+    let split = back.ribbon_panels[0].rows[0]
+        .items
+        .iter()
+        .find_map(|item| match item {
+            PanelItem::Split(split) if split.id == "my-split" => Some(split),
+            _ => None,
+        });
+    assert_eq!(split.map(|s| s.keytip.as_str()), Some("SP"));
+}
+
 /// How a panel collapses on a tab is read, and written back only when it
 /// is not the default.
 #[test]

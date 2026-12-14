@@ -269,6 +269,7 @@ fn ribbon_sample() -> ribbon::RibbonPanelDef {
                         PanelRow::default(),
                     ]),
                     PanelItem::Split(SplitDef {
+                        keytip: String::new(),
                         id: "f.line".into(),
                         title: "Line".into(),
                         tools: vec![place("line", ""), place("pline", "")],

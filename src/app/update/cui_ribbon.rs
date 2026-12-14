@@ -699,6 +699,7 @@ impl OpenCADStudio {
             RibbonEdit::Title(_)
             | RibbonEdit::TreeName(_)
             | RibbonEdit::KeyTip(_)
+            | RibbonEdit::ItemKeyTip(_)
             | RibbonEdit::Launcher(_)
             | RibbonEdit::ToolTitle(_)
             | RibbonEdit::Name(_)
@@ -815,6 +816,18 @@ impl OpenCADStudio {
             }
             // A button's own label (a split button's text); its command's
             // name, macro, help and pictures for every place that uses it.
+            RibbonEdit::ItemKeyTip(text) => {
+                let text = text.trim().to_uppercase();
+                if matches!(picked, Some(TreeTarget::PanelPart(_, Part::Entry(..)))) {
+                    self.edit_picked_tool(|tool| tool.keytip = text, None);
+                } else {
+                    self.edit_picked_panel_item(|item| match item {
+                        PanelItem::Button { tool, .. } => tool.keytip = text,
+                        PanelItem::Split(split) => split.keytip = text,
+                        _ => {}
+                    });
+                }
+            }
             RibbonEdit::ToolTitle(text) => {
                 self.edit_picked_tool(|tool| tool.label = text.clone(), Some(text.clone()))
             }

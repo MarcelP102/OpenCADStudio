@@ -800,6 +800,9 @@ fn write_panel_row(out: &mut String, row: &PanelRow, depth: usize) {
                 if !split.title.is_empty() {
                     attrs.push(("Text", split.title.clone()));
                 }
+                if !split.keytip.is_empty() {
+                    attrs.push(("KeyTip", split.keytip.clone()));
+                }
                 // The ribbon's own split buttons keep their name, their
                 // picture and the command their face starts with.
                 // A name the reader makes up (`<panel>.split-<command>`)

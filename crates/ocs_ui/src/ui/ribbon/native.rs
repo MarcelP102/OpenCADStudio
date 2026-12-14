@@ -271,6 +271,7 @@ fn split(
     behavior: SplitBehavior,
 ) -> PanelItem {
     PanelItem::Split(SplitDef {
+        keytip: String::new(),
         id: id.to_string(),
         title: title.to_string(),
         tools: items
@@ -452,6 +453,7 @@ fn more_to_cui(more: &MoreTool) -> PanelItem {
         tool.small = None;
     }
     PanelItem::Split(SplitDef {
+        keytip: String::new(),
         id: String::new(),
         title: String::new(),
         tools,
@@ -491,6 +493,11 @@ fn tool_text(tool: &Tool) -> &str {
 }
 
 fn tool_def(tool: &Tool, intern: Intern<'_>) -> Option<ToolDef> {
+    // The ribbon's own buttons take their key tips from its table; one
+    // with a key tip of its own is drawn as the user's.
+    if !tool.keytip.is_empty() {
+        return None;
+    }
     let command = run_line(tool);
     let event = if command == CLEAR_MODELS {
         ModuleEvent::ClearModels
@@ -593,6 +600,9 @@ fn sub_to_item(rows: &[PanelRow], intern: Intern<'_>) -> Option<RibbonItem> {
 }
 
 fn split_to_item(split: &SplitDef, intern: Intern<'_>) -> Option<RibbonItem> {
+    if !split.keytip.is_empty() {
+        return None;
+    }
     let items: Vec<_> = split.tools.iter().map(|t| listed(t, intern)).collect();
     let icon = image_icon(split.image.as_ref(), intern)
         .or_else(|| items.first().map(|(_, _, icon)| *icon))?;

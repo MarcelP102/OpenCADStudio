@@ -5,7 +5,7 @@
 use super::user_panel::tab_module_id;
 use super::Ribbon;
 use crate::modules::{CadModule, RibbonGroup, RibbonItem};
-use crate::ui::cui::ribbon::{RibbonPanelDef, RibbonTabDef};
+use crate::ui::cui::ribbon::{PanelItem, RibbonPanelDef, RibbonTabDef};
 use crate::ui::message::Message;
 
 /// The module of one of the user's tabs.
@@ -334,6 +334,14 @@ impl Ribbon {
             code
         };
         for group in module.ribbon_groups() {
+            let own = self.own_keytips(group.title);
+            let own = |id: &str| {
+                own.iter()
+                    .find(|(key, _)| {
+                        id == key || (key.starts_with('/') && id.ends_with(key.as_str()))
+                    })
+                    .map_or("", |(_, tip)| tip.as_str())
+            };
             for item in &group.tools {
                 match item {
                     RibbonItem::Tool(tool)
@@ -347,7 +355,7 @@ impl Ribbon {
                         tips.push(super::keytips::Tip::run(
                             tool.id.to_string(),
                             tool.id.to_string(),
-                            code("", &title, &mut taken),
+                            code(own(tool.id), &title, &mut taken),
                             Message::Ribbon(super::RibbonMsg::ToolClick {
                                 tool_id: tool.id.to_string(),
                                 event: tool.event.clone(),
@@ -363,7 +371,7 @@ impl Ribbon {
                         tips.push(super::keytips::Tip::open(
                             id.to_string(),
                             id.to_string(),
-                            code("", &title, &mut taken),
+                            code(own(id), &title, &mut taken),
                             Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())),
                         ));
                     }
@@ -386,6 +394,36 @@ impl Ribbon {
             ));
         }
         tips
+    }
+
+    /// The key tips the user's panel `title` gives its buttons (by the
+    /// command they start) and split buttons (by the end of their id).
+    fn own_keytips(&self, title: &str) -> Vec<(String, String)> {
+        use crate::ui::cui::ribbon::PanelRow;
+        fn walk(alias: &str, rows: &[PanelRow], out: &mut Vec<(String, String)>) {
+            for item in rows.iter().flat_map(|row| &row.items) {
+                match item {
+                    PanelItem::Button { tool, .. } if !tool.keytip.is_empty() => out.push((
+                        super::user_panel::run_line(&tool.command).to_string(),
+                        tool.keytip.clone(),
+                    )),
+                    PanelItem::Split(split) if !split.keytip.is_empty() => {
+                        out.push((format!("/{alias}/{}", split.id), split.keytip.clone()))
+                    }
+                    PanelItem::SubPanel(rows) => walk(alias, rows, out),
+                    _ => {}
+                }
+            }
+        }
+        let mut out = Vec::new();
+        if let Some(panel) = self
+            .user_panels
+            .iter()
+            .find(|panel| panel.title == title || panel.alias == title)
+        {
+            walk(&panel.alias, &panel.rows, &mut out);
+        }
+        out
     }
 
     /// The panels of tab `module`, as the ribbon draws them.
@@ -457,6 +495,25 @@ mod tests {
             panels: panels.iter().map(|p| p.to_string()).collect(),
             ..RibbonTabDef::default()
         }
+    }
+
+    /// A button's own key tip is its code on the ribbon; one without
+    /// gets a code made from its text.
+    #[test]
+    fn a_buttons_own_key_tip_is_its_code() {
+        let mut ribbon = Ribbon::new();
+        let mut a = panel("a");
+        if let PanelItem::Button { tool, .. } = &mut a.rows[0].items[0] {
+            tool.keytip = "QC".into();
+        }
+        ribbon.set_user_ribbon(&[tab("Mine", &["a"])], &[a], |_| true);
+        let index = ribbon.user_tab_index("Mine").expect("shown");
+        let codes: Vec<_> = ribbon
+            .user_module_tips(index)
+            .into_iter()
+            .filter_map(|tip| tip.code)
+            .collect();
+        assert!(codes.contains(&"QC".to_string()), "{codes:?}");
     }
 
     /// When the tab on show goes, the first tab comes up, not a contextual
