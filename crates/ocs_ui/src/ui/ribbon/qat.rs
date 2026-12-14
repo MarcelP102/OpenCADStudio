@@ -1776,7 +1776,8 @@ mod tests {
     #[test]
     fn a_menu_command_takes_the_menu_entry_and_an_unknown_one_its_name() {
         let ribbon = Ribbon::default();
-        assert_eq!(ribbon.command_face("ZOOM E").label, "Extents");
+        // The menu entry has no name of its own: its command's.
+        assert_eq!(ribbon.command_face("ZOOM E").label, "Zoom Extents");
         let unknown = ribbon.command_face("NOSUCHCOMMAND");
         assert_eq!(unknown.label, "NOSUCHCOMMAND");
         assert!(matches!(unknown.icon, FaceIcon::Text));

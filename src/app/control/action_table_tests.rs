@@ -404,7 +404,7 @@ const ROWS: &[Row] = &[
     // toolbar.
     row("context_menu_customize", "{}", WaitingInput),
     row("customize_ribbon", "{}", WaitingInput),
-    row("customize_toolbar", r#"{"value":"draw"}"#, WaitingInput),
+    row("customize_toolbar", r#"{"value":"TB_Draw"}"#, WaitingInput),
     row("customize_toolbar", r#"{"value":"nosuchtoolbar"}"#, Code("no_toolbar")),
     row("customize_toolbar", "{}", Code("invalid_request")),
     // The customization files, as XML.
