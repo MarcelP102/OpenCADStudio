@@ -199,7 +199,7 @@ const REFERENCE: &str = r#"<?xml version="1.0" encoding="utf-8"?>
                </RibbonPanelSource>
             </RibbonPanelSourceCollection>
             <RibbonTabSourceCollection>
-               <RibbonTabSource UID="rtMine" Text="Acme"><Name>Acme Tab</Name><RibbonPanelSourceReference PanelId="rpMine"/></RibbonTabSource>
+               <RibbonTabSource UID="rtMine" Text="Acme"><Name>Acme Tab</Name><RibbonPanelSourceReference PanelId="rpMine" ResizeStyle="NoCollapse"/></RibbonTabSource>
             </RibbonTabSourceCollection>
             <RibbonTabSelectors><RibbonTabSelector Rule="OnArrayCreate" Tabs="rtMine"/></RibbonTabSelectors>
          </RibbonRoot>
@@ -208,6 +208,21 @@ const REFERENCE: &str = r#"<?xml version="1.0" encoding="utf-8"?>
    </MenuGroup>
 </CustSection>
 "#;
+
+/// How a panel collapses on a tab is read, and written back only when it
+/// is not the default.
+#[test]
+fn a_panel_keeps_how_it_collapses_on_its_tab() {
+    use crate::ui::cui::ribbon::Collapse;
+    let mut file = read(REFERENCE).expect("reads");
+    assert_eq!(file.ribbon_tabs[0].collapse_of("rpMine"), Collapse::Never);
+    let back = read(&write(&file)).expect("reads back");
+    assert_eq!(back.ribbon_tabs[0].collapse_of("rpMine"), Collapse::Never);
+    file.ribbon_tabs[0].set_collapse("rpMine", Collapse::Last);
+    assert!(write(&file).contains(r#"ResizeStyle="CollapseLast""#));
+    file.ribbon_tabs[0].set_collapse("rpMine", Collapse::Auto);
+    assert!(!write(&file).contains("ResizeStyle"));
+}
 
 #[test]
 fn a_reference_file_reads_into_the_model() {

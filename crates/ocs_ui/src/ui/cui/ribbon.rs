@@ -352,6 +352,39 @@ impl RibbonPanelDef {
     }
 }
 
+/// How a panel on a tab gives way when the ribbon is too narrow for all.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Collapse {
+    /// In the ribbon's own order.
+    #[default]
+    Auto,
+    /// Never collapsed.
+    Never,
+    /// Only after the others.
+    Last,
+}
+
+impl Collapse {
+    pub const ALL: [Collapse; 3] = [Collapse::Auto, Collapse::Never, Collapse::Last];
+
+    /// The name customization files give it; `None` for the default.
+    pub fn key(self) -> Option<&'static str> {
+        match self {
+            Collapse::Auto => None,
+            Collapse::Never => Some("NoCollapse"),
+            Collapse::Last => Some("CollapseLast"),
+        }
+    }
+
+    pub fn from_key(key: &str) -> Collapse {
+        match key.trim() {
+            "NoCollapse" => Collapse::Never,
+            "CollapseLast" => Collapse::Last,
+            _ => Collapse::Auto,
+        }
+    }
+}
+
 /// A ribbon tab of the user's: the panels it shows, by alias.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RibbonTabDef {
@@ -359,7 +392,28 @@ pub struct RibbonTabDef {
     pub title: String,
     pub keytip: String,
     pub panels: Vec<String>,
+    /// How its panels collapse, by alias; a panel not named collapses as
+    /// the ribbon decides.
+    pub collapse: Vec<(String, Collapse)>,
     pub extra: Vec<String>,
+}
+
+impl RibbonTabDef {
+    /// How panel `alias` collapses on this tab.
+    pub fn collapse_of(&self, alias: &str) -> Collapse {
+        self.collapse
+            .iter()
+            .find(|(a, _)| a == alias)
+            .map_or(Collapse::Auto, |(_, c)| *c)
+    }
+
+    /// Panel `alias` collapses as `how` on this tab.
+    pub fn set_collapse(&mut self, alias: &str, how: Collapse) {
+        self.collapse.retain(|(a, _)| a != alias);
+        if how != Collapse::Auto {
+            self.collapse.push((alias.to_string(), how));
+        }
+    }
 }
 
 /// Where a row sits in a panel: the panel row, then for each sub-panel on

@@ -19,6 +19,7 @@ use iced::{
     Shadow, Size, Theme, Vector,
 };
 
+use crate::ui::cui::ribbon::Collapse;
 use crate::ui::message::Message;
 use crate::ui::style::chrome;
 
@@ -32,6 +33,8 @@ pub struct Panel<'a> {
     build: Box<dyn Fn(Level) -> Element<'a, Message> + 'a>,
     /// Dragged far enough off the ribbon, the panel floats.
     floatable: bool,
+    /// How it gives way when the row is too narrow.
+    collapse: Collapse,
 }
 
 impl<'a> Panel<'a> {
@@ -49,7 +52,14 @@ impl<'a> Panel<'a> {
             elements: std::array::from_fn(|_| None),
             build: Box::new(build),
             floatable: false,
+            collapse: Collapse::Auto,
         }
+    }
+
+    /// How the panel gives way when the row is too narrow.
+    pub fn collapse(mut self, collapse: Collapse) -> Self {
+        self.collapse = collapse;
+        self
     }
 
     /// Let the panel float when it is dragged off the ribbon.
@@ -134,6 +144,18 @@ pub struct Widths {
 /// panels keep their large buttons. If even the all-collapsed row overflows,
 /// every collapsed panel drops to Tight at once. Forced modes pin everything.
 pub fn decide_levels(mode: CollapseMode, widths: &[Widths], max_w: f32) -> Vec<Level> {
+    decide_levels_with(mode, widths, &[], max_w)
+}
+
+/// [`decide_levels`], with how each panel gives way (`collapse`, by panel;
+/// missing ones are `Auto`): a `Never` panel stays full size, and `Last`
+/// panels give way only after every `Auto` one has.
+pub fn decide_levels_with(
+    mode: CollapseMode,
+    widths: &[Widths],
+    collapse: &[Collapse],
+    max_w: f32,
+) -> Vec<Level> {
     if let Some(level) = mode.forced_level() {
         return vec![level; widths.len()];
     }
@@ -145,8 +167,19 @@ pub fn decide_levels(mode: CollapseMode, widths: &[Widths], max_w: f32) -> Vec<L
     };
     let total =
         |levels: &[Level]| -> f32 { (0..levels.len()).map(|i| width_of(levels[i], i)).sum() };
+    let how = |i: usize| collapse.get(i).copied().unwrap_or_default();
     let mut levels = vec![Level::Full; widths.len()];
-    'panels: for i in (0..widths.len()).rev() {
+    // From the right: the automatic panels, then the ones that go last.
+    let order: Vec<usize> = (0..widths.len())
+        .rev()
+        .filter(|&i| how(i) == Collapse::Auto)
+        .chain(
+            (0..widths.len())
+                .rev()
+                .filter(|&i| how(i) == Collapse::Last),
+        )
+        .collect();
+    'panels: for i in order {
         for degraded in [Level::Compact, Level::Collapsed] {
             if total(&levels) <= max_w {
                 break 'panels;
@@ -157,8 +190,9 @@ pub fn decide_levels(mode: CollapseMode, widths: &[Widths], max_w: f32) -> Vec<L
     if total(&levels) > max_w {
         levels
             .iter_mut()
-            .filter(|l| **l == Level::Collapsed)
-            .for_each(|l| *l = Level::Tight);
+            .enumerate()
+            .filter(|(i, l)| **l == Level::Collapsed && how(*i) != Collapse::Never)
+            .for_each(|(_, l)| *l = Level::Tight);
     }
     // The last step of the cascade may free more than it needed: give the
     // room back, leftmost panel first, one level up where it still fits.
@@ -543,7 +577,8 @@ impl<'a> Widget<Message, Theme, Renderer> for CollapsePanels<'a> {
         let levels = if let Some(level) = self.mode.forced_level() {
             vec![level; n]
         } else {
-            decide_levels(self.mode, &widths, max_w)
+            let collapse: Vec<Collapse> = self.panels.iter().map(|p| p.collapse).collect();
+            decide_levels_with(self.mode, &widths, &collapse, max_w)
         };
 
         // Measurements let Auto choose a density without building all variants
@@ -1575,6 +1610,27 @@ mod tests {
             decide_levels(CollapseMode::Collapsed, &widths, 10.0),
             vec![Level::Collapsed, Level::Collapsed]
         );
+    }
+
+    /// A panel set never to collapse stays full; one set to go last gives
+    /// way only after the automatic ones.
+    #[test]
+    fn panels_give_way_as_their_tab_says() {
+        let widths = [
+            w(200.0, 150.0, 100.0, 50.0),
+            w(200.0, 150.0, 100.0, 50.0),
+            w(200.0, 150.0, 100.0, 50.0),
+        ];
+        let how = [Collapse::Last, Collapse::Auto, Collapse::Never];
+        // Room for one panel to drop to compact: the automatic one does.
+        assert_eq!(
+            decide_levels_with(CollapseMode::Auto, &widths, &how, 550.0),
+            vec![Level::Full, Level::Compact, Level::Full]
+        );
+        // Very little room: the never one still stays full.
+        let levels = decide_levels_with(CollapseMode::Auto, &widths, &how, 10.0);
+        assert_eq!(levels[2], Level::Full);
+        assert_eq!(levels[0], Level::Tight);
     }
 
     /// A huge Auto width keeps every panel full.

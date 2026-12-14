@@ -1489,6 +1489,7 @@ impl Ribbon {
             PosReport::owned(row_id.clone(), element).into()
         })
         .floatable(floatable)
+        .collapse(self.panel_collapse(module_id, g.title))
     }
 
     /// Float the panel `title` of module `module` with its top-left corner

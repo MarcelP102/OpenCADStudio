@@ -620,6 +620,7 @@ impl Ribbon {
             };
             PosReport::owned(row_id.clone(), element).into()
         })
+        .collapse(self.panel_collapse(module, group.title))
     }
 
     /// The peek of the user's panel `built`: its panel with the thin strip.

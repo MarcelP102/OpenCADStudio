@@ -7,7 +7,8 @@ use super::{attr, child_text, yes, CuiError, Node, Reader};
 use crate::ui::cui::command::CommandDef;
 use crate::ui::cui::ids::shortcut_menu_id;
 use crate::ui::cui::ribbon::{
-    ButtonStyle, PanelItem, PanelRow, RibbonPanelDef, RibbonTabDef, SplitBehavior, SplitDef,
+    ButtonStyle, Collapse, PanelItem, PanelRow, RibbonPanelDef, RibbonTabDef, SplitBehavior,
+    SplitDef,
 };
 use crate::ui::cui::{
     qat_position_from_key, workspace, ButtonSize, CuiFile, Flyout, Image, Menu, MenuItem,
@@ -445,7 +446,12 @@ impl<'a, 'input> Reader<'a, 'input> {
         for child in node.children().filter(Node::is_element) {
             match child.tag_name().name() {
                 "Name" => {}
-                "RibbonPanelSourceReference" => tab.panels.push(self.required(child, "PanelId")?),
+                "RibbonPanelSourceReference" => {
+                    let alias = self.required(child, "PanelId")?;
+                    let how = Collapse::from_key(attr(child, "ResizeStyle"));
+                    tab.set_collapse(&alias, how);
+                    tab.panels.push(alias);
+                }
                 _ => tab.extra.push(self.raw(child)),
             }
         }

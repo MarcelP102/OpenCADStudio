@@ -879,13 +879,11 @@ fn write_ribbon_tab(out: &mut String, tab: &RibbonTabDef, depth: usize) {
     open(out, depth, "RibbonTabSource", &attrs, false);
     text_element(out, depth + 1, "Name", &tab.title);
     for alias in &tab.panels {
-        open(
-            out,
-            depth + 1,
-            "RibbonPanelSourceReference",
-            &[("PanelId", alias.clone())],
-            true,
-        );
+        let mut attrs = vec![("PanelId", alias.clone())];
+        if let Some(key) = tab.collapse_of(alias).key() {
+            attrs.push(("ResizeStyle", key.to_string()));
+        }
+        open(out, depth + 1, "RibbonPanelSourceReference", &attrs, true);
     }
     write_kept(out, &tab.extra, depth + 1);
     close(out, depth, "RibbonTabSource");

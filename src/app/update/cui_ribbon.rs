@@ -749,6 +749,18 @@ impl OpenCADStudio {
                     });
                 }
             }
+            RibbonEdit::Collapse(how) => {
+                if let Some(TreeTarget::RibbonTabPanel(tab, index)) = picked {
+                    self.edit_cui(|user, resolved| {
+                        let alias = resolved
+                            .ribbon_tab(&tab)
+                            .and_then(|t| t.panels.get(index).cloned())
+                            .ok_or(crate::ui::cui::edit::EditError::Missing)?;
+                        er::set_tab(user, resolved, &tab, |t| t.set_collapse(&alias, how))
+                    });
+                }
+                self.close_ribbon_menu();
+            }
             RibbonEdit::Style(style) => {
                 self.edit_picked_panel_item(|item| match item {
                     PanelItem::Button { style: s, .. } => *s = style,
@@ -901,6 +913,48 @@ mod tests {
         send(&mut app, Msg::Apply);
         assert!(app.cui.user().ribbon_panel(&shipped).is_none());
         assert_eq!(titles(&app)[0], "Draw");
+        send(&mut app, Msg::CloseAnswer(Some(false)));
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+    }
+
+    /// A panel on a shipped tab is set never to collapse: the user's file
+    /// gets the tab with it, and Revert takes it away again.
+    #[test]
+    fn a_panel_on_a_shipped_tab_never_collapses_then_reverts() {
+        use crate::ui::cui::ribbon::Collapse;
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let tab = crate::ui::ribbon::native::tab_alias("draw");
+        let panel = crate::ui::ribbon::native::panel_alias("draw", "Modify");
+        let index = app
+            .cui
+            .resolved()
+            .ribbon_tab(&tab)
+            .and_then(|t| t.panels.iter().position(|a| *a == panel))
+            .expect("Modify is on Draw");
+        let _ = app.open_customize(None);
+        send(&mut app, Msg::Node(Node::RibbonTabs));
+        ribbon(
+            &mut app,
+            RibbonEdit::Select(TreeTarget::RibbonTabPanel(tab.clone(), index)),
+        );
+        ribbon(&mut app, RibbonEdit::Collapse(Collapse::Never));
+        send(&mut app, Msg::Apply);
+        let user_tab = app
+            .cui
+            .user()
+            .ribbon_tab(&tab)
+            .expect("the tab is the user's");
+        assert_eq!(user_tab.collapse_of(&panel), Collapse::Never);
+        ribbon(
+            &mut app,
+            RibbonEdit::Select(TreeTarget::RibbonTab(tab.clone())),
+        );
+        ribbon(&mut app, RibbonEdit::Revert);
+        send(&mut app, Msg::Apply);
+        assert!(app.cui.user().ribbon_tab(&tab).is_none());
         send(&mut app, Msg::CloseAnswer(Some(false)));
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
     }

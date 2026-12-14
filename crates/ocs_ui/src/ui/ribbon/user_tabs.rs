@@ -104,6 +104,35 @@ impl Ribbon {
         }
     }
 
+    /// How panel `title` on tab `module` gives way when the row is too
+    /// narrow, as its tab in the customization says.
+    pub(super) fn panel_collapse(
+        &self,
+        module: &str,
+        title: &str,
+    ) -> crate::ui::cui::ribbon::Collapse {
+        let tab = self
+            .shipped_cui
+            .iter()
+            .find(|tab| shipped_module(&tab.alias).as_deref() == Some(module))
+            .or_else(|| {
+                self.user_tabs
+                    .iter()
+                    .find(|tab| super::user_panel::tab_module_id(&tab.alias) == module)
+            });
+        let Some(tab) = tab else {
+            return Default::default();
+        };
+        tab.panels
+            .iter()
+            .find(|alias| {
+                self.user_panels
+                    .iter()
+                    .any(|p| p.alias.eq_ignore_ascii_case(alias) && p.title == title)
+            })
+            .map_or_else(Default::default, |alias| tab.collapse_of(alias))
+    }
+
     /// Bring up the first tab of the tab row, as a workspace switch does.
     pub fn show_first_tab(&mut self) {
         let first = self

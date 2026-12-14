@@ -233,7 +233,7 @@ fn sample() -> CuiFile {
             title: "Mine".into(),
             keytip: "M".into(),
             panels: vec!["my-draw".into()],
-            extra: Vec::new(),
+            ..ribbon::RibbonTabDef::default()
         }],
         extra: Vec::new(),
     }

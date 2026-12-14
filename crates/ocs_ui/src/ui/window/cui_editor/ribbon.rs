@@ -58,6 +58,8 @@ pub enum RibbonEdit {
     SmallImage(String),
     LargeImage(String),
     Behavior(crate::ui::cui::ribbon::SplitBehavior),
+    /// How the picked panel on a tab gives way when the ribbon narrows.
+    Collapse(crate::ui::cui::ribbon::Collapse),
     AddSeparator,
     Control(ControlKind),
     /// Text typed into a property, waiting for Enter.
@@ -595,6 +597,55 @@ fn select<'a, T: Copy + PartialEq + 'a>(
     )
 }
 
+/// The properties of panel `alias` on `tab`: its id, how it collapses
+/// there, and the panel's own names (changed under Panels).
+fn tab_panel_props<'a>(
+    ctx: &Ctx<'a>,
+    tab: &crate::ui::cui::ribbon::RibbonTabDef,
+    alias: &str,
+) -> Vec<Element<'a, Message>> {
+    use crate::ui::cui::ribbon::Collapse;
+    let mut out = vec![
+        kit::form::section(crate::tr!("cui", "panel-ref-props")),
+        super::props::element_id(alias),
+    ];
+    let options = Collapse::ALL
+        .into_iter()
+        .map(|how| (how, collapse_name(how)))
+        .collect();
+    out.push(kit::form::row(
+        crate::tr!("cui", "prop-collapse"),
+        select(
+            ctx,
+            "collapse",
+            tab.collapse_of(alias),
+            options,
+            RibbonEdit::Collapse,
+        ),
+    ));
+    if let Some(panel) = ctx.cui.ribbon_panel(alias) {
+        out.push(super::props::read_only(
+            crate::tr!("cui", "prop-title"),
+            &panel.title,
+        ));
+        out.push(super::props::read_only(
+            crate::tr!("cui", "keytip"),
+            &panel.keytip,
+        ));
+    }
+    out
+}
+
+/// How a panel collapses, by name.
+pub fn collapse_name(how: crate::ui::cui::ribbon::Collapse) -> String {
+    use crate::ui::cui::ribbon::Collapse;
+    match how {
+        Collapse::Auto => crate::tr!("cui", "collapse-auto"),
+        Collapse::Never => crate::tr!("cui", "collapse-never"),
+        Collapse::Last => crate::tr!("cui", "collapse-last"),
+    }
+}
+
 fn style_select<'a>(ctx: &Ctx<'a>, current: ButtonStyle) -> Element<'a, Message> {
     let styles = ButtonStyle::ALL
         .into_iter()
@@ -741,7 +792,12 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
                 out.push(kit::form::hint(crate::tr!("cui", "tab-hint"), false));
             }
         }
-        TreeTarget::RibbonTabPanel(..) => {
+        TreeTarget::RibbonTabPanel(tab, index) => {
+            if let Some(tab) = ctx.cui.ribbon_tab(tab) {
+                if let Some(alias) = tab.panels.get(*index) {
+                    out.extend(tab_panel_props(ctx, tab, alias));
+                }
+            }
             out.push(kit::form::hint(crate::tr!("cui", "tab-panel-hint"), false));
         }
         TreeTarget::TabRule(_) | TreeTarget::TabRuleTab(..) => {
