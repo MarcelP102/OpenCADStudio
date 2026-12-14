@@ -109,6 +109,31 @@ fn tab_modules() -> Vec<Box<dyn crate::modules::CadModule>> {
         .collect()
 }
 
+/// The tabs shown for a state, not on the tab row.
+const CONTEXTUAL: [&str; 3] = ["text_editor", "table_cell", "block_editor"];
+
+/// The tree title of tab `id` labelled `label`: the label, with
+/// "Contextual" in front for a tab shown for a state; empty when it is
+/// the label.
+fn tab_tree_name(id: &str, label: &str) -> String {
+    if CONTEXTUAL.contains(&id) {
+        format!("Contextual {label}")
+    } else {
+        String::new()
+    }
+}
+
+/// The tree title of panel `label` on tab `tab`: the tab's label and its
+/// own, unless its label already starts with the tab's; empty when it is
+/// the label.
+fn panel_tree_name(tab: &str, label: &str) -> String {
+    if label.starts_with(tab) {
+        String::new()
+    } else {
+        format!("{tab} {label}")
+    }
+}
+
 /// Writes the ribbon of `assets/cui/main.cui` from the tabs in code: run
 /// once with `--ignored`, then `main.cui` is the ribbon's source.
 #[test]
@@ -139,6 +164,7 @@ fn write_main_cui_ribbon() {
         let mut tab = RibbonTabDef {
             alias: tab_alias(id),
             title: module.title().to_string(),
+            tree_name: tab_tree_name(id, module.title()),
             ..RibbonTabDef::default()
         };
         for group in module.ribbon_groups() {
@@ -148,7 +174,9 @@ fn write_main_cui_ribbon() {
                 !panels.iter().any(|p: &RibbonPanelDef| p.alias == alias),
                 "{alias} twice"
             );
-            panels.push(to_panel(group, &alias, &key, for_panel(&key)));
+            let mut panel = to_panel(group, &alias, &key, for_panel(&key));
+            panel.tree_name = panel_tree_name(module.title(), group.title);
+            panels.push(panel);
             groups.push(module.title().to_string());
             tab.panels.push(alias);
         }
@@ -221,6 +249,34 @@ fn write_main_cui_ribbon() {
     .collect();
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/cui/main.cui");
     std::fs::write(&path, xml::write(&file)).expect("main.cui written");
+}
+
+/// Every shipped tab and panel has its own title in the tree, and a
+/// panel's title ends with the label the ribbon shows.
+#[test]
+fn shipped_tabs_and_panels_have_their_own_titles() {
+    let main = crate::ui::cui::main_cui();
+    let mut seen = std::collections::HashSet::new();
+    for panel in &main.ribbon_panels {
+        assert!(
+            seen.insert(panel.tree_title()),
+            "{} twice",
+            panel.tree_title()
+        );
+        assert!(
+            panel.tree_title().ends_with(panel.title.as_str()),
+            "{}",
+            panel.alias
+        );
+    }
+    let mut seen = std::collections::HashSet::new();
+    for tab in &main.ribbon_tabs {
+        assert!(seen.insert(tab.tree_title()), "{} twice", tab.tree_title());
+    }
+    let editor = main
+        .ribbon_tab(&tab_alias("text_editor"))
+        .expect("text editor");
+    assert!(editor.tree_title().starts_with("Contextual "));
 }
 
 /// The ribbon `main.cui` holds is the ribbon in code, panel for panel:

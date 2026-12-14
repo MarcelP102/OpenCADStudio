@@ -16362,7 +16362,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpDrawModify" Text="Modify" OcsSlideId="modify_extension">
-            <Name>Modify</Name>
+            <Name>Draw Modify</Name>
             <RibbonRow>
               <RibbonRowPanel>
                 <RibbonRow>
@@ -16449,7 +16449,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpDrawAnnotation" Text="Annotation">
-            <Name>Annotation</Name>
+            <Name>Draw Annotation</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Text" OcsId="ANNOTATION_TEXT" OcsImage="mtext" OcsDefault="MTEXT">
                 <RibbonCommandButton MenuMacroID="mtext_2"/>
@@ -16473,7 +16473,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpDrawLayers" Text="Layers">
-            <Name>Layers</Name>
+            <Name>Draw Layers</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="layers_2" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -16501,7 +16501,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpDrawBlock" Text="Block" OcsSlideId="home_block_extension">
-            <Name>Block</Name>
+            <Name>Draw Block</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Insert Block" OcsId="INSERT_GALLERY" OcsImage="blocks/insert" OcsDefault="INSERT">
                 <RibbonCommandButton MenuMacroID="insert_2"/>
@@ -16527,7 +16527,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpDrawProperties" Text="Properties">
-            <Name>Properties</Name>
+            <Name>Draw Properties</Name>
             <RibbonRow>
               <RibbonRowPanel>
                 <RibbonRow>
@@ -16546,7 +16546,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpDrawGroups" Text="Groups">
-            <Name>Groups</Name>
+            <Name>Draw Groups</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="group_2" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -16568,7 +16568,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpDrawClipboard" Text="Clipboard">
-            <Name>Clipboard</Name>
+            <Name>Draw Clipboard</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Paste" OcsId="PASTE_MENU" OcsImage="paste" OcsDefault="PASTECLIP">
                 <RibbonCommandButton MenuMacroID="pasteclip_2"/>
@@ -16588,7 +16588,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpDrawMeasure" Text="Measure">
-            <Name>Measure</Name>
+            <Name>Draw Measure</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Measure" OcsId="MEASURE_MENU" OcsImage="measure" OcsDefault="DIST">
                 <RibbonCommandButton MenuMacroID="dist_2"/>
@@ -16599,13 +16599,13 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpDrawClose" Text="Close">
-            <Name>Close</Name>
+            <Name>Draw Close</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="bclosetestblock" ButtonStyle="LargeWithText"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpParametricGeometric" Text="Geometric">
-            <Name>Geometric</Name>
+            <Name>Parametric Geometric</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="autoconstrain_2" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="cconstraint" ButtonStyle="LargeWithText"/>
@@ -16638,7 +16638,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpParametricDimensional" Text="Dimensional">
-            <Name>Dimensional</Name>
+            <Name>Parametric Dimensional</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Linear" OcsId="DC_LINEAR_MENU" OcsImage="dim_linear" OcsDefault="DCLINEAR">
                 <RibbonCommandButton MenuMacroID="dclinear_2"/>
@@ -16673,7 +16673,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpParametricManage" Text="Manage">
-            <Name>Manage</Name>
+            <Name>Parametric Manage</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="delconstraint_2" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="parameters_2" ButtonStyle="LargeWithText"/>
@@ -16681,7 +16681,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpModelCreate" Text="Create">
-            <Name>Create</Name>
+            <Name>Model Create</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Box" OcsId="MODEL_PRIMITIVES" OcsImage="model/box" OcsDefault="BOX">
                 <RibbonCommandButton MenuMacroID="box_2"/>
@@ -16701,7 +16701,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpModelSolidEditing" Text="Solid Editing">
-            <Name>Solid Editing</Name>
+            <Name>Model Solid Editing</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="union_2" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="subtract_2" ButtonStyle="LargeWithText"/>
@@ -16734,14 +16734,14 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpModelEdges" Text="Edges">
-            <Name>Edges</Name>
+            <Name>Model Edges</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="filletedge_2" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="chamferedge_2" ButtonStyle="LargeWithText"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpModelSection" Text="Section">
-            <Name>Section</Name>
+            <Name>Model Section</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="sectionplane_2" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -16758,7 +16758,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpSurfaceCreate" Text="Create">
-            <Name>Create</Name>
+            <Name>Surface Create</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="surfnetwork_2" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -16788,7 +16788,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpSurfaceEdit" Text="Edit">
-            <Name>Edit</Name>
+            <Name>Surface Edit</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="surffillet_2" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="surftrim_2" ButtonStyle="LargeWithText"/>
@@ -16814,7 +16814,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpSurfaceControlVertices" Text="Control Vertices">
-            <Name>Control Vertices</Name>
+            <Name>Surface Control Vertices</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="3deditbar_2" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="convtonurbs_2" ButtonStyle="LargeWithText"/>
@@ -16834,13 +16834,13 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpSurfaceCurves" Text="Curves">
-            <Name>Curves</Name>
+            <Name>Surface Curves</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="surfextractcurve_2" ButtonStyle="LargeWithText"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpSurfaceProjectGeometry" Text="Project Geometry">
-            <Name>Project Geometry</Name>
+            <Name>Surface Project Geometry</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="surfaceautotrim_toggle_2" OcsId="SURFACEAUTOTRIM" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -16857,7 +16857,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpSurfaceAnalysis" Text="Analysis">
-            <Name>Analysis</Name>
+            <Name>Surface Analysis</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="analysisoptions_2" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -16874,7 +16874,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpMeshPrimitives" Text="Primitives">
-            <Name>Primitives</Name>
+            <Name>Mesh Primitives</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollow" OcsId="MESH_PRIMITIVES" OcsImage="mesh/box" OcsDefault="MESH BOX">
                 <RibbonCommandButton MenuMacroID="mesh_box_2"/>
@@ -16948,7 +16948,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpMeshConvertMesh" Text="Convert Mesh">
-            <Name>Convert Mesh</Name>
+            <Name>Mesh Convert Mesh</Name>
             <RibbonRow>
               <RibbonRowPanel>
                 <RibbonRow>
@@ -16967,7 +16967,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpCivilCreateGroundData" Text="Create Ground Data">
-            <Name>Create Ground Data</Name>
+            <Name>Civil Create Ground Data</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="civilpointsmenu" OcsId="CREATEPOINTS" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="createpointgroup_2" ButtonStyle="LargeWithText"/>
@@ -16997,7 +16997,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpCivilDesign" Text="Design">
-            <Name>Design</Name>
+            <Name>Civil Design</Name>
             <RibbonRow>
               <RibbonRowPanel>
                 <RibbonRow>
@@ -17036,14 +17036,14 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpCivilNetworks" Text="Networks">
-            <Name>Networks</Name>
+            <Name>Civil Networks</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="createpipenetwork_2" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="createpressurenetwork_2" ButtonStyle="LargeWithText"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpInsertBlock" Text="Block">
-            <Name>Block</Name>
+            <Name>Insert Block</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="blockpalette" ButtonStyle="LargeWithText"/>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Insert Block" OcsId="INSERT_GALLERY" OcsImage="blocks/insert" OcsDefault="INSERT">
@@ -17067,7 +17067,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpInsertBlockDefinition" Text="Block Definition" OcsSlideId="block_definition_extension">
-            <Name>Block Definition</Name>
+            <Name>Insert Block Definition</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Create Block" OcsId="CREATE_BLOCK_DROPDOWN" OcsImage="blocks/block" OcsDefault="BLOCK">
                 <RibbonCommandButton MenuMacroID="block_2"/>
@@ -17084,7 +17084,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpInsertReference" Text="Reference" OcsLauncher="EXTERNALREFERENCES" OcsLauncherText="External References" OcsLauncherAnchor="XREF_LAUNCHER" OcsSlideId="reference_extension">
-            <Name>Reference</Name>
+            <Name>Insert Reference</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="xattach_2" ButtonStyle="LargeWithText"/>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Attach Underlay" OcsId="UNDERLAY_ATTACH" OcsImage="underlay_layers" OcsDefault="PDFATTACH">
@@ -17126,7 +17126,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpInsertImport" Text="Import" OcsSlideId="import_extension">
-            <Name>Import</Name>
+            <Name>Insert Import</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" OcsId="IMPORT_FILE" OcsImage="import_obj" OcsDefault="PDFIMPORT;FILE">
                 <RibbonCommandButton MenuMacroID="pdfimport_file"/>
@@ -17151,7 +17151,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpInsertData" Text="Data">
-            <Name>Data</Name>
+            <Name>Insert Data</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="field_2" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -17168,7 +17168,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpInsertLinkingExtraction" Text="Linking &amp; Extraction">
-            <Name>Linking &amp; Extraction</Name>
+            <Name>Insert Linking &amp; Extraction</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="datalink" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -17185,14 +17185,14 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpInsertContent" Text="Content">
-            <Name>Content</Name>
+            <Name>Insert Content</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="contentbrowser" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="adcenter_2" ButtonStyle="LargeWithText"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpAnnotateText" Text="Text" OcsLauncher="STYLE" OcsLauncherText="Text Style" OcsLauncherAnchor="TEXT_LAUNCHER" OcsSlideId="text_extension">
-            <Name>Text</Name>
+            <Name>Annotate Text</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollow" OcsId="ANNOTATE_TEXT" OcsImage="mtext" OcsDefault="MTEXT">
                 <RibbonCommandButton MenuMacroID="mtext_2" Text="Multiline Text"/>
@@ -17224,7 +17224,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpAnnotateDimensions" Text="Dimensions" OcsLauncher="DIMSTYLE" OcsLauncherText="Dimension Style" OcsLauncherAnchor="DIMENSION_LAUNCHER" OcsSlideId="dimensions_extension">
-            <Name>Dimensions</Name>
+            <Name>Annotate Dimensions</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="dim_2" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -17278,7 +17278,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpAnnotateCenterlines" Text="Centerlines" OcsSlideId="centerlines_extension">
-            <Name>Centerlines</Name>
+            <Name>Annotate Centerlines</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="centermark_2" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="centerline" ButtonStyle="LargeWithText"/>
@@ -17290,7 +17290,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpAnnotateLeaders" Text="Leaders" OcsLauncher="MLEADERSTYLE" OcsLauncherText="Multileader Style" OcsLauncherAnchor="LEADER_LAUNCHER" OcsSlideId="leaders_extension">
-            <Name>Leaders</Name>
+            <Name>Annotate Leaders</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="mleader_2" Text="Multileader" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -17309,7 +17309,7 @@
             <RibbonRow/>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpAnnotateTables" Text="Tables" OcsLauncher="TABLESTYLE" OcsLauncherText="Table Style" OcsLauncherAnchor="TABLE_LAUNCHER" OcsSlideId="tables_extension">
-            <Name>Tables</Name>
+            <Name>Annotate Tables</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="table_2" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -17330,7 +17330,7 @@
             <RibbonRow/>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpAnnotateMarkup" Text="Markup">
-            <Name>Markup</Name>
+            <Name>Annotate Markup</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="wipeout_2" ButtonStyle="LargeWithText"/>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Revision Cloud" OcsId="REVCLOUD" OcsImage="revcloud" OcsDefault="REVCLOUD_RECTANGULAR">
@@ -17341,7 +17341,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpAnnotateAnnotationScaling" Text="Annotation Scaling">
-            <Name>Annotation Scaling</Name>
+            <Name>Annotate Annotation Scaling</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollow" OcsId="ANNOTATION_CURRENT_SCALE" OcsImage="add_scale" OcsDefault="AIOBJECTSCALEADD">
                 <RibbonCommandButton MenuMacroID="aiobjectscaleadd"/>
@@ -17368,7 +17368,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpViewNavigate" Text="Navigate">
-            <Name>Navigate</Name>
+            <Name>View Navigate</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="zoom_extents_2" OcsId="ZOOM_EXT" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -17393,7 +17393,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpViewModelViewports" Text="Model Viewports">
-            <Name>Model Viewports</Name>
+            <Name>View Model Viewports</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Viewport&#10;Configuration" OcsId="VPORTS_CONFIG" OcsImage="vports_config" OcsDefault="VPORTS SINGLE">
                 <RibbonCommandButton MenuMacroID="vports_single_2"/>
@@ -17426,7 +17426,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpViewVisualStyle" Text="Visual Style">
-            <Name>Visual Style</Name>
+            <Name>View Visual Style</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Visual&#10;Style" OcsId="VISUAL_STYLE" OcsImage="wireframe" OcsDefault="VISUALSTYLES WIREFRAME2D">
                 <RibbonCommandButton MenuMacroID="visualstyles_wireframe2d"/>
@@ -17440,14 +17440,14 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpViewProjection" Text="Projection">
-            <Name>Projection</Name>
+            <Name>View Projection</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="parallel" OcsId="ORTHO" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="persp" ButtonStyle="LargeWithText"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpViewPreset" Text="Preset">
-            <Name>Preset</Name>
+            <Name>View Preset</Name>
             <RibbonRow>
               <RibbonRowPanel>
                 <RibbonRow>
@@ -17468,7 +17468,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpViewObjectSnap" Text="Object Snap">
-            <Name>Object Snap</Name>
+            <Name>View Object Snap</Name>
             <RibbonRow>
               <RibbonRowPanel>
                 <RibbonRow>
@@ -17536,7 +17536,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpViewPalettes" Text="Palettes">
-            <Name>Palettes</Name>
+            <Name>View Palettes</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="toolpalettes_2" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="properties_2" ButtonStyle="LargeWithText"/>
@@ -17548,7 +17548,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpViewInterface" Text="Interface">
-            <Name>Interface</Name>
+            <Name>View Interface</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="filetab" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="layouttab" ButtonStyle="LargeWithText"/>
@@ -17566,7 +17566,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpViewPlot" Text="Plot">
-            <Name>Plot</Name>
+            <Name>View Plot</Name>
             <RibbonRow>
               <RibbonRowPanel>
                 <RibbonRow>
@@ -17576,7 +17576,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpManageCustomization" Text="Customization">
-            <Name>Customization</Name>
+            <Name>Manage Customization</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="cui_2" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="toolpalettes_2" ButtonStyle="LargeWithText"/>
@@ -17597,7 +17597,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpManageCleanup" Text="Cleanup">
-            <Name>Cleanup</Name>
+            <Name>Manage Cleanup</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="findnonpurgeable" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -17619,14 +17619,14 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpManageApplication" Text="Application">
-            <Name>Application</Name>
+            <Name>Manage Application</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="options_2" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="about_2" ButtonStyle="LargeWithText"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpBlockEditorOpenAndSave" Text="Open and Save">
-            <Name>Open and Save</Name>
+            <Name>Block Editor Open and Save</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="bedit_2" ButtonStyle="LargeWithText"/>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Save Block" OcsId="BLOCK_SAVE" OcsImage="mt_ok" OcsDefault="BSAVE">
@@ -17637,7 +17637,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpBlockEditorGeometric" Text="Geometric">
-            <Name>Geometric</Name>
+            <Name>Block Editor Geometric</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="autoconstrain_2" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -17678,7 +17678,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpBlockEditorDimensional" Text="Dimensional">
-            <Name>Dimensional</Name>
+            <Name>Block Editor Dimensional</Name>
             <RibbonRow>
               <RibbonRowPanel>
                 <RibbonRow>
@@ -17719,7 +17719,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpBlockEditorManage" Text="Manage">
-            <Name>Manage</Name>
+            <Name>Block Editor Manage</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="bauthorpalette" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="delconstraint_2" ButtonStyle="LargeWithText"/>
@@ -17739,14 +17739,14 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpBlockEditorActionParameters" Text="Action Parameters">
-            <Name>Action Parameters</Name>
+            <Name>Block Editor Action Parameters</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="parameters_2" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="attdef_2" Text="Attribute Definition" ButtonStyle="LargeWithText"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpBlockEditorVisibility" Text="Visibility">
-            <Name>Visibility</Name>
+            <Name>Block Editor Visibility</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="bvstate_dialog" OcsId="BVSTATE_MANAGER" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -17764,13 +17764,13 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpBlockEditorClose" Text="Close">
-            <Name>Close</Name>
+            <Name>Block Editor Close</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="bclose" ButtonStyle="LargeWithText"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpTableCellRows" Text="Rows">
-            <Name>Rows</Name>
+            <Name>Table Cell Rows</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="tcellrowabove" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="tcellrowbelow" ButtonStyle="LargeWithText"/>
@@ -17778,7 +17778,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpTableCellColumns" Text="Columns">
-            <Name>Columns</Name>
+            <Name>Table Cell Columns</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="tcellcolleft" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="tcellcolright" ButtonStyle="LargeWithText"/>
@@ -17786,14 +17786,14 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpTableCellMerge" Text="Merge">
-            <Name>Merge</Name>
+            <Name>Table Cell Merge</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="tcellmerge" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="tcellunmerge" ButtonStyle="LargeWithText"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpTableCellCellStyles" Text="Cell Styles">
-            <Name>Cell Styles</Name>
+            <Name>Table Cell Cell Styles</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="tcellmatch" ButtonStyle="LargeWithText"/>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Alignment" OcsId="TCELL_ALIGNMENT" OcsImage="table_align_mc" OcsDefault="_TCELLALIGN MC">
@@ -17811,7 +17811,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpTableCellCellFormat" Text="Cell Format">
-            <Name>Cell Format</Name>
+            <Name>Table Cell Cell Format</Name>
             <RibbonRow>
               <RibbonRowPanel>
                 <RibbonRow>
@@ -17824,7 +17824,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpTableCellInsert" Text="Insert">
-            <Name>Insert</Name>
+            <Name>Table Cell Insert</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="tcellblock" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="tcellfield" ButtonStyle="LargeWithText"/>
@@ -17833,14 +17833,14 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpTableCellData" Text="Data">
-            <Name>Data</Name>
+            <Name>Table Cell Data</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="tcelllink" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="tcelldownload" ButtonStyle="LargeWithText"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpTextEditorStyle" Text="Style">
-            <Name>Style</Name>
+            <Name>Text Editor Style</Name>
             <RibbonRow>
               <RibbonRowPanel>
                 <RibbonRow>
@@ -17854,7 +17854,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpTextEditorFormatting" Text="Formatting" OcsSlideId="mted_format_extension">
-            <Name>Formatting</Name>
+            <Name>Text Editor Formatting</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="mted_match" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -17897,7 +17897,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpTextEditorParagraph" Text="Paragraph" OcsLauncher="_MTED PARAGRAPH" OcsLauncherText="Paragraph" OcsLauncherAnchor="MTED_PARAGRAPH_LAUNCHER" OcsSlideId="mted_paragraph_extension">
-            <Name>Paragraph</Name>
+            <Name>Text Editor Paragraph</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Justification" OcsId="MTED_JUSTIFY" OcsImage="table_align_tl" OcsDefault="_MTED JUSTIFY TL">
                 <RibbonCommandButton MenuMacroID="mted_justify_tl"/>
@@ -17952,7 +17952,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpTextEditorInsert" Text="Insert">
-            <Name>Insert</Name>
+            <Name>Text Editor Insert</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Columns" OcsId="MTED_COLUMNS" OcsImage="table_col_right" OcsDefault="_MTED COLUMNSETTINGS">
                 <RibbonCommandButton MenuMacroID="mted_columns_none"/>
@@ -17994,7 +17994,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpTextEditorSpellCheck" Text="Spell Check" OcsLauncher="_MTED SPELLSETTINGS" OcsLauncherText="Check Spelling Settings" OcsLauncherAnchor="MTED_SPELL_LAUNCHER" OcsSlideId="mted_spell_extension">
-            <Name>Spell Check</Name>
+            <Name>Text Editor Spell Check</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="mted_spell" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="mted_dictionaries" ButtonStyle="LargeWithText"/>
@@ -18003,7 +18003,7 @@
             <RibbonRow/>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpTextEditorTools" Text="Tools">
-            <Name>Tools</Name>
+            <Name>Text Editor Tools</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="mted_find" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
@@ -18017,7 +18017,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpTextEditorOptions" Text="Options">
-            <Name>Options</Name>
+            <Name>Text Editor Options</Name>
             <RibbonRow>
               <RibbonRowPanel>
                 <RibbonRow>
@@ -18045,7 +18045,7 @@
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpTextEditorClose" Text="Close">
-            <Name>Close</Name>
+            <Name>Text Editor Close</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="mted_close" ButtonStyle="LargeWithText"/>
             </RibbonRow>
@@ -18140,7 +18140,7 @@
             <RibbonPanelSourceReference PanelId="rpManageApplication"/>
           </RibbonTabSource>
           <RibbonTabSource UID="rtBlockEditor" Text="Block Editor">
-            <Name>Block Editor</Name>
+            <Name>Contextual Block Editor</Name>
             <RibbonPanelSourceReference PanelId="rpBlockEditorOpenAndSave"/>
             <RibbonPanelSourceReference PanelId="rpBlockEditorGeometric"/>
             <RibbonPanelSourceReference PanelId="rpBlockEditorDimensional"/>
@@ -18150,7 +18150,7 @@
             <RibbonPanelSourceReference PanelId="rpBlockEditorClose"/>
           </RibbonTabSource>
           <RibbonTabSource UID="rtTableCell" Text="Table Cell">
-            <Name>Table Cell</Name>
+            <Name>Contextual Table Cell</Name>
             <RibbonPanelSourceReference PanelId="rpTableCellRows"/>
             <RibbonPanelSourceReference PanelId="rpTableCellColumns"/>
             <RibbonPanelSourceReference PanelId="rpTableCellMerge"/>
@@ -18160,7 +18160,7 @@
             <RibbonPanelSourceReference PanelId="rpTableCellData"/>
           </RibbonTabSource>
           <RibbonTabSource UID="rtTextEditor" Text="Text Editor">
-            <Name>Text Editor</Name>
+            <Name>Contextual Text Editor</Name>
             <RibbonPanelSourceReference PanelId="rpTextEditorStyle"/>
             <RibbonPanelSourceReference PanelId="rpTextEditorFormatting"/>
             <RibbonPanelSourceReference PanelId="rpTextEditorParagraph"/>
