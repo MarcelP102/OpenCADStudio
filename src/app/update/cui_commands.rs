@@ -345,6 +345,34 @@ impl OpenCADStudio {
                 }
                 Task::none()
             }
+            PicEdit::Ok if draft.split.is_some() => {
+                let Some((small, _)) = draft.images() else {
+                    return Task::none();
+                };
+                let Some((alias, path, index)) = draft.split.clone() else {
+                    return Task::none();
+                };
+                let done = self.edit_cui(|user, resolved| {
+                    crate::ui::cui::edit_ribbon::set_item(
+                        user,
+                        resolved,
+                        &alias,
+                        &path,
+                        index,
+                        |item| {
+                            if let crate::ui::cui::ribbon::PanelItem::Split(split) = item {
+                                split.image = small;
+                            }
+                        },
+                    )
+                });
+                if done.is_some() {
+                    if let Some(state) = self.cui_editor.as_mut() {
+                        state.dialog = None;
+                    }
+                }
+                Task::none()
+            }
             PicEdit::Ok => {
                 let Some((small, large)) = draft.images() else {
                     return Task::none();

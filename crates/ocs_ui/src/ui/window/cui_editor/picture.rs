@@ -53,6 +53,9 @@ pub struct PicDraft {
     /// Opened from Add tool: OK and Cancel go back to it, OK with the
     /// picture in its Image field (one picture, for both sizes).
     pub back: Option<Box<super::Dialog>>,
+    /// Opened for a split button's own picture: panel alias, row path and
+    /// place in the row. OK gives the split its picture, not a command.
+    pub split: Option<(String, Vec<usize>, usize)>,
 }
 
 /// An edit of the window.
@@ -83,6 +86,7 @@ impl PicDraft {
             large: String::new(),
             text: String::new(),
             back: None,
+            split: None,
         };
         match small.or(large) {
             Some(Image::Builtin(name)) => {

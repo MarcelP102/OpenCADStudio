@@ -1287,6 +1287,79 @@ mod tests {
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
     }
 
+    /// A split button's own picture is picked from the built-in icons,
+    /// and the file keeps it.
+    #[test]
+    fn a_split_buttons_picture_is_picked() {
+        use crate::ui::window::cui_editor::picture::{PicDraft, PicEdit, PicKind};
+        use crate::ui::window::cui_editor::ribbon::AddKind;
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.open_customize(None);
+        send(&mut app, Msg::Node(Node::RibbonPanels));
+        ribbon(&mut app, RibbonEdit::NewPanel);
+        let Some(TreeTarget::RibbonPanel(alias)) = pick(&app) else {
+            panic!("the new panel is picked");
+        };
+        ribbon(&mut app, RibbonEdit::AddPick(AddKind::Split));
+        if let Some(Some(crate::ui::window::cui_editor::Dialog::Tool { picked, .. })) =
+            app.cui_editor.as_mut().map(|s| s.dialog.as_mut())
+        {
+            *picked = Some(ToolDraft {
+                title: "Circle".into(),
+                command: "CIRCLE".into(),
+                ..ToolDraft::default()
+            });
+        }
+        send(&mut app, Msg::DialogOk);
+        let Some(TreeTarget::PanelPart(_, Part::Item(path, index))) = pick(&app) else {
+            panic!("the split is picked");
+        };
+        let mut open = PicDraft::of("split", None, None);
+        open.split = Some((alias.clone(), path.clone(), index));
+        send(
+            &mut app,
+            Msg::Dialog(Some(crate::ui::window::cui_editor::Dialog::Picture(
+                Box::new(open),
+            ))),
+        );
+        send(&mut app, Msg::Pic(PicEdit::Kind(PicKind::Builtin)));
+        send(&mut app, Msg::Pic(PicEdit::Pick("draw/circle".into())));
+        send(&mut app, Msg::Pic(PicEdit::Ok));
+        send(&mut app, Msg::Apply);
+        let panel = app
+            .cui
+            .user()
+            .ribbon_panel(&alias)
+            .expect("the panel")
+            .clone();
+        let image = crate::ui::cui::ribbon::row_at(&panel.rows, &path)
+            .and_then(|row| row.items.get(index))
+            .and_then(|item| match item {
+                PanelItem::Split(split) => split.image.clone(),
+                _ => None,
+            });
+        assert_eq!(
+            image,
+            Some(crate::ui::cui::Image::Builtin("draw/circle".into()))
+        );
+        let back = crate::ui::cui::xml::read(&crate::ui::cui::xml::write(app.cui.user()))
+            .expect("reads back");
+        let kept = back
+            .ribbon_panel(&alias)
+            .and_then(|p| crate::ui::cui::ribbon::row_at(&p.rows, &path))
+            .and_then(|row| row.items.get(index))
+            .and_then(|item| match item {
+                PanelItem::Split(split) => split.image.clone(),
+                _ => None,
+            });
+        assert_eq!(kept, image);
+        send(&mut app, Msg::CloseAnswer(Some(false)));
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+    }
+
     /// A toggle button for the command picked in the Command List, given
     /// a state: the file keeps it, and the ribbon asks for its state.
     #[test]

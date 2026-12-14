@@ -746,6 +746,44 @@ fn tool_props<'a>(ctx: &Ctx<'a>, tool: &crate::ui::cui::Tool) -> Vec<Element<'a,
     out
 }
 
+/// A split button's own picture, with "…" to pick it from the built-in
+/// icons or a file. Empty: its first tool's.
+fn split_picture<'a>(
+    ctx: &Ctx<'a>,
+    split: &crate::ui::cui::ribbon::SplitDef,
+) -> Element<'a, Message> {
+    let shown = split
+        .image
+        .as_ref()
+        .map(crate::ui::cui::Image::to_attr)
+        .unwrap_or_default();
+    let Some(TreeTarget::PanelPart(alias, Part::Item(path, index))) = ctx.state.ribbon_pick.clone()
+    else {
+        return super::props::read_only(crate::tr!("cui", "prop-image"), &shown);
+    };
+    let mut open = super::picture::PicDraft::of(&split.id, split.image.as_ref(), None);
+    open.split = Some((alias, path, index));
+    kit::form::row(
+        crate::tr!("cui", "prop-image"),
+        iced::widget::row![
+            iced::widget::container(
+                text_input("", &shown)
+                    .size(12)
+                    .padding([2, 6])
+                    .style(field_style)
+            )
+            .width(iced::Length::Fill),
+            kit::form::button(
+                "…",
+                msg(Msg::Dialog(Some(super::Dialog::Picture(Box::new(open))))),
+            ),
+        ]
+        .spacing(crate::ui::style::kit_metrics::FORM_BUTTON_GAP)
+        .align_y(iced::alignment::Vertical::Center)
+        .into(),
+    )
+}
+
 fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message>> {
     match item {
         PanelItem::Button { tool, style } => {
@@ -774,6 +812,7 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
                     crate::tr!("cui", "keytip"),
                     field(ctx, Field::ItemKeyTip, &flyout.keytip),
                 ),
+                split_picture(ctx, flyout),
                 kit::form::row(
                     crate::tr!("cui", "split-behavior"),
                     select(
