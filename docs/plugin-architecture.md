@@ -89,6 +89,11 @@ plugin compiles against. Two tiers:
 
 A plugin enables the `host` feature.
 
+The ribbon tabs that come with OCS are read from the shipped customization file
+(`assets/cui/main.cui`), where users change them in Customize. A plugin's tab is
+still a `CadModule`: it is added after them and is not part of the
+customization file.
+
 ### Compatibility from API v14
 
 A plugin built for API v14 or later runs the runner loop in its own code: the

@@ -93,17 +93,19 @@ The right-click menus in the drawing, edited like the menus of the menu bar:
 - Changes you made to the right-click menu in an earlier version are carried over into your Default and Edit menus.
 
 ## Ribbon
-The ribbon's own tabs and panels stay as they come with OCS. On the **Ribbon** tab you build your own:
+The ribbon's tabs and panels come from the main customization file, like the toolbars and menus. On the **Ribbon** tab you change them and build your own:
 
 - **Panels**: right-click **Panels** and choose **New Panel**. A panel has its **Panel Dialog Box Launcher**, **Row 1** and the **‹SLIDEOUT›** line. Drag commands from the right into a row; right-click for **New Row**, **New Sub-Panel** (rows stacked beside the other items of a row), a split button, a control or a separator, **Copy**, **Paste**, **Move up**, **Move down** and **Delete**. Drag an item to move it, also into a sub-panel. Rows below the ‹SLIDEOUT› line show only when the panel is opened from its title; move a row down past the line to put it there.
 - **Tabs**: right-click **Tabs** and choose **New Tab**, then drag a panel onto it, or **Copy** a panel and **Paste** it on the tab. **My Tools** comes with OCS. A tab without panels does not show; a new tab is added to the workspace in use.
-- **Panels that come with OCS** are listed greyed under Panels: **Duplicate** or **Copy** one to start a panel of your own from it.
+- **Tabs and panels that come with OCS** are listed with the main file's and change like your own. A changed one is kept in your customization file; right-click it and choose **Revert** to put it back as it comes with OCS. They cannot be deleted. **Duplicate** or **Copy** one to start a panel of your own from it. A panel in the shape OCS ships it is drawn by the ribbon's own code, its slide-out and launcher included; one you reshape is drawn like your own panels.
+- **Contextual Tab States**, under Tabs, lists **Text editor**, **Table cell** and **Block editor** with the tabs that show only while you edit multiline text, pick table cells or edit a block. Drag a tab onto a state to add it there; right-click a tab under a state and choose **Remove** to take it off. A tab on no state shows all the time.
 
 The picked panel shows in **Panel Preview** as the ribbon draws it, its slideout open.
 
 | Element | Properties |
 |---|---|
 | Panel | Title, KeyTip (shown on its folded button) |
+| Contextual Tab State | Its tabs, in order |
 | Panel Dialog Box Launcher | The command the ↘ in the panel title runs |
 | Button | Button Style, its own Label (empty: the command's name), then its command's properties |
 | Split button | Button Style, Title, Behavior. Its tools and separators are listed under it in the tree: drag tools onto it or between them, drag them to reorder, right-click to add a separator, move or delete one; pick one for its own properties |
