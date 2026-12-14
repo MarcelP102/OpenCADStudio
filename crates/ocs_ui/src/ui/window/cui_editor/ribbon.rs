@@ -51,6 +51,16 @@ pub enum RibbonEdit {
     State(String),
     /// A toggle button for the command picked in the Command List.
     AddToggle,
+    /// "Add command/split/toggle button…": a tool picked in the tool
+    /// dialog goes in after the picked part, as that kind of button.
+    AddPick(AddKind),
+    /// "Add panel…" (`None`: at the tab's end) or "Insert panel…" (before
+    /// that place): pick the panel from a list.
+    PickPanel(Option<usize>),
+    /// A panel picked in that list.
+    PanelPicked(String),
+    /// A new row before the picked row (an item's: its row).
+    InsertRow,
     /// The title in the Customize tree.
     TreeName(String),
     KeyTip(String),
@@ -75,6 +85,14 @@ pub enum RibbonEdit {
     Draft(Field, String),
     /// Enter in a property: the draft takes effect.
     Commit,
+}
+
+/// What kind of button a tool picked in the tool dialog becomes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AddKind {
+    Command,
+    Split,
+    Toggle,
 }
 
 /// A text property of the Ribbon tab.
@@ -499,6 +517,8 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
         TreeTarget::RibbonTab(alias) => {
             let shipped = ctx.below_user.ribbon_tab(alias).is_some();
             vec![
+                item!("add-panel", RibbonEdit::PickPanel(None)),
+                Item::Separator,
                 item!("paste", RibbonEdit::Paste).enabled(paste_panel),
                 Item::Separator,
                 item!("revert", RibbonEdit::Revert)
@@ -514,10 +534,12 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
             )]
         }
         TreeTarget::TabRuleTab(..) => vec![item!("remove-from-state", RibbonEdit::Delete)],
-        TreeTarget::RibbonTabPanel(..) => vec![
+        TreeTarget::RibbonTabPanel(_, index) => vec![
+            item!("insert-panel", RibbonEdit::PickPanel(Some(*index))),
+            Item::Separator,
             item!("move-up", RibbonEdit::Move(true)),
             item!("move-down", RibbonEdit::Move(false)),
-            item!("delete", RibbonEdit::Delete),
+            item!("remove", RibbonEdit::Delete),
         ],
         TreeTarget::RibbonPanel(alias) => {
             let shipped = ctx.below_user.ribbon_panel(alias).is_some();
@@ -535,19 +557,21 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
             ]
         }
         TreeTarget::PanelPart(_, part) => {
+            let in_row = matches!(part, Part::Row(_) | Part::Item(..));
             let mut out = vec![
+                item!("insert-row", RibbonEdit::InsertRow).enabled(in_row),
                 item!("new-row", RibbonEdit::NewRow),
                 item!("new-sub-panel", RibbonEdit::NewSubPanel),
-                item!("append-split", RibbonEdit::AddFlyout),
-                item!("append-toggle", RibbonEdit::AddToggle)
-                    .enabled(ctx.state.command_pick.is_some()),
+                item!("append-command", RibbonEdit::AddPick(AddKind::Command)),
+                item!("append-split", RibbonEdit::AddPick(AddKind::Split)),
+                item!("append-toggle", RibbonEdit::AddPick(AddKind::Toggle)),
                 item!("append-control", RibbonEdit::AddControl),
                 item!("append-separator", RibbonEdit::AddSeparator),
                 item!("paste", RibbonEdit::Paste).enabled(paste_item),
             ];
             match part {
                 Part::Item(..) => {
-                    out.insert(4, item!("copy", RibbonEdit::Copy));
+                    out.insert(8, item!("copy", RibbonEdit::Copy));
                     out.push(Item::Separator);
                     out.push(item!("move-up", RibbonEdit::Move(true)));
                     out.push(item!("move-down", RibbonEdit::Move(false)));

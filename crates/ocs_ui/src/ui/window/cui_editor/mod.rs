@@ -348,6 +348,9 @@ pub enum Dialog {
     /// "Select Ribbon Tab": the tab picked, for workspace `.0`'s ribbon
     /// list at `.1` (the end when `None`).
     PickTab(String, Option<usize>, Option<String>),
+    /// "Add panel…": the panel picked, for ribbon tab `.0` at `.1` (the
+    /// end when `None`).
+    PickPanel(String, Option<usize>, Option<String>),
     /// Delete switch-list entry `n` (a workspace)?
     ConfirmWorkspace(usize),
     /// "Import workspace(s)": the ones of another file to copy in.
@@ -509,6 +512,8 @@ pub struct State {
     pub ribbon_clip: Option<ribbon::RibbonClip>,
     /// A Ribbon tab property as typed, before Enter.
     pub ribbon_draft: Option<(ribbon::Field, String)>,
+    /// What the tool dialog opened from the Ribbon tab adds the tool as.
+    pub ribbon_add: Option<ribbon::AddKind>,
     /// The Keyboard Shortcuts rows were taken from the keys in use; they
     /// are kept as they were left until the window closes.
     pub keys_loaded: bool,

@@ -401,6 +401,7 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
             ),
         ),
         Dialog::PickTab(_, _, picked) => pick_tab_dialog(ctx, picked.as_deref()),
+        Dialog::PickPanel(_, _, picked) => pick_panel_dialog(ctx, picked.as_deref()),
         Dialog::ConfirmWorkspace(index) => confirm_workspace_dialog(ctx, *index),
         Dialog::ImportWorkspaces(import) => import_dialog(ctx, import),
         Dialog::ConfirmClose => {
@@ -601,6 +602,42 @@ fn pick_tab_dialog<'a>(ctx: &Ctx<'a>, picked: Option<&str>) -> Element<'a, Messa
         .collect();
     popover(
         crate::tr!("cui", "ws-select-tab"),
+        back,
+        kit::form::rows(vec![iced::widget::scrollable(iced::widget::column(list))
+            .height(Length::Fixed(km::FORM_PICK_LIST_H))
+            .into()]),
+        Some(ok_cancel(picked.is_some())),
+    )
+}
+
+/// "Add panel…": every panel, by its title; a double-click takes it.
+fn pick_panel_dialog<'a>(ctx: &Ctx<'a>, picked: Option<&str>) -> Element<'a, Message> {
+    use super::ribbon::RibbonEdit;
+    let back = msg(Msg::Dialog(None));
+    let mut panels: Vec<(String, String)> = ctx
+        .cui
+        .ribbon_panels
+        .iter()
+        .map(|p| {
+            let title = crate::ui::toolbars::button::title(p.tree_title());
+            (title, p.alias.clone())
+        })
+        .collect();
+    panels.sort_by_key(|(title, _)| title.to_lowercase());
+    let list: Vec<Element<'a, Message>> = panels
+        .into_iter()
+        .map(|(title, alias)| {
+            let on = picked.is_some_and(|p| p.eq_ignore_ascii_case(&alias));
+            kit::tree_row(title)
+                .selected(on)
+                .active(true)
+                .on_press(msg(Msg::Ribbon(RibbonEdit::PanelPicked(alias))))
+                .on_double_click(msg(Msg::DialogOk))
+                .view()
+        })
+        .collect();
+    popover(
+        crate::tr!("cui", "pick-panel"),
         back,
         kit::form::rows(vec![iced::widget::scrollable(iced::widget::column(list))
             .height(Length::Fixed(km::FORM_PICK_LIST_H))

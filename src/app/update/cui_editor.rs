@@ -701,6 +701,15 @@ impl OpenCADStudio {
             };
             return self.ws_add_tool(draft, target);
         }
+        // On the Ribbon page, from "Add … button…".
+        if let Some(kind) = self
+            .cui_editor
+            .as_mut()
+            .filter(|s| matches!(s.node, Node::RibbonPanels | Node::RibbonTabs))
+            .and_then(|s| s.ribbon_add.take())
+        {
+            return self.ribbon_add_tool(draft, kind);
+        }
         if let Some(state) = self.cui_editor.as_mut() {
             state.command_draft = draft.command.trim().to_string();
         }
@@ -1096,6 +1105,8 @@ impl OpenCADStudio {
             Dialog::Notice(..) => {}
             Dialog::PickTab(name, at, Some(id)) => self.ws_pick_tab_ok(&name, at, &id),
             Dialog::PickTab(name, at, None) => state.dialog = Some(Dialog::PickTab(name, at, None)),
+            Dialog::PickPanel(tab, at, Some(alias)) => self.ribbon_pick_panel_ok(tab, at, &alias),
+            Dialog::PickPanel(tab, at, None) => state.dialog = Some(Dialog::PickPanel(tab, at, None)),
             Dialog::ImportWorkspaces(import) => self.with_cui_draft(|app| app.ws_import(&import)),
             Dialog::ConfirmWorkspace(index) => {
                 state.dialog = Some(Dialog::ConfirmWorkspace(index));

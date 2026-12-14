@@ -8,8 +8,8 @@ use crate::ui::cui::edit_ribbon as er;
 use crate::ui::cui::ribbon::{ButtonStyle, PanelItem, PanelRow, Part, SplitDef, SplitEntry};
 use crate::ui::cui::{ControlKind, CuiFile, Image, Tool};
 use crate::ui::message::Message;
-use crate::ui::window::cui_editor::ribbon::{panel_key, tab_key, RibbonClip, RibbonEdit};
-use crate::ui::window::cui_editor::{Msg, Node, ToolDraft, TreeTarget};
+use crate::ui::window::cui_editor::ribbon::{panel_key, tab_key, AddKind, RibbonClip, RibbonEdit};
+use crate::ui::window::cui_editor::{Dialog, Msg, Node, ToolDraft, TreeTarget};
 
 /// Whether `target` is a row of the Ribbon tab.
 pub(super) fn is_ribbon_target(target: &TreeTarget) -> bool {
@@ -379,6 +379,54 @@ impl OpenCADStudio {
     }
 
     /// The tree's right-click menu and an open list close.
+    /// A tool picked in the tool dialog opened by "Add … button…": after
+    /// the picked part, as a button, a split button holding it, or a
+    /// toggle button.
+    pub(super) fn ribbon_add_tool(&mut self, draft: ToolDraft, kind: AddKind) -> Task<Message> {
+        let Some(target) = self.ribbon_pick() else {
+            return Task::none();
+        };
+        if kind == AddKind::Command {
+            return self.ribbon_drop_tool(draft, target);
+        }
+        let Some((alias, part)) = picked_part(Some(&target)) else {
+            return Task::none();
+        };
+        if draft.command.trim().is_empty() {
+            return Task::none();
+        }
+        let mut tool = self.panel_tool(&alias, &draft);
+        let item = if kind == AddKind::Toggle {
+            tool.toggle = Some(String::new());
+            PanelItem::Button {
+                tool,
+                style: ButtonStyle::SmallWithText,
+            }
+        } else {
+            PanelItem::Split(SplitDef {
+                id: er::fresh_tool_id(self.cui.resolved(), &alias, "split"),
+                style: ButtonStyle::LargeVertical,
+                tools: vec![tool],
+                ..SplitDef::default()
+            })
+        };
+        if let Some(new) = self
+            .edit_cui(|user, resolved| er::insert_item(user, resolved, &alias, part.as_ref(), item))
+        {
+            self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
+        }
+        Task::none()
+    }
+
+    /// "Add panel…" OK: panel `alias` on tab `tab` at `at`.
+    pub(super) fn ribbon_pick_panel_ok(&mut self, tab: String, at: Option<usize>, alias: &str) {
+        if let Some(index) =
+            self.edit_cui(|user, resolved| er::tab_add_panel(user, resolved, &tab, alias, at))
+        {
+            self.set_ribbon_pick(Some(TreeTarget::RibbonTabPanel(tab, index)));
+        }
+    }
+
     fn close_ribbon_menu(&mut self) {
         if let Some(state) = self.cui_editor.as_mut() {
             state.tree_menu = None;
@@ -815,6 +863,47 @@ impl OpenCADStudio {
                     });
                 }
             }
+            RibbonEdit::AddPick(kind) => {
+                self.close_ribbon_menu();
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.ribbon_add = Some(kind);
+                    state.dialog = Some(Dialog::Tool {
+                        create: false,
+                        picked: None,
+                        toolbox: String::new(),
+                        draft: ToolDraft::default(),
+                    });
+                }
+            }
+            RibbonEdit::PickPanel(at) => {
+                self.close_ribbon_menu();
+                let tab = match picked {
+                    Some(TreeTarget::RibbonTab(tab) | TreeTarget::RibbonTabPanel(tab, _)) => tab,
+                    _ => return Task::none(),
+                };
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.dialog = Some(Dialog::PickPanel(tab, at, None));
+                }
+            }
+            RibbonEdit::PanelPicked(alias) => {
+                if let Some(Some(Dialog::PickPanel(_, _, picked))) =
+                    self.cui_editor.as_mut().map(|s| s.dialog.as_mut())
+                {
+                    *picked = Some(alias);
+                }
+            }
+            RibbonEdit::InsertRow => {
+                self.close_ribbon_menu();
+                if let Some(TreeTarget::PanelPart(alias, Part::Row(path) | Part::Item(path, _))) =
+                    picked
+                {
+                    if let Some(new) = self
+                        .edit_cui(|user, resolved| er::insert_row(user, resolved, &alias, &path))
+                    {
+                        self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
+                    }
+                }
+            }
             RibbonEdit::Collapse(how) => {
                 if let Some(TreeTarget::RibbonTabPanel(tab, index)) = picked {
                     self.edit_cui(|user, resolved| {
@@ -1079,6 +1168,121 @@ mod tests {
         ribbon(&mut app, RibbonEdit::Revert);
         send(&mut app, Msg::Apply);
         assert!(app.cui.user().ribbon_panel(&shipped).is_none());
+        send(&mut app, Msg::CloseAnswer(Some(false)));
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+    }
+
+    /// "Add panel…" on a tab puts the picked panel at its end, and "Insert
+    /// panel…" before the picked one; Cancel changes nothing.
+    #[test]
+    fn a_panel_is_picked_from_the_list_onto_a_tab() {
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.open_customize(None);
+        send(&mut app, Msg::Node(Node::RibbonPanels));
+        ribbon(&mut app, RibbonEdit::NewPanel);
+        let Some(TreeTarget::RibbonPanel(alias)) = pick(&app) else {
+            panic!("the new panel is picked");
+        };
+        let user_panels = |app: &OpenCADStudio| {
+            app.cui
+                .resolved()
+                .ribbon_tab(MY_TOOLS)
+                .map(|t| t.panels.clone())
+                .unwrap_or_default()
+        };
+        let before = user_panels(&app);
+        ribbon(
+            &mut app,
+            RibbonEdit::Select(TreeTarget::RibbonTab(MY_TOOLS.into())),
+        );
+        // Cancel: nothing changes.
+        ribbon(&mut app, RibbonEdit::PickPanel(None));
+        ribbon(&mut app, RibbonEdit::PanelPicked(alias.clone()));
+        send(&mut app, Msg::Dialog(None));
+        send(&mut app, Msg::Apply);
+        assert_eq!(user_panels(&app), before);
+        // OK: at the end.
+        ribbon(&mut app, RibbonEdit::PickPanel(None));
+        ribbon(&mut app, RibbonEdit::PanelPicked(alias.clone()));
+        send(&mut app, Msg::DialogOk);
+        send(&mut app, Msg::Apply);
+        let after = user_panels(&app);
+        assert_eq!(after.last(), Some(&alias));
+        assert_eq!(after.len(), before.len() + 1);
+        // Inserted before the first: a second panel goes there.
+        ribbon(&mut app, RibbonEdit::NewPanel);
+        let Some(TreeTarget::RibbonPanel(second)) = pick(&app) else {
+            panic!("the new panel is picked");
+        };
+        ribbon(
+            &mut app,
+            RibbonEdit::Select(TreeTarget::RibbonTabPanel(MY_TOOLS.into(), 0)),
+        );
+        ribbon(&mut app, RibbonEdit::PickPanel(Some(0)));
+        ribbon(&mut app, RibbonEdit::PanelPicked(second.clone()));
+        send(&mut app, Msg::DialogOk);
+        send(&mut app, Msg::Apply);
+        assert_eq!(user_panels(&app).first(), Some(&second));
+        send(&mut app, Msg::CloseAnswer(Some(false)));
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+    }
+
+    /// A tool picked in the tool dialog lands after the pick as the kind
+    /// of button the menu asked for.
+    #[test]
+    fn a_picked_tool_lands_as_the_kind_asked_for() {
+        use crate::ui::window::cui_editor::ribbon::AddKind;
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.open_customize(None);
+        send(&mut app, Msg::Node(Node::RibbonPanels));
+        ribbon(&mut app, RibbonEdit::NewPanel);
+        let Some(TreeTarget::RibbonPanel(alias)) = pick(&app) else {
+            panic!("the new panel is picked");
+        };
+        let circle = ToolDraft {
+            title: "Circle".into(),
+            command: "CIRCLE".into(),
+            ..ToolDraft::default()
+        };
+        for kind in [AddKind::Command, AddKind::Split, AddKind::Toggle] {
+            ribbon(
+                &mut app,
+                RibbonEdit::Select(TreeTarget::RibbonPanel(alias.clone())),
+            );
+            ribbon(&mut app, RibbonEdit::AddPick(kind));
+            if let Some(Some(crate::ui::window::cui_editor::Dialog::Tool { picked, .. })) =
+                app.cui_editor.as_mut().map(|s| s.dialog.as_mut())
+            {
+                *picked = Some(circle.clone());
+            } else {
+                panic!("the tool dialog is open");
+            }
+            send(&mut app, Msg::DialogOk);
+        }
+        // The row: then insert a row before it.
+        ribbon(
+            &mut app,
+            RibbonEdit::Select(TreeTarget::PanelPart(alias.clone(), Part::Row(vec![0]))),
+        );
+        ribbon(&mut app, RibbonEdit::InsertRow);
+        send(&mut app, Msg::Apply);
+        let panel = app
+            .cui
+            .user()
+            .ribbon_panel(&alias)
+            .expect("the panel")
+            .clone();
+        assert!(panel.rows[0].items.is_empty(), "the new row is first");
+        let items = &panel.rows[1].items;
+        assert!(matches!(&items[0], PanelItem::Button { tool, .. } if tool.toggle.is_none()));
+        assert!(matches!(&items[1], PanelItem::Split(s) if s.tools.len() == 1));
+        assert!(matches!(&items[2], PanelItem::Button { tool, .. } if tool.toggle.is_some()));
         send(&mut app, Msg::CloseAnswer(Some(false)));
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
     }
