@@ -629,7 +629,6 @@ impl OpenCADStudio {
                 if matches!(
                     target,
                     TreeTarget::RibbonPanel(_)
-                        | TreeTarget::ShippedPanel(..)
                         | TreeTarget::RibbonTabPanel(..)
                         | TreeTarget::PanelPart(_, crate::ui::cui::ribbon::Part::Item(..))
                         | TreeTarget::PanelPart(_, crate::ui::cui::ribbon::Part::Entry(..))

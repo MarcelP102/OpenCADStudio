@@ -127,35 +127,6 @@ impl Ribbon {
             .collect()
     }
 
-    /// The panels that come with OCS, as (tab's module id, tab title,
-    /// panel title), tab by tab.
-    pub fn shipped_panels(&self) -> Vec<(&'static str, &'static str, &'static str)> {
-        self.modules
-            .iter()
-            .filter(|module| !is_user_tab(module.id()) && module.id() != "layout")
-            .flat_map(|module| {
-                module
-                    .ribbon_groups()
-                    .iter()
-                    .map(move |group| (module.id(), module.title(), group.title))
-            })
-            .collect()
-    }
-
-    /// Shipped panel `title` of tab `module` as a panel of the user's,
-    /// aliased `alias`.
-    pub fn shipped_panel_copy(
-        &self,
-        module: &str,
-        title: &str,
-        alias: &str,
-    ) -> Option<RibbonPanelDef> {
-        let module = self.modules.iter().find(|m| m.id() == module)?;
-        let group = module.ribbon_groups().iter().find(|g| g.title == title)?;
-        let extras = super::extras::for_panel(&super::extras::panel_key(module.id(), title));
-        Some(super::user_panel::from_group(group, alias, extras))
-    }
-
     /// The user's tabs as modules after the shipped ones, again: after the
     /// module list was set anew (a plugin enabled), or the tabs changed.
     pub(super) fn push_user_modules(&mut self) {
@@ -388,6 +359,15 @@ impl Ribbon {
         tips
     }
 
+    /// The panels of tab `module`, as the ribbon draws them.
+    #[cfg(any(test, feature = "test-hooks"))]
+    pub fn module_groups(&self, module: &str) -> &[RibbonGroup] {
+        self.modules
+            .iter()
+            .find(|m| m.id() == module)
+            .map_or(&[], |m| m.ribbon_groups())
+    }
+
     /// The titles of the tabs on the tab row, in order.
     pub fn tab_titles(&self) -> Vec<String> {
         self.shown_tabs()
@@ -550,9 +530,11 @@ mod tests {
     #[test]
     fn a_duplicated_circle_is_the_ribbons_own_dropdown() {
         let mut ribbon = Ribbon::new();
-        let copy = ribbon
-            .shipped_panel_copy("draw", "Draw", "mine")
+        let mut copy = crate::ui::cui::main_cui()
+            .ribbon_panel(&super::super::native::panel_alias("draw", "Draw"))
+            .cloned()
             .expect("Draw › Draw");
+        copy.alias = "mine".into();
         ribbon.set_user_ribbon(&[tab("MyTools", &["mine"])], &[copy], |_| true);
         let index = ribbon.user_tab_index("MyTools").expect("tab");
         let group = &ribbon.modules[index].ribbon_groups()[0];

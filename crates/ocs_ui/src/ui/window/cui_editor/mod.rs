@@ -212,10 +212,8 @@ pub enum TreeTarget {
     RibbonTab(String),
     /// The `usize`th panel on a tab.
     RibbonTabPanel(String, usize),
-    /// A panel of the user's.
+    /// A panel of the customization.
     RibbonPanel(String),
-    /// A panel that comes with OCS: its tab's module id and its title.
-    ShippedPanel(String, String),
     /// A part of a panel of the user's.
     PanelPart(String, crate::ui::cui::ribbon::Part),
     /// The Workspaces node.

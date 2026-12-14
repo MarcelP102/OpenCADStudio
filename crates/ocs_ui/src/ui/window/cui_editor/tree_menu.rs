@@ -229,7 +229,6 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
         TreeTarget::RibbonTab(_)
         | TreeTarget::RibbonTabPanel(..)
         | TreeTarget::RibbonPanel(_)
-        | TreeTarget::ShippedPanel(..)
         | TreeTarget::PanelPart(..)
         | TreeTarget::WsRoot
         | TreeTarget::RibbonNode(..)

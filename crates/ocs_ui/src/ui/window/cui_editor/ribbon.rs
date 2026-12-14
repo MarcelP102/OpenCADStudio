@@ -34,6 +34,8 @@ pub enum RibbonEdit {
     AddFlyout,
     AddControl,
     Delete,
+    /// A tab or panel of the files below the user's back as they have it.
+    Revert,
     Duplicate,
     Copy,
     Paste,
@@ -117,9 +119,6 @@ pub fn panel_key(alias: &str) -> String {
 pub fn tab_key(alias: &str) -> String {
     format!("t:{alias}")
 }
-
-/// The fold key of the shipped panels.
-pub const SHIPPED_KEY: &str = "shipped";
 
 /// A style's name.
 pub fn style_name(style: ButtonStyle) -> String {
@@ -378,33 +377,6 @@ pub fn tree_rows<'a>(
                 ));
                 panel_rows(ctx, alias, &panel.rows[main..], &[], main, 3, out);
             }
-            // The panels that come with OCS: the main group's.
-            let (Some(ribbon), None) = (ctx.ribbon, group) else {
-                return;
-            };
-            let open = state.open_ribbon.contains(SHIPPED_KEY);
-            out.push(
-                tree_row(crate::tr!("cui", "shipped-panels"))
-                    .depth(2)
-                    .muted(true)
-                    .fold(open, edit(RibbonEdit::Fold(SHIPPED_KEY.to_string())))
-                    .view(),
-            );
-            if open {
-                for (module, tab, title) in ribbon.shipped_panels() {
-                    let target = TreeTarget::ShippedPanel(module.to_string(), title.to_string());
-                    out.push(
-                        row_line(
-                            ctx,
-                            format!("{} › {}", crate::t!(tab), crate::t!(title)),
-                            3,
-                            target,
-                        )
-                        .muted(true)
-                        .view(),
-                    );
-                }
-            }
         }
         _ => {}
     }
@@ -444,30 +416,37 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
                 edit(RibbonEdit::NewIn(group.clone(), tab)),
             )]
         }
-        TreeTarget::RibbonTab(alias) => vec![
-            item!("paste", RibbonEdit::Paste).enabled(paste_panel),
-            Item::Separator,
-            item!("delete", RibbonEdit::Delete).enabled(!alias.eq_ignore_ascii_case(MY_TOOLS)),
-        ],
+        TreeTarget::RibbonTab(alias) => {
+            let shipped = ctx.below_user.ribbon_tab(alias).is_some();
+            vec![
+                item!("paste", RibbonEdit::Paste).enabled(paste_panel),
+                Item::Separator,
+                item!("revert", RibbonEdit::Revert)
+                    .enabled(shipped && ctx.user.ribbon_tab(alias).is_some()),
+                item!("delete", RibbonEdit::Delete)
+                    .enabled(!shipped && !alias.eq_ignore_ascii_case(MY_TOOLS)),
+            ]
+        }
         TreeTarget::RibbonTabPanel(..) => vec![
             item!("move-up", RibbonEdit::Move(true)),
             item!("move-down", RibbonEdit::Move(false)),
             item!("delete", RibbonEdit::Delete),
         ],
-        TreeTarget::RibbonPanel(_) => vec![
-            item!("new-panel", RibbonEdit::NewPanel),
-            item!("new-row", RibbonEdit::NewRow),
-            Item::Separator,
-            item!("duplicate", RibbonEdit::Duplicate),
-            item!("copy", RibbonEdit::Copy),
-            item!("paste", RibbonEdit::Paste).enabled(paste_panel || paste_item),
-            Item::Separator,
-            item!("delete", RibbonEdit::Delete),
-        ],
-        TreeTarget::ShippedPanel(..) => vec![
-            item!("duplicate", RibbonEdit::Duplicate),
-            item!("copy", RibbonEdit::Copy),
-        ],
+        TreeTarget::RibbonPanel(alias) => {
+            let shipped = ctx.below_user.ribbon_panel(alias).is_some();
+            vec![
+                item!("new-panel", RibbonEdit::NewPanel),
+                item!("new-row", RibbonEdit::NewRow),
+                Item::Separator,
+                item!("duplicate", RibbonEdit::Duplicate),
+                item!("copy", RibbonEdit::Copy),
+                item!("paste", RibbonEdit::Paste).enabled(paste_panel || paste_item),
+                Item::Separator,
+                item!("revert", RibbonEdit::Revert)
+                    .enabled(shipped && ctx.user.ribbon_panel(alias).is_some()),
+                item!("delete", RibbonEdit::Delete).enabled(!shipped),
+            ]
+        }
         TreeTarget::PanelPart(_, part) => {
             let mut out = vec![
                 item!("new-row", RibbonEdit::NewRow),
@@ -706,12 +685,6 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         }
         TreeTarget::RibbonTabPanel(..) => {
             out.push(kit::form::hint(crate::tr!("cui", "tab-panel-hint"), false));
-        }
-        TreeTarget::ShippedPanel(..) => {
-            out.push(kit::form::hint(
-                crate::tr!("cui", "shipped-panel-hint"),
-                false,
-            ));
         }
         TreeTarget::RibbonPanel(alias) => {
             if let Some(panel) = ctx.cui.ribbon_panel(alias) {

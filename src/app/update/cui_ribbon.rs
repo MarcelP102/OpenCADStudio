@@ -18,7 +18,6 @@ pub(super) fn is_ribbon_target(target: &TreeTarget) -> bool {
         TreeTarget::RibbonTab(_)
             | TreeTarget::RibbonTabPanel(..)
             | TreeTarget::RibbonPanel(_)
-            | TreeTarget::ShippedPanel(..)
             | TreeTarget::PanelPart(..)
     )
 }
@@ -51,7 +50,6 @@ impl OpenCADStudio {
                 state.node = Node::RibbonPanels;
                 state.open_ribbon.insert(panel_key(alias));
             }
-            Some(TreeTarget::ShippedPanel(..)) => state.node = Node::RibbonPanels,
             _ => {}
         }
         state.ribbon_pick = target;
@@ -69,22 +67,6 @@ impl OpenCADStudio {
                 .map(crate::ui::cui::merge::prefixed),
         );
         out
-    }
-
-    /// The panel `module` › `title` that comes with OCS as a panel of the
-    /// user's.
-    fn shipped_copy(
-        &self,
-        module: &str,
-        title: &str,
-    ) -> Option<crate::ui::cui::ribbon::RibbonPanelDef> {
-        let alias = er::fresh_alias(
-            self.cui.resolved(),
-            self.cui.user(),
-            title,
-            crate::ui::cui::ids::IdKind::RibbonPanel,
-        );
-        self.ribbon.shipped_panel_copy(module, title, &alias)
     }
 
     /// A tool for `draft` in panel `alias`.
@@ -232,24 +214,9 @@ impl OpenCADStudio {
                 }
             }
             (
-                from @ (TreeTarget::RibbonPanel(_) | TreeTarget::ShippedPanel(..)),
+                TreeTarget::RibbonPanel(panel),
                 TreeTarget::RibbonTab(tab) | TreeTarget::RibbonTabPanel(tab, _),
             ) => {
-                let panel = match from {
-                    TreeTarget::RibbonPanel(alias) => alias,
-                    TreeTarget::ShippedPanel(module, title) => {
-                        let Some(copy) = self.shipped_copy(&module, &title) else {
-                            return;
-                        };
-                        match self.edit_cui(|user, resolved| {
-                            Ok(er::add_panel_copy(user, resolved, &copy))
-                        }) {
-                            Some(alias) => alias,
-                            None => return,
-                        }
-                    }
-                    _ => return,
-                };
                 if let Some(index) = self.edit_cui(|user, resolved| {
                     er::tab_add_panel(user, resolved, &tab, &panel, None)
                 }) {
@@ -519,6 +486,20 @@ impl OpenCADStudio {
     /// panel part.
     fn ribbon_part_edit(&mut self, edit: RibbonEdit, picked: Option<TreeTarget>) {
         match edit {
+            RibbonEdit::Revert => {
+                self.close_ribbon_menu();
+                use crate::ui::cui::changes::Part as Changed;
+                let part = match picked.clone() {
+                    Some(TreeTarget::RibbonPanel(alias)) => Changed::RibbonPanel(alias),
+                    Some(TreeTarget::RibbonTab(alias)) => Changed::RibbonTab(alias),
+                    _ => return,
+                };
+                let below = self.cui.below_user().clone();
+                self.edit_cui(|user, _| {
+                    crate::ui::cui::changes::revert(user, &below, &part);
+                    Ok(())
+                });
+            }
             RibbonEdit::Delete => {
                 self.close_ribbon_menu();
                 let others = self.other_cui_files();
@@ -552,9 +533,6 @@ impl OpenCADStudio {
                     Some(TreeTarget::RibbonPanel(alias)) => {
                         self.cui.resolved().ribbon_panel(&alias).cloned()
                     }
-                    Some(TreeTarget::ShippedPanel(module, title)) => {
-                        self.shipped_copy(&module, &title)
-                    }
                     _ => None,
                 };
                 if let Some(panel) = panel {
@@ -574,9 +552,6 @@ impl OpenCADStudio {
                         .ribbon_panel(&alias)
                         .cloned()
                         .map(RibbonClip::Panel),
-                    Some(TreeTarget::ShippedPanel(module, title)) => {
-                        self.shipped_copy(&module, &title).map(RibbonClip::Panel)
-                    }
                     Some(TreeTarget::PanelPart(alias, Part::Item(path, index))) => self
                         .cui
                         .resolved()
@@ -709,6 +684,7 @@ impl OpenCADStudio {
             | RibbonEdit::AddControl
             | RibbonEdit::AddSeparator => self.ribbon_add_edit(edit, picked),
             RibbonEdit::Delete
+            | RibbonEdit::Revert
             | RibbonEdit::Duplicate
             | RibbonEdit::Copy
             | RibbonEdit::Paste
@@ -844,6 +820,45 @@ mod tests {
 
     /// A panel is made, a dragged command goes in, its style changes, it is
     /// put on a new tab; Cancel drops it all, Apply keeps it.
+    /// A panel that comes with OCS is changed like any other: the ribbon
+    /// shows the change after Apply, and Revert brings back the shipped one.
+    #[test]
+    fn a_shipped_panel_is_changed_then_reverted() {
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let titles = |app: &OpenCADStudio| -> Vec<&'static str> {
+            app.ribbon
+                .module_groups("draw")
+                .iter()
+                .map(|g| g.title)
+                .collect()
+        };
+        assert_eq!(titles(&app)[0], "Draw");
+        let shipped = crate::ui::ribbon::native::panel_alias("draw", "Draw");
+        let _ = app.open_customize(None);
+        send(&mut app, Msg::Node(Node::RibbonPanels));
+        ribbon(
+            &mut app,
+            RibbonEdit::Select(TreeTarget::RibbonPanel(shipped.clone())),
+        );
+        ribbon(&mut app, RibbonEdit::Title("Shapes".into()));
+        send(&mut app, Msg::Apply);
+        assert!(app.cui.user().ribbon_panel(&shipped).is_some());
+        assert_eq!(titles(&app)[0], "Shapes");
+        ribbon(
+            &mut app,
+            RibbonEdit::Select(TreeTarget::RibbonPanel(shipped.clone())),
+        );
+        ribbon(&mut app, RibbonEdit::Revert);
+        send(&mut app, Msg::Apply);
+        assert!(app.cui.user().ribbon_panel(&shipped).is_none());
+        assert_eq!(titles(&app)[0], "Draw");
+        send(&mut app, Msg::CloseAnswer(Some(false)));
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+    }
+
     #[test]
     fn a_panel_is_built_in_the_tree_and_kept_on_apply() {
         let _file = crate::app::update::customization_file_lock();
@@ -907,10 +922,10 @@ mod tests {
             Some(vec![alias.clone()])
         );
         // Duplicate a shipped panel; then close without applying.
-        let (module, _, title) = app.ribbon.shipped_panels()[0];
+        let shipped = crate::ui::ribbon::native::panel_alias("draw", "Draw");
         ribbon(
             &mut app,
-            RibbonEdit::Select(TreeTarget::ShippedPanel(module.into(), title.into())),
+            RibbonEdit::Select(TreeTarget::RibbonPanel(shipped)),
         );
         ribbon(&mut app, RibbonEdit::Duplicate);
         let Some(TreeTarget::RibbonPanel(copy)) = pick(&app) else {
