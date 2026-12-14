@@ -95,22 +95,25 @@ The right-click menus in the drawing, edited like the menus of the menu bar:
 ## Ribbon
 The ribbon's tabs and panels come from the main customization file, like the toolbars and menus. On the **Ribbon** tab you change them and build your own:
 
-- **Panels**: right-click **Panels** and choose **New Panel**. A panel has its **Panel Dialog Box Launcher**, **Row 1** and the **‹SLIDEOUT›** line. Drag commands from the right into a row; right-click for **New Row**, **New Sub-Panel** (rows stacked beside the other items of a row), a split button, a control or a separator, **Copy**, **Paste**, **Move up**, **Move down** and **Delete**. Drag an item to move it, also into a sub-panel. Rows below the ‹SLIDEOUT› line show only when the panel is opened from its title; move a row down past the line to put it there.
-- **Tabs**: right-click **Tabs** and choose **New Tab**, then drag a panel onto it, or **Copy** a panel and **Paste** it on the tab. **My Tools** comes with OCS. A tab without panels does not show; a new tab is added to the workspace in use.
+- **Panels**: right-click **Panels** and choose **New Panel**. A panel has its **Panel Dialog Box Launcher**, a **Row** and the **‹SLIDEOUT›** line. Drag commands from the right into a row, or right-click a row for **Add command button…**, **Add split button…** and **Add toggle button…**, which pick the command in the Add tool dialog (an available tool, or a new one). The same menu has **Insert row** (before the picked row), **New Row**, **New Sub-Panel** (rows stacked beside the other items of a row), a control or a separator, **Copy**, **Paste**, **Move up**, **Move down** and **Delete**. Drag an item to move it, also into a sub-panel. A row folds shut by its caret and is dragged to another place, before another row or onto another panel. Rows below the ‹SLIDEOUT› line show only when the panel is opened from its title; drag a row past the line to put it there.
+- **Tabs**: right-click **Tabs** and choose **New Tab**, then right-click the tab and choose **Add panel…** to pick a panel from the list, or drag a panel onto it, or **Copy** a panel and **Paste** it on the tab. Right-click a panel on a tab for **Insert panel…** (before it), **Move up**, **Move down** and **Remove**. **My Tools** comes with OCS. A tab without panels does not show; a new tab is added to the workspace in use.
+- **Labels and titles**: a tab and a panel have a **Label**, the text the ribbon shows, and a **Title**, the name the tree shows. The panels that come with OCS are titled after their tab (*Draw Modify*, *Annotate Text*) and the tabs shown for a state start with *Contextual*.
 - **Tabs and panels that come with OCS** are listed with the main file's and change like your own. A changed one is kept in your customization file; right-click it and choose **Revert** to put it back as it comes with OCS. They cannot be deleted. **Duplicate** or **Copy** one to start a panel of your own from it. A panel in the shape OCS ships it is drawn by the ribbon's own code, its slide-out and launcher included; one you reshape is drawn like your own panels.
 - **Contextual Tab States**, under Tabs, lists **Text editor**, **Table cell** and **Block editor** with the tabs that show only while you edit multiline text, pick table cells or edit a block. Drag a tab onto a state to add it there; right-click a tab under a state and choose **Remove** to take it off. A tab on no state shows all the time.
 
-The picked panel shows in **Panel Preview** as the ribbon draws it, its slideout open.
+The picked panel shows in **Panel Preview** as the ribbon draws it, its slideout open. While you drag a row or a command the pointer is a grabbing hand, and shows where it can't be let go.
 
 | Element | Properties |
 |---|---|
-| Panel | Title, KeyTip (shown on its folded button) |
+| Panel | Label, Title, KeyTip (shown on its folded button) |
+| Panel on a tab | Collapse: *Automatic*, *Never collapse* (it stays full size when the ribbon narrows) or *Collapse last* (after the automatic ones); the panel's Label, Title and KeyTip are shown, changed under Panels |
 | Contextual Tab State | Its tabs, in order |
 | Panel Dialog Box Launcher | The command the ↘ in the panel title runs |
-| Button | Button Style, its own Label (empty: the command's name), then its command's properties |
-| Split button | Button Style, Title, Behavior. Its tools and separators are listed under it in the tree: drag tools onto it or between them, drag them to reorder, right-click to add a separator, move or delete one; pick one for its own properties |
+| Button | Button Style, its own Label (empty: the command's name), KeyTip, then its command's properties; **…** by an image picks the command's picture |
+| Toggle button | Diesel: the button is lit while the expression gives `!.`, as `$(if,$(getvar,GRIDMODE),!.)`; then as a button |
+| Split button | Button Style, Title, KeyTip, Image (its own picture, from the built-in icons or a file; empty: its first tool's), Behavior. Its tools and separators are listed under it in the tree: drag tools onto it or between them, drag them to reorder, right-click to add a separator, move or delete one; pick one for its own properties |
 | Control | Layer, Color, Linetype, Lineweight and the styles show their lists; the others are a button running their command |
-| Tab | Title, KeyTip |
+| Tab | Label, Title, KeyTip |
 
 **Button Style**: *Large with text (vertical)*, *Large with text (horizontal)*, *Small with text*, *Small without text* or *Large without text*. When the ribbon gets narrow, large buttons draw small, then the panel folds to one button that opens it.
 
