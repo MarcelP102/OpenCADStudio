@@ -904,7 +904,10 @@ pub fn from_group(
             _ => None,
         };
         if let Some(small) = small {
-            stack.push(PanelRow { items: vec![small] });
+            stack.push(PanelRow {
+                items: vec![small],
+                title: String::new(),
+            });
             if stack.len() == 3 {
                 flush(&mut stack, &mut items);
             }
@@ -914,7 +917,10 @@ pub fn from_group(
         items.extend(group_large_items(alias, item));
     }
     flush(&mut stack, &mut items);
-    let mut rows = vec![PanelRow { items }];
+    let mut rows = vec![PanelRow {
+        items,
+        title: String::new(),
+    }];
     let mut slideout_from = None;
     let launcher = extras.and_then(|extras| extras.dialog.map(str::to_string));
     let slide = extras
@@ -973,6 +979,7 @@ fn group_small_rows(alias: &str, rows: &[Vec<crate::modules::ToolDef>]) -> Vec<P
                 .iter()
                 .map(|def| group_button(alias, def, ButtonStyle::SmallWithoutText))
                 .collect(),
+            title: String::new(),
         })
         .collect()
 }
@@ -1006,6 +1013,8 @@ fn group_flyout(
         breaks: Vec::new(),
         style,
         behavior,
+        image: None,
+        default: String::new(),
     })
 }
 
@@ -1039,6 +1048,7 @@ fn group_large_items(alias: &str, item: &RibbonItem) -> Vec<PanelItem> {
                         .filter_map(|column| column.get(index))
                         .map(|def| group_button(alias, def, ButtonStyle::SmallWithoutText))
                         .collect(),
+                    title: String::new(),
                 })
                 .collect();
             vec![PanelItem::SubPanel(rows)]
@@ -1048,6 +1058,7 @@ fn group_large_items(alias: &str, item: &RibbonItem) -> Vec<PanelItem> {
         RibbonItem::LayerComboGroup { row2, row3 } => {
             let mut rows = vec![PanelRow {
                 items: vec![PanelItem::Control(ControlKind::Layer)],
+                title: String::new(),
             }];
             rows.extend(
                 group_small_rows(alias, &[row2.clone(), row3.clone()])
@@ -1060,7 +1071,10 @@ fn group_large_items(alias: &str, item: &RibbonItem) -> Vec<PanelItem> {
                             }
                             items.push(item);
                         }
-                        PanelRow { items }
+                        PanelRow {
+                            items,
+                            title: String::new(),
+                        }
                     }),
             );
             vec![PanelItem::SubPanel(rows)]
@@ -1084,6 +1098,7 @@ fn group_large_items(alias: &str, item: &RibbonItem) -> Vec<PanelItem> {
                         },
                         PanelItem::Control(kind),
                     ],
+                    title: String::new(),
                 })
                 .collect(),
             ),
@@ -1099,6 +1114,7 @@ fn group_large_items(alias: &str, item: &RibbonItem) -> Vec<PanelItem> {
             };
             let mut sub = vec![PanelRow {
                 items: vec![PanelItem::Control(kind)],
+                title: String::new(),
             }];
             sub.extend(group_small_rows(alias, rows));
             vec![PanelItem::SubPanel(sub)]
@@ -1114,6 +1130,7 @@ fn group_slideout(alias: &str, extras: &super::extras::PanelExtras) -> Vec<Panel
         .more
         .iter()
         .map(|more| PanelRow {
+            title: String::new(),
             items: more
                 .tools
                 .iter()
@@ -1135,6 +1152,8 @@ fn group_slideout(alias: &str, extras: &super::extras::PanelExtras) -> Vec<Panel
                         breaks: Vec::new(),
                         style: ButtonStyle::SmallWithoutText,
                         behavior: SplitBehavior::Follow,
+                        image: None,
+                        default: String::new(),
                     })
                 })
                 .collect(),

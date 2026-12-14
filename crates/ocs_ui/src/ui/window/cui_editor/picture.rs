@@ -101,6 +101,10 @@ impl PicDraft {
                 draft.kind = PicKind::Text;
                 draft.text = letters.clone();
             }
+            Some(Image::Glyph(glyph)) => {
+                draft.kind = PicKind::Text;
+                draft.text = glyph.clone();
+            }
             None => {}
         }
         draft

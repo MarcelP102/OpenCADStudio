@@ -69,7 +69,10 @@ pub fn add_to_my_tools(user: &mut CuiFile, resolved: &CuiFile, panels: &[CustomP
             })
             .collect();
         let _ = er::set_panel(user, &resolved, &alias, |def| {
-            def.rows = vec![PanelRow { items }];
+            def.rows = vec![PanelRow {
+                items,
+                title: String::new(),
+            }];
             def.slideout_from = Some(1);
         });
         if er::tab_add_panel(user, &resolved, MY_TOOLS, &alias, None).is_ok() {

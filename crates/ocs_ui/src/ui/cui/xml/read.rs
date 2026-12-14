@@ -344,6 +344,9 @@ impl<'a, 'input> Reader<'a, 'input> {
                 .filter(|command| !command.is_empty())
                 .map(str::to_string),
             keytip: attr(node, "KeyTip").to_string(),
+            launcher_label: attr(node, "OcsLauncherText").to_string(),
+            launcher_anchor: attr(node, "OcsLauncherAnchor").to_string(),
+            slide_id: attr(node, "OcsSlideId").to_string(),
             ..RibbonPanelDef::default()
         };
         for child in node.children().filter(Node::is_element) {
@@ -362,7 +365,10 @@ impl<'a, 'input> Reader<'a, 'input> {
     }
 
     fn panel_row(&self, node: Node<'a, 'input>) -> Result<PanelRow, CuiError> {
-        let mut row = PanelRow::default();
+        let mut row = PanelRow {
+            title: attr(node, "OcsTitle").to_string(),
+            ..PanelRow::default()
+        };
         for child in node.children().filter(Node::is_element) {
             let item = match child.tag_name().name() {
                 "RibbonCommandButton" => match ribbon_tool(child) {
@@ -380,9 +386,12 @@ impl<'a, 'input> Reader<'a, 'input> {
                         None => SplitBehavior::default(),
                     };
                     let mut split = SplitDef {
+                        id: attr(child, "OcsId").to_string(),
                         title: attr(child, "Text").to_string(),
                         style: self.style_attr(child)?,
                         behavior,
+                        image: Image::from_attr(attr(child, "OcsImage")),
+                        default: attr(child, "OcsDefault").to_string(),
                         ..SplitDef::default()
                     };
                     for entry in child.children().filter(Node::is_element) {
@@ -838,6 +847,7 @@ fn ribbon_tool(node: Node<'_, '_>) -> Option<Tool> {
         cmd: cmd.to_string(),
         label,
         keytip: attr(node, "KeyTip").to_string(),
+        ribbon_id: attr(node, "OcsId").to_string(),
         ..Tool::default()
     })
 }
@@ -938,7 +948,13 @@ fn name_rows(
                         .first()
                         .map(|t| t.cmd.clone())
                         .unwrap_or_default();
-                    split.id = fresh(format!("{alias}.split-{first}"));
+                    // A split button the file names keeps its name: key
+                    // tips and the last pick go by it.
+                    split.id = if split.id.is_empty() {
+                        fresh(format!("{alias}.split-{first}"))
+                    } else {
+                        fresh(split.id.clone())
+                    };
                     for tool in &mut split.tools {
                         own(tool);
                         tool.id = fresh(format!("{alias}.{}", tool.cmd));

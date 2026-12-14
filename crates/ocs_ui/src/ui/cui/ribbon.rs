@@ -194,6 +194,10 @@ pub struct SplitDef {
     pub breaks: Vec<usize>,
     pub style: ButtonStyle,
     pub behavior: SplitBehavior,
+    /// Its own picture, when the face keeps one rather than a tool's.
+    pub image: Option<super::Image>,
+    /// The command line the face starts with; empty: its first tool's.
+    pub default: String,
 }
 
 /// A line of a split button's list: a tool, or a separator.
@@ -266,6 +270,8 @@ pub enum PanelItem {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PanelRow {
     pub items: Vec<PanelItem>,
+    /// A slide-out row's heading, shown when the slide-out has several.
+    pub title: String,
 }
 
 /// A panel of the user's.
@@ -280,6 +286,13 @@ pub struct RibbonPanelDef {
     /// The first row in the slideout, shown only when the panel is open;
     /// `None` when every row is always shown.
     pub slideout_from: Option<usize>,
+    /// What the launcher's tooltip calls its dialog.
+    pub launcher_label: String,
+    /// The launcher's KeyTip anchor; empty: one made from the alias.
+    pub launcher_anchor: String,
+    /// The slide-out's id, which pins and key tips go by; empty: one made
+    /// from the alias.
+    pub slide_id: String,
     pub extra: Vec<String>,
 }
 

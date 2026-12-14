@@ -85,6 +85,7 @@ pub fn tool_icon(tool: &Tool) -> Option<&'static [u8]> {
         }
         Some(Image::File(file)) => crate::ui::user_commands::art_for_picture(file),
         Some(Image::Text(text)) => abbrev::picture(text),
+        Some(Image::Glyph(_)) => None,
         None => command_icon(&tool.command),
     }
 }
@@ -465,6 +466,10 @@ pub struct Tool {
     pub large: Option<Image>,
     /// A ribbon button's KeyTip; empty: made from its title.
     pub keytip: String,
+    /// A ribbon button's own id, when it is not its command line (the
+    /// ribbon's `ZOOM_EXT` runs `ZOOM EXTENTS`): what lights it, its key
+    /// tip and its place in searches go by. Empty: its command line.
+    pub ribbon_id: String,
 }
 
 /// A flyout button.
@@ -488,10 +493,14 @@ pub enum Image {
     File(String),
     /// 1 to 3 letters drawn as the picture, `(LOL)` in the file.
     Text(String),
+    /// Characters drawn as text, as they are (`½`, `•`, `1.`), `glyph:½`
+    /// in the file: the ribbon's own text pictures.
+    Glyph(String),
 }
 
 impl Image {
     const FILE_PREFIX: &'static str = "file:";
+    const GLYPH_PREFIX: &'static str = "glyph:";
 
     /// The attribute text: a builtin name, or `file:` and a path.
     pub fn to_attr(&self) -> String {
@@ -499,6 +508,7 @@ impl Image {
             Image::Builtin(name) => name.clone(),
             Image::File(path) => format!("{}{path}", Self::FILE_PREFIX),
             Image::Text(text) => format!("({text})"),
+            Image::Glyph(text) => format!("{}{text}", Self::GLYPH_PREFIX),
         }
     }
 
@@ -509,10 +519,14 @@ impl Image {
             Image::Builtin(name) => crate::ui::icons::builtin_icon(name),
             Image::File(file) => crate::ui::user_commands::art_for_picture(file),
             Image::Text(text) => abbrev::picture(text),
+            Image::Glyph(_) => None,
         }
     }
 
     pub fn from_attr(text: &str) -> Option<Image> {
+        if let Some(glyph) = text.trim_start().strip_prefix(Self::GLYPH_PREFIX) {
+            return Some(Image::Glyph(glyph.to_string()));
+        }
         let text = text.trim();
         if text.is_empty() {
             None

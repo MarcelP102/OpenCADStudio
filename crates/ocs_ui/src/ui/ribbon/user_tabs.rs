@@ -294,6 +294,7 @@ mod tests {
             alias: alias.into(),
             title: alias.into(),
             rows: vec![PanelRow {
+                title: String::new(),
                 items: vec![PanelItem::Button {
                     tool: Tool {
                         command: "CIRCLE".into(),
@@ -459,6 +460,7 @@ mod tests {
         use crate::ui::cui::ribbon::{ButtonStyle, PanelItem, PanelRow};
         let mut def = panel("a");
         def.rows.push(PanelRow {
+            title: String::new(),
             items: vec![PanelItem::Button {
                 tool: crate::ui::cui::Tool {
                     command: "ARC".into(),

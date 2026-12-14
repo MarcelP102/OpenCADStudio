@@ -22,6 +22,7 @@ use crate::ui::message::Message;
 use crate::ui::properties::{linetype_display_name, lw_options, LinetypeItem};
 
 mod draw_panel;
+pub mod native;
 mod user_panel;
 mod user_tabs;
 pub use user_panel::{command_verb, from_group, tab_module_id, tool_label};

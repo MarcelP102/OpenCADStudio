@@ -728,6 +728,15 @@ fn write_ribbon_panel(out: &mut String, panel: &RibbonPanelDef, depth: usize) {
     if let Some(command) = &panel.launcher {
         attrs.push(("OcsLauncher", command.clone()));
     }
+    for (name, value) in [
+        ("OcsLauncherText", &panel.launcher_label),
+        ("OcsLauncherAnchor", &panel.launcher_anchor),
+        ("OcsSlideId", &panel.slide_id),
+    ] {
+        if !value.is_empty() {
+            attrs.push((name, value.clone()));
+        }
+    }
     open(out, depth, "RibbonPanelSource", &attrs, false);
     text_element(out, depth + 1, "Name", &panel.title);
     for (index, row) in panel.rows.iter().enumerate() {
@@ -755,6 +764,9 @@ fn ribbon_button(tool: &Tool, style: Option<&str>) -> Vec<(&'static str, String)
     if !tool.keytip.is_empty() {
         attrs.push(("KeyTip", tool.keytip.clone()));
     }
+    if !tool.ribbon_id.is_empty() {
+        attrs.push(("OcsId", tool.ribbon_id.clone()));
+    }
     if let Some(style) = style {
         attrs.push(("ButtonStyle", style.to_string()));
     }
@@ -762,7 +774,12 @@ fn ribbon_button(tool: &Tool, style: Option<&str>) -> Vec<(&'static str, String)
 }
 
 fn write_panel_row(out: &mut String, row: &PanelRow, depth: usize) {
-    open(out, depth, "RibbonRow", &[], row.items.is_empty());
+    let attrs = if row.title.is_empty() {
+        Vec::new()
+    } else {
+        vec![("OcsTitle", row.title.clone())]
+    };
+    open(out, depth, "RibbonRow", &attrs, row.items.is_empty());
     if row.items.is_empty() {
         return;
     }
@@ -782,6 +799,17 @@ fn write_panel_row(out: &mut String, row: &PanelRow, depth: usize) {
                 ];
                 if !split.title.is_empty() {
                     attrs.push(("Text", split.title.clone()));
+                }
+                // The ribbon's own split buttons keep their name, their
+                // picture and the command their face starts with.
+                if split.id.contains(|c: char| c.is_ascii_uppercase()) {
+                    attrs.push(("OcsId", split.id.clone()));
+                }
+                if let Some(image) = &split.image {
+                    attrs.push(("OcsImage", image.to_attr()));
+                }
+                if !split.default.is_empty() {
+                    attrs.push(("OcsDefault", split.default.clone()));
                 }
                 open(
                     out,

@@ -50,10 +50,20 @@ pub fn builtin_icon(name: &str) -> Option<&'static [u8]> {
     lookup(ICON_LEAVES, leaf).and_then(icon_named)
 }
 
-/// The icon at path `name` below `assets/icons`, exactly.
+/// The icon at path `name` below `assets/icons`, exactly, or one drawn in
+/// code by its name here.
 fn icon_named(name: &str) -> Option<&'static [u8]> {
-    lookup(ICON_NAMES, name)
+    lookup(ICON_NAMES, name).or_else(|| {
+        IN_CODE
+            .iter()
+            .find(|(known, _)| *known == name)
+            .map(|(_, draw)| draw())
+    })
 }
+
+/// The icons drawn in code rather than kept as files, by the name a
+/// customization file gives them.
+const IN_CODE: [(&str, fn() -> &'static [u8]); 1] = [("osnap_from", crate::icon_assets::from_icon)];
 
 /// The value for `key` in a table sorted by key.
 fn lookup<T: Copy>(table: &[(&str, T)], key: &str) -> Option<T> {
@@ -70,6 +80,12 @@ pub fn builtin_icon_name(bytes: &[u8]) -> Option<&'static str> {
         .iter()
         .find(|(_, known)| *known == bytes)
         .map(|(name, _)| *name)
+        .or_else(|| {
+            IN_CODE
+                .iter()
+                .find(|(_, draw)| draw() == bytes)
+                .map(|(name, _)| *name)
+        })
 }
 
 /// The 32 px drawing of the icon whose 16 px drawing is `bytes`, if it has
@@ -1625,7 +1641,10 @@ mod tests {
                 include_bytes!("../../../../assets/icons/arc/arc_sca.svg"),
                 include_bytes!("../../../../assets/icons/32/arc/arc_sca.svg"),
             ),
-            (UNDO, include_bytes!("../../../../assets/icons/32/ui/undo.svg")),
+            (
+                UNDO,
+                include_bytes!("../../../../assets/icons/32/ui/undo.svg"),
+            ),
         ];
         for (small, large) in cases {
             assert_eq!(art_for(small, metrics::SMALL_ICON), small);
@@ -2142,5 +2161,4 @@ mod check_cell_tests {
             );
         }
     }
-
 }

@@ -248,16 +248,21 @@ fn ribbon_sample() -> ribbon::RibbonPanelDef {
         style,
     };
     RibbonPanelDef {
+        launcher_label: String::new(),
+        launcher_anchor: String::new(),
+        slide_id: String::new(),
         alias: "my-draw".into(),
         title: "My \"Draw\"".into(),
         launcher: Some("DSETTINGS".into()),
         keytip: "D".into(),
         rows: vec![
             PanelRow {
+                title: String::new(),
                 items: vec![
                     button(ButtonStyle::LargeVertical),
                     PanelItem::SubPanel(vec![
                         PanelRow {
+                            title: String::new(),
                             items: ButtonStyle::ALL.into_iter().map(button).collect(),
                         },
                         PanelRow::default(),
@@ -269,6 +274,8 @@ fn ribbon_sample() -> ribbon::RibbonPanelDef {
                         breaks: vec![1],
                         style: ButtonStyle::SmallWithText,
                         behavior: ribbon::SplitBehavior::NoFollow,
+                        image: None,
+                        default: String::new(),
                     }),
                     PanelItem::Separator,
                     PanelItem::Control(ControlKind::Layer),
@@ -276,6 +283,7 @@ fn ribbon_sample() -> ribbon::RibbonPanelDef {
             },
             PanelRow {
                 items: vec![button(ButtonStyle::SmallWithoutText)],
+                title: String::new(),
             },
         ],
         slideout_from: Some(1),
