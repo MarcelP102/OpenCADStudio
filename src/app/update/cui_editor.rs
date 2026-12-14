@@ -874,6 +874,10 @@ impl OpenCADStudio {
                         Node::RibbonTabs,
                         Msg::Ribbon(RibbonEdit::Select(target.clone())),
                     ),
+                    TreeTarget::RibbonPanel(_) => (
+                        Node::RibbonPanels,
+                        Msg::Ribbon(RibbonEdit::Select(target.clone())),
+                    ),
                     _ => return Ok(Task::none()),
                 };
                 state.tree_menu = None;

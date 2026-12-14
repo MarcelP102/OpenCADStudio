@@ -111,7 +111,7 @@ pub fn to_panel(
     key: &str,
     extras: Option<&PanelExtras>,
 ) -> RibbonPanelDef {
-    let mut items: Vec<PanelItem> = group.tools.iter().map(item_to_cui).collect();
+    let mut items = columns_of(&group.tools);
     if let Some(kind) = trail_for(key) {
         items.push(PanelItem::Control(kind));
     }
@@ -283,6 +283,60 @@ fn split(
         image: icon_image(icon),
         default: default.to_string(),
     })
+}
+
+/// Whether the ribbon stacks `item` with the small items beside it, three
+/// to a column.
+fn is_small(item: &RibbonItem) -> bool {
+    matches!(
+        item,
+        RibbonItem::Tool(_)
+            | RibbonItem::LabeledTool(_)
+            | RibbonItem::Dropdown { .. }
+            | RibbonItem::LabeledDropdown { .. }
+    )
+}
+
+/// `tools` as a CUI row as the ribbon lays them out: each run of small
+/// items in columns of up to three, a column a sub-panel with one item per
+/// row; the other items as they are.
+fn columns_of(tools: &[RibbonItem]) -> Vec<PanelItem> {
+    let mut out = Vec::new();
+    let mut column: Vec<PanelRow> = Vec::new();
+    let flush = |column: &mut Vec<PanelRow>, out: &mut Vec<PanelItem>| {
+        if !column.is_empty() {
+            out.push(PanelItem::SubPanel(std::mem::take(column)));
+        }
+    };
+    for item in tools {
+        if is_small(item) {
+            column.push(PanelRow {
+                items: vec![item_to_cui(item)],
+                title: String::new(),
+            });
+            if column.len() == 3 {
+                flush(&mut column, &mut out);
+            }
+        } else {
+            flush(&mut column, &mut out);
+            out.push(item_to_cui(item));
+        }
+    }
+    flush(&mut column, &mut out);
+    out
+}
+
+/// A column of small items (see [`columns_of`]) as the ribbon's items.
+fn column_items(rows: &[PanelRow], intern: Intern<'_>) -> Option<Vec<RibbonItem>> {
+    if rows.is_empty() || rows.len() > 3 {
+        return None;
+    }
+    rows.iter()
+        .map(|row| match row.items.as_slice() {
+            [item] => item_to_ribbon(item, intern).filter(is_small),
+            _ => None,
+        })
+        .collect()
 }
 
 fn item_to_cui(item: &RibbonItem) -> PanelItem {
@@ -640,6 +694,9 @@ pub fn to_native(
     for item in &first.items {
         match item {
             PanelItem::Control(kind) if Some(*kind) == trail_for(&key) => trail.push(*kind),
+            PanelItem::SubPanel(rows) if column_items(rows, intern).is_some() => {
+                tools.extend(column_items(rows, intern)?)
+            }
             item => tools.push(item_to_ribbon(item, intern)?),
         }
     }

@@ -334,9 +334,13 @@ pub fn tree_rows<'a>(
                         |p| crate::ui::toolbars::button::title(&p.title),
                     );
                     let target = TreeTarget::RibbonTabPanel(tab.alias.clone(), index);
+                    // A double-click opens the panel on the Panels node.
+                    let reveal = msg(Msg::Reveal(TreeTarget::RibbonPanel(alias.clone())));
                     out.push(super::tree::drop_target(
                         ctx,
-                        row_line(ctx, label, 3, target.clone()).view(),
+                        row_line(ctx, label, 3, target.clone())
+                            .on_double_click(reveal)
+                            .view(),
                         target,
                     ));
                 }
@@ -426,7 +430,11 @@ fn state_rows<'a>(ctx: &Ctx<'a>, out: &mut Vec<Element<'a, Message>>) {
                 || alias.clone(),
                 |t| crate::ui::toolbars::button::title(&t.title),
             );
-            out.push(row_line(ctx, label, 4, TreeTarget::TabRuleTab(key.clone(), index)).view());
+            out.push(
+                row_line(ctx, label, 4, TreeTarget::TabRuleTab(key.clone(), index))
+                    .on_double_click(msg(Msg::Reveal(TreeTarget::RibbonTab(alias.clone()))))
+                    .view(),
+            );
         }
     }
 }

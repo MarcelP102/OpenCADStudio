@@ -288,8 +288,9 @@ fn a_changed_shipped_panel_draws_as_the_users_in_its_place() {
         .iter_mut()
         .find(|p| p.alias == alias)
         .expect("Modify");
-    // Fewer buttons: still a panel the ribbon's code draws.
-    modify.rows[0].items.truncate(2);
+    // Fewer buttons (the first column only): still a panel the ribbon's
+    // code draws.
+    modify.rows[0].items.truncate(1);
     let mut ribbon = crate::ui::ribbon::Ribbon::new();
     ribbon.set_user_ribbon(&main.ribbon_tabs, &panels, |_| true);
     assert!(ribbon.user_built.is_empty());
@@ -303,7 +304,7 @@ fn a_changed_shipped_panel_draws_as_the_users_in_its_place() {
         .iter()
         .find(|g| g.title == "Modify")
         .expect("Modify");
-    assert_eq!(modify.tools.len(), 2);
+    assert_eq!(modify.tools.len(), 3);
     // A separator the code has no place for: drawn as the user's.
     panels
         .iter_mut()
@@ -360,4 +361,26 @@ fn a_state_shows_the_tabs_its_rule_names() {
     ribbon.set_context_rules(&[]);
     assert!(!ribbon.tab_state("block_editor").1);
     assert!(ribbon.tab_state("user:rtMine").1);
+}
+
+/// Small buttons stack three to a column, as on the ribbon: Surface › Edit
+/// is Fillet and Trim, then a column of three and one of two.
+#[test]
+fn small_buttons_are_written_as_columns_of_three() {
+    use crate::ui::cui::ribbon::PanelItem;
+    let panel = crate::ui::cui::main_cui()
+        .ribbon_panel(&panel_alias("surface", "Edit"))
+        .expect("Surface › Edit");
+    let shape: Vec<usize> = panel.rows[0]
+        .items
+        .iter()
+        .map(|item| match item {
+            PanelItem::SubPanel(rows) => {
+                assert!(rows.iter().all(|r| r.items.len() == 1));
+                rows.len()
+            }
+            _ => 0,
+        })
+        .collect();
+    assert_eq!(shape, vec![0, 0, 3, 2]);
 }

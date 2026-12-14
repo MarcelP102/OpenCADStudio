@@ -185,25 +185,22 @@ impl CadModule for AnnotateModule {
                             ],
                             default: "MTEXT",
                         },
-                        RibbonItem::ToolGrid {
-                            columns: vec![vec![
-                                text_tool(
-                                    "SPELL",
-                                    "Check Spelling",
-                                    include_bytes!("../../../../../assets/icons/ui/check.svg"),
-                                ),
-                                text_tool(
-                                    "TEXTALIGN",
-                                    "Text Align",
-                                    include_bytes!("../../../../../assets/icons/text_align.svg"),
-                                ),
-                                text_tool(
-                                    "JUSTIFYTEXT",
-                                    "Justify",
-                                    include_bytes!("../../../../../assets/icons/mt_align_justify.svg"),
-                                ),
-                            ]],
-                        },
+                        // A column of three small buttons.
+                        RibbonItem::Tool(text_tool(
+                            "SPELL",
+                            "Check Spelling",
+                            include_bytes!("../../../../../assets/icons/ui/check.svg"),
+                        )),
+                        RibbonItem::Tool(text_tool(
+                            "TEXTALIGN",
+                            "Text Align",
+                            include_bytes!("../../../../../assets/icons/text_align.svg"),
+                        )),
+                        RibbonItem::Tool(text_tool(
+                            "JUSTIFYTEXT",
+                            "Justify",
+                            include_bytes!("../../../../../assets/icons/mt_align_justify.svg"),
+                        )),
                         // Text style, then the find box and the text height
                         // (drawn by the ribbon for the text style group).
                         RibbonItem::StyleComboGroup {

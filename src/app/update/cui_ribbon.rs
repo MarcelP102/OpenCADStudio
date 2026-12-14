@@ -846,6 +846,26 @@ mod tests {
 
     /// A panel is made, a dragged command goes in, its style changes, it is
     /// put on a new tab; Cancel drops it all, Apply keeps it.
+    /// A double-click on a tab's panel opens it on the Panels node, picked
+    /// and unfolded.
+    #[test]
+    fn a_tabs_panel_opens_on_the_panels_node() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = OpenCADStudio::new_for_test();
+        let _ = app.open_customize(None);
+        let alias = crate::ui::ribbon::native::panel_alias("surface", "Edit");
+        send(
+            &mut app,
+            Msg::Reveal(TreeTarget::RibbonPanel(alias.clone())),
+        );
+        let state = app.cui_editor.as_ref().expect("open");
+        assert_eq!(state.node, Node::RibbonPanels);
+        assert!(state
+            .open_ribbon
+            .contains(&crate::ui::window::cui_editor::ribbon::panel_key(&alias)));
+        assert_eq!(pick(&app), Some(TreeTarget::RibbonPanel(alias)));
+    }
+
     /// A panel that comes with OCS is changed like any other: the ribbon
     /// shows the change after Apply, and Revert brings back the shipped one.
     #[test]
