@@ -99,6 +99,9 @@ pub(super) enum Part {
         item: RibbonItem,
         large: bool,
     },
+    /// A button in the large style with its name beside the picture: a
+    /// large picture, the name to its right.
+    Wide(ToolDef),
     Control(ControlKind),
     SubPanel(Vec<Vec<Part>>),
     Separator,
@@ -284,7 +287,10 @@ impl Ribbon {
                                     RibbonItem::LargeTool(self.tool_def(tool, true, false)),
                                     true,
                                 ),
-                                ButtonStyle::LargeHorizontal | ButtonStyle::SmallWithText => (
+                                ButtonStyle::LargeHorizontal => {
+                                    return Part::Wide(self.tool_def(tool, true, true));
+                                }
+                                ButtonStyle::SmallWithText => (
                                     RibbonItem::LabeledTool(self.tool_def(tool, false, true)),
                                     false,
                                 ),
@@ -322,6 +328,7 @@ impl Ribbon {
             for part in rows.iter().flatten() {
                 match part {
                     Part::Item { item, .. } => out.push(item.clone()),
+                    Part::Wide(tool) => out.push(RibbonItem::LabeledTool(tool.clone())),
                     Part::SubPanel(rows) => collect(rows, out),
                     Part::Control(_) | Part::Separator => {}
                 }
@@ -419,6 +426,11 @@ impl Ribbon {
                     widgets::render_large(item, ctx)
                 }
                 Part::Item { item, .. } => small_part(item, ctx),
+                Part::Wide(tool) if !compact && depth == 0 => {
+                    widgets::render_large_horizontal(tool, ctx)
+                }
+                // In a sub-panel or a narrow panel: a row with its name.
+                Part::Wide(tool) => small_part(&RibbonItem::LabeledTool(tool.clone()), ctx),
                 Part::Control(kind) => self.user_control(*kind, ctx),
                 // Rows of one icon button each stack as the shipped panels
                 // stack them: all as wide as the widest.

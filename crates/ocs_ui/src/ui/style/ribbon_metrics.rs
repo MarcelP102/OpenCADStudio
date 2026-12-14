@@ -204,6 +204,8 @@ pub const COMBO_H: f32 = 22.0;
 pub const GAP: f32 = 2.0;
 /// Height of a large button: exactly three small rows.
 pub const LARGE_H: f32 = 3.0 * ROW_H + 2.0 * GAP;
+/// A large button with its name beside the picture: two rows high.
+pub const WIDE_H: f32 = 2.0 * ROW_H + GAP;
 /// Width of an icon-only small button, and of the face of a small split
 /// button; the icon sits `SMALL_PAD` from every side.
 pub const SMALL_W: f32 = SMALL_ICON + 2.0 * SMALL_PAD;

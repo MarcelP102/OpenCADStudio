@@ -1466,6 +1466,55 @@ fn combo_panel_col(width: f32, items: Vec<Element<'_, Message>>) -> Element<'_, 
 }
 
 /// Render a full-height large button (LargeTool, LargeDropdown, LayerCombo, StyleCombo).
+/// A button with a large picture and its name beside it, two rows high, at
+/// the top of its panel: the large style with the text horizontal.
+pub(super) fn render_large_horizontal<'a>(
+    t: &ToolDef,
+    ctx: &RenderCtx<'_>,
+) -> Element<'a, Message> {
+    let active = is_active_tool(t.id, ctx.active_tool, &ctx.state);
+    let event = t.event.clone();
+    let tool_id = t.id.to_string();
+    let label = t!(t.label).into_owned();
+    let tip_text = tool_tip_text(&label, tip_command(t));
+    let content = row![
+        make_icon(t.icon, LARGE_ICON),
+        super::keytips::label_anchor(
+            || super::keytips::label_id(t.id),
+            text(label.replace('\n', " "))
+                .size(LABEL_SIZE)
+                .wrapping(advanced_text::Wrapping::None),
+        ),
+    ]
+    .spacing(metrics::LABEL_GAP)
+    .align_y(iced::Center);
+    let btn = button(content)
+        .on_press_maybe(
+            tool_enabled(&tool_id)
+                .then(|| Message::Ribbon(RibbonMsg::ToolClick { tool_id, event })),
+        )
+        .style(move |theme: &Theme, status| tool_btn_style(theme, active, status))
+        .height(metrics::WIDE_H)
+        .padding(Padding {
+            top: 0.0,
+            right: metrics::LABEL_PAD_RIGHT,
+            bottom: 0.0,
+            left: SMALL_PAD,
+        });
+    super::ribbon_menu::tool_target(
+        super::ribbon_menu::tool_qat(t),
+        super::keytips::anchor(
+            t.id,
+            crate::ui::kit::tooltip_gap(
+                btn,
+                tip_text,
+                TipPos::Right,
+                crate::ui::style::ribbon_metrics::TIP_GAP,
+            ),
+        ),
+    )
+}
+
 pub(super) fn render_large<'a>(item: &RibbonItem, ctx: &RenderCtx<'_>) -> Element<'a, Message> {
     render_large_with(item, ctx, Vec::new())
 }
