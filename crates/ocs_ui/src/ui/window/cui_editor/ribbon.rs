@@ -8,7 +8,8 @@ use iced::Element;
 
 use super::{msg, Ctx, Msg, Node, TreeTarget};
 use crate::ui::cui::ribbon::{
-    row_at, ButtonStyle, PanelItem, PanelRow, Part, RibbonPanelDef, SplitEntry, MY_TOOLS,
+    row_at, ButtonStyle, ContextRule, PanelItem, PanelRow, Part, RibbonPanelDef, SplitEntry,
+    MY_TOOLS,
 };
 use crate::ui::cui::ControlKind;
 use crate::ui::dropdown_list::DropdownList;
@@ -114,6 +115,9 @@ fn edit(e: RibbonEdit) -> Message {
 pub fn panel_key(alias: &str) -> String {
     format!("p:{alias}")
 }
+
+/// The fold key of the Contextual Tab States.
+pub const STATES_KEY: &str = "states";
 
 /// The fold key of tab `alias`.
 pub fn tab_key(alias: &str) -> String {
@@ -337,6 +341,9 @@ pub fn tree_rows<'a>(
                     ));
                 }
             }
+            if group.is_none() {
+                state_rows(ctx, out);
+            }
         }
         Node::RibbonPanels => {
             for panel in own_panels(ctx, group) {
@@ -388,6 +395,42 @@ macro_rules! item {
     };
 }
 
+/// The Contextual Tab States: each state, and the tabs that show while it
+/// holds; a tab dragged onto a state shows for it too.
+fn state_rows<'a>(ctx: &Ctx<'a>, out: &mut Vec<Element<'a, Message>>) {
+    let open = ctx.state.open_ribbon.contains(STATES_KEY);
+    out.push(
+        tree_row(crate::tr!("cui", "contextual-states"))
+            .depth(2)
+            .fold(open, edit(RibbonEdit::Fold(STATES_KEY.to_string())))
+            .view(),
+    );
+    if !open {
+        return;
+    }
+    for rule in &ContextRule::KNOWN {
+        let key = rule.key().to_string();
+        let target = TreeTarget::TabRule(key.clone());
+        out.push(super::tree::drop_target(
+            ctx,
+            row_line(ctx, rule.label(), 3, target.clone()).view(),
+            target,
+        ));
+        let tabs = ctx
+            .cui
+            .tab_rule(rule)
+            .map(|r| r.tabs.as_slice())
+            .unwrap_or(&[]);
+        for (index, alias) in tabs.iter().enumerate() {
+            let label = ctx.cui.ribbon_tab(alias).map_or_else(
+                || alias.clone(),
+                |t| crate::ui::toolbars::button::title(&t.title),
+            );
+            out.push(row_line(ctx, label, 4, TreeTarget::TabRuleTab(key.clone(), index)).view());
+        }
+    }
+}
+
 /// The right-click menu of a ribbon row; `None` when `target` is none.
 pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
     let paste_panel = matches!(ctx.state.ribbon_clip, Some(RibbonClip::Panel(_)));
@@ -427,6 +470,13 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
                     .enabled(!shipped && !alias.eq_ignore_ascii_case(MY_TOOLS)),
             ]
         }
+        TreeTarget::TabRule(key) => {
+            let rule = ContextRule::from_key(key);
+            vec![item!("revert", RibbonEdit::Revert).enabled(
+                ctx.user.tab_rule(&rule).is_some() && ctx.below_user.tab_rule(&rule).is_some(),
+            )]
+        }
+        TreeTarget::TabRuleTab(..) => vec![item!("remove-from-state", RibbonEdit::Delete)],
         TreeTarget::RibbonTabPanel(..) => vec![
             item!("move-up", RibbonEdit::Move(true)),
             item!("move-down", RibbonEdit::Move(false)),
@@ -685,6 +735,9 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         }
         TreeTarget::RibbonTabPanel(..) => {
             out.push(kit::form::hint(crate::tr!("cui", "tab-panel-hint"), false));
+        }
+        TreeTarget::TabRule(_) | TreeTarget::TabRuleTab(..) => {
+            out.push(kit::form::hint(crate::tr!("cui", "states-hint"), false));
         }
         TreeTarget::RibbonPanel(alias) => {
             if let Some(panel) = ctx.cui.ribbon_panel(alias) {

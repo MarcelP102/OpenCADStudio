@@ -35,6 +35,8 @@ pub enum Part {
     ShortcutMenu(String),
     RibbonTab(String),
     RibbonPanel(String),
+    /// The tabs shown while a rule holds, by the rule's key.
+    TabRule(String),
     Qat,
     Command(String),
     /// A toolbox of the Available tools: added, renamed, reordered or
@@ -66,7 +68,7 @@ impl Part {
             Part::Toolbar(_) => Category::Toolbars,
             Part::Menu(_) => Category::Menus,
             Part::ShortcutMenu(_) => Category::ShortcutMenus,
-            Part::RibbonTab(_) | Part::RibbonPanel(_) => Category::Ribbon,
+            Part::RibbonTab(_) | Part::RibbonPanel(_) | Part::TabRule(_) => Category::Ribbon,
             Part::Qat => Category::Qat,
             Part::Command(_) | Part::Toolbox(_) => Category::Commands,
             Part::Child(parent, _) => parent.category(),
@@ -440,6 +442,35 @@ fn toolbar_and_menu_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change
 
 /// The ribbon's tabs and panels.
 fn ribbon_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
+    let tab_titles = |tabs: &[String]| -> String {
+        tabs.iter()
+            .map(|alias| {
+                user.ribbon_tab(alias)
+                    .or_else(|| base.ribbon_tab(alias))
+                    .map_or_else(|| alias.clone(), |t| t.title.clone())
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    for rule in &user.tab_rules {
+        let before = base.tab_rule(&rule.rule);
+        if before == Some(rule) {
+            continue;
+        }
+        out.push(Change {
+            part: Part::TabRule(rule.rule.key().to_string()),
+            heading: None,
+            children: Vec::new(),
+            title: rule.rule.label(),
+            kind: kind_of(before.is_some()),
+            positional: false,
+            props: vec![prop(
+                "prop-tabs",
+                before.map(|r| tab_titles(&r.tabs)),
+                tab_titles(&rule.tabs),
+            )],
+        });
+    }
     for tab in &user.ribbon_tabs {
         let before = base.ribbon_tab(&tab.alias);
         if before == Some(tab) {
@@ -672,6 +703,7 @@ pub fn revert(user: &mut CuiFile, below: &CuiFile, part: &Part) {
         Part::ShortcutMenu(alias) => user.shortcut_menus.retain(|m| !same(&m.alias, alias)),
         Part::RibbonTab(alias) => user.ribbon_tabs.retain(|t| !same(&t.alias, alias)),
         Part::RibbonPanel(alias) => user.ribbon_panels.retain(|p| !same(&p.alias, alias)),
+        Part::TabRule(key) => user.tab_rules.retain(|r| !same(r.rule.key(), key)),
         Part::Qat => user.qat = None,
         Part::Command(id) => user.commands.retain(|c| !same(&c.id, id)),
         Part::Toolbox(name) => user.toolboxes.retain(|t| !same(&t.name, name)),
@@ -1387,7 +1419,8 @@ pub fn prop_label(name: &str) -> String {
         "prop-keytip" => crate::tr!("cui", "keytip"),
         "prop-launcher" => crate::tr!("cui", "launcher-command"),
         "prop-slideout" => crate::tr!("cui", "slideout"),
-        "prop-panels" => crate::tr!("cui", "ws-panels"),
+        "prop-panels" => crate::tr!("cui", "node-ribbon-panels"),
+        "prop-tabs" => crate::tr!("cui", "node-ribbon-tabs"),
         "ws-prop-name" => crate::tr!("cui", "ws-prop-name"),
         "ws-prop-description" => crate::tr!("cui", "ws-prop-description"),
         "ws-prop-id" => crate::tr!("cui", "ws-prop-id"),

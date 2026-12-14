@@ -329,3 +329,35 @@ fn a_changed_shipped_panel_draws_as_the_users_in_its_place() {
     assert_eq!(titles, code);
     assert!(ribbon.user_layout("draw", "Modify").is_some());
 }
+
+/// The states show the tabs their rules name: a tab of the user's put on
+/// the block editor's shows only while a block is open, and the Block
+/// Editor tab, taken off, shows all the time.
+#[test]
+fn a_state_shows_the_tabs_its_rule_names() {
+    use crate::ui::cui::ribbon::{ContextRule, RibbonTabDef, TabRule};
+    let main = crate::ui::cui::main_cui();
+    let mut tabs = main.ribbon_tabs.clone();
+    tabs.push(RibbonTabDef {
+        alias: "rtMine".into(),
+        title: "Mine".into(),
+        panels: vec![panel_alias("draw", "Draw")],
+        ..RibbonTabDef::default()
+    });
+    let mut ribbon = crate::ui::ribbon::Ribbon::new();
+    ribbon.set_user_ribbon(&tabs, &main.ribbon_panels, |_| true);
+    ribbon.set_context_rules(&[TabRule {
+        rule: ContextRule::BlockEdit,
+        tabs: vec!["rtMine".into()],
+    }]);
+    assert!(!ribbon.tab_state("user:rtMine").1);
+    assert!(ribbon.tab_state("block_editor").1);
+    ribbon.set_block_editing(true);
+    assert_eq!(ribbon.tab_state("user:rtMine"), ("user:rtMine", true));
+    ribbon.set_block_editing(false);
+    assert!(!ribbon.tab_state("user:rtMine").1);
+    // No rules at all: the states show the tabs that come with OCS.
+    ribbon.set_context_rules(&[]);
+    assert!(!ribbon.tab_state("block_editor").1);
+    assert!(ribbon.tab_state("user:rtMine").1);
+}

@@ -206,6 +206,7 @@ impl OpenCADStudio {
         );
         let tabs = resolved.ribbon_tabs.clone();
         let panels = resolved.ribbon_panels.clone();
+        self.ribbon.set_context_rules(&resolved.tab_rules);
         // A workspace that lists no tabs shows them all, but one of OCS or
         // the user's own leaves out a partial file's.
         let cui = &self.cui;

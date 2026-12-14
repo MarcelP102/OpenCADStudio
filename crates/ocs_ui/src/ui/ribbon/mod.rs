@@ -439,6 +439,9 @@ pub struct Ribbon {
     /// The tabs that come with OCS as the customization holds them, each
     /// drawn in place of the tab in code of the same module.
     shipped_cui: Vec<crate::ui::cui::ribbon::RibbonTabDef>,
+    /// The tabs shown only while each state holds (text being edited, table
+    /// cells picked, a block open), by module id.
+    context_tabs: Vec<(crate::ui::cui::ribbon::ContextRule, Vec<&'static str>)>,
     /// The tabs in code a tab of `shipped_cui` stands in for, by module id.
     code_tabs: HashMap<&'static str, Box<dyn CadModule>>,
     /// The submenus of slide-out tools read from the customization, each
@@ -644,6 +647,17 @@ fn position_ribbon_dropdown<'a>(
     c.into()
 }
 
+use crate::ui::cui::ribbon::ContextRule;
+
+/// The tabs that come with OCS for each state.
+fn default_context_tabs() -> Vec<(ContextRule, Vec<&'static str>)> {
+    vec![
+        (ContextRule::TextEdit, vec!["text_editor"]),
+        (ContextRule::TableCell, vec!["table_cell"]),
+        (ContextRule::BlockEdit, vec!["block_editor"]),
+    ]
+}
+
 impl Ribbon {
     /// The current layer's colour: what ByLayer looks like for new objects.
     pub fn active_layer_color(&self) -> Option<Color> {
@@ -705,6 +719,7 @@ impl Ribbon {
             user_built: Vec::new(),
             shipped_cui: Vec::new(),
             code_tabs: HashMap::default(),
+            context_tabs: default_context_tabs(),
             option_lists: Default::default(),
             // Empty until a document is open — populated by sync_ribbon_layers.
             active_layer: String::new(),
@@ -1017,79 +1032,107 @@ impl Ribbon {
         self.available_linetypes = items;
     }
 
-    /// Show the Block Editor tab while a block is being edited, and return to
-    /// the previous tab when the editing ends.
+    /// Show the Block Editor's tabs while a block is being edited, and
+    /// return to the previous tab when the editing ends.
     pub fn set_block_editing(&mut self, editing: bool) {
-        let Some(index) = self
-            .modules
-            .iter()
-            .position(|module| module.id() == "block_editor")
-        else {
-            return;
-        };
-        match (editing, self.block_editing) {
-            (true, None) => {
-                self.block_editing = Some(self.active);
-                self.active = index;
-            }
-            (false, Some(previous)) => {
-                self.block_editing = None;
-                if self.active == index {
-                    self.active = previous.min(self.modules.len().saturating_sub(1));
-                }
-            }
-            _ => {}
-        }
+        self.set_context(&ContextRule::BlockEdit, editing);
     }
 
-    /// Show the Table Cell tab while table cells are picked, and return to
-    /// the previous tab when the pick ends.
+    /// Show the Table Cell's tabs while table cells are picked, and return
+    /// to the previous tab when the pick ends.
     pub fn set_table_cell_context(&mut self, picked: bool) {
+        self.set_context(&ContextRule::TableCell, picked);
+    }
+
+    /// Show the Text Editor's tabs while a multiline text is edited, and
+    /// return to the previous tab when the editor closes.
+    pub fn set_text_editor_context(&mut self, editing: bool) {
+        self.set_context(&ContextRule::TextEdit, editing);
+    }
+
+    /// The tab on show before `rule` came on, while it holds.
+    fn context_slot(&mut self, rule: &ContextRule) -> Option<&mut Option<usize>> {
+        match rule {
+            ContextRule::TextEdit => Some(&mut self.text_editor_open),
+            ContextRule::TableCell => Some(&mut self.table_cell_open),
+            ContextRule::BlockEdit => Some(&mut self.block_editing),
+            ContextRule::Other(_) => None,
+        }
+    }
+
+    /// `rule` comes on (its first tab comes forward) or goes off (the tab
+    /// shown before comes back, if one of its tabs is on show).
+    fn set_context(&mut self, rule: &ContextRule, on: bool) {
         let Some(index) = self
             .modules
             .iter()
-            .position(|module| module.id() == "table_cell")
+            .position(|module| self.in_context(rule, module.id()))
         else {
             return;
         };
-        match (picked, self.table_cell_open) {
+        let active = self.active;
+        let showing = self
+            .modules
+            .get(active)
+            .is_some_and(|module| self.in_context(rule, module.id()));
+        let last = self.modules.len().saturating_sub(1);
+        let Some(slot) = self.context_slot(rule) else {
+            return;
+        };
+        match (on, *slot) {
             (true, None) => {
-                self.table_cell_open = Some(self.active);
+                *slot = Some(active);
                 self.active = index;
             }
             (false, Some(previous)) => {
-                self.table_cell_open = None;
-                if self.active == index {
-                    self.active = previous.min(self.modules.len().saturating_sub(1));
+                *slot = None;
+                if showing {
+                    self.active = previous.min(last);
                 }
             }
             _ => {}
         }
     }
 
-    /// Show the Text Editor tab while a multiline text is edited, and return
-    /// to the previous tab when the editor closes.
-    pub fn set_text_editor_context(&mut self, editing: bool) {
-        let Some(index) = self
-            .modules
+    /// Whether tab `id` shows while `rule` holds.
+    fn in_context(&self, rule: &ContextRule, id: &str) -> bool {
+        self.context_tabs
             .iter()
-            .position(|module| module.id() == "text_editor")
-        else {
-            return;
-        };
-        match (editing, self.text_editor_open) {
-            (true, None) => {
-                self.text_editor_open = Some(self.active);
-                self.active = index;
-            }
-            (false, Some(previous)) => {
-                self.text_editor_open = None;
-                if self.active == index {
-                    self.active = previous.min(self.modules.len().saturating_sub(1));
-                }
-            }
-            _ => {}
+            .any(|(r, tabs)| r == rule && tabs.contains(&id))
+    }
+
+    /// Whether `rule` holds now.
+    fn context_on(&self, rule: &ContextRule) -> bool {
+        match rule {
+            ContextRule::TextEdit => self.text_editor_open.is_some(),
+            ContextRule::TableCell => self.table_cell_open.is_some(),
+            ContextRule::BlockEdit => self.block_editing.is_some(),
+            ContextRule::Other(_) => false,
         }
+    }
+
+    /// The tabs each state shows, as the customization's rules say (the
+    /// tab aliases of `rules`); none at all: the tabs that come with OCS
+    /// for them.
+    pub fn set_context_rules(&mut self, rules: &[crate::ui::cui::ribbon::TabRule]) {
+        if rules.is_empty() {
+            self.context_tabs = default_context_tabs();
+            return;
+        }
+        self.context_tabs = rules
+            .iter()
+            .map(|rule| {
+                let tabs = rule
+                    .tabs
+                    .iter()
+                    .map(|alias| match user_tabs::shipped_module(alias) {
+                        Some(id) => self.name(&id),
+                        None => self.name(&user_panel::tab_module_id(alias)),
+                    })
+                    .collect();
+                (rule.rule.clone(), tabs)
+            })
+            .collect();
     }
 
     /// Whether the Text Editor tab is on show (the in-place editor then
@@ -1099,7 +1142,7 @@ impl Ribbon {
             && self
                 .modules
                 .get(self.active)
-                .is_some_and(|m| m.id() == "text_editor")
+                .is_some_and(|m| self.in_context(&ContextRule::TextEdit, m.id()))
     }
 
     /// The id of the tab shown now, and whether the tab `id` is in the bar.
@@ -1111,16 +1154,19 @@ impl Ribbon {
 
     /// A contextual tab whose context is not on: it is not shown.
     fn contextual_off(&self, id: &str) -> bool {
-        (id == "block_editor" && self.block_editing.is_none())
-            || (id == "table_cell" && self.table_cell_open.is_none())
-            || (id == "text_editor" && self.text_editor_open.is_none())
+        let mut rules = self
+            .context_tabs
+            .iter()
+            .filter(|(_, tabs)| tabs.contains(&id))
+            .peekable();
+        (rules.peek().is_some() && !rules.any(|(rule, _)| self.context_on(rule)))
             || (self.plugin_contextual.contains(id) && !self.plugin_context_on.contains(id))
     }
 
     /// Whether module `id`'s tab is contextual: shown only while its context
     /// lasts (a block being edited, a plugin object selected).
     fn is_contextual(&self, id: &str) -> bool {
-        matches!(id, "block_editor" | "table_cell" | "text_editor")
+        self.context_tabs.iter().any(|(_, tabs)| tabs.contains(&id))
             || self.plugin_contextual.contains(id)
     }
 

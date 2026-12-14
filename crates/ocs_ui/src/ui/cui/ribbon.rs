@@ -129,6 +129,16 @@ impl ContextRule {
         }
     }
 
+    /// The rule's name in Customize.
+    pub fn label(&self) -> String {
+        match self {
+            ContextRule::TextEdit => crate::tr!("cui", "state-text-edit"),
+            ContextRule::TableCell => crate::tr!("cui", "state-table-cell"),
+            ContextRule::BlockEdit => crate::tr!("cui", "state-block-edit"),
+            ContextRule::Other(name) => name.clone(),
+        }
+    }
+
     pub fn from_key(key: &str) -> ContextRule {
         let key = key.trim();
         Self::KNOWN
@@ -144,6 +154,13 @@ pub struct TabRule {
     pub rule: ContextRule,
     /// Tab aliases, in order.
     pub tabs: Vec<String>,
+}
+
+impl super::CuiFile {
+    /// The tabs shown while `rule` holds, if the file says.
+    pub fn tab_rule(&self, rule: &ContextRule) -> Option<&TabRule> {
+        self.tab_rules.iter().find(|r| r.rule == *rule)
+    }
 }
 
 /// What a split button's face does after a tool is picked from its list.

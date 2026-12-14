@@ -52,7 +52,7 @@ impl CadModule for ShippedTabModule {
 
 /// The module id of customization tab `alias` when it is one of the tabs
 /// that come with OCS (`rtDraw` → `draw`).
-fn shipped_module(alias: &str) -> Option<String> {
+pub(super) fn shipped_module(alias: &str) -> Option<String> {
     let id = super::native::tab_module(alias)?;
     (id != "layout"
         && crate::modules::registry::all_modules()

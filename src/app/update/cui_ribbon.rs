@@ -18,6 +18,8 @@ pub(super) fn is_ribbon_target(target: &TreeTarget) -> bool {
         TreeTarget::RibbonTab(_)
             | TreeTarget::RibbonTabPanel(..)
             | TreeTarget::RibbonPanel(_)
+            | TreeTarget::TabRule(_)
+            | TreeTarget::TabRuleTab(..)
             | TreeTarget::PanelPart(..)
     )
 }
@@ -45,6 +47,12 @@ impl OpenCADStudio {
             Some(TreeTarget::RibbonTab(alias) | TreeTarget::RibbonTabPanel(alias, _)) => {
                 state.node = Node::RibbonTabs;
                 state.open_ribbon.insert(tab_key(alias));
+            }
+            Some(TreeTarget::TabRule(_) | TreeTarget::TabRuleTab(..)) => {
+                state.node = Node::RibbonTabs;
+                state
+                    .open_ribbon
+                    .insert(crate::ui::window::cui_editor::ribbon::STATES_KEY.to_string());
             }
             Some(TreeTarget::RibbonPanel(alias) | TreeTarget::PanelPart(alias, _)) => {
                 state.node = Node::RibbonPanels;
@@ -160,6 +168,17 @@ impl OpenCADStudio {
     /// place of another, a panel goes onto a tab, a tab's panel moves.
     pub(super) fn ribbon_move_row(&mut self, from: TreeTarget, to: TreeTarget) {
         match (from, to) {
+            (
+                TreeTarget::RibbonTab(tab),
+                TreeTarget::TabRule(key) | TreeTarget::TabRuleTab(key, _),
+            ) => {
+                let rule = crate::ui::cui::ribbon::ContextRule::from_key(&key);
+                if let Some(index) =
+                    self.edit_cui(|user, resolved| er::add_tab_to_rule(user, resolved, &rule, &tab))
+                {
+                    self.set_ribbon_pick(Some(TreeTarget::TabRuleTab(key, index)));
+                }
+            }
             (
                 TreeTarget::PanelPart(from_alias, Part::Entry(from_path, from_index, from)),
                 TreeTarget::PanelPart(to_alias, Part::Entry(to_path, to_index, to)),
@@ -492,6 +511,7 @@ impl OpenCADStudio {
                 let part = match picked.clone() {
                     Some(TreeTarget::RibbonPanel(alias)) => Changed::RibbonPanel(alias),
                     Some(TreeTarget::RibbonTab(alias)) => Changed::RibbonTab(alias),
+                    Some(TreeTarget::TabRule(key)) => Changed::TabRule(key),
                     _ => return,
                 };
                 let below = self.cui.below_user().clone();
@@ -505,6 +525,12 @@ impl OpenCADStudio {
                 let others = self.other_cui_files();
                 let others: Vec<&CuiFile> = others.iter().collect();
                 let done = match picked.clone() {
+                    Some(TreeTarget::TabRuleTab(key, index)) => self
+                        .edit_cui(|user, resolved| {
+                            let rule = crate::ui::cui::ribbon::ContextRule::from_key(&key);
+                            er::remove_tab_from_rule(user, resolved, &rule, index)
+                        })
+                        .is_some(),
                     Some(TreeTarget::RibbonPanel(alias)) => self
                         .edit_cui(|user, resolved| {
                             er::delete_panel(user, resolved, &others, &alias)

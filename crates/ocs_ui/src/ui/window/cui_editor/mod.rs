@@ -214,6 +214,10 @@ pub enum TreeTarget {
     RibbonTabPanel(String, usize),
     /// A panel of the customization.
     RibbonPanel(String),
+    /// A state some tabs show for (text being edited), by its rule's key.
+    TabRule(String),
+    /// The `usize`th tab shown for a state.
+    TabRuleTab(String, usize),
     /// A part of a panel of the user's.
     PanelPart(String, crate::ui::cui::ribbon::Part),
     /// The Workspaces node.

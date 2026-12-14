@@ -9,6 +9,7 @@ use super::ribbon::{
     row_at, row_at_mut, rows_of_mut, ButtonStyle, PanelItem, PanelRow, Part, RibbonPanelDef,
     RibbonTabDef, RowPath, SplitDef, SplitEntry, MY_TOOLS,
 };
+use super::ribbon::{ContextRule, TabRule};
 use super::{CuiFile, Tool};
 
 /// The user's copy of panel `alias`.
@@ -799,6 +800,56 @@ pub fn toggle_my_tools(
     Ok(true)
 }
 
+/// The user's copy of the tabs shown while `rule` holds, made from what is
+/// in effect: the user's rule stands for the whole rule.
+fn own_rule<'u>(user: &'u mut CuiFile, resolved: &CuiFile, rule: &ContextRule) -> &'u mut TabRule {
+    let at = match user.tab_rules.iter().position(|r| r.rule == *rule) {
+        Some(at) => at,
+        None => {
+            user.tab_rules
+                .push(resolved.tab_rule(rule).cloned().unwrap_or(TabRule {
+                    rule: rule.clone(),
+                    tabs: Vec::new(),
+                }));
+            user.tab_rules.len() - 1
+        }
+    };
+    &mut user.tab_rules[at]
+}
+
+/// Tab `tab` also shows while `rule` holds, last. Answers its place.
+pub fn add_tab_to_rule(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    rule: &ContextRule,
+    tab: &str,
+) -> Result<usize, EditError> {
+    if resolved.ribbon_tab(tab).is_none() {
+        return Err(EditError::Missing);
+    }
+    let own = own_rule(user, resolved, rule);
+    if let Some(at) = own.tabs.iter().position(|t| t.eq_ignore_ascii_case(tab)) {
+        return Ok(at);
+    }
+    own.tabs.push(tab.to_string());
+    Ok(own.tabs.len() - 1)
+}
+
+/// The `index`th tab of `rule` no longer shows for it.
+pub fn remove_tab_from_rule(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    rule: &ContextRule,
+    index: usize,
+) -> Result<(), EditError> {
+    let own = own_rule(user, resolved, rule);
+    if index >= own.tabs.len() {
+        return Err(EditError::Missing);
+    }
+    own.tabs.remove(index);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1120,5 +1171,43 @@ mod tests {
         })
         .expect("deleted");
         assert_eq!(commands(&cui), ["B", "A", "C"]);
+    }
+
+    /// A tab put on a state shows for it; taken off, it no longer does;
+    /// Revert brings back the state as it comes with OCS.
+    #[test]
+    fn a_tab_goes_on_a_state_and_off_again() {
+        use crate::ui::cui::changes;
+        use crate::ui::cui::ribbon::ContextRule;
+        let mut cui = cui();
+        let rule = ContextRule::BlockEdit;
+        let shipped = cui.resolved().tab_rule(&rule).expect("rule").clone();
+        let at = edit(&mut cui, |user, resolved| {
+            add_tab_to_rule(user, resolved, &rule, "rtDraw").expect("added")
+        });
+        assert_eq!(at, shipped.tabs.len());
+        let tabs = |cui: &Cui| cui.resolved().tab_rule(&rule).expect("rule").tabs.clone();
+        assert_eq!(tabs(&cui).last().map(String::as_str), Some("rtDraw"));
+        // Twice: still once.
+        edit(&mut cui, |user, resolved| {
+            add_tab_to_rule(user, resolved, &rule, "rtDraw").expect("added")
+        });
+        assert_eq!(tabs(&cui).len(), shipped.tabs.len() + 1);
+        assert!(edit(&mut cui, |user, resolved| {
+            add_tab_to_rule(user, resolved, &rule, "rtNone")
+        })
+        .is_err());
+        assert!(changes::changes(&cui)
+            .iter()
+            .any(|c| c.part == changes::Part::TabRule("OnBlockEdit".into())));
+        edit(&mut cui, |user, resolved| {
+            remove_tab_from_rule(user, resolved, &rule, 0).expect("removed")
+        });
+        assert_eq!(tabs(&cui), vec!["rtDraw".to_string()]);
+        let below = cui.below_user().clone();
+        edit(&mut cui, |user, _| {
+            changes::revert(user, &below, &changes::Part::TabRule("OnBlockEdit".into()))
+        });
+        assert_eq!(tabs(&cui), shipped.tabs);
     }
 }
