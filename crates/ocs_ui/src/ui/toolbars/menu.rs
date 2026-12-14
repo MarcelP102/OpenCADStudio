@@ -198,14 +198,12 @@ pub fn items(
             }
         })
         .collect();
-    let mut toolbars_row = submenu(
+    // The lock shows as ticks in Lock toolbars, not as an icon here.
+    let toolbars_row = submenu(
         crate::tr!("toolbar", "menu-toolbars"),
         SUB_TOOLBARS,
         toolbars,
     );
-    if state.lockui > 0 {
-        toolbars_row = toolbars_row.icon(crate::icon_assets::LOCK);
-    }
     let items = vec![
         submenu(crate::tr!("toolbar", "menu-panels"), SUB_PANELS, panels),
         toolbars_row,
