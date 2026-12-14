@@ -193,7 +193,12 @@ impl<'a> TreeRow<'a> {
                 style
             }
         };
-        let row_box = container(cells)
+        let mut row_box = container(cells);
+        if self.selected {
+            // Found by `reveal_picked` to scroll it into view.
+            row_box = row_box.id(iced::widget::Id::new(PICKED_ROW));
+        }
+        let row_box = row_box
             .width(Length::Fill)
             .height(Length::Fixed(km::ROW_H))
             .padding(Padding::ZERO.left(km::CELL_PAD_X).right(km::CELL_PAD_X))
@@ -239,5 +244,110 @@ pub(super) fn row_style(selected: bool, hovered: bool) -> impl Fn(&Theme) -> con
             None
         },
         ..Default::default()
+    }
+}
+
+/// The widget id of a picked tree row.
+const PICKED_ROW: &str = "kit-tree-picked";
+
+/// Scrolls the scrollable `scroll` just enough that its picked row (one
+/// drawn `selected`) is in view; nothing when it already is or none is
+/// picked. Run after the pick changed, once the tree is drawn anew.
+pub fn reveal_picked(scroll: &'static str) -> iced::Task<Message> {
+    iced::advanced::widget::operate(FindPicked {
+        scroll: iced::widget::Id::new(scroll),
+        view: None,
+        row: None,
+        inside: false,
+    })
+    .then(move |offset| match offset {
+        Some(y) => iced::widget::operation::scroll_to(
+            iced::widget::Id::new(scroll),
+            iced::widget::scrollable::AbsoluteOffset {
+                x: None,
+                y: Some(y),
+            },
+        ),
+        None => iced::Task::none(),
+    })
+}
+
+/// Finds scrollable `scroll` and the picked row inside it, and works out
+/// the offset that shows the row.
+struct FindPicked {
+    scroll: iced::widget::Id,
+    /// The scrollable's height, its content's top and its offset.
+    view: Option<(f32, f32, f32)>,
+    /// The picked row's top and height.
+    row: Option<(f32, f32)>,
+    /// Between the scrollable and the next one: its rows are visited.
+    inside: bool,
+}
+
+impl iced::advanced::widget::Operation<Option<f32>> for FindPicked {
+    fn traverse(
+        &mut self,
+        operate: &mut dyn FnMut(&mut dyn iced::advanced::widget::Operation<Option<f32>>),
+    ) {
+        operate(self);
+    }
+
+    fn container(&mut self, id: Option<&iced::widget::Id>, bounds: iced::Rectangle) {
+        if self.inside && self.row.is_none() && id == Some(&iced::widget::Id::new(PICKED_ROW)) {
+            self.row = Some((bounds.y, bounds.height));
+        }
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&iced::widget::Id>,
+        bounds: iced::Rectangle,
+        content_bounds: iced::Rectangle,
+        translation: iced::Vector,
+        _state: &mut dyn iced::advanced::widget::operation::Scrollable,
+    ) {
+        // Depth first: the rows of the scrollable come right after it,
+        // before the next scrollable.
+        self.inside = id == Some(&self.scroll);
+        if self.inside {
+            self.view = Some((bounds.height, content_bounds.y, translation.y));
+        }
+    }
+
+    fn finish(&self) -> iced::advanced::widget::operation::Outcome<Option<f32>> {
+        let offset = match (self.view, self.row) {
+            (Some((height, top, offset)), Some((row_y, row_h))) => {
+                show_offset(height, offset, row_y - top, row_h)
+            }
+            _ => None,
+        };
+        iced::advanced::widget::operation::Outcome::Some(offset)
+    }
+}
+
+/// The offset that shows a row at `row_top` (`row_h` high) in a view
+/// `height` high now scrolled to `offset`: unchanged (`None`) when it is
+/// in view, else with the row a third down the view.
+fn show_offset(height: f32, offset: f32, row_top: f32, row_h: f32) -> Option<f32> {
+    if row_top >= offset && row_top + row_h <= offset + height {
+        return None;
+    }
+    Some((row_top - height / 3.0).max(0.0))
+}
+
+#[cfg(test)]
+mod reveal_tests {
+    use super::show_offset;
+
+    #[test]
+    fn a_row_out_of_view_comes_a_third_down() {
+        // In view: left alone.
+        assert_eq!(show_offset(300.0, 0.0, 100.0, 18.0), None);
+        // Below the view.
+        assert_eq!(show_offset(300.0, 0.0, 700.0, 18.0), Some(600.0));
+        // Above it.
+        assert_eq!(show_offset(300.0, 500.0, 120.0, 18.0), Some(20.0));
+        // Near the top: not past the start.
+        assert_eq!(show_offset(300.0, 500.0, 40.0, 18.0), Some(0.0));
     }
 }

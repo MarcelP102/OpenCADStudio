@@ -828,7 +828,12 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
             .collect(),
     );
     let head = page_head(&ctx, tab);
-    let tree = well(scrollable(tree::view(&ctx)).height(Length::Fill), trees_h);
+    let tree = well(
+        scrollable(tree::view(&ctx))
+            .id(iced::widget::Id::new(tree::TREE_ID))
+            .height(Length::Fill),
+        trees_h,
+    );
     // The Command List's head stays put; its rows scroll, and only those in
     // view are built (see `tools::list`).
     let list = scrollable(tools::list(&ctx))

@@ -264,6 +264,9 @@ pub(super) fn owner<'a>(ctx: &Ctx<'a>, node: Node, key: &str) -> Option<&'a str>
 /// The tree: the main file's group with the page's nodes under it, then
 /// each loaded partial file that adds something to the page, with what it
 /// adds under the same nodes.
+/// The widget id of the tree's scrollable.
+pub const TREE_ID: &str = "cui-tree";
+
 pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
     group_rows(ctx, None, &mut rows);

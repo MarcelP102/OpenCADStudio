@@ -883,6 +883,10 @@ impl OpenCADStudio {
                 state.tree_menu = None;
                 let _ = self.update_cui_node(Msg::Node(node));
                 let _ = self.update_cui_node(select);
+                // The opened row may be below the tree's view.
+                return Ok(crate::ui::kit::reveal_picked(
+                    crate::ui::window::cui_editor::tree::TREE_ID,
+                ));
             }
             Msg::MenuClose => state.tree_menu = None,
             Msg::ManageCheck(part, keep) => {
