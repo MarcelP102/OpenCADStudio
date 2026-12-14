@@ -145,22 +145,25 @@ pub fn items(
         .map(|(name, list)| Item::submenu(name, Message::Noop, bundled(list, &toggle)))
         .collect();
     toolbars.push(Item::Separator);
-    toolbars.push(Item::Heading(crate::tr!("toolbar", "menu-lock")));
+    // Lock toolbars: a submenu like the others (a heading drew grey, as
+    // if it could not be used), its entries ticked when locked.
     let on = |bit: i16| state.lockui > 0 && state.lockui & bit != 0;
-    toolbars.push(
-        Item::new(
-            crate::tr!("toolbar", "lock-docked"),
-            msg(Msg::ToggleLock(1)),
-        )
-        .mark(Mark::Check(on(1))),
-    );
-    toolbars.push(
-        Item::new(
-            crate::tr!("toolbar", "lock-floating"),
-            msg(Msg::ToggleLock(4)),
-        )
-        .mark(Mark::Check(on(4))),
-    );
+    toolbars.push(Item::submenu(
+        crate::tr!("toolbar", "menu-lock"),
+        Message::Noop,
+        vec![
+            Item::new(
+                crate::tr!("toolbar", "lock-docked"),
+                msg(Msg::ToggleLock(1)),
+            )
+            .mark(Mark::Check(on(1))),
+            Item::new(
+                crate::tr!("toolbar", "lock-floating"),
+                msg(Msg::ToggleLock(4)),
+            )
+            .mark(Mark::Check(on(4))),
+        ],
+    ));
     toolbars.push(Item::new(
         crate::tr!("toolbar", "menu-reset"),
         msg(Msg::Reset),
@@ -474,7 +477,11 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(labels, [("OCS".into(), false), ("ET".into(), true)]);
+        let lock = crate::tr!("toolbar", "menu-lock");
+        assert_eq!(
+            labels,
+            [("OCS".into(), false), ("ET".into(), true), (lock, false)]
+        );
         match &rows[1] {
             Item::Submenu { items, .. } => {
                 assert!(matches!(&items[0], Item::Action { label, .. } if label == "Extra"))
