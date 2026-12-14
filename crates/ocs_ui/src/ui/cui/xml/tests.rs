@@ -209,6 +209,23 @@ const REFERENCE: &str = r#"<?xml version="1.0" encoding="utf-8"?>
 </CustSection>
 "#;
 
+/// A tab's text on the ribbon and its title in the tree are both kept;
+/// a missing one is the other.
+#[test]
+fn a_tab_keeps_its_label_and_its_title() {
+    let file = read(REFERENCE).expect("reads");
+    let tab = &file.ribbon_tabs[0];
+    assert_eq!((tab.title.as_str(), tab.tree_title()), ("Acme", "Acme Tab"));
+    let back = read(&write(&file)).expect("reads back");
+    assert_eq!(back.ribbon_tabs[0].tree_title(), "Acme Tab");
+    assert_eq!(back.ribbon_tabs[0].title, "Acme");
+    let mut same = file.clone();
+    same.ribbon_tabs[0].tree_name.clear();
+    let back = read(&write(&same)).expect("reads back");
+    assert_eq!(back.ribbon_tabs[0].tree_title(), "Acme");
+    assert!(back.ribbon_tabs[0].tree_name.is_empty());
+}
+
 /// How a panel collapses on a tab is read, and written back only when it
 /// is not the default.
 #[test]

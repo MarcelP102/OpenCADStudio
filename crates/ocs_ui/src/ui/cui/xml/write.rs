@@ -738,7 +738,7 @@ fn write_ribbon_panel(out: &mut String, panel: &RibbonPanelDef, depth: usize) {
         }
     }
     open(out, depth, "RibbonPanelSource", &attrs, false);
-    text_element(out, depth + 1, "Name", &panel.title);
+    text_element(out, depth + 1, "Name", panel.tree_title());
     for (index, row) in panel.rows.iter().enumerate() {
         if panel.slideout_from == Some(index) {
             open(out, depth + 1, "RibbonPanelBreak", &[], true);
@@ -877,7 +877,7 @@ fn write_ribbon_tab(out: &mut String, tab: &RibbonTabDef, depth: usize) {
         attrs.push(("KeyTip", tab.keytip.clone()));
     }
     open(out, depth, "RibbonTabSource", &attrs, false);
-    text_element(out, depth + 1, "Name", &tab.title);
+    text_element(out, depth + 1, "Name", tab.tree_title());
     for alias in &tab.panels {
         let mut attrs = vec![("PanelId", alias.clone())];
         if let Some(key) = tab.collapse_of(alias).key() {

@@ -332,13 +332,11 @@ impl<'a, 'input> Reader<'a, 'input> {
     }
 
     fn ribbon_panel(&self, node: Node<'a, 'input>) -> Result<RibbonPanelDef, CuiError> {
-        let title = match node.attribute("Text") {
-            Some(text) => text.to_string(),
-            None => child_text(node, "Name"),
-        };
+        let (title, tree_name) = label_and_name(node);
         let mut panel = RibbonPanelDef {
             alias: self.required(node, "UID")?,
             title,
+            tree_name,
             launcher: node
                 .attribute("OcsLauncher")
                 .map(str::trim)
@@ -433,13 +431,11 @@ impl<'a, 'input> Reader<'a, 'input> {
     }
 
     fn ribbon_tab(&self, node: Node<'a, 'input>) -> Result<RibbonTabDef, CuiError> {
-        let title = match node.attribute("Text") {
-            Some(text) => text.to_string(),
-            None => child_text(node, "Name"),
-        };
+        let (title, tree_name) = label_and_name(node);
         let mut tab = RibbonTabDef {
             alias: self.required(node, "UID")?,
             title,
+            tree_name,
             keytip: attr(node, "KeyTip").to_string(),
             ..RibbonTabDef::default()
         };
@@ -982,4 +978,16 @@ fn known(node: Node<'_, '_>) -> Vec<String> {
         .filter(|id| !id.is_empty())
         .map(str::to_string)
         .collect()
+}
+
+/// A ribbon tab's or panel's label (`Text`, the text on the ribbon) and its
+/// title in the tree (`<Name>`), empty when it is the label. A missing one
+/// is the other.
+fn label_and_name(node: Node<'_, '_>) -> (String, String) {
+    let name = child_text(node, "Name");
+    match node.attribute("Text") {
+        Some(text) if name.trim().is_empty() || name == text => (text.to_string(), String::new()),
+        Some(text) => (text.to_string(), name),
+        None => (name, String::new()),
+    }
 }

@@ -248,6 +248,7 @@ fn ribbon_sample() -> ribbon::RibbonPanelDef {
         style,
     };
     RibbonPanelDef {
+        tree_name: String::new(),
         launcher_label: String::new(),
         launcher_anchor: String::new(),
         slide_id: String::new(),

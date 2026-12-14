@@ -295,7 +295,10 @@ pub struct PanelRow {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RibbonPanelDef {
     pub alias: String,
+    /// Its label: the text on the ribbon (`Text` in the file).
     pub title: String,
+    /// Its title in the Customize tree (`<Name>`); empty: the label.
+    pub tree_name: String,
     /// The command the ↘ in the title strip runs.
     pub launcher: Option<String>,
     pub keytip: String,
@@ -313,7 +316,21 @@ pub struct RibbonPanelDef {
     pub extra: Vec<String>,
 }
 
+/// `name` when it is set, else `label`.
+fn tree_title<'s>(name: &'s str, label: &'s str) -> &'s str {
+    if name.trim().is_empty() {
+        label
+    } else {
+        name
+    }
+}
+
 impl RibbonPanelDef {
+    /// Its title in the Customize tree.
+    pub fn tree_title(&self) -> &str {
+        tree_title(&self.tree_name, &self.title)
+    }
+
     /// The rows always shown.
     pub fn main_rows(&self) -> &[PanelRow] {
         let end = self
@@ -389,7 +406,10 @@ impl Collapse {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RibbonTabDef {
     pub alias: String,
+    /// Its label: the text on the ribbon (`Text` in the file).
     pub title: String,
+    /// Its title in the Customize tree (`<Name>`); empty: the label.
+    pub tree_name: String,
     pub keytip: String,
     pub panels: Vec<String>,
     /// How its panels collapse, by alias; a panel not named collapses as
@@ -399,6 +419,11 @@ pub struct RibbonTabDef {
 }
 
 impl RibbonTabDef {
+    /// Its title in the Customize tree.
+    pub fn tree_title(&self) -> &str {
+        tree_title(&self.tree_name, &self.title)
+    }
+
     /// How panel `alias` collapses on this tab.
     pub fn collapse_of(&self, alias: &str) -> Collapse {
         self.collapse

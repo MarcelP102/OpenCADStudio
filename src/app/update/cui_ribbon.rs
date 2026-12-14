@@ -679,6 +679,7 @@ impl OpenCADStudio {
             // Any other edit takes the draft in first, to the row it was
             // typed for.
             RibbonEdit::Title(_)
+            | RibbonEdit::TreeName(_)
             | RibbonEdit::KeyTip(_)
             | RibbonEdit::Launcher(_)
             | RibbonEdit::ToolTitle(_)
@@ -715,6 +716,31 @@ impl OpenCADStudio {
             | RibbonEdit::Copy
             | RibbonEdit::Paste
             | RibbonEdit::Move(_) => self.ribbon_part_edit(edit, picked),
+            RibbonEdit::TreeName(text) => match picked {
+                Some(TreeTarget::RibbonTab(alias)) => {
+                    self.edit_cui(|user, resolved| {
+                        er::set_tab(user, resolved, &alias, |tab| {
+                            tab.tree_name = if text == tab.title {
+                                String::new()
+                            } else {
+                                text
+                            };
+                        })
+                    });
+                }
+                Some(TreeTarget::RibbonPanel(alias)) => {
+                    self.edit_cui(|user, resolved| {
+                        er::set_panel(user, resolved, &alias, |panel| {
+                            panel.tree_name = if text == panel.title {
+                                String::new()
+                            } else {
+                                text
+                            };
+                        })
+                    });
+                }
+                _ => {}
+            },
             RibbonEdit::Title(text) | RibbonEdit::KeyTip(text) => match picked {
                 Some(TreeTarget::RibbonTab(alias)) => {
                     self.edit_cui(|user, resolved| {

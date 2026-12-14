@@ -480,14 +480,19 @@ fn ribbon_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
             part: Part::RibbonTab(tab.alias.clone()),
             heading: None,
             children: Vec::new(),
-            title: tab.title.clone(),
+            title: tab.tree_title().to_string(),
             kind: kind_of(before.is_some()),
             positional: false,
             props: vec![
                 prop(
-                    "prop-title",
+                    "prop-label",
                     before.map(|t| t.title.clone()),
                     tab.title.clone(),
+                ),
+                prop(
+                    "prop-title",
+                    before.map(|t| t.tree_title().to_string()),
+                    tab.tree_title().to_string(),
                 ),
                 prop(
                     "prop-alias",
@@ -516,14 +521,19 @@ fn ribbon_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
             part: Part::RibbonPanel(panel.alias.clone()),
             heading: None,
             children: Vec::new(),
-            title: panel.title.clone(),
+            title: panel.tree_title().to_string(),
             kind: kind_of(before.is_some()),
             positional: false,
             props: vec![
                 prop(
-                    "prop-title",
+                    "prop-label",
                     before.map(|p| p.title.clone()),
                     panel.title.clone(),
+                ),
+                prop(
+                    "prop-title",
+                    before.map(|p| p.tree_title().to_string()),
+                    panel.tree_title().to_string(),
                 ),
                 prop(
                     "prop-alias",

@@ -43,7 +43,10 @@ pub enum RibbonEdit {
     /// Move the picked part up (`true`) or down.
     Move(bool),
     // Panel and tab.
+    /// The text on the ribbon (the label).
     Title(String),
+    /// The title in the Customize tree.
+    TreeName(String),
     KeyTip(String),
     Launcher(String),
     // Button, flyout, control.
@@ -74,6 +77,7 @@ pub enum Field {
     /// A button's command's name.
     Name,
     Title,
+    TreeName,
     KeyTip,
     Launcher,
     ToolTitle,
@@ -90,6 +94,7 @@ impl Field {
         match self {
             Field::Name => RibbonEdit::Name(text),
             Field::Title => RibbonEdit::Title(text),
+            Field::TreeName => RibbonEdit::TreeName(text),
             Field::KeyTip => RibbonEdit::KeyTip(text),
             Field::Launcher => RibbonEdit::Launcher(text),
             Field::ToolTitle => RibbonEdit::ToolTitle(text),
@@ -315,10 +320,10 @@ pub fn tree_rows<'a>(
                 let key = tab_key(&tab.alias);
                 let open = state.open_ribbon.contains(&key);
                 let target = TreeTarget::RibbonTab(tab.alias.clone());
-                let title = if tab.title.trim().is_empty() {
+                let title = if tab.tree_title().trim().is_empty() {
                     tab.alias.clone()
                 } else {
-                    crate::ui::toolbars::button::title(&tab.title)
+                    crate::ui::toolbars::button::title(tab.tree_title())
                 };
                 out.push(super::tree::drop_target(
                     ctx,
@@ -333,7 +338,7 @@ pub fn tree_rows<'a>(
                 for (index, alias) in tab.panels.iter().enumerate() {
                     let label = ctx.cui.ribbon_panel(alias).map_or_else(
                         || alias.clone(),
-                        |p| crate::ui::toolbars::button::title(&p.title),
+                        |p| crate::ui::toolbars::button::title(p.tree_title()),
                     );
                     let target = TreeTarget::RibbonTabPanel(tab.alias.clone(), index);
                     // A double-click opens the panel on the Panels node.
@@ -360,7 +365,7 @@ pub fn tree_rows<'a>(
                     ctx,
                     row_line(
                         ctx,
-                        crate::ui::toolbars::button::title(&panel.title),
+                        crate::ui::toolbars::button::title(panel.tree_title()),
                         2,
                         target.clone(),
                     )
@@ -430,7 +435,7 @@ fn state_rows<'a>(ctx: &Ctx<'a>, out: &mut Vec<Element<'a, Message>>) {
         for (index, alias) in tabs.iter().enumerate() {
             let label = ctx.cui.ribbon_tab(alias).map_or_else(
                 || alias.clone(),
-                |t| crate::ui::toolbars::button::title(&t.title),
+                |t| crate::ui::toolbars::button::title(t.tree_title()),
             );
             out.push(
                 row_line(ctx, label, 4, TreeTarget::TabRuleTab(key.clone(), index))
@@ -625,8 +630,12 @@ fn tab_panel_props<'a>(
     ));
     if let Some(panel) = ctx.cui.ribbon_panel(alias) {
         out.push(super::props::read_only(
-            crate::tr!("cui", "prop-title"),
+            crate::tr!("cui", "prop-label"),
             &panel.title,
+        ));
+        out.push(super::props::read_only(
+            crate::tr!("cui", "prop-title"),
+            panel.tree_title(),
         ));
         out.push(super::props::read_only(
             crate::tr!("cui", "keytip"),
@@ -782,8 +791,12 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
                 out.push(kit::form::section(crate::tr!("cui", "tab-props")));
                 out.push(super::props::element_id(&tab.alias));
                 out.push(kit::form::row(
-                    crate::tr!("cui", "prop-title"),
+                    crate::tr!("cui", "prop-label"),
                     field(ctx, Field::Title, &tab.title),
+                ));
+                out.push(kit::form::row(
+                    crate::tr!("cui", "prop-title"),
+                    field(ctx, Field::TreeName, tab.tree_title()),
                 ));
                 out.push(kit::form::row(
                     crate::tr!("cui", "keytip"),
@@ -808,8 +821,12 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
                 out.push(kit::form::section(crate::tr!("cui", "panel-props")));
                 out.push(super::props::element_id(&panel.alias));
                 out.push(kit::form::row(
-                    crate::tr!("cui", "prop-title"),
+                    crate::tr!("cui", "prop-label"),
                     field(ctx, Field::Title, &panel.title),
+                ));
+                out.push(kit::form::row(
+                    crate::tr!("cui", "prop-title"),
+                    field(ctx, Field::TreeName, panel.tree_title()),
                 ));
                 out.push(kit::form::row(
                     crate::tr!("cui", "keytip"),
