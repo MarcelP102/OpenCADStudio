@@ -872,6 +872,9 @@ impl OpenCADStudio {
             }
         }
         self.refresh_layer_counts();
+        if !pointer_motion {
+            self.refresh_ribbon_toggles();
+        }
         if let Some(tab) = self.tabs.get_mut(self.active_tab) {
             let notices = std::mem::take(&mut tab.scene.annotation_edits.center_notices);
             for notice in notices {

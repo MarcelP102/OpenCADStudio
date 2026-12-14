@@ -190,7 +190,10 @@ impl Ribbon {
     fn tool_def(&self, tool: &Tool, large: bool, label: bool) -> ToolDef {
         let line = run_line(&tool.command);
         ToolDef {
-            id: self.name(line),
+            id: match &tool.toggle {
+                Some(state) => self.toggle_id(state, line),
+                None => self.name(line),
+            },
             label: if label {
                 self.name(&raw_label(tool))
             } else {

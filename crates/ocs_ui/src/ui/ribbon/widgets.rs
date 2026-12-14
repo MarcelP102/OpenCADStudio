@@ -55,6 +55,23 @@ pub(super) struct ToggleState {
     pub show_layout_tabs: bool,
     pub group_selection: bool,
     pub surface_associativity: bool,
+    /// The user's toggle buttons that are on, by their state's place.
+    pub toggles_on: u128,
+}
+
+/// How a user's toggle button's id starts: then its state's place, `:`
+/// and its command line.
+pub(super) const TOGGLE_ID: &str = "utoggle:";
+
+/// Whether toggle id `id` (see [`TOGGLE_ID`]) is on in `on`.
+fn toggle_on(id: &str, on: u128) -> Option<bool> {
+    let place: u32 = id
+        .strip_prefix(TOGGLE_ID)?
+        .split(':')
+        .next()?
+        .parse()
+        .ok()?;
+    Some(place < 128 && on & (1 << place) != 0)
 }
 
 // ── Layout constants ──────────────────────────────────────────────────────
@@ -534,7 +551,8 @@ pub(super) fn is_active_tool(id: &str, active_tool: &Option<String>, state: &Tog
         "SURFACEASSOCIATIVITY" => state.surface_associativity,
         "SURFACEMODELINGMODE" => crate::modules::surface::modeling_mode() == 1,
         "SURFACEAUTOTRIM" => crate::modules::mesh::var("SURFACEAUTOTRIM") != 0.0,
-        id => active_tool.as_deref() == Some(id) || super::text_editor::lit(id),
+        id => toggle_on(id, state.toggles_on)
+            .unwrap_or_else(|| active_tool.as_deref() == Some(id) || super::text_editor::lit(id)),
     }
 }
 

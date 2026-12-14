@@ -495,7 +495,7 @@ fn tool_text(tool: &Tool) -> &str {
 fn tool_def(tool: &Tool, intern: Intern<'_>) -> Option<ToolDef> {
     // The ribbon's own buttons take their key tips from its table; one
     // with a key tip of its own is drawn as the user's.
-    if !tool.keytip.is_empty() {
+    if !tool.keytip.is_empty() || tool.toggle.is_some() {
         return None;
     }
     let command = run_line(tool);
@@ -600,7 +600,7 @@ fn sub_to_item(rows: &[PanelRow], intern: Intern<'_>) -> Option<RibbonItem> {
 }
 
 fn split_to_item(split: &SplitDef, intern: Intern<'_>) -> Option<RibbonItem> {
-    if !split.keytip.is_empty() {
+    if !split.keytip.is_empty() || split.tools.iter().any(|t| t.toggle.is_some()) {
         return None;
     }
     let items: Vec<_> = split.tools.iter().map(|t| listed(t, intern)).collect();

@@ -434,6 +434,11 @@ pub struct Ribbon {
     user_names: std::cell::RefCell<std::collections::HashMap<String, &'static str>>,
     /// The user's split buttons whose face stays their first tool.
     no_follow: std::cell::RefCell<std::collections::HashSet<&'static str>>,
+    /// The states (DIESEL) of the user's toggle buttons, each once; a
+    /// toggle's id carries its state's place here.
+    toggle_states: std::cell::RefCell<Vec<String>>,
+    /// Which of `toggle_states` gave `!.` (on), by place.
+    toggles_on: u128,
     /// The user's panels as the ribbon draws them, with their tab's id.
     user_built: Vec<(&'static str, user_panel::Built)>,
     /// The tabs that come with OCS as the customization holds them, each
@@ -716,6 +721,8 @@ impl Ribbon {
             user_generation: 0,
             user_names: Default::default(),
             no_follow: Default::default(),
+            toggle_states: Default::default(),
+            toggles_on: 0,
             user_built: Vec::new(),
             shipped_cui: Vec::new(),
             code_tabs: HashMap::default(),
@@ -1406,7 +1413,46 @@ impl Ribbon {
             show_layout_tabs: self.show_layout_tabs,
             group_selection: self.group_selection,
             surface_associativity: self.surface_associativity,
+            toggles_on: self.toggles_on,
         }
+    }
+
+    /// The states of the user's toggle buttons, for the app to work out
+    /// with DIESEL; [`Ribbon::set_toggles_on`] takes the answers back.
+    pub fn toggle_states(&self) -> Vec<String> {
+        self.toggle_states.borrow().clone()
+    }
+
+    /// Whether a toggle's state worked out to `value` is on: it starts
+    /// with `!.`, as a menu item's tick does.
+    pub fn toggle_is_on(value: &str) -> bool {
+        value.trim_start().starts_with("!.")
+    }
+
+    /// Which of [`Ribbon::toggle_states`] are on (gave `!.`), in order.
+    pub fn set_toggles_on(&mut self, on: impl IntoIterator<Item = bool>) {
+        self.toggles_on = on
+            .into_iter()
+            .take(128)
+            .enumerate()
+            .filter(|(_, on)| *on)
+            .fold(0, |mask, (place, _)| mask | 1 << place);
+    }
+
+    /// The id of a toggle button of the user's with state `state` and
+    /// command line `line`: it carries the state's place.
+    pub(super) fn toggle_id(&self, state: &str, line: &str) -> &'static str {
+        let place = {
+            let mut states = self.toggle_states.borrow_mut();
+            match states.iter().position(|s| s == state) {
+                Some(place) => place,
+                None => {
+                    states.push(state.to_string());
+                    states.len() - 1
+                }
+            }
+        };
+        self.name(&format!("{}{place}:{line}", widgets::TOGGLE_ID))
     }
 
     /// One panel in its four densities; `lead` adds controls before the

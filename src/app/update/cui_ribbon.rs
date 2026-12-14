@@ -493,9 +493,14 @@ impl OpenCADStudio {
             }
             RibbonEdit::NewSubPanel
             | RibbonEdit::AddFlyout
+            | RibbonEdit::AddToggle
             | RibbonEdit::AddControl
             | RibbonEdit::AddSeparator => {
                 self.close_ribbon_menu();
+                let command = self
+                    .cui_editor
+                    .as_ref()
+                    .and_then(|s| s.command_pick.clone());
                 let Some((alias, part)) = picked_part(picked.as_ref()) else {
                     return;
                 };
@@ -507,6 +512,20 @@ impl OpenCADStudio {
                         ..SplitDef::default()
                     }),
                     RibbonEdit::AddSeparator => PanelItem::Separator,
+                    RibbonEdit::AddToggle => {
+                        let Some(command) = command else {
+                            return;
+                        };
+                        PanelItem::Button {
+                            tool: Tool {
+                                id: er::fresh_tool_id(self.cui.resolved(), &alias, &command),
+                                cmd: command,
+                                toggle: Some(String::new()),
+                                ..Tool::default()
+                            },
+                            style: ButtonStyle::SmallWithText,
+                        }
+                    }
                     _ => PanelItem::Control(ControlKind::Layer),
                 };
                 if let Some(new) = self.edit_cui(|user, resolved| {
@@ -700,6 +719,7 @@ impl OpenCADStudio {
             | RibbonEdit::TreeName(_)
             | RibbonEdit::KeyTip(_)
             | RibbonEdit::ItemKeyTip(_)
+            | RibbonEdit::State(_)
             | RibbonEdit::Launcher(_)
             | RibbonEdit::ToolTitle(_)
             | RibbonEdit::Name(_)
@@ -727,6 +747,7 @@ impl OpenCADStudio {
             | RibbonEdit::NewRow
             | RibbonEdit::NewSubPanel
             | RibbonEdit::AddFlyout
+            | RibbonEdit::AddToggle
             | RibbonEdit::AddControl
             | RibbonEdit::AddSeparator => self.ribbon_add_edit(edit, picked),
             RibbonEdit::Delete
@@ -816,6 +837,9 @@ impl OpenCADStudio {
             }
             // A button's own label (a split button's text); its command's
             // name, macro, help and pictures for every place that uses it.
+            RibbonEdit::State(text) => {
+                self.edit_picked_tool(|tool| tool.toggle = Some(text.trim().to_string()), None);
+            }
             RibbonEdit::ItemKeyTip(text) => {
                 let text = text.trim().to_uppercase();
                 if matches!(picked, Some(TreeTarget::PanelPart(_, Part::Entry(..)))) {
@@ -1055,6 +1079,55 @@ mod tests {
         ribbon(&mut app, RibbonEdit::Revert);
         send(&mut app, Msg::Apply);
         assert!(app.cui.user().ribbon_panel(&shipped).is_none());
+        send(&mut app, Msg::CloseAnswer(Some(false)));
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+    }
+
+    /// A toggle button for the command picked in the Command List, given
+    /// a state: the file keeps it, and the ribbon asks for its state.
+    #[test]
+    fn a_toggle_button_is_added_with_its_state() {
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.open_customize(None);
+        send(&mut app, Msg::Node(Node::RibbonPanels));
+        ribbon(&mut app, RibbonEdit::NewPanel);
+        let Some(TreeTarget::RibbonPanel(alias)) = pick(&app) else {
+            panic!("the new panel is picked");
+        };
+        let command = app.cui.resolved().commands[0].id.clone();
+        if let Some(state) = app.cui_editor.as_mut() {
+            state.command_pick = Some(command.clone());
+        }
+        ribbon(&mut app, RibbonEdit::AddToggle);
+        assert!(matches!(
+            pick(&app),
+            Some(TreeTarget::PanelPart(_, Part::Item(..)))
+        ));
+        let grid = "$(if,$(getvar,GRIDMODE),!.)";
+        ribbon(&mut app, RibbonEdit::State(grid.into()));
+        send(
+            &mut app,
+            Msg::Ribbon(RibbonEdit::Select(TreeTarget::RibbonPanel(alias.clone()))),
+        );
+        send(
+            &mut app,
+            Msg::DropOn(TreeTarget::RibbonTab(MY_TOOLS.into())),
+        );
+        send(&mut app, Msg::Apply);
+        let panel = app.cui.user().ribbon_panel(&alias).expect("kept").clone();
+        let toggle = panel
+            .rows
+            .iter()
+            .flat_map(|r| &r.items)
+            .find_map(|item| match item {
+                PanelItem::Button { tool, .. } => tool.toggle.clone(),
+                _ => None,
+            });
+        assert_eq!(toggle.as_deref(), Some(grid));
+        assert!(app.ribbon.toggle_states().iter().any(|s| s == grid));
         send(&mut app, Msg::CloseAnswer(Some(false)));
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
     }

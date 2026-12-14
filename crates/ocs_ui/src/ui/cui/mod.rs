@@ -470,6 +470,9 @@ pub struct Tool {
     /// ribbon's `ZOOM_EXT` runs `ZOOM EXTENTS`): what lights it, its key
     /// tip and its place in searches go by. Empty: its command line.
     pub ribbon_id: String,
+    /// A ribbon toggle button's state: a DIESEL expression; the button is
+    /// lit while it gives `!.`. `None`: a plain button.
+    pub toggle: Option<String>,
 }
 
 /// A flyout button.

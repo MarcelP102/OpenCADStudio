@@ -773,6 +773,19 @@ fn ribbon_button(tool: &Tool, style: Option<&str>) -> Vec<(&'static str, String)
     attrs
 }
 
+/// A ribbon button, or a toggle button with its state.
+fn write_ribbon_button(out: &mut String, depth: usize, tool: &Tool, style: Option<&str>) {
+    let attrs = ribbon_button(tool, style);
+    match &tool.toggle {
+        None => open(out, depth, "RibbonCommandButton", &attrs, true),
+        Some(state) => {
+            open(out, depth, "RibbonToggleButton", &attrs, false);
+            text_element(out, depth + 1, "State", state);
+            close(out, depth, "RibbonToggleButton");
+        }
+    }
+}
+
 fn write_panel_row(out: &mut String, row: &PanelRow, depth: usize) {
     let attrs = if row.title.is_empty() {
         Vec::new()
@@ -785,13 +798,9 @@ fn write_panel_row(out: &mut String, row: &PanelRow, depth: usize) {
     }
     for item in &row.items {
         match item {
-            PanelItem::Button { tool, style } => open(
-                out,
-                depth + 1,
-                "RibbonCommandButton",
-                &ribbon_button(tool, Some(style.key())),
-                true,
-            ),
+            PanelItem::Button { tool, style } => {
+                write_ribbon_button(out, depth + 1, tool, Some(style.key()))
+            }
             PanelItem::Split(split) => {
                 let mut attrs = vec![
                     ("ButtonStyle", split.style.key().to_string()),
@@ -834,13 +843,7 @@ fn write_panel_row(out: &mut String, row: &PanelRow, depth: usize) {
                                 true,
                             );
                         }
-                        open(
-                            out,
-                            depth + 2,
-                            "RibbonCommandButton",
-                            &ribbon_button(tool, None),
-                            true,
-                        );
+                        write_ribbon_button(out, depth + 2, tool, None);
                     }
                     close(out, depth + 1, "RibbonSplitButton");
                 }

@@ -370,7 +370,7 @@ impl<'a, 'input> Reader<'a, 'input> {
         };
         for child in node.children().filter(Node::is_element) {
             let item = match child.tag_name().name() {
-                "RibbonCommandButton" => match ribbon_tool(child) {
+                "RibbonCommandButton" | "RibbonToggleButton" => match ribbon_tool(child) {
                     Some(tool) => PanelItem::Button {
                         tool,
                         style: self.style_attr(child)?,
@@ -396,7 +396,9 @@ impl<'a, 'input> Reader<'a, 'input> {
                     };
                     for entry in child.children().filter(Node::is_element) {
                         match entry.tag_name().name() {
-                            "RibbonCommandButton" => split.tools.extend(ribbon_tool(entry)),
+                            "RibbonCommandButton" | "RibbonToggleButton" => {
+                                split.tools.extend(ribbon_tool(entry))
+                            }
                             "RibbonSeparator" => split.breaks.push(split.tools.len()),
                             _ => {}
                         }
@@ -851,6 +853,8 @@ fn ribbon_tool(node: Node<'_, '_>) -> Option<Tool> {
         label,
         keytip: attr(node, "KeyTip").to_string(),
         ribbon_id: attr(node, "OcsId").to_string(),
+        toggle: (node.tag_name().name() == "RibbonToggleButton")
+            .then(|| child_text(node, "State").trim().to_string()),
         ..Tool::default()
     })
 }

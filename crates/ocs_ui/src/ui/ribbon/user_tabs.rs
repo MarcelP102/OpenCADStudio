@@ -497,6 +497,37 @@ mod tests {
         }
     }
 
+    /// A toggle button lights while its state gave `!.`, and only then.
+    #[test]
+    fn a_toggle_lights_while_its_state_is_on() {
+        let mut ribbon = Ribbon::new();
+        let mut a = panel("a");
+        if let PanelItem::Button { tool, .. } = &mut a.rows[0].items[0] {
+            tool.toggle = Some("$(if,$(getvar,GRIDMODE),!.)".into());
+        }
+        ribbon.set_user_ribbon(&[tab("Mine", &["a"])], &[a], |_| true);
+        assert_eq!(ribbon.toggle_states(), ["$(if,$(getvar,GRIDMODE),!.)"]);
+        let index = ribbon.user_tab_index("Mine").expect("shown");
+        let id = ribbon.modules[index].ribbon_groups()[0]
+            .tools
+            .iter()
+            .find_map(|item| match item {
+                RibbonItem::LargeTool(tool) => Some(tool.id),
+                _ => None,
+            })
+            .expect("the toggle");
+        let lit = |ribbon: &Ribbon| {
+            super::super::widgets::is_active_tool(id, &None, &ribbon.toggle_state(false))
+        };
+        assert!(!lit(&ribbon));
+        assert!(Ribbon::toggle_is_on("!.Grid"));
+        assert!(!Ribbon::toggle_is_on("Grid"));
+        ribbon.set_toggles_on([true]);
+        assert!(lit(&ribbon));
+        ribbon.set_toggles_on([false]);
+        assert!(!lit(&ribbon));
+    }
+
     /// A button's own key tip is its code on the ribbon; one without
     /// gets a code made from its text.
     #[test]

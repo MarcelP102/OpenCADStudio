@@ -226,6 +226,44 @@ fn a_tab_keeps_its_label_and_its_title() {
     assert!(back.ribbon_tabs[0].tree_name.is_empty());
 }
 
+/// A toggle button keeps its state, in a row and in a split button's
+/// list, and is written back as a toggle.
+#[test]
+fn a_toggle_button_keeps_its_state() {
+    let text = REFERENCE.replace(
+        r#"<RibbonRow><RibbonControl Id="TextStyleControl" Text="Text Style"/></RibbonRow>"#,
+        r#"<RibbonRow><RibbonControl Id="TextStyleControl" Text="Text Style"/></RibbonRow>
+           <RibbonRow>
+             <RibbonToggleButton MenuMacroID="acLine" Text="Grid" ButtonStyle="SmallWithText" KeyTip="G"><State>$(if,$(getvar,GRIDMODE),!.)</State></RibbonToggleButton>
+             <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollow">
+               <RibbonToggleButton MenuMacroID="acCircle"><State>$(if,$(getvar,ORTHOMODE),!.)</State></RibbonToggleButton>
+             </RibbonSplitButton>
+           </RibbonRow>"#,
+    );
+    assert_ne!(text, REFERENCE, "the sample row is there");
+    let toggles = |file: &crate::ui::cui::CuiFile| -> Vec<String> {
+        let mut out = Vec::new();
+        crate::ui::cui::command::for_each_tool(&mut file.clone(), &mut |tool| {
+            out.extend(tool.toggle.clone());
+        });
+        out
+    };
+    let file = read(&text).expect("reads");
+    let found = toggles(&file);
+    // The sample's own toggle has no state.
+    assert_eq!(
+        found,
+        [
+            "",
+            "$(if,$(getvar,GRIDMODE),!.)",
+            "$(if,$(getvar,ORTHOMODE),!.)"
+        ]
+    );
+    let written = write(&file);
+    assert_eq!(written.matches("<RibbonToggleButton").count(), 3);
+    assert_eq!(toggles(&read(&written).expect("reads back")), found);
+}
+
 /// A split button's key tip is read and written back.
 #[test]
 fn a_split_button_keeps_its_key_tip() {
@@ -343,7 +381,10 @@ fn a_reference_file_reads_into_the_model() {
         matches!(&row[0], PanelItem::Split(s) if s.tools.len() == 2 && s.breaks == [1] && s.tools[1].label == "Round")
     );
     assert!(matches!(&row[1], PanelItem::SubPanel(rows) if rows.len() == 1));
-    assert!(matches!(&row[2], PanelItem::Kept(raw) if raw.contains("RibbonToggleButton")));
+    // A toggle button without a state: a toggle that is never on.
+    assert!(
+        matches!(&row[2], PanelItem::Button { tool, .. } if tool.toggle.as_deref() == Some(""))
+    );
     assert!(matches!(&row[3], PanelItem::Kept(raw) if raw.contains("LayerStateControl")));
     assert_eq!(
         file.ribbon_tab("rtMine").map(|t| t.title.as_str()),

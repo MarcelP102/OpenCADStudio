@@ -47,6 +47,10 @@ pub enum RibbonEdit {
     Title(String),
     /// The picked button's or split button's key tip.
     ItemKeyTip(String),
+    /// The picked toggle button's state (DIESEL).
+    State(String),
+    /// A toggle button for the command picked in the Command List.
+    AddToggle,
     /// The title in the Customize tree.
     TreeName(String),
     KeyTip(String),
@@ -83,6 +87,8 @@ pub enum Field {
     KeyTip,
     /// A button's or split button's key tip.
     ItemKeyTip,
+    /// A toggle button's state.
+    State,
     Launcher,
     ToolTitle,
     Command,
@@ -101,6 +107,7 @@ impl Field {
             Field::TreeName => RibbonEdit::TreeName(text),
             Field::KeyTip => RibbonEdit::KeyTip(text),
             Field::ItemKeyTip => RibbonEdit::ItemKeyTip(text),
+            Field::State => RibbonEdit::State(text),
             Field::Launcher => RibbonEdit::Launcher(text),
             Field::ToolTitle => RibbonEdit::ToolTitle(text),
             Field::Command => RibbonEdit::Command(text),
@@ -532,6 +539,8 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
                 item!("new-row", RibbonEdit::NewRow),
                 item!("new-sub-panel", RibbonEdit::NewSubPanel),
                 item!("append-split", RibbonEdit::AddFlyout),
+                item!("append-toggle", RibbonEdit::AddToggle)
+                    .enabled(ctx.state.command_pick.is_some()),
                 item!("append-control", RibbonEdit::AddControl),
                 item!("append-separator", RibbonEdit::AddSeparator),
                 item!("paste", RibbonEdit::Paste).enabled(paste_item),
@@ -716,7 +725,16 @@ fn tool_props<'a>(ctx: &Ctx<'a>, tool: &crate::ui::cui::Tool) -> Vec<Element<'a,
 fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message>> {
     match item {
         PanelItem::Button { tool, style } => {
-            let mut out = vec![style_select(ctx, *style)];
+            let mut out = Vec::new();
+            if let Some(state) = &tool.toggle {
+                out.push(kit::form::section(crate::tr!("cui", "toggle-props")));
+                out.push(kit::form::row(
+                    crate::tr!("cui", "prop-diesel"),
+                    field(ctx, Field::State, state),
+                ));
+                out.push(kit::form::hint(crate::tr!("cui", "toggle-hint"), false));
+            }
+            out.push(style_select(ctx, *style));
             out.extend(tool_props(ctx, tool));
             out
         }

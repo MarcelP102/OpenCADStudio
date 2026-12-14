@@ -7,7 +7,9 @@ use iced::Task;
 
 // The system variables answered here, for HELP, the `VAR` badge and
 // `SETVAR ?` (`modules::registry::VariableNames`).
-inventory::submit!(crate::modules::registry::VariableNames(|| vec!["MODEMACRO"]));
+inventory::submit!(crate::modules::registry::VariableNames(|| vec![
+    "MODEMACRO"
+]));
 
 const NAME: &str = "MODEMACRO";
 
@@ -37,6 +39,19 @@ impl OpenCADStudio {
             .collect()
     }
 
+    /// The ribbon's toggle buttons light as their states work out now.
+    pub(in crate::app) fn refresh_ribbon_toggles(&mut self) {
+        let states = self.ribbon.toggle_states();
+        if states.is_empty() {
+            return;
+        }
+        let on: Vec<bool> = states
+            .iter()
+            .map(|state| crate::ui::ribbon::Ribbon::toggle_is_on(&self.diesel(state)))
+            .collect();
+        self.ribbon.set_toggles_on(on);
+    }
+
     /// A system variable as `getvar` reads it: the ones the application
     /// keeps (the bars, the modes, the command running), then the drawing
     /// header's; `None` for one it does not know.
@@ -63,9 +78,7 @@ impl OpenCADStudio {
                 return Some(if self.prefs.show_viewcube { "3" } else { "0" }.to_string())
             }
             "UCSICON" => return flag(self.prefs.show_ucs_icon),
-            "WSCURRENT" => {
-                return Some(crate::ui::cui::workspace_title(&self.workspace_name()))
-            }
+            "WSCURRENT" => return Some(crate::ui::cui::workspace_title(&self.workspace_name())),
             _ => {}
         }
         if let Some(var) = crate::entities::header_vars::find(&name) {
