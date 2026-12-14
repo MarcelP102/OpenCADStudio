@@ -447,6 +447,8 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
             .on_move(|at| msg(Msg::DialogMove(at)))
             .on_release(msg(Msg::DialogDrop))
             .interaction(iced::mouse::Interaction::Grabbing);
+        // Over the dialog's own rows too.
+        return crate::ui::kit::pointer_look(layer, iced::mouse::Interaction::Grabbing);
     }
     layer.into()
 }

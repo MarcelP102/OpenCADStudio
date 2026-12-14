@@ -921,6 +921,12 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
             .on_release(msg(Msg::DragEnd))
             .interaction(iced::mouse::Interaction::Grabbing);
     }
+    // The rows under a drag show the grabbing hand, not their own pointer.
+    let catcher: Element<'a, Message> = if state.drag.is_some() {
+        kit::pointer_look(catcher, iced::mouse::Interaction::Grabbing)
+    } else {
+        catcher.into()
+    };
     let body = kit::right_press_at(catcher, |at, size| msg(Msg::RightAt(at, size)));
     let none = || -> Element<'a, Message> { Space::new().width(0).height(0).into() };
     let menu = match (&state.tree_menu, state.menu_at) {

@@ -179,17 +179,53 @@ pub(super) fn drop_target<'a>(
     target: TreeTarget,
 ) -> Element<'a, Message> {
     let area = iced::widget::mouse_area(row);
-    let Some(drag) = &ctx.state.drag else {
+    let Some(look) = drag_look(ctx.state.drag.as_ref(), &target) else {
         return area.into();
     };
-    // The row a drag was taken from shows the plain pointer.
-    let own = matches!(drag, Drag::Row(from) if *from == target);
-    let area = area.on_release(msg(Msg::DropOn(target)));
-    if own {
-        area.into()
+    let look = if look {
+        iced::mouse::Interaction::Grabbing
     } else {
-        area.interaction(iced::mouse::Interaction::Grabbing).into()
+        iced::mouse::Interaction::NotAllowed
+    };
+    crate::ui::kit::pointer_look(area.on_release(msg(Msg::DropOn(target))), look)
+}
+
+/// How the pointer looks over row `target` while `drag` is on: `true`
+/// (the grabbing hand) where it can be let go, and over the row it came
+/// from; `false` where it can't; `None` with no drag.
+pub(super) fn drag_look(drag: Option<&Drag>, target: &TreeTarget) -> Option<bool> {
+    use crate::ui::cui::ribbon::Part;
+    use TreeTarget as T;
+    let drag = drag?;
+    let Drag::Row(from) = drag else {
+        // A tool goes into any page's list, not onto the file's own rows.
+        return Some(!matches!(
+            target,
+            T::Group | T::Partial(_) | T::FileGroup(_) | T::WsRoot | T::WsEntry(_)
+        ));
+    };
+    if from == target {
+        return Some(true);
     }
+    Some(match (from, target) {
+        (T::ToolbarItem(..), T::ToolbarItem(..) | T::Toolbar(_)) => true,
+        (T::Menu(_), T::Menu(_)) => true,
+        (T::QatItem(_), T::QatItem(_)) => true,
+        (T::WsEntry(_), T::WsEntry(_)) => true,
+        (T::WsItem(name, which, _), T::WsItem(to, to_which, _)) => {
+            name.eq_ignore_ascii_case(to) && which == to_which
+        }
+        (T::RibbonTab(_), T::TabRule(_) | T::TabRuleTab(..)) => true,
+        (T::RibbonPanel(_), T::RibbonTab(_) | T::RibbonTabPanel(..)) => true,
+        (T::RibbonTabPanel(..), T::RibbonTabPanel(..)) => true,
+        (
+            T::PanelPart(alias, Part::Entry(path, index, _)),
+            T::PanelPart(to, Part::Entry(to_path, to_index, _)),
+        ) => alias == to && path == to_path && index == to_index,
+        (T::PanelPart(_, Part::Entry(..)), _) => false,
+        (T::PanelPart(..), T::PanelPart(..) | T::RibbonPanel(_)) => true,
+        _ => false,
+    })
 }
 
 /// An item's picture in the tree: a tool's icon, a flyout's face (its own
@@ -595,5 +631,30 @@ fn menu_rows<'a>(
                 TreeTarget::Menu((top.to_string(), child)),
             )),
         }
+    }
+}
+
+#[cfg(test)]
+mod drag_tests {
+    use super::{drag_look, Drag, TreeTarget};
+    use crate::ui::cui::ribbon::Part;
+    use crate::ui::window::cui_editor::ToolDraft;
+
+    /// The grabbing hand over a place a drag can be let go, "not here"
+    /// over one it can't, and the plain pointer without a drag.
+    #[test]
+    fn the_pointer_says_where_a_drag_can_go() {
+        let panel_row = TreeTarget::PanelPart("p".into(), Part::Row(vec![0]));
+        let tool = Drag::Tool(ToolDraft::default());
+        assert_eq!(drag_look(Some(&tool), &panel_row), Some(true));
+        let tab = Drag::Row(TreeTarget::RibbonTab("t".into()));
+        assert_eq!(drag_look(Some(&tab), &panel_row), Some(false));
+        let row = Drag::Row(panel_row.clone());
+        assert_eq!(drag_look(Some(&row), &panel_row), Some(true));
+        assert_eq!(
+            drag_look(Some(&row), &TreeTarget::RibbonPanel("q".into())),
+            Some(true)
+        );
+        assert_eq!(drag_look(None, &panel_row), None);
     }
 }
