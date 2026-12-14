@@ -5,124 +5,11 @@ fn intern(text: &str) -> &'static str {
     Box::leak(text.to_string().into_boxed_str())
 }
 
-fn icon(icon: &IconKind) -> String {
-    match icon {
-        IconKind::Glyph(text) => format!("glyph {text:?}"),
-        IconKind::Svg(bytes) => format!(
-            "svg {}",
-            crate::ui::icons::builtin_icon_name(bytes).unwrap_or("UNNAMED")
-        ),
-    }
+fn lists(list: Vec<(&'static str, &'static str)>) -> &'static [(&'static str, &'static str)] {
+    Box::leak(list.into_boxed_slice())
 }
 
-fn def(def: &ToolDef) -> String {
-    format!(
-        "{}|{}|{}|{:?}",
-        def.id,
-        def.label,
-        icon(&def.icon),
-        def.event
-    )
-}
-
-fn list(items: &[(&str, &str, IconKind)]) -> String {
-    items
-        .iter()
-        .map(|(c, l, i)| format!("{c}|{l}|{}", icon(i)))
-        .collect::<Vec<_>>()
-        .join("; ")
-}
-
-fn defs(defs: &[ToolDef]) -> String {
-    defs.iter().map(def).collect::<Vec<_>>().join("; ")
-}
-
-/// What a ribbon item is, written out: equal text, equal item.
-fn item(item: &RibbonItem) -> String {
-    match item {
-        RibbonItem::Tool(d) => format!("Tool {}", def(d)),
-        RibbonItem::LabeledTool(d) => format!("LabeledTool {}", def(d)),
-        RibbonItem::LargeTool(d) => format!("LargeTool {}", def(d)),
-        RibbonItem::Dropdown {
-            id,
-            icon: i,
-            items,
-            default,
-        } => format!("Dropdown {id} {} [{}] {default}", icon(i), list(items)),
-        RibbonItem::LabeledDropdown {
-            id,
-            label,
-            icon: i,
-            items,
-            default,
-        } => format!(
-            "LabeledDropdown {id} {label:?} {} [{}] {default}",
-            icon(i),
-            list(items)
-        ),
-        RibbonItem::LargeDropdown {
-            id,
-            label,
-            icon: i,
-            items,
-            default,
-        } => format!(
-            "LargeDropdown {id} {label:?} {} [{}] {default}",
-            icon(i),
-            list(items)
-        ),
-        RibbonItem::ToolGrid { columns } => format!(
-            "ToolGrid {}",
-            columns
-                .iter()
-                .map(|c| format!("[{}]", defs(c)))
-                .collect::<String>()
-        ),
-        RibbonItem::LayerComboGroup { row2, row3 } => {
-            format!("Layers [{}] [{}]", defs(row2), defs(row3))
-        }
-        RibbonItem::PropertiesGroup { match_prop } => format!("Properties {}", def(match_prop)),
-        RibbonItem::StyleComboGroup {
-            style_key,
-            combo_id,
-            manager_cmd,
-            rows,
-        } => format!(
-            "Style {style_key:?} {combo_id} {manager_cmd:?} {}",
-            rows.iter()
-                .map(|r| format!("[{}]", defs(r)))
-                .collect::<String>()
-        ),
-    }
-}
-
-fn group(group: &RibbonGroup) -> Vec<String> {
-    let mut out = vec![format!("title {}", group.title)];
-    out.extend(group.tools.iter().map(item));
-    out
-}
-
-fn extras(extras: Option<&PanelExtras>) -> String {
-    let Some(e) = extras else {
-        return "none".into();
-    };
-    let more: Vec<String> = e
-        .more
-        .iter()
-        .map(|g| {
-            let tools: Vec<String> = g
-                .tools
-                .iter()
-                .map(|t| format!("{} {:?}", def(&t.tool), t.options))
-                .collect();
-            format!("{:?}: {}", g.title, tools.join("; "))
-        })
-        .collect();
-    format!(
-        "dialog {:?} label {:?} launcher {:?} key {} id {} layout {:?} more {more:?}",
-        e.dialog, e.dialog_label, e.launcher, e.key, e.id, e.layout
-    )
-}
+use super::{print_extras as extras, print_group as group, print_item};
 
 /// Every panel of every tab that comes with OCS, with its slide-out and
 /// launcher, turns into a CUI panel and back into the very same panel:
@@ -136,7 +23,7 @@ fn every_shipped_panel_comes_back_from_the_cui_unchanged() {
             let key = panel_key(id, shipped.title);
             let shipped_extras = for_panel(&key);
             let panel = to_panel(shipped, &key, &key, shipped_extras);
-            let native = to_native(&panel, id, &intern)
+            let native = to_native(&panel, id, &intern, &lists)
                 .unwrap_or_else(|| panic!("{key} is not in the ribbon's own shape"));
             assert_eq!(group(&native.group), group(shipped), "{key}");
             assert_eq!(
@@ -168,7 +55,7 @@ fn every_shipped_picture_has_a_name() {
     for module in crate::modules::registry::all_modules() {
         for g in module.ribbon_groups() {
             for it in &g.tools {
-                let text = item(it);
+                let text = print_item(it);
                 match it {
                     RibbonItem::Dropdown { icon, items, .. }
                     | RibbonItem::LabeledDropdown { icon, items, .. }
@@ -208,7 +95,237 @@ fn a_reshaped_panel_is_drawn_as_the_users() {
     let shipped = &module.ribbon_groups()[0];
     let key = panel_key("draw", shipped.title);
     let mut panel = to_panel(shipped, "p", &key, for_panel(&key));
-    assert!(to_native(&panel, "draw", &intern).is_some());
+    assert!(to_native(&panel, "draw", &intern, &lists).is_some());
     panel.rows[0].items.push(PanelItem::Separator);
-    assert!(to_native(&panel, "draw", &intern).is_none());
+    assert!(to_native(&panel, "draw", &intern, &lists).is_none());
+}
+
+/// The tabs that come with OCS, as modules: all but Layout, which has no
+/// tab (its tools are the side toolbar).
+fn tab_modules() -> Vec<Box<dyn crate::modules::CadModule>> {
+    crate::modules::registry::all_modules()
+        .into_iter()
+        .filter(|module| module.id() != "layout")
+        .collect()
+}
+
+/// Writes the ribbon of `assets/cui/main.cui` from the tabs in code: run
+/// once with `--ignored`, then `main.cui` is the ribbon's source.
+#[test]
+#[ignore = "writes assets/cui/main.cui"]
+fn write_main_cui_ribbon() {
+    use crate::ui::cui::command::{id_for, CommandDef};
+    use crate::ui::cui::ribbon::{ContextRule, RibbonTabDef, TabRule};
+    use crate::ui::cui::{xml, Toolbox, MAIN_CUI};
+    let mut file = xml::read(MAIN_CUI).expect("main.cui reads");
+    let generated = |alias: &str| {
+        tab_modules()
+            .iter()
+            .any(|m| tab_alias(m.id()).eq_ignore_ascii_case(alias))
+    };
+    file.ribbon_tabs.retain(|tab| !generated(&tab.alias));
+    file.ribbon_panels.retain(|panel| {
+        !panel.alias.starts_with("rp") || {
+            !tab_modules()
+                .iter()
+                .any(|m| panel.alias.starts_with(&format!("rp{}", pascal(m.id()))))
+        }
+    });
+    let mut tabs = Vec::new();
+    let mut panels = Vec::new();
+    let mut groups = Vec::new();
+    for module in tab_modules() {
+        let id = module.id();
+        let mut tab = RibbonTabDef {
+            alias: tab_alias(id),
+            title: module.title().to_string(),
+            ..RibbonTabDef::default()
+        };
+        for group in module.ribbon_groups() {
+            let key = panel_key(id, group.title);
+            let alias = panel_alias(id, group.title);
+            assert!(
+                !panels.iter().any(|p: &RibbonPanelDef| p.alias == alias),
+                "{alias} twice"
+            );
+            panels.push(to_panel(group, &alias, &key, for_panel(&key)));
+            groups.push(module.title().to_string());
+            tab.panels.push(alias);
+        }
+        tabs.push(tab);
+    }
+    // Each tool refers to a command of the list: one with exactly its
+    // command line and picture, else a new one filed under its tab.
+    let mut commands = std::mem::take(&mut file.commands);
+    for (panel, toolbox) in panels.iter_mut().zip(&groups) {
+        let mut one = crate::ui::cui::CuiFile {
+            ribbon_panels: vec![std::mem::take(panel)],
+            ..Default::default()
+        };
+        crate::ui::cui::command::for_each_tool(&mut one, &mut |tool| {
+            let found = commands
+                .iter()
+                .find(|c| c.macro_ == tool.command && c.small == tool.small);
+            let command = match found {
+                Some(c) => c.clone(),
+                None => {
+                    let id = id_for(&tool.command, |id| {
+                        commands.iter().any(|c| c.id.eq_ignore_ascii_case(id))
+                    });
+                    let made = CommandDef {
+                        id: id.clone(),
+                        name: tool.title.clone(),
+                        macro_: tool.command.clone(),
+                        small: tool.small.clone(),
+                        group: toolbox.clone(),
+                        ..CommandDef::default()
+                    };
+                    commands.push(made.clone());
+                    match file.toolboxes.iter_mut().find(|t| t.name == *toolbox) {
+                        Some(t) => t.order.push(id),
+                        None => file.toolboxes.push(Toolbox {
+                            name: toolbox.clone(),
+                            order: vec![id],
+                            ..Toolbox::default()
+                        }),
+                    }
+                    made
+                }
+            };
+            tool.cmd = command.id.clone();
+            if tool.label == command.name {
+                tool.label.clear();
+            }
+            tool.title.clear();
+            tool.command.clear();
+            tool.small = None;
+        });
+        *panel = one.ribbon_panels.remove(0);
+    }
+    file.commands = commands;
+    let my_tools = std::mem::take(&mut file.ribbon_tabs);
+    tabs.extend(my_tools);
+    file.ribbon_tabs = tabs;
+    panels.append(&mut file.ribbon_panels);
+    file.ribbon_panels = panels;
+    file.tab_rules = [
+        (ContextRule::TextEdit, "text_editor"),
+        (ContextRule::TableCell, "table_cell"),
+        (ContextRule::BlockEdit, "block_editor"),
+    ]
+    .into_iter()
+    .map(|(rule, module)| TabRule {
+        rule,
+        tabs: vec![tab_alias(module)],
+    })
+    .collect();
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/cui/main.cui");
+    std::fs::write(&path, xml::write(&file)).expect("main.cui written");
+}
+
+/// The ribbon `main.cui` holds is the ribbon in code, panel for panel:
+/// read from the file, each panel turns into the very same one.
+#[test]
+fn main_cui_holds_the_ribbon_of_the_code() {
+    let main = crate::ui::cui::main_cui();
+    for module in tab_modules() {
+        let id = module.id();
+        let tab = main
+            .ribbon_tab(&tab_alias(id))
+            .unwrap_or_else(|| panic!("no tab for {id}"));
+        assert_eq!(tab_module(&tab.alias).as_deref(), Some(id));
+        assert_eq!(tab.title, module.title());
+        assert_eq!(tab.panels.len(), module.ribbon_groups().len(), "{id}");
+        for (shipped, alias) in module.ribbon_groups().iter().zip(&tab.panels) {
+            let key = panel_key(id, shipped.title);
+            let panel = main
+                .ribbon_panel(alias)
+                .unwrap_or_else(|| panic!("no panel {alias}"));
+            let native = to_native(panel, id, &intern, &lists)
+                .unwrap_or_else(|| panic!("{key} is not in the ribbon's own shape"));
+            assert_eq!(group(&native.group), group(shipped), "{key}");
+            assert_eq!(
+                extras(native.extras.as_ref()),
+                extras(for_panel(&key)),
+                "{key}"
+            );
+        }
+    }
+}
+
+/// The ribbon reads its tabs from `main.cui` and draws every one with its
+/// own code, as before: no panel falls back to the user's drawing.
+#[test]
+fn the_ribbon_reads_its_tabs_from_main_cui() {
+    let main = crate::ui::cui::main_cui();
+    let mut ribbon = crate::ui::ribbon::Ribbon::new();
+    ribbon.set_user_ribbon(&main.ribbon_tabs, &main.ribbon_panels, |_| true);
+    assert!(ribbon.user_built.is_empty(), "drawn as the user's");
+    for code in crate::modules::registry::all_modules() {
+        let module = ribbon
+            .modules
+            .iter()
+            .find(|m| m.id() == code.id())
+            .expect("tab on the ribbon");
+        let read: Vec<_> = module.ribbon_groups().iter().map(group).collect();
+        let shipped: Vec<_> = code.ribbon_groups().iter().map(group).collect();
+        assert_eq!(read, shipped, "{}", code.id());
+    }
+    // Read again (the customization changed), nothing doubles.
+    let count = ribbon.modules.len();
+    ribbon.set_user_ribbon(&main.ribbon_tabs, &main.ribbon_panels, |_| true);
+    assert_eq!(ribbon.modules.len(), count);
+}
+
+/// A shipped panel the user changed draws as the user's panel, on its own
+/// tab and in its own place; the others stay the ribbon's.
+#[test]
+fn a_changed_shipped_panel_draws_as_the_users_in_its_place() {
+    let main = crate::ui::cui::main_cui();
+    let mut panels = main.ribbon_panels.clone();
+    let alias = panel_alias("draw", "Modify");
+    let modify = panels
+        .iter_mut()
+        .find(|p| p.alias == alias)
+        .expect("Modify");
+    // Fewer buttons: still a panel the ribbon's code draws.
+    modify.rows[0].items.truncate(2);
+    let mut ribbon = crate::ui::ribbon::Ribbon::new();
+    ribbon.set_user_ribbon(&main.ribbon_tabs, &panels, |_| true);
+    assert!(ribbon.user_built.is_empty());
+    let draw = ribbon
+        .modules
+        .iter()
+        .find(|m| m.id() == "draw")
+        .expect("Draw");
+    let modify = draw
+        .ribbon_groups()
+        .iter()
+        .find(|g| g.title == "Modify")
+        .expect("Modify");
+    assert_eq!(modify.tools.len(), 2);
+    // A separator the code has no place for: drawn as the user's.
+    panels
+        .iter_mut()
+        .find(|p| p.alias == alias)
+        .expect("Modify")
+        .rows[0]
+        .items
+        .push(crate::ui::cui::ribbon::PanelItem::Separator);
+    ribbon.set_user_ribbon(&main.ribbon_tabs, &panels, |_| true);
+    assert_eq!(ribbon.user_built.len(), 1);
+    assert_eq!(ribbon.user_built[0].0, "draw");
+    let draw = ribbon
+        .modules
+        .iter()
+        .find(|m| m.id() == "draw")
+        .expect("Draw");
+    let titles: Vec<_> = draw.ribbon_groups().iter().map(|g| g.title).collect();
+    let code: Vec<_> = crate::modules::registry::all_modules()[0]
+        .ribbon_groups()
+        .iter()
+        .map(|g| g.title)
+        .collect();
+    assert_eq!(titles, code);
+    assert!(ribbon.user_layout("draw", "Modify").is_some());
 }

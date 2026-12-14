@@ -35,6 +35,10 @@ use ocs_plugin_api::ribbon::FOLLOW_CHOSEN;
 /// Makes text `'static`, kept once (`Ribbon::name`).
 pub type Intern<'a> = &'a dyn Fn(&str) -> &'static str;
 
+/// Hands out a slide-out tool's submenu as `'static`, each list once.
+pub type InternList<'a> =
+    &'a dyn Fn(Vec<(&'static str, &'static str)>) -> &'static [(&'static str, &'static str)];
+
 /// A CUI panel as the ribbon's own panel.
 pub struct Native {
     pub group: RibbonGroup,
@@ -43,6 +47,49 @@ pub struct Native {
     /// The controls at the end of its first row the host draws after the
     /// buttons (the text editor's lists, the visibility states).
     pub trail: Vec<ControlKind>,
+}
+
+/// The CUI's ID of the tab of module `module`: `block_editor` →
+/// `rtBlockEditor`.
+pub fn tab_alias(module: &str) -> String {
+    format!("rt{}", pascal(module))
+}
+
+/// The module of shipped tab `alias`: `rtBlockEditor` → `block_editor`.
+pub fn tab_module(alias: &str) -> Option<String> {
+    let name = alias.strip_prefix("rt")?;
+    let mut out = String::new();
+    for (n, c) in name.chars().enumerate() {
+        if c.is_ascii_uppercase() {
+            if n > 0 {
+                out.push('_');
+            }
+            out.push(c.to_ascii_lowercase());
+        } else if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else {
+            return None;
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// The CUI's ID of panel `title` on the tab of `module`: `rpDrawModify`.
+pub fn panel_alias(module: &str, title: &str) -> String {
+    format!("rp{}{}", pascal(module), pascal(title))
+}
+
+/// `block_editor`, `Object Snap` → `BlockEditor`, `ObjectSnap`.
+fn pascal(text: &str) -> String {
+    text.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let mut chars = word.chars();
+            chars.next().map_or(String::new(), |first| {
+                first.to_ascii_uppercase().to_string() + chars.as_str()
+            })
+        })
+        .collect()
 }
 
 /// The controls the host draws after a panel's buttons, by panel key.
@@ -546,7 +593,7 @@ fn item_to_ribbon(item: &PanelItem, intern: Intern<'_>) -> Option<RibbonItem> {
     }
 }
 
-fn more_tool(item: &PanelItem, intern: Intern<'_>) -> Option<MoreTool> {
+fn more_tool(item: &PanelItem, intern: Intern<'_>, lists: InternList<'_>) -> Option<MoreTool> {
     match item {
         PanelItem::Button {
             tool,
@@ -563,7 +610,7 @@ fn more_tool(item: &PanelItem, intern: Intern<'_>) -> Option<MoreTool> {
                 .collect();
             Some(MoreTool {
                 tool: tool_def(first, intern)?,
-                options: Box::leak(options.into_boxed_slice()),
+                options: lists(options),
             })
         }
         _ => None,
@@ -572,7 +619,12 @@ fn more_tool(item: &PanelItem, intern: Intern<'_>) -> Option<MoreTool> {
 
 /// CUI panel `panel` on tab `module` as the ribbon's own panel, when it is
 /// in a shape the ribbon draws itself.
-pub fn to_native(panel: &RibbonPanelDef, module: &str, intern: Intern<'_>) -> Option<Native> {
+pub fn to_native(
+    panel: &RibbonPanelDef,
+    module: &str,
+    intern: Intern<'_>,
+    lists: InternList<'_>,
+) -> Option<Native> {
     let main = panel.main_rows();
     let [first] = main else {
         return None;
@@ -612,7 +664,7 @@ pub fn to_native(panel: &RibbonPanelDef, module: &str, intern: Intern<'_>) -> Op
                 tools: row
                     .items
                     .iter()
-                    .map(|item| more_tool(item, intern))
+                    .map(|item| more_tool(item, intern, lists))
                     .collect::<Option<_>>()?,
             });
         }
@@ -631,6 +683,133 @@ pub fn to_native(panel: &RibbonPanelDef, module: &str, intern: Intern<'_>) -> Op
         extras,
         trail,
     })
+}
+
+fn print_icon(icon: &IconKind) -> String {
+    match icon {
+        IconKind::Glyph(text) => format!("glyph {text:?}"),
+        IconKind::Svg(bytes) => format!(
+            "svg {}",
+            crate::ui::icons::builtin_icon_name(bytes).unwrap_or("UNNAMED")
+        ),
+    }
+}
+
+fn print_def(def: &ToolDef) -> String {
+    format!(
+        "{}|{}|{}|{:?}",
+        def.id,
+        def.label,
+        print_icon(&def.icon),
+        def.event
+    )
+}
+
+fn print_list(items: &[(&str, &str, IconKind)]) -> String {
+    items
+        .iter()
+        .map(|(c, l, i)| format!("{c}|{l}|{}", print_icon(i)))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn print_defs(defs: &[ToolDef]) -> String {
+    defs.iter().map(print_def).collect::<Vec<_>>().join("; ")
+}
+
+/// What a ribbon item is, written out: equal text, equal item.
+pub(super) fn print_item(item: &RibbonItem) -> String {
+    match item {
+        RibbonItem::Tool(d) => format!("Tool {}", print_def(d)),
+        RibbonItem::LabeledTool(d) => format!("LabeledTool {}", print_def(d)),
+        RibbonItem::LargeTool(d) => format!("LargeTool {}", print_def(d)),
+        RibbonItem::Dropdown {
+            id,
+            icon: i,
+            items,
+            default,
+        } => format!(
+            "Dropdown {id} {} [{}] {default}",
+            print_icon(i),
+            print_list(items)
+        ),
+        RibbonItem::LabeledDropdown {
+            id,
+            label,
+            icon: i,
+            items,
+            default,
+        } => format!(
+            "LabeledDropdown {id} {label:?} {} [{}] {default}",
+            print_icon(i),
+            print_list(items)
+        ),
+        RibbonItem::LargeDropdown {
+            id,
+            label,
+            icon: i,
+            items,
+            default,
+        } => format!(
+            "LargeDropdown {id} {label:?} {} [{}] {default}",
+            print_icon(i),
+            print_list(items)
+        ),
+        RibbonItem::ToolGrid { columns } => format!(
+            "ToolGrid {}",
+            columns
+                .iter()
+                .map(|c| format!("[{}]", print_defs(c)))
+                .collect::<String>()
+        ),
+        RibbonItem::LayerComboGroup { row2, row3 } => {
+            format!("Layers [{}] [{}]", print_defs(row2), print_defs(row3))
+        }
+        RibbonItem::PropertiesGroup { match_prop } => {
+            format!("Properties {}", print_def(match_prop))
+        }
+        RibbonItem::StyleComboGroup {
+            style_key,
+            combo_id,
+            manager_cmd,
+            rows,
+        } => format!(
+            "Style {style_key:?} {combo_id} {manager_cmd:?} {}",
+            rows.iter()
+                .map(|r| format!("[{}]", print_defs(r)))
+                .collect::<String>()
+        ),
+    }
+}
+
+/// What a panel is, written out: equal text, equal panel.
+pub fn print_group(group: &RibbonGroup) -> Vec<String> {
+    let mut out = vec![format!("title {}", group.title)];
+    out.extend(group.tools.iter().map(print_item));
+    out
+}
+
+/// What a slide-out and launcher are, written out.
+pub fn print_extras(extras: Option<&PanelExtras>) -> String {
+    let Some(e) = extras else {
+        return "none".into();
+    };
+    let more: Vec<String> = e
+        .more
+        .iter()
+        .map(|g| {
+            let tools: Vec<String> = g
+                .tools
+                .iter()
+                .map(|t| format!("{} {:?}", print_def(&t.tool), t.options))
+                .collect();
+            format!("{:?}: {}", g.title, tools.join("; "))
+        })
+        .collect();
+    format!(
+        "dialog {:?} label {:?} launcher {:?} key {} id {} layout {:?} more {more:?}",
+        e.dialog, e.dialog_label, e.launcher, e.key, e.id, e.layout
+    )
 }
 
 #[cfg(test)]

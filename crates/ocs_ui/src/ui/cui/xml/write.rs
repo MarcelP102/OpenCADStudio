@@ -802,7 +802,9 @@ fn write_panel_row(out: &mut String, row: &PanelRow, depth: usize) {
                 }
                 // The ribbon's own split buttons keep their name, their
                 // picture and the command their face starts with.
-                if split.id.contains(|c: char| c.is_ascii_uppercase()) {
+                // A name the reader makes up (`<panel>.split-<command>`)
+                // is not written.
+                if !split.id.is_empty() && !split.id.contains(".split-") {
                     attrs.push(("OcsId", split.id.clone()));
                 }
                 if let Some(image) = &split.image {

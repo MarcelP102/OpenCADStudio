@@ -948,13 +948,12 @@ fn name_rows(
                         .first()
                         .map(|t| t.cmd.clone())
                         .unwrap_or_default();
-                    // A split button the file names keeps its name: key
-                    // tips and the last pick go by it.
-                    split.id = if split.id.is_empty() {
-                        fresh(format!("{alias}.split-{first}"))
-                    } else {
-                        fresh(split.id.clone())
-                    };
+                    // A split button the file names keeps its name, also
+                    // when two panels share it (one gallery on two tabs):
+                    // key tips and the last pick go by it.
+                    if split.id.is_empty() {
+                        split.id = fresh(format!("{alias}.split-{first}"));
+                    }
                     for tool in &mut split.tools {
                         own(tool);
                         tool.id = fresh(format!("{alias}.{}", tool.cmd));

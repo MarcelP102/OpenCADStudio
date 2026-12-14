@@ -436,6 +436,14 @@ pub struct Ribbon {
     no_follow: std::cell::RefCell<std::collections::HashSet<&'static str>>,
     /// The user's panels as the ribbon draws them, with their tab's id.
     user_built: Vec<(&'static str, user_panel::Built)>,
+    /// The tabs that come with OCS as the customization holds them, each
+    /// drawn in place of the tab in code of the same module.
+    shipped_cui: Vec<crate::ui::cui::ribbon::RibbonTabDef>,
+    /// The tabs in code a tab of `shipped_cui` stands in for, by module id.
+    code_tabs: HashMap<&'static str, Box<dyn CadModule>>,
+    /// The submenus of slide-out tools read from the customization, each
+    /// handed out as `'static` once for the whole run.
+    option_lists: std::cell::RefCell<HashMap<String, &'static [(&'static str, &'static str)]>>,
     /// Layer displayed for the selection, or the creation default when empty.
     pub active_layer: String,
     /// Drawing creation default; selection changes must not move its tick.
@@ -695,6 +703,9 @@ impl Ribbon {
             user_names: Default::default(),
             no_follow: Default::default(),
             user_built: Vec::new(),
+            shipped_cui: Vec::new(),
+            code_tabs: HashMap::default(),
+            option_lists: Default::default(),
             // Empty until a document is open — populated by sync_ribbon_layers.
             active_layer: String::new(),
             current_layer: String::new(),
@@ -1267,6 +1278,7 @@ impl Ribbon {
     /// Plugin Manager). Clamps the active tab so it stays in range.
     pub fn set_modules(&mut self, modules: Vec<Box<dyn CadModule>>) {
         self.modules = modules;
+        self.code_tabs.clear();
         self.push_user_modules();
         self.forget_qat_looks();
         if self.active >= self.modules.len() {

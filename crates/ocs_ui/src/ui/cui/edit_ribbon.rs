@@ -737,9 +737,15 @@ pub fn toggle_my_tools(
             }
         }
     }
+    // Only the panels of My Tools: the shipped tabs hold the command too.
+    let mine: Vec<String> = resolved
+        .ribbon_tab(MY_TOOLS)
+        .map(|tab| tab.panels.clone())
+        .unwrap_or_default();
     let holding: Vec<String> = resolved
         .ribbon_panels
         .iter()
+        .filter(|p| mine.iter().any(|a| a.eq_ignore_ascii_case(&p.alias)))
         .filter(|p| holds(&p.rows, &same))
         .map(|p| p.alias.clone())
         .collect();

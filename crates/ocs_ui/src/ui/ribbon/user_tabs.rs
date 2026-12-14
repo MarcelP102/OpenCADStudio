@@ -29,6 +29,38 @@ impl CadModule for UserTabModule {
     }
 }
 
+/// A tab that comes with OCS, its panels read from the customization.
+struct ShippedTabModule {
+    id: &'static str,
+    title: &'static str,
+    groups: Vec<RibbonGroup>,
+}
+
+impl CadModule for ShippedTabModule {
+    fn id(&self) -> &'static str {
+        self.id
+    }
+
+    fn title(&self) -> &'static str {
+        self.title
+    }
+
+    fn ribbon_groups(&self) -> &[RibbonGroup] {
+        &self.groups
+    }
+}
+
+/// The module id of customization tab `alias` when it is one of the tabs
+/// that come with OCS (`rtDraw` → `draw`).
+fn shipped_module(alias: &str) -> Option<String> {
+    let id = super::native::tab_module(alias)?;
+    (id != "layout"
+        && crate::modules::registry::all_modules()
+            .iter()
+            .any(|module| module.id() == id))
+    .then_some(id)
+}
+
 /// Whether module `id` is one of the user's tabs.
 pub(super) fn is_user_tab(id: &str) -> bool {
     id.starts_with("user:")
@@ -46,8 +78,14 @@ impl Ribbon {
     ) {
         let active_id = self.modules.get(self.active).map(|module| module.id());
         self.user_panels = panels.to_vec();
+        self.shipped_cui = tabs
+            .iter()
+            .filter(|tab| shipped_module(&tab.alias).is_some())
+            .cloned()
+            .collect();
         self.user_tabs = tabs
             .iter()
+            .filter(|tab| shipped_module(&tab.alias).is_none())
             .filter(|tab| shown(&tab.alias))
             .filter(|tab| {
                 tab.panels
@@ -123,6 +161,7 @@ impl Ribbon {
     pub(super) fn push_user_modules(&mut self) {
         self.modules.retain(|module| !is_user_tab(module.id()));
         let mut built = Vec::new();
+        self.read_shipped_tabs(&mut built);
         for tab in &self.user_tabs {
             let id = self.name(&tab_module_id(&tab.alias));
             let title = self.name(if tab.title.trim().is_empty() {
@@ -152,10 +191,91 @@ impl Ribbon {
         }
     }
 
+    /// The tabs that come with OCS drawn as the customization holds them,
+    /// each in place of its tab in code (kept, should the customization
+    /// lose it). A panel in the shape the ribbon's own code draws is drawn
+    /// by it, its slide-out and launcher included; one the user reshaped
+    /// is drawn as a panel of the user's, into `built`.
+    fn read_shipped_tabs(&mut self, built: &mut Vec<(&'static str, super::user_panel::Built)>) {
+        let modules = std::mem::take(&mut self.modules);
+        let mut out: Vec<Box<dyn CadModule>> = Vec::with_capacity(modules.len());
+        for module in modules {
+            let id = module.id();
+            let code = self.code_tabs.remove(id).unwrap_or(module);
+            let Some(tab) = self
+                .shipped_cui
+                .iter()
+                .find(|tab| shipped_module(&tab.alias).as_deref() == Some(id))
+                .cloned()
+            else {
+                out.push(code);
+                continue;
+            };
+            let title = if tab.title.trim().is_empty() {
+                code.title()
+            } else {
+                self.name(&tab.title)
+            };
+            let mut groups = Vec::new();
+            for alias in &tab.panels {
+                let Some(def) = self
+                    .user_panels
+                    .iter()
+                    .find(|panel| panel.alias.eq_ignore_ascii_case(alias))
+                    .cloned()
+                else {
+                    continue;
+                };
+                match self.native_panel(&def, id) {
+                    Some(group) => groups.push(group),
+                    None => {
+                        let panel = self.build_user_panel(&def, "ribbon", id);
+                        groups.push(panel.group.clone());
+                        built.push((id, panel));
+                    }
+                }
+            }
+            self.code_tabs.insert(id, code);
+            out.push(Box::new(ShippedTabModule { id, title, groups }));
+        }
+        self.modules = out;
+    }
+
+    /// Panel `def` of tab `module` as the ribbon's own code draws it, when
+    /// it is in that shape and its slide-out, launcher and trailing control
+    /// are the ones the code has for it.
+    fn native_panel(&self, def: &RibbonPanelDef, module: &str) -> Option<RibbonGroup> {
+        use super::native;
+        let intern = |text: &str| self.name(text);
+        let lists = |list: Vec<(&'static str, &'static str)>| self.option_list(list);
+        let found = native::to_native(def, module, &intern, &lists)?;
+        let key = super::extras::panel_key(module, found.group.title);
+        let host = super::extras::for_panel(&key);
+        (native::print_extras(found.extras.as_ref()) == native::print_extras(host)
+            && found.trail == native::trail_for(&key).into_iter().collect::<Vec<_>>())
+        .then_some(found.group)
+    }
+
+    /// `list` as `'static`, each list once for the whole run.
+    fn option_list(
+        &self,
+        list: Vec<(&'static str, &'static str)>,
+    ) -> &'static [(&'static str, &'static str)] {
+        let key: String = list
+            .iter()
+            .map(|(command, label)| format!("{command}\u{1}{label}\u{2}"))
+            .collect();
+        *self
+            .option_lists
+            .borrow_mut()
+            .entry(key)
+            .or_insert_with(|| Box::leak(list.into_boxed_slice()))
+    }
+
     /// Whether a panel of the user's has a button running `command`.
     pub fn my_tools_has(&self, command: &str) -> bool {
         let command = command.trim();
-        self.user_panels.iter().any(|panel| {
+        self.own_panels().any(|panel| {
             panel
                 .tools()
                 .iter()
@@ -277,8 +397,20 @@ impl Ribbon {
     }
 
     /// The user's panels the ribbon has, in their order.
-    pub fn user_panels(&self) -> &[RibbonPanelDef] {
-        &self.user_panels
+    pub fn user_panels(&self) -> Vec<&RibbonPanelDef> {
+        self.own_panels().collect()
+    }
+
+    /// The panels of the customization that are not on a tab that comes
+    /// with OCS.
+    fn own_panels(&self) -> impl Iterator<Item = &RibbonPanelDef> {
+        self.user_panels.iter().filter(|panel| {
+            !self.shipped_cui.iter().any(|tab| {
+                tab.panels
+                    .iter()
+                    .any(|alias| alias.eq_ignore_ascii_case(&panel.alias))
+            })
+        })
     }
 }
 
