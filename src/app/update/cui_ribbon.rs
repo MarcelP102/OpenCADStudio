@@ -198,6 +198,24 @@ impl OpenCADStudio {
                 }
             }
             (TreeTarget::PanelPart(_, Part::Entry(..)), _) => {}
+            (TreeTarget::PanelPart(from_alias, Part::Row(from)), to) => {
+                let (to_alias, to_part) = match to {
+                    TreeTarget::PanelPart(alias, part @ (Part::Row(_) | Part::Slideout)) => {
+                        (alias, part)
+                    }
+                    // On an item: before its row.
+                    TreeTarget::PanelPart(alias, Part::Item(path, _)) => (alias, Part::Row(path)),
+                    TreeTarget::PanelPart(alias, _) | TreeTarget::RibbonPanel(alias) => {
+                        (alias, Part::Launcher)
+                    }
+                    _ => return,
+                };
+                if let Some(at) = self.edit_cui(|user, resolved| {
+                    er::move_row(user, resolved, &from_alias, &from, &to_alias, &to_part)
+                }) {
+                    self.set_ribbon_pick(Some(TreeTarget::PanelPart(to_alias, at)));
+                }
+            }
             (
                 TreeTarget::PanelPart(from_alias, from_part),
                 TreeTarget::PanelPart(to_alias, to_part),
@@ -981,6 +999,49 @@ mod tests {
         ribbon(&mut app, RibbonEdit::Revert);
         send(&mut app, Msg::Apply);
         assert!(app.cui.user().ribbon_tab(&tab).is_none());
+        send(&mut app, Msg::CloseAnswer(Some(false)));
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+    }
+
+    /// A row of a shipped panel dragged before another row: the panel is
+    /// the user's with the rows in the new order, and Revert puts it back.
+    #[test]
+    fn a_shipped_panel_row_is_dragged_then_reverted() {
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let shipped = crate::ui::ribbon::native::panel_alias("draw", "Modify");
+        let rows = |app: &OpenCADStudio| {
+            app.cui
+                .resolved()
+                .ribbon_panel(&shipped)
+                .map(|p| p.rows.clone())
+                .expect("Modify")
+        };
+        let before = rows(&app);
+        assert!(before.len() >= 2);
+        let _ = app.open_customize(None);
+        send(&mut app, Msg::Node(Node::RibbonPanels));
+        ribbon(
+            &mut app,
+            RibbonEdit::Select(TreeTarget::PanelPart(shipped.clone(), Part::Row(vec![1]))),
+        );
+        send(
+            &mut app,
+            Msg::DropOn(TreeTarget::PanelPart(shipped.clone(), Part::Row(vec![0]))),
+        );
+        send(&mut app, Msg::Apply);
+        assert!(app.cui.user().ribbon_panel(&shipped).is_some());
+        let after = rows(&app);
+        assert_eq!((&after[0], &after[1]), (&before[1], &before[0]));
+        ribbon(
+            &mut app,
+            RibbonEdit::Select(TreeTarget::RibbonPanel(shipped.clone())),
+        );
+        ribbon(&mut app, RibbonEdit::Revert);
+        send(&mut app, Msg::Apply);
+        assert!(app.cui.user().ribbon_panel(&shipped).is_none());
         send(&mut app, Msg::CloseAnswer(Some(false)));
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
     }

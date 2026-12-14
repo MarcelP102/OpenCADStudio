@@ -126,6 +126,12 @@ pub fn panel_key(alias: &str) -> String {
 /// The fold key of the Contextual Tab States.
 pub const STATES_KEY: &str = "states";
 
+/// The fold key of row `path` of panel `alias`: in the open set when the
+/// row is folded shut.
+pub fn row_key(alias: &str, path: &[usize]) -> String {
+    format!("row:{alias}/{path:?}")
+}
+
 /// The fold key of tab `alias`.
 pub fn tab_key(alias: &str) -> String {
     format!("t:{alias}")
@@ -249,15 +255,19 @@ fn panel_rows<'a>(
         let mut path = prefix.to_vec();
         path.push(first + offset);
         let target = TreeTarget::PanelPart(alias.to_string(), Part::Row(path.clone()));
-        let label = {
-            let n = first + offset + 1;
-            crate::tr!("cui", "row", n = n)
-        };
+        // Rows are open until folded shut.
+        let key = row_key(alias, &path);
+        let open = !ctx.state.open_ribbon.contains(&key);
         out.push(super::tree::drop_target(
             ctx,
-            row_line(ctx, label, depth, target.clone()).view(),
+            row_line(ctx, crate::tr!("cui", "row"), depth, target.clone())
+                .fold(open, edit(RibbonEdit::Fold(key)))
+                .view(),
             target,
         ));
+        if !open {
+            continue;
+        }
         for (index, item) in row.items.iter().enumerate() {
             let target = TreeTarget::PanelPart(alias.to_string(), Part::Item(path.clone(), index));
             out.push(super::tree::drop_target(

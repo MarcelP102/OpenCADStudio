@@ -686,6 +686,88 @@ pub fn move_item_to(
     Ok(Part::Item(to_path, at))
 }
 
+/// Move row `from` of panel `from_alias` to panel `to_alias`: before
+/// row `to` (`Part::Row`), as the last row above the slideout line
+/// (`Part::Slideout`), else at the end. The slideout line moves with the
+/// rows, so a row put before a slideout row is in the slideout.
+pub fn move_row(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    from_alias: &str,
+    from: &[usize],
+    to_alias: &str,
+    to: &Part,
+) -> Result<Part, EditError> {
+    let same = from_alias.eq_ignore_ascii_case(to_alias);
+    if same {
+        if let Part::Row(to_path) = to {
+            // Not into itself, and not onto its own place.
+            if to_path.starts_with(from) {
+                return Err(EditError::Missing);
+            }
+        }
+    }
+    let row = {
+        let panel = own_panel(user, resolved, from_alias)?;
+        let (rows, index) = rows_of_mut(&mut panel.rows, from).ok_or(EditError::Missing)?;
+        if index >= rows.len() {
+            return Err(EditError::Missing);
+        }
+        let row = rows.remove(index);
+        if from.len() == 1 {
+            if let Some(line) = &mut panel.slideout_from {
+                if index < *line {
+                    *line -= 1;
+                }
+            }
+        }
+        row
+    };
+    // A place after the moved row in its own rows moved one up.
+    let to = match to {
+        Part::Row(path) if same => {
+            let mut path = path.clone();
+            let depth = from.len() - 1;
+            if path.len() > depth && path[..depth] == from[..depth] && path[depth] > from[depth] {
+                path[depth] -= 1;
+            }
+            Part::Row(path)
+        }
+        other => other.clone(),
+    };
+    let panel = own_panel(user, resolved, to_alias)?;
+    let path = match &to {
+        Part::Row(path) => {
+            let (rows, index) = rows_of_mut(&mut panel.rows, path).ok_or(EditError::Missing)?;
+            let index = index.min(rows.len());
+            rows.insert(index, row);
+            if path.len() == 1 {
+                if let Some(line) = &mut panel.slideout_from {
+                    if index < *line {
+                        *line += 1;
+                    }
+                }
+            }
+            let mut path = path.clone();
+            if let Some(last) = path.last_mut() {
+                *last = index;
+            }
+            path
+        }
+        Part::Slideout if panel.slideout_from.is_some() => {
+            let line = panel.slideout_from.unwrap_or_default();
+            panel.rows.insert(line, row);
+            panel.slideout_from = Some(line + 1);
+            vec![line]
+        }
+        _ => {
+            panel.rows.push(row);
+            vec![panel.rows.len() - 1]
+        }
+    };
+    Ok(Part::Row(path))
+}
+
 /// Change item `index` of row `path` of panel `alias`.
 pub fn set_item(
     user: &mut CuiFile,
@@ -989,6 +1071,87 @@ mod tests {
                 &Part::Item(vec![0], 1),
                 &Part::Row(vec![0, 1, 0]),
             )
+        })
+        .is_err());
+    }
+
+    /// A dragged row goes before the row it is dropped on, in its own
+    /// panel or another, and the slideout line moves with the rows.
+    #[test]
+    fn a_row_is_dragged_to_another_place() {
+        let mut cui = cui();
+        let row = |title: &str| PanelRow {
+            title: title.into(),
+            items: Vec::new(),
+        };
+        let titles = |cui: &Cui, alias: &str| -> (Vec<String>, Option<usize>) {
+            let panel = cui.resolved().ribbon_panel(alias).expect("panel");
+            (
+                panel.rows.iter().map(|r| r.title.clone()).collect(),
+                panel.slideout_from,
+            )
+        };
+        let p = edit(&mut cui, |user, resolved| new_panel(user, resolved, "P"));
+        let q = edit(&mut cui, |user, resolved| new_panel(user, resolved, "Q"));
+        for (alias, rows) in [(&p, ["a", "b", "c"]), (&q, ["x", "y", "z"])] {
+            edit(&mut cui, |user, resolved| {
+                set_panel(user, resolved, alias, |panel| {
+                    panel.rows = rows.iter().map(|t| row(t)).collect();
+                    panel.slideout_from = Some(2);
+                })
+            })
+            .expect("set");
+        }
+        // "c", in the slideout, up before "a": out of the slideout.
+        let at = edit(&mut cui, |user, resolved| {
+            move_row(user, resolved, &p, &[2], &p, &Part::Row(vec![0]))
+        })
+        .expect("moved");
+        assert_eq!(at, Part::Row(vec![0]));
+        assert_eq!(
+            titles(&cui, &p),
+            (vec!["c".into(), "a".into(), "b".into()], Some(3))
+        );
+        // "c" down before "b": the place after it moved one up.
+        edit(&mut cui, |user, resolved| {
+            move_row(user, resolved, &p, &[0], &p, &Part::Row(vec![2]))
+        })
+        .expect("moved");
+        assert_eq!(
+            titles(&cui, &p),
+            (vec!["a".into(), "c".into(), "b".into()], Some(3))
+        );
+        // Onto the slideout line: the last row above it.
+        edit(&mut cui, |user, resolved| {
+            move_row(user, resolved, &p, &[0], &p, &Part::Slideout)
+        })
+        .expect("moved");
+        assert_eq!(
+            titles(&cui, &p),
+            (vec!["c".into(), "b".into(), "a".into()], Some(3))
+        );
+        // To another panel, before its slideout row "z": into its slideout.
+        edit(&mut cui, |user, resolved| {
+            move_row(user, resolved, &p, &[1], &q, &Part::Row(vec![2]))
+        })
+        .expect("moved");
+        assert_eq!(titles(&cui, &p), (vec!["c".into(), "a".into()], Some(2)));
+        assert_eq!(
+            titles(&cui, &q),
+            (
+                vec!["x".into(), "y".into(), "b".into(), "z".into()],
+                Some(2)
+            )
+        );
+        // On a panel: at its end.
+        edit(&mut cui, |user, resolved| {
+            move_row(user, resolved, &q, &[0], &p, &Part::Launcher)
+        })
+        .expect("moved");
+        assert_eq!(titles(&cui, &p).0, ["c", "a", "x"]);
+        // Not onto itself.
+        assert!(edit(&mut cui, |user, resolved| {
+            move_row(user, resolved, &p, &[0], &p, &Part::Row(vec![0]))
         })
         .is_err());
     }

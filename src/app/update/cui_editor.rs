@@ -631,6 +631,7 @@ impl OpenCADStudio {
                     TreeTarget::RibbonPanel(_)
                         | TreeTarget::RibbonTabPanel(..)
                         | TreeTarget::PanelPart(_, crate::ui::cui::ribbon::Part::Item(..))
+                        | TreeTarget::PanelPart(_, crate::ui::cui::ribbon::Part::Row(..))
                         | TreeTarget::PanelPart(_, crate::ui::cui::ribbon::Part::Entry(..))
                 ) =>
             {
