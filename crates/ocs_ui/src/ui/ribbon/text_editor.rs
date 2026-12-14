@@ -132,6 +132,19 @@ fn number_box<'a>(
 
 /// What the panel `key` shows after its own buttons: the style list and
 /// height box on Style, the font, colour and layer lists on Formatting.
+/// The text editor's lists a CUI control stands for: the style gallery with
+/// the height box, or the font, colour and layer lists. Nothing while no
+/// text is being edited.
+pub(super) fn control<'a>(kind: crate::ui::cui::ControlKind) -> Option<Element<'a, Message>> {
+    use crate::ui::cui::ControlKind;
+    match kind {
+        ControlKind::TextStyleGallery => with(style_controls),
+        ControlKind::TextFormatLists => with(format_lists),
+        ControlKind::TextFormat => format_more(),
+        _ => None,
+    }
+}
+
 pub(super) fn trail<'a>(key: &str) -> Option<Element<'a, Message>> {
     match key {
         "text_editor/Style" => with(style_controls),

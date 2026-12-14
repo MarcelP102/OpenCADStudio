@@ -27,6 +27,12 @@ pub fn control_name(kind: ControlKind) -> &'static str {
         ControlKind::DimLayer => "DimLayerControl",
         ControlKind::MleaderLayer => "MLeaderLayerControl",
         ControlKind::CenterLayer => "CenterLayerControl",
+        ControlKind::VisibilityState => "VisibilityStateControl",
+        ControlKind::TextStyleGallery => "TextStyleGalleryControl",
+        ControlKind::TextFormatLists => "TextFormatListsControl",
+        ControlKind::TextFormat => "TextFormatControl",
+        ControlKind::XrefFade => "XrefFadeControl",
+        ControlKind::TextLayer => "TextLayerControl",
     }
 }
 

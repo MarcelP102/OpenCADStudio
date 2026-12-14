@@ -517,3 +517,47 @@ fn a_menus_aliases_round_trip() {
     assert!(back.menus.is_empty());
     assert_eq!(back.shortcut_menus_for("GRIPS").len(), 1);
 }
+
+/// The contextual tab rules, the text editor's and the other new
+/// controls and a ribbon button's KeyTip read and write back; a rule OCS
+/// does not know stays as the file names it.
+#[test]
+fn tab_rules_controls_and_button_key_tips_read_back() {
+    use crate::ui::cui::ribbon::ContextRule;
+    let file = read(REFERENCE).expect("reads");
+    assert_eq!(
+        file.tab_rules[0].rule,
+        ContextRule::Other("OnArrayCreate".into())
+    );
+    assert_eq!(file.tab_rules[0].tabs, ["rtMine"]);
+    let mut file = file;
+    file.tab_rules.push(crate::ui::cui::ribbon::TabRule {
+        rule: ContextRule::TextEdit,
+        tabs: vec!["rtMine".into(), "rtMore".into()],
+    });
+    let panel = &mut file.ribbon_panels[0];
+    for kind in [
+        ControlKind::TextStyleGallery,
+        ControlKind::TextFormatLists,
+        ControlKind::VisibilityState,
+        ControlKind::XrefFade,
+    ] {
+        panel.rows[1].items.push(PanelItem::Control(kind));
+    }
+    let PanelItem::Split(split) = &mut panel.rows[0].items[0] else {
+        panic!("a split button")
+    };
+    split.tools[0].keytip = "LI".into();
+    let saved = write(&file);
+    assert!(
+        saved.contains(r#"Rule="OnTextEdit" Tabs="rtMine,rtMore""#),
+        "{saved}"
+    );
+    let back = read(&saved).expect("reads back");
+    assert_eq!(back.tab_rules, file.tab_rules);
+    assert_eq!(back.ribbon_panels[0].rows[1], file.ribbon_panels[0].rows[1]);
+    let PanelItem::Split(split) = &back.ribbon_panels[0].rows[0].items[0] else {
+        panic!("a split button")
+    };
+    assert_eq!(split.tools[0].keytip, "LI");
+}

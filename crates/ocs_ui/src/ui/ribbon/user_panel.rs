@@ -458,6 +458,22 @@ impl Ribbon {
     /// button running its command.
     fn user_control<'a>(&'a self, kind: ControlKind, ctx: &RenderCtx<'_>) -> Element<'a, Message> {
         use crate::ui::toolbars::controls::ribbon_list;
+        // The text editor's lists, the xref fading row and the text layer
+        // list are drawn by the widgets that draw them on the shipped tabs.
+        let special = match kind {
+            ControlKind::TextStyleGallery
+            | ControlKind::TextFormatLists
+            | ControlKind::TextFormat => Some(
+                super::text_editor::control(kind)
+                    .unwrap_or_else(|| iced::widget::Space::new().into()),
+            ),
+            ControlKind::XrefFade => Some(super::draw_panel::fade_row(self.xref_fade, "xref")),
+            ControlKind::TextLayer => Some(super::draw_panel::text_layers(self)),
+            _ => None,
+        };
+        if let Some(element) = special {
+            return element;
+        }
         let element = match ribbon_list(kind) {
             Some(list) => {
                 let width = if kind == ControlKind::Layer {
@@ -826,6 +842,7 @@ fn control_command(kind: ControlKind) -> &'static str {
         ControlKind::RedoList => "REDO",
         ControlKind::VisualStyle => "VISUALSTYLES",
         ControlKind::PlotStyle => "PLOTSTYLE",
+        ControlKind::VisibilityState => "BVSTATE",
         _ => "PROPERTIES",
     }
 }

@@ -99,6 +99,53 @@ impl ButtonStyle {
     }
 }
 
+/// A moment some tabs show for, on top of the others.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ContextRule {
+    /// Multiline text is being edited.
+    TextEdit,
+    /// Table cells are picked.
+    TableCell,
+    /// A block is open in the block editor.
+    BlockEdit,
+    /// A rule OCS does not know, as the file names it: kept, never shown.
+    Other(String),
+}
+
+impl ContextRule {
+    pub const KNOWN: [ContextRule; 3] = [
+        ContextRule::TextEdit,
+        ContextRule::TableCell,
+        ContextRule::BlockEdit,
+    ];
+
+    /// The name the customization files give the rule.
+    pub fn key(&self) -> &str {
+        match self {
+            ContextRule::TextEdit => "OnTextEdit",
+            ContextRule::TableCell => "OnTableCell",
+            ContextRule::BlockEdit => "OnBlockEdit",
+            ContextRule::Other(name) => name,
+        }
+    }
+
+    pub fn from_key(key: &str) -> ContextRule {
+        let key = key.trim();
+        Self::KNOWN
+            .into_iter()
+            .find(|rule| rule.key().eq_ignore_ascii_case(key))
+            .unwrap_or_else(|| ContextRule::Other(key.to_string()))
+    }
+}
+
+/// The tabs shown while `rule` holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TabRule {
+    pub rule: ContextRule,
+    /// Tab aliases, in order.
+    pub tabs: Vec<String>,
+}
+
 /// What a split button's face does after a tool is picked from its list.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SplitBehavior {

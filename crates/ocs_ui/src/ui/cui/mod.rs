@@ -129,6 +129,9 @@ pub struct CuiFile {
     pub ribbon_panels: Vec<ribbon::RibbonPanelDef>,
     /// The user's own ribbon tabs, in tab-row order.
     pub ribbon_tabs: Vec<ribbon::RibbonTabDef>,
+    /// The tabs shown only while something happens: text being edited,
+    /// table cells picked, a block in the block editor.
+    pub tab_rules: Vec<ribbon::TabRule>,
     /// Elements this version does not know, kept as their source text so a
     /// file from a later version survives a save.
     pub extra: Vec<String>,
@@ -460,6 +463,8 @@ pub struct Tool {
     pub shortcut: String,
     pub small: Option<Image>,
     pub large: Option<Image>,
+    /// A ribbon button's KeyTip; empty: made from its title.
+    pub keytip: String,
 }
 
 /// A flyout button.
@@ -551,10 +556,22 @@ pub enum ControlKind {
     DimLayer,
     MleaderLayer,
     CenterLayer,
+    /// The block editor's visibility states: the whole Visibility panel.
+    VisibilityState,
+    /// The text editor's style gallery and text height box.
+    TextStyleGallery,
+    /// The text editor's font, colour and layer lists.
+    TextFormatLists,
+    /// The text editor's oblique angle, tracking and width factor boxes.
+    TextFormat,
+    /// The xref fading switch and amount.
+    XrefFade,
+    /// The layer new text goes on (TEXTLAYER).
+    TextLayer,
 }
 
 impl ControlKind {
-    pub const ALL: [ControlKind; 21] = [
+    pub const ALL: [ControlKind; 27] = [
         ControlKind::Layer,
         ControlKind::Color,
         ControlKind::Linetype,
@@ -576,6 +593,12 @@ impl ControlKind {
         ControlKind::DimLayer,
         ControlKind::MleaderLayer,
         ControlKind::CenterLayer,
+        ControlKind::VisibilityState,
+        ControlKind::TextStyleGallery,
+        ControlKind::TextFormatLists,
+        ControlKind::TextFormat,
+        ControlKind::XrefFade,
+        ControlKind::TextLayer,
     ];
 
     pub fn key(self) -> &'static str {
@@ -601,6 +624,12 @@ impl ControlKind {
             ControlKind::DimLayer => "dim-layer",
             ControlKind::MleaderLayer => "mleader-layer",
             ControlKind::CenterLayer => "center-layer",
+            ControlKind::VisibilityState => "visibility-state",
+            ControlKind::TextStyleGallery => "text-style-gallery",
+            ControlKind::TextFormatLists => "text-format-lists",
+            ControlKind::TextFormat => "text-format",
+            ControlKind::XrefFade => "xref-fade",
+            ControlKind::TextLayer => "text-layer",
         }
     }
 

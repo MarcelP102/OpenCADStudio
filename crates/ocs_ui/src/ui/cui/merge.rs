@@ -270,6 +270,19 @@ impl Cui {
             for tab in partial.ribbon_tabs {
                 put(&mut out.ribbon_tabs, tab, |t| &t.alias);
             }
+            // A partial file's rule adds its tabs to the rule.
+            for rule in partial.tab_rules {
+                match out.tab_rules.iter_mut().find(|r| r.rule == rule.rule) {
+                    Some(have) => {
+                        for tab in rule.tabs {
+                            if !has(&have.tabs, &tab) {
+                                have.tabs.push(tab);
+                            }
+                        }
+                    }
+                    None => out.tab_rules.push(rule),
+                }
+            }
         }
         self.base = out.commands.clone();
         self.below_user = out.clone();
@@ -314,6 +327,13 @@ impl Cui {
         }
         for tab in user.ribbon_tabs {
             put(&mut out.ribbon_tabs, tab, |t| &t.alias);
+        }
+        // The user's rule is the whole rule.
+        for rule in user.tab_rules {
+            match out.tab_rules.iter_mut().find(|r| r.rule == rule.rule) {
+                Some(have) => *have = rule,
+                None => out.tab_rules.push(rule),
+            }
         }
         if user.qat.is_some() {
             out.qat = user.qat;
@@ -489,6 +509,13 @@ pub fn prefixed(partial: &CuiFile) -> CuiFile {
     }
     for panel in &mut out.ribbon_panels {
         panel.alias = group_alias(group, &panel.alias);
+    }
+    for rule in &mut out.tab_rules {
+        for tab in &mut rule.tabs {
+            if own_tab(tab) {
+                *tab = group_alias(group, tab);
+            }
+        }
     }
     for tab in &mut out.ribbon_tabs {
         tab.alias = group_alias(group, &tab.alias);

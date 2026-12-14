@@ -297,6 +297,23 @@ impl<'a, 'input> Reader<'a, 'input> {
                         }
                     }
                 }
+                "RibbonTabSelectors" => {
+                    for selector in child.children().filter(Node::is_element) {
+                        if !selector.has_tag_name("RibbonTabSelector") {
+                            continue;
+                        }
+                        let rule =
+                            crate::ui::cui::ribbon::ContextRule::from_key(attr(selector, "Rule"));
+                        let tabs = attr(selector, "Tabs")
+                            .split([',', ' ', ';'])
+                            .map(str::trim)
+                            .filter(|alias| !alias.is_empty())
+                            .map(str::to_string)
+                            .collect();
+                        file.tab_rules
+                            .push(crate::ui::cui::ribbon::TabRule { rule, tabs });
+                    }
+                }
                 "QuickAccessToolbarRoot" => {
                     if let Some(qat) = child
                         .children()
@@ -820,6 +837,7 @@ fn ribbon_tool(node: Node<'_, '_>) -> Option<Tool> {
         title: label.clone(),
         cmd: cmd.to_string(),
         label,
+        keytip: attr(node, "KeyTip").to_string(),
         ..Tool::default()
     })
 }

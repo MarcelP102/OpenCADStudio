@@ -666,7 +666,7 @@ pub(super) fn extra_special<'a>(
 
 /// The layer new text goes on (TEXTLAYER): Use Current, or a layer of the
 /// drawing, each with its colour.
-fn text_layers<'a>(ribbon: &Ribbon) -> Element<'a, Message> {
+pub(super) fn text_layers<'a>(ribbon: &Ribbon) -> Element<'a, Message> {
     use crate::ui::dropdown_list::{DropdownList, DropdownRow};
     const SWATCH: f32 = 10.0;
     const ROW: f32 = 24.0;
@@ -862,7 +862,7 @@ fn slide_out_button(
 
 /// Xref fading on/off with its amount (XDWGFADECTL; the switch keeps the
 /// amount as a negative value).
-fn fade_row<'a>(fade: i32, panel_id: &'static str) -> Element<'a, Message> {
+pub(super) fn fade_row<'a>(fade: i32, panel_id: &'static str) -> Element<'a, Message> {
     let on = fade > 0;
     let switch = button(make_icon(
         IconKind::Svg(include_bytes!(

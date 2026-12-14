@@ -665,6 +665,7 @@ fn write_button(out: &mut String, tool: &Tool, depth: usize) {
 fn write_ribbon(out: &mut String, file: &CuiFile, kept: &[String], depth: usize) {
     if file.ribbon_panels.is_empty()
         && file.ribbon_tabs.is_empty()
+        && file.tab_rules.is_empty()
         && file.qat.is_none()
         && kept.is_empty()
     {
@@ -684,6 +685,22 @@ fn write_ribbon(out: &mut String, file: &CuiFile, kept: &[String], depth: usize)
             write_ribbon_tab(out, tab, depth + 2);
         }
         close(out, depth + 1, "RibbonTabSourceCollection");
+    }
+    if !file.tab_rules.is_empty() {
+        open(out, depth + 1, "RibbonTabSelectors", &[], false);
+        for rule in &file.tab_rules {
+            open(
+                out,
+                depth + 2,
+                "RibbonTabSelector",
+                &[
+                    ("Rule", rule.rule.key().to_string()),
+                    ("Tabs", rule.tabs.join(",")),
+                ],
+                true,
+            );
+        }
+        close(out, depth + 1, "RibbonTabSelectors");
     }
     if let Some(qat) = &file.qat {
         open(out, depth + 1, "QuickAccessToolbarRoot", &[], false);
@@ -734,6 +751,9 @@ fn ribbon_button(tool: &Tool, style: Option<&str>) -> Vec<(&'static str, String)
     let mut attrs = vec![("MenuMacroID", tool.cmd.clone())];
     if !tool.label.is_empty() {
         attrs.push(("Text", tool.label.clone()));
+    }
+    if !tool.keytip.is_empty() {
+        attrs.push(("KeyTip", tool.keytip.clone()));
     }
     if let Some(style) = style {
         attrs.push(("ButtonStyle", style.to_string()));

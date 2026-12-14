@@ -63,6 +63,12 @@ pub fn control_name(kind: ControlKind) -> String {
         ControlKind::DimLayer => "Dimension Layer",
         ControlKind::MleaderLayer => "Multileader Layer",
         ControlKind::CenterLayer => return crate::tr!("ribbon-menu", "center-layer"),
+        ControlKind::VisibilityState => return crate::tr!("cui", "control-visibility-state"),
+        ControlKind::TextStyleGallery => return crate::tr!("cui", "control-text-style-gallery"),
+        ControlKind::TextFormatLists => return crate::tr!("cui", "control-text-format-lists"),
+        ControlKind::TextFormat => return crate::tr!("cui", "control-text-format"),
+        ControlKind::XrefFade => return crate::tr!("cui", "control-xref-fade"),
+        ControlKind::TextLayer => return crate::tr!("cui", "control-text-layer"),
     };
     crate::t!(key).into_owned()
 }

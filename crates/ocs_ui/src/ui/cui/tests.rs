@@ -224,6 +224,10 @@ fn sample() -> CuiFile {
         workspace_known: vec!["ribbon".into(), "classic".into()],
         shipped_tabs: Vec::new(),
         ribbon_panels: vec![ribbon_sample()],
+        tab_rules: vec![ribbon::TabRule {
+            rule: ribbon::ContextRule::BlockEdit,
+            tabs: vec!["MyTools".into()],
+        }],
         ribbon_tabs: vec![ribbon::RibbonTabDef {
             alias: "mine".into(),
             title: "Mine".into(),
