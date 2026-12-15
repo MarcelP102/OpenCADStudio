@@ -27,7 +27,7 @@ mod user_panel;
 mod user_tabs;
 pub use user_panel::{command_verb, from_group, tab_module_id, tool_label};
 pub mod widgets;
-pub use crate::modules::panel_extras as extras;
+pub mod extras;
 mod color_dropdown;
 mod context_tools;
 mod visibility_panel;

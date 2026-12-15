@@ -1,5 +1,5 @@
 use super::*;
-use crate::modules::panel_extras::{for_panel, panel_key};
+use super::super::extras::{for_panel, panel_key};
 
 fn intern(text: &str) -> &'static str {
     Box::leak(text.to_string().into_boxed_str())
@@ -76,7 +76,7 @@ fn every_shipped_picture_has_a_name() {
             }
         }
     }
-    for e in crate::modules::panel_extras::all() {
+    for e in super::super::extras::all() {
         for t in e.tools() {
             note(t.tool.id, &t.tool.icon);
         }

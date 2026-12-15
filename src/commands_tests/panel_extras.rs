@@ -1,4 +1,4 @@
-use crate::modules::panel_extras::*;
+use crate::ui::ribbon::extras::all;
 
 #[test]
 fn every_tool_command_is_registered() {
