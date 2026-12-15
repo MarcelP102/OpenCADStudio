@@ -41,14 +41,16 @@ impl OpenCADStudio {
 
     /// The ribbon's toggle buttons light as their states work out now.
     pub(in crate::app) fn refresh_ribbon_toggles(&mut self) {
-        let states = self.ribbon.toggle_states();
-        if states.is_empty() {
-            return;
-        }
-        let on: Vec<bool> = states
-            .iter()
-            .map(|state| crate::ui::ribbon::Ribbon::toggle_is_on(&self.diesel(state)))
-            .collect();
+        let on: Vec<bool> = {
+            let states = self.ribbon.toggle_states();
+            if states.is_empty() {
+                return;
+            }
+            states
+                .iter()
+                .map(|state| crate::ui::ribbon::Ribbon::toggle_is_on(&self.diesel(state)))
+                .collect()
+        };
         self.ribbon.set_toggles_on(on);
     }
 

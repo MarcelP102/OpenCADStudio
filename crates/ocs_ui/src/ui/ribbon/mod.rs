@@ -424,8 +424,6 @@ pub struct Ribbon {
     user_panels: Vec<crate::ui::cui::ribbon::RibbonPanelDef>,
     /// The user's own tabs on the ribbon, each holding at least one panel.
     user_tabs: Vec<crate::ui::cui::ribbon::RibbonTabDef>,
-    /// The tool last picked from each of the user's flyouts, by flyout id.
-    user_last: HashMap<String, String>,
     /// Changes with every new set of user panels: their measured widths
     /// are kept until it does.
     user_generation: u64,
@@ -438,7 +436,7 @@ pub struct Ribbon {
     /// toggle's id carries its state's place here.
     toggle_states: std::cell::RefCell<Vec<String>>,
     /// Which of `toggle_states` gave `!.` (on), by place.
-    toggles_on: u128,
+    toggles_on: Vec<bool>,
     /// The user's panels as the ribbon draws them, with their tab's id.
     user_built: Vec<(&'static str, user_panel::Built)>,
     /// The tabs that come with OCS as the customization holds them, each
@@ -717,12 +715,11 @@ impl Ribbon {
             last_cmd: HashMap::default(),
             user_panels: Vec::new(),
             user_tabs: Vec::new(),
-            user_last: HashMap::default(),
             user_generation: 0,
             user_names: Default::default(),
             no_follow: Default::default(),
             toggle_states: Default::default(),
-            toggles_on: 0,
+            toggles_on: Vec::new(),
             user_built: Vec::new(),
             shipped_cui: Vec::new(),
             code_tabs: HashMap::default(),
@@ -1394,7 +1391,7 @@ impl Ribbon {
     /// The Block Palette highlight is threaded in from the app's authoritative
     /// `show_block_palette` rather than a ribbon copy, so it can't drift from
     /// the panel's true visibility.
-    fn toggle_state(&self, show_block_palette: bool) -> widgets::ToggleState {
+    fn toggle_state(&self, show_block_palette: bool) -> widgets::ToggleState<'_> {
         use widgets::ToggleState;
         ToggleState {
             ortho_mode: self.ortho_mode,
@@ -1413,14 +1410,14 @@ impl Ribbon {
             show_layout_tabs: self.show_layout_tabs,
             group_selection: self.group_selection,
             surface_associativity: self.surface_associativity,
-            toggles_on: self.toggles_on,
+            toggles_on: &self.toggles_on,
         }
     }
 
     /// The states of the user's toggle buttons, for the app to work out
     /// with DIESEL; [`Ribbon::set_toggles_on`] takes the answers back.
-    pub fn toggle_states(&self) -> Vec<String> {
-        self.toggle_states.borrow().clone()
+    pub fn toggle_states(&self) -> std::cell::Ref<'_, Vec<String>> {
+        self.toggle_states.borrow()
     }
 
     /// Whether a toggle's state worked out to `value` is on: it starts
@@ -1431,12 +1428,8 @@ impl Ribbon {
 
     /// Which of [`Ribbon::toggle_states`] are on (gave `!.`), in order.
     pub fn set_toggles_on(&mut self, on: impl IntoIterator<Item = bool>) {
-        self.toggles_on = on
-            .into_iter()
-            .take(128)
-            .enumerate()
-            .filter(|(_, on)| *on)
-            .fold(0, |mask, (place, _)| mask | 1 << place);
+        self.toggles_on.clear();
+        self.toggles_on.extend(on);
     }
 
     /// The id of a toggle button of the user's with state `state` and
@@ -1461,7 +1454,7 @@ impl Ribbon {
         &'a self,
         module_id: &str,
         g: &'a RibbonGroup,
-        ts: widgets::ToggleState,
+        ts: widgets::ToggleState<'a>,
         style_ctx: StyleContext<'a>,
     ) -> Panel<'a> {
         if let Some(built) = self.user_layout(module_id, g.title) {
@@ -3202,7 +3195,7 @@ fn render_group<'a>(
     active_tool: &Option<String>,
     open_dd: &Option<String>,
     last_cmd: &HashMap<&'static str, &'static str>,
-    state: widgets::ToggleState,
+    state: widgets::ToggleState<'_>,
     layer_infos: &'a [LayerInfo],
     active_layer: &'a str,
     active_color: AcadColor,

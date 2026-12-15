@@ -580,7 +580,7 @@ impl Ribbon {
         &'a self,
         module: &str,
         built: &'a Built,
-        state: widgets::ToggleState,
+        state: widgets::ToggleState<'a>,
         style_ctx: widgets::StyleContext<'a>,
     ) -> Panel<'a> {
         let key = super::extras::panel_key(module, built.group.title);
@@ -631,7 +631,7 @@ impl Ribbon {
         &'a self,
         module: &str,
         built: &Built,
-        state: widgets::ToggleState,
+        state: widgets::ToggleState<'_>,
     ) -> Element<'a, Message> {
         let style_ctx = self.style_context();
         let ctx = self.render_ctx(state, &style_ctx, false);
@@ -641,7 +641,7 @@ impl Ribbon {
 
     fn render_ctx<'c>(
         &'c self,
-        state: widgets::ToggleState,
+        state: widgets::ToggleState<'c>,
         style_ctx: &'c widgets::StyleContext<'c>,
         compact: bool,
     ) -> RenderCtx<'c> {

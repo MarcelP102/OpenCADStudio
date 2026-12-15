@@ -96,7 +96,7 @@ impl Ribbon {
         module_id: &str,
         group: &'a RibbonGroup,
         floating: &FloatingPanel,
-        ts: super::widgets::ToggleState,
+        ts: super::widgets::ToggleState<'_>,
     ) -> Element<'a, Message> {
         let key = extras::panel_key(module_id, group.title);
         let style_ctx = self.style_context();

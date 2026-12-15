@@ -2,7 +2,6 @@
 //! the application to do. Its payloads are ui-level types or below.
 
 use iced::time::Instant;
-use crate::ui::messages::ContextMenuNav;
 use crate::ui::messages::ModalKind;
 use crate::ui::messages::ArrowKey;
 

@@ -38,7 +38,7 @@ use crate::ui::ribbon::RibbonMsg;
 /// plus the `Ribbon::toggle_state` builder — not every render-function signature
 /// and call site.
 #[derive(Clone, Copy)]
-pub(super) struct ToggleState {
+pub(super) struct ToggleState<'t> {
     pub ortho_mode: bool,
     pub show_viewcube: bool,
     pub show_ucs_icon: bool,
@@ -56,7 +56,7 @@ pub(super) struct ToggleState {
     pub group_selection: bool,
     pub surface_associativity: bool,
     /// The user's toggle buttons that are on, by their state's place.
-    pub toggles_on: u128,
+    pub toggles_on: &'t [bool],
 }
 
 /// How a user's toggle button's id starts: then its state's place, `:`
@@ -64,14 +64,28 @@ pub(super) struct ToggleState {
 pub(super) const TOGGLE_ID: &str = "utoggle:";
 
 /// Whether toggle id `id` (see [`TOGGLE_ID`]) is on in `on`.
-fn toggle_on(id: &str, on: u128) -> Option<bool> {
-    let place: u32 = id
+fn toggle_on(id: &str, on: &[bool]) -> Option<bool> {
+    let place = id
         .strip_prefix(TOGGLE_ID)?
         .split(':')
         .next()?
-        .parse()
+        .parse::<usize>()
         .ok()?;
-    Some(place < 128 && on & (1 << place) != 0)
+    Some(on.get(place).copied().unwrap_or(false))
+}
+
+#[cfg(test)]
+mod toggle_tests {
+    /// A toggle is on by its state's place, also past the 128th.
+    #[test]
+    fn a_toggle_past_the_128th_lights() {
+        let mut on = vec![false; 200];
+        on[150] = true;
+        assert_eq!(super::toggle_on("utoggle:150:_GRID", &on), Some(true));
+        assert_eq!(super::toggle_on("utoggle:149:_GRID", &on), Some(false));
+        assert_eq!(super::toggle_on("utoggle:900:_GRID", &on), Some(false));
+        assert_eq!(super::toggle_on("_GRID", &on), None);
+    }
 }
 
 // ── Layout constants ──────────────────────────────────────────────────────
@@ -528,7 +542,11 @@ pub(super) fn make_icon(icon: IconKind, size: f32) -> Element<'static, Message> 
     }
 }
 
-pub(super) fn is_active_tool(id: &str, active_tool: &Option<String>, state: &ToggleState) -> bool {
+pub(super) fn is_active_tool(
+    id: &str,
+    active_tool: &Option<String>,
+    state: &ToggleState<'_>,
+) -> bool {
     match id {
         "ORTHO" => state.ortho_mode,
         "PERSP" => !state.ortho_mode,
@@ -824,7 +842,7 @@ fn tip_command(t: &ToolDef) -> &str {
 fn labeled_tool<'a>(
     t: &ToolDef,
     active_tool: &Option<String>,
-    state: ToggleState,
+    state: ToggleState<'_>,
     width: Length,
 ) -> Element<'a, Message> {
     let active = is_active_tool(t.id, active_tool, &state);
@@ -877,7 +895,7 @@ pub(super) fn render_row_item<'a>(
     active_tool: &Option<String>,
     open_dd: &Option<String>,
     last_cmd: &HashMap<&'static str, &'static str>,
-    state: ToggleState,
+    state: ToggleState<'_>,
 ) -> Element<'a, Message> {
     match item {
         RibbonItem::LabeledTool(t) => super::ribbon_menu::tool_target(
@@ -895,7 +913,7 @@ pub(super) fn render_small<'a>(
     active_tool: &Option<String>,
     open_dd: &Option<String>,
     last_cmd: &HashMap<&'static str, &'static str>,
-    state: ToggleState,
+    state: ToggleState<'_>,
 ) -> Element<'a, Message> {
     super::ribbon_menu::tool_target(
         super::ribbon_menu::item_qat(item),
@@ -911,7 +929,7 @@ pub(super) fn render_natural_item<'a>(
     active_tool: &Option<String>,
     open_dd: &Option<String>,
     last_cmd: &HashMap<&'static str, &'static str>,
-    state: ToggleState,
+    state: ToggleState<'_>,
 ) -> Element<'a, Message> {
     let element = super::ribbon_menu::tool_target(
         super::ribbon_menu::item_qat(item),
@@ -933,7 +951,7 @@ fn small_button<'a>(
     active_tool: &Option<String>,
     open_dd: &Option<String>,
     last_cmd: &HashMap<&'static str, &'static str>,
-    state: ToggleState,
+    state: ToggleState<'_>,
 ) -> Element<'a, Message> {
     small_button_sized(item, active_tool, open_dd, last_cmd, state, Fill)
 }
@@ -944,7 +962,7 @@ fn small_button_sized<'a>(
     active_tool: &Option<String>,
     open_dd: &Option<String>,
     last_cmd: &HashMap<&'static str, &'static str>,
-    state: ToggleState,
+    state: ToggleState<'_>,
     labeled: Length,
 ) -> Element<'a, Message> {
     match item {
@@ -995,7 +1013,7 @@ fn small_button_sized<'a>(
 fn small_tool<'a>(
     t: &ToolDef,
     active_tool: &Option<String>,
-    state: ToggleState,
+    state: ToggleState<'_>,
 ) -> Element<'a, Message> {
     let active = is_active_tool(t.id, active_tool, &state);
     let event = t.event.clone();
@@ -1246,7 +1264,7 @@ pub(super) struct RenderCtx<'a> {
     pub active_tool: &'a Option<String>,
     pub open_dd: &'a Option<String>,
     pub last_cmd: &'a HashMap<&'static str, &'static str>,
-    pub state: ToggleState,
+    pub state: ToggleState<'a>,
     pub layer_infos: &'a [LayerInfo],
     pub active_layer: &'a str,
     pub active_color: AcadColor,
