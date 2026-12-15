@@ -331,9 +331,7 @@ mod tests {
                 ],
             }],
         };
-        let mut ribbon = Ribbon::default();
-        ribbon.set_modules(vec![Box::new(home), Box::new(view)]);
-        ribbon
+        Ribbon::with_modules_alone(vec![Box::new(home), Box::new(view)])
     }
 
     #[test]

@@ -51,14 +51,14 @@ impl CadModule for ShippedTabModule {
 }
 
 /// The module id of customization tab `alias` when it is one of the tabs
-/// that come with OCS (`rtDraw` → `draw`).
+/// that come with OCS (`rtDraw` → `draw`): a tab of `main.cui` other than
+/// My Tools.
 pub(super) fn shipped_module(alias: &str) -> Option<String> {
-    let id = super::native::tab_module(alias)?;
-    (id != "layout"
-        && crate::modules::registry::all_modules()
-            .iter()
-            .any(|module| module.id() == id))
-    .then_some(id)
+    if alias.eq_ignore_ascii_case(crate::ui::cui::ribbon::MY_TOOLS) {
+        return None;
+    }
+    crate::ui::cui::main_cui().ribbon_tab(alias)?;
+    super::native::tab_module(alias).filter(|id| id != "layout")
 }
 
 /// Whether module `id` is one of the user's tabs.
@@ -195,39 +195,48 @@ impl Ribbon {
         }
     }
 
-    /// The tabs that come with OCS drawn as the customization holds them,
-    /// each in place of its tab in code (kept, should the customization
-    /// lose it). A panel in the shape the ribbon's own code draws is drawn
-    /// by it, its slide-out and launcher included; one the user reshaped
-    /// is drawn as a panel of the user's, into `built`.
+    /// The tabs that come with OCS, as the customization holds them (as
+    /// `main.cui` does, should the customization lose one), first; the
+    /// modules the host gives (Layout, the plugins' tabs) after them. A
+    /// panel in the shape the ribbon's own code draws is drawn by it, its
+    /// slide-out and launcher included; one the user reshaped is drawn as
+    /// a panel of the user's, into `built`.
     fn read_shipped_tabs(&mut self, built: &mut Vec<(&'static str, super::user_panel::Built)>) {
-        let modules = std::mem::take(&mut self.modules);
-        let mut out: Vec<Box<dyn CadModule>> = Vec::with_capacity(modules.len());
-        for module in modules {
-            let id = module.id();
-            let code = self.code_tabs.remove(id).unwrap_or(module);
-            let Some(tab) = self
-                .shipped_cui
+        if !self.cui_tabs {
+            return;
+        }
+        let main = crate::ui::cui::main_cui();
+        let mut tabs: Vec<RibbonTabDef> = self.shipped_cui.clone();
+        for tab in &main.ribbon_tabs {
+            let known = tabs
                 .iter()
-                .find(|tab| shipped_module(&tab.alias).as_deref() == Some(id))
-                .cloned()
-            else {
-                out.push(code);
+                .any(|t| t.alias.eq_ignore_ascii_case(&tab.alias));
+            if !known && shipped_module(&tab.alias).is_some() {
+                tabs.push(tab.clone());
+            }
+        }
+        let mut out: Vec<Box<dyn CadModule>> = Vec::new();
+        for tab in &tabs {
+            let Some(module) = shipped_module(&tab.alias) else {
                 continue;
             };
-            let title = if tab.title.trim().is_empty() {
-                code.title()
-            } else {
-                self.name(&tab.title)
+            let id = self.name(&module);
+            let title = match (tab.title.trim(), main.ribbon_tab(&tab.alias)) {
+                ("", Some(shipped)) if !shipped.title.trim().is_empty() => {
+                    self.name(&shipped.title)
+                }
+                ("", _) => self.name(&tab.alias),
+                (title, _) => self.name(title),
             };
             let mut groups = Vec::new();
             for alias in &tab.panels {
-                let Some(def) = self
+                let found = self
                     .user_panels
                     .iter()
+                    .chain(&main.ribbon_panels)
                     .find(|panel| panel.alias.eq_ignore_ascii_case(alias))
-                    .cloned()
-                else {
+                    .cloned();
+                let Some(def) = found else {
                     continue;
                 };
                 match self.native_panel(&def, id) {
@@ -239,9 +248,16 @@ impl Ribbon {
                     }
                 }
             }
-            self.code_tabs.insert(id, code);
             out.push(Box::new(ShippedTabModule { id, title, groups }));
         }
+        // The host's modules: a tab the customization holds wins over a
+        // module of the same id.
+        let taken: Vec<&'static str> = out.iter().map(|module| module.id()).collect();
+        out.extend(
+            std::mem::take(&mut self.modules)
+                .into_iter()
+                .filter(|module| !is_user_tab(module.id()) && !taken.contains(&module.id())),
+        );
         self.modules = out;
     }
 

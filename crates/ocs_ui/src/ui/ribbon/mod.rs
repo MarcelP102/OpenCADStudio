@@ -439,14 +439,15 @@ pub struct Ribbon {
     toggles_on: Vec<bool>,
     /// The user's panels as the ribbon draws them, with their tab's id.
     user_built: Vec<(&'static str, user_panel::Built)>,
-    /// The tabs that come with OCS as the customization holds them, each
-    /// drawn in place of the tab in code of the same module.
+    /// Whether the tabs that come with OCS are on the ribbon; off only in
+    /// tests that want their own tabs alone (`with_modules_alone`).
+    cui_tabs: bool,
+    /// The tabs that come with OCS as the customization holds them, in its
+    /// order (see `user_tabs::read_shipped_tabs`).
     shipped_cui: Vec<crate::ui::cui::ribbon::RibbonTabDef>,
     /// The tabs shown only while each state holds (text being edited, table
     /// cells picked, a block open), by module id.
     context_tabs: Vec<(crate::ui::cui::ribbon::ContextRule, Vec<&'static str>)>,
-    /// The tabs in code a tab of `shipped_cui` stands in for, by module id.
-    code_tabs: HashMap<&'static str, Box<dyn CadModule>>,
     /// The submenus of slide-out tools read from the customization, each
     /// handed out as `'static` once for the whole run.
     option_lists: std::cell::RefCell<HashMap<String, &'static [(&'static str, &'static str)]>>,
@@ -676,14 +677,30 @@ impl Ribbon {
             .map(|(_, name)| name.clone())
     }
 
-    /// The ribbon with the core tabs only.
+    /// The ribbon with the tabs that come with OCS only.
     pub fn new() -> Self {
         Self::with_modules(crate::modules::registry::all_modules())
     }
 
-    /// The ribbon with `modules` as its tabs: the core ones plus those the
-    /// loaded plugins contribute.
+    /// The ribbon with the tabs of `main.cui`, then `modules`: the ones the
+    /// host keeps in code (Layout) and those the loaded plugins contribute.
     pub fn with_modules(modules: Vec<Box<dyn CadModule>>) -> Self {
+        let mut ribbon = Self::bare(modules);
+        let main = crate::ui::cui::main_cui();
+        ribbon.set_user_ribbon(&main.ribbon_tabs, &main.ribbon_panels, |_| true);
+        ribbon
+    }
+
+    /// The ribbon with `modules` as its only tabs, for tests.
+    #[cfg(test)]
+    pub(crate) fn with_modules_alone(modules: Vec<Box<dyn CadModule>>) -> Self {
+        let mut ribbon = Self::bare(Vec::new());
+        ribbon.cui_tabs = false;
+        ribbon.set_modules(modules);
+        ribbon
+    }
+
+    fn bare(modules: Vec<Box<dyn CadModule>>) -> Self {
         Self {
             modules,
             menu_set: Default::default(),
@@ -721,8 +738,8 @@ impl Ribbon {
             toggle_states: Default::default(),
             toggles_on: Vec::new(),
             user_built: Vec::new(),
+            cui_tabs: true,
             shipped_cui: Vec::new(),
-            code_tabs: HashMap::default(),
             context_tabs: default_context_tabs(),
             option_lists: Default::default(),
             // Empty until a document is open — populated by sync_ribbon_layers.
@@ -1328,7 +1345,6 @@ impl Ribbon {
     /// Plugin Manager). Clamps the active tab so it stays in range.
     pub fn set_modules(&mut self, modules: Vec<Box<dyn CadModule>>) {
         self.modules = modules;
-        self.code_tabs.clear();
         self.push_user_modules();
         self.forget_qat_looks();
         if self.active >= self.modules.len() {
