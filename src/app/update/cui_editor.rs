@@ -497,14 +497,16 @@ impl OpenCADStudio {
                 self.with_cui_draft(|app| {
                     use crate::ui::cui::changes::{revert, Part};
                     let below = app.cui.below_user().clone();
-                    // The elements first, then an entry of one that stays.
-                    let (entries, elements): (Vec<&Part>, Vec<&Part>) =
+                    // The elements first, then an entry of one that stays,
+                    // the last and deepest first.
+                    let (mut entries, elements): (Vec<&Part>, Vec<&Part>) =
                         unchecked.iter().partition(|p| matches!(p, Part::Child(..)));
+                    crate::ui::cui::changes::revert_order(&mut entries);
                     app.edit_cui(|user, _| {
                         for part in &elements {
                             revert(user, &below, part);
                         }
-                        for part in entries.iter().rev() {
+                        for part in &entries {
                             if let Part::Child(parent, _) = part {
                                 if !unchecked.contains(parent.as_ref()) {
                                     revert(user, &below, part);
@@ -829,75 +831,13 @@ impl OpenCADStudio {
                 state.area = area;
                 state.tree_menu = None;
             }
-            Msg::TreeMenu(target) => {
-                let select = match &target {
-                    TreeTarget::Group | TreeTarget::Partial(_) | TreeTarget::RibbonNode(..) => None,
-                    TreeTarget::Toolbar(alias) => Some(Msg::SelectToolbar(alias.clone())),
-                    TreeTarget::ToolbarItem(alias, index) => {
-                        Some(Msg::SelectItem(alias.clone(), *index))
-                    }
-                    TreeTarget::Menu(path) => Some(Msg::SelectMenu(path.clone())),
-                    TreeTarget::QatItem(index) => Some(Msg::SelectQat(*index)),
-                    TreeTarget::WsRoot => {
-                        state.ws_pick = None;
-                        state.node = Node::Workspaces;
-                        None
-                    }
-                    TreeTarget::WsEntry(_) | TreeTarget::WsNode(..) | TreeTarget::WsItem(..) => {
-                        Some(Msg::Ws(WsEdit::Select(target.clone())))
-                    }
-                    // The Available tools' rows: picked there, not dragged.
-                    TreeTarget::FileGroup(_) | TreeTarget::Toolbox(_) => {
-                        state.tools_pick = Some(target.clone());
-                        state.toolbox_draft = None;
-                        state.command_pick = None;
-                        None
-                    }
-                    TreeTarget::Tool(id) => {
-                        state.command_pick = Some(id.clone());
-                        state.tools_pick = None;
-                        None
-                    }
-                    target => Some(Msg::Ribbon(
-                        crate::ui::window::cui_editor::ribbon::RibbonEdit::Select(target.clone()),
-                    )),
-                };
-                state.list = None;
-                state.tree_menu = Some(target);
-                if let Some(select) = select {
-                    let _ = self.update_cui_node(select);
-                }
-            }
+            Msg::TreeMenu(target) => self.cui_tree_menu(target),
             Msg::FoldTree(key) => {
                 if !state.folded.remove(&key) {
                     state.folded.insert(key);
                 }
             }
-            Msg::Reveal(target) => {
-                use crate::ui::window::cui_editor::ribbon::RibbonEdit;
-                let (node, select) = match &target {
-                    TreeTarget::Toolbar(alias) => {
-                        (Node::Toolbars, Msg::SelectToolbar(alias.clone()))
-                    }
-                    TreeTarget::Menu(path) => (Node::Menus, Msg::SelectMenu(path.clone())),
-                    TreeTarget::RibbonTab(_) => (
-                        Node::RibbonTabs,
-                        Msg::Ribbon(RibbonEdit::Select(target.clone())),
-                    ),
-                    TreeTarget::RibbonPanel(_) => (
-                        Node::RibbonPanels,
-                        Msg::Ribbon(RibbonEdit::Select(target.clone())),
-                    ),
-                    _ => return Ok(Task::none()),
-                };
-                state.tree_menu = None;
-                let _ = self.update_cui_node(Msg::Node(node));
-                let _ = self.update_cui_node(select);
-                // The opened row may be below the tree's view.
-                return Ok(crate::ui::kit::reveal_picked(
-                    crate::ui::window::cui_editor::tree::TREE_ID,
-                ));
-            }
+            Msg::Reveal(target) => return Ok(self.cui_reveal(target)),
             Msg::MenuClose => state.tree_menu = None,
             Msg::ManageCheck(part, keep) => {
                 if keep {
@@ -1008,6 +948,75 @@ impl OpenCADStudio {
         Ok(Task::none())
     }
 
+    /// A right-click on a tree row: the row is picked and its menu opens.
+    fn cui_tree_menu(&mut self, target: TreeTarget) {
+        let Some(state) = self.cui_editor.as_mut() else {
+            return;
+        };
+        let select = match &target {
+            TreeTarget::Group | TreeTarget::Partial(_) | TreeTarget::RibbonNode(..) => None,
+            TreeTarget::Toolbar(alias) => Some(Msg::SelectToolbar(alias.clone())),
+            TreeTarget::ToolbarItem(alias, index) => Some(Msg::SelectItem(alias.clone(), *index)),
+            TreeTarget::Menu(path) => Some(Msg::SelectMenu(path.clone())),
+            TreeTarget::QatItem(index) => Some(Msg::SelectQat(*index)),
+            TreeTarget::WsRoot => {
+                state.ws_pick = None;
+                state.node = Node::Workspaces;
+                None
+            }
+            TreeTarget::WsEntry(_) | TreeTarget::WsNode(..) | TreeTarget::WsItem(..) => {
+                Some(Msg::Ws(WsEdit::Select(target.clone())))
+            }
+            // The Available tools' rows: picked there, not dragged.
+            TreeTarget::FileGroup(_) | TreeTarget::Toolbox(_) => {
+                state.tools_pick = Some(target.clone());
+                state.toolbox_draft = None;
+                state.command_pick = None;
+                None
+            }
+            TreeTarget::Tool(id) => {
+                state.command_pick = Some(id.clone());
+                state.tools_pick = None;
+                None
+            }
+            target => Some(Msg::Ribbon(
+                crate::ui::window::cui_editor::ribbon::RibbonEdit::Select(target.clone()),
+            )),
+        };
+        state.list = None;
+        state.tree_menu = Some(target);
+        if let Some(select) = select {
+            let _ = self.update_cui_node(select);
+        }
+    }
+
+    /// Open `target` on its page, picked and scrolled into view (a
+    /// double-click on a row that stands for it elsewhere).
+    fn cui_reveal(&mut self, target: TreeTarget) -> Task<Message> {
+        let Some(state) = self.cui_editor.as_mut() else {
+            return Task::none();
+        };
+        use crate::ui::window::cui_editor::ribbon::RibbonEdit;
+        let (node, select) = match &target {
+            TreeTarget::Toolbar(alias) => (Node::Toolbars, Msg::SelectToolbar(alias.clone())),
+            TreeTarget::Menu(path) => (Node::Menus, Msg::SelectMenu(path.clone())),
+            TreeTarget::RibbonTab(_) => (
+                Node::RibbonTabs,
+                Msg::Ribbon(RibbonEdit::Select(target.clone())),
+            ),
+            TreeTarget::RibbonPanel(_) => (
+                Node::RibbonPanels,
+                Msg::Ribbon(RibbonEdit::Select(target.clone())),
+            ),
+            _ => return Task::none(),
+        };
+        state.tree_menu = None;
+        let _ = self.update_cui_node(Msg::Node(node));
+        let _ = self.update_cui_node(select);
+        // The opened row may be below the tree's view.
+        crate::ui::kit::reveal_picked(crate::ui::window::cui_editor::tree::TREE_ID)
+    }
+
     /// OK in a tree dialog: the title or tool it asked for is added; an
     /// empty answer keeps the dialog open.
     fn cui_dialog_ok(&mut self) -> Task<Message> {
@@ -1106,7 +1115,9 @@ impl OpenCADStudio {
             Dialog::PickTab(name, at, Some(id)) => self.ws_pick_tab_ok(&name, at, &id),
             Dialog::PickTab(name, at, None) => state.dialog = Some(Dialog::PickTab(name, at, None)),
             Dialog::PickPanel(tab, at, Some(alias)) => self.ribbon_pick_panel_ok(tab, at, &alias),
-            Dialog::PickPanel(tab, at, None) => state.dialog = Some(Dialog::PickPanel(tab, at, None)),
+            Dialog::PickPanel(tab, at, None) => {
+                state.dialog = Some(Dialog::PickPanel(tab, at, None))
+            }
             Dialog::ImportWorkspaces(import) => self.with_cui_draft(|app| app.ws_import(&import)),
             Dialog::ConfirmWorkspace(index) => {
                 state.dialog = Some(Dialog::ConfirmWorkspace(index));

@@ -60,22 +60,36 @@ impl OpenCADStudio {
             }
             _ => {}
         }
-        // Its Tabs or Panels node unfolds too, in whichever file's group.
-        let node = match &target {
-            Some(TreeTarget::RibbonTab(_) | TreeTarget::RibbonTabPanel(..)) => {
-                Some(Node::RibbonTabs)
+        // Its Tabs or Panels node unfolds too, in its file's group.
+        let shown = match &target {
+            Some(TreeTarget::RibbonTab(alias) | TreeTarget::RibbonTabPanel(alias, _)) => {
+                Some((Node::RibbonTabs, alias))
             }
-            Some(TreeTarget::RibbonPanel(_) | TreeTarget::PanelPart(..)) => {
-                Some(Node::RibbonPanels)
+            Some(TreeTarget::RibbonPanel(alias) | TreeTarget::PanelPart(alias, _)) => {
+                Some((Node::RibbonPanels, alias))
             }
             _ => None,
         };
-        if let Some(node) = node {
-            let end = format!(":{}", node.key());
-            let prefix = crate::ui::window::cui_editor::tree::fold_key("node:");
+        if let Some((node, alias)) = shown {
+            let group = state
+                .draft
+                .as_ref()
+                .and_then(|draft| {
+                    draft.cui.partials().iter().find(|file| {
+                        if node == Node::RibbonTabs {
+                            file.ribbon_tab(alias).is_some()
+                        } else {
+                            file.ribbon_panel(alias).is_some()
+                        }
+                    })
+                })
+                .map_or("", |file| file.group.as_str());
             state
                 .folded
-                .retain(|key| !(key.starts_with(&prefix) && key.ends_with(&end)));
+                .remove(&crate::ui::window::cui_editor::tree::fold_key(&format!(
+                    "node:{group}:{}",
+                    node.key()
+                )));
         }
         state.ribbon_pick = target;
         state.list = None;
@@ -624,36 +638,7 @@ impl OpenCADStudio {
             }
             RibbonEdit::Delete => {
                 self.close_ribbon_menu();
-                let others = self.other_cui_files();
-                let others: Vec<&CuiFile> = others.iter().collect();
-                let done = match picked.clone() {
-                    Some(TreeTarget::TabRuleTab(key, index)) => self
-                        .edit_cui(|user, resolved| {
-                            let rule = crate::ui::cui::ribbon::ContextRule::from_key(&key);
-                            er::remove_tab_from_rule(user, resolved, &rule, index)
-                        })
-                        .is_some(),
-                    Some(TreeTarget::RibbonPanel(alias)) => self
-                        .edit_cui(|user, resolved| {
-                            er::delete_panel(user, resolved, &others, &alias)
-                        })
-                        .is_some(),
-                    Some(TreeTarget::RibbonTab(alias)) => self
-                        .edit_cui(|user, _| er::delete_tab(user, &others, &alias))
-                        .is_some(),
-                    Some(TreeTarget::RibbonTabPanel(tab, index)) => self
-                        .edit_cui(|user, resolved| {
-                            er::tab_remove_panel(user, resolved, &tab, index)
-                        })
-                        .is_some(),
-                    Some(TreeTarget::PanelPart(alias, part)) => self
-                        .edit_cui(|user, resolved| er::delete_part(user, resolved, &alias, &part))
-                        .is_some(),
-                    _ => false,
-                };
-                if done {
-                    self.set_ribbon_pick(None);
-                }
+                self.ribbon_delete(picked);
             }
             RibbonEdit::Duplicate => {
                 self.close_ribbon_menu();
@@ -696,44 +681,7 @@ impl OpenCADStudio {
             }
             RibbonEdit::Paste => {
                 self.close_ribbon_menu();
-                let clip = self.cui_editor.as_ref().and_then(|s| s.ribbon_clip.clone());
-                match (clip, picked) {
-                    (Some(RibbonClip::Panel(panel)), Some(TreeTarget::RibbonTab(tab))) => {
-                        // A panel of the user's goes on the tab; a copied
-                        // shipped one is made first.
-                        let alias = if self.cui.resolved().ribbon_panel(&panel.alias).is_some() {
-                            Some(panel.alias.clone())
-                        } else {
-                            self.edit_cui(|user, resolved| {
-                                Ok(er::add_panel_copy(user, resolved, &panel))
-                            })
-                        };
-                        if let Some(alias) = alias {
-                            if let Some(index) = self.edit_cui(|user, resolved| {
-                                er::tab_add_panel(user, resolved, &tab, &alias, None)
-                            }) {
-                                self.set_ribbon_pick(Some(TreeTarget::RibbonTabPanel(tab, index)));
-                            }
-                        }
-                    }
-                    (Some(RibbonClip::Panel(panel)), _) => {
-                        if let Some(alias) = self.edit_cui(|user, resolved| {
-                            Ok(er::add_panel_copy(user, resolved, &panel))
-                        }) {
-                            self.set_ribbon_pick(Some(TreeTarget::RibbonPanel(alias)));
-                        }
-                    }
-                    (Some(RibbonClip::Item(item)), picked) => {
-                        if let Some((alias, part)) = picked_part(picked.as_ref()) {
-                            if let Some(new) = self.edit_cui(|user, resolved| {
-                                er::insert_item(user, resolved, &alias, part.as_ref(), item)
-                            }) {
-                                self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
-                            }
-                        }
-                    }
-                    (None, _) => {}
-                }
+                self.ribbon_paste(picked);
             }
             RibbonEdit::Move(up) => {
                 self.close_ribbon_menu();
@@ -763,6 +711,76 @@ impl OpenCADStudio {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Delete the picked tab, panel, part or state's tab.
+    fn ribbon_delete(&mut self, picked: Option<TreeTarget>) {
+        let others = self.other_cui_files();
+        let others: Vec<&CuiFile> = others.iter().collect();
+        let done = match picked.clone() {
+            Some(TreeTarget::TabRuleTab(key, index)) => self
+                .edit_cui(|user, resolved| {
+                    let rule = crate::ui::cui::ribbon::ContextRule::from_key(&key);
+                    er::remove_tab_from_rule(user, resolved, &rule, index)
+                })
+                .is_some(),
+            Some(TreeTarget::RibbonPanel(alias)) => self
+                .edit_cui(|user, resolved| er::delete_panel(user, resolved, &others, &alias))
+                .is_some(),
+            Some(TreeTarget::RibbonTab(alias)) => self
+                .edit_cui(|user, _| er::delete_tab(user, &others, &alias))
+                .is_some(),
+            Some(TreeTarget::RibbonTabPanel(tab, index)) => self
+                .edit_cui(|user, resolved| er::tab_remove_panel(user, resolved, &tab, index))
+                .is_some(),
+            Some(TreeTarget::PanelPart(alias, part)) => self
+                .edit_cui(|user, resolved| er::delete_part(user, resolved, &alias, &part))
+                .is_some(),
+            _ => false,
+        };
+        if done {
+            self.set_ribbon_pick(None);
+        }
+    }
+
+    /// Paste the copied panel or item at the picked row.
+    fn ribbon_paste(&mut self, picked: Option<TreeTarget>) {
+        let clip = self.cui_editor.as_ref().and_then(|s| s.ribbon_clip.clone());
+        match (clip, picked) {
+            (Some(RibbonClip::Panel(panel)), Some(TreeTarget::RibbonTab(tab))) => {
+                // A panel of the user's goes on the tab; a copied
+                // shipped one is made first.
+                let alias = if self.cui.resolved().ribbon_panel(&panel.alias).is_some() {
+                    Some(panel.alias.clone())
+                } else {
+                    self.edit_cui(|user, resolved| Ok(er::add_panel_copy(user, resolved, &panel)))
+                };
+                if let Some(alias) = alias {
+                    if let Some(index) = self.edit_cui(|user, resolved| {
+                        er::tab_add_panel(user, resolved, &tab, &alias, None)
+                    }) {
+                        self.set_ribbon_pick(Some(TreeTarget::RibbonTabPanel(tab, index)));
+                    }
+                }
+            }
+            (Some(RibbonClip::Panel(panel)), _) => {
+                if let Some(alias) =
+                    self.edit_cui(|user, resolved| Ok(er::add_panel_copy(user, resolved, &panel)))
+                {
+                    self.set_ribbon_pick(Some(TreeTarget::RibbonPanel(alias)));
+                }
+            }
+            (Some(RibbonClip::Item(item)), picked) => {
+                if let Some((alias, part)) = picked_part(picked.as_ref()) {
+                    if let Some(new) = self.edit_cui(|user, resolved| {
+                        er::insert_item(user, resolved, &alias, part.as_ref(), item)
+                    }) {
+                        self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
+                    }
+                }
+            }
+            (None, _) => {}
         }
     }
 
@@ -796,7 +814,6 @@ impl OpenCADStudio {
             _ => self.commit_ribbon_draft(),
         }
         let picked = self.ribbon_pick();
-        let keytip = matches!(edit, RibbonEdit::KeyTip(_));
         match edit {
             RibbonEdit::Select(target) => self.set_ribbon_pick(Some(target)),
             RibbonEdit::Fold(key) => {
@@ -821,6 +838,36 @@ impl OpenCADStudio {
             | RibbonEdit::Copy
             | RibbonEdit::Paste
             | RibbonEdit::Move(_) => self.ribbon_part_edit(edit, picked),
+            RibbonEdit::TreeName(_)
+            | RibbonEdit::Title(_)
+            | RibbonEdit::KeyTip(_)
+            | RibbonEdit::Launcher(_)
+            | RibbonEdit::State(_)
+            | RibbonEdit::ItemKeyTip(_)
+            | RibbonEdit::ToolTitle(_)
+            | RibbonEdit::Name(_)
+            | RibbonEdit::Command(_)
+            | RibbonEdit::Cli(_)
+            | RibbonEdit::Help(_)
+            | RibbonEdit::SmallImage(_)
+            | RibbonEdit::LargeImage(_) => self.ribbon_text_edit(edit, picked),
+            RibbonEdit::AddPick(_)
+            | RibbonEdit::PickPanel(_)
+            | RibbonEdit::PanelPicked(_)
+            | RibbonEdit::InsertRow
+            | RibbonEdit::Collapse(_)
+            | RibbonEdit::Style(_)
+            | RibbonEdit::Behavior(_)
+            | RibbonEdit::Control(_) => return self.ribbon_menu_edit(edit, picked),
+            RibbonEdit::Draft(..) | RibbonEdit::Commit => {}
+        }
+        Task::none()
+    }
+
+    /// A typed field of the picked tab, panel, button or command.
+    fn ribbon_text_edit(&mut self, edit: RibbonEdit, picked: Option<TreeTarget>) {
+        let keytip = matches!(edit, RibbonEdit::KeyTip(_));
+        match edit {
             RibbonEdit::TreeName(text) => match picked {
                 Some(TreeTarget::RibbonTab(alias)) => {
                     self.edit_cui(|user, resolved| {
@@ -880,6 +927,44 @@ impl OpenCADStudio {
                     });
                 }
             }
+            // A button's own label (a split button's text); its command's
+            // name, macro, help and pictures for every place that uses it.
+            RibbonEdit::State(text) => {
+                self.edit_picked_tool(|tool| tool.toggle = Some(text.trim().to_string()), None);
+            }
+            RibbonEdit::ItemKeyTip(text) => {
+                let text = text.trim().to_uppercase();
+                if matches!(picked, Some(TreeTarget::PanelPart(_, Part::Entry(..)))) {
+                    self.edit_picked_tool(|tool| tool.keytip = text, None);
+                } else {
+                    self.edit_picked_panel_item(|item| match item {
+                        PanelItem::Button { tool, .. } => tool.keytip = text,
+                        PanelItem::Split(split) => split.keytip = text,
+                        _ => {}
+                    });
+                }
+            }
+            RibbonEdit::ToolTitle(text) => {
+                self.edit_picked_tool(|tool| tool.label = text.clone(), Some(text.clone()))
+            }
+            RibbonEdit::Name(text) => self.edit_picked_command(|command| command.name = text),
+            RibbonEdit::Command(text) => self.edit_picked_command(|command| command.macro_ = text),
+            RibbonEdit::Cli(text) => self.edit_picked_command(|command| command.cli = text),
+            RibbonEdit::Help(text) => self.edit_picked_command(|command| command.help = text),
+            RibbonEdit::SmallImage(text) => {
+                self.edit_picked_command(|command| command.small = Image::from_attr(&text))
+            }
+            RibbonEdit::LargeImage(text) => {
+                self.edit_picked_command(|command| command.large = Image::from_attr(&text))
+            }
+            _ => {}
+        }
+    }
+
+    /// A pick from a right-click menu or a dialog: what to add, where, and
+    /// how a panel or button looks.
+    fn ribbon_menu_edit(&mut self, edit: RibbonEdit, picked: Option<TreeTarget>) -> Task<Message> {
+        match edit {
             RibbonEdit::AddPick(kind) => {
                 self.close_ribbon_menu();
                 if let Some(state) = self.cui_editor.as_mut() {
@@ -941,36 +1026,6 @@ impl OpenCADStudio {
                 });
                 self.close_ribbon_menu();
             }
-            // A button's own label (a split button's text); its command's
-            // name, macro, help and pictures for every place that uses it.
-            RibbonEdit::State(text) => {
-                self.edit_picked_tool(|tool| tool.toggle = Some(text.trim().to_string()), None);
-            }
-            RibbonEdit::ItemKeyTip(text) => {
-                let text = text.trim().to_uppercase();
-                if matches!(picked, Some(TreeTarget::PanelPart(_, Part::Entry(..)))) {
-                    self.edit_picked_tool(|tool| tool.keytip = text, None);
-                } else {
-                    self.edit_picked_panel_item(|item| match item {
-                        PanelItem::Button { tool, .. } => tool.keytip = text,
-                        PanelItem::Split(split) => split.keytip = text,
-                        _ => {}
-                    });
-                }
-            }
-            RibbonEdit::ToolTitle(text) => {
-                self.edit_picked_tool(|tool| tool.label = text.clone(), Some(text.clone()))
-            }
-            RibbonEdit::Name(text) => self.edit_picked_command(|command| command.name = text),
-            RibbonEdit::Command(text) => self.edit_picked_command(|command| command.macro_ = text),
-            RibbonEdit::Cli(text) => self.edit_picked_command(|command| command.cli = text),
-            RibbonEdit::Help(text) => self.edit_picked_command(|command| command.help = text),
-            RibbonEdit::SmallImage(text) => {
-                self.edit_picked_command(|command| command.small = Image::from_attr(&text))
-            }
-            RibbonEdit::LargeImage(text) => {
-                self.edit_picked_command(|command| command.large = Image::from_attr(&text))
-            }
             RibbonEdit::Behavior(behavior) => {
                 self.edit_picked_panel_item(|item| {
                     if let PanelItem::Split(split) = item {
@@ -987,7 +1042,7 @@ impl OpenCADStudio {
                 });
                 self.close_ribbon_menu();
             }
-            RibbonEdit::Draft(..) | RibbonEdit::Commit => {}
+            _ => {}
         }
         Task::none()
     }

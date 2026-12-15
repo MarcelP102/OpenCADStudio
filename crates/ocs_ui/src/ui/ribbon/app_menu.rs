@@ -7,12 +7,12 @@ use iced::widget::button;
 use iced::{Background, Border, Color, Element, Padding, Theme};
 
 use super::{minimize::MINIMIZE_MENU_ID, Ribbon};
-use crate::ui::icons;
 use crate::ui::message::Message;
-use crate::ui::messages::FileOpenMsg;
-use crate::ui::messages::PanelsMsg;
+use crate::ui::icons;
 use crate::ui::style::chrome;
 use crate::ui::wrap_bar::PosReport;
+use crate::ui::messages::PanelsMsg;
+use crate::ui::messages::FileOpenMsg;
 
 /// The application menu's dropdown id.
 pub const APP_MENU_ID: &str = "APP_MENU";
@@ -57,9 +57,7 @@ impl Ribbon {
             )
         };
         let logo = button(logo)
-            .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
-                APP_MENU_ID.to_string(),
-            )))
+            .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(APP_MENU_ID.to_string())))
             .padding(padding)
             .style(move |theme: &Theme, status| {
                 // A pointer on it outlines it and lifts its fill a little.
@@ -113,28 +111,15 @@ impl Ribbon {
             items.push(Item::Heading(
                 crate::tr!("ribbon-menu", "recent-drawings").to_uppercase(),
             ));
-            items.extend(
-                recent
-                    .iter()
-                    .take(RECENT_LIMIT)
-                    .enumerate()
-                    .map(|(i, path)| {
-                        let name = path
-                            .file_name()
-                            .map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy())
-                            .into_owned();
-                        Item::new(
-                            name,
-                            Message::FileOpen(FileOpenMsg::OpenRecent(path.clone())),
-                        )
-                        .icon(if i < pinned {
-                            icons::PIN_ACTIVE
-                        } else {
-                            icons::DOC
-                        })
-                        .tip(path.display().to_string())
-                    }),
-            );
+            items.extend(recent.iter().take(RECENT_LIMIT).enumerate().map(|(i, path)| {
+                let name = path
+                    .file_name()
+                    .map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy())
+                    .into_owned();
+                Item::new(name, Message::FileOpen(FileOpenMsg::OpenRecent(path.clone())))
+                    .icon(if i < pinned { icons::PIN_ACTIVE } else { icons::DOC })
+                    .tip(path.display().to_string())
+            }));
         }
         // The kit menu, at least as wide as it always was.
         let width = menu::width(&items).max(MENU_W);
@@ -171,7 +156,12 @@ pub(super) fn commands() -> [(&'static [u8], String, &'static str, &'static str)
             "SAVEAS",
         ),
         // Closes the active drawing (#4435).
-        (icons::CLOSE, crate::t!("Close").into_owned(), "", "CLOSE"),
+        (
+            icons::CLOSE,
+            crate::t!("Close").into_owned(),
+            "",
+            "CLOSE",
+        ),
         (
             icons::DOC,
             crate::t!("Export PDF").into_owned(),
@@ -194,4 +184,5 @@ pub(super) fn commands() -> [(&'static [u8], String, &'static str, &'static str)
 }
 
 #[cfg(test)]
-mod tests {}
+mod tests {
+}

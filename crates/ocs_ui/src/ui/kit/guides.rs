@@ -48,7 +48,7 @@ impl Guides {
             let mut out = vec![0_u64; lines.depths.len()];
             let mut open = 0_u64;
             for (i, &depth) in lines.depths.iter().enumerate().rev() {
-                let depth = u32::from(depth.min(63));
+                let depth = u32::from(depth.min(62));
                 out[i] = open;
                 // Rows deeper than this one end at it.
                 open &= (1_u64 << (depth + 1)) - 1;
@@ -137,7 +137,7 @@ impl<M> Widget<M, Theme, Renderer> for RowLines {
         let even = |v: f32| v + (v.rem_euclid(2.0));
         let x_of =
             |level: u16| (r.x + km::CELL_PAD_X + (f32::from(level) - 0.5) * km::INDENT).floor();
-        let mut down = |dot: &mut dyn FnMut(f32, f32), x: f32, from: f32, to: f32| {
+        let down = |dot: &mut dyn FnMut(f32, f32), x: f32, from: f32, to: f32| {
             let mut y = even(from);
             while y < to {
                 dot(x, y);

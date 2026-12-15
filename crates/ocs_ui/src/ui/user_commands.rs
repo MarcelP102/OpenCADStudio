@@ -167,8 +167,7 @@ impl Shown {
 
     /// Whether `command` has this one's name and pictures.
     fn looks_like(&self, command: &UserCommand) -> bool {
-        self.command.name == command.name
-            && self.command.icon == command.icon
+        self.command.name == command.name && self.command.icon == command.icon
     }
 
     /// The picture for `size`.
@@ -181,6 +180,19 @@ thread_local! {
     // The window is drawn and the settings change on one thread.
     static SHOWN: RefCell<Vec<Shown>> = const { RefCell::new(Vec::new()) };
     static BY_ART: RefCell<FxHashMap<usize, usize>> = RefCell::new(FxHashMap::default());
+    /// The pictures of the letters a tool shows for its image, by their
+    /// text: one per abbreviation the user gives, so few.
+    static LETTERS: RefCell<FxHashMap<String, &'static [u8]>> = RefCell::new(FxHashMap::default());
+}
+
+/// The picture of letters `key`, made by `make` the first time and kept
+/// for the session, as the drawing code holds pictures as `&'static`.
+pub fn letters_picture(key: &str, make: impl FnOnce() -> String) -> &'static [u8] {
+    LETTERS.with_borrow_mut(|made| {
+        *made
+            .entry(key.to_string())
+            .or_insert_with(|| Box::leak(make().into_bytes().into_boxed_slice()))
+    })
 }
 
 /// Make `commands` the user's commands.
@@ -340,7 +352,8 @@ mod tests {
     /// Without a file that can be read the letters stand in.
     #[test]
     fn a_missing_picture_falls_back() {
-        let png = crate::ui::user_icons::tests::pixels(33, [33, 1, 2, 255], ::image::ImageFormat::Png);
+        let png =
+            crate::ui::user_icons::tests::pixels(33, [33, 1, 2, 255], ::image::ImageFormat::Png);
         let kept = user_icons::store(&png).expect("kept");
         let shown = |icon: Option<String>| {
             Shown::new(&UserCommand {
@@ -361,12 +374,25 @@ mod tests {
     #[test]
     fn settings_with_two_pictures_keep_one() {
         let read = |text: &str| serde_json::from_str::<UserCommand>(text).unwrap().icon;
-        assert_eq!(read(r#"{"name":"A","icon_small":"s.png","icon_large":"l.png"}"#).as_deref(), Some("l.png"));
-        assert_eq!(read(r#"{"name":"A","icon_small":"s.png"}"#).as_deref(), Some("s.png"));
+        assert_eq!(
+            read(r#"{"name":"A","icon_small":"s.png","icon_large":"l.png"}"#).as_deref(),
+            Some("l.png")
+        );
+        assert_eq!(
+            read(r#"{"name":"A","icon_small":"s.png"}"#).as_deref(),
+            Some("s.png")
+        );
         assert_eq!(read(r#"{"name":"A"}"#), None);
-        let command = UserCommand { name: "A".into(), icon: Some("p.svg".into()), ..Default::default() };
+        let command = UserCommand {
+            name: "A".into(),
+            icon: Some("p.svg".into()),
+            ..Default::default()
+        };
         let text = serde_json::to_string(&command).unwrap();
-        assert!(!text.contains("icon_small") && !text.contains("icon_large"), "{text}");
+        assert!(
+            !text.contains("icon_small") && !text.contains("icon_large"),
+            "{text}"
+        );
         assert_eq!(serde_json::from_str::<UserCommand>(&text).unwrap(), command);
     }
 

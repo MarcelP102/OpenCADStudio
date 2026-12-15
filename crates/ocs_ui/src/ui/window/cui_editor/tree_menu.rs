@@ -59,23 +59,10 @@ fn partial_items() -> Vec<Item> {
     ]
 }
 
-pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
-    let page = super::ribbon::menu_items(ctx, target)
-        .or_else(|| super::workspaces::menu_items(ctx, target));
-    if let Some(items) = page {
-        // Every page's main-file row loads or starts a partial file first.
-        if !matches!(target, TreeTarget::Group | TreeTarget::WsRoot) {
-            return items;
-        }
-        let mut out = partial_items();
-        if !items.is_empty() {
-            out.push(Item::Separator);
-            out.extend(items);
-        }
-        return out;
-    }
+/// The right-click menu of a row of the Available tools: a file, a toolbox
+/// or a tool.
+fn tools_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
     match target {
-        // The Available tools' rows (see `tools`).
         TreeTarget::FileGroup(group) => {
             let mut out = vec![
                 item!("load-partial", Msg::LoadPartial),
@@ -110,29 +97,60 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
             out.push(item!("delete", Msg::DeleteTool(id.clone())));
             out
         }
+        _ => Vec::new(),
+    }
+}
+
+/// What a file's row appends on the page shown: a toolbar, a menu, a
+/// right-click menu, or (the main file's) a Quick Access Toolbar entry;
+/// `into` names a partial file.
+fn append_items(ctx: &Ctx<'_>, into: Option<String>, out: &mut Vec<Item>) {
+    match ctx.state.node {
+        Node::Toolbars => {
+            out.push(Item::Separator);
+            out.push(item!(dialog "append-toolbar", title_dialog(TitleFor::Toolbar(into))));
+        }
+        Node::Menus => {
+            out.push(Item::Separator);
+            out.push(item!(dialog "append-menu", title_dialog(TitleFor::Menu(into))));
+        }
+        Node::Qat if into.is_none() => {
+            out.push(Item::Separator);
+            out.push(item!(dialog "append-tool", add_tool()));
+            out.push(item!("append-control", Msg::AppendControl));
+            out.push(item!("append-separator", Msg::AppendSeparator));
+        }
+        Node::ShortcutMenus => {
+            out.push(Item::Separator);
+            out.push(item!(dialog "append-context-menu", append_context_menu(into)));
+        }
+        _ => {}
+    }
+}
+
+pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
+    let page = super::ribbon::menu_items(ctx, target)
+        .or_else(|| super::workspaces::menu_items(ctx, target));
+    if let Some(items) = page {
+        // Every page's main-file row loads or starts a partial file first.
+        if !matches!(target, TreeTarget::Group | TreeTarget::WsRoot) {
+            return items;
+        }
+        let mut out = partial_items();
+        if !items.is_empty() {
+            out.push(Item::Separator);
+            out.extend(items);
+        }
+        return out;
+    }
+    match target {
+        // The Available tools' rows (see `tools`).
+        TreeTarget::FileGroup(_) | TreeTarget::Toolbox(_) | TreeTarget::Tool(_) => {
+            tools_items(ctx, target)
+        }
         TreeTarget::Group => {
             let mut out = partial_items();
-            match ctx.state.node {
-                Node::Toolbars => {
-                    out.push(Item::Separator);
-                    out.push(item!(dialog "append-toolbar", title_dialog(TitleFor::Toolbar(None))));
-                }
-                Node::Menus => {
-                    out.push(Item::Separator);
-                    out.push(item!(dialog "append-menu", title_dialog(TitleFor::Menu(None))));
-                }
-                Node::Qat => {
-                    out.push(Item::Separator);
-                    out.push(item!(dialog "append-tool", add_tool()));
-                    out.push(item!("append-control", Msg::AppendControl));
-                    out.push(item!("append-separator", Msg::AppendSeparator));
-                }
-                Node::ShortcutMenus => {
-                    out.push(Item::Separator);
-                    out.push(item!(dialog "append-context-menu", append_context_menu(None)));
-                }
-                _ => {}
-            }
+            append_items(ctx, None, &mut out);
             out
         }
         // A partial file: unload it, or load or start another.
@@ -143,25 +161,9 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
                     msg(Msg::UnloadPartial(group.clone())),
                 ),
                 Item::Separator,
-                item!("load-partial", Msg::LoadPartial),
-                item!("new-partial", Msg::NewPartial),
             ];
-            let into = Some(group.clone());
-            match ctx.state.node {
-                Node::Toolbars => {
-                    out.push(Item::Separator);
-                    out.push(item!(dialog "append-toolbar", title_dialog(TitleFor::Toolbar(into))));
-                }
-                Node::Menus => {
-                    out.push(Item::Separator);
-                    out.push(item!(dialog "append-menu", title_dialog(TitleFor::Menu(into))));
-                }
-                Node::ShortcutMenus => {
-                    out.push(Item::Separator);
-                    out.push(item!(dialog "append-context-menu", append_context_menu(into)));
-                }
-                _ => {}
-            }
+            out.extend(partial_items());
+            append_items(ctx, Some(group.clone()), &mut out);
             out
         }
         TreeTarget::Toolbar(alias) => {

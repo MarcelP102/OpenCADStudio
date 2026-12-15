@@ -2,9 +2,6 @@
 //! the file): drawn with a small pixel font as an SVG, so it stays sharp
 //! at 16 px and shows wherever a picture does.
 
-use std::cell::RefCell;
-use std::collections::HashMap;
-
 /// The longest abbreviation.
 pub const MAX: usize = 3;
 
@@ -115,13 +112,6 @@ pub fn svg(text: &str) -> String {
     )
 }
 
-thread_local! {
-    /// The pictures made so far, by their text: kept for the session, as
-    /// the drawing code holds pictures as `&'static` bytes. One for each
-    /// abbreviation the user gives, so few.
-    static MADE: RefCell<HashMap<String, &'static [u8]>> = RefCell::new(HashMap::new());
-}
-
 /// The picture of abbreviation `text`; `None` when it has no letter the
 /// font draws.
 pub fn picture(text: &str) -> Option<&'static [u8]> {
@@ -129,10 +119,8 @@ pub fn picture(text: &str) -> Option<&'static [u8]> {
     if key.is_empty() {
         return None;
     }
-    Some(MADE.with_borrow_mut(|made| {
-        *made
-            .entry(key.clone())
-            .or_insert_with(|| Box::leak(svg(&key).into_bytes().into_boxed_slice()))
+    Some(crate::ui::user_commands::letters_picture(&key, || {
+        svg(&key)
     }))
 }
 

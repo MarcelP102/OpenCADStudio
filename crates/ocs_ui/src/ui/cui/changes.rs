@@ -691,6 +691,59 @@ fn command_changes(cui: &Cui, out: &mut Vec<Change>) {
     }
 }
 
+/// `entries` (changes inside an element) in the order they go back: the
+/// last first and the deepest first, numbers counted as numbers
+/// (`rows/10` after `rows/2`), so one put back moves none still to go.
+pub fn revert_order(entries: &mut [&Part]) {
+    #[derive(PartialEq, Eq, PartialOrd, Ord)]
+    enum Bit<'s> {
+        Text(&'s str),
+        Number(u64),
+    }
+    fn bits(id: &str) -> Vec<Bit<'_>> {
+        let mut out = Vec::new();
+        let mut rest = id;
+        while !rest.is_empty() {
+            let digits = rest
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(rest.len());
+            if digits > 0 {
+                out.push(Bit::Number(rest[..digits].parse().unwrap_or(u64::MAX)));
+                rest = &rest[digits..];
+            } else {
+                let text = rest
+                    .find(|c: char| c.is_ascii_digit())
+                    .unwrap_or(rest.len());
+                out.push(Bit::Text(&rest[..text]));
+                rest = &rest[text..];
+            }
+        }
+        out
+    }
+    fn path(part: &Part) -> Vec<Vec<Bit<'_>>> {
+        match part {
+            Part::Child(parent, id) => {
+                let mut out = path(parent);
+                out.push(bits(id));
+                out
+            }
+            _ => Vec::new(),
+        }
+    }
+    entries.sort_by(|a, b| {
+        let (pa, pb) = (path(a), path(b));
+        // The element's own key first, so entries of one element stay together.
+        let root = |p: &Part| {
+            let mut at = p;
+            while let Part::Child(parent, _) = at {
+                at = parent;
+            }
+            format!("{at:?}")
+        };
+        root(b).cmp(&root(a)).then_with(|| pb.cmp(&pa))
+    });
+}
+
 /// Take the user's change to `part` back out of the user's file: the
 /// element is as the main and partial files (`below`) have it again (or
 /// gone, when it was the user's own); one entry of it goes back alone. A
@@ -727,118 +780,7 @@ fn children(cui: &Cui, part: &Part) -> Vec<Change> {
     let (below, user) = (cui.below_user(), cui.user());
     let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
     match part {
-        Part::Workspace(name) => {
-            let Some(now) = user.workspaces.iter().find(|w| same(&w.name, name)) else {
-                return Vec::new();
-            };
-            let before = below
-                .workspaces
-                .iter()
-                .find(|w| same(w.uid(), now.uid()) || same(&w.name, &now.name));
-            let refs = |w: Option<&super::Workspace>, tabs: bool| -> Vec<super::WsRef> {
-                w.and_then(|w| {
-                    if tabs {
-                        w.ribbon_tabs.clone()
-                    } else {
-                        w.menus.clone()
-                    }
-                })
-                .unwrap_or_default()
-            };
-            let menu_title = |id: &str| {
-                below.menu(id).or_else(|| user.menu(id)).map_or_else(
-                    || id.to_string(),
-                    |m| super::command::plain_name(&m.title).replace('&', ""),
-                )
-            };
-            let tab_title = |id: &str| {
-                below
-                    .ribbon_tab(id)
-                    .or_else(|| user.ribbon_tab(id))
-                    .map_or_else(|| id.to_string(), |t| t.title.clone())
-            };
-            let ref_props = |b: Option<&super::WsRef>, n: &super::WsRef| {
-                vec![prop(
-                    "prop-display",
-                    b.map(|b| yes_no(b.display)),
-                    yes_no(n.display),
-                )]
-            };
-            let mut out = list_children(
-                part,
-                ("menus", Some("ws-menus")),
-                &refs(before, false),
-                &refs(Some(now), false),
-                |r| r.id.to_lowercase(),
-                |r| menu_title(&r.id),
-                ref_props,
-            );
-            out.extend(list_children(
-                part,
-                ("toolbars", Some("ws-toolbars")),
-                before.map_or(&[][..], |w| w.toolbars.as_slice()),
-                &now.toolbars,
-                |t| t.alias.to_lowercase(),
-                |t| {
-                    below
-                        .toolbar(&t.alias)
-                        .or_else(|| user.toolbar(&t.alias))
-                        .map_or_else(
-                            || t.alias.clone(),
-                            |t| crate::ui::toolbars::button::title(&t.title),
-                        )
-                },
-                |b, n| {
-                    let pos = |t: &super::WorkspaceToolbar| t.pos.key().to_string();
-                    vec![
-                        prop(
-                            "prop-display",
-                            b.map(|b| yes_no(b.display)),
-                            yes_no(n.display),
-                        ),
-                        prop("prop-position", b.map(pos), pos(n)),
-                        prop("prop-x", b.map(|b| b.x.to_string()), n.x.to_string()),
-                        prop("prop-y", b.map(|b| b.y.to_string()), n.y.to_string()),
-                    ]
-                },
-            ));
-            out.extend(list_children(
-                part,
-                ("panels", Some("ws-panels")),
-                before.map_or(&[][..], |w| w.panels.as_slice()),
-                &now.panels,
-                |p| p.id.to_lowercase(),
-                |p| {
-                    if p.title.trim().is_empty() {
-                        p.id.clone()
-                    } else {
-                        p.title.clone()
-                    }
-                },
-                |b, n| {
-                    let display = |p: &super::WsPanel| format!("{:?}", p.display).to_lowercase();
-                    let state = |p: &super::WsPanel| {
-                        p.state
-                            .map(|s| format!("{s:?}").to_lowercase())
-                            .unwrap_or_default()
-                    };
-                    vec![
-                        prop("prop-display", b.map(display), display(n)),
-                        prop("ws-state", b.map(state), state(n)),
-                    ]
-                },
-            ));
-            out.extend(list_children(
-                part,
-                ("tabs", Some("ws-ribbon")),
-                &refs(before, true),
-                &refs(Some(now), true),
-                |r| r.id.to_lowercase(),
-                |r| tab_title(&r.id),
-                ref_props,
-            ));
-            out
-        }
+        Part::Workspace(name) => workspace_children(below, user, part, name),
         Part::Toolbar(alias) => match user.toolbar(alias) {
             Some(now) => list_children(
                 part,
@@ -944,6 +886,122 @@ fn children(cui: &Cui, part: &Part) -> Vec<Change> {
         },
         _ => Vec::new(),
     }
+}
+
+/// The menus, toolbars, panels and tabs of workspace `name` (`part`),
+/// `user`'s against `below`'s.
+fn workspace_children(below: &CuiFile, user: &CuiFile, part: &Part, name: &str) -> Vec<Change> {
+    let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
+    let Some(now) = user.workspaces.iter().find(|w| same(&w.name, name)) else {
+        return Vec::new();
+    };
+    let before = below
+        .workspaces
+        .iter()
+        .find(|w| same(w.uid(), now.uid()) || same(&w.name, &now.name));
+    let refs = |w: Option<&super::Workspace>, tabs: bool| -> Vec<super::WsRef> {
+        w.and_then(|w| {
+            if tabs {
+                w.ribbon_tabs.clone()
+            } else {
+                w.menus.clone()
+            }
+        })
+        .unwrap_or_default()
+    };
+    let menu_title = |id: &str| {
+        below.menu(id).or_else(|| user.menu(id)).map_or_else(
+            || id.to_string(),
+            |m| super::command::plain_name(&m.title).replace('&', ""),
+        )
+    };
+    let tab_title = |id: &str| {
+        below
+            .ribbon_tab(id)
+            .or_else(|| user.ribbon_tab(id))
+            .map_or_else(|| id.to_string(), |t| t.title.clone())
+    };
+    let ref_props = |b: Option<&super::WsRef>, n: &super::WsRef| {
+        vec![prop(
+            "prop-display",
+            b.map(|b| yes_no(b.display)),
+            yes_no(n.display),
+        )]
+    };
+    let mut out = list_children(
+        part,
+        ("menus", Some("ws-menus")),
+        &refs(before, false),
+        &refs(Some(now), false),
+        |r| r.id.to_lowercase(),
+        |r| menu_title(&r.id),
+        ref_props,
+    );
+    out.extend(list_children(
+        part,
+        ("toolbars", Some("ws-toolbars")),
+        before.map_or(&[][..], |w| w.toolbars.as_slice()),
+        &now.toolbars,
+        |t| t.alias.to_lowercase(),
+        |t| {
+            below
+                .toolbar(&t.alias)
+                .or_else(|| user.toolbar(&t.alias))
+                .map_or_else(
+                    || t.alias.clone(),
+                    |t| crate::ui::toolbars::button::title(&t.title),
+                )
+        },
+        |b, n| {
+            let pos = |t: &super::WorkspaceToolbar| t.pos.key().to_string();
+            vec![
+                prop(
+                    "prop-display",
+                    b.map(|b| yes_no(b.display)),
+                    yes_no(n.display),
+                ),
+                prop("prop-position", b.map(pos), pos(n)),
+                prop("prop-x", b.map(|b| b.x.to_string()), n.x.to_string()),
+                prop("prop-y", b.map(|b| b.y.to_string()), n.y.to_string()),
+            ]
+        },
+    ));
+    out.extend(list_children(
+        part,
+        ("panels", Some("ws-panels")),
+        before.map_or(&[][..], |w| w.panels.as_slice()),
+        &now.panels,
+        |p| p.id.to_lowercase(),
+        |p| {
+            if p.title.trim().is_empty() {
+                p.id.clone()
+            } else {
+                p.title.clone()
+            }
+        },
+        |b, n| {
+            let display = |p: &super::WsPanel| format!("{:?}", p.display).to_lowercase();
+            let state = |p: &super::WsPanel| {
+                p.state
+                    .map(|s| format!("{s:?}").to_lowercase())
+                    .unwrap_or_default()
+            };
+            vec![
+                prop("prop-display", b.map(display), display(n)),
+                prop("ws-state", b.map(state), state(n)),
+            ]
+        },
+    ));
+    out.extend(list_children(
+        part,
+        ("tabs", Some("ws-ribbon")),
+        &refs(before, true),
+        &refs(Some(now), true),
+        |r| r.id.to_lowercase(),
+        |r| tab_title(&r.id),
+        ref_props,
+    ));
+    out
 }
 
 /// The entries of one list of an element's, `before` against `now`: those
@@ -1445,10 +1503,12 @@ fn revert_panel_child(user: &mut CuiFile, below: &CuiFile, parent: &Part, id: &s
         return;
     };
     if let Some(row) = last.strip_prefix("rows/") {
-        let (Some(now), Some(before)) = (rows_at(&mut panel.rows, path), rows_at(&mut was, path))
-        else {
+        let Some(now) = rows_at(&mut panel.rows, path) else {
             return;
         };
+        // In a sub-panel that was not there before: no rows before.
+        let mut none = Vec::new();
+        let before = rows_at(&mut was, path).unwrap_or(&mut none);
         if let Some(index) = row.strip_prefix('-').and_then(|i| i.parse::<usize>().ok()) {
             if let Some(row) = before.get(index) {
                 now.insert(index.min(now.len()), row.clone());
@@ -1940,6 +2000,67 @@ mod tests {
         // As Manage does: in the file as loaded, ids filled in.
         let mut back = cui.user().clone();
         for part in [&removed.part, &change.children[1].part, &added.part] {
+            revert(&mut back, main_cui(), part);
+        }
+        assert_eq!(back.ribbon_panels[0], shipped);
+    }
+
+    /// Many changes of one panel go back together, as Manage's OK does:
+    /// rows past the tenth, and rows in a sub-panel of an added row.
+    #[test]
+    fn a_panels_changes_go_back_together_in_any_number() {
+        use crate::ui::cui::ribbon::{ButtonStyle, PanelItem, PanelRow};
+        use crate::ui::cui::Tool;
+        let shipped = main_cui()
+            .ribbon_panels
+            .first()
+            .cloned()
+            .expect("a shipped panel");
+        let button = |title: &str| PanelItem::Button {
+            tool: Tool {
+                title: title.into(),
+                command: format!("^C^C_{title}"),
+                ..Tool::default()
+            },
+            style: ButtonStyle::SmallWithText,
+        };
+        let row = |items: Vec<PanelItem>| PanelRow {
+            items,
+            title: String::new(),
+        };
+        let mut panel = shipped.clone();
+        for n in 0..12 {
+            panel.rows.push(row(vec![button(&format!("B{n}"))]));
+        }
+        panel.rows.push(row(vec![PanelItem::SubPanel(vec![
+            row(vec![button("S1")]),
+            row(vec![button("S2")]),
+        ])]));
+        let user = CuiFile {
+            ribbon_panels: vec![panel],
+            ..CuiFile::default()
+        };
+        let cui = Cui::new(main_cui().clone(), Vec::new(), user);
+        let list = changes(&cui);
+        let change = list
+            .iter()
+            .find(|c| c.part == Part::RibbonPanel(shipped.alias.clone()))
+            .expect("the panel listed");
+        fn all<'c>(change: &'c Change, out: &mut Vec<&'c Part>) {
+            for child in &change.children {
+                out.push(&child.part);
+                all(child, out);
+            }
+        }
+        let mut parts = Vec::new();
+        all(change, &mut parts);
+        assert!(parts.len() > 13, "{parts:?}");
+        // In the order they were listed (the set Manage keeps sorts them
+        // as text): put in order, each still finds its row.
+        parts.sort_by_key(|part| format!("{part:?}"));
+        revert_order(&mut parts);
+        let mut back = cui.user().clone();
+        for part in parts {
             revert(&mut back, main_cui(), part);
         }
         assert_eq!(back.ribbon_panels[0], shipped);

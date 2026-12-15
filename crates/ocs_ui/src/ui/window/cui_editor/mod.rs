@@ -848,51 +848,6 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
             .collect(),
     );
     let head = page_head(&ctx, tab);
-    let tree = well(
-        scrollable(tree::view(&ctx))
-            .id(iced::widget::Id::new(tree::TREE_ID))
-            .height(Length::Fill),
-        trees_h,
-    );
-    // The Command List's head stays put; its rows scroll, and only those in
-    // view are built (see `tools::list`).
-    let list = scrollable(tools::list(&ctx))
-        .id(iced::widget::Id::new(tools::LIST_ID))
-        .on_scroll(|viewport| {
-            msg(Msg::ListScroll(
-                viewport.absolute_offset().y,
-                viewport.bounds().height,
-            ))
-        })
-        .height(Length::Fill);
-    let available = well(
-        column![tools::head(&ctx), list].spacing(km::FORM_BUTTON_GAP),
-        trees_h,
-    );
-    let props = well(
-        scrollable(container(props::view(&ctx)).padding(km::FORM_TILE_PAD)).height(Length::Fill),
-        props_h,
-    );
-    // The picked toolbar or panel as it shows, in a box of its own beside
-    // the properties.
-    let below: Element<'a, Message> = match preview(&ctx) {
-        Some(preview) => row![
-            props,
-            well(
-                scrollable(container(preview).padding(km::FORM_TILE_PAD))
-                    .direction(scrollable::Direction::Both {
-                        vertical: scrollable::Scrollbar::default(),
-                        horizontal: scrollable::Scrollbar::default(),
-                    })
-                    .height(Length::Fill),
-                props_h,
-            ),
-        ]
-        .spacing(km::FORM_BUTTON_GAP)
-        .height(props_h)
-        .into(),
-        None => props,
-    };
     let error: Element<'a, Message> = match (&state.error, &state.note) {
         (Some(error), _) => kit::form::hint(error.clone(), true),
         (None, Some(note)) => kit::form::hint(note.clone(), false),
@@ -903,13 +858,10 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
     let content = match page(&ctx, trees_h) {
         // The keys and the aliases: a page of rows in place of the trees.
         Some(page) => column![page, error],
-        None => column![
-            row![tree, available]
-                .spacing(km::FORM_BUTTON_GAP)
-                .height(trees_h),
-            below,
-            error,
-        ],
+        None => {
+            let (trees, below) = lists(&ctx, trees_h, props_h);
+            column![trees, below, error]
+        }
     }
     .spacing(km::FORM_BUTTON_GAP)
     .height(fill_h);
@@ -975,6 +927,65 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         })
         .unwrap_or_else(none);
     iced::widget::stack![body, preview, menu, ask].into()
+}
+
+/// The trees side by side (the page's and the Available tools), and below
+/// them the picked element's properties beside its preview.
+fn lists<'a>(
+    ctx: &Ctx<'a>,
+    trees_h: Length,
+    props_h: Length,
+) -> (Element<'a, Message>, Element<'a, Message>) {
+    let tree = well(
+        scrollable(tree::view(ctx))
+            .id(iced::widget::Id::new(tree::TREE_ID))
+            .height(Length::Fill),
+        trees_h,
+    );
+    // The Command List's head stays put; its rows scroll, and only those in
+    // view are built (see `tools::list`).
+    let list = scrollable(tools::list(ctx))
+        .id(iced::widget::Id::new(tools::LIST_ID))
+        .on_scroll(|viewport| {
+            msg(Msg::ListScroll(
+                viewport.absolute_offset().y,
+                viewport.bounds().height,
+            ))
+        })
+        .height(Length::Fill);
+    let available = well(
+        column![tools::head(ctx), list].spacing(km::FORM_BUTTON_GAP),
+        trees_h,
+    );
+    let props = well(
+        scrollable(container(props::view(ctx)).padding(km::FORM_TILE_PAD)).height(Length::Fill),
+        props_h,
+    );
+    // The picked toolbar or panel as it shows, in a box of its own beside
+    // the properties.
+    let below: Element<'a, Message> = match preview(ctx) {
+        Some(preview) => row![
+            props,
+            well(
+                scrollable(container(preview).padding(km::FORM_TILE_PAD))
+                    .direction(scrollable::Direction::Both {
+                        vertical: scrollable::Scrollbar::default(),
+                        horizontal: scrollable::Scrollbar::default(),
+                    })
+                    .height(Length::Fill),
+                props_h,
+            ),
+        ]
+        .spacing(km::FORM_BUTTON_GAP)
+        .height(props_h)
+        .into(),
+        None => props,
+    };
+    let trees = row![tree, available]
+        .spacing(km::FORM_BUTTON_GAP)
+        .height(trees_h)
+        .into();
+    (trees, below)
 }
 
 /// The page's title and what it is for; the search and the File menu on

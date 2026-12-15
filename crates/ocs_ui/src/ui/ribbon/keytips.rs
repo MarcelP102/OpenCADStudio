@@ -18,17 +18,17 @@ use iced::{
 };
 
 use super::{draw_panel, extras, Ribbon};
+use crate::ui::message::Message;
 use crate::modules::panel_extras::{
     DIMENSION_LAUNCHER, LEADER_LAUNCHER, MTED_PARAGRAPH_LAUNCHER, TABLE_LAUNCHER, TEXT_LAUNCHER,
     XREF_LAUNCHER,
 };
 use crate::modules::{RibbonItem, ToolDef};
-use crate::ui::message::Message;
-use crate::ui::messages::HistoryMsg;
-use crate::ui::messages::PanelsMsg;
-use crate::ui::ribbon::RibbonMsg;
-use crate::ui::window::xref_manager::XrefMsg;
 use crate::ui::wrap_bar::{fresh_bounds, PosReport};
+use crate::ui::window::xref_manager::XrefMsg;
+use crate::ui::ribbon::RibbonMsg;
+use crate::ui::messages::PanelsMsg;
+use crate::ui::messages::HistoryMsg;
 
 /// Key tip input, from the keyboard listener or automation.
 #[derive(Debug, Clone)]
@@ -235,11 +235,7 @@ pub fn key_pressed(
             .filter(|ch| ch.is_alphanumeric())
             // A dotted capital I (Turkish layouts) types the code letter I.
             .map(|ch| if ch == 'İ' { 'I' } else { ch })
-            .map(|ch| {
-                Message::Ribbon(RibbonMsg::KeyTip(KeyTipInput::Char(
-                    ch.to_uppercase().collect(),
-                )))
-            }),
+            .map(|ch| Message::Ribbon(RibbonMsg::KeyTip(KeyTipInput::Char(ch.to_uppercase().collect())))),
         _ => None,
     })
 }
@@ -320,11 +316,9 @@ pub(super) fn made_code(title: &str, taken: &[String]) -> String {
     candidates.extend((1..=9).map(|n| format!("{first}{n}")));
     candidates.extend((1..).take(99).map(|n| format!("U{n}")));
     let free = |code: &String| {
-        !taken.iter().any(|t| {
-            t.eq_ignore_ascii_case(code)
-                || t.starts_with(code.as_str())
-                || code.starts_with(t.as_str())
-        })
+        !taken
+            .iter()
+            .any(|t| t.eq_ignore_ascii_case(code) || t.starts_with(code.as_str()) || code.starts_with(t.as_str()))
     };
     candidates
         .into_iter()
@@ -823,9 +817,7 @@ fn dropdown_tip(scope: &str, id: &'static str) -> Tip {
         anchor: id.to_string(),
         target: id.into(),
         code: code(scope, id).map(str::to_string),
-        action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
-            id.to_string(),
-        ))),
+        action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string()))),
     }
 }
 
@@ -973,14 +965,16 @@ impl Ribbon {
         // The user's tabs without a KeyTip of their own get one made from
         // their title.
         let mut taken: Vec<String> = tips.iter().filter_map(|t| t.code.clone()).collect();
-        for (tip, (_, module)) in
-            tips.iter_mut()
-                .zip(self.modules.iter().enumerate().filter(|(index, module)| {
+        for (tip, (_, module)) in tips.iter_mut().zip(
+            self.modules
+                .iter()
+                .enumerate()
+                .filter(|(index, module)| {
                     module.id() != "layout"
                         && !self.contextual_off(module.id())
                         && !self.tab_hidden(*index)
-                }))
-        {
+                }),
+        ) {
             if tip.code.is_none() && super::user_tabs::is_user_tab(module.id()) {
                 let code = made_code(&crate::t!(module.title()), &taken);
                 taken.push(code.clone());
@@ -1000,11 +994,7 @@ impl Ribbon {
             return Vec::new();
         }
         use super::qat::{QAT_SWITCH_ID, QAT_UI_ID};
-        let open = |id: &str| {
-            Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
-                id.to_string(),
-            )))
-        };
+        let open = |id: &str| Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())));
         let codes = qat_codes(&self.layout.qat);
         self.layout
             .qat
@@ -1119,9 +1109,7 @@ impl Ribbon {
                 anchor: collapsed,
                 target: group.title.into(),
                 code: code(scope, group.title).map(str::to_string),
-                action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonPanel(
-                    group.title.to_string(),
-                ))),
+                action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonPanel(group.title.to_string()))),
             };
             let key = extras::panel_key(scope, group.title);
             // The panel's dialog launcher, with or without a slide-out.
@@ -1151,9 +1139,7 @@ impl Ribbon {
                 anchor: id.to_string(),
                 target: group.title.into(),
                 code: code(scope, group.title).map(str::to_string),
-                action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
-                    id.to_string(),
-                ))),
+                action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string()))),
             };
             // In the open flyout the code reaches the slide-out.
             if was_collapsed && self.collapsed_open.as_deref() != Some(group.title) {
@@ -1202,9 +1188,7 @@ impl Ribbon {
                     code(open, cmd).map_or_else(|| (position + 1).to_string(), str::to_string),
                 ),
                 action: if submenu {
-                    Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
-                        cmd.to_string(),
-                    )))
+                    Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(cmd.to_string())))
                 } else {
                     Action::Run(Message::DropdownSelectItem { dropdown_id, cmd })
                 },
@@ -1226,8 +1210,7 @@ impl Ribbon {
 
     /// Whether a button of any tab has tool id `id`.
     pub fn has_tool(&self, id: &str) -> bool {
-        (0..self.modules.len())
-            .any(|index| self.module_tips(index).iter().any(|tip| tip.target == id))
+        (0..self.modules.len()).any(|index| self.module_tips(index).iter().any(|tip| tip.target == id))
     }
 
     /// What clicking button `button` (its anchor or target, as the `all`
@@ -1302,10 +1285,7 @@ impl Ribbon {
             .into_iter()
             .filter_map(|tip| {
                 let code = tip.code?;
-                let dropdown = matches!(
-                    tip.action,
-                    Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(_)))
-                );
+                let dropdown = matches!(tip.action, Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(_))));
                 // A collapsed panel's title is centred in a wider box: its
                 // text width places the code beside the words.
                 let title_w = if tip.anchor.starts_with(COLLAPSED_PREFIX) {
@@ -1805,9 +1785,9 @@ fn pill_candidates(
 
 #[cfg(test)]
 mod tests {
+    use crate::ui::messages::PanelsMsg;
     use super::super::layout::{default_qat, QatBuiltin, QatItem, RibbonLayout};
     use super::{qat_codes, Ribbon};
-    use crate::ui::messages::PanelsMsg;
 
     fn some(list: &[&str]) -> Vec<Option<String>> {
         list.iter().map(|code| Some(code.to_string())).collect()

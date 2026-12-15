@@ -77,6 +77,10 @@ impl Ribbon {
         shown: impl Fn(&str) -> bool,
     ) {
         let active_id = self.modules.get(self.active).map(|module| module.id());
+        // The toggles are counted afresh: one no longer on the ribbon is
+        // not worked out any more (the app lights them again next update).
+        self.toggle_states.borrow_mut().clear();
+        self.toggles_on = 0;
         self.user_panels = panels.to_vec();
         self.shipped_cui = tabs
             .iter()
@@ -505,6 +509,10 @@ mod tests {
         if let PanelItem::Button { tool, .. } = &mut a.rows[0].items[0] {
             tool.toggle = Some("$(if,$(getvar,GRIDMODE),!.)".into());
         }
+        // A toggle taken off the ribbon is no longer worked out.
+        ribbon.set_user_ribbon(&[tab("Mine", &["a"])], &[a.clone()], |_| true);
+        ribbon.set_user_ribbon(&[tab("Mine", &["a"])], &[panel("a")], |_| true);
+        assert!(ribbon.toggle_states().is_empty());
         ribbon.set_user_ribbon(&[tab("Mine", &["a"])], &[a], |_| true);
         assert_eq!(ribbon.toggle_states(), ["$(if,$(getvar,GRIDMODE),!.)"]);
         let index = ribbon.user_tab_index("Mine").expect("shown");
