@@ -178,16 +178,19 @@ pub(super) fn drop_target<'a>(
     row: Element<'a, Message>,
     target: TreeTarget,
 ) -> Element<'a, Message> {
-    let area = iced::widget::mouse_area(row);
-    let Some(look) = drag_look(ctx.state.drag.as_ref(), &target) else {
-        return area.into();
-    };
-    let look = if look {
-        iced::mouse::Interaction::Grabbing
-    } else {
-        iced::mouse::Interaction::NotAllowed
-    };
-    crate::ui::kit::pointer_look(area.on_release(msg(Msg::DropOn(target))), look)
+    // Always the same shape, so the row keeps its state as a drag starts.
+    let mut area = iced::widget::mouse_area(row);
+    let look = drag_look(ctx.state.drag.as_ref(), &target).map(|on| {
+        if on {
+            iced::mouse::Interaction::Grabbing
+        } else {
+            iced::mouse::Interaction::NotAllowed
+        }
+    });
+    if look.is_some() {
+        area = area.on_release(msg(Msg::DropOn(target)));
+    }
+    crate::ui::kit::pointer_look(area, look)
 }
 
 /// How the pointer looks over row `target` while `drag` is on: `true`
@@ -410,6 +413,10 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
                 None => row.view(),
             });
             if !node_open {
+                // The states come after Panels, also while it is folded.
+                if node == Node::RibbonPanels && group.is_none() {
+                    super::ribbon::state_rows(ctx, rows);
+                }
                 continue;
             }
         }

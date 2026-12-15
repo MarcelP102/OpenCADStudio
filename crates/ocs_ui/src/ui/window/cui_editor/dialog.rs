@@ -448,10 +448,16 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
             .on_move(|at| msg(Msg::DialogMove(at)))
             .on_release(msg(Msg::DialogDrop))
             .interaction(iced::mouse::Interaction::Grabbing);
-        // Over the dialog's own rows too.
-        return crate::ui::kit::pointer_look(layer, iced::mouse::Interaction::Grabbing);
     }
-    layer.into()
+    // Over the dialog's own rows too; always wrapped, so they keep their
+    // state.
+    crate::ui::kit::pointer_look(
+        layer,
+        ctx.state
+            .dialog_grab
+            .is_some()
+            .then_some(iced::mouse::Interaction::Grabbing),
+    )
 }
 
 /// A popover of the window, moved by its head.

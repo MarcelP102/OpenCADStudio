@@ -10,14 +10,16 @@ use iced::{Element, Event, Length, Rectangle, Size, Theme, Vector};
 
 struct Look<'a> {
     content: Element<'a, Message>,
-    look: mouse::Interaction,
+    look: Option<mouse::Interaction>,
 }
 
 /// `content`, showing `look` while the pointer is over it. A part inside
 /// that shows `NotAllowed` keeps it, unless `look` is `NotAllowed` too.
+/// `None` leaves the content's own pointer: wrap always, so the content
+/// keeps its state (a scroll place) when a drag starts or ends.
 pub fn pointer_look<'a>(
     content: impl Into<Element<'a, Message>>,
-    look: mouse::Interaction,
+    look: Option<mouse::Interaction>,
 ) -> Element<'a, Message> {
     Element::new(Look {
         content: content.into(),
@@ -94,10 +96,9 @@ impl Widget<Message, Theme, iced::Renderer> for Look<'_> {
             viewport,
             renderer,
         );
-        if cursor.is_over(layout.bounds()) {
-            shown(self.look, inner)
-        } else {
-            inner
+        match self.look {
+            Some(look) if cursor.is_over(layout.bounds()) => shown(look, inner),
+            _ => inner,
         }
     }
 

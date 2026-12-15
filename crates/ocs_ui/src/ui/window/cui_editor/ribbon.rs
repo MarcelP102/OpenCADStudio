@@ -392,9 +392,6 @@ pub fn tree_rows<'a>(
                     ));
                 }
             }
-            if group.is_none() {
-                state_rows(ctx, out);
-            }
         }
         Node::RibbonPanels => {
             for panel in own_panels(ctx, group) {
@@ -438,6 +435,10 @@ pub fn tree_rows<'a>(
         }
         _ => {}
     }
+    // After Panels, a node of its own, as Tabs and Panels are.
+    if node == Node::RibbonPanels && group.is_none() {
+        state_rows(ctx, out);
+    }
 }
 
 macro_rules! item {
@@ -448,11 +449,11 @@ macro_rules! item {
 
 /// The Contextual Tab States: each state, and the tabs that show while it
 /// holds; a tab dragged onto a state shows for it too.
-fn state_rows<'a>(ctx: &Ctx<'a>, out: &mut Vec<Element<'a, Message>>) {
+pub(super) fn state_rows<'a>(ctx: &Ctx<'a>, out: &mut Vec<Element<'a, Message>>) {
     let open = ctx.state.open_ribbon.contains(STATES_KEY);
     out.push(
         tree_row(crate::tr!("cui", "contextual-states"))
-            .depth(2)
+            .depth(1)
             .fold(open, edit(RibbonEdit::Fold(STATES_KEY.to_string())))
             .view(),
     );
@@ -464,7 +465,7 @@ fn state_rows<'a>(ctx: &Ctx<'a>, out: &mut Vec<Element<'a, Message>>) {
         let target = TreeTarget::TabRule(key.clone());
         out.push(super::tree::drop_target(
             ctx,
-            row_line(ctx, rule.label(), 3, target.clone()).view(),
+            row_line(ctx, rule.label(), 2, target.clone()).view(),
             target,
         ));
         let tabs = ctx
@@ -478,7 +479,7 @@ fn state_rows<'a>(ctx: &Ctx<'a>, out: &mut Vec<Element<'a, Message>>) {
                 |t| crate::ui::toolbars::button::title(t.tree_title()),
             );
             out.push(
-                row_line(ctx, label, 4, TreeTarget::TabRuleTab(key.clone(), index))
+                row_line(ctx, label, 3, TreeTarget::TabRuleTab(key.clone(), index))
                     .on_double_click(msg(Msg::Reveal(TreeTarget::RibbonTab(alias.clone()))))
                     .view(),
             );
