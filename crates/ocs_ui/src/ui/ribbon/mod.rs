@@ -439,6 +439,9 @@ pub struct Ribbon {
     toggles_on: Vec<bool>,
     /// The user's panels as the ribbon draws them, with their tab's id.
     user_built: Vec<(&'static str, user_panel::Built)>,
+    /// The key tips the customization gives the tabs that come with OCS,
+    /// their panels and buttons, by (scope, target) (`keytips::cui_codes`).
+    shipped_codes: CodeMap,
     /// Whether the tabs that come with OCS are on the ribbon; off only in
     /// tests that want their own tabs alone (`with_modules_alone`).
     cui_tabs: bool,
@@ -654,6 +657,9 @@ fn position_ribbon_dropdown<'a>(
 use crate::ui::cui::ribbon::ContextRule;
 
 /// The tabs that come with OCS for each state.
+/// Key tip codes by (scope, target), see `keytips::cui_codes`.
+type CodeMap = HashMap<(String, String), String>;
+
 fn default_context_tabs() -> Vec<(ContextRule, Vec<&'static str>)> {
     vec![
         (ContextRule::TextEdit, vec!["text_editor"]),
@@ -739,6 +745,7 @@ impl Ribbon {
             toggles_on: Vec::new(),
             user_built: Vec::new(),
             cui_tabs: true,
+            shipped_codes: CodeMap::default(),
             shipped_cui: Vec::new(),
             context_tabs: default_context_tabs(),
             option_lists: Default::default(),

@@ -202,6 +202,7 @@ impl Ribbon {
     /// slide-out and launcher included; one the user reshaped is drawn as
     /// a panel of the user's, into `built`.
     fn read_shipped_tabs(&mut self, built: &mut Vec<(&'static str, super::user_panel::Built)>) {
+        self.shipped_codes.clear();
         if !self.cui_tabs {
             return;
         }
@@ -221,6 +222,7 @@ impl Ribbon {
                 continue;
             };
             let id = self.name(&module);
+            super::keytips::tab_code_into(&mut self.shipped_codes, id, &tab.keytip);
             let title = match (tab.title.trim(), main.ribbon_tab(&tab.alias)) {
                 ("", Some(shipped)) if !shipped.title.trim().is_empty() => {
                     self.name(&shipped.title)
@@ -239,6 +241,7 @@ impl Ribbon {
                 let Some(def) = found else {
                     continue;
                 };
+                super::keytips::cui_codes(id, &def, &mut self.shipped_codes);
                 match self.native_panel(&def, id) {
                     Some(group) => groups.push(group),
                     None => {

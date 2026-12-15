@@ -475,7 +475,7 @@ fn image_icon(image: Option<&Image>, intern: Intern<'_>) -> Option<IconKind> {
 }
 
 /// The command line `tool` runs, without the cancels in front.
-fn run_line(tool: &Tool) -> &str {
+pub(super) fn run_line(tool: &Tool) -> &str {
     let mut text = tool.command.trim();
     while let Some(rest) = text.strip_prefix("^C").or_else(|| text.strip_prefix("^c")) {
         text = rest;
@@ -493,9 +493,9 @@ fn tool_text(tool: &Tool) -> &str {
 }
 
 fn tool_def(tool: &Tool, intern: Intern<'_>) -> Option<ToolDef> {
-    // The ribbon's own buttons take their key tips from its table; one
-    // with a key tip of its own is drawn as the user's.
-    if !tool.keytip.is_empty() || tool.toggle.is_some() {
+    // A toggle is drawn as the user's (the ribbon's own buttons have
+    // none); key tips are read beside (`keytips::cui_codes`).
+    if tool.toggle.is_some() {
         return None;
     }
     let command = run_line(tool);
@@ -600,7 +600,7 @@ fn sub_to_item(rows: &[PanelRow], intern: Intern<'_>) -> Option<RibbonItem> {
 }
 
 fn split_to_item(split: &SplitDef, intern: Intern<'_>) -> Option<RibbonItem> {
-    if !split.keytip.is_empty() || split.tools.iter().any(|t| t.toggle.is_some()) {
+    if split.tools.iter().any(|t| t.toggle.is_some()) {
         return None;
     }
     let items: Vec<_> = split.tools.iter().map(|t| listed(t, intern)).collect();

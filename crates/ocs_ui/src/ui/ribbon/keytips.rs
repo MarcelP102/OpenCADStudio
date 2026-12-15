@@ -297,7 +297,6 @@ pub fn pointer_pressed() {
     clear_alt_alone();
 }
 
-/// Codes of the ribbon tabs, by module id.
 /// A code made from `title` that clashes with none of `taken` (neither is
 /// the start of the other): its first letter, another of its letters, its
 /// first two, or its first letter and a digit.
@@ -324,24 +323,6 @@ pub(super) fn made_code(title: &str, taken: &[String]) -> String {
         .into_iter()
         .find(free)
         .unwrap_or_else(|| format!("{first}0"))
-}
-
-fn tab_code(module: &str) -> Option<&'static str> {
-    Some(match module {
-        "draw" => "H",
-        "parametric" => "PA",
-        "model" => "3D",
-        "insert" => "IN",
-        "annotate" => "AN",
-        "view" => "VI",
-        "manage" => "MA",
-        "block_editor" => "BE",
-        "text_editor" => "TE",
-        // The reference keeps these panels on its Home tab; here they have
-        // a tab of their own, reached with C.
-        "civil" => "C",
-        _ => return None,
-    })
 }
 
 /// Quick-access buttons with the number the reference toolbar gives the same
@@ -402,426 +383,144 @@ pub(super) fn qat_codes(items: &[super::layout::QatItem]) -> Vec<Option<String>>
         .collect()
 }
 
-/// Reference codes as (scope, target, code). In a tab's scope (its module id)
-/// the target is a tool id, a dropdown id or a group title; a group title's
-/// code opens the panel's slide-out or, while the panel is collapsed, its
-/// flyout. In a dropdown's or slide-out's scope the target is an item's
-/// command. When two buttons share a code the earlier entry runs, as the
-/// reference's command for that code.
-const CODES: &[(&str, &str, &str)] = &[
-    // Draw (the reference Home tab).
-    ("draw", "Draw", "DW"),
-    ("draw", "LINE", "LI"),
-    ("draw", "PLINE", "PL"),
-    ("draw", "CIRCLE", "CI"),
-    ("draw", "ARC", "AR"),
-    ("draw", "SHAPES", "RE"),
-    ("draw", "ELLIPSE", "EL"),
-    ("draw", "HATCH", "HA"),
-    ("SHAPES", "RECT", "RE"),
-    ("SHAPES", "POLY", "PO"),
-    ("HATCH", "HATCH", "HA"),
-    ("HATCH", "GRADIENT", "GR"),
-    ("HATCH", "BOUNDARY", "BO"),
-    ("draw_extension", "SPLINE", "SF"),
-    ("draw_extension", "SPLINECV", "SC"),
-    ("draw_extension", "XLINE", "XL"),
-    ("draw_extension", "RAY", "RA"),
-    ("draw_extension", "DIVIDE", "DI"),
-    ("draw_extension", "MEASURE", "ME"),
-    ("draw_extension", "REGION", "RG"),
-    ("draw_extension", "HELIX", "HE"),
-    ("draw_extension", "DONUT", "DO"),
-    ("draw_extension", "MULTIPOINT", "MP"),
-    ("draw", "Modify", "MD"),
-    ("draw", "MOVE", "MO"),
-    ("draw", "COPY", "CO"),
-    ("draw", "STRETCH", "ST"),
-    ("draw", "ROTATE", "RO"),
-    ("draw", "MIRROR", "MI"),
-    ("draw", "SCALE", "SC"),
-    ("draw", "trim_extend", "TR"),
-    ("draw", "fillet_chamfer", "FI"),
-    ("draw", "array_type", "AY"),
-    ("draw", "ERASE", "ER"),
-    ("draw", "EXPLODE", "EX"),
-    ("draw", "OFFSET", "OF"),
-    ("modify_extension", "SETBYLAYER", "SL"),
-    ("modify_extension", "LENGTHEN", "LE"),
-    ("modify_extension", "PEDIT", "EP"),
-    ("modify_extension", "SPLINEDIT", "ES"),
-    ("modify_extension", "HATCHEDIT", "EH"),
-    ("modify_extension", "ALIGN", "AL"),
-    ("modify_extension", "BREAK", "BR"),
-    ("modify_extension", "BREAKATPOINT", "BP"),
-    ("modify_extension", "JOIN", "JO"),
-    ("modify_extension", "REVERSE", "RV"),
-    ("modify_extension", "NCOPY", "CN"),
-    ("modify_extension", "DRAWORDER_FRONT", "DR"),
-    ("draw", "Annotation", "AN"),
-    ("draw", "ANNOTATION_TEXT", "MT"),
-    ("draw", "ANNOTATION_DIMENSIONS", "DI"),
-    ("draw", "ANNOTATION_LEADER", "ML"),
-    ("draw", "Layers", "LL"),
-    ("draw", "LAYERS", "LP"),
+/// Codes of the widgets a CUI file gives no key tip (the lists of layers,
+/// styles and properties, the text height box, the xref fading switch and
+/// the dialog launchers), as (scope, target, code): the scope is a tab's
+/// module id or a slide-out's id, the target the widget's anchor. The
+/// buttons, lists, panels and tabs that come with OCS have theirs in
+/// `main.cui` ([`cui_codes`]).
+const CONTROL_CODES: &[(&str, &str, &str)] = &[
     ("draw", "LAYER_COMBO", "LA"),
-    ("draw", "LAYOFF", "LO"),
-    ("draw", "LAYFRZ", "LF"),
-    ("draw", "LAYLCK", "LK"),
-    ("draw", "LAYMCUR", "LC"),
-    ("draw", "LAYISO", "LS"),
-    ("draw", "LAYWALK", "LX"),
-    ("draw", "LAYON", "LN"),
-    ("draw", "LAYTHW", "LW"),
-    ("draw", "LAYULK", "UL"),
-    ("draw", "LAYMATCH", "LM"),
-    ("draw", "LAYUNISO", "LU"),
-    ("draw", "Block", "BK"),
-    ("draw", "BLOCK", "BC"),
-    ("draw", "BEDIT", "BE"),
-    ("draw", "ATTEDIT", "AE"),
-    ("home_block_extension", "ATTDEF", "AD"),
-    ("home_block_extension", "ATTMAN", "AM"),
-    ("home_block_extension", "ATTSYNC", "AS"),
-    ("home_block_extension", "BASE", "BA"),
-    ("draw", "Properties", "PE"),
     ("draw", "PROP_LINETYPE", "PY"),
     ("draw", "PROP_LW", "PW"),
-    ("draw", "Groups", "GR"),
-    ("draw", "GROUP", "GG"),
-    ("draw", "UNGROUP", "GU"),
-    ("draw", "GROUPEDIT", "GE"),
-    ("draw", "TOGGLEGROUPS", "GS"),
-    ("draw", "PASTE_MENU", "PA"),
-    ("draw", "COPYCLIP", "CC"),
-    ("draw", "CUTCLIP", "CX"),
-    ("draw", "MEASURE_MENU", "DT"),
-    // Parametric.
-    ("parametric", "AUTOCONSTRAIN", "AC"),
-    ("parametric", "CCONSTRAINT", "CI"),
-    ("parametric", "PCONSTRAINT", "PA"),
-    ("parametric", "TCONSTRAINT", "TA"),
-    ("parametric", "LCONSTRAINT", "CL"),
-    ("parametric", "QCONSTRAINT", "PE"),
-    ("parametric", "GCSMOOTH", "SM"),
-    ("parametric", "GCCONCENTRIC", "CO"),
-    ("parametric", "GCHORIZONTAL", "HO"),
-    ("parametric", "SYCONSTRAINT", "SY"),
-    ("parametric", "FXCONSTRAINT", "FI"),
-    ("parametric", "VCONSTRAINT", "VE"),
-    ("parametric", "ECONSTRAINT", "EQ"),
-    ("parametric", "GCVISIBILITY", "SH"),
-    ("parametric", "GCSHOWALL", "SA"),
-    ("parametric", "GCHIDEALL", "HA"),
-    ("parametric", "Dimensional", "DM"),
-    ("parametric", "DC_LINEAR_MENU", "DC"),
-    ("parametric", "DCALIGNED", "AL"),
-    ("parametric", "DCRADIUS", "RA"),
-    ("parametric", "DCDIAMETER", "DI"),
-    ("parametric", "DCANGULAR", "AN"),
-    ("parametric", "DCCONVERT", "DO"),
-    ("parametric", "DCVISIBILITY", "TD"),
-    ("parametric", "DCSHOWALL", "SD"),
-    ("parametric", "DCHIDEALL", "HD"),
-    ("parametric", "DELCONSTRAINT", "DE"),
-    ("parametric", "PARAMETERS", "PM"),
-    ("parametric", "VISIBILITYSTATESPANELOPEN", "VS"),
-    // Model (the reference Solid tab).
-    ("model", "MODEL_PRIMITIVES", "SS"),
-    ("MODEL_PRIMITIVES", "BOX", "BO"),
-    ("MODEL_PRIMITIVES", "CYLINDER", "CY"),
-    ("MODEL_PRIMITIVES", "CONE", "CO"),
-    ("MODEL_PRIMITIVES", "SPHERE", "SP"),
-    ("MODEL_PRIMITIVES", "PYRAMID", "PY"),
-    ("MODEL_PRIMITIVES", "WEDGE", "WE"),
-    ("MODEL_PRIMITIVES", "TORUS", "TO"),
-    ("MODEL_PRIMITIVES", "POLYSOLID", "SR"),
-    ("model", "EXTRUDE", "EX"),
-    ("model", "REVOLVE", "RV"),
-    ("model", "LOFT", "LO"),
-    ("model", "SWEEP", "SY"),
-    ("model", "PRESSPULL", "PU"),
-    ("model", "UNION", "UN"),
-    ("model", "SUBTRACT", "SU"),
-    ("model", "INTERSECT", "IN"),
-    ("model", "INTERFERE", "IF"),
-    ("model", "SLICE", "SL"),
-    ("model", "THICKEN", "TH"),
-    ("model", "SOLIDEDIT_EDGES", "XE"),
-    ("SOLIDEDIT_EDGES", "XEDGES", "XE"),
-    ("SOLIDEDIT_EDGES", "IMPRINT", "IM"),
-    ("SOLIDEDIT_EDGES", "SOLIDEDIT EDGE COLOR", "CE"),
-    ("SOLIDEDIT_EDGES", "SOLIDEDIT EDGE COPY", "CO"),
-    ("model", "SOLIDEDIT_FACES", "FE"),
-    ("SOLIDEDIT_FACES", "SOLIDEDIT FACE EXTRUDE", "EF"),
-    ("SOLIDEDIT_FACES", "SOLIDEDIT FACE TAPER", "TF"),
-    ("SOLIDEDIT_FACES", "SOLIDEDIT FACE MOVE", "MF"),
-    ("SOLIDEDIT_FACES", "SOLIDEDIT FACE COPY", "CF"),
-    ("SOLIDEDIT_FACES", "SOLIDEDIT FACE OFFSET", "OF"),
-    ("SOLIDEDIT_FACES", "SOLIDEDIT FACE DELETE", "DF"),
-    ("SOLIDEDIT_FACES", "SOLIDEDIT FACE ROTATE", "RF"),
-    ("SOLIDEDIT_FACES", "SOLIDEDIT FACE COLOR", "LF"),
-    ("model", "SOLIDEDIT_BODY", "BE"),
-    ("SOLIDEDIT_BODY", "SOLIDEDIT BODY SEPARATE", "SP"),
-    ("SOLIDEDIT_BODY", "SOLIDEDIT BODY CLEAN", "CL"),
-    ("SOLIDEDIT_BODY", "SHELL", "SH"),
-    ("SOLIDEDIT_BODY", "SOLIDEDIT BODY CHECK", "CK"),
-    ("model", "FILLETEDGE", "ED"),
-    ("model", "CHAMFEREDGE", "CE"),
-    ("model", "SECTIONPLANE", "SP"),
-    ("model", "SECTION", "SN"),
-    ("model", "SECTIONCULL", "SC"),
-    ("model", "FLATSHOT", "FS"),
-    // Insert.
-    ("insert", "Block", "BK"),
-    ("insert", "INSERT_GALLERY", "BI"),
-    ("insert", "ATTEDIT_DROPDOWN", "AE"),
-    ("insert", "ATTMODE_DROPDOWN", "AT"),
-    ("insert", "Block Definition", "BD"),
-    ("insert", "CREATE_BLOCK_DROPDOWN", "BC"),
-    ("CREATE_BLOCK_DROPDOWN", "BLOCK", "BC"),
-    ("CREATE_BLOCK_DROPDOWN", "WBLOCK", "WB"),
-    ("insert", "ATTDEF", "AD"),
-    ("insert", "ATTMAN", "AM"),
-    ("insert", "BEDIT", "BE"),
-    ("block_definition_extension", "BASE", "BA"),
-    ("block_definition_extension", "ATTSYNC", "AS"),
-    ("insert", "Reference", "RE"),
     ("insert", XREF_LAUNCHER, "XR"),
-    ("insert", "XATTACH", "XA"),
-    ("insert", "UNDERLAY_ATTACH", "UA"),
-    ("insert", "CLIP", "CL"),
-    ("insert", "ADJUST", "AJ"),
-    ("insert", "UNDERLAYLAYERS", "UN"),
-    ("insert", "FRAMES_DROPDOWN", "FR"),
-    ("insert", "UOSNAP_DROPDOWN", "SN"),
-    ("reference_extension", "REFEDIT", "ER"),
     ("reference_extension", XREF_FADE, "XF"),
-    ("insert", "IMPORT_FILE", "IF"),
-    ("IMPORT_FILE", "PDFIMPORT;FILE", "PI"),
-    ("IMPORT_FILE", "DGNIMPORT", "DI"),
-    ("IMPORT_FILE", "IMPORT", "OI"),
-    ("insert", "PDFSHXTEXT", "PS"),
-    ("insert", "PDFSHXTEXT_SETTINGS", "PT"),
-    ("insert", "TXT2MTXT", "TM"),
-    ("insert", "FIELD", "FI"),
-    ("insert", "UPDATEFIELD", "UF"),
-    ("insert", "INSERTOBJ", "OL"),
-    ("insert", "HYPERLINK", "HY"),
-    ("insert", "DATALINK", "DL"),
-    ("insert", "DATALINKUPDATE", "UD"),
-    ("insert", "DATALINKUPDATE_WRITE", "WD"),
-    ("insert", "DATAEXTRACTION", "DX"),
-    // Annotate.
-    ("annotate", "Text", "TE"),
-    ("annotate", "ANNOTATE_TEXT", "MT"),
     ("annotate", "TEXT_STYLE_COMBO", "TY"),
     ("annotate", TEXT_LAUNCHER, "TS"),
-    ("annotate", "SPELL", "CS"),
-    ("annotate", "TEXTALIGN", "TA"),
-    ("annotate", "JUSTIFYTEXT", "JT"),
     ("annotate", TEXT_HEIGHT, "TH"),
-    ("text_extension", "SCALETEXT", "ST"),
-    ("annotate", "Dimensions", "DM"),
-    ("annotate", "DIM", "DI"),
     ("annotate", "DIM_STYLE_COMBO", "DY"),
-    ("annotate", "DIMBREAK", "BR"),
-    ("annotate", "DIMSPACE", "SP"),
-    ("annotate", "DIMJOGLINE", "DJ"),
     ("annotate", super::widgets::DIM_LAYER_COMBO, "DA"),
-    ("annotate", "DIMINSPECT", "DP"),
-    ("annotate", "DIMSTYLE_APPLY", "DU"),
-    ("annotate", "DIMREASSOCIATE", "DR"),
-    ("annotate", "ANNOTATE_DIM", "DN"),
-    ("annotate", "QDIM", "QD"),
-    ("annotate", "ANNOTATE_DIM_CONTINUE", "CO"),
     ("annotate", DIMENSION_LAUNCHER, "DS"),
-    ("dimensions_extension", "TOLERANCE", "TO"),
-    ("dimensions_extension", "DIMEDIT;O", "DE"),
-    ("dimensions_extension", "DIMTEDIT_ANGLE", "DTA"),
-    ("dimensions_extension", "DIMTEDIT_LEFT", "DTL"),
-    ("dimensions_extension", "DIMTEDIT_CENTER", "DTC"),
-    ("dimensions_extension", "DIMTEDIT_RIGHT", "DTR"),
-    ("dimensions_extension", "DIMOVERRIDE", "DO"),
-    ("annotate", "Centerlines", "CE"),
-    ("annotate", "CENTERMARK", "CM"),
-    ("annotate", "CENTERLINE", "CL"),
     (
         "centerlines_extension",
         super::widgets::CENTER_LAYER_COMBO,
         "CA",
     ),
-    ("annotate", "MLEADER", "ML"),
     ("annotate", "MLEADER_STYLE_COMBO", "MY"),
     ("annotate", super::widgets::MLEADER_LAYER_COMBO, "MU"),
     ("annotate", LEADER_LAUNCHER, "MS"),
-    ("annotate", "AIMLEADEREDITADD", "MAD"),
-    ("annotate", "AIMLEADEREDITREMOVE", "MV"),
-    ("annotate", "MLEADERALIGN", "MAL"),
-    ("annotate", "MLEADERCOLLECT", "MC"),
-    ("annotate", "TABLE", "TB"),
     ("annotate", "TABLE_STYLE_COMBO", "TL"),
-    ("annotate", "DATALINK", "DL"),
-    ("annotate", "DATALINKUPDATE", "UD"),
-    ("annotate", "DATALINKUPDATE_WRITE", "WD"),
     ("annotate", TABLE_LAUNCHER, "TT"),
-    ("annotate", "WIPEOUT", "WI"),
-    ("annotate", "REVCLOUD", "AC"),
-    // Every Revision Cloud type is RC in the reference; typing it runs
-    // the first.
-    ("REVCLOUD", "REVCLOUD_RECTANGULAR", "RC"),
-    ("REVCLOUD", "REVCLOUD_POLYGONAL", "RC"),
-    ("REVCLOUD", "REVCLOUD_FREEHAND", "RC"),
-    // The reference shows AC here too; typing it runs Revision Cloud.
-    ("annotate", "ANNOTATION_CURRENT_SCALE", "AC"),
-    ("annotate", "SCALELISTEDIT", "SL"),
-    ("annotate", "OBJECTSCALE", "AS"),
-    ("annotate", "ANNORESET", "SS"),
-    // View.
-    ("view", "Viewport Tools", "VT"),
-    ("view", "UCSICON", "UI"),
-    // The reference shows VC on Viewport Configuration and on the ViewCube;
-    // typing it runs Viewport Configuration.
-    ("view", "VPORTS", "VC"),
-    ("view", "NAVVCUBE", "VC"),
-    ("view", "PAN", "PA"),
-    ("view", "3DORBIT", "OR"),
-    ("view", "Model Viewports", "VP"),
-    ("view", "VPORTS_NAMED", "NP"),
-    ("view", "VPJOIN", "JV"),
-    ("view", "VPORTS_RESTORE", "RV"),
-    ("view", "Visual Style", "VY"),
-    ("view", "VISUAL_STYLE", "VS"),
-    ("view", "TOOLPALETTES", "TP"),
-    ("view", "PROPERTIES", "PR"),
-    ("view", "COUNTLIST", "CT"),
-    ("view", "FILESPALETTE", "FI"),
-    ("view", "SHEETSET", "SS"),
-    ("view", "FILETAB", "FT"),
-    ("view", "LAYOUTTAB", "LT"),
-    ("view", "HORIZONTAL", "TH"),
-    ("view", "VERTICAL", "TV"),
-    ("view", "CASCADE", "CA"),
-    // Manage.
-    ("manage", "CUI", "CU"),
-    ("manage", "TOOLPALETTES", "TP"),
-    ("manage", "CUIIMPORT", "IM"),
-    ("manage", "CUIEXPORT", "EX"),
-    ("manage", "ALIASEDIT_DROPDOWN", "EA"),
-    ("ALIASEDIT_DROPDOWN", "ALIASEDIT", "EA"),
-    ("manage", "FINDNONPURGEABLE", "FN"),
-    ("manage", "PURGE", "PU"),
-    ("manage", "OVERKILL", "OK"),
-    ("manage", "AUDIT", "AU"),
-    // Block editor.
-    // Text Editor (contextual, while a multiline text is edited).
-    ("text_editor", "_MTED ANNOTATIVE", "AN"),
-    ("text_editor", "_MTED MASK", "BM"),
-    ("text_editor", "_MTED MATCH", "MP"),
-    ("text_editor", "_MTED BOLD", "BO"),
-    ("text_editor", "_MTED ITALIC", "IT"),
-    ("text_editor", "_MTED STRIKE", "ST"),
-    ("text_editor", "_MTED CLEAR", "CL"),
-    ("text_editor", "_MTED UNDERLINE", "UL"),
-    ("text_editor", "_MTED OVERLINE", "OL"),
-    ("text_editor", "_MTED STACK", "SK"),
-    ("text_editor", "_MTED SUPERSCRIPT", "PS"),
-    ("text_editor", "_MTED SUBSCRIPT", "BS"),
-    ("text_editor", "MTED_CASE", "MC"),
-    ("text_editor", "Formatting", "FM"),
-    ("text_editor", "MTED_JUSTIFY", "JU"),
-    ("text_editor", "MTED_BULLETS", "BU"),
-    ("text_editor", "MTED_LINESPACING", "LS"),
-    ("text_editor", "Paragraph", "PG"),
     ("text_editor", MTED_PARAGRAPH_LAUNCHER, "PH"),
-    ("text_editor", "_MTED COMBINE", "CP"),
-    ("text_editor", "MTED_COLUMNS", "CL"),
-    ("text_editor", "MTED_SYMBOL", "SY"),
-    ("text_editor", "_MTED FIELD", "FI"),
-    ("text_editor", "_MTED SPELL", "CS"),
-    ("text_editor", "_MTED DICTIONARIES", "ED"),
-    ("text_editor", "_MTED FIND", "FR"),
-    ("text_editor", "Tools", "TO"),
-    ("text_editor", "_MTED IMPORT", "IE"),
-    ("text_editor", "_MTED AUTOCAPS", "AC"),
-    ("text_editor", "MTED_MORE", "MO"),
-    ("text_editor", "_MTED RULER", "RU"),
-    ("text_editor", "_MTED UNDO", "UN"),
-    ("text_editor", "_MTED REDO", "RE"),
-    ("text_editor", "_MTED CLOSE", "MX"),
-    ("block_editor", "Open and Save", "BO"),
-    ("block_editor", "BEDIT", "BE"),
-    ("block_editor", "BSAVE", "BS"),
-    ("block_editor", "BTESTBLOCK", "TB"),
-    ("block_editor", "Close", "CL"),
-    ("block_editor", "BCLOSE", "BC"),
-    ("draw", "Close", "TC"),
-    ("draw", "BCLOSETESTBLOCK", "CT"),
-    ("block_editor", "ATTDEF", "AD"),
-    ("block_editor", "BAUTHORPALETTE", "AP"),
-    ("block_editor", "AUTOCONSTRAIN", "AC"),
-    ("block_editor", "CCONSTRAINT", "CI"),
-    ("block_editor", "PCONSTRAINT", "PA"),
-    ("block_editor", "TCONSTRAINT", "TA"),
-    // Collinear and Concentric share CO in the reference; typing it runs
-    // Collinear.
-    ("block_editor", "LCONSTRAINT", "CO"),
-    ("block_editor", "GCCONCENTRIC", "CO"),
-    ("block_editor", "QCONSTRAINT", "PE"),
-    ("block_editor", "GCSMOOTH", "SM"),
-    ("block_editor", "GCHORIZONTAL", "HO"),
-    ("block_editor", "SYCONSTRAINT", "SY"),
-    ("block_editor", "FXCONSTRAINT", "FI"),
-    ("block_editor", "VCONSTRAINT", "VE"),
-    ("block_editor", "ECONSTRAINT", "EQ"),
-    ("block_editor", "GCVISIBILITY", "SH"),
-    ("block_editor", "GCSHOWALL", "SA"),
-    ("block_editor", "GCHIDEALL", "HA"),
-    ("block_editor", "DC_LINEAR_MENU", "DC"),
-    ("block_editor", "DCALIGNED", "AL"),
-    ("block_editor", "DCRADIUS", "RA"),
-    ("block_editor", "DCDIAMETER", "DI"),
-    ("block_editor", "DCANGULAR", "AN"),
-    ("block_editor", "DCCONVERT", "BV"),
-    ("block_editor", "DELCONSTRAINT", "DE"),
-    ("block_editor", "PARAMETERS", "PM"),
-    // Civil (the reference Civil Home tab's Create Ground Data panel).
-    ("civil", "Create Ground Data", "GD"),
-    ("civil", "CREATEPOINTS", "PI"),
-    ("civil", "SURFACES_DROPDOWN", "SR"),
-    // The reference Civil Home tab's Create Design panel.
-    ("civil", "PARCEL_DROPDOWN", "PX"),
 ];
 
-fn code(scope: &str, target: &str) -> Option<&'static str> {
-    CODES
-        .iter()
-        .find(|(s, t, _)| *s == scope && *t == target)
-        .map(|(_, _, code)| *code)
-}
+/// The scope under which a shipped tab's own code is kept.
+const TAB_SCOPE: &str = "";
 
-fn tool_tip(scope: &str, tool: &ToolDef) -> Tip {
-    Tip {
-        anchor: tool.id.to_string(),
-        target: tool.id.into(),
-        code: code(scope, tool.id).map(str::to_string),
-        action: Action::Run(Message::Ribbon(RibbonMsg::ToolClick {
-            tool_id: tool.id.to_string(),
-            event: tool.event.clone(),
-        })),
+/// The key tips panel `panel` of tab `module` gives in the CUI file, into
+/// `out` by (scope, target), as [`CONTROL_CODES`] keys them: the panel's
+/// under its title, a button's under its id, a list's under its id and its
+/// items' under the list's id, a slide-out's tools under the slide-out's
+/// id. The first code given for a key stays.
+pub(super) fn cui_codes(
+    module: &str,
+    panel: &crate::ui::cui::ribbon::RibbonPanelDef,
+    out: &mut super::CodeMap,
+) {
+    use crate::ui::cui::ribbon::{PanelItem, PanelRow};
+    fn put(out: &mut super::CodeMap, scope: &str, target: &str, code: &str) {
+        let code = code.trim();
+        if !code.is_empty() {
+            out.entry((scope.to_string(), target.to_string()))
+                .or_insert_with(|| code.to_uppercase());
+        }
+    }
+    fn tool_id(tool: &crate::ui::cui::Tool) -> &str {
+        if tool.ribbon_id.is_empty() {
+            super::native::run_line(tool)
+        } else {
+            &tool.ribbon_id
+        }
+    }
+    fn rows(out: &mut super::CodeMap, scope: &str, list: &[PanelRow], slide: bool) {
+        for item in list.iter().flat_map(|row| &row.items) {
+            match item {
+                PanelItem::Button { tool, .. } => put(out, scope, tool_id(tool), &tool.keytip),
+                PanelItem::Split(split) if slide => {
+                    for tool in &split.tools {
+                        put(out, scope, super::native::run_line(tool), &tool.keytip);
+                    }
+                }
+                PanelItem::Split(split) => {
+                    put(out, scope, &split.id, &split.keytip);
+                    for tool in &split.tools {
+                        put(out, &split.id, super::native::run_line(tool), &tool.keytip);
+                    }
+                }
+                PanelItem::SubPanel(sub) => rows(out, scope, sub, slide),
+                PanelItem::Control(_) | PanelItem::Separator | PanelItem::Kept(_) => {}
+            }
+        }
+    }
+    put(out, module, &panel.title, &panel.keytip);
+    rows(out, module, panel.main_rows(), false);
+    if !panel.slide_id.is_empty() {
+        rows(out, &panel.slide_id, panel.slideout_rows(), true);
     }
 }
 
-fn dropdown_tip(scope: &str, id: &'static str) -> Tip {
-    Tip {
-        anchor: id.to_string(),
-        target: id.into(),
-        code: code(scope, id).map(str::to_string),
-        action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string()))),
+/// Keeps the code shipped tab `module` has in the CUI file.
+pub(super) fn tab_code_into(out: &mut super::CodeMap, module: &str, keytip: &str) {
+    let code = keytip.trim();
+    if !code.is_empty() {
+        out.entry((TAB_SCOPE.to_string(), module.to_string()))
+            .or_insert_with(|| code.to_uppercase());
     }
 }
 
 impl Ribbon {
+    /// The code of `target` in `scope`: the CUI's, else a widget's of
+    /// [`CONTROL_CODES`].
+    fn code(&self, scope: &str, target: &str) -> Option<String> {
+        self.shipped_codes
+            .get(&(scope.to_string(), target.to_string()))
+            .cloned()
+            .or_else(|| {
+                CONTROL_CODES
+                    .iter()
+                    .find(|(s, t, _)| *s == scope && *t == target)
+                    .map(|(_, _, code)| code.to_string())
+            })
+    }
+
+    /// The code of shipped tab `module`, as the CUI gives it.
+    fn tab_code(&self, module: &str) -> Option<String> {
+        self.shipped_codes
+            .get(&(TAB_SCOPE.to_string(), module.to_string()))
+            .cloned()
+    }
+
+    fn tool_tip(&self, scope: &str, tool: &ToolDef) -> Tip {
+        Tip {
+            anchor: tool.id.to_string(),
+            target: tool.id.into(),
+            code: self.code(scope, tool.id),
+            action: Action::Run(Message::Ribbon(RibbonMsg::ToolClick {
+                tool_id: tool.id.to_string(),
+                event: tool.event.clone(),
+            })),
+        }
+    }
+
+    fn dropdown_tip(&self, scope: &str, id: &'static str) -> Tip {
+        Tip {
+            anchor: id.to_string(),
+            target: id.into(),
+            code: self.code(scope, id),
+            action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string()))),
+        }
+    }
+
     pub fn keytips_active(&self) -> bool {
         self.keytips.is_some()
     }
@@ -884,24 +583,8 @@ impl Ribbon {
             return KeyTipStep::Ignore;
         };
         let codes = || tips.iter().filter_map(|tip| tip.code.as_deref());
-        let scope = if state.top {
-            ""
-        } else {
-            self.open_dropdown
-                .as_deref()
-                .unwrap_or_else(|| self.modules.get(self.active).map_or("", |m| m.id()))
-        };
-        let rank = |tip: &Tip| {
-            CODES
-                .iter()
-                .position(|(s, t, _)| *s == scope && *t == tip.target.as_ref())
-                .unwrap_or(usize::MAX)
-        };
-        let exact = |typed: &str| {
-            tips.iter()
-                .filter(|tip| tip.code.as_deref() == Some(typed))
-                .min_by_key(|tip| rank(tip))
-        };
+        // Two buttons with one code: the first on the ribbon runs.
+        let exact = |typed: &str| tips.iter().find(|tip| tip.code.as_deref() == Some(typed));
         let longer =
             |typed: &str| codes().any(|code| code.len() > typed.len() && code.starts_with(typed));
         let typed = ch.map(|ch| format!("{}{ch}", state.typed));
@@ -956,8 +639,8 @@ impl Ribbon {
             .map(|(index, module)| Tip {
                 anchor: format!("tab:{}", module.id()),
                 target: module.id().into(),
-                code: tab_code(module.id())
-                    .map(str::to_string)
+                code: self
+                    .tab_code(module.id())
                     .or_else(|| self.user_tab_keytip(module.id())),
                 action: Action::Tab(index),
             })
@@ -1069,33 +752,33 @@ impl Ribbon {
                 match item {
                     RibbonItem::Tool(tool)
                     | RibbonItem::LabeledTool(tool)
-                    | RibbonItem::LargeTool(tool) => tips.push(tool_tip(scope, tool)),
+                    | RibbonItem::LargeTool(tool) => tips.push(self.tool_tip(scope, tool)),
                     RibbonItem::Dropdown { id, .. }
                     | RibbonItem::LabeledDropdown { id, .. }
-                    | RibbonItem::LargeDropdown { id, .. } => tips.push(dropdown_tip(scope, id)),
+                    | RibbonItem::LargeDropdown { id, .. } => tips.push(self.dropdown_tip(scope, id)),
                     RibbonItem::ToolGrid { columns } => {
-                        tips.extend(columns.iter().flatten().map(|tool| tool_tip(scope, tool)))
+                        tips.extend(columns.iter().flatten().map(|tool| self.tool_tip(scope, tool)))
                     }
                     RibbonItem::LayerComboGroup { row2, row3 } => {
-                        tips.push(dropdown_tip(scope, super::widgets::LAYER_COMBO_ID));
-                        tips.extend(row2.iter().chain(row3).map(|tool| tool_tip(scope, tool)));
+                        tips.push(self.dropdown_tip(scope, super::widgets::LAYER_COMBO_ID));
+                        tips.extend(row2.iter().chain(row3).map(|tool| self.tool_tip(scope, tool)));
                     }
                     RibbonItem::PropertiesGroup { match_prop } => {
-                        tips.push(tool_tip(scope, match_prop));
+                        tips.push(self.tool_tip(scope, match_prop));
                         for id in [
                             super::widgets::PROP_COLOR_ID,
                             super::widgets::PROP_LINETYPE_ID,
                             super::widgets::PROP_LW_ID,
                         ] {
-                            tips.push(dropdown_tip(scope, id));
+                            tips.push(self.dropdown_tip(scope, id));
                         }
                     }
                     RibbonItem::StyleComboGroup { combo_id, rows, .. } => {
-                        tips.push(dropdown_tip(scope, combo_id));
+                        tips.push(self.dropdown_tip(scope, combo_id));
                         if *combo_id == "MLEADER_STYLE_COMBO" {
-                            tips.push(dropdown_tip(scope, super::widgets::MLEADER_LAYER_COMBO));
+                            tips.push(self.dropdown_tip(scope, super::widgets::MLEADER_LAYER_COMBO));
                         }
-                        tips.extend(rows.iter().flatten().map(|tool| tool_tip(scope, tool)));
+                        tips.extend(rows.iter().flatten().map(|tool| self.tool_tip(scope, tool)));
                     }
                 }
             }
@@ -1108,7 +791,7 @@ impl Ribbon {
             let flyout = Tip {
                 anchor: collapsed,
                 target: group.title.into(),
-                code: code(scope, group.title).map(str::to_string),
+                code: self.code(scope, group.title),
                 action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonPanel(group.title.to_string()))),
             };
             let key = extras::panel_key(scope, group.title);
@@ -1118,7 +801,7 @@ impl Ribbon {
                     tips.push(Tip {
                         anchor: panel.launcher.to_string(),
                         target: panel.launcher.into(),
-                        code: code(scope, panel.launcher).map(str::to_string),
+                        code: self.code(scope, panel.launcher),
                         action: Action::Run(draw_panel::launcher_message(dialog)),
                     });
                 }
@@ -1127,7 +810,7 @@ impl Ribbon {
                 tips.push(Tip {
                     anchor: TEXT_HEIGHT.to_string(),
                     target: TEXT_HEIGHT.into(),
-                    code: code(scope, TEXT_HEIGHT).map(str::to_string),
+                    code: self.code(scope, TEXT_HEIGHT),
                     action: Action::Run(Message::Ribbon(RibbonMsg::TextHeightFocus)),
                 });
             }
@@ -1138,7 +821,7 @@ impl Ribbon {
             let slide_out = Tip {
                 anchor: id.to_string(),
                 target: group.title.into(),
-                code: code(scope, group.title).map(str::to_string),
+                code: self.code(scope, group.title),
                 action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string()))),
             };
             // In the open flyout the code reaches the slide-out.
@@ -1185,7 +868,7 @@ impl Ribbon {
                 anchor: item_anchor(dropdown_id, cmd),
                 target: cmd.into(),
                 code: Some(
-                    code(open, cmd).map_or_else(|| (position + 1).to_string(), str::to_string),
+                    self.code(open, cmd).unwrap_or_else(|| (position + 1).to_string()),
                 ),
                 action: if submenu {
                     Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(cmd.to_string())))
@@ -1195,13 +878,13 @@ impl Ribbon {
             })
             .collect();
         if open == extras::CENTERLINES_ID {
-            tips.push(dropdown_tip(open, super::widgets::CENTER_LAYER_COMBO));
+            tips.push(self.dropdown_tip(open, super::widgets::CENTER_LAYER_COMBO));
         }
         if open == extras::REFERENCE_ID {
             tips.push(Tip {
                 anchor: item_anchor(open, XREF_FADE),
                 target: XREF_FADE.into(),
-                code: code(open, XREF_FADE).map(str::to_string),
+                code: self.code(open, XREF_FADE),
                 action: Action::Run(Message::Xref(XrefMsg::FadeToggle)),
             });
         }
@@ -1269,7 +952,7 @@ impl Ribbon {
                             value
                         })
                         .collect();
-                    json!({"tab": self.modules[index].id(), "code": tab_code(self.modules[index].id()), "buttons": buttons})
+                    json!({"tab": self.modules[index].id(), "code": self.tab_code(self.modules[index].id()), "buttons": buttons})
                 })
                 .collect();
             out["all"] = json!(tabs);
