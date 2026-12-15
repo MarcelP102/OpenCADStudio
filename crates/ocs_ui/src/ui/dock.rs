@@ -2045,7 +2045,7 @@ mod tests {
     /// opens them (`modules::registry` tests those icons).
     #[test]
     fn palette_tabs_show_the_icon_of_their_command() {
-        use crate::modules::registry::command_icon;
+        use crate::ui::command_table::command_icon;
         assert_eq!(
             Some(PanelId::AuthoringPalettes.icon()),
             command_icon("BAUTHORPALETTE")

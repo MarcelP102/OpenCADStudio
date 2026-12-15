@@ -1844,7 +1844,7 @@ mod tests {
             (layer_lock(true), "LAYLCK"),
             (layer_lock(false), "LAYULK"),
         ] {
-            let tool = crate::modules::registry::command_icon(command)
+            let tool = crate::ui::command_table::command_icon(command)
                 .unwrap_or_else(|| panic!("{command} has a ribbon icon"));
             assert_ne!(state, tool, "{command}");
         }

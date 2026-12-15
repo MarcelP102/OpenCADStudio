@@ -1,4 +1,5 @@
 pub mod color_select;
+pub mod command_table;
 pub mod command_line;
 pub mod cui;
 pub mod dock;

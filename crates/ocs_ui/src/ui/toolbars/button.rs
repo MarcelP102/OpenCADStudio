@@ -25,7 +25,7 @@ pub fn run_message(id: &str, command: &str) -> Message {
         _ => None,
     };
     if let Some(word) = single.filter(|word| {
-        crate::modules::registry::ribbon_commands().contains_key(&word.to_ascii_uppercase())
+        crate::ui::command_table::ribbon_commands().contains_key(&word.to_ascii_uppercase())
     }) {
         return Message::Ribbon(RibbonMsg::ToolClick {
             tool_id: id.to_string(),

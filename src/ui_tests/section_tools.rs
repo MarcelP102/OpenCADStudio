@@ -43,7 +43,7 @@ fn each_section_tool_has_an_icon_of_its_own() {
     let icons: Vec<&[u8]> = SECTION_TOOLS
         .iter()
         .map(|command| {
-            crate::modules::registry::command_icon(command)
+            crate::ui::command_table::command_icon(command)
                 .unwrap_or_else(|| panic!("{command} has no icon"))
         })
         .collect();

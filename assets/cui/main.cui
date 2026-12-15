@@ -338,6 +338,38 @@
           <CLICommand>DCDISPLAY</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="constraintbar_2">
+        <Macro>
+          <Name>Show/Hide Geometric Constraint</Name>
+          <Command>CONSTRAINTBAR</Command>
+          <Image ID="constrain/gc_show_hide"/>
+          <CLICommand>CONSTRAINTBAR</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="constraintsettings_2">
+        <Macro>
+          <Name>Constraint Settings</Name>
+          <Command>CONSTRAINTSETTINGS</Command>
+          <Image ID="constrain/settings"/>
+          <CLICommand>CONSTRAINTSETTINGS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dcdisplay_2">
+        <Macro>
+          <Name>Show/Hide Dimensional Constraint</Name>
+          <Command>DCDISPLAY</Command>
+          <Image ID="constrain/dc_show_hide"/>
+          <CLICommand>DCDISPLAY</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="geomconstraint_2">
+        <Macro>
+          <Name>Geometric Constraint</Name>
+          <Command>GEOMCONSTRAINT</Command>
+          <Image ID="constrain/geometric"/>
+          <CLICommand>GEOMCONSTRAINT</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="2D Parametric Block">
       <MenuMacro UID="autoconstrain">
@@ -675,6 +707,14 @@
           <Name>Block Attribute Manager...</Name>
           <Command>^C^C_BATTMAN</Command>
           <CLICommand>BATTMAN</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="eattedit_2">
+        <Macro>
+          <Name>Edit Block Attributes</Name>
+          <Command>EATTEDIT</Command>
+          <Image ID="attribute_edit_enhanced"/>
+          <CLICommand>EATTEDIT</CLICommand>
         </Macro>
       </MenuMacro>
     </MacroGroup>
@@ -1991,6 +2031,54 @@
           <Name>Update</Name>
           <Command>^C^C_-DIMSTYLE;_A</Command>
           <CLICommand>DIMSTYLE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dimcenter_2">
+        <Macro>
+          <Name>Dim Center</Name>
+          <Command>DIMCENTER</Command>
+          <Image ID="dim_center"/>
+          <CLICommand>DIMCENTER</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dimdisassociate_2">
+        <Macro>
+          <Name>Disassociate Dimensions</Name>
+          <Command>DIMDISASSOCIATE</Command>
+          <Image ID="dim_disassociate"/>
+          <CLICommand>DIMDISASSOCIATE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dimedit_2">
+        <Macro>
+          <Name>Dim Edit</Name>
+          <Command>DIMEDIT</Command>
+          <Image ID="dim_edit"/>
+          <CLICommand>DIMEDIT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dimstyle_2">
+        <Macro>
+          <Name>Dimension Style</Name>
+          <Command>DIMSTYLE</Command>
+          <Image ID="dim_style"/>
+          <CLICommand>DIMSTYLE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dimtedit_2">
+        <Macro>
+          <Name>Dim Text Edit</Name>
+          <Command>DIMTEDIT</Command>
+          <Image ID="dim_tedit"/>
+          <CLICommand>DIMTEDIT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="mleaderedit_2">
+        <Macro>
+          <Name>Edit Multileader</Name>
+          <Command>MLEADEREDIT</Command>
+          <Image ID="mleader_edit"/>
+          <CLICommand>MLEADEREDIT</CLICommand>
         </Macro>
       </MenuMacro>
     </MacroGroup>
@@ -3646,6 +3734,22 @@
           <CLICommand>BCLOSETESTBLOCK</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="mline_2">
+        <Macro>
+          <Name>Multiline</Name>
+          <Command>MLINE</Command>
+          <Image ID="mline"/>
+          <CLICommand>MLINE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="point_3">
+        <Macro>
+          <Name>Point</Name>
+          <Command>POINT</Command>
+          <Image ID="point"/>
+          <CLICommand>POINT</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Draw Order">
       <MenuMacro UID="draworder">
@@ -3823,6 +3927,38 @@
           <Name>Point Style...</Name>
           <Command>^C^C_PTYPE</Command>
           <CLICommand>PTYPE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="mleaderstyle_2">
+        <Macro>
+          <Name>Multileader Style</Name>
+          <Command>MLEADERSTYLE</Command>
+          <Image ID="mleader"/>
+          <CLICommand>MLEADERSTYLE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="ptype_2">
+        <Macro>
+          <Name>Point Style</Name>
+          <Command>PTYPE</Command>
+          <Image ID="point_style"/>
+          <CLICommand>PTYPE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="style_2">
+        <Macro>
+          <Name>Text Style</Name>
+          <Command>STYLE</Command>
+          <Image ID="text_style"/>
+          <CLICommand>STYLE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="tablestyle_2">
+        <Macro>
+          <Name>Table Style</Name>
+          <Command>TABLESTYLE</Command>
+          <Image ID="table"/>
+          <CLICommand>TABLESTYLE</CLICommand>
         </Macro>
       </MenuMacro>
     </MacroGroup>
@@ -4062,6 +4198,62 @@
           <CLICommand>U</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="find_2">
+        <Macro>
+          <Name>Find</Name>
+          <Command>FIND</Command>
+          <Image ID="find"/>
+          <CLICommand>FIND</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="hideobjects_2">
+        <Macro>
+          <Name>Hide Objects</Name>
+          <Command>HIDEOBJECTS</Command>
+          <Image ID="status/isolate"/>
+          <CLICommand>HIDEOBJECTS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="isolateobjects_2">
+        <Macro>
+          <Name>Isolate Objects</Name>
+          <Command>ISOLATEOBJECTS</Command>
+          <Image ID="status/isolate"/>
+          <CLICommand>ISOLATEOBJECTS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="qselect_2">
+        <Macro>
+          <Name>Quick Select</Name>
+          <Command>QSELECT</Command>
+          <Image ID="blocks/quick_select"/>
+          <CLICommand>QSELECT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="redo_2">
+        <Macro>
+          <Name>Redo</Name>
+          <Command>REDO</Command>
+          <Image ID="ui/redo"/>
+          <CLICommand>REDO</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="unisolateobjects_2">
+        <Macro>
+          <Name>End Object Isolation</Name>
+          <Command>UNISOLATEOBJECTS</Command>
+          <Image ID="status/isolate"/>
+          <CLICommand>UNISOLATEOBJECTS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="copybase_2">
+        <Macro>
+          <Name>Copy with Base Point</Name>
+          <Command>COPYBASE</Command>
+          <Image ID="copy_base"/>
+          <CLICommand>COPYBASE</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Entity Snaps">
       <MenuMacro UID="from">
@@ -4181,6 +4373,22 @@
           <Name>None</Name>
           <Command>_NON</Command>
           <CLICommand>NON</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="from_3">
+        <Macro>
+          <Name>From</Name>
+          <Command>FROM</Command>
+          <Image ID="osnap_from"/>
+          <CLICommand>FROM</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="m2p_3">
+        <Macro>
+          <Name>Mid Between 2 Points</Name>
+          <Command>M2P</Command>
+          <Image ID="osnap/mtp"/>
+          <CLICommand>M2P</CLICommand>
         </Macro>
       </MenuMacro>
     </MacroGroup>
@@ -4456,6 +4664,94 @@
           <CLICommand>LAYOUTWIZARD</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="close_2">
+        <Macro>
+          <Name>Close</Name>
+          <Command>CLOSE</Command>
+          <Image ID="ui/close"/>
+          <CLICommand>CLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dwgprops_2">
+        <Macro>
+          <Name>Drawing Properties</Name>
+          <Command>DWGPROPS</Command>
+          <Image ID="about"/>
+          <CLICommand>DWGPROPS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="exit">
+        <Macro>
+          <Name>Exit</Name>
+          <Command>EXIT</Command>
+          <Image ID="ui/close"/>
+          <CLICommand>EXIT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="export_2">
+        <Macro>
+          <Name>Export</Name>
+          <Command>EXPORT</Command>
+          <Image ID="ui/file_export"/>
+          <CLICommand>EXPORT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="new_2">
+        <Macro>
+          <Name>New</Name>
+          <Command>NEW</Command>
+          <Image ID="ui/doc_new"/>
+          <CLICommand>NEW</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="open_2">
+        <Macro>
+          <Name>Open</Name>
+          <Command>OPEN</Command>
+          <Image ID="ui/folder_open"/>
+          <CLICommand>OPEN</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="qnew_2">
+        <Macro>
+          <Name>New</Name>
+          <Command>QNEW</Command>
+          <Image ID="ui/doc_new"/>
+          <CLICommand>QNEW</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="qsave_2">
+        <Macro>
+          <Name>Save</Name>
+          <Command>QSAVE</Command>
+          <Image ID="ui/save"/>
+          <CLICommand>QSAVE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="quit_2">
+        <Macro>
+          <Name>Exit</Name>
+          <Command>QUIT</Command>
+          <Image ID="ui/close"/>
+          <CLICommand>QUIT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="save_2">
+        <Macro>
+          <Name>Save</Name>
+          <Command>SAVE</Command>
+          <Image ID="ui/save"/>
+          <CLICommand>SAVE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="saveas_2">
+        <Macro>
+          <Name>Save As</Name>
+          <Command>SAVEAS</Command>
+          <Image ID="ui/file_export"/>
+          <CLICommand>SAVEAS</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Help">
       <MenuMacro UID="about">
@@ -4493,6 +4789,14 @@
           <CLICommand>CHECKFORUPDATES</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="help_2">
+        <Macro>
+          <Name>Help</Name>
+          <Command>HELP</Command>
+          <Image ID="ui/help"/>
+          <CLICommand>HELP</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Images">
       <MenuMacro UID="imageattach">
@@ -4513,6 +4817,14 @@
         <Macro>
           <Name>Clip Image</Name>
           <Command>^C^C_IMAGECLIP</Command>
+          <CLICommand>IMAGECLIP</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="imageclip_2">
+        <Macro>
+          <Name>Clip Image</Name>
+          <Command>IMAGECLIP</Command>
+          <Image ID="image_clip"/>
           <CLICommand>IMAGECLIP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4614,6 +4926,22 @@
         <Macro>
           <Name>Volume</Name>
           <Command>^C^C_MEASUREGEOM;_V</Command>
+          <CLICommand>MEASUREGEOM</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="list_2">
+        <Macro>
+          <Name>List</Name>
+          <Command>LIST</Command>
+          <Image ID="ui/list"/>
+          <CLICommand>LIST</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="measuregeom">
+        <Macro>
+          <Name>Measure Geometry</Name>
+          <Command>MEASUREGEOM</Command>
+          <Image ID="measure_geometry"/>
           <CLICommand>MEASUREGEOM</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4927,6 +5255,14 @@
           <Name>Faceted, not optimized</Name>
           <Command>^C^C_SMOOTHMESHCONVERT;3</Command>
           <CLICommand>SMOOTHMESHCONVERT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="3dpoly_2">
+        <Macro>
+          <Name>3D Polyline</Name>
+          <Command>3DPOLY</Command>
+          <Image ID="polyline_3d"/>
+          <CLICommand>3DPOLY</CLICommand>
         </Macro>
       </MenuMacro>
     </MacroGroup>
@@ -5337,6 +5673,30 @@
           <CLICommand>PEDITEXT</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="ddedit_2">
+        <Macro>
+          <Name>Edit Text</Name>
+          <Command>DDEDIT</Command>
+          <Image ID="ddedit"/>
+          <CLICommand>DDEDIT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="mledit_2">
+        <Macro>
+          <Name>Edit Multiline</Name>
+          <Command>MLEDIT</Command>
+          <Image ID="mline_edit"/>
+          <CLICommand>MLEDIT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="txtexp_2">
+        <Macro>
+          <Name>Explode Text</Name>
+          <Command>TXTEXP</Command>
+          <Image ID="text_explode"/>
+          <CLICommand>TXTEXP</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Point Clouds">
       <MenuMacro UID="pointcloudattach">
@@ -5411,6 +5771,30 @@
           <CLICommand>REFCLOSE</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="refclose">
+        <Macro>
+          <Name>Close Reference</Name>
+          <Command>REFCLOSE</Command>
+          <Image ID="ref_close"/>
+          <CLICommand>REFCLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="refset">
+        <Macro>
+          <Name>Add/Remove from Working Set</Name>
+          <Command>REFSET</Command>
+          <Image ID="ref_set"/>
+          <CLICommand>REFSET</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="resetblock_2">
+        <Macro>
+          <Name>Reset Block</Name>
+          <Command>RESETBLOCK</Command>
+          <Image ID="blocks/reset_block"/>
+          <CLICommand>RESETBLOCK</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Rendering">
       <MenuMacro UID="hide">
@@ -5425,6 +5809,14 @@
           <Name>Geographic Location...</Name>
           <Command>^C^C_GEOGRAPHICLOCATION</Command>
           <CLICommand>GEOGRAPHICLOCATION</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="hide_2">
+        <Macro>
+          <Name>Hide</Name>
+          <Command>HIDE</Command>
+          <Image ID="hidden"/>
+          <CLICommand>HIDE</CLICommand>
         </Macro>
       </MenuMacro>
     </MacroGroup>
@@ -5657,6 +6049,30 @@
           <Name>Base Point</Name>
           <Command>_BASE</Command>
           <CLICommand>BASE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="limits_2">
+        <Macro>
+          <Name>Drawing Limits</Name>
+          <Command>LIMITS</Command>
+          <Image ID="limits"/>
+          <CLICommand>LIMITS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="lweight_2">
+        <Macro>
+          <Name>Lineweight</Name>
+          <Command>LWEIGHT</Command>
+          <Image ID="attributes/lineweight"/>
+          <CLICommand>LWEIGHT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="setvar_2">
+        <Macro>
+          <Name>Set Variable</Name>
+          <Command>SETVAR</Command>
+          <Image ID="sysvar"/>
+          <CLICommand>SETVAR</CLICommand>
         </Macro>
       </MenuMacro>
     </MacroGroup>
@@ -6048,6 +6464,446 @@
           <Name>Edit Program Parameters (ocad.pgp)</Name>
           <Command>^C^C_AI_EDITCUSTFILE</Command>
           <CLICommand>AI_EDITCUSTFILE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="3darray">
+        <Macro>
+          <Name>3D Array</Name>
+          <Command>3DARRAY</Command>
+          <Image ID="model/array3d"/>
+          <CLICommand>3DARRAY</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="3dface">
+        <Macro>
+          <Name>3D Face</Name>
+          <Command>3DFACE</Command>
+          <Image ID="face_3d"/>
+          <CLICommand>3DFACE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="3dmesh">
+        <Macro>
+          <Name>3D Mesh</Name>
+          <Command>3DMESH</Command>
+          <Image ID="mesh_3d"/>
+          <CLICommand>3DMESH</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="aconstraint">
+        <Macro>
+          <Name>Angle</Name>
+          <Command>ACONSTRAINT</Command>
+          <Image ID="constrain/dc_angular"/>
+          <CLICommand>ACONSTRAINT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="appload_2">
+        <Macro>
+          <Name>Load Application</Name>
+          <Command>APPLOAD</Command>
+          <Image ID="app_load"/>
+          <CLICommand>APPLOAD</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="arrayedit">
+        <Macro>
+          <Name>Edit Array</Name>
+          <Command>ARRAYEDIT</Command>
+          <Image ID="array_edit"/>
+          <CLICommand>ARRAYEDIT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="baction">
+        <Macro>
+          <Name>Block Action</Name>
+          <Command>BACTION</Command>
+          <Image ID="ui/bolt"/>
+          <CLICommand>BACTION</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="calc">
+        <Macro>
+          <Name>QuickCalc</Name>
+          <Command>CALC</Command>
+          <Image ID="quickcalc/quickcalc"/>
+          <CLICommand>CALC</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="changelog">
+        <Macro>
+          <Name>Changelog</Name>
+          <Command>CHANGELOG</Command>
+          <Image ID="changelog"/>
+          <CLICommand>CHANGELOG</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="cleanscreenoff">
+        <Macro>
+          <Name>Clean Screen Off</Name>
+          <Command>CLEANSCREENOFF</Command>
+          <Image ID="status/cleanscreen"/>
+          <CLICommand>CLEANSCREENOFF</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="cleanscreenon">
+        <Macro>
+          <Name>Clean Screen On</Name>
+          <Command>CLEANSCREENON</Command>
+          <Image ID="status/cleanscreen"/>
+          <CLICommand>CLEANSCREENON</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="cpconstraint">
+        <Macro>
+          <Name>Center Point</Name>
+          <Command>CPCONSTRAINT</Command>
+          <Image ID="constrain/gc_center_point"/>
+          <CLICommand>CPCONSTRAINT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dconstraint">
+        <Macro>
+          <Name>Distance</Name>
+          <Command>DCONSTRAINT</Command>
+          <Image ID="constrain/dc_linear"/>
+          <CLICommand>DCONSTRAINT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="ddosnap">
+        <Macro>
+          <Name>Object Snap</Name>
+          <Command>DDOSNAP</Command>
+          <Image ID="status/osnap"/>
+          <CLICommand>DDOSNAP</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="donate">
+        <Macro>
+          <Name>Donate</Name>
+          <Command>DONATE</Command>
+          <Image ID="donate"/>
+          <CLICommand>DONATE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dview">
+        <Macro>
+          <Name>Dynamic View</Name>
+          <Command>DVIEW</Command>
+          <Image ID="dview"/>
+          <CLICommand>DVIEW</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="edconstraint">
+        <Macro>
+          <Name>Equal Distance</Name>
+          <Command>EDCONSTRAINT</Command>
+          <Image ID="constrain/gc_equal_distance"/>
+          <CLICommand>EDCONSTRAINT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="exportpdf">
+        <Macro>
+          <Name>Export PDF</Name>
+          <Command>EXPORTPDF</Command>
+          <Image ID="ui/file_export"/>
+          <CLICommand>EXPORTPDF</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="filter_2">
+        <Macro>
+          <Name>Selection Filter</Name>
+          <Command>FILTER</Command>
+          <Image ID="status/filter"/>
+          <CLICommand>FILTER</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="grid">
+        <Macro>
+          <Name>Grid</Name>
+          <Command>GRID</Command>
+          <Image ID="ui/grid"/>
+          <CLICommand>GRID</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="minsert">
+        <Macro>
+          <Name>Array Insert</Name>
+          <Command>MINSERT</Command>
+          <Image ID="blocks/minsert"/>
+          <CLICommand>MINSERT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="mpconstraint">
+        <Macro>
+          <Name>Midpoint</Name>
+          <Command>MPCONSTRAINT</Command>
+          <Image ID="constrain/gc_midpoint"/>
+          <CLICommand>MPCONSTRAINT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="mtp">
+        <Macro>
+          <Name>Mid Between 2 Points</Name>
+          <Command>MTP</Command>
+          <Image ID="osnap/mtp"/>
+          <CLICommand>MTP</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="nrconstraint">
+        <Macro>
+          <Name>Normal</Name>
+          <Command>NRCONSTRAINT</Command>
+          <Image ID="constrain/gc_normal"/>
+          <CLICommand>NRCONSTRAINT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="occonstraint">
+        <Macro>
+          <Name>Point on Curve</Name>
+          <Command>OCCONSTRAINT</Command>
+          <Image ID="constrain/gc_point_on_curve"/>
+          <CLICommand>OCCONSTRAINT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="otrack">
+        <Macro>
+          <Name>Object Snap Tracking</Name>
+          <Command>OTRACK</Command>
+          <Image ID="status/otrack"/>
+          <CLICommand>OTRACK</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pointcloudcolormap">
+        <Macro>
+          <Name>Point Cloud Color Map</Name>
+          <Command>POINTCLOUDCOLORMAP</Command>
+          <Image ID="pointcloud_colormap"/>
+          <CLICommand>POINTCLOUDCOLORMAP</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pointcloudcrop">
+        <Macro>
+          <Name>Crop Point Cloud</Name>
+          <Command>POINTCLOUDCROP</Command>
+          <Image ID="pointcloud_crop"/>
+          <CLICommand>POINTCLOUDCROP</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pointclouduncrop">
+        <Macro>
+          <Name>Uncrop Point Cloud</Name>
+          <Command>POINTCLOUDUNCROP</Command>
+          <Image ID="xclip_remove"/>
+          <CLICommand>POINTCLOUDUNCROP</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="polar">
+        <Macro>
+          <Name>Polar Tracking</Name>
+          <Command>POLAR</Command>
+          <Image ID="status/polar"/>
+          <CLICommand>POLAR</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="qc">
+        <Macro>
+          <Name>QuickCalc</Name>
+          <Command>QC</Command>
+          <Image ID="quickcalc/quickcalc"/>
+          <CLICommand>QC</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="quickcalc_2">
+        <Macro>
+          <Name>QuickCalc</Name>
+          <Command>QUICKCALC</Command>
+          <Image ID="quickcalc/quickcalc"/>
+          <CLICommand>QUICKCALC</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="quickproperties">
+        <Macro>
+          <Name>Quick Properties</Name>
+          <Command>QUICKPROPERTIES</Command>
+          <Image ID="status/quickprops"/>
+          <CLICommand>QUICKPROPERTIES</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="redraw">
+        <Macro>
+          <Name>Redraw</Name>
+          <Command>REDRAW</Command>
+          <Image ID="rotate"/>
+          <CLICommand>REDRAW</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="report">
+        <Macro>
+          <Name>Report</Name>
+          <Command>REPORT</Command>
+          <Image ID="report"/>
+          <CLICommand>REPORT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="selectall_2">
+        <Macro>
+          <Name>Select All</Name>
+          <Command>SELECTALL</Command>
+          <Image ID="blocks/select_objects"/>
+          <CLICommand>SELECTALL</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="sketch">
+        <Macro>
+          <Name>Sketch</Name>
+          <Command>SKETCH</Command>
+          <Image ID="sketch"/>
+          <CLICommand>SKETCH</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="snap">
+        <Macro>
+          <Name>Snap</Name>
+          <Command>SNAP</Command>
+          <Image ID="ui/snap"/>
+          <CLICommand>SNAP</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="solid2d">
+        <Macro>
+          <Name>2D Solid</Name>
+          <Command>SOLID2D</Command>
+          <Image ID="line"/>
+          <CLICommand>SOLID2D</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="tabledit">
+        <Macro>
+          <Name>Table Cell Edit</Name>
+          <Command>TABLEDIT</Command>
+          <Image ID="table_cell_contents"/>
+          <CLICommand>TABLEDIT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="torient">
+        <Macro>
+          <Name>Orient Text</Name>
+          <Command>TORIENT</Command>
+          <Image ID="text_orient"/>
+          <CLICommand>TORIENT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="trace">
+        <Macro>
+          <Name>Trace</Name>
+          <Command>TRACE</Command>
+          <Image ID="trace"/>
+          <CLICommand>TRACE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="undo">
+        <Macro>
+          <Name>Undo</Name>
+          <Command>UNDO</Command>
+          <Image ID="ui/undo"/>
+          <CLICommand>UNDO</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="vplayer">
+        <Macro>
+          <Name>Viewport Layer</Name>
+          <Command>VPLAYER</Command>
+          <Image ID="layers/layvpfrz"/>
+          <CLICommand>VPLAYER</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="array">
+        <Macro>
+          <Name>Array</Name>
+          <Command>ARRAY</Command>
+          <Image ID="array"/>
+          <CLICommand>ARRAY</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="bactiontool">
+        <Macro>
+          <Name>Action Tool</Name>
+          <Command>BACTIONTOOL</Command>
+          <Image ID="blocks/action_tool"/>
+          <CLICommand>BACTIONTOOL</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="blookuptable">
+        <Macro>
+          <Name>Lookup Table</Name>
+          <Command>BLOOKUPTABLE</Command>
+          <Image ID="blocks/lookup_table"/>
+          <CLICommand>BLOOKUPTABLE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="centerdisassociate">
+        <Macro>
+          <Name>Disassociate Centerline</Name>
+          <Command>CENTERDISASSOCIATE</Command>
+          <Image ID="center_disassociate"/>
+          <CLICommand>CENTERDISASSOCIATE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="centerreassociate">
+        <Macro>
+          <Name>Reassociate Centerline</Name>
+          <Command>CENTERREASSOCIATE</Command>
+          <Image ID="center_reassociate"/>
+          <CLICommand>CENTERREASSOCIATE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="centerreset">
+        <Macro>
+          <Name>Reset Centerline</Name>
+          <Command>CENTERRESET</Command>
+          <Image ID="center_reset"/>
+          <CLICommand>CENTERRESET</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="imageadjust">
+        <Macro>
+          <Name>Adjust Image</Name>
+          <Command>IMAGEADJUST</Command>
+          <Image ID="image_adjust"/>
+          <CLICommand>IMAGEADJUST</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pdfadjust">
+        <Macro>
+          <Name>Adjust PDF</Name>
+          <Command>PDFADJUST</Command>
+          <Image ID="pdf_adjust"/>
+          <CLICommand>PDFADJUST</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pdfclip">
+        <Macro>
+          <Name>Clip PDF</Name>
+          <Command>PDFCLIP</Command>
+          <Image ID="pdf_clip"/>
+          <CLICommand>PDFCLIP</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="solid">
+        <Macro>
+          <Name>2D Solid</Name>
+          <Command>SOLID</Command>
+          <Image ID="solid_2d"/>
+          <CLICommand>SOLID</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="qp">
+        <Macro>
+          <Name>Quick Properties</Name>
+          <Command>QP</Command>
+          <Image ID="status/quickprops"/>
+          <CLICommand>QP</CLICommand>
         </Macro>
       </MenuMacro>
     </MacroGroup>
@@ -6952,6 +7808,22 @@
           <CLICommand>PAGESETUP</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="layout">
+        <Macro>
+          <Name>Layout</Name>
+          <Command>LAYOUT</Command>
+          <Image ID="layout_tabs"/>
+          <CLICommand>LAYOUT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="mview_2">
+        <Macro>
+          <Name>Viewport</Name>
+          <Command>MVIEW</Command>
+          <Image ID="viewport"/>
+          <CLICommand>MVIEW</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Window">
       <MenuMacro UID="closeall">
@@ -6987,6 +7859,14 @@
           <Name>Arrange Icons</Name>
           <Command>^C^C_SYSWINDOWS;_A</Command>
           <CLICommand>SYSWINDOWS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="closeall_2">
+        <Macro>
+          <Name>Close All</Name>
+          <Command>CLOSEALL</Command>
+          <Image ID="ui/close"/>
+          <CLICommand>CLOSEALL</CLICommand>
         </Macro>
       </MenuMacro>
     </MacroGroup>
@@ -8470,6 +9350,14 @@
           <CLICommand>ADCENTER</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="pdfimport">
+        <Macro>
+          <Name>PDF Import</Name>
+          <Command>PDFIMPORT</Command>
+          <Image ID="pdf_import"/>
+          <CLICommand>PDFIMPORT</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Annotate">
       <MenuMacro UID="spell_2">
@@ -9010,6 +9898,14 @@
           <Command>BCLOSE</Command>
           <Image ID="mt_ok"/>
           <CLICommand>BCLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="bvstate">
+        <Macro>
+          <Name>Visibility States</Name>
+          <Command>BVSTATE</Command>
+          <Image ID="blocks/visibility_state"/>
+          <CLICommand>BVSTATE</CLICommand>
         </Macro>
       </MenuMacro>
     </MacroGroup>

@@ -67,7 +67,7 @@ fn raw_label(tool: &Tool) -> String {
         return tool.title.clone();
     }
     let verb = command_verb(&tool.command).to_ascii_uppercase();
-    match crate::modules::registry::ribbon_commands().get(&verb) {
+    match crate::ui::command_table::ribbon_commands().get(&verb) {
         Some((label, _)) => label.to_string(),
         None => tool.command.trim().to_string(),
     }
@@ -143,7 +143,7 @@ impl Ribbon {
     fn icon_of(&self, tool: &Tool, large: bool) -> IconKind {
         let verb = command_verb(&tool.command);
         let bytes = own_icon(tool, large)
-            .or_else(|| crate::modules::registry::command_icon(verb))
+            .or_else(|| crate::ui::command_table::command_icon(verb))
             .or_else(|| self.module_icon(verb));
         IconKind::Svg(bytes.unwrap_or_else(crate::ui::toolbars::button::placeholder_icon))
     }

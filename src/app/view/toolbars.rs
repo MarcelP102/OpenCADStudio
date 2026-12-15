@@ -341,7 +341,7 @@ impl OpenCADStudio {
                     )
                 }),
                 current: None,
-                icon: crate::modules::registry::command_icon("VIEW"),
+                icon: crate::ui::command_table::command_icon("VIEW"),
                 tip: crate::tr!("toolbar", "control-named-view"),
                 enabled: true,
             },
@@ -398,7 +398,7 @@ impl OpenCADStudio {
                     shown: crate::tr!("toolbar", "control-viewport-scale"),
                     items: offer(&viewport_scales),
                     current: None,
-                    icon: crate::modules::registry::command_icon("ZOOM WINDOW"),
+                    icon: crate::ui::command_table::command_icon("ZOOM WINDOW"),
                     tip: crate::tr!("toolbar", "control-viewport-scale"),
                     enabled: in_layout,
                 }

@@ -207,7 +207,7 @@ fn record(list: &mut Vec<String>, command: &str) {
 /// has no entry for it.
 fn quad_command_label(command: &str) -> String {
     let key = command.trim().trim_start_matches('\'').to_ascii_uppercase();
-    crate::modules::registry::ribbon_commands()
+    crate::ui::command_table::ribbon_commands()
         .get(&key)
         .map_or_else(|| command.to_string(), |&(label, _)| label.to_string())
 }
@@ -215,7 +215,7 @@ fn quad_command_label(command: &str) -> String {
 /// Resolve a command's icon: registry SVGs to [`QuadIcon::Svg`], else the
 /// glyph fallback filled with a short text abbreviation of the label.
 pub fn quad_command_icon(command: &str) -> QuadIcon {
-    match crate::modules::registry::command_icon(command) {
+    match crate::ui::command_table::command_icon(command) {
         Some(bytes) => QuadIcon::Svg(bytes),
         None => QuadIcon::Glyph(glyph_abbrev(&quad_command_label(command))),
     }
@@ -679,7 +679,7 @@ mod quad_tests {
             QuadIcon::Svg(bytes) => {
                 assert_eq!(
                     Some(bytes),
-                    crate::modules::registry::command_icon("MOVE")
+                    crate::ui::command_table::command_icon("MOVE")
                 );
             }
             QuadIcon::SvgOwned(_) | QuadIcon::Glyph(_) => panic!("MOVE resolved wrong icon"),

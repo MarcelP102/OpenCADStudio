@@ -244,7 +244,7 @@ pub(crate) fn starts_something(names: &std::collections::HashSet<String>, line: 
     [raw, bare, plain].iter().filter(|upper| !upper.is_empty()).any(|upper| {
         let verb = upper.split([' ', ';']).next().unwrap_or_default();
         names.contains(verb)
-            || crate::modules::registry::ribbon_commands().contains_key(upper)
+            || crate::ui::command_table::ribbon_commands().contains_key(upper)
             || inventory::iter::<AppCommandPrefix>
                 .into_iter()
                 .any(|start| upper.starts_with(&start.prefix.to_ascii_uppercase()))

@@ -434,7 +434,7 @@ fn an_unknown_picture_falls_back_to_the_commands() {
     };
     assert_eq!(
         crate::ui::cui::tool_icon(&tool),
-        crate::modules::registry::command_icon("LINE")
+        crate::ui::command_table::command_icon("LINE")
     );
     tool.small = Some(crate::ui::cui::Image::Builtin("draw/line".into()));
     assert!(crate::ui::cui::tool_icon(&tool).is_some());

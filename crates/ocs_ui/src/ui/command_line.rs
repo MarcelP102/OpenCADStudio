@@ -1211,10 +1211,10 @@ impl CommandLine {
                     } else {
                         // Normal command autocomplete keeps its existing command icon,
                         // falling back to the target command's icon for aliases.
-                        let icon_bytes = crate::modules::registry::command_icon(cmd)
+                        let icon_bytes = crate::ui::command_table::command_icon(cmd)
                             .or_else(|| {
                                 self.command_aliases.get(cmd.as_str()).and_then(|target| {
-                                    crate::modules::registry::command_icon(target)
+                                    crate::ui::command_table::command_icon(target)
                                 })
                             })
                             .or_else(|| crate::ui::user_commands::face(cmd).map(|(_, icon)| icon));
@@ -1253,7 +1253,7 @@ impl CommandLine {
                 for (offset, item) in content.iter().enumerate() {
                     let is_selected = matches.len() + offset == cursor;
                     let icon: Element<'_, Message> =
-                        match crate::modules::registry::command_icon(item.kind.icon_command()) {
+                        match crate::ui::command_table::command_icon(item.kind.icon_command()) {
                             Some(bytes) => crate::ui::icons::semantic(bytes, 14.0),
                             None => Space::new().width(ICON_SLOT).into(),
                         };
@@ -2620,7 +2620,7 @@ mod tests {
             VisualStyle,
         ] {
             assert!(
-                crate::modules::registry::command_icon(kind.icon_command()).is_some(),
+                crate::ui::command_table::command_icon(kind.icon_command()).is_some(),
                 "{kind:?}"
             );
         }

@@ -769,7 +769,7 @@ fn item_icon(tool: &cui::Tool) -> Option<&'static [u8]> {
 /// The ribbon icon of the command a menu line starts.
 fn command_icon(line: &str) -> Option<&'static [u8]> {
     let verb = cui::xml::macro_command(line)?;
-    crate::modules::registry::command_icon(verb.trim_start_matches('\''))
+    crate::ui::command_table::command_icon(verb.trim_start_matches('\''))
 }
 
 /// `content` with the plain pointer: a row that takes no click would let the

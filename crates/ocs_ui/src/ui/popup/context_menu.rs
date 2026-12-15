@@ -208,7 +208,7 @@ pub enum MenuRow {
 }
 
 fn command_icon(command: &str) -> Option<MenuIcon> {
-    crate::modules::registry::command_icon(command).map(MenuIcon::Tool)
+    crate::ui::command_table::command_icon(command).map(MenuIcon::Tool)
 }
 
 /// A keyboard-navigable row in display order: either an item or a submenu

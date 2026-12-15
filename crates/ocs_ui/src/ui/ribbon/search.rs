@@ -244,13 +244,13 @@ impl Ribbon {
                 QatItem::Builtin(QatBuiltin::Undo) => (
                     crate::t!("Undo").into_owned(),
                     "UNDO".to_string(),
-                    crate::modules::registry::command_icon("UNDO").map(IconKind::Svg),
+                    crate::ui::command_table::command_icon("UNDO").map(IconKind::Svg),
                     Message::History(HistoryMsg::Undo),
                 ),
                 QatItem::Builtin(QatBuiltin::Redo) => (
                     crate::t!("Redo").into_owned(),
                     "REDO".to_string(),
-                    crate::modules::registry::command_icon("REDO").map(IconKind::Svg),
+                    crate::ui::command_table::command_icon("REDO").map(IconKind::Svg),
                     Message::History(HistoryMsg::Redo),
                 ),
                 QatItem::Builtin(_) | QatItem::Separator => continue,
@@ -378,7 +378,7 @@ impl Ribbon {
                         found.push((
                             crate::t!(panel.dialog_label).into_owned(),
                             Some(dialog),
-                            crate::modules::registry::command_icon(dialog).map(IconKind::Svg),
+                            crate::ui::command_table::command_icon(dialog).map(IconKind::Svg),
                             draw_panel::launcher_message(dialog),
                             dialog,
                         ));

@@ -211,7 +211,7 @@ fn list_icon(control: QatBuiltin) -> Option<&'static [u8]> {
         QatBuiltin::TableStyle => "TABLESTYLE",
         _ => return None,
     };
-    crate::modules::registry::command_icon(command)
+    crate::ui::command_table::command_icon(command)
 }
 
 /// The toolbar control copying the ribbon list `ribbon_id`, if the toolbar
@@ -348,13 +348,13 @@ impl Ribbon {
         {
             // A menu entry with no picture of its own (File > Close) takes
             // the command's registered icon.
-            let icon = icon.or_else(|| crate::modules::registry::command_icon(cmd));
+            let icon = icon.or_else(|| crate::ui::command_table::command_icon(cmd));
             return Face {
                 label: label.trim_end_matches('.').to_string(),
                 icon: icon.map_or(FaceIcon::Text, |icon| FaceIcon::Tool(IconKind::Svg(icon))),
             };
         }
-        if let Some(icon) = crate::modules::registry::command_icon(cmd) {
+        if let Some(icon) = crate::ui::command_table::command_icon(cmd) {
             return Face {
                 label: cmd.to_string(),
                 icon: FaceIcon::Tool(IconKind::Svg(icon)),

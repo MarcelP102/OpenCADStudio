@@ -438,7 +438,7 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 .view(),
             Entry::Name(name) => {
                 let draft = command_tool(&ctx.cui.menus, name);
-                let bytes = crate::modules::registry::command_icon(name)
+                let bytes = crate::ui::command_table::command_icon(name)
                     .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon);
                 ctx.row(name.to_string())
                     .depth(2)

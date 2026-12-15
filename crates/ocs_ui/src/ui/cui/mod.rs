@@ -93,7 +93,7 @@ pub fn tool_icon(tool: &Tool) -> Option<&'static [u8]> {
 /// The ribbon icon of the command a macro starts.
 pub fn command_icon(macro_: &str) -> Option<&'static [u8]> {
     let verb = xml::macro_command(macro_)?;
-    crate::modules::registry::command_icon(verb.trim_start_matches('\''))
+    crate::ui::command_table::command_icon(verb.trim_start_matches('\''))
 }
 
 /// One customization file: a named group of toolbars, menus and the rest.

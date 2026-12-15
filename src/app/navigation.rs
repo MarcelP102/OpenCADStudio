@@ -347,7 +347,7 @@ pub(super) fn actions() -> Vec<Action> {
             )
         })
         .collect();
-    for (command, (label, icon)) in crate::modules::registry::ribbon_commands() {
+    for (command, (label, icon)) in crate::ui::command_table::ribbon_commands() {
         if let Some(action) = actions.get_mut(command.as_str()) {
             action.label = crate::t!(*label).into_owned();
             action.description = format!("{} ({command})", action.label);

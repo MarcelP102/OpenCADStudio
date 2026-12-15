@@ -2390,7 +2390,7 @@ impl OpenCADStudio {
                 .unwrap_or_else(|| crate::tr!("ribbon-customize", "my-command"));
         }
         let upper = command.to_ascii_uppercase();
-        if let Some((label, _)) = crate::modules::registry::ribbon_commands().get(&upper) {
+        if let Some((label, _)) = crate::ui::command_table::ribbon_commands().get(&upper) {
             return crate::t!(label).into_owned();
         }
         if let Some(target) = self.command_aliases.get(&upper) {

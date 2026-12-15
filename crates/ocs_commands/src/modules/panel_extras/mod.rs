@@ -580,23 +580,6 @@ pub fn all() -> impl Iterator<Item = &'static PanelExtras> {
     registry().iter().map(|(_, extras)| extras)
 }
 
-/// Command, label and icon of every slide-out tool and its submenu options.
-pub fn tools() -> impl Iterator<Item = (&'static str, &'static str, &'static [u8])> {
-    all().flat_map(PanelExtras::tools).flat_map(|tool| {
-        let icon = match tool.tool.icon {
-            IconKind::Svg(icon) => Some(icon),
-            IconKind::Glyph(_) => None,
-        };
-        icon.into_iter().flat_map(move |icon| {
-            std::iter::once((tool.command(), tool.tool.label, icon)).chain(
-                tool.options
-                    .iter()
-                    .map(move |(cmd, label)| (*cmd, *label, icon)),
-            )
-        })
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -655,27 +638,5 @@ mod tests {
                 .iter()
                 .all(|tool| !tool.options.is_empty()));
         }
-    }
-
-    /// `tools()` lists each split tool's submenu options too, with the
-    /// tool's icon, so command search and the QAT show them with it.
-    #[test]
-    fn tools_lists_submenu_options_with_the_icon_of_their_tool() {
-        let listed: Vec<_> = tools().collect();
-        let mut options = 0;
-        for tool in all().flat_map(PanelExtras::tools) {
-            let IconKind::Svg(icon) = tool.tool.icon else {
-                continue;
-            };
-            for (command, label) in tool.options {
-                options += 1;
-                assert!(
-                    listed.contains(&(*command, *label, icon)),
-                    "{command} is not listed with the icon of {}",
-                    tool.command()
-                );
-            }
-        }
-        assert!(options > 0, "no split tool has submenu options");
     }
 }

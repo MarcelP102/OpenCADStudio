@@ -1,0 +1,251 @@
+//! The command table: the name and picture of every command OCS knows, by
+//! its upper-case command line (`LINE`, `ZOOM EXTENTS`), read from the
+//! shipped customization file (`main.cui`).
+//!
+//! The menus, the command line (its suggestions and whether a word is a
+//! command), the search, the right-click menus, the dock, the node graph
+//! and the Quick Access Toolbar show a command outside the ribbon with
+//! the name and picture it has here.
+//!
+//! What goes in, first come first kept unless said otherwise:
+//! 1. the ribbon's own tabs in `main.cui`, button by button: a button's
+//!    command line wins over an earlier one, its first word and its own id
+//!    are kept as first given;
+//! 2. the slide-out tools of those panels;
+//! 3. every other command of `main.cui` with a picture;
+//! 4. the system variables, with the `VAR` badge;
+//! 5. the synonyms, sub-command variants and `-` forms
+//!    (`registry::COMMAND_ICON_ALIASES`), and the default command aliases,
+//!    as the command they stand for.
+
+use std::collections::HashMap;
+use std::sync::OnceLock;
+
+use crate::modules::{CadModule, IconKind, ModuleEvent, RibbonGroup, RibbonItem, ToolDef};
+use crate::ui::cui::ribbon::{PanelItem, PanelRow};
+use crate::ui::cui::{main_cui, CuiFile, Image};
+
+/// A command's name and picture.
+pub type Entry = (&'static str, IconKind);
+
+/// Name and picture of every command OCS knows, keyed by its upper-case
+/// command line (see the module notes).
+pub fn ribbon_commands() -> &'static HashMap<String, Entry> {
+    static COMMANDS: OnceLock<HashMap<String, Entry>> = OnceLock::new();
+    COMMANDS.get_or_init(|| build(main_cui()))
+}
+
+/// The picture of a command line, for surfaces that show the command
+/// outside the ribbon. A leading `'` (transparent use) or `-` (command-line
+/// variant) is ignored when looking up the base command's picture.
+pub fn command_icon(command: &str) -> Option<&'static [u8]> {
+    let key = command.trim().trim_start_matches('\'').to_ascii_uppercase();
+    let commands = ribbon_commands();
+    let entry = commands
+        .get(&key)
+        .or_else(|| key.strip_prefix('-').and_then(|base| commands.get(base)))?;
+    match entry.1 {
+        IconKind::Svg(bytes) => Some(bytes),
+        IconKind::Glyph(_) => None,
+    }
+}
+
+/// Text kept for the life of the app: the table is made once.
+fn keep(text: &str) -> &'static str {
+    Box::leak(text.to_string().into_boxed_str())
+}
+
+fn keep_list(list: Vec<(&'static str, &'static str)>) -> &'static [(&'static str, &'static str)] {
+    Box::leak(list.into_boxed_slice())
+}
+
+/// The first word of an upper-case command line, when it has more.
+fn verb_of(upper: &str) -> Option<&str> {
+    upper
+        .split([';', ' '])
+        .next()
+        .filter(|verb| !verb.is_empty() && *verb != upper)
+}
+
+/// A ribbon button: its command line wins, its first word and id are
+/// kept as first given.
+fn add_line(out: &mut HashMap<String, Entry>, command: &str, entry: Entry) {
+    let upper = command.to_ascii_uppercase();
+    if let Some(verb) = verb_of(&upper) {
+        out.entry(verb.to_string()).or_insert(entry);
+    }
+    out.insert(upper, entry);
+}
+
+fn add_tool(out: &mut HashMap<String, Entry>, tool: &ToolDef) {
+    if let ModuleEvent::Command(command) = &tool.event {
+        add_line(out, command, (tool.label, tool.icon));
+    }
+    if !tool.id.is_empty() {
+        out.entry(tool.id.to_ascii_uppercase())
+            .or_insert((tool.label, tool.icon));
+    }
+}
+
+fn add_group(out: &mut HashMap<String, Entry>, group: &RibbonGroup) {
+    for item in &group.tools {
+        match item {
+            RibbonItem::Tool(tool)
+            | RibbonItem::LabeledTool(tool)
+            | RibbonItem::LargeTool(tool) => add_tool(out, tool),
+            RibbonItem::Dropdown {
+                id,
+                default,
+                icon,
+                items,
+            }
+            | RibbonItem::LabeledDropdown {
+                id,
+                default,
+                icon,
+                items,
+                ..
+            }
+            | RibbonItem::LargeDropdown {
+                id,
+                default,
+                icon,
+                items,
+                ..
+            } => {
+                for (command, label, icon) in items {
+                    add_line(out, command, (*label, *icon));
+                }
+                if !id.is_empty() {
+                    let label = items.first().map_or(*default, |(_, label, _)| *label);
+                    out.entry(id.to_ascii_uppercase()).or_insert((label, *icon));
+                }
+            }
+            RibbonItem::ToolGrid { columns }
+            | RibbonItem::StyleComboGroup { rows: columns, .. } => {
+                for tool in columns.iter().flatten() {
+                    add_tool(out, tool);
+                }
+            }
+            RibbonItem::LayerComboGroup { row2, row3 } => {
+                for tool in row2.iter().chain(row3) {
+                    add_tool(out, tool);
+                }
+            }
+            RibbonItem::PropertiesGroup { match_prop } => add_tool(out, match_prop),
+        }
+    }
+}
+
+fn picture(image: Option<&Image>) -> Option<IconKind> {
+    match image? {
+        Image::Glyph(text) => Some(IconKind::Glyph(keep(text))),
+        image => image.picture().map(IconKind::Svg),
+    }
+}
+
+/// The ids of the commands the ribbon panels of `file` use.
+fn ribbon_command_ids(file: &CuiFile) -> std::collections::HashSet<&str> {
+    fn rows<'a>(list: &'a [PanelRow], out: &mut std::collections::HashSet<&'a str>) {
+        for row in list {
+            for item in &row.items {
+                match item {
+                    PanelItem::Button { tool, .. } => {
+                        out.insert(tool.cmd.as_str());
+                    }
+                    PanelItem::Split(split) => {
+                        out.extend(split.tools.iter().map(|t| t.cmd.as_str()))
+                    }
+                    PanelItem::SubPanel(sub) => rows(sub, out),
+                    _ => {}
+                }
+            }
+        }
+    }
+    let mut out = std::collections::HashSet::new();
+    for panel in &file.ribbon_panels {
+        rows(&panel.rows, &mut out);
+    }
+    out
+}
+
+/// The table `file` (the shipped customization file) gives.
+fn build(file: &CuiFile) -> HashMap<String, Entry> {
+    use crate::ui::ribbon::native::{tab_module, to_native};
+    let mut out = HashMap::new();
+    let mut slide_outs = Vec::new();
+    for tab in &file.ribbon_tabs {
+        let Some(module) = tab_module(&tab.alias) else {
+            continue;
+        };
+        for alias in &tab.panels {
+            let Some(panel) = file.ribbon_panel(alias) else {
+                continue;
+            };
+            let Some(native) = to_native(panel, &module, &keep, &keep_list) else {
+                continue;
+            };
+            add_group(&mut out, &native.group);
+            slide_outs.extend(native.extras);
+        }
+    }
+    // Layout has no tab: its tools are the side toolbar, still in code.
+    for group in crate::modules::layout::LayoutModule.ribbon_groups() {
+        add_group(&mut out, group);
+    }
+    let from_tabs: std::collections::HashSet<String> = out.keys().cloned().collect();
+    for extras in &slide_outs {
+        for tool in extras.tools() {
+            let IconKind::Svg(icon) = tool.tool.icon else {
+                continue;
+            };
+            let lines = std::iter::once((tool.command(), tool.tool.label))
+                .chain(tool.options.iter().copied());
+            for (command, label) in lines {
+                out.entry(command.to_string())
+                    .or_insert((label, IconKind::Svg(icon)));
+            }
+        }
+    }
+    let on_ribbon = ribbon_command_ids(file);
+    for command in &file.commands {
+        if on_ribbon.contains(command.id.as_str()) {
+            continue;
+        }
+        let Some(icon) = picture(command.small.as_ref()) else {
+            continue;
+        };
+        let line = command.macro_.trim();
+        if line.is_empty() || line.starts_with(['^', '_', '.', '\'', '-']) {
+            continue;
+        }
+        let line = line.to_ascii_uppercase();
+        // A button's name stays; the command's picture wins.
+        let name = match out.get(&line) {
+            Some(known) if from_tabs.contains(&line) => known.0,
+            _ => keep(&command.name),
+        };
+        out.insert(line, (name, icon));
+    }
+    for sysvar in crate::modules::registry::system_variables() {
+        out.entry(sysvar.to_string()).or_insert((
+            "System Variable",
+            IconKind::Svg(crate::modules::registry::SYSVAR_ICON),
+        ));
+    }
+    for &(alias, target) in crate::modules::registry::COMMAND_ICON_ALIASES {
+        if let Some(entry) = out.get(target).copied() {
+            out.entry(alias.to_string()).or_insert(entry);
+        }
+    }
+    for (alias, target) in crate::command::aliases::default_alias_rows() {
+        if let Some(entry) = out.get(&target).copied() {
+            out.entry(alias).or_insert(entry);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+#[path = "command_table_tests.rs"]
+mod tests;
