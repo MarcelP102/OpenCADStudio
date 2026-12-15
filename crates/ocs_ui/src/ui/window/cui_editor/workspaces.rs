@@ -12,7 +12,6 @@ use crate::ui::cui::{
 };
 use crate::ui::kit;
 use crate::ui::kit::menu::{Item, Mark};
-use crate::ui::kit::tree_row;
 use crate::ui::message::Message;
 use crate::ui::ribbon::QatPosition;
 use crate::ui::style::form::field_style;
@@ -259,7 +258,7 @@ fn panel_label(panel: &WsPanel) -> (String, bool) {
 }
 
 fn row_line<'a>(ctx: &Ctx<'a>, label: String, depth: u16, target: TreeTarget) -> kit::TreeRow<'a> {
-    tree_row(label)
+    ctx.row(label)
         .depth(ctx.indent(depth))
         .caret_room()
         .selected(ctx.state.ws_pick.as_ref() == Some(&target))

@@ -794,6 +794,21 @@ pub struct Ctx<'a> {
     pub aliases: Option<super::alias_editor::AliasView<'a>>,
     /// What a command does, for the Keyboard Shortcuts.
     pub does: Option<Box<dyn Fn(&str) -> String + 'a>>,
+    /// The dotted lines of the tree being built: [`Ctx::new_tree`] starts
+    /// a tree's own.
+    pub guides: std::cell::RefCell<kit::Guides>,
+}
+
+impl Ctx<'_> {
+    /// Start the lines of a new tree; its rows come from [`Ctx::row`].
+    pub fn new_tree(&self) {
+        self.guides.replace(kit::Guides::default());
+    }
+
+    /// A row of the tree being built, with its dotted lines.
+    pub fn row<'r>(&self, label: impl Into<String>) -> kit::TreeRow<'r> {
+        kit::tree_row(label).guides(&self.guides.borrow())
+    }
 }
 
 /// The toolbars' button size, flyout faces and controls, for the toolbar

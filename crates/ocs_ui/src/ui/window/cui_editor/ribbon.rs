@@ -15,7 +15,6 @@ use crate::ui::cui::ControlKind;
 use crate::ui::dropdown_list::DropdownList;
 use crate::ui::kit;
 use crate::ui::kit::menu::Item;
-use crate::ui::kit::tree_row;
 use crate::ui::message::Message;
 use crate::ui::style::form::field_style;
 
@@ -261,7 +260,7 @@ fn row_line<'a>(
     depth: u16,
     target: TreeTarget,
 ) -> crate::ui::kit::TreeRow<'a> {
-    tree_row(label)
+    ctx.row(label)
         .depth(depth)
         .caret_room()
         .selected(ctx.state.ribbon_pick.as_ref() == Some(&target))
@@ -452,7 +451,7 @@ macro_rules! item {
 pub(super) fn state_rows<'a>(ctx: &Ctx<'a>, out: &mut Vec<Element<'a, Message>>) {
     let open = ctx.state.open_ribbon.contains(STATES_KEY);
     out.push(
-        tree_row(crate::tr!("cui", "contextual-states"))
+        ctx.row(crate::tr!("cui", "contextual-states"))
             .depth(1)
             .fold(open, edit(RibbonEdit::Fold(STATES_KEY.to_string())))
             .view(),

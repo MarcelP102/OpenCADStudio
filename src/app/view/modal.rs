@@ -312,6 +312,7 @@ impl OpenCADStudio {
             aliases: (state.node == crate::ui::window::cui_editor::Node::Aliases)
                 .then(|| self.aliases_view()),
             does: Some(Box::new(move |command: &str| self.command_does(command))),
+            guides: Default::default(),
             toolbar_look: Some(crate::ui::window::cui_editor::ToolbarLook {
                 size: self.toolbar_button_size(),
                 flyout_last: &self.prefs.flyout_last,

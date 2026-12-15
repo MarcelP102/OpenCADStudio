@@ -10,7 +10,6 @@ use iced::Element;
 use super::{msg, Ctx, Msg, ToolDraft, TreeTarget};
 use crate::ui::cui::command::CommandDef;
 use crate::ui::cui::{CuiFile, Tool, ToolbarItem};
-use crate::ui::kit::tree_row;
 use crate::ui::message::Message;
 use crate::ui::style::kit_metrics as km;
 
@@ -104,16 +103,19 @@ pub fn pick_rows<'a>(
     picked: Option<&ToolDraft>,
     enabled: bool,
 ) -> Vec<Element<'a, Message>> {
+    ctx.new_tree();
     let state = ctx.state;
     let needle = state.dialog_search.trim().to_lowercase();
     let searching = !needle.is_empty();
-    let mut out: Vec<Element<'a, Message>> = vec![tree_row(crate::tr!("cui", "available-tools"))
+    let mut out: Vec<Element<'a, Message>> = vec![ctx
+        .row(crate::tr!("cui", "available-tools"))
         .muted(true)
         .view()];
     let tool_row =
         |draft: ToolDraft, toolbox: &str, depth: u16, out: &mut Vec<Element<'a, Message>>| {
             let lit = picked.is_some_and(|p| *p == draft);
-            let row = tree_row(crate::ui::toolbars::button::title(&draft.title))
+            let row = ctx
+                .row(crate::ui::toolbars::button::title(&draft.title))
                 .depth(depth)
                 .caret_room()
                 .icon(crate::ui::icons::tool(draft_picture(&draft), km::ROW_ICON))
@@ -136,7 +138,7 @@ pub fn pick_rows<'a>(
             None => super::tree::group_name(ctx.main),
         };
         out.push(
-            tree_row(name)
+            ctx.row(name)
                 .depth(1)
                 .fold(open, msg(Msg::FoldToolbox(key.clone())))
                 .on_press(msg(Msg::FoldToolbox(key)))
@@ -160,7 +162,7 @@ pub fn pick_rows<'a>(
             let key = pick_box_key(name);
             let open = searching || state.open_toolboxes.contains(&key);
             out.push(
-                tree_row(toolbox_title(&ctx.partials, name))
+                ctx.row(toolbox_title(&ctx.partials, name))
                     .depth(2)
                     .fold(open, msg(Msg::FoldToolbox(key.clone())))
                     .on_press(msg(Msg::FoldToolbox(key)))
@@ -177,7 +179,7 @@ pub fn pick_rows<'a>(
     if searching && !state.dialog_matches.is_empty() {
         let all = crate::tr!("cui", "all-commands");
         out.push(
-            tree_row(crate::tr!("cui", "all-commands"))
+            ctx.row(crate::tr!("cui", "all-commands"))
                 .depth(1)
                 .fold(true, Message::Noop)
                 .view(),
@@ -334,6 +336,7 @@ pub fn group_title(group: &str) -> String {
 
 /// The Available tools tree: only the rows in view are built.
 pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
+    ctx.new_tree();
     let state = ctx.state;
     let entries = entries(ctx);
     let (offset, view_h) = state.list_view;
@@ -361,9 +364,20 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             .height(first as f32 * km::ROW_H)
             .into(),
     );
+    // The rows off screen count for the lines of those on it.
+    let depth = |entry: &Entry| match entry {
+        Entry::Root => 0,
+        Entry::Group(..) | Entry::AllHead(_) => 1,
+        Entry::Toolbox(..) | Entry::Name(_) => 2,
+        Entry::Command(_) => 3,
+    };
+    for entry in &entries[..first] {
+        ctx.guides.borrow().skip(depth(entry));
+    }
     for entry in &entries[first..last] {
         out.push(match entry {
-            Entry::Root => tree_row(crate::tr!("cui", "available-tools"))
+            Entry::Root => ctx
+                .row(crate::tr!("cui", "available-tools"))
                 .muted(true)
                 .view(),
             Entry::Group(group, open) => {
@@ -372,7 +386,7 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     None => super::tree::group_name(ctx.main),
                 };
                 let target = TreeTarget::FileGroup(group.map(str::to_string));
-                tree_row(name)
+                ctx.row(name)
                     .depth(1)
                     .fold(*open, msg(Msg::FoldTree(group_key(*group))))
                     .selected(picked(target.clone()))
@@ -383,7 +397,8 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             }
             Entry::Toolbox(name, open) => {
                 let target = TreeTarget::Toolbox(name.clone());
-                let row = tree_row(toolbox_title(&ctx.partials, name))
+                let row = ctx
+                    .row(toolbox_title(&ctx.partials, name))
                     .depth(2)
                     .fold(*open, msg(Msg::FoldToolbox(box_key(name))))
                     .selected(picked(target.clone()))
@@ -401,7 +416,8 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 }
                 let draft = command_draft(command);
                 let target = TreeTarget::Tool(command.id.clone());
-                let row = tree_row(title)
+                let row = ctx
+                    .row(title)
                     .depth(3)
                     .caret_room()
                     .icon(crate::ui::icons::tool(draft_picture(&draft), km::ROW_ICON))
@@ -414,7 +430,8 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 // A tool let go here takes its place.
                 super::tree::drop_target(ctx, row, target)
             }
-            Entry::AllHead(open) => tree_row(crate::tr!("cui", "all-commands"))
+            Entry::AllHead(open) => ctx
+                .row(crate::tr!("cui", "all-commands"))
                 .depth(1)
                 .fold(*open, msg(Msg::FoldToolbox(ALL_KEY.to_string())))
                 .on_press(msg(Msg::FoldToolbox(ALL_KEY.to_string())))
@@ -423,7 +440,7 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 let draft = command_tool(&ctx.cui.menus, name);
                 let bytes = crate::modules::registry::command_icon(name)
                     .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon);
-                tree_row(name.to_string())
+                ctx.row(name.to_string())
                     .depth(2)
                     .caret_room()
                     .icon(crate::ui::icons::tool(bytes, km::ROW_ICON))
@@ -433,6 +450,9 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     .view()
             }
         });
+    }
+    for entry in &entries[last..] {
+        ctx.guides.borrow().skip(depth(entry));
     }
     out.push(
         iced::widget::Space::new()

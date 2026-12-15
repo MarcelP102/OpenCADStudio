@@ -5,6 +5,7 @@
 //! back.
 
 use super::merge::Cui;
+use super::ribbon::{PanelItem, PanelRow, SplitDef};
 use super::{CuiFile, Toolbar};
 
 /// How an element differs from the main and partial files.
@@ -906,6 +907,16 @@ fn children(cui: &Cui, part: &Part) -> Vec<Change> {
             ),
             None => Vec::new(),
         },
+        Part::RibbonPanel(alias) => match user.ribbon_panel(alias) {
+            Some(now) => row_changes(
+                part,
+                below
+                    .ribbon_panel(alias)
+                    .map_or(&[][..], |p| p.rows.as_slice()),
+                &now.rows,
+            ),
+            None => Vec::new(),
+        },
         Part::Toolbox(name) => match user.toolboxes.iter().find(|t| same(&t.name, name)) {
             Some(now) => {
                 let was = if now.was.is_empty() {
@@ -1191,7 +1202,284 @@ fn revert_child(user: &mut CuiFile, below: &CuiFile, parent: &Part, id: &str) {
                 .unwrap_or_default();
             revert_entry(&mut now.order, &order, entry, |id| id.to_lowercase());
         }
+        Part::RibbonPanel(_) | Part::Child(..) => revert_panel_child(user, below, parent, id),
         _ => {}
+    }
+}
+
+/// The rows of a panel or sub-panel, `before` against `now`, matched by
+/// where they stand: each changed row with its changed items under it.
+fn row_changes(parent: &Part, before: &[PanelRow], now: &[PanelRow]) -> Vec<Change> {
+    let row = |id: String, kind: Kind, items: &PanelRow| Change {
+        part: Part::Child(Box::new(parent.clone()), format!("rows/{id}")),
+        heading: None,
+        children: Vec::new(),
+        title: crate::tr!("cui", "row"),
+        kind,
+        positional: false,
+        props: vec![prop(
+            "prop-name",
+            None,
+            items
+                .items
+                .iter()
+                .map(panel_item_title)
+                .collect::<Vec<_>>()
+                .join(", "),
+        )],
+    };
+    let mut out = Vec::new();
+    for (index, now_row) in now.iter().enumerate() {
+        match before.get(index) {
+            Some(was) if was == now_row => {}
+            Some(was) => {
+                let mut change = row(index.to_string(), Kind::Modified, now_row);
+                change.props[0].before = Some(
+                    was.items
+                        .iter()
+                        .map(panel_item_title)
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                );
+                change.children = item_changes(&change.part, &was.items, &now_row.items);
+                out.push(change);
+            }
+            None => {
+                let mut change = row(index.to_string(), Kind::Added, now_row);
+                change.children = item_changes(&change.part, &[], &now_row.items);
+                out.push(change);
+            }
+        }
+    }
+    for (index, was) in before.iter().enumerate().skip(now.len()) {
+        out.push(row(format!("-{index}"), Kind::Removed, was));
+    }
+    out
+}
+
+/// The items of a panel row, `before` against `now`; a changed sub-panel
+/// with its changed rows under it.
+fn item_changes(parent: &Part, before: &[PanelItem], now: &[PanelItem]) -> Vec<Change> {
+    let mut out = list_children(
+        parent,
+        ("items", None),
+        before,
+        now,
+        panel_item_key,
+        panel_item_title,
+        panel_item_props,
+    );
+    for change in &mut out {
+        let Part::Child(_, id) = &change.part else {
+            continue;
+        };
+        let Some(entry) = id.strip_prefix("items/") else {
+            continue;
+        };
+        let rows = |list: &[PanelItem]| -> Vec<PanelRow> {
+            match nth_item(list, entry) {
+                Some(PanelItem::SubPanel(rows)) => rows.clone(),
+                _ => Vec::new(),
+            }
+        };
+        if change.kind != Kind::Removed {
+            let part = change.part.clone();
+            change.children = row_changes(&part, &rows(before), &rows(now));
+        }
+    }
+    out
+}
+
+/// The item `entry` (`key#n`) of `items`.
+fn nth_item<'i>(items: &'i [PanelItem], entry: &str) -> Option<&'i PanelItem> {
+    let (key, n) = entry.rsplit_once('#')?;
+    let n = n.parse::<usize>().ok()?;
+    items
+        .iter()
+        .filter(|item| panel_item_key(item) == key)
+        .nth(n)
+}
+
+fn panel_item_key(item: &PanelItem) -> String {
+    match item {
+        PanelItem::Button { tool, .. } => format!("tool:{}", tool_key(tool)),
+        PanelItem::Split(split) => format!("split:{}", split.id.to_lowercase()),
+        PanelItem::Control(kind) => format!("control:{kind:?}").to_lowercase(),
+        PanelItem::SubPanel(_) => "sub".to_string(),
+        PanelItem::Separator => "separator".to_string(),
+        PanelItem::Kept(text) => format!("kept:{text}"),
+    }
+}
+
+fn panel_item_title(item: &PanelItem) -> String {
+    match item {
+        PanelItem::Button { tool, .. } => crate::ui::ribbon::tool_label(tool),
+        PanelItem::Split(split) => {
+            let title = if split.title.trim().is_empty() {
+                split
+                    .tools
+                    .first()
+                    .map(crate::ui::ribbon::tool_label)
+                    .unwrap_or_default()
+            } else {
+                crate::ui::toolbars::button::title(&split.title)
+            };
+            crate::tr!("cui", "item-split", target = title)
+        }
+        PanelItem::Control(kind) => format!("{kind:?}"),
+        PanelItem::SubPanel(_) => crate::tr!("cui", "sub-panel"),
+        PanelItem::Separator => "———".to_string(),
+        PanelItem::Kept(text) => kept_name(text),
+    }
+}
+
+fn panel_item_props(before: Option<&PanelItem>, now: &PanelItem) -> Vec<Prop> {
+    match now {
+        PanelItem::Button { tool, style } => {
+            let was = match before {
+                Some(PanelItem::Button { tool, style }) => Some((tool, style)),
+                _ => None,
+            };
+            let mut out = tool_props(was.map(|w| w.0), tool);
+            out.push(prop(
+                "prop-style",
+                was.map(|w| w.1.key().to_string()),
+                style.key().to_string(),
+            ));
+            out.push(prop(
+                "ws-state",
+                was.map(|w| w.0.toggle.clone().unwrap_or_default()),
+                tool.toggle.clone().unwrap_or_default(),
+            ));
+            out
+        }
+        PanelItem::Split(split) => {
+            let was = match before {
+                Some(PanelItem::Split(split)) => Some(split),
+                _ => None,
+            };
+            let one = |name: &'static str, value: &dyn Fn(&SplitDef) -> String| {
+                prop(name, was.map(value), value(split))
+            };
+            vec![
+                one("prop-title", &|s| s.title.clone()),
+                one("prop-style", &|s| s.style.key().to_string()),
+                one("prop-behavior", &|s| s.behavior.key().to_string()),
+                one("prop-image", &|s| image(&s.image)),
+                one("prop-keytip", &|s| s.keytip.clone()),
+                one("prop-name", &|s| {
+                    s.tools
+                        .iter()
+                        .map(crate::ui::ribbon::tool_label)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                }),
+            ]
+        }
+        _ => vec![prop(
+            "prop-name",
+            before.map(panel_item_title),
+            panel_item_title(now),
+        )],
+    }
+}
+
+/// Where a change inside a panel stands: the panel's alias and the steps
+/// (`rows/…`, `items/…`) from the panel down to it.
+fn panel_path<'p>(parent: &'p Part, id: &'p str) -> Option<(&'p str, Vec<&'p str>)> {
+    let mut steps = vec![id];
+    let mut at = parent;
+    loop {
+        match at {
+            Part::RibbonPanel(alias) => {
+                steps.reverse();
+                return Some((alias, steps));
+            }
+            Part::Child(up, step) => {
+                steps.push(step);
+                at = up;
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// The rows a step path leads into, in one panel's rows.
+fn rows_at<'r>(rows: &'r mut Vec<PanelRow>, steps: &[&str]) -> Option<&'r mut Vec<PanelRow>> {
+    let [row, item, rest @ ..] = steps else {
+        return Some(rows);
+    };
+    let index = row.strip_prefix("rows/")?.parse::<usize>().ok()?;
+    let entry = item.strip_prefix("items/")?;
+    let (key, n) = entry.rsplit_once('#')?;
+    let n = n.parse::<usize>().ok()?;
+    let found = rows
+        .get_mut(index)?
+        .items
+        .iter_mut()
+        .filter(|item| panel_item_key(item) == key)
+        .nth(n)?;
+    match found {
+        PanelItem::SubPanel(inner) => rows_at(inner, rest),
+        _ => None,
+    }
+}
+
+/// Put a row or an item of a panel back as `below` has it.
+fn revert_panel_child(user: &mut CuiFile, below: &CuiFile, parent: &Part, id: &str) {
+    let Some((alias, steps)) = panel_path(parent, id) else {
+        return;
+    };
+    let Some((last, path)) = steps.split_last() else {
+        return;
+    };
+    let mut was = below
+        .ribbon_panel(alias)
+        .map(|p| p.rows.clone())
+        .unwrap_or_default();
+    let Some(panel) = user
+        .ribbon_panels
+        .iter_mut()
+        .find(|p| p.alias.eq_ignore_ascii_case(alias))
+    else {
+        return;
+    };
+    if let Some(row) = last.strip_prefix("rows/") {
+        let (Some(now), Some(before)) = (rows_at(&mut panel.rows, path), rows_at(&mut was, path))
+        else {
+            return;
+        };
+        if let Some(index) = row.strip_prefix('-').and_then(|i| i.parse::<usize>().ok()) {
+            if let Some(row) = before.get(index) {
+                now.insert(index.min(now.len()), row.clone());
+            }
+        } else if let Ok(index) = row.parse::<usize>() {
+            match before.get(index) {
+                Some(row) if index < now.len() => now[index] = row.clone(),
+                _ if index < now.len() => {
+                    now.remove(index);
+                }
+                _ => {}
+            }
+        }
+    } else if let Some(entry) = last.strip_prefix("items/") {
+        // The row holding the item: the path up to it, then its index.
+        let Some((row, up)) = path.split_last() else {
+            return;
+        };
+        let Some(index) = row
+            .strip_prefix("rows/")
+            .and_then(|i| i.parse::<usize>().ok())
+        else {
+            return;
+        };
+        let before = rows_at(&mut was, up)
+            .and_then(|rows| rows.get(index))
+            .map(|r| r.items.clone())
+            .unwrap_or_default();
+        if let Some(now) = rows_at(&mut panel.rows, up).and_then(|rows| rows.get_mut(index)) {
+            revert_entry(&mut now.items, &before, entry, panel_item_key);
+        }
     }
 }
 
@@ -1429,6 +1717,8 @@ pub fn prop_label(name: &str) -> String {
         "prop-keytip" => crate::tr!("cui", "keytip"),
         "prop-launcher" => crate::tr!("cui", "launcher-command"),
         "prop-slideout" => crate::tr!("cui", "slideout"),
+        "prop-style" => crate::tr!("cui", "button-style"),
+        "prop-behavior" => crate::tr!("cui", "split-behavior"),
         "prop-panels" => crate::tr!("cui", "node-ribbon-panels"),
         "prop-tabs" => crate::tr!("cui", "node-ribbon-tabs"),
         "ws-prop-name" => crate::tr!("cui", "ws-prop-name"),
@@ -1575,6 +1865,105 @@ mod tests {
         let list = changes(&cui);
         assert_eq!(list.len(), 1, "{list:?}");
         assert_eq!(list[0].part, Part::Toolbar(moved.alias));
+    }
+
+    /// A panel's changed rows list under it, their items under them, a
+    /// sub-panel's rows under the sub-panel; each goes back on its own.
+    #[test]
+    fn a_panels_rows_and_items_are_listed_and_go_back_one_by_one() {
+        use crate::ui::cui::ribbon::{ButtonStyle, PanelItem, PanelRow};
+        use crate::ui::cui::Tool;
+        let shipped = main_cui()
+            .ribbon_panels
+            .iter()
+            .find(|p| {
+                p.rows.first().is_some_and(|r| {
+                    r.items.len() > 1 && r.items.iter().any(|i| matches!(i, PanelItem::SubPanel(_)))
+                })
+            })
+            .cloned()
+            .expect("a shipped panel with a sub-panel");
+        let sub_at = shipped.rows[0]
+            .items
+            .iter()
+            .position(|i| matches!(i, PanelItem::SubPanel(_)))
+            .expect("sub-panel");
+        let mut panel = shipped.clone();
+        let new_button = PanelItem::Button {
+            tool: Tool {
+                title: "Mine".into(),
+                command: "^C^C_LINE".into(),
+                ..Tool::default()
+            },
+            style: ButtonStyle::SmallWithText,
+        };
+        // In the sub-panel's first row: a button of mine at the end.
+        if let PanelItem::SubPanel(rows) = &mut panel.rows[0].items[sub_at] {
+            rows[0].items.push(new_button.clone());
+        }
+        // The row's first item out (not the sub-panel), and a row added.
+        let first = if sub_at == 0 { 1 } else { 0 };
+        let taken = panel.rows[0].items.remove(first);
+        panel.rows.push(PanelRow {
+            items: vec![new_button.clone()],
+            title: String::new(),
+        });
+        let user = CuiFile {
+            ribbon_panels: vec![panel.clone()],
+            ..CuiFile::default()
+        };
+        let cui = Cui::new(main_cui().clone(), Vec::new(), user);
+        let list = changes(&cui);
+        let change = list
+            .iter()
+            .find(|c| c.part == Part::RibbonPanel(shipped.alias.clone()))
+            .expect("the panel listed");
+        assert_eq!(change.children.len(), 2, "{:?}", change.children);
+        let row0 = &change.children[0];
+        assert_eq!(row0.kind, Kind::Modified);
+        let removed = row0
+            .children
+            .iter()
+            .find(|c| c.kind == Kind::Removed)
+            .expect("the item taken out");
+        assert_eq!(removed.title, panel_item_title(&taken));
+        let sub = row0
+            .children
+            .iter()
+            .find(|c| c.kind == Kind::Modified)
+            .expect("the sub-panel changed");
+        let added = &sub.children[0].children[0];
+        assert_eq!((added.kind, added.title.as_str()), (Kind::Added, "Mine"));
+        assert_eq!(change.children[1].kind, Kind::Added);
+
+        // Back: the item taken out, the added row, the sub-panel's button.
+        // As Manage does: in the file as loaded, ids filled in.
+        let mut back = cui.user().clone();
+        for part in [&removed.part, &change.children[1].part, &added.part] {
+            revert(&mut back, main_cui(), part);
+        }
+        assert_eq!(back.ribbon_panels[0], shipped);
+    }
+
+    /// The dotted lines: a row's line goes on below it while a sibling
+    /// follows (├), and stops at the last one (└).
+    #[test]
+    fn a_trees_lines_go_on_to_the_next_sibling() {
+        let guides = crate::ui::kit::Guides::default();
+        // Group, two boxes, the first with two commands; then a group.
+        for depth in [0, 1, 2, 2, 1, 2, 0] {
+            guides.skip(depth);
+        }
+        let below = |i| guides.below(i);
+        assert_eq!(below(1) & 0b10, 0b10, "a box follows");
+        assert_eq!(below(2) & 0b100, 0b100, "a command follows");
+        assert_eq!(
+            below(3) & 0b110,
+            0b010,
+            "last command; the box line goes on"
+        );
+        assert_eq!(below(4) & 0b10, 0, "last box");
+        assert_eq!(below(5) & !1, 0, "last row of the group");
     }
 
     /// A menu with an item taken out and one added lists both inside it,

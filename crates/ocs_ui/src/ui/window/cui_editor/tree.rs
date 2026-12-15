@@ -8,7 +8,6 @@ use iced::Element;
 
 use super::{msg, Ctx, Drag, Msg, Node, TreeTarget};
 use crate::ui::cui::{ControlKind, CuiFile, Toolbar, ToolbarItem};
-use crate::ui::kit::tree_row;
 use crate::ui::message::Message;
 
 /// An item's line in the tree.
@@ -89,7 +88,7 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
     }
     out.push(drop_target(
         ctx,
-        tree_row(title)
+        ctx.row(title)
             .depth(ctx.indent(2))
             .fold(open, msg(Msg::Fold(alias.clone())))
             .selected(picked && state.item.is_none())
@@ -111,7 +110,7 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
             _ => None,
         };
         let fold_key = flyout_fold_key(&alias, index);
-        let row = tree_row(item_label(ctx.cui, item)).depth(ctx.indent(3));
+        let row = ctx.row(item_label(ctx.cui, item)).depth(ctx.indent(3));
         let row = match target {
             Some(_) => row.fold(
                 state.open.contains(&fold_key),
@@ -154,7 +153,7 @@ fn flyout_rows<'a>(ctx: &Ctx<'a>, target: &'a Toolbar, out: &mut Vec<Element<'a,
     for (index, item) in target.items.iter().enumerate() {
         out.push(drop_target(
             ctx,
-            tree_row(item_label(ctx.cui, item))
+            ctx.row(item_label(ctx.cui, item))
                 .depth(ctx.indent(4))
                 .caret_room()
                 .icon(item_icon(ctx.cui, item))
@@ -307,6 +306,7 @@ pub(super) fn owner<'a>(ctx: &Ctx<'a>, node: Node, key: &str) -> Option<&'a str>
 pub const TREE_ID: &str = "cui-tree";
 
 pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
+    ctx.new_tree();
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
     group_rows(ctx, None, &mut rows);
     for partial in partial_files(ctx) {
@@ -375,7 +375,8 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
         _ => target.clone(),
     };
     // Picked, the file shows its name and where it is kept.
-    let head = tree_row(name)
+    let head = ctx
+        .row(name)
         .fold(group_open, msg(Msg::FoldTree(group_key)))
         .selected(ctx.state.tools_pick.as_ref() == Some(&target))
         .active(ctx.active)
@@ -402,7 +403,8 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
                 }
                 _ => Some(target.clone()),
             };
-            let row = tree_row(node.label())
+            let row = ctx
+                .row(node.label())
                 .depth(1)
                 .fold(node_open, msg(Msg::FoldTree(node_key)))
                 .selected(group.is_none() && nothing_picked(ctx, node))
@@ -449,7 +451,7 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
                 for (index, item) in items.iter().enumerate() {
                     rows.push(drop_target(
                         ctx,
-                        tree_row(item_label(ctx.cui, item))
+                        ctx.row(item_label(ctx.cui, item))
                             .depth(ctx.indent(2))
                             .caret_room()
                             .icon(item_icon(ctx.cui, item))
@@ -569,7 +571,7 @@ fn menu_rows<'a>(
     }
     out.push(drop_target(
         ctx,
-        tree_row(title)
+        ctx.row(title)
             .depth(ctx.indent(depth))
             .fold(open, msg(Msg::FoldMenu(key)))
             .muted(!menu.generated.is_empty())
@@ -594,7 +596,7 @@ fn menu_rows<'a>(
             MenuItem::Item(tool) => out.push(drop_target(
                 ctx,
                 menu_item_icon(
-                    tree_row(crate::ui::menu_bar::shown_title(&tool.title))
+                    ctx.row(crate::ui::menu_bar::shown_title(&tool.title))
                         .depth(ctx.indent(depth + 1))
                         .caret_room(),
                     tool,
@@ -616,7 +618,7 @@ fn menu_rows<'a>(
             )),
             MenuItem::Separator | MenuItem::Kept(_) => out.push(drop_target(
                 ctx,
-                tree_row(match entry {
+                ctx.row(match entry {
                     MenuItem::Kept(text) => kept_label(text),
                     _ => "———".to_string(),
                 })

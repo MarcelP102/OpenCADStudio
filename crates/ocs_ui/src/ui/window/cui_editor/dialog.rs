@@ -95,7 +95,8 @@ fn change_rows<'a>(
         change.title.clone()
     };
     let check = part.clone();
-    let mut row = kit::tree_row(title)
+    let mut row = ctx
+        .row(title)
         .depth(depth)
         .icon(
             checkbox(!state.unchecked.contains(&change.part))
@@ -122,7 +123,7 @@ fn change_rows<'a>(
             if heading != Some(name) {
                 heading = Some(name);
                 out.push(
-                    kit::tree_row(list_name(name))
+                    ctx.row(list_name(name))
                         .depth(depth + 1)
                         .caret_room()
                         .view(),
@@ -143,6 +144,7 @@ const LONG_VALUE: usize = 40;
 
 fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     use iced::widget::{row, text};
+    ctx.new_tree();
     let state = &ctx.state.manage;
     let close = msg(Msg::Dialog(None));
     let shown: Vec<&Change> = ctx
@@ -160,7 +162,7 @@ fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             let key = manage_key(&format!("{category:?}"));
             open = !state.closed.contains(&key);
             list.push(
-                kit::tree_row(category_name(category))
+                ctx.row(category_name(category))
                     .fold(open, msg(Msg::ManageFold(key)))
                     .view(),
             );

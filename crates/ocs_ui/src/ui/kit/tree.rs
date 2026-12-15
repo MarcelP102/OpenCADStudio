@@ -23,6 +23,7 @@ pub struct TreeRow<'a> {
     on_press: Option<Message>,
     on_double_click: Option<Message>,
     on_right_press: Option<Message>,
+    guides: Option<super::Guides>,
 }
 
 /// A row named `label`.
@@ -42,6 +43,7 @@ pub fn tree_row<'a>(label: impl Into<String>) -> TreeRow<'a> {
         on_press: None,
         on_double_click: None,
         on_right_press: None,
+        guides: None,
     }
 }
 
@@ -128,8 +130,30 @@ impl<'a> TreeRow<'a> {
         self
     }
 
+    /// Draw the tree's dotted lines to the row; `guides` is shared by the
+    /// rows of one tree, which are viewed in the order they show.
+    pub fn guides(mut self, guides: &super::Guides) -> Self {
+        self.guides = Some(guides.clone());
+        self
+    }
+
     /// The row.
     pub fn view(self) -> Element<'a, Message> {
+        use super::guides::{row_lines, End, RowLines};
+        let lines = self.guides.as_ref().map(|guides| {
+            row_lines(RowLines {
+                index: guides.add(self.depth),
+                guides: guides.clone(),
+                depth: self.depth,
+                end: if self.fold.is_some() {
+                    End::Caret
+                } else if self.caret_room {
+                    End::CaretRoom
+                } else {
+                    End::Label
+                },
+            })
+        });
         let mut cells = row![Space::new().width(f32::from(self.depth) * km::INDENT)]
             .spacing(0)
             .align_y(iced::Center)
@@ -215,7 +239,10 @@ impl<'a> TreeRow<'a> {
                 .height(Length::Fixed(km::ROW_H))
                 .style(body(true)),
         );
-        let stacked = iced::widget::stack![hover_layer, row_box];
+        let stacked = match lines {
+            Some(lines) => iced::widget::stack![hover_layer, lines, row_box],
+            None => iced::widget::stack![hover_layer, row_box],
+        };
         let mut area = mouse_area(stacked);
         if let Some(m) = self.on_press {
             area = area
