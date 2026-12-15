@@ -60,6 +60,23 @@ impl OpenCADStudio {
             }
             _ => {}
         }
+        // Its Tabs or Panels node unfolds too, in whichever file's group.
+        let node = match &target {
+            Some(TreeTarget::RibbonTab(_) | TreeTarget::RibbonTabPanel(..)) => {
+                Some(Node::RibbonTabs)
+            }
+            Some(TreeTarget::RibbonPanel(_) | TreeTarget::PanelPart(..)) => {
+                Some(Node::RibbonPanels)
+            }
+            _ => None,
+        };
+        if let Some(node) = node {
+            let end = format!(":{}", node.key());
+            let prefix = crate::ui::window::cui_editor::tree::fold_key("node:");
+            state
+                .folded
+                .retain(|key| !(key.starts_with(&prefix) && key.ends_with(&end)));
+        }
         state.ribbon_pick = target;
         state.list = None;
     }
@@ -1036,12 +1053,22 @@ mod tests {
         let mut app = OpenCADStudio::new_for_test();
         let _ = app.open_customize(None);
         let alias = crate::ui::ribbon::native::panel_alias("surface", "Edit");
+        // Panels folded shut.
+        if let Some(state) = app.cui_editor.as_mut() {
+            state
+                .folded
+                .insert(crate::ui::window::cui_editor::tree::fold_key(&format!(
+                    "node::{}",
+                    Node::RibbonPanels.key()
+                )));
+        }
         send(
             &mut app,
             Msg::Reveal(TreeTarget::RibbonPanel(alias.clone())),
         );
         let state = app.cui_editor.as_ref().expect("open");
         assert_eq!(state.node, Node::RibbonPanels);
+        assert!(state.folded.is_empty(), "Panels unfolds");
         assert!(state
             .open_ribbon
             .contains(&crate::ui::window::cui_editor::ribbon::panel_key(&alias)));
