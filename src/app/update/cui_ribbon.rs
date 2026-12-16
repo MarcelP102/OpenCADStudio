@@ -824,6 +824,8 @@ impl OpenCADStudio {
             | RibbonEdit::TreeName(_)
             | RibbonEdit::KeyTip(_)
             | RibbonEdit::ItemKeyTip(_)
+            | RibbonEdit::PartKeyTip(_)
+            | RibbonEdit::LauncherKeyTip(_)
             | RibbonEdit::State(_)
             | RibbonEdit::Launcher(_)
             | RibbonEdit::ToolTitle(_)
@@ -865,6 +867,8 @@ impl OpenCADStudio {
             | RibbonEdit::Launcher(_)
             | RibbonEdit::State(_)
             | RibbonEdit::ItemKeyTip(_)
+            | RibbonEdit::PartKeyTip(_)
+            | RibbonEdit::LauncherKeyTip(_)
             | RibbonEdit::ToolTitle(_)
             | RibbonEdit::Name(_)
             | RibbonEdit::Command(_)
@@ -960,7 +964,26 @@ impl OpenCADStudio {
                     self.edit_picked_panel_item(|item| match item {
                         PanelItem::Button { tool, .. } => tool.keytip = text,
                         PanelItem::Split(split) => split.keytip = text,
+                        PanelItem::Control { keytip, .. } => *keytip = text,
                         _ => {}
+                    });
+                }
+            }
+            RibbonEdit::PartKeyTip(text) => {
+                let text = text.trim().to_uppercase();
+                self.edit_picked_panel_item(|item| {
+                    if let PanelItem::Control { part_keytip, .. } = item {
+                        *part_keytip = text;
+                    }
+                });
+            }
+            RibbonEdit::LauncherKeyTip(text) => {
+                let text = text.trim().to_uppercase();
+                if let Some((alias, _)) = picked_part(picked.as_ref()) {
+                    self.edit_cui(|user, resolved| {
+                        er::set_panel(user, resolved, &alias, |panel| {
+                            panel.launcher_keytip = text;
+                        })
                     });
                 }
             }
@@ -1222,6 +1245,45 @@ mod tests {
 
     /// A panel that comes with OCS is changed like any other: the ribbon
     /// shows the change after Apply, and Revert brings back the shipped one.
+    /// A style list's key tip, the key tip of the layer list beside it and
+    /// the panel's launcher's key tip go into the customization file.
+    #[test]
+    fn a_control_and_a_launcher_take_a_key_tip() {
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let alias = crate::ui::ribbon::native::panel_alias("annotate", "Dimensions");
+        let _ = app.open_customize(None);
+        send(&mut app, Msg::Node(Node::RibbonPanels));
+        ribbon(
+            &mut app,
+            RibbonEdit::Select(TreeTarget::PanelPart(
+                alias.clone(),
+                Part::Item(vec![0, 1, 0], 0),
+            )),
+        );
+        ribbon(&mut app, RibbonEdit::ItemKeyTip("dq".into()));
+        ribbon(&mut app, RibbonEdit::PartKeyTip("dz".into()));
+        ribbon(
+            &mut app,
+            RibbonEdit::Select(TreeTarget::PanelPart(alias.clone(), Part::Launcher)),
+        );
+        ribbon(&mut app, RibbonEdit::LauncherKeyTip("dx".into()));
+        send(&mut app, Msg::Apply);
+        let panel = app.cui.user().ribbon_panel(&alias).cloned().expect("panel");
+        assert_eq!(panel.launcher_keytip, "DX");
+        let PanelItem::SubPanel(rows) = &panel.rows[0].items[1] else {
+            panic!("the style list's sub-panel");
+        };
+        assert!(matches!(
+            &rows[0].items[0],
+            PanelItem::Control { keytip, part_keytip, .. } if keytip == "DQ" && part_keytip == "DZ"
+        ));
+        send(&mut app, Msg::CloseAnswer(Some(false)));
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+    }
+
     #[test]
     fn a_shipped_panel_is_changed_then_reverted() {
         let _file = crate::app::update::customization_file_lock();

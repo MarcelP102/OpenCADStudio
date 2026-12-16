@@ -44,8 +44,12 @@ pub enum RibbonEdit {
     // Panel and tab.
     /// The text on the ribbon (the label).
     Title(String),
-    /// The picked button's or split button's key tip.
+    /// The picked button's, split button's or control's key tip.
     ItemKeyTip(String),
+    /// The key tip of the part the picked style list draws beside it.
+    PartKeyTip(String),
+    /// The picked panel's launcher's key tip.
+    LauncherKeyTip(String),
     /// The picked toggle button's state (DIESEL).
     State(String),
     /// A toggle button for the command picked in the Command List.
@@ -100,8 +104,11 @@ pub enum Field {
     Title,
     TreeName,
     KeyTip,
-    /// A button's or split button's key tip.
+    /// A button's, split button's or control's key tip.
     ItemKeyTip,
+    /// The part beside a style list.
+    PartKeyTip,
+    LauncherKeyTip,
     /// A toggle button's state.
     State,
     Launcher,
@@ -121,6 +128,8 @@ impl Field {
             Field::TreeName => RibbonEdit::TreeName(text),
             Field::KeyTip => RibbonEdit::KeyTip(text),
             Field::ItemKeyTip => RibbonEdit::ItemKeyTip(text),
+            Field::PartKeyTip => RibbonEdit::PartKeyTip(text),
+            Field::LauncherKeyTip => RibbonEdit::LauncherKeyTip(text),
             Field::State => RibbonEdit::State(text),
             Field::Launcher => RibbonEdit::Launcher(text),
             Field::ToolTitle => RibbonEdit::ToolTitle(text),
@@ -828,19 +837,44 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
             ));
             out
         }
-        PanelItem::Control { kind, .. } => {
+        PanelItem::Control {
+            kind,
+            keytip,
+            part_keytip,
+        } => {
             let kinds = ControlKind::ALL
                 .into_iter()
                 .filter(|k| !matches!(k, ControlKind::SwitchWindows | ControlKind::UserInterface))
                 .map(|k| (k, super::tree::control_name(k)))
                 .collect();
-            vec![
+            let mut out = vec![
                 kit::form::section(crate::tr!("cui", "control-props")),
                 kit::form::row(
                     crate::tr!("cui", "prop-control"),
                     select(ctx, "ribbon-control", *kind, kinds, RibbonEdit::Control),
                 ),
-            ]
+                kit::form::row(
+                    crate::tr!("cui", "keytip"),
+                    field(ctx, Field::ItemKeyTip, keytip),
+                ),
+            ];
+            // A style list that draws a second part beside it: the layer
+            // list of the dimension and multileader styles, the text height
+            // box of the text styles.
+            let part = match kind {
+                ControlKind::TextStyle => Some(crate::tr!("cui", "keytip-text-height")),
+                ControlKind::DimStyle | ControlKind::MleaderStyle => {
+                    Some(crate::tr!("cui", "keytip-layer-list"))
+                }
+                _ => None,
+            };
+            if let Some(label) = part {
+                out.push(kit::form::row(
+                    label,
+                    field(ctx, Field::PartKeyTip, part_keytip),
+                ));
+            }
+            out
         }
         PanelItem::SubPanel(_) => vec![kit::form::hint(crate::tr!("cui", "sub-panel-hint"), false)],
         PanelItem::Separator => vec![kit::form::hint(crate::tr!("cui", "separator-hint"), false)],
@@ -947,6 +981,10 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
                             Field::Launcher,
                             panel.launcher.as_deref().unwrap_or(""),
                         ),
+                    ));
+                    out.push(kit::form::row(
+                        crate::tr!("cui", "keytip"),
+                        field(ctx, Field::LauncherKeyTip, &panel.launcher_keytip),
                     ));
                 }
                 Part::Slideout => {

@@ -552,6 +552,11 @@ fn ribbon_changes(base: &CuiFile, user: &CuiFile, out: &mut Vec<Change>) {
                     panel.launcher.clone().unwrap_or_default(),
                 ),
                 prop(
+                    "prop-launcher-keytip",
+                    before.map(|p| p.launcher_keytip.clone()),
+                    panel.launcher_keytip.clone(),
+                ),
+                prop(
                     "prop-rows",
                     before.map(|p| p.rows.len().to_string()),
                     panel.rows.len().to_string(),
@@ -1434,6 +1439,33 @@ fn panel_item_props(before: Option<&PanelItem>, now: &PanelItem) -> Vec<Prop> {
                 }),
             ]
         }
+        PanelItem::Control {
+            keytip,
+            part_keytip,
+            ..
+        } => {
+            let was = match before {
+                Some(PanelItem::Control {
+                    keytip,
+                    part_keytip,
+                    ..
+                }) => Some((keytip, part_keytip)),
+                _ => None,
+            };
+            vec![
+                prop(
+                    "prop-name",
+                    before.map(panel_item_title),
+                    panel_item_title(now),
+                ),
+                prop("prop-keytip", was.map(|w| w.0.clone()), keytip.clone()),
+                prop(
+                    "prop-part-keytip",
+                    was.map(|w| w.1.clone()),
+                    part_keytip.clone(),
+                ),
+            ]
+        }
         _ => vec![prop(
             "prop-name",
             before.map(panel_item_title),
@@ -1776,6 +1808,8 @@ pub fn prop_label(name: &str) -> String {
         "prop-image" => crate::tr!("cui", "prop-image"),
         "prop-keytip" => crate::tr!("cui", "keytip"),
         "prop-launcher" => crate::tr!("cui", "launcher-command"),
+        "prop-launcher-keytip" => crate::tr!("cui", "launcher-keytip"),
+        "prop-part-keytip" => crate::tr!("cui", "part-keytip"),
         "prop-slideout" => crate::tr!("cui", "slideout"),
         "prop-style" => crate::tr!("cui", "button-style"),
         "prop-behavior" => crate::tr!("cui", "split-behavior"),
