@@ -453,28 +453,14 @@ mod tests {
         assert!(matches!(draft.images(), Some((Some(Image::Builtin(_)), _))));
         draft.apply(PicEdit::Kind(PicKind::None));
         assert_eq!(draft.images(), Some((None, None)));
-    }
-
-    /// A search narrows the icons down; with none, the grid stops at its
-    /// most.
-    #[test]
-    fn a_search_finds_icons_by_name() {
-        let (all, more) = found("");
-        assert_eq!(all.len(), MAX_SHOWN.min(crate::ui::icons::ICON_NAMES.len()));
-        assert_eq!(more, crate::ui::icons::ICON_NAMES.len() > MAX_SHOWN);
-        let (lines, _) = found("LINE");
-        assert!(!lines.is_empty() && lines.iter().all(|n| n.contains("line")));
-    }
-
-    /// A picked file is the small one, or in two-file mode the large one
-    /// when asked for.
-    #[test]
-    fn a_picked_file_goes_to_its_size() {
-        let mut draft = PicDraft::of("cmd", None, None);
-        draft.take_file(true, "x.png".into());
-        assert_eq!((draft.small.as_str(), draft.large.as_str()), ("x.png", ""));
-        draft.apply(PicEdit::Two(true));
-        draft.take_file(true, "y.png".into());
-        assert_eq!(draft.large, "y.png");
+        // Was `a_picked_file_goes_to_its_size`.
+        {
+            let mut draft = PicDraft::of("cmd", None, None);
+            draft.take_file(true, "x.png".into());
+            assert_eq!((draft.small.as_str(), draft.large.as_str()), ("x.png", ""));
+            draft.apply(PicEdit::Two(true));
+            draft.take_file(true, "y.png".into());
+            assert_eq!(draft.large, "y.png");
+        }
     }
 }

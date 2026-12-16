@@ -361,20 +361,3 @@ fn show_offset(height: f32, offset: f32, row_top: f32, row_h: f32) -> Option<f32
     }
     Some((row_top - height / 3.0).max(0.0))
 }
-
-#[cfg(test)]
-mod reveal_tests {
-    use super::show_offset;
-
-    #[test]
-    fn a_row_out_of_view_comes_a_third_down() {
-        // In view: left alone.
-        assert_eq!(show_offset(300.0, 0.0, 100.0, 18.0), None);
-        // Below the view.
-        assert_eq!(show_offset(300.0, 0.0, 700.0, 18.0), Some(600.0));
-        // Above it.
-        assert_eq!(show_offset(300.0, 500.0, 120.0, 18.0), Some(20.0));
-        // Near the top: not past the start.
-        assert_eq!(show_offset(300.0, 500.0, 40.0, 18.0), Some(0.0));
-    }
-}

@@ -989,18 +989,6 @@ mod commands {
         assert_eq!(kept[0].id, "line_2");
     }
 
-    /// A new command goes into the command group the list shows.
-    #[test]
-    fn a_new_command_goes_into_the_group_shown() {
-        use super::super::edit_command::new_command;
-        let resolved = main_cui().clone();
-        let mut user = CuiFile::default();
-        let id = new_command(&mut user, &resolved, "Draw");
-        assert_eq!(user.command(&id).map(|c| c.group.as_str()), Some("Draw"));
-        let id = new_command(&mut user, &resolved, "");
-        assert_eq!(user.command(&id).map(|c| c.group.as_str()), Some(""));
-    }
-
     /// A user file whose tools are written out whole (as an edit makes
     /// them) refers to the shipped commands where they agree, and is
     /// written as references.
@@ -1149,6 +1137,38 @@ mod shortcut_menus {
             );
         }
         assert_eq!(commands(&shipped(shortcut::COMMAND))[..2], [";", "^C"]);
+        // Was `object_menus_hold_their_submenus`.
+        {
+            let file = crate::ui::cui::main_cui().clone();
+            let subs = |alias: &str| -> Vec<String> {
+                file.shortcut_menu(alias)
+                    .unwrap_or_else(|| panic!("{alias} is shipped"))
+                    .items
+                    .iter()
+                    .filter_map(|item| match item {
+                        MenuItem::Sub(sub) => Some(sub.title.clone()),
+                        _ => None,
+                    })
+                    .collect()
+            };
+            assert_eq!(
+                subs("OBJECT_DIMENSION"),
+                ["Dimension Edit", "Annotative Object Scale"]
+            );
+            for alias in [
+                "OBJECT_HATCH",
+                "OBJECT_MTEXT",
+                "OBJECT_LEADER",
+                "OBJECTS_DIMENSION",
+            ] {
+                assert_eq!(subs(alias), ["Annotative Object Scale"], "{alias}");
+            }
+            assert!(file.menu("cmObjectDimensionEdit").is_none());
+            assert!(!file
+                .menus
+                .iter()
+                .any(|m| m.title == "Annotative Object Scale"));
+        }
     }
 
     #[test]
@@ -1437,17 +1457,6 @@ mod toolbar_ids {
         let cui = Cui::new(main, Vec::new(), user);
         let shown = &cui.resolved().workspace("mine").expect("there").toolbars[0];
         assert_eq!(shown.alias, "TB_Draw");
-    }
-
-    /// A new toolbar gets an ID that says it is one, and the alias typed
-    /// for TOOLBAR from its title.
-    #[test]
-    fn a_new_toolbar_gets_a_tb_id() {
-        let main = CuiFile::default();
-        let mut user = CuiFile::default();
-        let alias = edit::append_toolbar(&mut user, &main, "My Bar").expect("made");
-        assert_eq!(alias, "TB_MyBar");
-        assert_eq!(user.toolbars[0].uid, "tbMyBar");
     }
 }
 

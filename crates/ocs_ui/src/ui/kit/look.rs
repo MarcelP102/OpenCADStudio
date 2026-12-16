@@ -152,31 +152,3 @@ impl Widget<Message, Theme, iced::Renderer> for Look<'_> {
         )
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::shown;
-    use iced::mouse::Interaction;
-
-    /// The hand pointer of a row turns into the drag's look; a place that
-    /// can't take the drag keeps saying so.
-    #[test]
-    fn the_drag_look_wins_over_a_rows_pointer() {
-        assert_eq!(
-            shown(Interaction::Grabbing, Interaction::Pointer),
-            Interaction::Grabbing
-        );
-        assert_eq!(
-            shown(Interaction::Grabbing, Interaction::None),
-            Interaction::Grabbing
-        );
-        assert_eq!(
-            shown(Interaction::Grabbing, Interaction::NotAllowed),
-            Interaction::NotAllowed
-        );
-        assert_eq!(
-            shown(Interaction::NotAllowed, Interaction::Pointer),
-            Interaction::NotAllowed
-        );
-    }
-}

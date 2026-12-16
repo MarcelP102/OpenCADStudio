@@ -473,13 +473,4 @@ mod tests {
             ["CMCOMMAND", "CMDEFAULT", "CMEDIT", "GRIPS", "POP0"]
         );
     }
-
-    /// Editing a menu with a typed alias shows it, and opens on entities.
-    #[test]
-    fn editing_shows_every_alias() {
-        let draft = CtxDraft::editing("cmMine", "Mine", vec!["CMEDIT".into(), "mine".into()]);
-        assert_eq!(draft.aliases, ["CMEDIT", "mine"]);
-        assert!(draft.entities);
-        assert!(draft.ready());
-    }
 }

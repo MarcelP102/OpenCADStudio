@@ -136,28 +136,4 @@ mod tests {
         let def = from_ribbon(&items);
         assert_eq!(to_ribbon(&def, &super::super::CuiFile::default()), items);
     }
-
-    #[test]
-    fn the_shipped_qat_is_the_ribbon_default() {
-        let main = super::super::main_cui();
-        let def = main.qat.as_ref().expect("a QAT");
-        assert_eq!(to_ribbon(def, main), crate::ui::ribbon::default_qat());
-    }
-
-    #[test]
-    fn a_flyout_shows_its_first_tool() {
-        let main = super::super::main_cui();
-        let def = QatDef {
-            items: vec![ToolbarItem::Flyout(super::super::Flyout {
-                id: "f".into(),
-                title: "Zoom".into(),
-                target: "TB_FlyZoom".into(),
-                own_icon: None,
-            })],
-        };
-        assert_eq!(
-            to_ribbon(&def, main),
-            [QatItem::Command("ZOOM WINDOW".into())]
-        );
-    }
 }

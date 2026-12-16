@@ -333,11 +333,16 @@ fn a_binding_is_checked_at_registration_with_a_reason_per_table() {
         vec![bad_format],
     ));
     assert!(reason.contains("the host formats"), "{reason}");
-    let _reason = reasons(&table(
+    // The point style belongs to a point group, not to a point: refused.
+    let reason = reasons(&table(
         ocs_plugin_api::ops::OP_LIST,
         r#"{"kind":"cogo_point"}"#,
         vec![column("style", "", Some("/civil/point_style"))],
     ));
+    assert!(
+        reason.contains("does not list it as a /civil field"),
+        "{reason}"
+    );
     let reason = reasons(
         &PanelDef::new("p", "P").with_control(DialogControl::HostPagedTable {
             id: "grid".to_owned(),

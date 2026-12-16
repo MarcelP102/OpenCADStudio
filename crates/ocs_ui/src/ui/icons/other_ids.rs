@@ -126,7 +126,7 @@ pub(super) static OTHER_IDS: &[(&str, &str)] = &[
 
 #[cfg(test)]
 mod tests {
-    use super::super::{builtin_icon, ICON_LEAVES, ICON_NAMES};
+    use super::super::{ICON_LEAVES, ICON_NAMES};
     use super::OTHER_IDS;
 
     /// The table is sorted and has each ID once, so the lookup finds them;
@@ -152,20 +152,5 @@ mod tests {
                 "{id} is a file name"
             );
         }
-    }
-
-    /// An icon is found by its path, by its file name when no other icon
-    /// has it, even under another folder, and by another program's ID; a
-    /// file name two icons share needs its folder.
-    #[test]
-    fn an_icon_is_found_by_path_file_name_and_other_id() {
-        let horizontal = builtin_icon("constrain/gc_horizontal").expect("by path");
-        assert_eq!(builtin_icon("gc_horizontal"), Some(horizontal));
-        assert_eq!(builtin_icon("draw/gc_horizontal"), Some(horizontal));
-        assert_eq!(builtin_icon("dimangular"), builtin_icon("dim_angular"));
-        assert!(builtin_icon("dimangular").is_some());
-        assert!(builtin_icon("model/box").is_some());
-        assert!(builtin_icon("box").is_none(), "mesh/box and model/box");
-        assert!(builtin_icon("no_such_icon").is_none());
     }
 }

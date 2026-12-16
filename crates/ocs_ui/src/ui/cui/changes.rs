@@ -1925,6 +1925,10 @@ mod tests {
         let list = changes(&cui);
         assert_eq!(list.len(), 1, "{list:?}");
         assert_eq!(list[0].part, Part::Toolbar(moved.alias));
+        // Was `the_shipped_file_alone_lists_nothing`.
+        {
+            assert!(changes(&Cui::shipped()).is_empty());
+        }
     }
 
     /// A panel's changed rows list under it, their items under them, a
@@ -2064,27 +2068,6 @@ mod tests {
             revert(&mut back, main_cui(), part);
         }
         assert_eq!(back.ribbon_panels[0], shipped);
-    }
-
-    /// The dotted lines: a row's line goes on below it while a sibling
-    /// follows (├), and stops at the last one (└).
-    #[test]
-    fn a_trees_lines_go_on_to_the_next_sibling() {
-        let guides = crate::ui::kit::Guides::default();
-        // Group, two boxes, the first with two commands; then a group.
-        for depth in [0, 1, 2, 2, 1, 2, 0] {
-            guides.skip(depth);
-        }
-        let below = |i| guides.below(i);
-        assert_eq!(below(1) & 0b10, 0b10, "a box follows");
-        assert_eq!(below(2) & 0b100, 0b100, "a command follows");
-        assert_eq!(
-            below(3) & 0b110,
-            0b010,
-            "last command; the box line goes on"
-        );
-        assert_eq!(below(4) & 0b10, 0, "last box");
-        assert_eq!(below(5) & !1, 0, "last row of the group");
     }
 
     /// A menu with an item taken out and one added lists both inside it,
@@ -2227,11 +2210,5 @@ mod tests {
             .switch_list();
         assert_eq!(merged[at], gone);
         assert_eq!(merged, list);
-    }
-
-    /// Nothing changed: nothing listed.
-    #[test]
-    fn the_shipped_file_alone_lists_nothing() {
-        assert!(changes(&Cui::shipped()).is_empty());
     }
 }

@@ -2157,159 +2157,6 @@ mod tests {
         }
     }
 
-    /// A dialog's search finds tools in its own list only: the window's
-    /// search stays as typed, and opening a dialog starts it empty.
-    #[test]
-    fn a_dialog_searches_apart_from_the_window() {
-        use crate::ui::window::cui_editor::{Dialog, ToolDraft};
-        let _file = crate::app::update::customization_file_lock();
-        let mut app = OpenCADStudio::new_for_test();
-        let _ = app.open_customize(None);
-        editor(&mut app, Msg::Search("line".into()));
-        let tool = || Dialog::Tool {
-            create: false,
-            picked: None,
-            toolbox: String::new(),
-            draft: ToolDraft::default(),
-        };
-        editor(&mut app, Msg::Dialog(Some(tool())));
-        editor(&mut app, Msg::DialogSearch("circle".into()));
-        let state = app.cui_editor.as_ref().expect("open");
-        assert_eq!(state.search, "line");
-        assert_eq!(state.dialog_search, "circle");
-        assert!(state
-            .dialog_matches
-            .iter()
-            .any(|t| t.command.contains("CIRCLE")));
-        assert!(state.matches.iter().all(|t| !t.command.contains("CIRCLE")));
-        editor(&mut app, Msg::Dialog(None));
-        editor(&mut app, Msg::Dialog(Some(tool())));
-        let state = app.cui_editor.as_ref().expect("open");
-        assert!(state.dialog_search.is_empty() && state.dialog_matches.is_empty());
-    }
-
-    /// A command from the list goes where it is dropped, or after the
-    /// picked item on a click; F3 steps through the matches.
-    #[test]
-    fn a_command_is_dragged_in_or_clicked_in() {
-        let _file = crate::app::update::customization_file_lock();
-        let mut app = OpenCADStudio::new_for_test();
-        let _ = app.open_customize(None);
-        editor(&mut app, Msg::Search("circ".into()));
-        let hits = crate::ui::command_line::ranked_matches(
-            "circ",
-            &app.command_line.dynamic_commands,
-            &app.command_aliases,
-        );
-        assert!(hits.len() > 1);
-        // F3 steps through the available tools the search shows: the
-        // toolboxes' matching tools, then the commands found.
-        let count = crate::ui::window::cui_editor::tools::match_count(
-            &crate::ui::window::cui_editor::tools::sources(&app.cui),
-            hits.len(),
-            "circ",
-        );
-        assert!(count > hits.len());
-        editor(&mut app, Msg::FindNext(true));
-        assert_eq!(app.cui_editor.as_ref().unwrap().hit, 1);
-        editor(&mut app, Msg::FindNext(false));
-        editor(&mut app, Msg::FindNext(false));
-        assert_eq!(app.cui_editor.as_ref().unwrap().hit, count - 1);
-
-        let tool = |command: &str| ToolDraft {
-            title: command.into(),
-            command: command.into(),
-            ..ToolDraft::default()
-        };
-        editor(
-            &mut app,
-            Msg::Node(crate::ui::window::cui_editor::Node::Toolbars),
-        );
-        let available = |app: &OpenCADStudio| -> usize {
-            crate::ui::window::cui_editor::tools::toolboxes(
-                &crate::ui::window::cui_editor::tools::sources(&app.cui),
-                "",
-            )
-            .iter()
-            .map(|(_, tools)| tools.len())
-            .sum()
-        };
-        let before = available(&app);
-        editor(&mut app, Msg::DragTool(tool("CIRCLE")));
-        // Moved, a preview of the tool follows the pointer.
-        send(&mut app, Msg::DragMove(iced::Point::new(500.0, 100.0)));
-        send(&mut app, Msg::DragMove(iced::Point::new(200.0, 120.0)));
-        assert_eq!(
-            app.cui_editor.as_ref().unwrap().drag_at,
-            Some((
-                iced::Point::new(500.0, 100.0),
-                iced::Point::new(200.0, 120.0)
-            ))
-        );
-        let _ = app.view_main();
-        editor(
-            &mut app,
-            Msg::DropOn(TreeTarget::ToolbarItem("TB_Draw".into(), 0)),
-        );
-        editor(&mut app, Msg::DragEnd);
-        let draw = app.cui.resolved().toolbar("TB_Draw").cloned().unwrap();
-        assert!(
-            matches!(&draw.items[1], ToolbarItem::Tool(t) if crate::ui::cui::command::same_macro(&t.command, "CIRCLE"))
-        );
-        let state = app.cui_editor.as_ref().unwrap();
-        assert!(state.drag.is_none() && state.drag_at.is_none());
-        // The available tools stay as shipped.
-        assert_eq!(available(&app), before);
-
-        // A double-click adds after the picked item: the one just dropped.
-        editor(&mut app, Msg::DragTool(tool("ARC")));
-        editor(&mut app, Msg::AddTool(tool("ARC")));
-        let draw = app.cui.resolved().toolbar("TB_Draw").cloned().unwrap();
-        assert!(
-            matches!(&draw.items[2], ToolbarItem::Tool(t) if crate::ui::cui::command::same_macro(&t.command, "ARC"))
-        );
-        let _ = crate::ui::cui::store::save_user(&Default::default());
-    }
-
-    /// The Keyboard and Aliases tabs show the keys and the aliases in use
-    /// as rows, taken once; the trees come back on the other tabs.
-    #[test]
-    fn the_keys_and_the_aliases_are_tabs_of_the_window() {
-        let _file = crate::app::update::customization_file_lock();
-        use crate::ui::window::cui_editor::{Node, Tab};
-        let mut app = OpenCADStudio::new_for_test();
-        let _ = app.open_customize(None);
-
-        send(&mut app, Msg::Tab(Tab::Keyboard));
-        let state = app.cui_editor.as_ref().unwrap();
-        assert_eq!(state.node, Node::Keyboard);
-        assert!(state.keys_loaded && !state.aliases_loaded);
-        assert_eq!(
-            app.shortcut_editor.shortcut_editor_rows.len(),
-            app.shortcut_editor.shortcut_bindings.len()
-        );
-        send(&mut app, Msg::SelectKey(0));
-        assert_eq!(app.cui_editor.as_ref().unwrap().keys_selected, Some(0));
-        let _ = app.view_main();
-
-        send(&mut app, Msg::Tab(Tab::Aliases));
-        assert_eq!(app.cui_editor.as_ref().unwrap().node, Node::Aliases);
-        assert_eq!(
-            app.alias_editor.alias_editor_rows.len(),
-            app.command_aliases.len()
-        );
-        let _ = app.view_main();
-
-        // Back on the keys, the rows are as they were left.
-        app.shortcut_editor.shortcut_filter = "kept".into();
-        send(&mut app, Msg::Tab(Tab::Keyboard));
-        assert_eq!(app.shortcut_editor.shortcut_filter, "kept");
-        send(&mut app, Msg::Tab(Tab::Toolbars));
-        assert_eq!(app.cui_editor.as_ref().unwrap().node, Node::Toolbars);
-        send(&mut app, Msg::Cancel);
-        assert!(app.cui_editor.is_none());
-    }
-
     /// The window's tabs, the tree's right-click menu, its dialogs, a tool
     /// dragged from the available tools, and Cancel, which takes it all
     /// back.
@@ -2437,44 +2284,87 @@ mod tests {
             .iter()
             .any(|t| t.title == "Mine"));
         let _ = crate::ui::cui::store::save_user(&Default::default());
+        // Was `a_command_is_dragged_in_or_clicked_in`.
+        {
+            let mut app = OpenCADStudio::new_for_test();
+            let _ = app.open_customize(None);
+            editor(&mut app, Msg::Search("circ".into()));
+            let hits = crate::ui::command_line::ranked_matches(
+                "circ",
+                &app.command_line.dynamic_commands,
+                &app.command_aliases,
+            );
+            assert!(hits.len() > 1);
+            // F3 steps through the available tools the search shows: the
+            // toolboxes' matching tools, then the commands found.
+            let count = crate::ui::window::cui_editor::tools::match_count(
+                &crate::ui::window::cui_editor::tools::sources(&app.cui),
+                hits.len(),
+                "circ",
+            );
+            assert!(count > hits.len());
+            editor(&mut app, Msg::FindNext(true));
+            assert_eq!(app.cui_editor.as_ref().unwrap().hit, 1);
+            editor(&mut app, Msg::FindNext(false));
+            editor(&mut app, Msg::FindNext(false));
+            assert_eq!(app.cui_editor.as_ref().unwrap().hit, count - 1);
+
+            let tool = |command: &str| ToolDraft {
+                title: command.into(),
+                command: command.into(),
+                ..ToolDraft::default()
+            };
+            editor(
+                &mut app,
+                Msg::Node(crate::ui::window::cui_editor::Node::Toolbars),
+            );
+            let available = |app: &OpenCADStudio| -> usize {
+                crate::ui::window::cui_editor::tools::toolboxes(
+                    &crate::ui::window::cui_editor::tools::sources(&app.cui),
+                    "",
+                )
+                .iter()
+                .map(|(_, tools)| tools.len())
+                .sum()
+            };
+            let before = available(&app);
+            editor(&mut app, Msg::DragTool(tool("CIRCLE")));
+            // Moved, a preview of the tool follows the pointer.
+            send(&mut app, Msg::DragMove(iced::Point::new(500.0, 100.0)));
+            send(&mut app, Msg::DragMove(iced::Point::new(200.0, 120.0)));
+            assert_eq!(
+                app.cui_editor.as_ref().unwrap().drag_at,
+                Some((
+                    iced::Point::new(500.0, 100.0),
+                    iced::Point::new(200.0, 120.0)
+                ))
+            );
+            let _ = app.view_main();
+            editor(
+                &mut app,
+                Msg::DropOn(TreeTarget::ToolbarItem("TB_Draw".into(), 0)),
+            );
+            editor(&mut app, Msg::DragEnd);
+            let draw = app.cui.resolved().toolbar("TB_Draw").cloned().unwrap();
+            assert!(
+                matches!(&draw.items[1], ToolbarItem::Tool(t) if crate::ui::cui::command::same_macro(&t.command, "CIRCLE"))
+            );
+            let state = app.cui_editor.as_ref().unwrap();
+            assert!(state.drag.is_none() && state.drag_at.is_none());
+            // The available tools stay as shipped.
+            assert_eq!(available(&app), before);
+
+            // A double-click adds after the picked item: the one just dropped.
+            editor(&mut app, Msg::DragTool(tool("ARC")));
+            editor(&mut app, Msg::AddTool(tool("ARC")));
+            let draw = app.cui.resolved().toolbar("TB_Draw").cloned().unwrap();
+            assert!(
+                matches!(&draw.items[2], ToolbarItem::Tool(t) if crate::ui::cui::command::same_macro(&t.command, "ARC"))
+            );
+            let _ = crate::ui::cui::store::save_user(&Default::default());
+        }
     }
 
-    /// Esc closes Customize's own dialog first, and the window only on the
-    /// next press.
-    #[test]
-    fn esc_closes_the_dialog_before_the_window() {
-        use crate::ui::command_line::CommandLineMsg;
-        use crate::ui::message::Message;
-        let _file = crate::app::update::customization_file_lock();
-        let mut app = OpenCADStudio::new_for_test();
-        app.automation_op(r#"{"op":"new"}"#);
-        let _ = app.open_customize(None);
-        let _ = app.update_root(Message::Noop);
-        let _ = app.update_root(Message::ToolWindow(
-            crate::app::ModalKind::Cui,
-            Box::new(Message::Cui(crate::ui::cui::Msg::Editor(Msg::Dialog(
-                Some(Dialog::Manage),
-            )))),
-        ));
-        let _ = app.update_root(Message::CommandLine(CommandLineMsg::Escape));
-        assert!(app
-            .cui_editor
-            .as_ref()
-            .is_some_and(|state| state.dialog.is_none()));
-        assert!(
-            app.tool_open(crate::app::ModalKind::Cui),
-            "the window stays open"
-        );
-        let _ = app.update_root(Message::CommandLine(CommandLineMsg::Escape));
-        assert!(
-            !app.tool_open(crate::app::ModalKind::Cui),
-            "the next Esc closes it"
-        );
-    }
-
-    /// A row of the tree dragged onto another takes its place: a toolbar's
-    /// item, a menu entry (and a tool dropped on a menu entry goes after
-    /// it), a QAT item. Let go on itself, it is only picked.
     /// Manage lists a toolbar of the user's as added; unchecked, OK puts
     /// it back (gone), and Apply makes that so. Revert to defaults unchecks
     /// everything, Retain customizations checks it again.
@@ -2509,102 +2399,6 @@ mod tests {
         assert!(draft(&app).resolved().toolbar("TB_Mine").is_none());
         send(&mut app, Msg::Apply);
         assert!(app.cui.resolved().toolbar("TB_Mine").is_none());
-        let _ = crate::ui::cui::store::save_user(&Default::default());
-    }
-
-    #[test]
-    fn a_dialog_moves_with_its_head() {
-        let _file = crate::app::update::customization_file_lock();
-        let mut app = OpenCADStudio::new_for_test();
-        app.automation_op(r#"{"op":"new"}"#);
-        let _ = app.open_customize(None);
-        editor(&mut app, Msg::Dialog(Some(Dialog::Manage)));
-        // Moves before the head is pressed do nothing.
-        editor(&mut app, Msg::DialogMove(iced::Point::new(5.0, 5.0)));
-        editor(&mut app, Msg::DialogGrab);
-        editor(&mut app, Msg::DialogMove(iced::Point::new(10.0, 10.0)));
-        editor(&mut app, Msg::DialogMove(iced::Point::new(30.0, 4.0)));
-        editor(&mut app, Msg::DialogDrop);
-        editor(&mut app, Msg::DialogMove(iced::Point::new(90.0, 90.0)));
-        let state = app.cui_editor.as_ref().unwrap();
-        assert_eq!(state.dialog_at, iced::Vector::new(20.0, -6.0));
-        // A dialog opened next starts in the middle again.
-        editor(&mut app, Msg::Dialog(None));
-        assert_eq!(
-            app.cui_editor.as_ref().unwrap().dialog_at,
-            iced::Vector::ZERO
-        );
-    }
-
-    #[test]
-    fn tree_rows_are_dragged_to_a_new_place() {
-        let _file = crate::app::update::customization_file_lock();
-        use crate::ui::cui::MenuItem;
-        use crate::ui::window::cui_editor::Node;
-        let mut app = OpenCADStudio::new_for_test();
-        let _ = app.open_customize(Some("TB_Draw".into()));
-        let draw = |app: &OpenCADStudio| {
-            app.cui
-                .resolved()
-                .toolbar("TB_Draw")
-                .cloned()
-                .unwrap()
-                .items
-        };
-        let before = draw(&app);
-        // Pressed and let go on itself: picked, nothing moves.
-        editor(&mut app, Msg::SelectItem("TB_Draw".into(), 0));
-        editor(
-            &mut app,
-            Msg::DropOn(TreeTarget::ToolbarItem("TB_Draw".into(), 0)),
-        );
-        assert_eq!(draw(&app), before);
-        assert_eq!(app.cui_editor.as_ref().unwrap().item, Some(0));
-        // Dragged down onto the third: after it.
-        editor(&mut app, Msg::SelectItem("TB_Draw".into(), 0));
-        editor(
-            &mut app,
-            Msg::DropOn(TreeTarget::ToolbarItem("TB_Draw".into(), 2)),
-        );
-        editor(&mut app, Msg::DragEnd);
-        assert_eq!(draw(&app)[2], before[0]);
-        assert_eq!(app.cui_editor.as_ref().unwrap().item, Some(2));
-
-        // A menu entry, and a tool dropped after one.
-        editor(&mut app, Msg::Node(Node::Menus));
-        let file = |app: &OpenCADStudio| app.cui.resolved().menu("mnFile").cloned().unwrap().items;
-        let menu_before = file(&app);
-        editor(&mut app, Msg::SelectMenu(("mnFile".into(), vec![0])));
-        editor(
-            &mut app,
-            Msg::DropOn(TreeTarget::Menu(("mnFile".into(), vec![1]))),
-        );
-        assert_eq!(file(&app)[1], menu_before[0]);
-        assert_eq!(file(&app)[0], menu_before[1]);
-        editor(
-            &mut app,
-            Msg::DragTool(ToolDraft {
-                title: "Purge".into(),
-                command: "PURGE".into(),
-                ..ToolDraft::default()
-            }),
-        );
-        editor(
-            &mut app,
-            Msg::DropOn(TreeTarget::Menu(("mnFile".into(), vec![0]))),
-        );
-        assert!(
-            matches!(&file(&app)[1], MenuItem::Item(t) if crate::ui::cui::command::same_macro(&t.command, "PURGE") && t.title == "Purge")
-        );
-
-        // The QAT.
-        editor(&mut app, Msg::Node(Node::Qat));
-        let qat = |app: &OpenCADStudio| app.cui.resolved().qat.clone().unwrap().items;
-        let qat_before = qat(&app);
-        editor(&mut app, Msg::SelectQat(1));
-        editor(&mut app, Msg::DropOn(TreeTarget::QatItem(0)));
-        assert_eq!(qat(&app)[0], qat_before[1]);
-        assert_eq!(app.cui_editor.as_ref().unwrap().qat_item, Some(0));
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 

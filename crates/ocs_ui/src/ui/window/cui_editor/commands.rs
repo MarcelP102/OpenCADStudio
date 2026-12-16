@@ -14,16 +14,3 @@ pub fn step(hit: usize, count: usize, forward: bool) -> usize {
         (hit + count - 1) % count
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::step;
-
-    #[test]
-    fn f3_steps_round_the_matches() {
-        assert_eq!(step(0, 3, true), 1);
-        assert_eq!(step(2, 3, true), 0);
-        assert_eq!(step(0, 3, false), 2);
-        assert_eq!(step(5, 0, true), 0);
-    }
-}

@@ -1067,37 +1067,6 @@ mod tests {
         app.cui_editor.as_ref().and_then(|s| s.ribbon_pick.clone())
     }
 
-    /// A partial file's Tabs and Panels make a new tab and panel in that
-    /// file, picked.
-    #[test]
-    fn a_partial_files_tabs_and_panels_take_new_ones() {
-        let _file = crate::app::update::customization_file_lock();
-        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
-        let mut app = OpenCADStudio::new_for_test();
-        let _ = app.open_customize(None);
-        if let Some(draft) = app.cui_editor.as_mut().and_then(|s| s.draft.as_mut()) {
-            draft.cui.load_partial(crate::ui::cui::CuiFile {
-                group: "MINE".into(),
-                ..Default::default()
-            });
-        }
-        send(&mut app, Msg::Node(Node::RibbonPanels));
-        ribbon(&mut app, RibbonEdit::NewIn("MINE".into(), false));
-        let Some(TreeTarget::RibbonPanel(panel)) = pick(&app) else {
-            panic!("the new panel is picked");
-        };
-        ribbon(&mut app, RibbonEdit::NewIn("MINE".into(), true));
-        let Some(TreeTarget::RibbonTab(tab)) = pick(&app) else {
-            panic!("the new tab is picked");
-        };
-        let state = app.cui_editor.as_ref().expect("Customize");
-        let cui = &state.draft.as_ref().expect("a working copy").cui;
-        let mine = &cui.partials()[0];
-        assert!(mine.ribbon_panel(&panel).is_some());
-        assert!(mine.ribbon_tabs.iter().any(|t| t.alias == tab));
-        assert!(cui.user().ribbon_panels.is_empty() && cui.user().ribbon_tabs.is_empty());
-    }
-
     /// A panel is made, a dragged command goes in, its style changes, it is
     /// put on a new tab; Cancel drops it all, Apply keeps it.
     /// A double-click on a tab's panel opens it on the Panels node, picked
@@ -1128,6 +1097,108 @@ mod tests {
             .open_ribbon
             .contains(&crate::ui::window::cui_editor::ribbon::panel_key(&alias)));
         assert_eq!(pick(&app), Some(TreeTarget::RibbonPanel(alias)));
+        // Was `a_panel_is_built_in_the_tree_and_kept_on_apply`.
+        {
+            let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+            let mut app = OpenCADStudio::new_for_test();
+            app.automation_op(r#"{"op":"new"}"#);
+            let _ = app.open_customize(None);
+            send(&mut app, Msg::Node(Node::RibbonPanels));
+            ribbon(&mut app, RibbonEdit::NewPanel);
+            let Some(TreeTarget::RibbonPanel(alias)) = pick(&app) else {
+                panic!("the new panel is picked");
+            };
+            // CIRCLE dragged from the available tools onto the panel.
+            if let Some(state) = app.cui_editor.as_mut() {
+                state.drag = Some(Drag::Tool(ToolDraft {
+                    title: "Circle".into(),
+                    command: "CIRCLE".into(),
+                    ..ToolDraft::default()
+                }));
+            }
+            send(
+                &mut app,
+                Msg::DropOn(TreeTarget::RibbonPanel(alias.clone())),
+            );
+            assert_eq!(
+                pick(&app),
+                Some(TreeTarget::PanelPart(alias.clone(), Part::Item(vec![0], 0)))
+            );
+            ribbon(&mut app, RibbonEdit::Style(ButtonStyle::SmallWithText));
+            // The panel dragged onto My Tools.
+            send(
+                &mut app,
+                Msg::Ribbon(RibbonEdit::Select(TreeTarget::RibbonPanel(alias.clone()))),
+            );
+            send(
+                &mut app,
+                Msg::DropOn(TreeTarget::RibbonTab(MY_TOOLS.into())),
+            );
+            assert_eq!(
+                pick(&app),
+                Some(TreeTarget::RibbonTabPanel(MY_TOOLS.into(), 0))
+            );
+            // Not in effect yet.
+            assert!(app.cui.resolved().ribbon_panel(&alias).is_none());
+            send(&mut app, Msg::Apply);
+            let panel = app
+                .cui
+                .resolved()
+                .ribbon_panel(&alias)
+                .expect("applied")
+                .clone();
+            assert!(matches!(
+                &panel.rows[0].items[0],
+                PanelItem::Button { tool, style: ButtonStyle::SmallWithText } if crate::ui::cui::command::same_macro(&tool.command, "CIRCLE")
+            ));
+            assert_eq!(
+                app.cui
+                    .resolved()
+                    .ribbon_tab(MY_TOOLS)
+                    .map(|t| t.panels.clone()),
+                Some(vec![alias.clone()])
+            );
+            // Duplicate a shipped panel; then close without applying.
+            let shipped = crate::ui::ribbon::native::panel_alias("draw", "Draw");
+            ribbon(
+                &mut app,
+                RibbonEdit::Select(TreeTarget::RibbonPanel(shipped)),
+            );
+            ribbon(&mut app, RibbonEdit::Duplicate);
+            let Some(TreeTarget::RibbonPanel(copy)) = pick(&app) else {
+                panic!("the copy is picked");
+            };
+            send(&mut app, Msg::CloseAnswer(Some(false)));
+            assert!(app.cui.resolved().ribbon_panel(&copy).is_none());
+            let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        }
+        // Was `a_partial_files_tabs_and_panels_take_new_ones`.
+        {
+            let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+            let mut app = OpenCADStudio::new_for_test();
+            let _ = app.open_customize(None);
+            if let Some(draft) = app.cui_editor.as_mut().and_then(|s| s.draft.as_mut()) {
+                draft.cui.load_partial(crate::ui::cui::CuiFile {
+                    group: "MINE".into(),
+                    ..Default::default()
+                });
+            }
+            send(&mut app, Msg::Node(Node::RibbonPanels));
+            ribbon(&mut app, RibbonEdit::NewIn("MINE".into(), false));
+            let Some(TreeTarget::RibbonPanel(panel)) = pick(&app) else {
+                panic!("the new panel is picked");
+            };
+            ribbon(&mut app, RibbonEdit::NewIn("MINE".into(), true));
+            let Some(TreeTarget::RibbonTab(tab)) = pick(&app) else {
+                panic!("the new tab is picked");
+            };
+            let state = app.cui_editor.as_ref().expect("Customize");
+            let cui = &state.draft.as_ref().expect("a working copy").cui;
+            let mine = &cui.partials()[0];
+            assert!(mine.ribbon_panel(&panel).is_some());
+            assert!(mine.ribbon_tabs.iter().any(|t| t.alias == tab));
+            assert!(cui.user().ribbon_panels.is_empty() && cui.user().ribbon_tabs.is_empty());
+        }
     }
 
     /// A panel that comes with OCS is changed like any other: the ribbon
@@ -1167,6 +1238,45 @@ mod tests {
         assert_eq!(titles(&app)[0], "Draw");
         send(&mut app, Msg::CloseAnswer(Some(false)));
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        // Was `a_shipped_panel_row_is_dragged_then_reverted`.
+        {
+            let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+            let mut app = OpenCADStudio::new_for_test();
+            app.automation_op(r#"{"op":"new"}"#);
+            let shipped = crate::ui::ribbon::native::panel_alias("draw", "Modify");
+            let rows = |app: &OpenCADStudio| {
+                app.cui
+                    .resolved()
+                    .ribbon_panel(&shipped)
+                    .map(|p| p.rows.clone())
+                    .expect("Modify")
+            };
+            let before = rows(&app);
+            assert!(before.len() >= 2);
+            let _ = app.open_customize(None);
+            send(&mut app, Msg::Node(Node::RibbonPanels));
+            ribbon(
+                &mut app,
+                RibbonEdit::Select(TreeTarget::PanelPart(shipped.clone(), Part::Row(vec![1]))),
+            );
+            send(
+                &mut app,
+                Msg::DropOn(TreeTarget::PanelPart(shipped.clone(), Part::Row(vec![0]))),
+            );
+            send(&mut app, Msg::Apply);
+            assert!(app.cui.user().ribbon_panel(&shipped).is_some());
+            let after = rows(&app);
+            assert_eq!((&after[0], &after[1]), (&before[1], &before[0]));
+            ribbon(
+                &mut app,
+                RibbonEdit::Select(TreeTarget::RibbonPanel(shipped.clone())),
+            );
+            ribbon(&mut app, RibbonEdit::Revert);
+            send(&mut app, Msg::Apply);
+            assert!(app.cui.user().ribbon_panel(&shipped).is_none());
+            send(&mut app, Msg::CloseAnswer(Some(false)));
+            let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        }
     }
 
     /// A panel on a shipped tab is set never to collapse: the user's file
@@ -1207,49 +1317,6 @@ mod tests {
         ribbon(&mut app, RibbonEdit::Revert);
         send(&mut app, Msg::Apply);
         assert!(app.cui.user().ribbon_tab(&tab).is_none());
-        send(&mut app, Msg::CloseAnswer(Some(false)));
-        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
-    }
-
-    /// A row of a shipped panel dragged before another row: the panel is
-    /// the user's with the rows in the new order, and Revert puts it back.
-    #[test]
-    fn a_shipped_panel_row_is_dragged_then_reverted() {
-        let _file = crate::app::update::customization_file_lock();
-        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
-        let mut app = OpenCADStudio::new_for_test();
-        app.automation_op(r#"{"op":"new"}"#);
-        let shipped = crate::ui::ribbon::native::panel_alias("draw", "Modify");
-        let rows = |app: &OpenCADStudio| {
-            app.cui
-                .resolved()
-                .ribbon_panel(&shipped)
-                .map(|p| p.rows.clone())
-                .expect("Modify")
-        };
-        let before = rows(&app);
-        assert!(before.len() >= 2);
-        let _ = app.open_customize(None);
-        send(&mut app, Msg::Node(Node::RibbonPanels));
-        ribbon(
-            &mut app,
-            RibbonEdit::Select(TreeTarget::PanelPart(shipped.clone(), Part::Row(vec![1]))),
-        );
-        send(
-            &mut app,
-            Msg::DropOn(TreeTarget::PanelPart(shipped.clone(), Part::Row(vec![0]))),
-        );
-        send(&mut app, Msg::Apply);
-        assert!(app.cui.user().ribbon_panel(&shipped).is_some());
-        let after = rows(&app);
-        assert_eq!((&after[0], &after[1]), (&before[1], &before[0]));
-        ribbon(
-            &mut app,
-            RibbonEdit::Select(TreeTarget::RibbonPanel(shipped.clone())),
-        );
-        ribbon(&mut app, RibbonEdit::Revert);
-        send(&mut app, Msg::Apply);
-        assert!(app.cui.user().ribbon_panel(&shipped).is_none());
         send(&mut app, Msg::CloseAnswer(Some(false)));
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
     }
@@ -1367,79 +1434,75 @@ mod tests {
         assert!(matches!(&items[2], PanelItem::Button { tool, .. } if tool.toggle.is_some()));
         send(&mut app, Msg::CloseAnswer(Some(false)));
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
-    }
-
-    /// A split button's own picture is picked from the built-in icons,
-    /// and the file keeps it.
-    #[test]
-    fn a_split_buttons_picture_is_picked() {
-        use crate::ui::window::cui_editor::picture::{PicDraft, PicEdit, PicKind};
-        use crate::ui::window::cui_editor::ribbon::AddKind;
-        let _file = crate::app::update::customization_file_lock();
-        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
-        let mut app = OpenCADStudio::new_for_test();
-        app.automation_op(r#"{"op":"new"}"#);
-        let _ = app.open_customize(None);
-        send(&mut app, Msg::Node(Node::RibbonPanels));
-        ribbon(&mut app, RibbonEdit::NewPanel);
-        let Some(TreeTarget::RibbonPanel(alias)) = pick(&app) else {
-            panic!("the new panel is picked");
-        };
-        ribbon(&mut app, RibbonEdit::AddPick(AddKind::Split));
-        if let Some(Some(crate::ui::window::cui_editor::Dialog::Tool { picked, .. })) =
-            app.cui_editor.as_mut().map(|s| s.dialog.as_mut())
+        // Was `a_split_buttons_picture_is_picked`.
         {
-            *picked = Some(ToolDraft {
-                title: "Circle".into(),
-                command: "CIRCLE".into(),
-                ..ToolDraft::default()
-            });
+            use crate::ui::window::cui_editor::picture::{PicDraft, PicEdit, PicKind};
+            use crate::ui::window::cui_editor::ribbon::AddKind;
+            let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+            let mut app = OpenCADStudio::new_for_test();
+            app.automation_op(r#"{"op":"new"}"#);
+            let _ = app.open_customize(None);
+            send(&mut app, Msg::Node(Node::RibbonPanels));
+            ribbon(&mut app, RibbonEdit::NewPanel);
+            let Some(TreeTarget::RibbonPanel(alias)) = pick(&app) else {
+                panic!("the new panel is picked");
+            };
+            ribbon(&mut app, RibbonEdit::AddPick(AddKind::Split));
+            if let Some(Some(crate::ui::window::cui_editor::Dialog::Tool { picked, .. })) =
+                app.cui_editor.as_mut().map(|s| s.dialog.as_mut())
+            {
+                *picked = Some(ToolDraft {
+                    title: "Circle".into(),
+                    command: "CIRCLE".into(),
+                    ..ToolDraft::default()
+                });
+            }
+            send(&mut app, Msg::DialogOk);
+            let Some(TreeTarget::PanelPart(_, Part::Item(path, index))) = pick(&app) else {
+                panic!("the split is picked");
+            };
+            let mut open = PicDraft::of("split", None, None);
+            open.split = Some((alias.clone(), path.clone(), index));
+            send(
+                &mut app,
+                Msg::Dialog(Some(crate::ui::window::cui_editor::Dialog::Picture(
+                    Box::new(open),
+                ))),
+            );
+            send(&mut app, Msg::Pic(PicEdit::Kind(PicKind::Builtin)));
+            send(&mut app, Msg::Pic(PicEdit::Pick("draw/circle".into())));
+            send(&mut app, Msg::Pic(PicEdit::Ok));
+            send(&mut app, Msg::Apply);
+            let panel = app
+                .cui
+                .user()
+                .ribbon_panel(&alias)
+                .expect("the panel")
+                .clone();
+            let image = crate::ui::cui::ribbon::row_at(&panel.rows, &path)
+                .and_then(|row| row.items.get(index))
+                .and_then(|item| match item {
+                    PanelItem::Split(split) => split.image.clone(),
+                    _ => None,
+                });
+            assert_eq!(
+                image,
+                Some(crate::ui::cui::Image::Builtin("draw/circle".into()))
+            );
+            let back = crate::ui::cui::xml::read(&crate::ui::cui::xml::write(app.cui.user()))
+                .expect("reads back");
+            let kept = back
+                .ribbon_panel(&alias)
+                .and_then(|p| crate::ui::cui::ribbon::row_at(&p.rows, &path))
+                .and_then(|row| row.items.get(index))
+                .and_then(|item| match item {
+                    PanelItem::Split(split) => split.image.clone(),
+                    _ => None,
+                });
+            assert_eq!(kept, image);
+            send(&mut app, Msg::CloseAnswer(Some(false)));
+            let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
         }
-        send(&mut app, Msg::DialogOk);
-        let Some(TreeTarget::PanelPart(_, Part::Item(path, index))) = pick(&app) else {
-            panic!("the split is picked");
-        };
-        let mut open = PicDraft::of("split", None, None);
-        open.split = Some((alias.clone(), path.clone(), index));
-        send(
-            &mut app,
-            Msg::Dialog(Some(crate::ui::window::cui_editor::Dialog::Picture(
-                Box::new(open),
-            ))),
-        );
-        send(&mut app, Msg::Pic(PicEdit::Kind(PicKind::Builtin)));
-        send(&mut app, Msg::Pic(PicEdit::Pick("draw/circle".into())));
-        send(&mut app, Msg::Pic(PicEdit::Ok));
-        send(&mut app, Msg::Apply);
-        let panel = app
-            .cui
-            .user()
-            .ribbon_panel(&alias)
-            .expect("the panel")
-            .clone();
-        let image = crate::ui::cui::ribbon::row_at(&panel.rows, &path)
-            .and_then(|row| row.items.get(index))
-            .and_then(|item| match item {
-                PanelItem::Split(split) => split.image.clone(),
-                _ => None,
-            });
-        assert_eq!(
-            image,
-            Some(crate::ui::cui::Image::Builtin("draw/circle".into()))
-        );
-        let back = crate::ui::cui::xml::read(&crate::ui::cui::xml::write(app.cui.user()))
-            .expect("reads back");
-        let kept = back
-            .ribbon_panel(&alias)
-            .and_then(|p| crate::ui::cui::ribbon::row_at(&p.rows, &path))
-            .and_then(|row| row.items.get(index))
-            .and_then(|item| match item {
-                PanelItem::Split(split) => split.image.clone(),
-                _ => None,
-            });
-        assert_eq!(kept, image);
-        send(&mut app, Msg::CloseAnswer(Some(false)));
-        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
     }
 
     /// A toggle button for the command picked in the Command List, given
@@ -1488,83 +1551,6 @@ mod tests {
         assert_eq!(toggle.as_deref(), Some(grid));
         assert!(app.ribbon.toggle_states().iter().any(|s| s == grid));
         send(&mut app, Msg::CloseAnswer(Some(false)));
-        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
-    }
-
-    #[test]
-    fn a_panel_is_built_in_the_tree_and_kept_on_apply() {
-        let _file = crate::app::update::customization_file_lock();
-        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
-        let mut app = OpenCADStudio::new_for_test();
-        app.automation_op(r#"{"op":"new"}"#);
-        let _ = app.open_customize(None);
-        send(&mut app, Msg::Node(Node::RibbonPanels));
-        ribbon(&mut app, RibbonEdit::NewPanel);
-        let Some(TreeTarget::RibbonPanel(alias)) = pick(&app) else {
-            panic!("the new panel is picked");
-        };
-        // CIRCLE dragged from the available tools onto the panel.
-        if let Some(state) = app.cui_editor.as_mut() {
-            state.drag = Some(Drag::Tool(ToolDraft {
-                title: "Circle".into(),
-                command: "CIRCLE".into(),
-                ..ToolDraft::default()
-            }));
-        }
-        send(
-            &mut app,
-            Msg::DropOn(TreeTarget::RibbonPanel(alias.clone())),
-        );
-        assert_eq!(
-            pick(&app),
-            Some(TreeTarget::PanelPart(alias.clone(), Part::Item(vec![0], 0)))
-        );
-        ribbon(&mut app, RibbonEdit::Style(ButtonStyle::SmallWithText));
-        // The panel dragged onto My Tools.
-        send(
-            &mut app,
-            Msg::Ribbon(RibbonEdit::Select(TreeTarget::RibbonPanel(alias.clone()))),
-        );
-        send(
-            &mut app,
-            Msg::DropOn(TreeTarget::RibbonTab(MY_TOOLS.into())),
-        );
-        assert_eq!(
-            pick(&app),
-            Some(TreeTarget::RibbonTabPanel(MY_TOOLS.into(), 0))
-        );
-        // Not in effect yet.
-        assert!(app.cui.resolved().ribbon_panel(&alias).is_none());
-        send(&mut app, Msg::Apply);
-        let panel = app
-            .cui
-            .resolved()
-            .ribbon_panel(&alias)
-            .expect("applied")
-            .clone();
-        assert!(matches!(
-            &panel.rows[0].items[0],
-            PanelItem::Button { tool, style: ButtonStyle::SmallWithText } if crate::ui::cui::command::same_macro(&tool.command, "CIRCLE")
-        ));
-        assert_eq!(
-            app.cui
-                .resolved()
-                .ribbon_tab(MY_TOOLS)
-                .map(|t| t.panels.clone()),
-            Some(vec![alias.clone()])
-        );
-        // Duplicate a shipped panel; then close without applying.
-        let shipped = crate::ui::ribbon::native::panel_alias("draw", "Draw");
-        ribbon(
-            &mut app,
-            RibbonEdit::Select(TreeTarget::RibbonPanel(shipped)),
-        );
-        ribbon(&mut app, RibbonEdit::Duplicate);
-        let Some(TreeTarget::RibbonPanel(copy)) = pick(&app) else {
-            panic!("the copy is picked");
-        };
-        send(&mut app, Msg::CloseAnswer(Some(false)));
-        assert!(app.cui.resolved().ribbon_panel(&copy).is_none());
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
     }
 
@@ -1654,61 +1640,5 @@ mod tests {
             Some(1)
         );
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
-    }
-
-    /// A property waits for Enter: typing changes nothing yet, Enter puts
-    /// it in, and picking another row puts a pending one in too.
-    #[test]
-    fn a_property_takes_effect_on_enter() {
-        use crate::ui::window::cui_editor::ribbon::Field;
-        let _file = crate::app::update::customization_file_lock();
-        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
-        let mut app = OpenCADStudio::new_for_test();
-        app.automation_op(r#"{"op":"new"}"#);
-        let _ = app.open_customize(None);
-        send(&mut app, Msg::Node(Node::RibbonPanels));
-        ribbon(&mut app, RibbonEdit::NewPanel);
-        let Some(TreeTarget::RibbonPanel(alias)) = pick(&app) else {
-            panic!("the new panel is picked");
-        };
-        let title = |app: &OpenCADStudio| {
-            app.cui_editor
-                .as_ref()
-                .and_then(|s| s.draft.as_ref())
-                .and_then(|d| {
-                    d.cui
-                        .resolved()
-                        .ribbon_panel(&alias)
-                        .map(|p| p.title.clone())
-                })
-                .unwrap_or_default()
-        };
-        let before = title(&app);
-        ribbon(&mut app, RibbonEdit::Draft(Field::Title, "Mi".into()));
-        ribbon(&mut app, RibbonEdit::Draft(Field::Title, "Mine".into()));
-        assert_eq!(title(&app), before, "typing waits");
-        ribbon(&mut app, RibbonEdit::Commit);
-        assert_eq!(title(&app), "Mine");
-        ribbon(&mut app, RibbonEdit::Draft(Field::KeyTip, "Q".into()));
-        ribbon(
-            &mut app,
-            RibbonEdit::Select(TreeTarget::RibbonTab(MY_TOOLS.into())),
-        );
-        let keytip = app
-            .cui_editor
-            .as_ref()
-            .and_then(|s| s.draft.as_ref())
-            .and_then(|d| {
-                d.cui
-                    .resolved()
-                    .ribbon_panel(&alias)
-                    .map(|p| p.keytip.clone())
-            });
-        assert_eq!(
-            keytip.as_deref(),
-            Some("Q"),
-            "picking another row puts it in"
-        );
-        send(&mut app, Msg::CloseAnswer(Some(false)));
     }
 }

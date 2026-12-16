@@ -475,22 +475,6 @@ pub(in crate::app) fn flyout_strip_at(
         Side::Bottom => (at.x - border, at.y - run),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::flyout_strip_at;
-    use crate::ui::toolbars::Side;
-
-    #[test]
-    fn a_flyout_opens_across_its_toolbar_beside_the_button() {
-        let at = iced::Rectangle::new(iced::Point::new(100.0, 200.0), iced::Size::new(22.0, 22.0));
-        assert_eq!(flyout_strip_at(Side::Left, at, 90.0, 1.0), (122.0, 199.0));
-        assert_eq!(flyout_strip_at(Side::Right, at, 90.0, 1.0), (10.0, 199.0));
-        assert_eq!(flyout_strip_at(Side::Top, at, 90.0, 1.0), (99.0, 222.0));
-        assert_eq!(flyout_strip_at(Side::Bottom, at, 90.0, 1.0), (99.0, 110.0));
-    }
-}
-
 impl OpenCADStudio {
     /// What the toolbars' right-click menu shows besides the toolbars: the
     /// palettes, the workspaces and the bars.

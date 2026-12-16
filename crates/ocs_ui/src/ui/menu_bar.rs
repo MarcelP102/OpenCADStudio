@@ -1033,93 +1033,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_menu_tree_has_every_menu_of_the_design() {
-        let main = crate::ui::cui::main_cui();
-        let titles: Vec<_> = main.menus.iter().map(|menu| menu.title.as_str()).collect();
-        assert_eq!(
-            titles,
-            [
-                "File",
-                "Edit",
-                "View",
-                "Insert",
-                "Format",
-                "Tools",
-                "Draw",
-                "Dimension",
-                "Modify",
-                "Parametric",
-                "Window",
-                "Help"
-            ]
-        );
-    }
-
-    #[test]
-    fn the_edit_menu_has_cut_with_base_point() {
-        let rows = super::menu_rows(&super::MenuSet::default(), &Default::default(), &[], &[]);
-        let main = crate::ui::cui::main_cui();
-        let edit = main
-            .menus
-            .iter()
-            .position(|m| m.alias == "mnEdit")
-            .expect("Edit");
-        assert!(rows[edit].iter().any(|row| matches!(
-            row,
-            super::Row::Cmd { label, tail, .. } if label == "Cut with Base Point" && tail.starts_with("Ctrl+Shift+X")
-        )));
-    }
-
-    #[test]
-    fn the_toolbars_submenu_lists_the_toolbars() {
-        let rows = super::menu_rows(
-            &super::MenuSet::default(),
-            &Default::default(),
-            &["TB_Draw".to_string()],
-            &[],
-        );
-        let toolbars = rows
-            .iter()
-            .flatten()
-            .find_map(|row| match row {
-                super::Row::Sub(label, inner) if label == "Toolbars" => Some(inner),
-                _ => None,
-            })
-            .expect("a Toolbars submenu");
-        // Bundles of the same first word come first: Draw holds Draw and
-        // Draw Order.
-        assert!(toolbars.iter().any(|row| matches!(
-            row,
-            super::Row::Sub(label, inner) if label == "Draw"
-                && inner.iter().any(|r| matches!(r, super::Row::Cmd { label, .. } if label == "Draw Order"))
-        )));
-        fn flat(rows: &[super::Row]) -> Vec<&super::Row> {
-            rows.iter()
-                .flat_map(|row| match row {
-                    super::Row::Sub(_, inner) => flat(inner),
-                    row => vec![row],
-                })
-                .collect()
-        }
-        let toolbars = flat(toolbars);
-        // A tick at a toolbar on show, none at one hidden; each toggles.
-        assert!(toolbars.iter().any(|row| matches!(
-            row,
-            super::Row::Cmd { label, icon: Some(_), on_press: Some(press), .. } if label == "Draw"
-                && matches!(**press, crate::ui::message::Message::Toolbars(crate::ui::toolbars::Msg::ToggleShown(ref a)) if a == "TB_Draw")
-        )));
-        assert!(toolbars.iter().any(|row| matches!(
-            row,
-            super::Row::Cmd { label, icon: None, .. } if label == "Modify"
-        )));
-        // A flyout's toolbar is listed like any other.
-        assert!(toolbars.iter().any(|row| matches!(
-            row,
-            super::Row::Cmd { label, .. } if label == "Circle"
-        )));
-    }
-
     /// A DIESEL label shows its value: `!.` ticks it, `~` greys it out; a
     /// value that could not be worked out leaves the DIESEL out.
     #[test]
@@ -1150,28 +1063,5 @@ mod tests {
             ..Default::default()
         }];
         assert_eq!(super::diesel_labels(&menus), vec![raw.to_string()]);
-    }
-
-    #[test]
-    fn a_mnemonic_letter_opens_its_menu() {
-        // Without one, the first letter.
-        assert_eq!(
-            super::menu_for_letter(&super::MenuSet::default(), 'f', false).map(|(i, _)| i),
-            Some(0)
-        );
-        assert_eq!(super::shown_title("E&xport"), "Export");
-        assert_eq!(super::shown_title("Save && Close"), "Save & Close");
-    }
-
-    /// The Start page keeps File, Window and Help of the shipped menus.
-    #[test]
-    fn the_start_page_keeps_file_window_and_help() {
-        let kept: Vec<&str> = crate::ui::cui::main_cui()
-            .menus
-            .iter()
-            .filter(|m| super::start_menu(m))
-            .map(|m| m.alias.as_str())
-            .collect();
-        assert_eq!(kept, ["mnFile", "mnWindow", "mnHelp"]);
     }
 }

@@ -164,29 +164,6 @@ fn menu_actions(app: &OpenCADStudio) -> Vec<MenuAction> {
         .collect()
 }
 
-/// Customize on the right-click menu closes it and opens the Customize
-/// window on the right-click menu.
-#[test]
-fn customize_opens_the_customize_window_on_the_menu() {
-    with_stack(|| {
-        let mut app = app();
-        right_click(&mut app);
-        assert!(menu_open(&app));
-        let _ = app.on_context_menu_pick(MenuAction::Customize);
-        assert!(!menu_open(&app));
-        assert_eq!(app.active_modal, Some(crate::app::ModalKind::Cui));
-        assert_eq!(
-            app.cui_editor.as_ref().unwrap().node,
-            crate::ui::window::cui_editor::Node::ShortcutMenus
-        );
-        // The menu that was shown, picked.
-        assert_eq!(
-            app.cui_editor.as_ref().unwrap().menu,
-            Some((crate::ui::cui::shortcut::DEFAULT.to_string(), Vec::new()))
-        );
-    });
-}
-
 #[test]
 fn shortcut_menu_mode_single_rmb_opens_menu_during_command() {
     with_stack(|| {

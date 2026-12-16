@@ -516,49 +516,47 @@ mod tests {
             .iter()
             .any(|w| w.name == "Other place"));
         let _ = crate::ui::cui::store::save_user(&Default::default());
-    }
+        // Was `old_user_commands_move_into_the_customization_file`.
+        {
+            let _ = crate::ui::cui::store::save_user(&Default::default());
+            let mut app = OpenCADStudio::new_for_test();
+            app.ribbon
+                .set_user_commands(vec![crate::ui::user_commands::UserCommand {
+                    name: "mark".into(),
+                    label: "Mark it".into(),
+                    tooltip: "Draws a mark.".into(),
+                    sequence: "CIRCLE\n5,5\n2\n".into(),
+                    icon: None,
+                }]);
+            app.load_customization();
+            let made: Vec<_> = app
+                .cui
+                .user()
+                .commands
+                .iter()
+                .filter(|c| c.cli == "MARK")
+                .cloned()
+                .collect();
+            assert_eq!(made.len(), 1);
+            assert_eq!(made[0].macro_, "CIRCLE;5,5;2;");
+            assert_eq!(made[0].name, "Mark it");
+            assert_eq!(made[0].help, "Draws a mark.");
+            let mirrored = app.ribbon.user_commands();
+            assert!(mirrored.iter().any(|c| c.name == "MARK"), "{mirrored:?}");
 
-    #[test]
-    fn old_user_commands_move_into_the_customization_file() {
-        let _file = crate::app::update::customization_file_lock();
-        let _ = crate::ui::cui::store::save_user(&Default::default());
-        let mut app = OpenCADStudio::new_for_test();
-        app.ribbon
-            .set_user_commands(vec![crate::ui::user_commands::UserCommand {
-                name: "mark".into(),
-                label: "Mark it".into(),
-                tooltip: "Draws a mark.".into(),
-                sequence: "CIRCLE\n5,5\n2\n".into(),
-                icon: None,
-            }]);
-        app.load_customization();
-        let made: Vec<_> = app
-            .cui
-            .user()
-            .commands
-            .iter()
-            .filter(|c| c.cli == "MARK")
-            .cloned()
-            .collect();
-        assert_eq!(made.len(), 1);
-        assert_eq!(made[0].macro_, "CIRCLE;5,5;2;");
-        assert_eq!(made[0].name, "Mark it");
-        assert_eq!(made[0].help, "Draws a mark.");
-        let mirrored = app.ribbon.user_commands();
-        assert!(mirrored.iter().any(|c| c.name == "MARK"), "{mirrored:?}");
-
-        // Once: the next start finds it in the file.
-        app.load_customization();
-        let count = app
-            .cui
-            .user()
-            .commands
-            .iter()
-            .filter(|c| c.cli == "MARK")
-            .count();
-        assert_eq!(count, 1);
-        let stored = crate::ui::cui::store::load();
-        assert!(stored.cui.user().commands.iter().any(|c| c.cli == "MARK"));
-        let _ = crate::ui::cui::store::save_user(&Default::default());
+            // Once: the next start finds it in the file.
+            app.load_customization();
+            let count = app
+                .cui
+                .user()
+                .commands
+                .iter()
+                .filter(|c| c.cli == "MARK")
+                .count();
+            assert_eq!(count, 1);
+            let stored = crate::ui::cui::store::load();
+            assert!(stored.cui.user().commands.iter().any(|c| c.cli == "MARK"));
+            let _ = crate::ui::cui::store::save_user(&Default::default());
+        }
     }
 }

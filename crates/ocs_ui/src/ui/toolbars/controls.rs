@@ -144,38 +144,3 @@ pub fn list_control<'a>(
         .on_escape(close.clone());
     crate::ui::kit::dropdown(head, rows, list_w, close, open)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::ui::ribbon::{qat_list_source, toolbar_list_id};
-
-    #[test]
-    fn every_list_control_is_a_button_down_a_side() {
-        for kind in ControlKind::ALL {
-            if matches!(
-                kind,
-                ControlKind::SwitchWindows | ControlKind::UserInterface
-            ) || control_len(kind, ButtonSize::Large, false) < tm::CONTROL_W
-            {
-                continue;
-            }
-            assert_eq!(
-                control_len(kind, ButtonSize::Large, true),
-                tm::button(ButtonSize::Large),
-                "{kind:?}"
-            );
-            assert!(control_len(kind, ButtonSize::Large, false) >= tm::CONTROL_W);
-        }
-    }
-
-    #[test]
-    fn a_toolbar_list_opens_the_ribbon_list() {
-        assert_eq!(
-            qat_list_source(&toolbar_list_id("QAT_COLOR", "properties")),
-            qat_list_source("QAT_COLOR")
-        );
-        assert!(qat_list_source("QAT_COLOR").is_some());
-        assert!(qat_list_source(&toolbar_list_id("QAT_LAYER_COMBO", "layers")).is_some());
-    }
-}

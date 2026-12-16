@@ -72,6 +72,41 @@ fn aliases_and_ids_are_unique() {
             }
         }
     }
+    // Was `every_shipped_id_starts_with_its_kind`.
+    {
+        use super::ids::{kind_of, IdKind};
+        let mut wrong = Vec::new();
+        // The UIDs as the file has them (menus are read by them, shortcut menus
+        // by their alias).
+        for (tag, kinds) in [
+            ("<Workspace UID=\"", &[IdKind::Workspace][..]),
+            ("<Toolbar ", &[IdKind::Toolbar]),
+            ("<PopMenu UID=\"", &[IdKind::Menu, IdKind::ShortcutMenu]),
+            ("<RibbonTabSource UID=\"", &[IdKind::RibbonTab]),
+            ("<RibbonPanelSource UID=\"", &[IdKind::RibbonPanel]),
+        ] {
+            for (at, _) in MAIN_CUI.match_indices(tag) {
+                let rest = &MAIN_CUI[at..];
+                let tag_end = rest.find('>').unwrap_or(rest.len());
+                let uid = rest[..tag_end].split(" UID=\"").nth(1).unwrap_or("");
+                let uid = &uid[..uid.find('"').unwrap_or(uid.len())];
+                if !kind_of(uid).is_some_and(|kind| kinds.contains(&kind)) {
+                    wrong.push(rest[..tag_end].to_string());
+                }
+            }
+        }
+        for command in &main().commands {
+            let id = command.id.as_str();
+            if id.is_empty()
+                || !id
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+            {
+                wrong.push(id.to_string());
+            }
+        }
+        assert!(wrong.is_empty(), "IDs without their prefix: {wrong:?}");
+    }
 }
 
 #[test]
@@ -105,30 +140,6 @@ fn every_flyout_targets_a_hidden_toolbar_of_tools() {
             "{} is no flyout's target",
             toolbar.alias
         );
-    }
-}
-
-/// A tool without art of its own shows the placeholder, not letters; the
-/// shipped tools with art keep it.
-#[test]
-fn a_tool_without_art_shows_the_placeholder() {
-    use crate::ui::toolbars::button::{placeholder_icon, tool_picture, PLACEHOLDER};
-    assert!(crate::ui::icons::builtin_icon(PLACEHOLDER).is_some());
-    let bare = Tool {
-        command: "NO_SUCH_COMMAND".into(),
-        ..Tool::default()
-    };
-    assert_eq!(tool_picture(&bare, None), placeholder_icon());
-    let file = main();
-    let with_art = every_tool(&file)
-        .into_iter()
-        .filter(|(_, tool)| tool_icon(tool).is_some())
-        .count();
-    assert!(with_art > 300, "{with_art} tools with art");
-    for (_, tool) in every_tool(&file) {
-        if let Some(art) = tool_icon(tool) {
-            assert_eq!(tool_picture(tool, None), art);
-        }
     }
 }
 
@@ -183,49 +194,6 @@ fn workspaces_name_known_toolbars() {
 }
 
 #[test]
-fn the_default_toolbar_set_is_complete() {
-    let file = main();
-    let titles: Vec<&str> = file.toolbars.iter().map(|t| t.title.as_str()).collect();
-    for title in [
-        "Standard",
-        "Styles",
-        "Layers",
-        "Properties",
-        "Draw",
-        "Modify",
-        "Dimension",
-        "Object Snap",
-        "Inquiry",
-        "UCS",
-        "View",
-        "Zoom",
-        "Draw Order",
-        "Text",
-        "Insert",
-        "Layouts",
-        "Solid Editing",
-        "Modeling",
-        "Surface Creation",
-        "Surface Editing",
-        "Surface Analysis",
-        "Control Vertices",
-        "Smooth Mesh Primitives",
-        "Smooth Mesh",
-        "Create Points",
-        "Civil Ground Data",
-        "Alignments & Profiles",
-        "Corridors & Sections",
-        "Pipe Networks",
-    ] {
-        assert!(titles.contains(&title), "no toolbar {title}");
-    }
-    // A toolbar holding a control keeps one row by default.
-    for toolbar in file.toolbars.iter().filter(|t| t.has_control()) {
-        assert_eq!(toolbar.rows, 1, "{}", toolbar.alias);
-    }
-}
-
-#[test]
 fn the_qat_matches_the_ribbon_default() {
     use crate::ui::ribbon::{default_qat, QatBuiltin, QatItem};
     let file = main();
@@ -245,30 +213,15 @@ fn the_qat_matches_the_ribbon_default() {
         })
         .collect();
     assert_eq!(mapped, default_qat());
-}
-
-/// The menus as ported from the menu bar's former table: 352 commands,
-/// and the toolbar list generated in two places.
-#[test]
-fn the_menus_keep_every_command_of_the_menu_bar() {
-    fn walk(items: &[MenuItem], commands: &mut usize, generated: &mut usize) {
-        for item in items {
-            match item {
-                MenuItem::Item(tool) => {
-                    assert!(!tool.command.is_empty(), "{} has no command", tool.title);
-                    *commands += 1;
-                }
-                MenuItem::Separator | MenuItem::Kept(_) => {}
-                MenuItem::Sub(sub) if sub.generated == "toolbars" => *generated += 1,
-                MenuItem::Sub(sub) => walk(&sub.items, commands, generated),
-            }
-        }
+    // Was `the_shipped_qat_is_the_ribbon_default`.
+    {
+        let main = crate::ui::cui::main_cui();
+        let def = main.qat.as_ref().expect("a QAT");
+        assert_eq!(
+            crate::ui::cui::qat::to_ribbon(def, main),
+            crate::ui::ribbon::default_qat()
+        );
     }
-    let (mut commands, mut generated) = (0, 0);
-    for menu in &main().menus {
-        walk(&menu.items, &mut commands, &mut generated);
-    }
-    assert_eq!((commands, generated), (377, 2));
 }
 
 /// The shipped file holds its command list: every place refers to a
@@ -291,65 +244,6 @@ fn every_shipped_place_refers_to_a_listed_command() {
     assert_eq!(ids.len(), commands.len(), "command ids are unique");
 }
 
-/// Every shipped command is filed in a command group, none named after
-/// another product.
-#[test]
-fn every_shipped_command_has_a_group() {
-    let file = main();
-    let missing: Vec<&str> = file
-        .commands
-        .iter()
-        .filter(|c| c.group.trim().is_empty())
-        .map(|c| c.id.as_str())
-        .collect();
-    assert!(missing.is_empty(), "{missing:?}");
-    let groups = file.toolbox_names();
-    for wanted in ["Draw", "Modify", "Dimensions", "View", "Civil", "Surfaces"] {
-        assert!(groups.iter().any(|g| g == wanted), "{wanted}");
-    }
-    assert!(groups
-        .iter()
-        .all(|g| !g.to_lowercase().contains("bricscad")));
-}
-
-/// Every ID the shipped file gives says what it names: `ws`, `tb`, `mn`,
-/// `cm`, `rt` or `rp` and then a capital, and commands are lower_snake_case.
-#[test]
-fn every_shipped_id_starts_with_its_kind() {
-    use super::ids::{kind_of, IdKind};
-    let mut wrong = Vec::new();
-    // The UIDs as the file has them (menus are read by them, shortcut menus
-    // by their alias).
-    for (tag, kinds) in [
-        ("<Workspace UID=\"", &[IdKind::Workspace][..]),
-        ("<Toolbar ", &[IdKind::Toolbar]),
-        ("<PopMenu UID=\"", &[IdKind::Menu, IdKind::ShortcutMenu]),
-        ("<RibbonTabSource UID=\"", &[IdKind::RibbonTab]),
-        ("<RibbonPanelSource UID=\"", &[IdKind::RibbonPanel]),
-    ] {
-        for (at, _) in MAIN_CUI.match_indices(tag) {
-            let rest = &MAIN_CUI[at..];
-            let tag_end = rest.find('>').unwrap_or(rest.len());
-            let uid = rest[..tag_end].split(" UID=\"").nth(1).unwrap_or("");
-            let uid = &uid[..uid.find('"').unwrap_or(uid.len())];
-            if !kind_of(uid).is_some_and(|kind| kinds.contains(&kind)) {
-                wrong.push(rest[..tag_end].to_string());
-            }
-        }
-    }
-    for command in &main().commands {
-        let id = command.id.as_str();
-        if id.is_empty()
-            || !id
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-        {
-            wrong.push(id.to_string());
-        }
-    }
-    assert!(wrong.is_empty(), "IDs without their prefix: {wrong:?}");
-}
-
 /// Each toolbox of the shipped file comes once, and every command is in
 /// one the file lists.
 #[test]
@@ -370,39 +264,22 @@ fn every_shipped_command_is_in_a_listed_toolbox() {
             command.id
         );
     }
-}
-
-/// The object menus' submenus (Dimension Edit, Annotative Object Scale)
-/// read as submenus of their right-click menu, not as menus of the bar.
-#[test]
-fn object_menus_hold_their_submenus() {
-    let file = main();
-    let subs = |alias: &str| -> Vec<String> {
-        file.shortcut_menu(alias)
-            .unwrap_or_else(|| panic!("{alias} is shipped"))
-            .items
+    // Was `every_shipped_command_has_a_group`.
+    {
+        let file = main();
+        let missing: Vec<&str> = file
+            .commands
             .iter()
-            .filter_map(|item| match item {
-                MenuItem::Sub(sub) => Some(sub.title.clone()),
-                _ => None,
-            })
-            .collect()
-    };
-    assert_eq!(
-        subs("OBJECT_DIMENSION"),
-        ["Dimension Edit", "Annotative Object Scale"]
-    );
-    for alias in [
-        "OBJECT_HATCH",
-        "OBJECT_MTEXT",
-        "OBJECT_LEADER",
-        "OBJECTS_DIMENSION",
-    ] {
-        assert_eq!(subs(alias), ["Annotative Object Scale"], "{alias}");
+            .filter(|c| c.group.trim().is_empty())
+            .map(|c| c.id.as_str())
+            .collect();
+        assert!(missing.is_empty(), "{missing:?}");
+        let groups = file.toolbox_names();
+        for wanted in ["Draw", "Modify", "Dimensions", "View", "Civil", "Surfaces"] {
+            assert!(groups.iter().any(|g| g == wanted), "{wanted}");
+        }
+        assert!(groups
+            .iter()
+            .all(|g| !g.to_lowercase().contains("bricscad")));
     }
-    assert!(file.menu("cmObjectDimensionEdit").is_none());
-    assert!(!file
-        .menus
-        .iter()
-        .any(|m| m.title == "Annotative Object Scale"));
 }

@@ -89,26 +89,6 @@ fn ids(cui: &Cui, name: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_toolbox_is_added_to_its_file() {
-    let mut cui = setup();
-    let mine = run(&mut cui, |f, _, r, _| append_toolbox(f, r, None, "Mine"));
-    assert_eq!(mine.as_deref(), Ok("Mine"));
-    let theirs = run(&mut cui, |f, _, r, _| {
-        append_toolbox(f, r, Some("ET"), "More")
-    });
-    assert_eq!(theirs.as_deref(), Ok("ET:More"));
-    assert!(cui.partials()[0].toolbox("More").is_some());
-    let taken = run(&mut cui, |f, _, r, _| append_toolbox(f, r, None, "draw"));
-    assert_eq!(taken, Err(EditError::NameTaken));
-    let empty = run(&mut cui, |f, _, r, _| append_toolbox(f, r, None, "  "));
-    assert_eq!(empty, Err(EditError::BadTitle));
-    assert_eq!(
-        cui.resolved().toolbox_names(),
-        ["Draw", "Edit", "Old", "Mine", "ET:Draw", "ET:More"]
-    );
-}
-
-#[test]
 fn a_toolbox_is_renamed_with_its_tools() {
     let mut cui = setup();
     let new = run(&mut cui, |f, b, r, _| {
@@ -174,6 +154,25 @@ fn a_tool_is_added_at_its_place() {
         add_tool(f, r, "Draw", None, &untitled)
     });
     assert_eq!(refused, Err(EditError::BadTitle));
+    // Was `a_toolbox_is_added_to_its_file`.
+    {
+        let mut cui = setup();
+        let mine = run(&mut cui, |f, _, r, _| append_toolbox(f, r, None, "Mine"));
+        assert_eq!(mine.as_deref(), Ok("Mine"));
+        let theirs = run(&mut cui, |f, _, r, _| {
+            append_toolbox(f, r, Some("ET"), "More")
+        });
+        assert_eq!(theirs.as_deref(), Ok("ET:More"));
+        assert!(cui.partials()[0].toolbox("More").is_some());
+        let taken = run(&mut cui, |f, _, r, _| append_toolbox(f, r, None, "draw"));
+        assert_eq!(taken, Err(EditError::NameTaken));
+        let empty = run(&mut cui, |f, _, r, _| append_toolbox(f, r, None, "  "));
+        assert_eq!(empty, Err(EditError::BadTitle));
+        assert_eq!(
+            cui.resolved().toolbox_names(),
+            ["Draw", "Edit", "Old", "Mine", "ET:Draw", "ET:More"]
+        );
+    }
 }
 
 #[test]

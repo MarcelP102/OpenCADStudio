@@ -142,13 +142,12 @@ mod tests {
         )));
         let ids: Vec<&str> = first.tools().iter().map(|t| t.id.as_str()).collect();
         assert_ne!(ids[0], ids[1]);
-    }
-
-    #[test]
-    fn only_a_panels_file_is_read() {
-        let text = r#"{"format":"opencad-ribbon-panels","version":1,"panels":[{"title":"A","commands":["LINE"]}]}"#;
-        assert_eq!(panels_from_str(text).map(|p| p.len()), Ok(1));
-        assert!(panels_from_str(r#"{"format":"other","version":1,"panels":[]}"#).is_err());
-        assert!(panels_from_str("not json").is_err());
+        // Was `only_a_panels_file_is_read`.
+        {
+            let text = r#"{"format":"opencad-ribbon-panels","version":1,"panels":[{"title":"A","commands":["LINE"]}]}"#;
+            assert_eq!(panels_from_str(text).map(|p| p.len()), Ok(1));
+            assert!(panels_from_str(r#"{"format":"other","version":1,"panels":[]}"#).is_err());
+            assert!(panels_from_str("not json").is_err());
+        }
     }
 }

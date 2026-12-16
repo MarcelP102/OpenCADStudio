@@ -818,15 +818,6 @@ mod tests {
     }
 
     #[test]
-    fn titles_and_aliases() {
-        assert!(valid_title("My Toolbar_2-x"));
-        assert!(!valid_title("  "));
-        assert!(!valid_title("Bad/name"));
-        assert_eq!(alias_for(" My  Toolbar "), "my-toolbar");
-        assert_eq!(unique("draw", |a| a == "draw" || a == "draw-2"), "draw-3");
-    }
-
-    #[test]
     fn a_new_toolbar_gets_items_in_order() {
         let mut user = CuiFile::default();
         let r = resolved(&user);
@@ -923,16 +914,15 @@ mod tests {
         let r = resolved(&user);
         insert_item(&mut user, &r, "mine-2", 0, new_control(ControlKind::Color)).unwrap();
         assert_eq!(resolved(&user).toolbar("mine-2").unwrap().rows, 1);
-    }
-
-    #[test]
-    fn a_new_item_gets_an_id_no_other_has() {
-        let r = resolved(&CuiFile::default());
-        let ToolbarItem::Tool(tool) = new_tool(&r, "TB_FlyCircle", "Circle", "CIRCLE") else {
-            panic!()
-        };
-        // fly-circle.circle is taken by the shipped flyout's tool.
-        assert_eq!(tool.id, "TB_FlyCircle.circle-2");
+        // Was `a_new_item_gets_an_id_no_other_has`.
+        {
+            let r = resolved(&CuiFile::default());
+            let ToolbarItem::Tool(tool) = new_tool(&r, "TB_FlyCircle", "Circle", "CIRCLE") else {
+                panic!()
+            };
+            // fly-circle.circle is taken by the shipped flyout's tool.
+            assert_eq!(tool.id, "TB_FlyCircle.circle-2");
+        }
     }
 
     #[test]

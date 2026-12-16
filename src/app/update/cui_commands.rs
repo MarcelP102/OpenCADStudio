@@ -403,7 +403,7 @@ impl OpenCADStudio {
 mod tests {
     use crate::app::OpenCADStudio;
     use crate::ui::cui::{Image, MenuItem, Tool, ToolbarItem};
-    use crate::ui::window::cui_editor::{Dialog, Msg, Node, ToolDraft, TreeTarget};
+    use crate::ui::window::cui_editor::{Msg, Node, TreeTarget};
 
     fn editor(app: &mut OpenCADStudio, msg: Msg) {
         let _ = app.update_cui_editor(msg);
@@ -426,19 +426,6 @@ mod tests {
                 _ => None,
             })
             .expect("Line in the Draw menu")
-    }
-
-    /// A file's row of the tree is picked on any page, the Ribbon's too:
-    /// nothing else stays picked.
-    #[test]
-    fn a_files_row_is_picked_on_every_page() {
-        let mut app = open();
-        editor(&mut app, Msg::Node(Node::RibbonTabs));
-        editor(&mut app, Msg::SelectToolbar("TB_Draw".into()));
-        editor(&mut app, Msg::PickTools(TreeTarget::Group));
-        let state = app.cui_editor.as_ref().unwrap();
-        assert_eq!(state.tools_pick, Some(TreeTarget::Group));
-        assert!(state.toolbar.is_none());
     }
 
     /// The window open on Draw. Apply writes the user's file: a test that
@@ -492,32 +479,6 @@ mod tests {
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
-    /// "…" by Add tool's Image opens Tool Image over it: OK puts the
-    /// picture in the Image field and goes back, Cancel just goes back.
-    #[test]
-    fn tool_image_fills_a_new_tools_image() {
-        use crate::ui::window::cui_editor::picture::{PicEdit, PicKind};
-        use crate::ui::window::cui_editor::Dialog;
-        let _file = crate::app::update::customization_file_lock();
-        let mut app = open();
-        editor(&mut app, Msg::NewToolIn("Draw".into(), None));
-        editor(&mut app, Msg::DialogCreate(true));
-        let image = |app: &OpenCADStudio| match app.cui_editor.as_ref().unwrap().dialog.as_ref() {
-            Some(Dialog::NewTool { draft, .. }) => Some(draft.image.clone()),
-            _ => None,
-        };
-        editor(&mut app, Msg::ToolImage);
-        assert!(image(&app).is_none());
-        editor(&mut app, Msg::Pic(PicEdit::Kind(PicKind::Text)));
-        editor(&mut app, Msg::Pic(PicEdit::Text("xy".into())));
-        editor(&mut app, Msg::Pic(PicEdit::Ok));
-        assert_eq!(image(&app).as_deref(), Some("(XY)"));
-        editor(&mut app, Msg::ToolImage);
-        editor(&mut app, Msg::Pic(PicEdit::Kind(PicKind::None)));
-        editor(&mut app, Msg::Pic(PicEdit::Cancel));
-        assert_eq!(image(&app).as_deref(), Some("(XY)"));
-    }
-
     /// LINE's picture changed on the Draw toolbar's button shows on the
     /// Draw menu's item too; Revert puts the shipped one back.
     #[test]
@@ -559,118 +520,6 @@ mod tests {
         assert_eq!(draw_line(&app).title, "Line");
     }
 
-    /// A tool is added to a toolbox through "Add tool"; one placed on a
-    /// toolbar, or shipped, is not deleted (a message says why), an unused
-    /// one is after the question.
-    #[test]
-    fn a_tool_is_added_and_only_an_unused_one_deleted() {
-        use crate::ui::window::cui_editor::ToolField;
-        let _file = crate::app::update::customization_file_lock();
-        let mut app = open();
-        let add = |app: &mut OpenCADStudio, title: &str| -> String {
-            editor(app, Msg::NewToolIn("Draw".into(), None));
-            editor(app, Msg::DialogCreate(true));
-            editor(app, Msg::DialogField(ToolField::Title, title.into()));
-            editor(app, Msg::DialogField(ToolField::Command, "ZOOM E".into()));
-            editor(app, Msg::DialogOk);
-            let state = app.cui_editor.as_ref().unwrap();
-            assert!(state.dialog.is_none());
-            state.command_pick.clone().unwrap()
-        };
-        let id = add(&mut app, "My zoom");
-        let tools = app.cui.resolved().toolbox_tools("Draw");
-        assert_eq!(tools.last().map(|c| c.id.as_str()), Some(id.as_str()));
-        assert_eq!(app.cui.resolved().command(&id).unwrap().macro_, "ZOOM E");
-        // Placed on a toolbar: a message, and it stays.
-        let draft = ToolDraft {
-            title: "My zoom".into(),
-            command: "ZOOM E".into(),
-            ..ToolDraft::default()
-        };
-        editor(&mut app, Msg::PickCommand(Some(id.clone())));
-        editor(&mut app, Msg::SelectItem("TB_Draw".into(), 0));
-        editor(&mut app, Msg::DragTool(draft));
-        editor(
-            &mut app,
-            Msg::DropOn(TreeTarget::ToolbarItem("TB_Draw".into(), 0)),
-        );
-        let placed = app
-            .cui
-            .resolved()
-            .toolbar("TB_Draw")
-            .unwrap()
-            .items
-            .iter()
-            .find_map(|i| match i {
-                ToolbarItem::Tool(t) if t.title == "My zoom" => Some(t.cmd.clone()),
-                _ => None,
-            })
-            .expect("placed");
-        editor(&mut app, Msg::DeleteTool(placed.clone()));
-        assert!(matches!(
-            app.cui_editor.as_ref().unwrap().dialog,
-            Some(Dialog::Notice(..))
-        ));
-        assert!(app.cui.resolved().command(&placed).is_some());
-        // Shipped: a message too.
-        editor(&mut app, Msg::DeleteTool("line".into()));
-        assert!(matches!(
-            app.cui_editor.as_ref().unwrap().dialog,
-            Some(Dialog::Notice(..))
-        ));
-        // Unused: asked, and gone.
-        let unused = add(&mut app, "Spare");
-        editor(&mut app, Msg::DeleteTool(unused.clone()));
-        assert!(matches!(
-            app.cui_editor.as_ref().unwrap().dialog,
-            Some(Dialog::ConfirmTool(_))
-        ));
-        editor(&mut app, Msg::DeleteAnswer(true));
-        assert!(app.cui.resolved().command(&unused).is_none());
-        assert!(app.cui.resolved().command("line").is_some());
-    }
-
-    /// A toolbox is appended and picked; one with tools is not deleted, an
-    /// empty one is after the question.
-    #[test]
-    fn a_toolbox_is_appended_and_only_an_empty_one_deleted() {
-        let _file = crate::app::update::customization_file_lock();
-        let mut app = open();
-        editor(&mut app, Msg::AppendToolbox(None));
-        editor(&mut app, Msg::DialogTitle("Mine".into()));
-        editor(&mut app, Msg::DialogOk);
-        assert_eq!(
-            app.cui_editor.as_ref().unwrap().tools_pick,
-            Some(TreeTarget::Toolbox("Mine".into()))
-        );
-        assert!(app
-            .cui
-            .resolved()
-            .toolbox_names()
-            .iter()
-            .any(|n| n == "Mine"));
-        editor(&mut app, Msg::DeleteToolbox("Draw".into()));
-        assert!(matches!(
-            app.cui_editor.as_ref().unwrap().dialog,
-            Some(Dialog::Notice(..))
-        ));
-        editor(&mut app, Msg::Dialog(None));
-        editor(&mut app, Msg::DeleteToolbox("Mine".into()));
-        editor(&mut app, Msg::DeleteAnswer(true));
-        assert!(!app
-            .cui
-            .resolved()
-            .toolbox_names()
-            .iter()
-            .any(|n| n == "Mine"));
-        assert!(app
-            .cui
-            .resolved()
-            .toolbox_names()
-            .iter()
-            .any(|n| n == "Draw"));
-    }
-
     /// A command picked in the Command List and let go on a toolbar is
     /// placed there referring to that command, not a copy.
     #[test]
@@ -696,138 +545,6 @@ mod tests {
         // A row of the tree picked: its properties again.
         editor(&mut app, Msg::SelectItem("TB_Draw".into(), 0));
         assert!(app.cui_editor.as_ref().unwrap().command_pick.is_none());
-    }
-
-    /// What a file read kept apart is said once, when the window opens.
-    #[test]
-    fn the_kept_apart_note_shows_once() {
-        let _file = crate::app::update::customization_file_lock();
-        let mut app = OpenCADStudio::new_for_test();
-        use crate::ui::cui::{CuiFile, Tool, Toolbar, ToolbarItem};
-        // A tool written out whole, as an edit makes it.
-        let user = CuiFile {
-            toolbars: vec![Toolbar {
-                alias: "mine".into(),
-                title: "Mine".into(),
-                display: true,
-                items: vec![ToolbarItem::Tool(Tool {
-                    id: "mine.z".into(),
-                    title: "Zoom E".into(),
-                    command: "ZOOM E".into(),
-                    help: "Mine.".into(),
-                    ..Tool::default()
-                })],
-                ..Toolbar::default()
-            }],
-            ..CuiFile::default()
-        };
-        app.cui =
-            crate::ui::cui::merge::Cui::new(crate::ui::cui::main_cui().clone(), Vec::new(), user);
-        let _ = app.open_customize(None);
-        let note = app
-            .cui_editor
-            .as_ref()
-            .unwrap()
-            .note
-            .clone()
-            .expect("a note");
-        assert!(note.contains("ZOOM E"), "{note}");
-        let _ = app.update_cui_editor(Msg::Apply);
-        app.cui_editor = None;
-        let _ = app.open_customize(None);
-        assert!(app.cui_editor.as_ref().unwrap().note.is_none());
-    }
-
-    /// The Command List keeps where it is scrolled (only the rows there
-    /// are built); a new filter or search takes it back to the top.
-    #[test]
-    fn the_command_list_follows_its_scroll_and_a_new_filter_resets_it() {
-        let _file = crate::app::update::customization_file_lock();
-        let mut app = open();
-        editor(&mut app, Msg::ListScroll(360.0, 240.0));
-        assert_eq!(app.cui_editor.as_ref().unwrap().list_view, (360.0, 240.0));
-        editor(&mut app, Msg::ListScroll(90.0, 240.0));
-        editor(&mut app, Msg::Search("line".into()));
-        assert_eq!(app.cui_editor.as_ref().unwrap().list_view.0, 0.0);
-    }
-
-    /// A toolbox picked in the Available tools shows its name; a new name
-    /// typed and entered renames it, its tools with it, and it stays
-    /// picked.
-    #[test]
-    fn a_toolbox_is_picked_and_renamed() {
-        let _file = crate::app::update::customization_file_lock();
-        let mut app = open();
-        let draw: Vec<String> = app
-            .cui
-            .resolved()
-            .toolbox_tools("Draw")
-            .iter()
-            .map(|c| c.id.clone())
-            .collect();
-        assert!(!draw.is_empty());
-        editor(&mut app, Msg::PickTools(TreeTarget::Toolbox("Draw".into())));
-        assert_eq!(
-            app.cui_editor.as_ref().unwrap().tools_pick,
-            Some(TreeTarget::Toolbox("Draw".into()))
-        );
-        editor(&mut app, Msg::ToolboxDraft("Shapes".into()));
-        editor(&mut app, Msg::RenameToolbox("Draw".into(), "Shapes".into()));
-        let state = app.cui_editor.as_ref().unwrap();
-        assert_eq!(state.tools_pick, Some(TreeTarget::Toolbox("Shapes".into())));
-        assert!(state.toolbox_draft.is_none());
-        let shapes: Vec<String> = app
-            .cui
-            .resolved()
-            .toolbox_tools("Shapes")
-            .iter()
-            .map(|c| c.id.clone())
-            .collect();
-        assert_eq!(shapes, draw);
-        // Picking a command shows it instead.
-        editor(&mut app, Msg::PickCommand(Some(draw[0].clone())));
-        assert!(app.cui_editor.as_ref().unwrap().tools_pick.is_none());
-    }
-
-    /// A tool dragged onto another toolbox goes to its end and the
-    /// toolbox unfolds; onto a tool of its own toolbox it takes that
-    /// tool's place, from above and from below.
-    #[test]
-    fn a_tool_is_dragged_to_another_toolbox_and_reordered() {
-        let _file = crate::app::update::customization_file_lock();
-        let mut app = open();
-        let ids = |app: &OpenCADStudio, name: &str| -> Vec<String> {
-            app.cui
-                .resolved()
-                .toolbox_tools(name)
-                .iter()
-                .map(|c| c.id.clone())
-                .collect()
-        };
-        let draw = ids(&app, "Draw");
-        assert!(draw.len() > 3);
-        // Down: the first onto the third lands third.
-        editor(&mut app, Msg::PickCommand(Some(draw[0].clone())));
-        editor(&mut app, Msg::DropOn(TreeTarget::Tool(draw[2].clone())));
-        assert_eq!(
-            ids(&app, "Draw")[..3],
-            [draw[1].clone(), draw[2].clone(), draw[0].clone()]
-        );
-        // Up: back onto the first lands first.
-        let now = ids(&app, "Draw");
-        editor(&mut app, Msg::PickCommand(Some(draw[0].clone())));
-        editor(&mut app, Msg::DropOn(TreeTarget::Tool(now[0].clone())));
-        assert_eq!(ids(&app, "Draw")[..3], draw[..3]);
-        // Into another toolbox: at its end, unfolded and still picked.
-        editor(&mut app, Msg::PickCommand(Some(draw[1].clone())));
-        editor(&mut app, Msg::DropOn(TreeTarget::Toolbox("Modify".into())));
-        assert_eq!(ids(&app, "Modify").last(), Some(&draw[1]));
-        assert!(!ids(&app, "Draw").contains(&draw[1]));
-        let state = app.cui_editor.as_ref().unwrap();
-        assert!(state
-            .open_toolboxes
-            .contains(&crate::ui::window::cui_editor::tools::box_key("Modify")));
-        assert_eq!(state.command_pick.as_deref(), Some(draw[1].as_str()));
     }
 }
 

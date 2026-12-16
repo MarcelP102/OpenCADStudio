@@ -236,33 +236,30 @@ fn quad_menu_commands_have_icons() {
             assert!(command_icon(command).is_some(), "{command} ({label})");
         }
     }
-}
-
-/// A slide-out's split tools list their options with the tool's
-/// picture, so the search and the QAT show them with it.
-#[test]
-fn slide_out_options_show_their_tools_picture() {
-    let mut options = 0;
-    for panel in &main_cui().ribbon_panels {
-        for row in panel.slideout_rows() {
-            for item in &row.items {
-                let PanelItem::Split(split) = item else {
-                    continue;
-                };
-                let Some(first) = split.tools.first() else {
-                    continue;
-                };
-                for tool in &split.tools[1..] {
-                    options += 1;
-                    assert!(
-                        command_icon(tool.command.trim()).is_some(),
-                        "{} has no picture (slide-out of {})",
-                        tool.command,
-                        first.command
-                    );
+    // Was `slide_out_options_show_their_tools_picture`.
+    {
+        let mut options = 0;
+        for panel in &main_cui().ribbon_panels {
+            for row in panel.slideout_rows() {
+                for item in &row.items {
+                    let PanelItem::Split(split) = item else {
+                        continue;
+                    };
+                    let Some(first) = split.tools.first() else {
+                        continue;
+                    };
+                    for tool in &split.tools[1..] {
+                        options += 1;
+                        assert!(
+                            command_icon(tool.command.trim()).is_some(),
+                            "{} has no picture (slide-out of {})",
+                            tool.command,
+                            first.command
+                        );
+                    }
                 }
             }
         }
+        assert!(options > 0, "no split tool has options");
     }
-    assert!(options > 0, "no split tool has options");
 }

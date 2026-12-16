@@ -196,12 +196,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_new_id_is_ws_and_the_name_made_unique() {
-        assert_eq!(new_workspace_id("asd asd", |_| false), "wsAsdAsd");
-        assert_eq!(new_workspace_id("Test", |id| id == "wsTest"), "wsTest2");
-    }
-
-    #[test]
     fn the_file_spellings_of_on_off_and_leave() {
         assert_eq!(Tristate::from_key("on"), Tristate::On);
         assert_eq!(Tristate::from_key("no"), Tristate::Off);

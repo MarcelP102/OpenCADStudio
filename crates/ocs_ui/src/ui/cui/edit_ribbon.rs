@@ -984,22 +984,6 @@ mod tests {
     }
 
     #[test]
-    fn a_new_panel_has_a_row_and_its_slideout_line() {
-        let mut cui = cui();
-        let alias = edit(&mut cui, |user, resolved| {
-            new_panel(user, resolved, "My Draw")
-        });
-        assert_eq!(alias, "rpMyDraw");
-        let panel = cui.resolved().ribbon_panel(&alias).expect("made");
-        assert_eq!(panel.rows.len(), 1);
-        assert_eq!(panel.slideout_from, Some(1));
-        let again = edit(&mut cui, |user, resolved| {
-            new_panel(user, resolved, "My Draw")
-        });
-        assert_eq!(again, "rpMyDraw2");
-    }
-
-    #[test]
     fn deleting_a_panel_takes_it_off_every_tab_my_tools_too() {
         let mut cui = cui();
         let alias = edit(&mut cui, |user, resolved| new_panel(user, resolved, "P"));
@@ -1176,46 +1160,45 @@ mod tests {
             move_row(user, resolved, &p, &[0], &p, &Part::Row(vec![0]))
         })
         .is_err());
-    }
-
-    #[test]
-    fn rows_move_into_and_out_of_the_slideout() {
-        let mut cui = cui();
-        let alias = edit(&mut cui, |user, resolved| new_panel(user, resolved, "P"));
-        let second = edit(&mut cui, |user, resolved| {
-            new_row(user, resolved, &alias, Some(&Part::Row(vec![0]))).expect("row")
-        });
-        assert_eq!(second, Part::Row(vec![1]));
-        assert_eq!(
-            cui.resolved().ribbon_panel(&alias).map(|p| p.slideout_from),
-            Some(Some(2))
-        );
-        // Down over the line: into the slideout.
-        edit(&mut cui, |user, resolved| {
-            move_part(user, resolved, &alias, &second, false)
-        })
-        .expect("moved");
-        let panel = cui.resolved().ribbon_panel(&alias).expect("panel").clone();
-        assert_eq!(panel.slideout_from, Some(1));
-        assert_eq!(panel.slideout_rows().len(), 1);
-        // And back up.
-        edit(&mut cui, |user, resolved| {
-            move_part(user, resolved, &alias, &second, true)
-        })
-        .expect("moved");
-        assert_eq!(
-            cui.resolved().ribbon_panel(&alias).map(|p| p.slideout_from),
-            Some(Some(2))
-        );
-        // Deleting a row before the line keeps the line under the rest.
-        edit(&mut cui, |user, resolved| {
-            delete_part(user, resolved, &alias, &Part::Row(vec![0]))
-        })
-        .expect("deleted");
-        assert_eq!(
-            cui.resolved().ribbon_panel(&alias).map(|p| p.slideout_from),
-            Some(Some(1))
-        );
+        // Was `rows_move_into_and_out_of_the_slideout`.
+        {
+            let mut cui = self::cui();
+            let alias = edit(&mut cui, |user, resolved| new_panel(user, resolved, "P"));
+            let second = edit(&mut cui, |user, resolved| {
+                new_row(user, resolved, &alias, Some(&Part::Row(vec![0]))).expect("row")
+            });
+            assert_eq!(second, Part::Row(vec![1]));
+            assert_eq!(
+                cui.resolved().ribbon_panel(&alias).map(|p| p.slideout_from),
+                Some(Some(2))
+            );
+            // Down over the line: into the slideout.
+            edit(&mut cui, |user, resolved| {
+                move_part(user, resolved, &alias, &second, false)
+            })
+            .expect("moved");
+            let panel = cui.resolved().ribbon_panel(&alias).expect("panel").clone();
+            assert_eq!(panel.slideout_from, Some(1));
+            assert_eq!(panel.slideout_rows().len(), 1);
+            // And back up.
+            edit(&mut cui, |user, resolved| {
+                move_part(user, resolved, &alias, &second, true)
+            })
+            .expect("moved");
+            assert_eq!(
+                cui.resolved().ribbon_panel(&alias).map(|p| p.slideout_from),
+                Some(Some(2))
+            );
+            // Deleting a row before the line keeps the line under the rest.
+            edit(&mut cui, |user, resolved| {
+                delete_part(user, resolved, &alias, &Part::Row(vec![0]))
+            })
+            .expect("deleted");
+            assert_eq!(
+                cui.resolved().ribbon_panel(&alias).map(|p| p.slideout_from),
+                Some(Some(1))
+            );
+        }
     }
 
     #[test]

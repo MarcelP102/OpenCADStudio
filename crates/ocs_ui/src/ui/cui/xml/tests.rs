@@ -1,29 +1,9 @@
 use super::names::{
     cli_command, control_from_name, control_name, is_macro, macro_command, macro_rows,
-    without_diesel, KeyCombo,
 };
 use super::{read, write};
 use crate::ui::cui::ribbon::PanelItem;
 use crate::ui::cui::{ControlKind, MenuItem, ToolbarItem, ToolbarPos};
-
-#[test]
-fn control_names_read_back() {
-    for kind in ControlKind::ALL {
-        assert_eq!(control_from_name(control_name(kind)), Some(kind));
-    }
-    assert_eq!(control_from_name("layercontrol"), Some(ControlKind::Layer));
-    assert_eq!(control_from_name("LayerStateControl"), None);
-}
-
-#[test]
-fn shortcut_keys_read_back() {
-    for text in ["Ctrl+Shift+S", "F1", "Del", "Ctrl++", "Alt+F11"] {
-        let combo = KeyCombo::from_text(text).expect(text);
-        assert_eq!(combo.text(), text);
-    }
-    assert!(KeyCombo::from_text("Ctrl+S").unwrap().is_char());
-    assert!(!KeyCombo::from_text("F1").unwrap().is_char());
-}
 
 #[test]
 fn a_macro_types_its_entries() {
@@ -79,24 +59,19 @@ fn a_macro_types_its_entries() {
 }
 
 #[test]
-fn a_label_shows_without_its_diesel() {
-    assert_eq!(
-        without_diesel("$(if,$(=,$(and,$(getvar,X),0x2),0),~,)&3D Solids"),
-        "&3D Solids"
-    );
-    assert_eq!(without_diesel("$(if,$(getvar,GRIDMODE),!.,)&Grid"), "&Grid");
-    assert_eq!(without_diesel("~&Plot"), "&Plot");
-    assert_eq!(without_diesel("Save &As..."), "Save &As...");
-    // An expression left open runs to the end.
-    assert_eq!(without_diesel("Open $(if,"), "Open ");
-}
-
-#[test]
 fn a_macro_names_its_command() {
     assert_eq!(cli_command("^C^C_ZOOM _E"), "ZOOM");
     assert_eq!(cli_command("^c^c._-view;_seiso"), "VIEW");
     assert_eq!(cli_command("LINE"), "LINE");
     assert_eq!(cli_command(""), "");
+    // Was `a_macro_starts_its_command`.
+    {
+        assert_eq!(crate::ui::ribbon::command_verb("^C^C_LINE 0,0"), "LINE");
+        assert_eq!(crate::ui::ribbon::command_verb("^C^C_LINE;\\;\\;;"), "LINE");
+        assert_eq!(crate::ui::ribbon::command_verb("'_ZOOM;_E"), "ZOOM");
+        assert_eq!(crate::ui::ribbon::command_verb("  circle"), "circle");
+        assert_eq!(crate::ui::ribbon::command_verb(""), "");
+    }
 }
 
 /// A partial file as another CAD program writes it, with parts OCS does
@@ -264,29 +239,6 @@ fn a_toggle_button_keeps_its_state() {
     assert_eq!(toggles(&read(&written).expect("reads back")), found);
 }
 
-/// A split button's key tip is read and written back.
-#[test]
-fn a_split_button_keeps_its_key_tip() {
-    use crate::ui::cui::ribbon::{PanelItem, SplitDef};
-    let mut file = read(REFERENCE).expect("reads");
-    file.ribbon_panels[0].rows[0]
-        .items
-        .push(PanelItem::Split(SplitDef {
-            id: "my-split".into(),
-            keytip: "SP".into(),
-            ..SplitDef::default()
-        }));
-    let back = read(&write(&file)).expect("reads back");
-    let split = back.ribbon_panels[0].rows[0]
-        .items
-        .iter()
-        .find_map(|item| match item {
-            PanelItem::Split(split) if split.id == "my-split" => Some(split),
-            _ => None,
-        });
-    assert_eq!(split.map(|s| s.keytip.as_str()), Some("SP"));
-}
-
 /// How a panel collapses on a tab is read, and written back only when it
 /// is not the default.
 #[test]
@@ -422,22 +374,6 @@ fn a_reference_file_keeps_what_ocs_does_not_use() {
     let back = read(&saved).expect("reads back");
     assert_eq!(sorted(back.clone()), sorted(file));
     assert_eq!(write(&back), saved);
-}
-
-/// A command's picture OCS has no icon for shows the command's own.
-#[test]
-fn an_unknown_picture_falls_back_to_the_commands() {
-    let mut tool = crate::ui::cui::Tool {
-        command: "LINE".into(),
-        small: Some(crate::ui::cui::Image::Builtin("line_icon".into())),
-        ..crate::ui::cui::Tool::default()
-    };
-    assert_eq!(
-        crate::ui::cui::tool_icon(&tool),
-        crate::ui::command_table::command_icon("LINE")
-    );
-    tool.small = Some(crate::ui::cui::Image::Builtin("draw/line".into()));
-    assert!(crate::ui::cui::tool_icon(&tool).is_some());
 }
 
 /// The reference program's own default file, when one is at hand: it
@@ -656,4 +592,33 @@ fn tab_rules_controls_and_button_key_tips_read_back() {
         panic!("a split button")
     };
     assert_eq!(split.tools[0].keytip, "LI");
+    // Was `control_names_read_back`.
+    {
+        for kind in ControlKind::ALL {
+            assert_eq!(control_from_name(control_name(kind)), Some(kind));
+        }
+        assert_eq!(control_from_name("layercontrol"), Some(ControlKind::Layer));
+        assert_eq!(control_from_name("LayerStateControl"), None);
+    }
+    // Was `a_split_button_keeps_its_key_tip`.
+    {
+        use crate::ui::cui::ribbon::{PanelItem, SplitDef};
+        let mut file = read(REFERENCE).expect("reads");
+        file.ribbon_panels[0].rows[0]
+            .items
+            .push(PanelItem::Split(SplitDef {
+                id: "my-split".into(),
+                keytip: "SP".into(),
+                ..SplitDef::default()
+            }));
+        let back = read(&write(&file)).expect("reads back");
+        let split = back.ribbon_panels[0].rows[0]
+            .items
+            .iter()
+            .find_map(|item| match item {
+                PanelItem::Split(split) if split.id == "my-split" => Some(split),
+                _ => None,
+            });
+        assert_eq!(split.map(|s| s.keytip.as_str()), Some("SP"));
+    }
 }

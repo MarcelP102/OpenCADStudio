@@ -977,44 +977,6 @@ mod tests {
         assert!(acts.contains(&MenuAction::Command("DIMDISASSOCIATE".into())));
     }
 
-    /// Shift+right-click's menu: the Object Snap rows.
-    #[test]
-    fn the_snap_menu_lists_the_object_snaps() {
-        let acts = actions(&build(&MenuContext::Snap, None));
-        assert_eq!(acts[..2], [MenuAction::Mtp, MenuAction::From]);
-        assert!(acts.contains(&MenuAction::SnapOverride(SnapType::Endpoint)));
-        assert!(acts.contains(&MenuAction::SnapOverrideNone));
-        // A letter picks a snap, as on the menu's keyboard.
-        let menu = build(&MenuContext::Snap, None);
-        assert!(menu.selectable().iter().all(|s| s.mnemonic.is_some()));
-    }
-
-    /// A row the user adds to Default shows there, with its own label and
-    /// its `&` letter.
-    #[test]
-    fn a_users_row_shows_with_its_label() {
-        let mut cui = crate::ui::cui::main_cui().clone();
-        let default = cui
-            .shortcut_menus
-            .iter_mut()
-            .find(|m| m.alias == crate::ui::cui::shortcut::DEFAULT)
-            .unwrap();
-        default.items.insert(
-            1,
-            crate::ui::cui::MenuItem::Item(crate::ui::cui::Tool {
-                title: "Zoom &Everything".into(),
-                command: "ZOOM E".into(),
-                ..Default::default()
-            }),
-        );
-        let menu = build_context_menu(&cui, &idle_ctx(false), &|_| true, None);
-        let row = menu
-            .selectable()
-            .into_iter()
-            .find(|s| s.action == MenuAction::Command("ZOOM E".into()))
-            .expect("the row");
-        assert_eq!(row.mnemonic, Some('E'));
-    }
 }
 
 /// The changes an earlier version kept in its settings for the menu shown

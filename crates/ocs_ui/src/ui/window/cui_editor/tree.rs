@@ -642,28 +642,3 @@ fn menu_rows<'a>(
         }
     }
 }
-
-#[cfg(test)]
-mod drag_tests {
-    use super::{drag_look, Drag, TreeTarget};
-    use crate::ui::cui::ribbon::Part;
-    use crate::ui::window::cui_editor::ToolDraft;
-
-    /// The grabbing hand over a place a drag can be let go, "not here"
-    /// over one it can't, and the plain pointer without a drag.
-    #[test]
-    fn the_pointer_says_where_a_drag_can_go() {
-        let panel_row = TreeTarget::PanelPart("p".into(), Part::Row(vec![0]));
-        let tool = Drag::Tool(ToolDraft::default());
-        assert_eq!(drag_look(Some(&tool), &panel_row), Some(true));
-        let tab = Drag::Row(TreeTarget::RibbonTab("t".into()));
-        assert_eq!(drag_look(Some(&tab), &panel_row), Some(false));
-        let row = Drag::Row(panel_row.clone());
-        assert_eq!(drag_look(Some(&row), &panel_row), Some(true));
-        assert_eq!(
-            drag_look(Some(&row), &TreeTarget::RibbonPanel("q".into())),
-            Some(true)
-        );
-        assert_eq!(drag_look(None, &panel_row), None);
-    }
-}

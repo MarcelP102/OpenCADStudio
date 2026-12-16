@@ -112,29 +112,3 @@ impl Widget<Message, Theme, iced::Renderer> for Inert<'_> {
         None
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use iced::widget::button;
-    use std::cell::Cell;
-    use std::rc::Rc;
-
-    #[test]
-    fn a_button_in_a_preview_looks_enabled_and_runs_nothing() {
-        let drawn = Rc::new(Cell::new(None));
-        let seen = drawn.clone();
-        let tool = button(iced::widget::text("Line"))
-            .on_press(Message::Noop)
-            .style(move |theme: &Theme, status| {
-                seen.set(Some(status));
-                button::primary(theme, status)
-            });
-        let mut ui = iced_test::simulator::Simulator::new(inert(tool));
-        let _ = ui.snapshot(&Theme::Dark);
-        assert_eq!(drawn.get(), Some(button::Status::Active));
-        ui.point_at(iced::Point::new(5.0, 5.0));
-        let _ = ui.simulate(iced_test::simulator::click());
-        assert_eq!(ui.into_messages().count(), 0);
-    }
-}

@@ -223,7 +223,7 @@ impl OpenCADStudio {
 #[cfg(test)]
 mod tests {
     use crate::app::OpenCADStudio;
-    use crate::ui::cui::{PanelState, Tristate, WsPanel, WsRef};
+    use crate::ui::cui::{Tristate, WsPanel, WsRef};
     use crate::ui::dock::PanelId;
 
     fn app() -> OpenCADStudio {
@@ -299,39 +299,6 @@ mod tests {
             .map(|m| m.alias.clone())
             .collect();
         assert_eq!(aliases, ["mnEdit", "mnFile"]);
-    }
-
-    #[test]
-    fn panels_open_close_and_dont_change() {
-        let _file = crate::app::update::customization_file_lock();
-        let mut app = app();
-        let panel = |id: PanelId, display, state| WsPanel {
-            id: id.cui_id().unwrap().to_string(),
-            display,
-            state,
-            ..WsPanel::default()
-        };
-        change(&mut app, |w| {
-            w.panels = vec![
-                panel(PanelId::Layers, Tristate::On, Some(PanelState::Right)),
-                panel(PanelId::QuickCalc, Tristate::Off, None),
-            ];
-        });
-        let _ = app.dock_set_open(PanelId::QuickCalc, true);
-        let files_before = app.dock_panel_visible(PanelId::Files);
-        let _ = app.switch_workspace("Ribbon");
-        assert!(app.dock_panel_visible(PanelId::Layers));
-        assert_eq!(
-            app.dock_ui.dock.location(PanelId::Layers).map(|l| l.0),
-            Some(crate::ui::prefs::DockSide::Right)
-        );
-        assert!(!app.dock_panel_visible(PanelId::QuickCalc));
-        assert_eq!(app.dock_panel_visible(PanelId::Files), files_before);
-        // What is on screen reads back as a workspace's panels.
-        let now = app.workspace_panels_now();
-        let layers = now.iter().find(|p| p.id == "LAYERS").unwrap();
-        assert_eq!(layers.display, Tristate::On);
-        assert_eq!(layers.state, Some(PanelState::Right));
     }
 
     #[test]

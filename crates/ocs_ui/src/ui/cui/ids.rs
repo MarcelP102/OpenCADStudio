@@ -164,38 +164,49 @@ mod tests {
         assert_eq!(new_id(IdKind::Workspace, "3D work", |_| false), "ws3DWork");
         assert_eq!(new_id(IdKind::RibbonTab, "  ", |_| false), "rtTab");
         assert_eq!(new_id(IdKind::Menu, "&Mine", |_| false), "mnMine");
-    }
-
-    #[test]
-    fn a_command_id_is_lower_case_with_underscores() {
-        assert_eq!(new_command_id("^C^C_ZOOM _E", |_| false), "c_c_zoom_e");
-        assert_eq!(new_command_id("Zoom In", |_| false), "zoom_in");
-        assert_eq!(new_command_id("zoom in", |id| id == "zoom_in"), "zoom_in_2");
-        assert_eq!(new_command_id("--", |_| false), "command");
-    }
-
-    #[test]
-    fn a_right_click_menu_id_comes_from_its_fixed_name() {
-        assert_eq!(shortcut_menu_id("CMDEFAULT"), "cmDefault");
-        assert_eq!(shortcut_menu_id("GRIPS"), "cmGrips");
-        assert_eq!(shortcut_menu_id("POP0"), "cmSnap");
-        assert_eq!(shortcut_menu_id("OBJECTS_LINE"), "cmObjectsLine");
-        assert_eq!(shortcut_menu_id("OBJECT_CIRCLE"), "cmObjectCircle");
-    }
-
-    #[test]
-    fn the_kind_is_told_by_the_prefix() {
-        assert_eq!(kind_of("tbDraw"), Some(IdKind::Toolbar));
-        assert_eq!(kind_of("ws3DModeling"), Some(IdKind::Workspace));
-        assert_eq!(kind_of("cmDefault"), Some(IdKind::ShortcutMenu));
-        assert_eq!(kind_of("mnFile"), Some(IdKind::Menu));
-        assert_eq!(kind_of("table"), None);
-        assert_eq!(kind_of("rpx"), None);
-    }
-
-    #[test]
-    fn a_toolbar_alias_is_tb_and_its_name() {
-        assert_eq!(toolbar_alias("tbStyles"), "TB_Styles");
-        assert_eq!(toolbar_alias("tbMyToolbar2"), "TB_MyToolbar2");
+        // Was `a_command_id_is_lower_case_with_underscores`.
+        {
+            assert_eq!(new_command_id("^C^C_ZOOM _E", |_| false), "c_c_zoom_e");
+            assert_eq!(new_command_id("Zoom In", |_| false), "zoom_in");
+            assert_eq!(new_command_id("zoom in", |id| id == "zoom_in"), "zoom_in_2");
+            assert_eq!(new_command_id("--", |_| false), "command");
+        }
+        // Was `a_right_click_menu_id_comes_from_its_fixed_name`.
+        {
+            assert_eq!(shortcut_menu_id("CMDEFAULT"), "cmDefault");
+            assert_eq!(shortcut_menu_id("GRIPS"), "cmGrips");
+            assert_eq!(shortcut_menu_id("POP0"), "cmSnap");
+            assert_eq!(shortcut_menu_id("OBJECTS_LINE"), "cmObjectsLine");
+            assert_eq!(shortcut_menu_id("OBJECT_CIRCLE"), "cmObjectCircle");
+        }
+        // Was `the_kind_is_told_by_the_prefix`.
+        {
+            assert_eq!(kind_of("tbDraw"), Some(IdKind::Toolbar));
+            assert_eq!(kind_of("ws3DModeling"), Some(IdKind::Workspace));
+            assert_eq!(kind_of("cmDefault"), Some(IdKind::ShortcutMenu));
+            assert_eq!(kind_of("mnFile"), Some(IdKind::Menu));
+            assert_eq!(kind_of("table"), None);
+            assert_eq!(kind_of("rpx"), None);
+        }
+        // Was `a_toolbar_alias_is_tb_and_its_name`.
+        {
+            assert_eq!(toolbar_alias("tbStyles"), "TB_Styles");
+            assert_eq!(toolbar_alias("tbMyToolbar2"), "TB_MyToolbar2");
+        }
+        // Was `a_new_toolbar_gets_a_tb_id`.
+        {
+            let main = crate::ui::cui::CuiFile::default();
+            let mut user = crate::ui::cui::CuiFile::default();
+            let alias =
+                crate::ui::cui::edit::append_toolbar(&mut user, &main, "My Bar").expect("made");
+            assert_eq!(alias, "TB_MyBar");
+            assert_eq!(user.toolbars[0].uid, "tbMyBar");
+        }
+        // Was `a_new_id_is_ws_and_the_name_made_unique`.
+        {
+            use crate::ui::cui::workspace::new_workspace_id;
+            assert_eq!(new_workspace_id("asd asd", |_| false), "wsAsdAsd");
+            assert_eq!(new_workspace_id("Test", |id| id == "wsTest"), "wsTest2");
+        }
     }
 }

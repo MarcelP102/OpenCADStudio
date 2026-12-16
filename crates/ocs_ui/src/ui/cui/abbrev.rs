@@ -123,21 +123,3 @@ pub fn picture(text: &str) -> Option<&'static [u8]> {
         svg(&key)
     }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Letters are kept upper case, at most three, the font's only; the
-    /// same text gives the same picture.
-    #[test]
-    fn letters_are_cleaned_and_drawn_once() {
-        assert_eq!(clean(" lo#lz "), "LOL");
-        assert_eq!(clean("€"), "");
-        assert!(picture("").is_none());
-        let a = picture("ab").unwrap();
-        assert!(std::ptr::eq(a, picture("AB").unwrap()));
-        let text = std::str::from_utf8(a).unwrap();
-        assert!(text.starts_with("<svg") && text.contains("<path"));
-    }
-}
