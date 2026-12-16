@@ -1555,7 +1555,7 @@ mod tests {
     }
 
     /// After Apply the ribbon has the tab, with the panel; a workspace that
-    /// leaves the tab out hides it; Add to My Tools from a ribbon button
+    /// leaves the tab out hides it, and adding it back shows it; Add to My Tools from a ribbon button
     /// changes the customization file.
     #[test]
     fn the_ribbon_shows_the_users_tabs_by_workspace() {
@@ -1575,8 +1575,14 @@ mod tests {
                 .any(|title| title == "My Tools")
         };
         assert!(has_tab(&app), "My Tools shows once it has a panel");
-        // A workspace listing no tabs of the user's hides it.
+        // A workspace that leaves the tab out of its list hides it.
         let workspace = app.workspace_name();
+        app.edit_cui(|user, resolved| {
+            crate::ui::cui::edit::edit_workspace(user, resolved, &workspace, |w| {
+                w.ribbon_tabs = Some(vec![crate::ui::cui::WsRef::new("rtDraw")]);
+            })
+        });
+        assert!(!has_tab(&app));
         let _ = app.open_customize(None);
         send(&mut app, Msg::Node(Node::Workspaces));
         let add_tab = |app: &mut OpenCADStudio, id: &str| {
@@ -1587,8 +1593,6 @@ mod tests {
             send(app, Msg::DialogOk);
             send(app, Msg::Apply);
         };
-        add_tab(&mut app, "home");
-        assert!(!has_tab(&app));
         add_tab(&mut app, MY_TOOLS);
         assert!(has_tab(&app));
         // Customize on the ribbon opens the window on its panels, the panel

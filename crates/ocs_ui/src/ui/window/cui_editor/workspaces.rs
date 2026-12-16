@@ -145,6 +145,14 @@ pub fn all_tabs(ctx: &Ctx<'_>) -> Vec<(String, String)> {
         .collect();
     if let Some(ribbon) = ctx.ribbon {
         for (id, title) in ribbon.shipped_tabs() {
+            // Listed above when the customization has the tab.
+            if ctx
+                .cui
+                .ribbon_tab(&crate::ui::ribbon::native::tab_alias(id))
+                .is_some()
+            {
+                continue;
+            }
             out.push((
                 id.to_string(),
                 format!("{} {}", crate::t!(title), crate::tr!("cui", "ws-builtin")),

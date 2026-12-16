@@ -37,6 +37,19 @@
         <WSESWRoot>
           <WSESW Display="yes" ClassName="RIBBON"/>
         </WSESWRoot>
+        <WSRibbonRoot>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtDraw"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtParametric"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtModel"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtSurface"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtMesh"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtCivil"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtInsert"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtAnnotate"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtView"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtManage"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtMyTools"/>
+        </WSRibbonRoot>
       </Workspace>
       <Workspace UID="wsClassic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
         <Name>Classic</Name>
@@ -65,6 +78,19 @@
         <WSESWRoot>
           <WSESW Display="no" ClassName="RIBBON"/>
         </WSESWRoot>
+        <WSRibbonRoot>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtDraw"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtParametric"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtModel"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtSurface"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtMesh"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtCivil"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtInsert"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtAnnotate"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtView"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtManage"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtMyTools"/>
+        </WSRibbonRoot>
       </Workspace>
       <Workspace UID="ws3dModelingClassic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
         <Name>3D Modeling Classic</Name>
@@ -94,6 +120,19 @@
         <WSESWRoot>
           <WSESW Display="no" ClassName="RIBBON"/>
         </WSESWRoot>
+        <WSRibbonRoot>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtDraw"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtParametric"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtModel"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtSurface"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtMesh"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtCivil"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtInsert"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtAnnotate"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtView"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtManage"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtMyTools"/>
+        </WSRibbonRoot>
       </Workspace>
       <Workspace UID="wsCivilClassic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
         <Name>Civil Classic</Name>
@@ -123,6 +162,19 @@
         <WSESWRoot>
           <WSESW Display="no" ClassName="RIBBON"/>
         </WSESWRoot>
+        <WSRibbonRoot>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtDraw"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtParametric"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtModel"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtSurface"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtMesh"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtCivil"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtInsert"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtAnnotate"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtView"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtManage"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtMyTools"/>
+        </WSRibbonRoot>
       </Workspace>
     </WorkspaceRoot>
   </Header>

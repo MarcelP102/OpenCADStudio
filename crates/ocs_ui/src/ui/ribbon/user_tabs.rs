@@ -600,6 +600,13 @@ mod tests {
         assert_eq!(titles.len(), 3, "{titles:?}");
         assert_eq!(titles[0], "Alpha");
         assert_eq!(titles[2], "Zeta");
+        // A tab of OCS listed by its CUI ID (`rtDraw`) shows as by its module.
+        let module = ribbon.modules[0].id().to_string();
+        ribbon.set_workspace_tabs(Some(vec![module.clone()]));
+        let by_module = ribbon.tab_titles();
+        ribbon.set_workspace_tabs(Some(vec![super::super::native::tab_alias(&module)]));
+        assert_eq!(ribbon.tab_titles(), by_module);
+        assert!(by_module.len() < titles.len() + ribbon.shipped_tabs().len());
     }
 
     /// A tab shows when the workspace lets it and it holds a panel that

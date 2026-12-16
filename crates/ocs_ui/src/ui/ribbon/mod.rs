@@ -969,6 +969,16 @@ impl Ribbon {
     /// The tabs that come with OCS the current workspace shows (`None`:
     /// all of them).
     pub fn set_workspace_tabs(&mut self, tabs: Option<Vec<String>>) {
+        // A tab that comes with OCS is listed by its CUI ID (`rtDraw`); the
+        // ribbon knows it by its module (`draw`).
+        let tabs = tabs.map(|tabs| {
+            tabs.into_iter()
+                .map(|id| match native::tab_module(&id) {
+                    Some(module) if self.modules.iter().any(|m| m.id() == module) => module,
+                    _ => id,
+                })
+                .collect()
+        });
         if self.workspace_tabs != tabs {
             self.workspace_tabs = tabs;
             self.show_a_visible_tab();
