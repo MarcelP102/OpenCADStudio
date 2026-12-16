@@ -12290,6 +12290,7 @@ cui =
     .keytip-layer-list = Toetstip laaglijst
     .part-keytip = Toetstip naast de lijst
     .launcher-keytip = Toetstip van de starter
+    .prop-place = Plaats
     .pick-ribbon = Kies een tabblad of paneel in de boom. Klik met rechts op Tabbladen of Panelen om een nieuw te maken.
     .tab-props = Tabblad
     .tab-hint = Sleep panelen op het tabblad, of kopieer een paneel en plak het hier. Een tabblad zonder panelen wordt niet getoond.

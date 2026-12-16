@@ -12298,6 +12298,7 @@ cui =
     .keytip-layer-list = Layer list KeyTip
     .part-keytip = KeyTip beside the list
     .launcher-keytip = Launcher KeyTip
+    .prop-place = Place
     .pick-ribbon = Pick a tab or a panel in the tree. Right-click Tabs or Panels to make a new one.
     .tab-props = Tab
     .tab-hint = Drag panels onto the tab, or Copy a panel and Paste it here. A tab without panels does not show.

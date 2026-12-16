@@ -107,7 +107,11 @@ fn change_rows<'a>(
         .selected(state.picked.as_ref() == Some(&change.part))
         .active(ctx.active)
         .on_press(msg(Msg::ManagePick(part)));
-    row = if change.children.is_empty() {
+    let has_shown = change
+        .children
+        .iter()
+        .any(|c| state.positional || !c.positional);
+    row = if !has_shown {
         row.caret_room()
     } else {
         row.fold(open, msg(Msg::ManageFold(key)))
@@ -117,7 +121,11 @@ fn change_rows<'a>(
         return;
     }
     let mut heading: Option<&'static str> = None;
-    for child in &change.children {
+    for child in change
+        .children
+        .iter()
+        .filter(|c| state.positional || !c.positional)
+    {
         let mut at = depth + 1;
         if let Some(name) = child.heading {
             if heading != Some(name) {

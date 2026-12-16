@@ -125,6 +125,16 @@ pub fn changes(cui: &Cui) -> Vec<Change> {
     command_changes(cui, &mut out);
     for change in &mut out {
         change.children = children(cui, &change.part);
+        // Changed only by where things stand: its own place (a toolbar's),
+        // or entries moved inside it.
+        let all_moved = change.children.iter().all(|c| c.positional);
+        let same = change
+            .props
+            .iter()
+            .all(|p| p.before.as_deref() == Some(p.now.as_str()));
+        change.positional = change.kind == Kind::Modified
+            && all_moved
+            && (change.positional || (same && !change.children.is_empty()));
     }
     out.sort_by(|a, b| {
         (a.part.category(), a.title.to_lowercase())
@@ -1033,20 +1043,36 @@ fn list_children<T: PartialEq>(
     };
     let mut used = vec![false; before.len()];
     let mut count: std::collections::HashMap<String, usize> = Default::default();
+    let moved = moved_entries(before, now, &key);
     // Each entry sorted by where it stands in `before`: a new one after
     // the entry before it.
     let mut rows: Vec<(f64, Change)> = Vec::new();
     let mut at = -1.0_f64;
-    for item in now {
+    for (i, item) in now.iter().enumerate() {
         let k = key(item);
         let n = next(&mut count, &k);
         match (0..before.len()).find(|&j| !used[j] && key(&before[j]) == k) {
             Some(j) => {
                 used[j] = true;
                 at = j as f64;
-                if before[j] != *item {
-                    let p = props(Some(&before[j]), item);
-                    rows.push((at, child(format!("{k}#{n}"), item, Kind::Modified, p)));
+                let changed = before[j] != *item;
+                if changed || moved[i] {
+                    let mut p = if changed {
+                        props(Some(&before[j]), item)
+                    } else {
+                        Vec::new()
+                    };
+                    if moved[i] {
+                        p.push(prop(
+                            "prop-place",
+                            Some((j + 1).to_string()),
+                            (i + 1).to_string(),
+                        ));
+                    }
+                    let mut change = child(format!("{k}#{n}"), item, Kind::Modified, p);
+                    // Only moved: shown with the positional changes.
+                    change.positional = !changed;
+                    rows.push((at, change));
                 }
             }
             None => {
@@ -1069,6 +1095,51 @@ fn list_children<T: PartialEq>(
     }
     rows.sort_by(|a, b| a.0.total_cmp(&b.0));
     rows.into_iter().map(|(_, change)| change).collect()
+}
+
+/// Per entry of `now`, whether it moved: of the entries both lists have
+/// (matched by key, in turn), those outside the longest run that kept its
+/// order. One entry dragged elsewhere is the one that moved, not all
+/// those it passed.
+fn moved_entries<T>(before: &[T], now: &[T], key: &impl Fn(&T) -> String) -> Vec<bool> {
+    let mut used = vec![false; before.len()];
+    // Where each entry of `now` stood in `before`.
+    let place: Vec<Option<usize>> = now
+        .iter()
+        .map(|item| {
+            let k = key(item);
+            let j = (0..before.len()).find(|&j| !used[j] && key(&before[j]) == k)?;
+            used[j] = true;
+            Some(j)
+        })
+        .collect();
+    let kept: Vec<(usize, usize)> = place
+        .iter()
+        .enumerate()
+        .filter_map(|(i, j)| j.map(|j| (i, j)))
+        .collect();
+    // The longest increasing run of places, by patience sorting.
+    let mut tails: Vec<usize> = Vec::new();
+    let mut back: Vec<Option<usize>> = vec![None; kept.len()];
+    for (n, &(_, j)) in kept.iter().enumerate() {
+        let at = tails.partition_point(|&t| kept[t].1 < j);
+        back[n] = at.checked_sub(1).map(|p| tails[p]);
+        if at == tails.len() {
+            tails.push(n);
+        } else {
+            tails[at] = n;
+        }
+    }
+    let mut moved = vec![false; now.len()];
+    for &(i, _) in &kept {
+        moved[i] = true;
+    }
+    let mut at = tails.last().copied();
+    while let Some(n) = at {
+        moved[kept[n].0] = false;
+        at = back[n];
+    }
+    moved
 }
 
 /// How often `key` came before, counting this one.
@@ -1305,6 +1376,9 @@ fn row_changes(parent: &Part, before: &[PanelRow], now: &[PanelRow]) -> Vec<Chan
                         .join(", "),
                 );
                 change.children = item_changes(&change.part, &was.items, &now_row.items);
+                // Its items only moved.
+                change.positional =
+                    !change.children.is_empty() && change.children.iter().all(|c| c.positional);
                 out.push(change);
             }
             None => {
@@ -1579,6 +1653,7 @@ fn revert_panel_child(user: &mut CuiFile, below: &CuiFile, parent: &Part, id: &s
 /// back as `before` has it: a removed one where it stood, a changed one as
 /// it was, an added one out.
 fn revert_entry<T: Clone>(now: &mut Vec<T>, before: &[T], entry: &str, key: impl Fn(&T) -> String) {
+    let moved = moved_entries(before, now, &key);
     let Some((k, n)) = entry.rsplit_once('#') else {
         return;
     };
@@ -1608,6 +1683,19 @@ fn revert_entry<T: Clone>(now: &mut Vec<T>, before: &[T], entry: &str, key: impl
         now.insert(at.min(now.len()), before[j].clone());
     } else if let Some(i) = nth(now, k, n) {
         match nth(before, k, n) {
+            // A moved one goes back after the entry it followed.
+            Some(j) if moved[i] => {
+                now.remove(i);
+                let at = (0..j)
+                    .rev()
+                    .find_map(|b| {
+                        let kb = key(&before[b]);
+                        let occurrence = before[..b].iter().filter(|t| key(t) == kb).count();
+                        nth(now, &kb, occurrence).map(|p| p + 1)
+                    })
+                    .unwrap_or(0);
+                now.insert(at.min(now.len()), before[j].clone());
+            }
             Some(j) => now[i] = before[j].clone(),
             None => {
                 now.remove(i);
@@ -1808,6 +1896,7 @@ pub fn prop_label(name: &str) -> String {
         "prop-image" => crate::tr!("cui", "prop-image"),
         "prop-keytip" => crate::tr!("cui", "keytip"),
         "prop-launcher" => crate::tr!("cui", "launcher-command"),
+        "prop-place" => crate::tr!("cui", "prop-place"),
         "prop-launcher-keytip" => crate::tr!("cui", "launcher-keytip"),
         "prop-part-keytip" => crate::tr!("cui", "part-keytip"),
         "prop-slideout" => crate::tr!("cui", "slideout"),
@@ -2150,6 +2239,41 @@ mod tests {
         // The added one out too: the menu as shipped.
         revert(&mut back, main_cui(), &change.children[1].part);
         assert_eq!(back.menus[0].items, shipped.items);
+    }
+
+    /// One item dragged to the end of a toolbar: only that item shows, as a
+    /// positional change, and so does the toolbar; it goes back in place.
+    #[test]
+    fn a_moved_item_alone_shows_as_positional_and_goes_back() {
+        let shipped = main_cui()
+            .toolbars
+            .iter()
+            .find(|t| t.items.len() > 3)
+            .cloned()
+            .expect("a shipped toolbar");
+        let mut toolbar = shipped.clone();
+        let item = toolbar.items.remove(0);
+        toolbar.items.push(item);
+        let user = CuiFile {
+            toolbars: vec![toolbar],
+            ..CuiFile::default()
+        };
+        let cui = Cui::new(main_cui().clone(), Vec::new(), user.clone());
+        let list = changes(&cui);
+        let change = list
+            .iter()
+            .find(|c| c.part == Part::Toolbar(shipped.alias.clone()))
+            .expect("the toolbar listed");
+        assert!(change.positional);
+        assert_eq!(change.children.len(), 1, "{:?}", change.children);
+        assert!(change.children[0].positional);
+        assert_eq!(
+            change.children[0].title,
+            toolbar_item_title(&shipped.items[0])
+        );
+        let mut back = user.clone();
+        revert(&mut back, main_cui(), &change.children[0].part);
+        assert_eq!(back.toolbars[0].items, shipped.items);
     }
 
     /// A workspace's toolbar taken out shows as removed under its list's
