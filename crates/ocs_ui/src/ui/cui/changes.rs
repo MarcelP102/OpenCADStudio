@@ -126,15 +126,17 @@ pub fn changes(cui: &Cui) -> Vec<Change> {
     for change in &mut out {
         change.children = children(cui, &change.part);
         // Changed only by where things stand: its own place (a toolbar's),
-        // or entries moved inside it.
+        // its order, or entries moved or placed elsewhere inside it.
         let all_moved = change.children.iter().all(|c| c.positional);
-        let same = change
+        let unchanged = change
             .props
             .iter()
             .all(|p| p.before.as_deref() == Some(p.now.as_str()));
         change.positional = change.kind == Kind::Modified
             && all_moved
-            && (change.positional || (same && !change.children.is_empty()));
+            && (change.positional
+                || only_positional(&change.props)
+                || (unchanged && !change.children.is_empty()));
     }
     out.sort_by(|a, b| {
         (a.part.category(), a.title.to_lowercase())
@@ -968,7 +970,9 @@ fn workspace_children(below: &CuiFile, user: &CuiFile, part: &Part, name: &str) 
                 )
         },
         |b, n| {
-            let pos = |t: &super::WorkspaceToolbar| t.pos.key().to_string();
+            // Its side, and its row and offset there.
+            let pos =
+                |t: &super::WorkspaceToolbar| format!("{} ({}, {})", t.pos.key(), t.row, t.offset);
             vec![
                 prop(
                     "prop-display",
@@ -1070,8 +1074,9 @@ fn list_children<T: PartialEq>(
                         ));
                     }
                     let mut change = child(format!("{k}#{n}"), item, Kind::Modified, p);
-                    // Only moved: shown with the positional changes.
-                    change.positional = !changed;
+                    // Only moved, or only placed elsewhere (a workspace's
+                    // toolbar): shown with the positional changes.
+                    change.positional = only_positional(&change.props);
                     rows.push((at, change));
                 }
             }
@@ -1095,6 +1100,26 @@ fn list_children<T: PartialEq>(
     }
     rows.sort_by(|a, b| a.0.total_cmp(&b.0));
     rows.into_iter().map(|(_, change)| change).collect()
+}
+
+/// The properties that only say where something stands.
+const POSITIONAL_PROPS: [&str; 6] = [
+    "prop-place",
+    "prop-position",
+    "prop-x",
+    "prop-y",
+    "prop-order",
+    "ws-order",
+];
+
+/// Whether what changed of `props` is only where things stand, and
+/// something did.
+fn only_positional(props: &[Prop]) -> bool {
+    let mut changed = props
+        .iter()
+        .filter(|p| p.before.as_deref() != Some(p.now.as_str()))
+        .peekable();
+    changed.peek().is_some() && changed.all(|p| POSITIONAL_PROPS.contains(&p.name.as_ref()))
 }
 
 /// Per entry of `now`, whether it moved: of the entries both lists have
@@ -1362,6 +1387,46 @@ fn row_changes(parent: &Part, before: &[PanelRow], now: &[PanelRow]) -> Vec<Chan
                 .join(", "),
         )],
     };
+    // Rows only put in another order: the rows that moved, nothing else.
+    let sorted = |rows: &[PanelRow]| {
+        let mut keys: Vec<String> = rows.iter().map(row_key).collect();
+        keys.sort();
+        keys
+    };
+    if before != now && sorted(before) == sorted(now) {
+        let titles = |row: &PanelRow| {
+            row.items
+                .iter()
+                .map(panel_item_title)
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let mut moved = list_children(
+            parent,
+            ("moved", None),
+            before,
+            now,
+            row_key,
+            |_| crate::tr!("cui", "row"),
+            |_, _| Vec::new(),
+        );
+        for change in &mut moved {
+            let Part::Child(_, id) = &change.part else {
+                continue;
+            };
+            let found = id
+                .strip_prefix("moved/")
+                .and_then(|entry| entry.rsplit_once('#'))
+                .and_then(|(k, n)| {
+                    let n = n.parse::<usize>().ok()?;
+                    now.iter().filter(|r| row_key(r) == k).nth(n)
+                });
+            if let Some(row) = found {
+                change.props.insert(0, prop("prop-name", None, titles(row)));
+            }
+        }
+        return moved;
+    }
     let mut out = Vec::new();
     for (index, now_row) in now.iter().enumerate() {
         match before.get(index) {
@@ -1392,6 +1457,14 @@ fn row_changes(parent: &Part, before: &[PanelRow], now: &[PanelRow]) -> Vec<Chan
         out.push(row(format!("-{index}"), Kind::Removed, was));
     }
     out
+}
+
+/// A row's key for matching rows put in another order: its whole content.
+fn row_key(row: &PanelRow) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    format!("{row:?}").hash(&mut hasher);
+    format!("{:016x}", hasher.finish())
 }
 
 /// The items of a panel row, `before` against `now`; a changed sub-panel
@@ -1627,6 +1700,13 @@ fn revert_panel_child(user: &mut CuiFile, below: &CuiFile, parent: &Part, id: &s
                 }
                 _ => {}
             }
+        }
+    } else if let Some(entry) = last.strip_prefix("moved/") {
+        // A row put elsewhere: back after the row it followed.
+        let mut none = Vec::new();
+        let before = rows_at(&mut was, path).unwrap_or(&mut none).clone();
+        if let Some(now) = rows_at(&mut panel.rows, path) {
+            revert_entry(now, &before, entry, row_key);
         }
     } else if let Some(entry) = last.strip_prefix("items/") {
         // The row holding the item: the path up to it, then its index.
@@ -2274,6 +2354,53 @@ mod tests {
         let mut back = user.clone();
         revert(&mut back, main_cui(), &change.children[0].part);
         assert_eq!(back.toolbars[0].items, shipped.items);
+    }
+
+    /// A workspace's toolbar docked elsewhere and a panel's rows put in
+    /// another order are positional changes; a moved row goes back.
+    #[test]
+    fn placed_toolbars_and_moved_rows_are_positional() {
+        let mut workspace = main_cui()
+            .workspaces
+            .iter()
+            .find(|w| !w.toolbars.is_empty())
+            .cloned()
+            .expect("a workspace with toolbars");
+        workspace.toolbars[0].row += 1;
+        // Two rows side by side in the slide-out (or both always shown).
+        let (panel, at) = main_cui()
+            .ribbon_panels
+            .iter()
+            .find_map(|p| {
+                let from = p.slideout_from.unwrap_or(p.rows.len());
+                (0..p.rows.len().saturating_sub(1))
+                    .find(|&i| (i + 1 < from || i >= from) && p.rows[i] != p.rows[i + 1])
+                    .map(|i| (p.clone(), i))
+            })
+            .expect("a panel with two rows");
+        let mut moved = panel.clone();
+        moved.rows.swap(at, at + 1);
+        let user = CuiFile {
+            workspaces: vec![workspace.clone()],
+            ribbon_panels: vec![moved],
+            ..CuiFile::default()
+        };
+        let cui = Cui::new(main_cui().clone(), Vec::new(), user.clone());
+        let list = changes(&cui);
+        let ws = list
+            .iter()
+            .find(|c| c.part == Part::Workspace(workspace.name.clone()))
+            .expect("the workspace listed");
+        assert!(ws.positional, "{:?}", ws.children);
+        let change = list
+            .iter()
+            .find(|c| c.part == Part::RibbonPanel(panel.alias.clone()))
+            .expect("the panel listed");
+        assert!(change.positional);
+        assert_eq!(change.children.len(), 1, "{:?}", change.children);
+        let mut back = user.clone();
+        revert(&mut back, main_cui(), &change.children[0].part);
+        assert_eq!(back.ribbon_panels[0].rows, panel.rows);
     }
 
     /// A workspace's toolbar taken out shows as removed under its list's
