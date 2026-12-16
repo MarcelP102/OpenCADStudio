@@ -269,6 +269,44 @@ fn every_shipped_place_refers_to_a_listed_command() {
     assert_eq!(ids.len(), commands.len(), "command ids are unique");
 }
 
+/// Each command line is in the shipped file once, so the ribbon, the menus
+/// and the toolbars refer to the same command; a variant with a picture of
+/// its own (Boundary for a hatch, the named viewports) is the exception.
+#[test]
+fn every_shipped_command_line_comes_once() {
+    let key = |line: &str| {
+        let mut rest = line.trim();
+        while let Some(after) = rest.strip_prefix("^C").or_else(|| rest.strip_prefix("^c")) {
+            rest = after;
+        }
+        let (quote, rest) = match rest.strip_prefix('\'') {
+            Some(after) => ("'", after),
+            None => ("", rest),
+        };
+        let words: Vec<String> = rest
+            .split([' ', ';'])
+            .map(|w| w.trim_start_matches(['_', '.']).to_ascii_uppercase())
+            .collect();
+        format!("{quote}{}", words.join(";"))
+    };
+    let mut seen: std::collections::HashMap<String, &str> = Default::default();
+    let mut twice = Vec::new();
+    for command in &main().commands {
+        let line = key(&command.macro_);
+        // A cancel or an Enter alone is no command; the two variants with a
+        // picture of their own are kept apart.
+        if !line.chars().any(|c| c.is_ascii_alphabetic())
+            || matches!(line.as_str(), "BOUNDARY" | "VPORTS")
+        {
+            continue;
+        }
+        if let Some(first) = seen.insert(line.clone(), &command.id) {
+            twice.push(format!("{line}: {first} and {}", command.id));
+        }
+    }
+    assert!(twice.is_empty(), "{twice:#?}");
+}
+
 /// Each toolbox of the shipped file comes once, and every command is in
 /// one the file lists.
 #[test]

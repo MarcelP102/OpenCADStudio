@@ -657,10 +657,6 @@ impl OpenCADStudio {
     /// of its own.
     fn dress_new_tool(&mut self, draft: &ToolDraft) {
         let draft = draft.clone();
-        let toolbars = self
-            .cui_editor
-            .as_ref()
-            .is_some_and(|s| s.node == Node::Toolbars);
         if draft.title.trim().is_empty()
             && draft.help.trim().is_empty()
             && draft.image.trim().is_empty()
@@ -676,11 +672,10 @@ impl OpenCADStudio {
             if !draft.help.trim().is_empty() {
                 tool.help = draft.help.clone();
             }
+            // One picture: a large button shows the small one, so the tool
+            // still matches the command it came from.
             if !draft.image.trim().is_empty() {
                 tool.small = Image::from_attr(&draft.image);
-                if toolbars {
-                    tool.large = Image::from_attr(&draft.image);
-                }
             }
         });
     }

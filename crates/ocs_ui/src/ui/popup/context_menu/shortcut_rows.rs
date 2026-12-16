@@ -365,8 +365,8 @@ impl Build<'_> {
             "OPTIONS" => row(MenuAction::Options).command_icon("OPTIONS"),
             "DRAWORDER A" => row(MenuAction::DrawOrderPickRef(true)),
             "DRAWORDER U" => row(MenuAction::DrawOrderPickRef(false)),
-            "_M2P" | "_MTP" => row(MenuAction::Mtp).icon(MenuIcon::Mtp),
-            "_FROM" => row(MenuAction::From)
+            "_M2P" | "_MTP" | "M2P" | "MTP" => row(MenuAction::Mtp).icon(MenuIcon::Mtp),
+            "_FROM" | "FROM" => row(MenuAction::From)
                 .icon(MenuIcon::Chrome(crate::ui::icons::from_icon()))
                 .mnemonic(mnemonic.or(Some('F'))),
             "_NON" | "_NONE" => row(MenuAction::SnapOverrideNone),
