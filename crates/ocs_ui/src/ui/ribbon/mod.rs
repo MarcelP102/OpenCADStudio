@@ -27,6 +27,8 @@ mod user_panel;
 mod user_tabs;
 pub use user_panel::{command_verb, from_group, tab_module_id, tool_label};
 pub mod widgets;
+#[cfg(test)]
+mod main_cui_tests;
 pub mod extras;
 mod color_dropdown;
 mod context_tools;
