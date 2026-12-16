@@ -1362,7 +1362,7 @@ fn panel_item_key(item: &PanelItem) -> String {
     match item {
         PanelItem::Button { tool, .. } => format!("tool:{}", tool_key(tool)),
         PanelItem::Split(split) => format!("split:{}", split.id.to_lowercase()),
-        PanelItem::Control(kind) => format!("control:{kind:?}").to_lowercase(),
+        PanelItem::Control { kind, .. } => format!("control:{kind:?}").to_lowercase(),
         PanelItem::SubPanel(_) => "sub".to_string(),
         PanelItem::Separator => "separator".to_string(),
         PanelItem::Kept(text) => format!("kept:{text}"),
@@ -1384,7 +1384,7 @@ fn panel_item_title(item: &PanelItem) -> String {
             };
             crate::tr!("cui", "item-split", target = title)
         }
-        PanelItem::Control(kind) => format!("{kind:?}"),
+        PanelItem::Control { kind, .. } => format!("{kind:?}"),
         PanelItem::SubPanel(_) => crate::tr!("cui", "sub-panel"),
         PanelItem::Separator => "———".to_string(),
         PanelItem::Kept(text) => kept_name(text),

@@ -199,7 +199,7 @@ fn item_label(item: &PanelItem) -> String {
             };
             crate::tr!("cui", "item-split", target = title)
         }
-        PanelItem::Control(kind) => {
+        PanelItem::Control { kind, .. } => {
             crate::tr!(
                 "cui",
                 "item-control",
@@ -828,7 +828,7 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
             ));
             out
         }
-        PanelItem::Control(kind) => {
+        PanelItem::Control { kind, .. } => {
             let kinds = ControlKind::ALL
                 .into_iter()
                 .filter(|k| !matches!(k, ControlKind::SwitchWindows | ControlKind::UserInterface))

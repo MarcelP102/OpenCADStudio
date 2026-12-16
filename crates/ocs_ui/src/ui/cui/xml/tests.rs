@@ -574,7 +574,7 @@ fn tab_rules_controls_and_button_key_tips_read_back() {
         ControlKind::VisibilityState,
         ControlKind::XrefFade,
     ] {
-        panel.rows[1].items.push(PanelItem::Control(kind));
+        panel.rows[1].items.push(PanelItem::control(kind));
     }
     let PanelItem::Split(split) = &mut panel.rows[0].items[0] else {
         panic!("a split button")

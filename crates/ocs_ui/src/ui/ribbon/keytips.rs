@@ -18,17 +18,13 @@ use iced::{
 };
 
 use super::{draw_panel, extras, Ribbon};
-use crate::ui::message::Message;
-use crate::modules::panel_extras::{
-    DIMENSION_LAUNCHER, LEADER_LAUNCHER, MTED_PARAGRAPH_LAUNCHER, TABLE_LAUNCHER, TEXT_LAUNCHER,
-    XREF_LAUNCHER,
-};
 use crate::modules::{RibbonItem, ToolDef};
-use crate::ui::wrap_bar::{fresh_bounds, PosReport};
-use crate::ui::window::xref_manager::XrefMsg;
-use crate::ui::ribbon::RibbonMsg;
-use crate::ui::messages::PanelsMsg;
+use crate::ui::message::Message;
 use crate::ui::messages::HistoryMsg;
+use crate::ui::messages::PanelsMsg;
+use crate::ui::ribbon::RibbonMsg;
+use crate::ui::window::xref_manager::XrefMsg;
+use crate::ui::wrap_bar::{fresh_bounds, PosReport};
 
 /// Key tip input, from the keyboard listener or automation.
 #[derive(Debug, Clone)]
@@ -235,7 +231,11 @@ pub fn key_pressed(
             .filter(|ch| ch.is_alphanumeric())
             // A dotted capital I (Turkish layouts) types the code letter I.
             .map(|ch| if ch == 'İ' { 'I' } else { ch })
-            .map(|ch| Message::Ribbon(RibbonMsg::KeyTip(KeyTipInput::Char(ch.to_uppercase().collect())))),
+            .map(|ch| {
+                Message::Ribbon(RibbonMsg::KeyTip(KeyTipInput::Char(
+                    ch.to_uppercase().collect(),
+                )))
+            }),
         _ => None,
     })
 }
@@ -315,9 +315,11 @@ pub(super) fn made_code(title: &str, taken: &[String]) -> String {
     candidates.extend((1..=9).map(|n| format!("{first}{n}")));
     candidates.extend((1..).take(99).map(|n| format!("U{n}")));
     let free = |code: &String| {
-        !taken
-            .iter()
-            .any(|t| t.eq_ignore_ascii_case(code) || t.starts_with(code.as_str()) || code.starts_with(t.as_str()))
+        !taken.iter().any(|t| {
+            t.eq_ignore_ascii_case(code)
+                || t.starts_with(code.as_str())
+                || code.starts_with(t.as_str())
+        })
     };
     candidates
         .into_iter()
@@ -383,45 +385,42 @@ pub(super) fn qat_codes(items: &[super::layout::QatItem]) -> Vec<Option<String>>
         .collect()
 }
 
-/// Codes of the widgets a CUI file gives no key tip (the lists of layers,
-/// styles and properties, the text height box, the xref fading switch and
-/// the dialog launchers), as (scope, target, code): the scope is a tab's
-/// module id or a slide-out's id, the target the widget's anchor. The
-/// buttons, lists, panels and tabs that come with OCS have theirs in
-/// `main.cui` ([`cui_codes`]).
-const CONTROL_CODES: &[(&str, &str, &str)] = &[
-    ("draw", "LAYER_COMBO", "LA"),
-    ("draw", "PROP_LINETYPE", "PY"),
-    ("draw", "PROP_LW", "PW"),
-    ("insert", XREF_LAUNCHER, "XR"),
-    ("reference_extension", XREF_FADE, "XF"),
-    ("annotate", "TEXT_STYLE_COMBO", "TY"),
-    ("annotate", TEXT_LAUNCHER, "TS"),
-    ("annotate", TEXT_HEIGHT, "TH"),
-    ("annotate", "DIM_STYLE_COMBO", "DY"),
-    ("annotate", super::widgets::DIM_LAYER_COMBO, "DA"),
-    ("annotate", DIMENSION_LAUNCHER, "DS"),
-    (
-        "centerlines_extension",
-        super::widgets::CENTER_LAYER_COMBO,
-        "CA",
-    ),
-    ("annotate", "MLEADER_STYLE_COMBO", "MY"),
-    ("annotate", super::widgets::MLEADER_LAYER_COMBO, "MU"),
-    ("annotate", LEADER_LAUNCHER, "MS"),
-    ("annotate", "TABLE_STYLE_COMBO", "TL"),
-    ("annotate", TABLE_LAUNCHER, "TT"),
-    ("text_editor", MTED_PARAGRAPH_LAUNCHER, "PH"),
-];
+/// The widget a control's key tip reaches, and the one its part key tip
+/// reaches (see [`PanelItem::Control`](crate::ui::cui::ribbon::PanelItem)).
+fn control_anchors(
+    kind: crate::ui::cui::ControlKind,
+) -> (Option<&'static str>, Option<&'static str>) {
+    use super::widgets::{
+        CENTER_LAYER_COMBO, DIM_LAYER_COMBO, LAYER_COMBO_ID, MLEADER_LAYER_COMBO, PROP_COLOR_ID,
+        PROP_LINETYPE_ID, PROP_LW_ID,
+    };
+    use crate::ui::cui::ControlKind;
+    match kind {
+        ControlKind::Layer => (Some(LAYER_COMBO_ID), None),
+        ControlKind::Color => (Some(PROP_COLOR_ID), None),
+        ControlKind::Linetype => (Some(PROP_LINETYPE_ID), None),
+        ControlKind::Lineweight => (Some(PROP_LW_ID), None),
+        ControlKind::TextStyle => (Some("TEXT_STYLE_COMBO"), Some(TEXT_HEIGHT)),
+        ControlKind::DimStyle => (Some("DIM_STYLE_COMBO"), Some(DIM_LAYER_COMBO)),
+        ControlKind::MleaderStyle => (Some("MLEADER_STYLE_COMBO"), Some(MLEADER_LAYER_COMBO)),
+        ControlKind::TableStyle => (Some("TABLE_STYLE_COMBO"), None),
+        ControlKind::DimLayer => (Some(DIM_LAYER_COMBO), None),
+        ControlKind::MleaderLayer => (Some(MLEADER_LAYER_COMBO), None),
+        ControlKind::CenterLayer => (Some(CENTER_LAYER_COMBO), None),
+        ControlKind::XrefFade => (Some(XREF_FADE), None),
+        _ => (None, None),
+    }
+}
 
 /// The scope under which a shipped tab's own code is kept.
 const TAB_SCOPE: &str = "";
 
 /// The key tips panel `panel` of tab `module` gives in the CUI file, into
-/// `out` by (scope, target), as [`CONTROL_CODES`] keys them: the panel's
-/// under its title, a button's under its id, a list's under its id and its
-/// items' under the list's id, a slide-out's tools under the slide-out's
-/// id. The first code given for a key stays.
+/// `out` by (scope, target): the panel's under its title, a button's under
+/// its id, a list's under its id and its items' under the list's id, a
+/// control's under its widget's id, the launcher's under its anchor, a
+/// slide-out's tools and controls under the slide-out's id. The first code
+/// given for a key stays.
 pub(super) fn cui_codes(
     module: &str,
     panel: &crate::ui::cui::ribbon::RibbonPanelDef,
@@ -458,11 +457,24 @@ pub(super) fn cui_codes(
                     }
                 }
                 PanelItem::SubPanel(sub) => rows(out, scope, sub, slide),
-                PanelItem::Control(_) | PanelItem::Separator | PanelItem::Kept(_) => {}
+                PanelItem::Control {
+                    kind,
+                    keytip,
+                    part_keytip,
+                } => {
+                    let (main, part) = control_anchors(*kind);
+                    for (anchor, code) in [(main, keytip), (part, part_keytip)] {
+                        if let Some(anchor) = anchor {
+                            put(out, scope, anchor, code);
+                        }
+                    }
+                }
+                PanelItem::Separator | PanelItem::Kept(_) => {}
             }
         }
     }
     put(out, module, &panel.title, &panel.keytip);
+    put(out, module, &panel.launcher_anchor, &panel.launcher_keytip);
     rows(out, module, panel.main_rows(), false);
     if !panel.slide_id.is_empty() {
         rows(out, &panel.slide_id, panel.slideout_rows(), true);
@@ -479,18 +491,11 @@ pub(super) fn tab_code_into(out: &mut super::CodeMap, module: &str, keytip: &str
 }
 
 impl Ribbon {
-    /// The code of `target` in `scope`: the CUI's, else a widget's of
-    /// [`CONTROL_CODES`].
+    /// The code of `target` in `scope`, as the CUI gives it.
     fn code(&self, scope: &str, target: &str) -> Option<String> {
         self.shipped_codes
             .get(&(scope.to_string(), target.to_string()))
             .cloned()
-            .or_else(|| {
-                CONTROL_CODES
-                    .iter()
-                    .find(|(s, t, _)| *s == scope && *t == target)
-                    .map(|(_, _, code)| code.to_string())
-            })
     }
 
     /// The code of shipped tab `module`, as the CUI gives it.
@@ -517,7 +522,9 @@ impl Ribbon {
             anchor: id.to_string(),
             target: id.into(),
             code: self.code(scope, id),
-            action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string()))),
+            action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+                id.to_string(),
+            ))),
         }
     }
 
@@ -648,16 +655,14 @@ impl Ribbon {
         // The user's tabs without a KeyTip of their own get one made from
         // their title.
         let mut taken: Vec<String> = tips.iter().filter_map(|t| t.code.clone()).collect();
-        for (tip, (_, module)) in tips.iter_mut().zip(
-            self.modules
-                .iter()
-                .enumerate()
-                .filter(|(index, module)| {
+        for (tip, (_, module)) in
+            tips.iter_mut()
+                .zip(self.modules.iter().enumerate().filter(|(index, module)| {
                     module.id() != "layout"
                         && !self.contextual_off(module.id())
                         && !self.tab_hidden(*index)
-                }),
-        ) {
+                }))
+        {
             if tip.code.is_none() && super::user_tabs::is_user_tab(module.id()) {
                 let code = made_code(&crate::t!(module.title()), &taken);
                 taken.push(code.clone());
@@ -677,7 +682,11 @@ impl Ribbon {
             return Vec::new();
         }
         use super::qat::{QAT_SWITCH_ID, QAT_UI_ID};
-        let open = |id: &str| Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string())));
+        let open = |id: &str| {
+            Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+                id.to_string(),
+            )))
+        };
         let codes = qat_codes(&self.layout.qat);
         self.layout
             .qat
@@ -755,13 +764,22 @@ impl Ribbon {
                     | RibbonItem::LargeTool(tool) => tips.push(self.tool_tip(scope, tool)),
                     RibbonItem::Dropdown { id, .. }
                     | RibbonItem::LabeledDropdown { id, .. }
-                    | RibbonItem::LargeDropdown { id, .. } => tips.push(self.dropdown_tip(scope, id)),
-                    RibbonItem::ToolGrid { columns } => {
-                        tips.extend(columns.iter().flatten().map(|tool| self.tool_tip(scope, tool)))
+                    | RibbonItem::LargeDropdown { id, .. } => {
+                        tips.push(self.dropdown_tip(scope, id))
                     }
+                    RibbonItem::ToolGrid { columns } => tips.extend(
+                        columns
+                            .iter()
+                            .flatten()
+                            .map(|tool| self.tool_tip(scope, tool)),
+                    ),
                     RibbonItem::LayerComboGroup { row2, row3 } => {
                         tips.push(self.dropdown_tip(scope, super::widgets::LAYER_COMBO_ID));
-                        tips.extend(row2.iter().chain(row3).map(|tool| self.tool_tip(scope, tool)));
+                        tips.extend(
+                            row2.iter()
+                                .chain(row3)
+                                .map(|tool| self.tool_tip(scope, tool)),
+                        );
                     }
                     RibbonItem::PropertiesGroup { match_prop } => {
                         tips.push(self.tool_tip(scope, match_prop));
@@ -776,7 +794,9 @@ impl Ribbon {
                     RibbonItem::StyleComboGroup { combo_id, rows, .. } => {
                         tips.push(self.dropdown_tip(scope, combo_id));
                         if *combo_id == "MLEADER_STYLE_COMBO" {
-                            tips.push(self.dropdown_tip(scope, super::widgets::MLEADER_LAYER_COMBO));
+                            tips.push(
+                                self.dropdown_tip(scope, super::widgets::MLEADER_LAYER_COMBO),
+                            );
                         }
                         tips.extend(rows.iter().flatten().map(|tool| self.tool_tip(scope, tool)));
                     }
@@ -792,7 +812,9 @@ impl Ribbon {
                 anchor: collapsed,
                 target: group.title.into(),
                 code: self.code(scope, group.title),
-                action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonPanel(group.title.to_string()))),
+                action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonPanel(
+                    group.title.to_string(),
+                ))),
             };
             let key = extras::panel_key(scope, group.title);
             // The panel's dialog launcher, with or without a slide-out.
@@ -822,7 +844,9 @@ impl Ribbon {
                 anchor: id.to_string(),
                 target: group.title.into(),
                 code: self.code(scope, group.title),
-                action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string()))),
+                action: Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+                    id.to_string(),
+                ))),
             };
             // In the open flyout the code reaches the slide-out.
             if was_collapsed && self.collapsed_open.as_deref() != Some(group.title) {
@@ -868,10 +892,13 @@ impl Ribbon {
                 anchor: item_anchor(dropdown_id, cmd),
                 target: cmd.into(),
                 code: Some(
-                    self.code(open, cmd).unwrap_or_else(|| (position + 1).to_string()),
+                    self.code(open, cmd)
+                        .unwrap_or_else(|| (position + 1).to_string()),
                 ),
                 action: if submenu {
-                    Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(cmd.to_string())))
+                    Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
+                        cmd.to_string(),
+                    )))
                 } else {
                     Action::Run(Message::DropdownSelectItem { dropdown_id, cmd })
                 },
@@ -893,7 +920,8 @@ impl Ribbon {
 
     /// Whether a button of any tab has tool id `id`.
     pub fn has_tool(&self, id: &str) -> bool {
-        (0..self.modules.len()).any(|index| self.module_tips(index).iter().any(|tip| tip.target == id))
+        (0..self.modules.len())
+            .any(|index| self.module_tips(index).iter().any(|tip| tip.target == id))
     }
 
     /// What clicking button `button` (its anchor or target, as the `all`
@@ -968,7 +996,10 @@ impl Ribbon {
             .into_iter()
             .filter_map(|tip| {
                 let code = tip.code?;
-                let dropdown = matches!(tip.action, Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(_))));
+                let dropdown = matches!(
+                    tip.action,
+                    Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(_)))
+                );
                 // A collapsed panel's title is centred in a wider box: its
                 // text width places the code beside the words.
                 let title_w = if tip.anchor.starts_with(COLLAPSED_PREFIX) {
@@ -1468,9 +1499,9 @@ fn pill_candidates(
 
 #[cfg(test)]
 mod tests {
-    use crate::ui::messages::PanelsMsg;
     use super::super::layout::{default_qat, QatBuiltin, QatItem, RibbonLayout};
     use super::{qat_codes, Ribbon};
+    use crate::ui::messages::PanelsMsg;
 
     fn some(list: &[&str]) -> Vec<Option<String>> {
         list.iter().map(|code| Some(code.to_string())).collect()
@@ -1560,6 +1591,30 @@ mod tests {
         anchors.sort_unstable();
         anchors.dedup();
         assert_eq!(anchors.len(), tips.len());
+    }
+
+    /// The lists, boxes and launchers take their codes from the shipped
+    /// file: a control's key tip, the part beside a style list, the panel's
+    /// launcher and a control in a slide-out.
+    #[test]
+    fn controls_and_launchers_take_their_codes_from_the_file() {
+        let ribbon = Ribbon::new();
+        let code = |scope: &str, target: &str| ribbon.code(scope, target);
+        assert_eq!(
+            code("draw", super::super::widgets::LAYER_COMBO_ID).as_deref(),
+            Some("LA")
+        );
+        assert_eq!(code("annotate", "DIM_STYLE_COMBO").as_deref(), Some("DY"));
+        assert_eq!(
+            code("annotate", super::super::widgets::DIM_LAYER_COMBO).as_deref(),
+            Some("DA")
+        );
+        assert_eq!(code("annotate", super::TEXT_HEIGHT).as_deref(), Some("TH"));
+        assert_eq!(code("annotate", "TEXT_LAUNCHER").as_deref(), Some("TS"));
+        assert_eq!(
+            code("reference_extension", super::XREF_FADE).as_deref(),
+            Some("XF")
+        );
     }
 
     #[test]

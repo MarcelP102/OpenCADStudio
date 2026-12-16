@@ -30,7 +30,7 @@ fn every_ribbon_command_and_picture_resolves() {
                     tools(rest, panel, !slide, bad);
                 }
                 PanelItem::SubPanel(sub) => rows(sub, panel, slide, bad),
-                PanelItem::Control(_) | PanelItem::Separator | PanelItem::Kept(_) => {}
+                PanelItem::Control { .. } | PanelItem::Separator | PanelItem::Kept(_) => {}
             }
         }
         fn tools(

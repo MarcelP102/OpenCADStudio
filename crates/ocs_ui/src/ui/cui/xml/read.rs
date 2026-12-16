@@ -345,6 +345,7 @@ impl<'a, 'input> Reader<'a, 'input> {
             keytip: attr(node, "KeyTip").to_string(),
             launcher_label: attr(node, "OcsLauncherText").to_string(),
             launcher_anchor: attr(node, "OcsLauncherAnchor").to_string(),
+            launcher_keytip: attr(node, "OcsLauncherKeyTip").to_string(),
             slide_id: attr(node, "OcsSlideId").to_string(),
             ..RibbonPanelDef::default()
         };
@@ -407,7 +408,11 @@ impl<'a, 'input> Reader<'a, 'input> {
                 }
                 "RibbonSeparator" => PanelItem::Separator,
                 "RibbonControl" => match control_from_name(attr(child, "Id")) {
-                    Some(kind) => PanelItem::Control(kind),
+                    Some(kind) => PanelItem::Control {
+                        kind,
+                        keytip: attr(child, "KeyTip").to_string(),
+                        part_keytip: attr(child, "OcsPartKeyTip").to_string(),
+                    },
                     None => PanelItem::Kept(self.raw(child)),
                 },
                 "RibbonRowPanel" => {

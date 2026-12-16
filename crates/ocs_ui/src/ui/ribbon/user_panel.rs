@@ -304,7 +304,7 @@ impl Ribbon {
                             let large = matches!(item, RibbonItem::LargeDropdown { .. });
                             Part::Item { item, large }
                         }
-                        PanelItem::Control(kind) => Part::Control(*kind),
+                        PanelItem::Control { kind, .. } => Part::Control(*kind),
                         PanelItem::SubPanel(rows) => Part::SubPanel(self.parts(scope, alias, rows)),
                         PanelItem::Separator | PanelItem::Kept(_) => Part::Separator,
                     })
@@ -1070,7 +1070,7 @@ fn group_large_items(alias: &str, item: &RibbonItem) -> Vec<PanelItem> {
         // of columns, as a row's separators.
         RibbonItem::LayerComboGroup { row2, row3 } => {
             let mut rows = vec![PanelRow {
-                items: vec![PanelItem::Control(ControlKind::Layer)],
+                items: vec![PanelItem::control(ControlKind::Layer)],
                 title: String::new(),
             }];
             rows.extend(
@@ -1109,7 +1109,7 @@ fn group_large_items(alias: &str, item: &RibbonItem) -> Vec<PanelItem> {
                             tool: listed_tool(alias, command, title),
                             style: ButtonStyle::SmallWithoutText,
                         },
-                        PanelItem::Control(kind),
+                        PanelItem::control(kind),
                     ],
                     title: String::new(),
                 })
@@ -1126,7 +1126,7 @@ fn group_large_items(alias: &str, item: &RibbonItem) -> Vec<PanelItem> {
                 StyleKey::TableStyle => ControlKind::TableStyle,
             };
             let mut sub = vec![PanelRow {
-                items: vec![PanelItem::Control(kind)],
+                items: vec![PanelItem::control(kind)],
                 title: String::new(),
             }];
             sub.extend(group_small_rows(alias, rows));

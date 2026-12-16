@@ -75,7 +75,7 @@ fn ids(resolved: &CuiFile) -> Vec<String> {
                     out.extend(flyout.tools.iter().map(|t| t.id.clone()));
                 }
                 PanelItem::SubPanel(rows) => walk(rows, out),
-                PanelItem::Control(_) | PanelItem::Separator | PanelItem::Kept(_) => {}
+                PanelItem::Control { .. } | PanelItem::Separator | PanelItem::Kept(_) => {}
             }
         }
     }
@@ -137,7 +137,7 @@ pub fn add_panel_copy(user: &mut CuiFile, resolved: &CuiFile, panel: &RibbonPane
                     }
                 }
                 PanelItem::SubPanel(rows) => renumber(rows, alias, taken),
-                PanelItem::Control(_) | PanelItem::Separator | PanelItem::Kept(_) => {}
+                PanelItem::Control { .. } | PanelItem::Separator | PanelItem::Kept(_) => {}
             }
         }
     }
@@ -1049,7 +1049,7 @@ mod tests {
                 resolved,
                 &alias,
                 Some(&first),
-                PanelItem::Control(ControlKind::Layer),
+                PanelItem::control(ControlKind::Layer),
             )
             .expect("in")
         });
@@ -1066,7 +1066,10 @@ mod tests {
         assert_eq!(row.items.len(), 2);
         assert!(matches!(
             row.items[0],
-            PanelItem::Control(ControlKind::Layer)
+            PanelItem::Control {
+                kind: ControlKind::Layer,
+                ..
+            }
         ));
         // A sub-panel cannot go into itself.
         assert!(edit(&mut cui, |user, resolved| {

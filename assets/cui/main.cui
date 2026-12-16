@@ -15658,7 +15658,7 @@
               <RibbonCommandButton MenuMacroID="layers_2" ButtonStyle="LargeWithText" KeyTip="LP"/>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonControl Id="LayerControl"/>
+                  <RibbonControl Id="LayerControl" KeyTip="LA"/>
                 </RibbonRow>
                 <RibbonRow>
                   <RibbonCommandButton MenuMacroID="layoff_2" ButtonStyle="SmallWithoutText" KeyTip="LO"/>
@@ -15717,10 +15717,10 @@
                   <RibbonControl Id="OPTColorControl"/>
                 </RibbonRow>
                 <RibbonRow>
-                  <RibbonControl Id="LineTypeControl"/>
+                  <RibbonControl Id="LineTypeControl" KeyTip="PY"/>
                 </RibbonRow>
                 <RibbonRow>
-                  <RibbonControl Id="LineWeightControl"/>
+                  <RibbonControl Id="LineWeightControl" KeyTip="PW"/>
                 </RibbonRow>
               </RibbonRowPanel>
             </RibbonRow>
@@ -16263,7 +16263,7 @@
               <RibbonCommandButton MenuMacroID="attsync" ButtonStyle="SmallWithText" KeyTip="AS"/>
             </RibbonRow>
           </RibbonPanelSource>
-          <RibbonPanelSource UID="rpInsertReference" Text="Reference" OcsLauncher="EXTERNALREFERENCES" OcsLauncherText="External References" OcsLauncherAnchor="XREF_LAUNCHER" OcsSlideId="reference_extension" KeyTip="RE">
+          <RibbonPanelSource UID="rpInsertReference" Text="Reference" OcsLauncher="EXTERNALREFERENCES" OcsLauncherText="External References" OcsLauncherAnchor="XREF_LAUNCHER" OcsLauncherKeyTip="XR" OcsSlideId="reference_extension" KeyTip="RE">
             <Name>Insert Reference</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="xattach" ButtonStyle="LargeWithText" KeyTip="XA"/>
@@ -16302,7 +16302,7 @@
               <RibbonCommandButton MenuMacroID="refedit" ButtonStyle="SmallWithText" KeyTip="ER"/>
             </RibbonRow>
             <RibbonRow>
-              <RibbonControl Id="XrefFadeControl"/>
+              <RibbonControl Id="XrefFadeControl" KeyTip="XF"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpInsertImport" Text="Import" OcsSlideId="import_extension">
@@ -16371,7 +16371,7 @@
               <RibbonCommandButton MenuMacroID="adcenter" ButtonStyle="LargeWithText"/>
             </RibbonRow>
           </RibbonPanelSource>
-          <RibbonPanelSource UID="rpAnnotateText" Text="Text" OcsLauncher="STYLE" OcsLauncherText="Text Style" OcsLauncherAnchor="TEXT_LAUNCHER" OcsSlideId="text_extension" KeyTip="TE">
+          <RibbonPanelSource UID="rpAnnotateText" Text="Text" OcsLauncher="STYLE" OcsLauncherText="Text Style" OcsLauncherAnchor="TEXT_LAUNCHER" OcsLauncherKeyTip="TS" OcsSlideId="text_extension" KeyTip="TE">
             <Name>Annotate Text</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollow" OcsId="ANNOTATE_TEXT" OcsImage="mtext" OcsDefault="MTEXT" KeyTip="MT">
@@ -16391,7 +16391,7 @@
               </RibbonRowPanel>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonControl Id="TextStyleControl"/>
+                  <RibbonControl Id="TextStyleControl" KeyTip="TY" OcsPartKeyTip="TH"/>
                 </RibbonRow>
               </RibbonRowPanel>
             </RibbonRow>
@@ -16403,13 +16403,13 @@
               <RibbonControl Id="TextLayerControl"/>
             </RibbonRow>
           </RibbonPanelSource>
-          <RibbonPanelSource UID="rpAnnotateDimensions" Text="Dimensions" OcsLauncher="DIMSTYLE" OcsLauncherText="Dimension Style" OcsLauncherAnchor="DIMENSION_LAUNCHER" OcsSlideId="dimensions_extension" KeyTip="DM">
+          <RibbonPanelSource UID="rpAnnotateDimensions" Text="Dimensions" OcsLauncher="DIMSTYLE" OcsLauncherText="Dimension Style" OcsLauncherAnchor="DIMENSION_LAUNCHER" OcsLauncherKeyTip="DS" OcsSlideId="dimensions_extension" KeyTip="DM">
             <Name>Annotate Dimensions</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="dim" ButtonStyle="LargeWithText" KeyTip="DI"/>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonControl Id="DimensionStyleControl"/>
+                  <RibbonControl Id="DimensionStyleControl" KeyTip="DY" OcsPartKeyTip="DA"/>
                 </RibbonRow>
                 <RibbonRow>
                   <RibbonCommandButton MenuMacroID="dimbreak" ButtonStyle="SmallWithoutText" KeyTip="BR"/>
@@ -16466,16 +16466,16 @@
             <RibbonPanelBreak/>
             <RibbonRow OcsTitle="Centerlines"/>
             <RibbonRow>
-              <RibbonControl Id="CenterLayerControl"/>
+              <RibbonControl Id="CenterLayerControl" KeyTip="CA"/>
             </RibbonRow>
           </RibbonPanelSource>
-          <RibbonPanelSource UID="rpAnnotateLeaders" Text="Leaders" OcsLauncher="MLEADERSTYLE" OcsLauncherText="Multileader Style" OcsLauncherAnchor="LEADER_LAUNCHER" OcsSlideId="leaders_extension">
+          <RibbonPanelSource UID="rpAnnotateLeaders" Text="Leaders" OcsLauncher="MLEADERSTYLE" OcsLauncherText="Multileader Style" OcsLauncherAnchor="LEADER_LAUNCHER" OcsLauncherKeyTip="MS" OcsSlideId="leaders_extension">
             <Name>Annotate Leaders</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="mleader" Text="Multileader" ButtonStyle="LargeWithText" KeyTip="ML"/>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonControl Id="MLeaderStyleControl"/>
+                  <RibbonControl Id="MLeaderStyleControl" KeyTip="MY" OcsPartKeyTip="MU"/>
                 </RibbonRow>
                 <RibbonRow>
                   <RibbonCommandButton MenuMacroID="mleaderalign" ButtonStyle="SmallWithoutText" KeyTip="MAL"/>
@@ -16488,13 +16488,13 @@
             <RibbonPanelBreak/>
             <RibbonRow/>
           </RibbonPanelSource>
-          <RibbonPanelSource UID="rpAnnotateTables" Text="Tables" OcsLauncher="TABLESTYLE" OcsLauncherText="Table Style" OcsLauncherAnchor="TABLE_LAUNCHER" OcsSlideId="tables_extension">
+          <RibbonPanelSource UID="rpAnnotateTables" Text="Tables" OcsLauncher="TABLESTYLE" OcsLauncherText="Table Style" OcsLauncherAnchor="TABLE_LAUNCHER" OcsLauncherKeyTip="TT" OcsSlideId="tables_extension">
             <Name>Annotate Tables</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="table" ButtonStyle="LargeWithText" KeyTip="TB"/>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonControl Id="TableStyleControl"/>
+                  <RibbonControl Id="TableStyleControl" KeyTip="TL"/>
                 </RibbonRow>
                 <RibbonRow>
                   <RibbonCommandButton MenuMacroID="datalinkupdate_u" OcsId="DATALINKUPDATE" ButtonStyle="SmallWithoutText" KeyTip="UD"/>
@@ -17076,7 +17076,7 @@
               <RibbonControl Id="TextFormatControl"/>
             </RibbonRow>
           </RibbonPanelSource>
-          <RibbonPanelSource UID="rpTextEditorParagraph" Text="Paragraph" OcsLauncher="_MTED PARAGRAPH" OcsLauncherText="Paragraph" OcsLauncherAnchor="MTED_PARAGRAPH_LAUNCHER" OcsSlideId="mted_paragraph_extension" KeyTip="PG">
+          <RibbonPanelSource UID="rpTextEditorParagraph" Text="Paragraph" OcsLauncher="_MTED PARAGRAPH" OcsLauncherText="Paragraph" OcsLauncherAnchor="MTED_PARAGRAPH_LAUNCHER" OcsLauncherKeyTip="PH" OcsSlideId="mted_paragraph_extension" KeyTip="PG">
             <Name>Text Editor Paragraph</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Justification" OcsId="MTED_JUSTIFY" OcsImage="table_align_tl" OcsDefault="_MTED JUSTIFY TL" KeyTip="JU">

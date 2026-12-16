@@ -112,21 +112,14 @@ fn lenient_qat<'de, D: serde::Deserializer<'de>>(
         .collect())
 }
 
-/// The toolbar a user with no saved one sees: the file commands, Undo and
-/// Redo, then the workspace list.
+/// The toolbar a user with no saved one sees: the shipped customization
+/// file's (the file commands, Undo and Redo, then the workspace list).
 pub fn default_qat() -> Vec<QatItem> {
-    let command = |cmd: &str| QatItem::Command(cmd.to_string());
-    vec![
-        command("QNEW"),
-        command("OPEN"),
-        command("SAVE"),
-        command("SAVEAS"),
-        command("PRINT"),
-        QatItem::Builtin(QatBuiltin::Undo),
-        QatItem::Builtin(QatBuiltin::Redo),
-        QatItem::Separator,
-        QatItem::Builtin(QatBuiltin::Workspace),
-    ]
+    let main = crate::ui::cui::main_cui();
+    main.qat
+        .as_ref()
+        .map(|def| crate::ui::cui::qat::to_ribbon(def, main))
+        .unwrap_or_default()
 }
 
 /// A ribbon panel dragged out of the ribbon, floating over the drawing.
@@ -478,6 +471,26 @@ impl RibbonLayout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The default toolbar is the shipped customization file's.
+    #[test]
+    fn the_default_quick_access_toolbar_comes_from_the_shipped_file() {
+        let command = |cmd: &str| QatItem::Command(cmd.to_string());
+        assert_eq!(
+            default_qat(),
+            vec![
+                command("QNEW"),
+                command("OPEN"),
+                command("SAVE"),
+                command("SAVEAS"),
+                command("PRINT"),
+                QatItem::Builtin(QatBuiltin::Undo),
+                QatItem::Builtin(QatBuiltin::Redo),
+                QatItem::Separator,
+                QatItem::Builtin(QatBuiltin::Workspace),
+            ]
+        );
+    }
 
     fn group(title: &'static str) -> RibbonGroup {
         RibbonGroup {

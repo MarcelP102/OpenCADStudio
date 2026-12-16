@@ -126,7 +126,7 @@ pub fn to_panel(
 ) -> RibbonPanelDef {
     let mut items = columns_of(&group.tools);
     if let Some(kind) = trail_for(key) {
-        items.push(PanelItem::Control(kind));
+        items.push(PanelItem::control(kind));
     }
     let mut panel = RibbonPanelDef {
         alias: alias.to_string(),
@@ -151,7 +151,7 @@ pub fn to_panel(
         }
         if let Some(kind) = layout_control(extras.layout) {
             panel.rows.push(PanelRow {
-                items: vec![PanelItem::Control(kind)],
+                items: vec![PanelItem::control(kind)],
                 title: String::new(),
             });
         }
@@ -423,20 +423,20 @@ fn item_to_cui(item: &RibbonItem) -> PanelItem {
             PanelItem::SubPanel(rows)
         }
         RibbonItem::LayerComboGroup { row2, row3 } => PanelItem::SubPanel(vec![
-            row(vec![PanelItem::Control(ControlKind::Layer)]),
+            row(vec![PanelItem::control(ControlKind::Layer)]),
             small_row(row2),
             small_row(row3),
         ]),
         RibbonItem::PropertiesGroup { match_prop } => PanelItem::SubPanel(vec![
             row(vec![button(match_prop, ButtonStyle::LargeVertical)]),
-            row(vec![PanelItem::Control(ControlKind::Color)]),
-            row(vec![PanelItem::Control(ControlKind::Linetype)]),
-            row(vec![PanelItem::Control(ControlKind::Lineweight)]),
+            row(vec![PanelItem::control(ControlKind::Color)]),
+            row(vec![PanelItem::control(ControlKind::Linetype)]),
+            row(vec![PanelItem::control(ControlKind::Lineweight)]),
         ]),
         RibbonItem::StyleComboGroup {
             style_key, rows, ..
         } => {
-            let mut sub = vec![row(vec![PanelItem::Control(style_control(*style_key))])];
+            let mut sub = vec![row(vec![PanelItem::control(style_control(*style_key))])];
             sub.extend(rows.iter().map(|r| small_row(r)));
             PanelItem::SubPanel(sub)
         }
@@ -549,7 +549,7 @@ fn small_defs(row: &PanelRow, intern: Intern<'_>) -> Option<Vec<ToolDef>> {
 
 fn single_control(row: &PanelRow) -> Option<ControlKind> {
     match row.items.as_slice() {
-        [PanelItem::Control(kind)] => Some(*kind),
+        [PanelItem::Control { kind, .. }] => Some(*kind),
         _ => None,
     }
 }
@@ -662,7 +662,7 @@ fn item_to_ribbon(item: &PanelItem, intern: Intern<'_>) -> Option<RibbonItem> {
         }
         PanelItem::Split(split) => split_to_item(split, intern),
         PanelItem::SubPanel(rows) => sub_to_item(rows, intern),
-        PanelItem::Control(_) | PanelItem::Separator | PanelItem::Kept(_) => None,
+        PanelItem::Control { .. } | PanelItem::Separator | PanelItem::Kept(_) => None,
     }
 }
 
@@ -756,7 +756,7 @@ pub fn to_native(
     let mut trail = Vec::new();
     for item in &first.items {
         match item {
-            PanelItem::Control(kind) if Some(*kind) == trail_for(&key) => trail.push(*kind),
+            PanelItem::Control { kind, .. } if Some(*kind) == trail_for(&key) => trail.push(*kind),
             PanelItem::SubPanel(rows) if column_items(rows, intern).is_some() => {
                 tools.extend(column_items(rows, intern)?)
             }

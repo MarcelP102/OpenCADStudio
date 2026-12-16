@@ -731,6 +731,7 @@ fn write_ribbon_panel(out: &mut String, panel: &RibbonPanelDef, depth: usize) {
     for (name, value) in [
         ("OcsLauncherText", &panel.launcher_label),
         ("OcsLauncherAnchor", &panel.launcher_anchor),
+        ("OcsLauncherKeyTip", &panel.launcher_keytip),
         ("OcsSlideId", &panel.slide_id),
     ] {
         if !value.is_empty() {
@@ -855,13 +856,19 @@ fn write_panel_row(out: &mut String, row: &PanelRow, depth: usize) {
                 &[("SeparatorStyle", "Line".into())],
                 true,
             ),
-            PanelItem::Control(kind) => open(
-                out,
-                depth + 1,
-                "RibbonControl",
-                &[("Id", control_name(*kind).to_string())],
-                true,
-            ),
+            PanelItem::Control {
+                kind,
+                keytip,
+                part_keytip,
+            } => {
+                let mut attrs = vec![("Id", control_name(*kind).to_string())];
+                for (name, value) in [("KeyTip", keytip), ("OcsPartKeyTip", part_keytip)] {
+                    if !value.is_empty() {
+                        attrs.push((name, value.clone()));
+                    }
+                }
+                open(out, depth + 1, "RibbonControl", &attrs, true)
+            }
             PanelItem::SubPanel(rows) => {
                 open(out, depth + 1, "RibbonRowPanel", &[], rows.is_empty());
                 if !rows.is_empty() {

@@ -267,7 +267,15 @@ pub enum PanelItem {
         style: ButtonStyle,
     },
     Split(SplitDef),
-    Control(ControlKind),
+    /// A list, box or switch, and the key tip that reaches it.
+    Control {
+        kind: ControlKind,
+        keytip: String,
+        /// The key tip of the part a style list draws beside it: the layer
+        /// list of the dimension and multileader styles, the text height
+        /// box of the text styles.
+        part_keytip: String,
+    },
     /// Rows stacked inside the row.
     SubPanel(Vec<PanelRow>),
     /// A line between the items of a row.
@@ -275,6 +283,17 @@ pub enum PanelItem {
     /// An element of the file OCS does not know, as its source text: shown
     /// as nothing and written back where it was.
     Kept(String),
+}
+
+impl PanelItem {
+    /// Control `kind` with no key tip.
+    pub fn control(kind: ControlKind) -> Self {
+        PanelItem::Control {
+            kind,
+            keytip: String::new(),
+            part_keytip: String::new(),
+        }
+    }
 }
 
 /// A row of a panel or of a sub-panel.
@@ -304,6 +323,8 @@ pub struct RibbonPanelDef {
     pub launcher_label: String,
     /// The launcher's KeyTip anchor; empty: one made from the alias.
     pub launcher_anchor: String,
+    /// The launcher's own key tip.
+    pub launcher_keytip: String,
     /// The slide-out's id, which pins and key tips go by; empty: one made
     /// from the alias.
     pub slide_id: String,
@@ -352,7 +373,7 @@ impl RibbonPanelDef {
                         PanelItem::Button { tool, .. } => out.push(tool),
                         PanelItem::Split(flyout) => out.extend(flyout.tools.iter()),
                         PanelItem::SubPanel(rows) => walk(rows, out),
-                        PanelItem::Control(_) | PanelItem::Separator | PanelItem::Kept(_) => {}
+                        PanelItem::Control { .. } | PanelItem::Separator | PanelItem::Kept(_) => {}
                     }
                 }
             }

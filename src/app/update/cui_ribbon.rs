@@ -138,7 +138,7 @@ impl OpenCADStudio {
                 resolved,
                 &alias,
                 part.as_ref(),
-                PanelItem::Control(kind),
+                PanelItem::control(kind),
             )
         }) {
             self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
@@ -627,7 +627,7 @@ impl OpenCADStudio {
                             style: ButtonStyle::SmallWithText,
                         }
                     }
-                    _ => PanelItem::Control(ControlKind::Layer),
+                    _ => PanelItem::control(ControlKind::Layer),
                 };
                 if let Some(new) = self.edit_cui(|user, resolved| {
                     er::insert_item(user, resolved, &alias, part.as_ref(), item)
@@ -1055,7 +1055,7 @@ impl OpenCADStudio {
             }
             RibbonEdit::Control(kind) => {
                 self.edit_picked_panel_item(|item| {
-                    if let PanelItem::Control(k) = item {
+                    if let PanelItem::Control { kind: k, .. } = item {
                         *k = kind;
                     }
                 });

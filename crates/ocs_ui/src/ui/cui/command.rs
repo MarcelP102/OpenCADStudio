@@ -111,7 +111,7 @@ pub fn for_each_tool(file: &mut CuiFile, f: &mut dyn FnMut(&mut Tool)) {
                     PanelItem::Button { tool, .. } => f(tool),
                     PanelItem::Split(split) => split.tools.iter_mut().for_each(&mut *f),
                     PanelItem::SubPanel(sub) => rows(sub, f),
-                    PanelItem::Control(_) | PanelItem::Separator | PanelItem::Kept(_) => {}
+                    PanelItem::Control { .. } | PanelItem::Separator | PanelItem::Kept(_) => {}
                 }
             }
         }

@@ -251,6 +251,7 @@ fn ribbon_sample() -> ribbon::RibbonPanelDef {
         tree_name: String::new(),
         launcher_label: String::new(),
         launcher_anchor: String::new(),
+        launcher_keytip: "DL".into(),
         slide_id: String::new(),
         alias: "my-draw".into(),
         title: "My \"Draw\"".into(),
@@ -280,7 +281,11 @@ fn ribbon_sample() -> ribbon::RibbonPanelDef {
                         default: String::new(),
                     }),
                     PanelItem::Separator,
-                    PanelItem::Control(ControlKind::Layer),
+                    PanelItem::Control {
+                        kind: ControlKind::Layer,
+                        keytip: "LA".into(),
+                        part_keytip: "LB".into(),
+                    },
                 ],
             },
             PanelRow {
