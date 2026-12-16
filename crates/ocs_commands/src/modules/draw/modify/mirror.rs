@@ -13,18 +13,8 @@ use document::Handle;
 use glam::DVec3;
 
 use crate::command::{CadCommand, CmdResult, EntityTransform, WorkingPlane};
-use crate::modules::{IconKind, ModuleEvent, ToolDef};
 use crate::scene::model::wire_model::WireModel;
 use crate::command::result::DocumentEdit;
-
-pub fn tool() -> ToolDef {
-    ToolDef {
-        id: "MIRROR",
-        label: "Mirror",
-        icon: IconKind::Svg(include_bytes!("../../../../../../assets/icons/mirror.svg")),
-        event: ModuleEvent::Command("MIRROR".to_string()),
-    }
-}
 
 enum Step {
     P1,

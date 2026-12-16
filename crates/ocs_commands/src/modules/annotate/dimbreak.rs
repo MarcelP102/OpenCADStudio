@@ -4,20 +4,11 @@ use document::{EntityType, Handle};
 use glam::DVec3;
 
 use crate::command::{CadCommand, CmdOption, CmdResult, InputKind};
-use crate::modules::{IconKind, ModuleEvent, ToolDef};
+use crate::modules::IconKind;
 use crate::t;
 use crate::command::result::DocumentEdit;
 
 pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_break.svg"));
-
-pub fn tool() -> ToolDef {
-    ToolDef {
-        id: "DIMBREAK",
-        label: "Dim Break",
-        icon: ICON,
-        event: ModuleEvent::Command("DIMBREAK".to_string()),
-    }
-}
 
 enum Step {
     PickDimension,

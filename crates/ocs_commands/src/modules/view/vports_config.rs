@@ -1,13 +1,5 @@
-use crate::modules::{IconKind, ModuleEvent, RibbonItem, ToolDef};
+use crate::modules::{IconKind, RibbonItem};
 pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/vports_config.svg"));
-pub fn tool() -> ToolDef {
-    ToolDef {
-        id: "VPORTS",
-        label: "Viewport\nConfiguration",
-        icon: ICON,
-        event: ModuleEvent::Command("VPORTS".to_string()),
-    }
-}
 
 /// The tiled model viewport layouts, picked from the ribbon.
 pub fn dropdown() -> RibbonItem {

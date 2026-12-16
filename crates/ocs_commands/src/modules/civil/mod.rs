@@ -3,7 +3,6 @@
 // the surface module's steps; `app::civil` carries them out.
 
 use crate::modules::surface::command::{Filter, Opt, OptKind, Step};
-use crate::modules::{CadModule, IconKind, ModuleEvent, RibbonGroup, RibbonItem, ToolDef};
 
 pub mod point_interp;
 pub mod point_manual;
@@ -24,23 +23,6 @@ pub mod parcel_layout;
 pub mod parcel_solve;
 pub mod linework;
 mod typed;
-
-pub struct CivilModule;
-
-macro_rules! icon {
-    ($name:literal) => {
-        IconKind::Svg(include_bytes!(concat!("../../../../../assets/icons/civil/", $name, ".svg")))
-    };
-}
-
-fn tool(id: &'static str, label: &'static str, icon: IconKind) -> RibbonItem {
-    RibbonItem::LargeTool(ToolDef {
-        id,
-        label,
-        icon,
-        event: ModuleEvent::Command(id.to_string()),
-    })
-}
 
 /// The Surfaces menu's commands that are not written yet; they answer
 /// "not yet implemented".
@@ -445,115 +427,6 @@ pub fn steps(name: &str) -> Option<Vec<Step>> {
         ],
         _ => return None,
     })
-}
-
-impl CadModule for CivilModule {
-    fn id(&self) -> &'static str {
-        "civil"
-    }
-
-    fn title(&self) -> &'static str {
-        "Civil"
-    }
-
-    fn ribbon_groups(&self) -> &[RibbonGroup] {
-        static GROUPS: std::sync::OnceLock<Vec<RibbonGroup>> = std::sync::OnceLock::new();
-        GROUPS.get_or_init(|| {
-            vec![
-                RibbonGroup {
-                    title: "Create Ground Data",
-                    tools: vec![
-                        RibbonItem::LargeTool(ToolDef {
-                            id: "CREATEPOINTS",
-                            label: "Create Points",
-                            icon: icon!("points"),
-                            event: ModuleEvent::Command(crate::modules::civil::OPEN_COMMAND.to_string()),
-                        }),
-                        tool("CREATEPOINTGROUP", "Create Point Group", icon!("pointgroup")),
-                        tool("CREATEPOINTLABELSTYLE", "Create Point Label Style", icon!("pointlabelstyle")),
-                        RibbonItem::LabeledDropdown {
-                            id: "SURFACES_DROPDOWN",
-                            label: "Surfaces",
-                            icon: icon!("surfaces/create"),
-                            items: vec![
-                                ("CREATESURFACE", "Create Surface", icon!("surfaces/create")),
-                                ("CREATESURFACEGRIDFROMDEM", "Create Surface from DEM", icon!("surfaces/dem")),
-                                ("SURFACEFROMPOINTCLOUD", "Create Surface from Point Cloud", icon!("surfaces/pointcloud")),
-                                ("CREATESURFACEFROMTIN", "Create Surface from TIN", icon!("surfaces/tin")),
-                                ("CREATESURFACEFROMGISDATA", "Create Surface from GIS Data", icon!("surfaces/gis")),
-                                ("CREATEDETACHEDGRADINGSURF", "Create Surface from Grading", icon!("surfaces/grading")),
-                                ("CORRIDOREXTRACTSURFACES", "Create Surface from Corridor", icon!("surfaces/corridor")),
-                                ("CREATECROPSURFACE", "Create Cropped Surface", icon!("surfaces/cropped")),
-                            ],
-                            // The face opens the list and keeps its own icon.
-                            default: "",
-                        },
-                        RibbonItem::LabeledDropdown {
-                            id: "TRAVERSE_DROPDOWN",
-                            label: "Traverse",
-                            icon: icon!("traverse"),
-                            items: vec![
-                                ("TRAVERSEEDITOR", "Traverse Editor", icon!("traverse/editor")),
-                                ("TRAVERSEADJUSTMENT", "Traverse Adjustment", icon!("traverse/adjust")),
-                            ],
-                            default: "",
-                        },
-                        tool("CREATESITE", "Create Site", icon!("site")),
-                        tool("CREATESURVEYFIGURE", "Create Survey Figure", icon!("surveyfigure")),
-                    ],
-                },
-                RibbonGroup {
-                    title: "Design",
-                    tools: vec![
-                        RibbonItem::LabeledDropdown {
-                            id: "PARCEL_DROPDOWN",
-                            label: "Parcel",
-                            icon: icon!("parcel"),
-                            items: vec![
-                                ("CREATEPARCELBYLAYOUT", "Parcel Creation Tools", icon!("parcel")),
-                                ("CREATEPARCELFROMOBJECTS", "Create Parcel from Objects", icon!("parcel/objects")),
-                                ("CREATEPARCELROW", "Create Right of Way", icon!("parcel/row")),
-                                ("ADDPARCELTABLE", "Add Parcel Table", icon!("parcel")),
-                            ],
-                            // The face opens the list and keeps its own icon.
-                            default: "",
-                        },
-                        tool("CREATEALIGNMENT", "Create Alignment", icon!("alignment")),
-                        tool("CREATEOFFSETALIGNMENT", "Create Offset Alignment", icon!("offsetalignment")),
-                        tool("ADDDESIGNSPEEDS", "Add Design Speeds", icon!("designspeeds")),
-                        tool("ADDSTATIONEQUATIONS", "Add Station Equations", icon!("stationequations")),
-                        tool("ADDSUPERELEVATION", "Add Superelevation", icon!("superelevation")),
-                        tool("CREATEPROFILE", "Create Profile", icon!("profile")),
-                        tool("CREATESURFACEPROFILE", "Create Surface Profile", icon!("surfaceprofile")),
-                        tool("CREATEOFFSETPROFILE", "Create Offset Profile", icon!("offsetprofile")),
-                        tool("CREATEPROFILEVIEW", "Create Profile View", icon!("profileview")),
-                        tool("CREATEFEATURELINE", "Create Feature Line", icon!("featureline")),
-                        tool("EDITFEATURELINE", "Edit Feature Line", icon!("editfeatureline")),
-                        tool("CREATEASSEMBLY", "Create Assembly", icon!("assembly")),
-                        tool("CREATECORRIDOR", "Create Corridor", icon!("corridor")),
-                        tool("CREATESAMPLELINES", "Create Sample Lines", icon!("samplelines")),
-                        tool("CREATESECTIONVIEWS", "Create Section Views", icon!("sectionviews")),
-                        tool("CREATEINTERSECTION", "Create Intersection", icon!("intersection")),
-                        tool("CREATECURBRETURN", "Create Curb Return", icon!("curbreturn")),
-                        tool("CREATEMASSHAULLINE", "Create Mass Haul Line", icon!("masshaul")),
-                        tool("ADDALIGNMENTLABELGROUP", "Add Alignment Label Group", icon!("alignmentlabelgroup")),
-                        tool("ADDPROFILELABELGROUP", "Add Profile Label Group", icon!("profilelabelgroup")),
-                        tool("ADDSECTIONBAND", "Add Section Data Band", icon!("sectionband")),
-                        tool("ADDSEGMENTLABEL", "Add Segment Label", icon!("segmentlabel")),
-                        tool("ADDPARCELSEGMENTLABEL", "Add Parcel Segment Label", icon!("parcelsegmentlabel")),
-                        tool("CREATEGRADINGGROUP", "Create Grading Group", icon!("gradinggroup")),
-                    ],
-                },
-                RibbonGroup {
-                    title: "Networks",
-                    tools: vec![
-                        tool("CREATEPIPENETWORK", "Create Pipe Network", icon!("pipenetwork")),
-                        tool("CREATEPRESSURENETWORK", "Create Pressure Network", icon!("pressurenetwork")),
-                    ],
-                },
-            ]
-        })
-    }
 }
 
 /// What the ribbon's Create Points button runs: it opens or closes this menu.

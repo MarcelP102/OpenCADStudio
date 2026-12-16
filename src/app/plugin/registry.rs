@@ -5,12 +5,13 @@
 use crate::app::OpenCADStudio;
 use crate::modules::{registry as core_registry, CadModule};
 
-/// Core ribbon tabs plus every loaded external add-on tab.
+/// The host's own modules (Layout) plus every loaded external add-on tab;
+/// the tabs that come with OCS are read from `main.cui` by the ribbon.
 pub fn all_ribbon_modules() -> Vec<Box<dyn CadModule>> {
     ribbon_modules_enabled(&rustc_hash::FxHashSet::default())
 }
 
-/// Core ribbon tabs plus the tabs of loaded external plugins whose id is **not**
+/// The host's own modules plus the tabs of loaded external plugins whose id is **not**
 /// in `disabled` (sorted by `manifest.ribbon_order`).
 pub fn ribbon_modules_enabled(disabled: &rustc_hash::FxHashSet<String>) -> Vec<Box<dyn CadModule>> {
     #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
@@ -266,10 +267,10 @@ mod tests {
 
     #[test]
     fn ribbon_is_core_only_without_external_plugins() {
-        // No external plugins are loaded under test, so the ribbon is exactly
-        // the built-in core tabs.
+        // No external plugins are loaded under test, so the modules are
+        // exactly the host's own (Layout); the tabs come from main.cui.
         let titles: Vec<&str> = all_ribbon_modules().iter().map(|m| m.title()).collect();
-        assert!(!titles.is_empty(), "expected core ribbon tabs");
+        assert!(!titles.is_empty(), "expected the host's modules");
         assert_eq!(titles.len(), core_registry::all_modules().len());
     }
 }

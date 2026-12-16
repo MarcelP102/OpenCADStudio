@@ -555,10 +555,10 @@ fn namedselopen_and_namedselclose_show_and_hide_the_palette() {
 
 #[test]
 fn the_groups_panel_has_the_selection_sets_tool() {
-    use crate::modules::{CadModule, RibbonItem};
-    let module = crate::modules::draw::DrawModule;
-    let groups = module
-        .ribbon_groups()
+    use crate::modules::RibbonItem;
+    let ribbon = crate::ui::ribbon::Ribbon::new();
+    let groups = ribbon
+        .module_groups("draw")
         .iter()
         .find(|group| group.title == "Groups")
         .expect("the Groups panel");

@@ -6,22 +6,11 @@ use ocs_geom::space::{HelixCurve, HelixDirection, Vec3};
 
 use crate::command::{CadCommand, CmdOption, CmdResult, DynField, WorkingPlane};
 use crate::modules::draw::defaults;
-use crate::modules::{IconKind, ModuleEvent, ToolDef};
 use crate::scene::model::wire_model::WireModel;
 use crate::t;
 use crate::command::result::DocumentEdit;
 
 const EPSILON: f64 = 1.0e-9;
-
-#[allow(dead_code)]
-pub fn tool() -> ToolDef {
-    ToolDef {
-        id: "HELIX",
-        label: "Helix",
-        icon: IconKind::Svg(include_bytes!("../../../../../../assets/icons/line.svg")),
-        event: ModuleEvent::Command("HELIX".to_string()),
-    }
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {

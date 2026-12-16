@@ -1,33 +1,13 @@
-// Core ribbon module registry — one boxed instance of every built-in CAD
-// module, in ribbon-tab display order. External add-ons are appended on top
-// of this list at runtime by `plugin::registry`.
-//
-// To add a core module:
-//   1. Create src/modules/my_name/mod.rs  (implement CadModule as MyNameModule)
-//   2. Add `pub mod my_name;` to src/modules/mod.rs
-//   3. Add one `Box::new(super::my_name::MyNameModule)` line below, in the
-//      position you want its tab to appear.
+// The ribbon modules the host keeps in code: Layout, whose tools are the
+// side toolbar. The tabs that come with OCS are in the shipped customization
+// file (`assets/cui/main.cui`); external add-ons are appended on top of this
+// list at runtime by `plugin::registry`.
 use crate::modules::CadModule;
 
-/// Returns one boxed instance of every registered core CAD module.
-/// Called once at startup by `Ribbon::new()`.
+/// The ribbon modules the host keeps in code (Layout). Called at startup by
+/// `Ribbon::new()`; the core tabs come from `main.cui`.
 pub fn all_modules() -> Vec<Box<dyn CadModule>> {
-    vec![
-        Box::new(super::draw::DrawModule),
-        Box::new(super::parametric::ParametricModule),
-        Box::new(super::model::ModelModule),
-        Box::new(super::surface::SurfaceModule),
-        Box::new(super::mesh::MeshModule),
-        Box::new(super::civil::CivilModule),
-        Box::new(super::insert::InsertModule),
-        Box::new(super::annotate::AnnotateModule),
-        Box::new(super::view::ViewModule),
-        Box::new(super::manage::ManageModule),
-        Box::new(super::layout::LayoutModule),
-        Box::new(super::block_editor::BlockEditorModule),
-        Box::new(super::table_cell::TableCellModule),
-        Box::new(super::text_editor::TextEditorModule),
-    ]
+    vec![Box::new(super::layout::LayoutModule)]
 }
 
 /// Synonym command names, sub-command variants, and `-` command-line forms

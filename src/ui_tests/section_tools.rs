@@ -7,12 +7,9 @@ const SECTION_TOOLS: [&str; 4] = ["SECTIONPLANE", "SECTION", "SECTIONCULL", "FLA
 
 #[test]
 fn the_model_tab_has_a_section_panel_that_runs_each_section_tool() {
-    let model = crate::modules::registry::all_modules()
-        .into_iter()
-        .find(|module| module.id() == "model")
-        .expect("the Model tab");
-    let panel = model
-        .ribbon_groups()
+    let ribbon = crate::ui::ribbon::Ribbon::new();
+    let panel = ribbon
+        .module_groups("model")
         .iter()
         .find(|group| group.title == "Section")
         .expect("a Section panel on the Model tab");

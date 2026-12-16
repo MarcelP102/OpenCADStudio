@@ -10,7 +10,7 @@ use ocs_geom::space::{PlanarCurve, Vec3};
 use crate::command::{CadCommand, CmdOption, CmdResult, InputKind, WorkingPlane};
 use crate::entities::curve::{curve_points, entity_curve, ocs_plane};
 use crate::entities::revcloud::{self as cloud, OnCloud};
-use crate::modules::{IconKind, ModuleEvent, ToolDef};
+use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 use crate::command::result::DocumentEdit;
 
@@ -24,15 +24,6 @@ pub const ICON_POLYGONAL: IconKind = IconKind::Svg(include_bytes!(
 pub const ICON_FREEHAND: IconKind = IconKind::Svg(include_bytes!(
     "../../../../../../assets/icons/revcloud_freehand.svg"
 ));
-
-pub fn tool() -> ToolDef {
-    ToolDef {
-        id: "REVCLOUD",
-        label: "Rev Cloud",
-        icon: ICON,
-        event: ModuleEvent::Command("REVCLOUD".to_string()),
-    }
-}
 
 thread_local! {
     /// The calligraphy style of the clouds REVCLOUD draws, kept for the session.

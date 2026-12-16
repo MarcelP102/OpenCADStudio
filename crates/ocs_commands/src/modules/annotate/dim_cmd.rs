@@ -17,20 +17,11 @@ use crate::modules::annotate::diameter_dim::DiameterDimensionCommand;
 use crate::modules::annotate::linear_dim::{dimension_source_points, LinearDimensionCommand};
 use crate::modules::annotate::ordinate_dim::OrdinateDimCommand;
 use crate::modules::annotate::radius_dim::RadiusDimensionCommand;
-use crate::modules::{IconKind, ModuleEvent, ToolDef};
+use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 use crate::command::result::DocumentEdit;
 
 pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_linear.svg"));
-
-pub fn tool() -> ToolDef {
-    ToolDef {
-        id: "DIM",
-        label: "Dimension",
-        icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_smart.svg")),
-        event: ModuleEvent::Command("DIM".to_string()),
-    }
-}
 
 /// What a radial pick was, so its options can switch the kind.
 #[derive(Clone)]

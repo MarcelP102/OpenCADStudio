@@ -68,7 +68,7 @@ mod measurement_tests {
     use super::*;
     use crate::app::Message;
     use crate::command::{all_registered_command_names, StepInput};
-    use crate::modules::{CadModule, ModuleEvent, RibbonItem};
+    use crate::modules::{ModuleEvent, RibbonItem};
     use glam::DVec3;
 
     fn app() -> OpenCADStudio {
@@ -93,9 +93,9 @@ mod measurement_tests {
     #[test]
     fn measurement_menu_registry_and_dispatch() {
         let names = all_registered_command_names();
-        let module = crate::modules::draw::DrawModule;
-        let menu = module
-            .ribbon_groups()
+        let ribbon = crate::ui::ribbon::Ribbon::new();
+        let menu = ribbon
+            .module_groups("draw")
             .iter()
             .flat_map(|g| &g.tools)
             .find(|item| {

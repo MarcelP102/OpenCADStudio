@@ -10,19 +10,10 @@ use ocs_geom::geom2d::Curve;
 use crate::command::{CadCommand, CmdResult};
 use crate::entities::traits::EntityTypeOps;
 use crate::entities::transform::EntityTransform;
-use crate::modules::{IconKind, ModuleEvent, ToolDef};
+use crate::modules::IconKind;
 
 pub const ICON: IconKind =
     IconKind::Svg(include_bytes!("../../../../../assets/icons/geometry_cleanup.svg"));
-
-pub fn tool() -> ToolDef {
-    ToolDef {
-        id: "GEOMETRYCLEANUPOPEN",
-        label: "Geometry Cleanup",
-        icon: ICON,
-        event: ModuleEvent::Command("GEOMETRYCLEANUPOPEN".to_string()),
-    }
-}
 
 inventory::submit!(crate::command::CommandRegistration {
     names: &[

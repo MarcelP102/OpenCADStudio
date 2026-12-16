@@ -1199,7 +1199,7 @@ mod tests {
     #[test]
     fn every_shipped_panel_duplicates_into_a_panel_of_the_users() {
         let mut with_slideout = 0;
-        for module in crate::modules::registry::all_modules() {
+        for module in Ribbon::new().modules {
             for group in module.ribbon_groups() {
                 let extras = super::super::extras::for_panel(&super::super::extras::panel_key(
                     module.id(),
@@ -1236,7 +1236,7 @@ mod tests {
     /// tools as separators in both tool rows, and they survive the file.
     #[test]
     fn a_copied_layers_panel_keeps_its_group_lines() {
-        let modules = crate::modules::registry::all_modules();
+        let modules = Ribbon::new().modules;
         let group = modules
             .iter()
             .flat_map(|module| module.ribbon_groups())
@@ -1295,7 +1295,7 @@ mod tests {
     #[test]
     fn a_copied_properties_panel_leads_each_list_with_its_icon_button() {
         let ribbon = Ribbon::new();
-        let modules = crate::modules::registry::all_modules();
+        let modules = Ribbon::new().modules;
         let group = modules
             .iter()
             .flat_map(|module| module.ribbon_groups())

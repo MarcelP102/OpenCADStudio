@@ -7,7 +7,7 @@ use crate::command::{
     CadCommand, CmdOption, CmdResult, DimensionAssociationInput, DimensionAssociationSource,
     DimensionPreview, InputKind, WorkingPlane,
 };
-use crate::modules::{IconKind, ModuleEvent, ToolDef};
+use crate::modules::IconKind;
 use crate::scene::creation_style::DimensionCreationDefaults;
 use crate::scene::dimension_assoc::RadialSourceGeometry;
 use crate::scene::model::wire_model::WireModel;
@@ -16,15 +16,6 @@ use crate::command::result::HostRequest;
 use crate::command::result::DocumentEdit;
 
 pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_jog.svg"));
-
-pub fn tool() -> ToolDef {
-    ToolDef {
-        id: "DIMJOGGED",
-        label: "Jogged Radius",
-        icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_jogged.svg")),
-        event: ModuleEvent::Command("DIMJOGGED".to_string()),
-    }
-}
 
 #[derive(Clone, Copy)]
 enum Step {

@@ -6,7 +6,7 @@ use crate::command::{
     CadCommand, CmdOption, CmdResult, DimensionAssociationInput, DimensionPreview, InputKind,
     WorkingPlane,
 };
-use crate::modules::{IconKind, ModuleEvent, ToolDef};
+use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 use crate::t;
 use glam::DVec3;
@@ -15,15 +15,6 @@ use crate::command::result::HostRequest;
 use crate::command::result::DocumentEdit;
 
 pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_radius.svg"));
-
-pub fn tool() -> ToolDef {
-    ToolDef {
-        id: "DIMRADIUS",
-        label: "Radius",
-        icon: ICON,
-        event: ModuleEvent::Command("DIMRADIUS".to_string()),
-    }
-}
 
 enum Step {
     SelectObject,

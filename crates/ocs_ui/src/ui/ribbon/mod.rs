@@ -696,6 +696,9 @@ impl Ribbon {
         let mut ribbon = Self::bare(modules);
         let main = crate::ui::cui::main_cui();
         ribbon.set_user_ribbon(&main.ribbon_tabs, &main.ribbon_panels, |_| true);
+        // The host's modules came first while the tabs were read: the first
+        // tab comes up, not Layout's.
+        ribbon.show_first_tab();
         ribbon
     }
 

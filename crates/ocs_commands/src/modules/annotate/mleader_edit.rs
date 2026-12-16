@@ -13,7 +13,7 @@ use glam::{DVec3, Vec3};
 use ocs_geom::geom2d::{closest_point, Curve, Line};
 
 use crate::command::{CadCommand, CmdOption, CmdResult, InputKind};
-use crate::modules::{IconKind, ModuleEvent, ToolDef};
+use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 use crate::t;
 pub use crate::command::requests::{MLeaderAlignMode, MLeaderCollectLayout};
@@ -24,26 +24,8 @@ use crate::command::result::DocumentEdit;
 pub const ICON_ADD: IconKind =
     IconKind::Svg(include_bytes!("../../../../../assets/icons/mleader_add.svg"));
 
-pub fn tool_add() -> ToolDef {
-    ToolDef {
-        id: "AIMLEADEREDITADD",
-        label: "Add Leader",
-        icon: ICON_ADD,
-        event: ModuleEvent::Command("AIMLEADEREDITADD".to_string()),
-    }
-}
-
 pub const ICON_REMOVE: IconKind =
     IconKind::Svg(include_bytes!("../../../../../assets/icons/mleader_remove.svg"));
-
-pub fn tool_remove() -> ToolDef {
-    ToolDef {
-        id: "AIMLEADEREDITREMOVE",
-        label: "Remove Leader",
-        icon: ICON_REMOVE,
-        event: ModuleEvent::Command("AIMLEADEREDITREMOVE".to_string()),
-    }
-}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum EditMode {
@@ -332,15 +314,6 @@ impl crate::command::EntityPickOptions for MLeaderEditCommand {
 
 pub const ICON_ALIGN: IconKind =
     IconKind::Svg(include_bytes!("../../../../../assets/icons/mleader_align.svg"));
-
-pub fn tool_align() -> ToolDef {
-    ToolDef {
-        id: "MLEADERALIGN",
-        label: "Align",
-        icon: ICON_ALIGN,
-        event: ModuleEvent::Command("MLEADERALIGN".to_string()),
-    }
-}
 
 thread_local! {
     /// The align mode and spacing carry over to the next MLEADERALIGN.
@@ -675,15 +648,6 @@ impl crate::command::SelectionOptions for MLeaderAlignCommand {
 
 pub const ICON_COLLECT: IconKind =
     IconKind::Svg(include_bytes!("../../../../../assets/icons/mleader_collect.svg"));
-
-pub fn tool_collect() -> ToolDef {
-    ToolDef {
-        id: "MLEADERCOLLECT",
-        label: "Collect",
-        icon: ICON_COLLECT,
-        event: ModuleEvent::Command("MLEADERCOLLECT".to_string()),
-    }
-}
 
 thread_local! {
     /// The layout carries over to the next MLEADERCOLLECT.

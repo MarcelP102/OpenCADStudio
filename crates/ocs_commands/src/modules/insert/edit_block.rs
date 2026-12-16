@@ -1,10 +1,2 @@
-use crate::modules::{IconKind, ModuleEvent, ToolDef};
+use crate::modules::IconKind;
 pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/edit_block.svg"));
-pub fn tool() -> ToolDef {
-    ToolDef {
-        id: "BEDIT",
-        label: "Edit Block",
-        icon: IconKind::Svg(include_bytes!("../../../../../assets/icons/blocks/block_edit.svg")),
-        event: ModuleEvent::Command("BEDIT".to_string()),
-    }
-}

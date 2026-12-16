@@ -8,22 +8,13 @@ use document::EntityType;
 use glam::{DVec3, Mat4, Vec3};
 
 use crate::command::{CadCommand, CmdOption, CmdResult, InputKind, WorkingPlane};
-use crate::modules::{IconKind, ModuleEvent, ToolDef};
+use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 use crate::t;
 use crate::command::result::HostRequest;
 use crate::command::result::DocumentEdit;
 
 pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/mleader.svg"));
-
-pub fn tool() -> ToolDef {
-    ToolDef {
-        id: "MLEADER",
-        label: "MLeader",
-        icon: ICON,
-        event: ModuleEvent::Command("MLEADER".to_string()),
-    }
-}
 
 thread_local! {
     /// The creation order and the last Options choice carry over to the next

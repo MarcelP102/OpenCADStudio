@@ -4578,8 +4578,9 @@ mod viewport_highlight_tests {
     use crate::app::{Message, OpenCADStudio};
 
     fn tool() -> crate::modules::ToolDef {
-        let module = crate::modules::view::ViewModule;
-        crate::modules::CadModule::ribbon_groups(&module)
+        let ribbon = crate::ui::ribbon::Ribbon::new();
+        ribbon
+            .module_groups("view")
             .iter()
             .find(|g| g.title == "Model Viewports")
             .and_then(|g| {

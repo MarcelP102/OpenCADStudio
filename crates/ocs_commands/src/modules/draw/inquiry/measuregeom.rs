@@ -31,20 +31,10 @@ use glam::{DVec2, DVec3, Vec2};
 use crate::command::{CadCommand, CmdOption, CmdResult, WorkingPlane};
 use crate::modules::draw::draw::polyline::{arc_for, compute_bulge, seg_exit_tangent, Sub};
 use crate::modules::draw::inquiry::area::{AreaCommand, AreaMeasurement};
-use crate::modules::{IconKind, ModuleEvent, ToolDef};
+use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 
 // ── Ribbon definition ─────────────────────────────────────────────────────
-
-#[allow(dead_code)] // ribbon definition ready for wiring; command works via the command line
-pub fn tool() -> ToolDef {
-    ToolDef {
-        id: "MEASUREGEOM",
-        label: "Measure Geometry",
-        icon: IconKind::Svg(include_bytes!("../../../../../../assets/icons/measure_geometry.svg")),
-        event: ModuleEvent::Command("MEASUREGEOM".to_string()),
-    }
-}
 
 // ── Mode option (profile) ──────────────────────────────────────────────────
 

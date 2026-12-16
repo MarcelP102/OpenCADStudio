@@ -5050,12 +5050,12 @@ mod tests {
     // highlight follows) instead of opening the UCSICON prompt.
     #[test]
     fn the_ucs_icon_ribbon_button_toggles_the_icon() {
-        use crate::modules::{CadModule, ModuleEvent, RibbonItem};
+        use crate::modules::{ModuleEvent, RibbonItem};
         let mut app = fresh_app();
         let i = app.active_tab;
-        let view = crate::modules::view::ViewModule;
-        let event = view
-            .ribbon_groups()
+        let ribbon = crate::ui::ribbon::Ribbon::new();
+        let event = ribbon
+            .module_groups("view")
             .iter()
             .flat_map(|g| g.tools.iter())
             .find_map(|item| match item {
