@@ -943,7 +943,8 @@ mod tests {
         assert_eq!(at.1, [1]);
         let r = resolved(&user);
         assert_eq!(r.menu("mnFile").unwrap().items.len(), file_len + 1);
-        assert!(matches!(menu_entry(&r, &at), Some(MenuItem::Item(t)) if t.command == "EXPORTPDF"));
+        assert!(matches!(menu_entry(&r, &at), Some(MenuItem::Item(t))
+            if crate::ui::cui::xml::plain_line(&t.command) == "EXPORTPDF"));
         // Into a submenu.
         let sub = insert_menu_entry(
             &mut user,

@@ -53,11 +53,7 @@ pub fn command_verb(command: &str) -> &str {
 /// The command line a tool runs: its macro without the leading `^C^C`
 /// (starting a command cancels the running one anyway).
 pub(super) fn run_line(command: &str) -> &str {
-    let mut line = command.trim();
-    while let Some(rest) = line.strip_prefix("^C").or_else(|| line.strip_prefix("^c")) {
-        line = rest.trim_start();
-    }
-    line.trim()
+    crate::ui::cui::xml::plain_line(command)
 }
 
 /// A tool's shown name, untranslated: its title, else its command's ribbon

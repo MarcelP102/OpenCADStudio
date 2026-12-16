@@ -31,8 +31,6 @@ fn image_text(image: &Option<Image>) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum CmdField {
     Name,
-    /// The name typed to run it.
-    Cli,
     Macro,
     Help,
     Small,
@@ -43,7 +41,6 @@ pub(super) enum CmdField {
 pub(super) fn instant_field<'a>(which: CmdField, value: &str) -> Element<'a, Message> {
     let to: fn(String) -> Msg = match which {
         CmdField::Name => Msg::ToolTitle,
-        CmdField::Cli => Msg::Cli,
         CmdField::Macro => Msg::Command,
         CmdField::Help => Msg::Help,
         CmdField::Small => Msg::SmallImage,
@@ -96,12 +93,6 @@ pub(super) fn command_props<'a>(
             field(CmdField::Macro, &command.macro_),
             changed(&command.macro_, |c| c.macro_.clone()),
         ),
-        kit::form::row_marked(
-            crate::tr!("cui", "prop-cli"),
-            field(CmdField::Cli, &command.cli),
-            changed(&command.cli, |c| c.cli.clone()),
-        ),
-        kit::form::hint(crate::tr!("cui", "cli-hint"), false),
         kit::form::row_marked(
             crate::tr!("cui", "prop-help"),
             field(CmdField::Help, &command.help),

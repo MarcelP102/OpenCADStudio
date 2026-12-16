@@ -126,7 +126,8 @@ impl Ribbon {
     /// (or opens the dropdown) `want`, on any tab, shown or not: its own
     /// tools, dropdown items and slide-out tools.
     pub(super) fn ribbon_face(&self, want: &str) -> Option<(&'static str, IconKind)> {
-        let want = want.trim();
+        // The ribbon runs its macros without the cancels in front.
+        let want = crate::ui::cui::xml::plain_line(want);
         self.modules.iter().find_map(|module| {
             module.ribbon_groups().iter().find_map(|group| {
                 group

@@ -268,14 +268,14 @@ fn quad_menu_commands_have_icons() {
 /// one with more in it names none.
 #[test]
 fn a_macro_gives_the_command_it_starts() {
-    assert_eq!(command_line_of("^C^C_LAYER"), Some(("LAYER".into(), false)));
+    assert_eq!(command_line_of("^C^C_LAYER").as_deref(), Some("LAYER"));
     assert_eq!(
-        command_line_of("ZOOM EXTENTS"),
-        Some(("ZOOM EXTENTS".into(), true))
+        command_line_of("^C^C_ZOOM EXTENTS").as_deref(),
+        Some("ZOOM EXTENTS")
     );
     assert_eq!(command_line_of("^C^C_ZOOM;_E"), None);
     assert_eq!(command_line_of("'_PAN"), None);
-    assert_eq!(command_line_of("_-LAYER"), None);
+    assert_eq!(command_line_of("^C^C_-LAYER"), None);
     assert!(command_icon("REGEN").is_some());
     assert!(
         command_icon("RECTANGLE").is_some(),

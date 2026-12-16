@@ -53,7 +53,6 @@ impl OpenCADStudio {
             // rows are no commands of the list.
             Msg::ToolTitle(_)
             | Msg::Command(_)
-            | Msg::Cli(_)
             | Msg::Help(_)
             | Msg::SmallImage(_)
             | Msg::LargeImage(_)
@@ -62,7 +61,6 @@ impl OpenCADStudio {
                 self.edit_picked_command(move |command| match msg {
                     Msg::ToolTitle(text) => command.name = text,
                     Msg::Command(text) => command.macro_ = text,
-                    Msg::Cli(text) => command.cli = text.trim().to_ascii_uppercase(),
                     Msg::Help(text) => command.help = text,
                     Msg::SmallImage(text) => command.small = Image::from_attr(&text),
                     Msg::LargeImage(text) => command.large = Image::from_attr(&text),

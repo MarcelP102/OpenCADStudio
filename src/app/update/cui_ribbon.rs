@@ -807,7 +807,6 @@ impl OpenCADStudio {
             | RibbonEdit::ToolTitle(_)
             | RibbonEdit::Name(_)
             | RibbonEdit::Command(_)
-            | RibbonEdit::Cli(_)
             | RibbonEdit::Help(_)
             | RibbonEdit::SmallImage(_)
             | RibbonEdit::LargeImage(_) => {}
@@ -847,7 +846,6 @@ impl OpenCADStudio {
             | RibbonEdit::ToolTitle(_)
             | RibbonEdit::Name(_)
             | RibbonEdit::Command(_)
-            | RibbonEdit::Cli(_)
             | RibbonEdit::Help(_)
             | RibbonEdit::SmallImage(_)
             | RibbonEdit::LargeImage(_) => self.ribbon_text_edit(edit, picked),
@@ -949,7 +947,6 @@ impl OpenCADStudio {
             }
             RibbonEdit::Name(text) => self.edit_picked_command(|command| command.name = text),
             RibbonEdit::Command(text) => self.edit_picked_command(|command| command.macro_ = text),
-            RibbonEdit::Cli(text) => self.edit_picked_command(|command| command.cli = text),
             RibbonEdit::Help(text) => self.edit_picked_command(|command| command.help = text),
             RibbonEdit::SmallImage(text) => {
                 self.edit_picked_command(|command| command.small = Image::from_attr(&text))

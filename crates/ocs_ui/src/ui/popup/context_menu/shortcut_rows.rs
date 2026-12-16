@@ -409,6 +409,16 @@ impl Build<'_> {
 /// such as `_endp` keeps its own form, and a macro with pauses, LISP or
 /// spaces inside an answer runs whole as a macro (`None`).
 fn plain_macro(command: &str) -> Option<String> {
+    // A command and its answers as words (`^C^C_DRAWORDER F`).
+    let line = cui::xml::plain_line(command);
+    if command.trim_start().starts_with('^')
+        && !line.is_empty()
+        && line
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '_' | '-'))
+    {
+        return Some(line.to_ascii_uppercase());
+    }
     match command.trim() {
         ";" | "^C" | "^C^C;" => None,
         command if command.starts_with(['^', '*', '\'']) => cui::xml::macro_rows(command)

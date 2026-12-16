@@ -657,8 +657,6 @@ pub enum Msg {
     Command(String),
     SmallImage(String),
     LargeImage(String),
-    /// The name a command is typed by.
-    Cli(String),
     /// Pick row `n` of the Keyboard Shortcuts.
     SelectKey(usize),
     /// Browse… for command `id`'s small or large (`true`) picture.

@@ -12116,7 +12116,6 @@ cui =
     .prop-image-small = 작은 이미지
     .prop-image-large = 큰 이미지
     .prop-cli = Command name
-    .cli-hint = Typed at the command line to run this command. Empty: the command its macro starts.
     .pic-title = Tool Image
     .pic-image = Image
     .pic-builtin = Built-in

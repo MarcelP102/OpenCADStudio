@@ -42,7 +42,8 @@ pub fn ribbon_commands() -> &'static HashMap<String, Entry> {
 /// outside the ribbon. A leading `'` (transparent use) or `-` (command-line
 /// variant) is ignored when looking up the base command's picture.
 pub fn command_icon(command: &str) -> Option<&'static [u8]> {
-    let key = command.trim().trim_start_matches('\'').to_ascii_uppercase();
+    let key = crate::ui::cui::xml::plain_line(command.trim().trim_start_matches('\''))
+        .to_ascii_uppercase();
     let commands = ribbon_commands();
     let entry = commands
         .get(&key)
@@ -163,23 +164,15 @@ fn ribbon_command_ids(file: &CuiFile) -> std::collections::HashSet<&str> {
     out
 }
 
-/// The upper-case command line of a macro, and whether it was given as
-/// is. A macro that cancels first and names one command (`^C^C_LAYER`)
-/// gives that command (`LAYER`); one with more in it, a transparent or a
-/// command-line form gives none.
-fn command_line_of(macro_: &str) -> Option<(String, bool)> {
-    let line = macro_.trim();
-    let mut rest = line;
-    while rest.get(..2).is_some_and(|c| c.eq_ignore_ascii_case("^C")) {
-        rest = &rest[2..];
-    }
-    let rest = rest.trim_start_matches(['_', '.']);
-    let plain = rest.len() == line.len();
-    let single = !rest.contains([' ', ';', '\\', '^']);
-    if rest.is_empty() || rest.starts_with(['\'', '-', '^']) || (!plain && !single) {
-        return None;
-    }
-    Some((rest.to_ascii_uppercase(), plain))
+/// The upper-case command line a macro types (`^C^C_LAYER` → `LAYER`,
+/// `ZOOM EXTENTS`), when it is only words; a transparent or command-line
+/// form, or a macro with Enters, pauses or codes in it, gives none.
+fn command_line_of(macro_: &str) -> Option<String> {
+    let line = crate::ui::cui::xml::plain_line(macro_);
+    let words = line
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, ' ' | '_' | '-'));
+    (words && !line.is_empty() && !line.starts_with('-')).then(|| line.to_ascii_uppercase())
 }
 
 /// The table `file` (the shipped customization file) gives; its ribbon
@@ -219,15 +212,9 @@ fn build(file: &CuiFile) -> HashMap<String, Entry> {
         let Some(icon) = picture(command.small.as_ref()) else {
             continue;
         };
-        let Some((line, plain)) = command_line_of(&command.macro_) else {
+        let Some(line) = command_line_of(&command.macro_) else {
             continue;
         };
-        // A command started from scratch (`^C^C_LAYER`) names a command
-        // the table may know already; it keeps what it knows.
-        if !plain {
-            out.entry(line).or_insert((keep(&command.name), icon));
-            continue;
-        }
         // A button's name stays; the command's picture wins.
         let name = match out.get(&line) {
             Some(known) if from_tabs.contains(&line) => known.0,

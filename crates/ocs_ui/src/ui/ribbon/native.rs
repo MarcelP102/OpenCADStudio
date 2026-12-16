@@ -489,11 +489,7 @@ fn image_icon(image: Option<&Image>, intern: Intern<'_>) -> Option<IconKind> {
 
 /// The command line `tool` runs, without the cancels in front.
 pub(super) fn run_line(tool: &Tool) -> &str {
-    let mut text = tool.command.trim();
-    while let Some(rest) = text.strip_prefix("^C").or_else(|| text.strip_prefix("^c")) {
-        text = rest;
-    }
-    text
+    crate::ui::cui::xml::plain_line(&tool.command)
 }
 
 /// The text a tool shows: its own, else its command's name.

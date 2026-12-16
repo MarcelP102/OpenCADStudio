@@ -285,6 +285,17 @@ pub fn macro_as_line(macro_: &str) -> Option<String> {
         .then(|| run.rows.join(" "))
 }
 
+/// The command line a macro types once what runs is cancelled: without
+/// the `^C^C` in front and the `_` or `.` of its first word (`^C^C_LINE` →
+/// `LINE`, `^C^C_ZOOM EXTENTS` → `ZOOM EXTENTS`). A transparent `'` stays.
+pub fn plain_line(macro_: &str) -> &str {
+    let mut line = macro_.trim();
+    while let Some(rest) = line.get(..2).filter(|c| c.eq_ignore_ascii_case("^C")) {
+        line = line[rest.len()..].trim_start();
+    }
+    line.trim_start_matches(['_', '.']).trim_end()
+}
+
 /// The command a macro starts, as OCS looks it up: `^C^C_line` → `LINE`,
 /// `'_zoom` → `'ZOOM`.
 pub fn macro_command(macro_: &str) -> Option<String> {

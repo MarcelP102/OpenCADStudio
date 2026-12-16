@@ -12125,7 +12125,6 @@ cui =
     .prop-image-small = Kleine afbeelding
     .prop-image-large = Grote afbeelding
     .prop-cli = Opdrachtnaam
-    .cli-hint = Getypt op de opdrachtregel om deze opdracht uit te voeren. Leeg: de opdracht waarmee de macro begint.
     .pic-title = Gereedschapsafbeelding
     .pic-image = Afbeelding
     .pic-builtin = Ingebouwd
