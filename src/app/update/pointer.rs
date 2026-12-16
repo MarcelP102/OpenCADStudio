@@ -396,7 +396,6 @@ impl OpenCADStudio {
                     return self.update(Message::CommandLine(CommandLineMsg::Finalize));
                 }
                 sel.input.right_click_entered = false;
-                self.menus.menu_bar_popup = None;
                 sel.menu.open(click_pos);
                 drop(sel);
                 self.note_object_menus();

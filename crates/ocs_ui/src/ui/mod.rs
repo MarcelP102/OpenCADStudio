@@ -29,6 +29,7 @@ pub mod popup;
 pub mod properties;
 pub mod read_only;
 pub mod redraw_through;
+pub mod menu_keys;
 pub mod ribbon;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod screen_scale;

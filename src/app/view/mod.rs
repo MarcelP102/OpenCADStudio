@@ -5134,6 +5134,7 @@ impl OpenCADStudio {
             set: &self.ribbon.menu_set,
             diesel: self.menu_diesel(),
             room: self.win_size.1,
+            open: self.menus.menu_bar_open,
         }
     }
 

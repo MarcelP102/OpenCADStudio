@@ -3,6 +3,7 @@
 //! implementation of it.
 
 use crate::ui::cui;
+use crate::ui::menu_keys::Key;
 use crate::ui::message::Message;
 use crate::ui::style::{chrome, kit_metrics as km, text as ui_text};
 use iced::advanced::layout::{self, Layout};
@@ -209,6 +210,9 @@ pub struct MenuContext<'a> {
     pub diesel: Vec<(String, String)>,
     /// The height the menus can hang down in: a longer list ends in More.
     pub room: f32,
+    /// The menu Alt+letter or its key tip opens (index in `set`), once for
+    /// each new number beside it.
+    pub open: Option<(usize, u64)>,
 }
 
 /// The menu bar, one pull-down per menu, as a row across the window.
@@ -230,13 +234,16 @@ fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Messa
         &context.shown_toolbars,
         &context.diesel,
     );
-    let roots = set
+    // The menus on show, by their index in `set`.
+    let mut shown = Vec::new();
+    let (roots, keys): (Vec<_>, Vec<_>) = set
         .menus
         .iter()
         .zip(menus.iter())
         .enumerate()
         .filter(|(_, (def, _))| !context.is_start || start_menu(def))
         .map(|(index, (def, rows))| {
+            shown.push(index);
             let mut extra = Vec::new();
             if def.alias.eq_ignore_ascii_case("mnWindow") && !context.drawings.is_empty() {
                 extra.push(Row::Sep);
@@ -253,23 +260,25 @@ fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Messa
             let rows: Vec<&Row> = rows.iter().chain(&extra).collect();
             // The menu hangs from under its title.
             let top = TITLE_H + 1.0;
-            Item::with_menu(
+            let (menu, keys) = menu(
+                &rows,
+                0.0,
+                rows_within(context.room - top),
+                top,
+                context.room,
+            );
+            let item = Item::with_menu(
                 Title::new(crate::ui::ribbon::menu_title_anchor(
                     index,
                     container(text(shown_title(&def.title)).size(12))
                         .center_y(TITLE_H)
                         .padding([0, 9]),
                 )),
-                menu(
-                    &rows,
-                    0.0,
-                    rows_within(context.room - top),
-                    top,
-                    context.room,
-                ),
-            )
+                menu,
+            );
+            (item, keys)
         })
-        .collect::<Vec<_>>();
+        .unzip();
     // A workspace whose menus are all gone shows no menus; the bar's
     // widget cannot be built without one.
     if roots.is_empty() {
@@ -298,6 +307,10 @@ fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Messa
     // The open menu takes every event, so the redraw is passed on past it:
     // the widgets under it would draw greyed out without it.
     let bar = crate::ui::redraw_through::redraw_through(bar);
+    let open = context
+        .open
+        .and_then(|(index, seq)| Some((shown.iter().position(|&n| n == index)?, seq)));
+    let bar = crate::ui::menu_keys::keyboard(bar, keys, open);
     // Where the menus are, for the keyboard menu (Alt+letter) to open under
     // its title, in the title bar or the row of its own.
     container(crate::ui::wrap_bar::PosReport::new(MENUS_ID, bar))
@@ -331,16 +344,6 @@ fn title_width(label: &str) -> f32 {
     crate::ui::style::text_metrics::width(label, 12.0, false) + 18.0
 }
 
-/// Where the title of menu `index` sits along the bar.
-pub fn menu_x(set: &MenuSet, index: usize, is_start: bool) -> f32 {
-    set.menus
-        .iter()
-        .take(index)
-        .filter(|menu| !is_start || start_menu(menu))
-        .map(|menu| title_width(&shown_title(&menu.title)))
-        .sum()
-}
-
 /// The menu whose (translated) title starts with `letter`, for Alt+letter,
 /// and where its title sits along the bar.
 pub fn menu_for_letter(set: &MenuSet, letter: char, is_start: bool) -> Option<(usize, f32)> {
@@ -366,70 +369,6 @@ pub fn menu_for_letter(set: &MenuSet, letter: char, is_start: bool) -> Option<(u
         x += title_width(&label);
     }
     None
-}
-
-/// Menu `index` as a keyboard-driven shortcut menu: its commands, its
-/// submenus (deeper levels flattened into them), every row with a letter.
-pub fn keyboard_menu(
-    set: &MenuSet,
-    index: usize,
-    aliases: &rustc_hash::FxHashMap<String, String>,
-    shown_toolbars: &[String],
-    diesel: &[(String, String)],
-    open: Option<crate::ui::popup::context_menu::SubmenuId>,
-) -> Option<crate::ui::popup::context_menu::ContextMenu> {
-    use crate::ui::popup::context_menu::{menu_line_item, ContextMenu, MenuRow, SubmenuId};
-    let menus = menu_rows(set, aliases, shown_toolbars, diesel);
-    let rows = menus.get(index)?;
-    fn item(row: &Row) -> Option<crate::ui::popup::context_menu::MenuItem> {
-        let Row::Cmd {
-            icon,
-            label,
-            tail,
-            on_press,
-            key,
-        } = row
-        else {
-            return None;
-        };
-        let line = match on_press.as_deref() {
-            Some(Message::MenuCommand(line)) => Some(line.clone()),
-            _ => None,
-        };
-        let mut item = menu_line_item(label.clone(), line, tail.clone(), *icon);
-        item.mnemonic = *key;
-        Some(item)
-    }
-    fn flatten(rows: &[Row], out: &mut Vec<crate::ui::popup::context_menu::MenuItem>) {
-        for row in rows {
-            match row {
-                Row::Sub(_, inner, _) => flatten(inner, out),
-                _ => out.extend(item(row)),
-            }
-        }
-    }
-    let mut out = Vec::new();
-    for (n, row) in rows.iter().enumerate() {
-        match row {
-            Row::Sep => out.push(MenuRow::Separator),
-            Row::Sub(label, inner, key) => {
-                let id = SubmenuId::MenuBar(n as u16);
-                let mut items = Vec::new();
-                flatten(inner, &mut items);
-                out.push(MenuRow::Submenu {
-                    id,
-                    mnemonic: *key,
-                    label: label.clone(),
-                    icon: None,
-                    items,
-                    open: open == Some(id),
-                });
-            }
-            _ => out.extend(item(row).map(MenuRow::Item)),
-        }
-    }
-    crate::ui::popup::context_menu::give_mnemonics(&mut out);
-    Some(ContextMenu::from_rows(out))
 }
 
 /// The rows of every menu, in `MENUS` order: built again only when the
@@ -650,7 +589,7 @@ fn menu<'a>(
     max: usize,
     top: f32,
     h: f32,
-) -> Menu<'a, Message, Theme, Renderer> {
+) -> (Menu<'a, Message, Theme, Renderer>, Vec<Key>) {
     let (shown, rest) = if rows.len() > max {
         rows.split_at(max - 2)
     } else {
@@ -672,7 +611,7 @@ fn menu<'a>(
         };
         here
     };
-    let mut items: Vec<Item<'a, Message, Theme, Renderer>> = shown
+    let (mut items, mut keys): (Vec<Item<'a, Message, Theme, Renderer>>, Vec<Key>) = shown
         .iter()
         .map(|row| (at(row), row))
         .map(|(row_y, row)| match row {
@@ -681,44 +620,60 @@ fn menu<'a>(
                 label,
                 tail,
                 on_press,
-                ..
-            } => Item::new(entry(
-                *icon,
-                label.clone(),
-                tail.clone(),
-                on_press.as_deref().cloned(),
-                false,
-            )),
-            Row::Sep => Item::new(idle(separator())),
-            Row::Sub(label, rows, _) => {
+                key,
+            } => (
+                Item::new(entry(
+                    *icon,
+                    label.clone(),
+                    tail.clone(),
+                    on_press.as_deref().cloned(),
+                    false,
+                )),
+                Key::Cmd(key.or_else(|| first_letter(label))),
+            ),
+            Row::Sep => (Item::new(idle(separator())), Key::Sep),
+            Row::Sub(label, rows, key) => {
                 let (max, top) = place(row_y, rows.len(), h);
-                Item::with_menu(
-                    entry(None, label.clone(), String::new(), None, true),
-                    menu(
-                        &rows.iter().collect::<Vec<_>>(),
-                        -crate::ui::icons::hairline(),
-                        max,
-                        top,
-                        h,
-                    ),
+                let (sub, sub_keys) = menu(
+                    &rows.iter().collect::<Vec<_>>(),
+                    -crate::ui::icons::hairline(),
+                    max,
+                    top,
+                    h,
+                );
+                (
+                    Item::with_menu(entry(None, label.clone(), String::new(), None, true), sub),
+                    Key::Sub(key.or_else(|| first_letter(label)), sub_keys),
                 )
             }
         })
-        .collect();
+        .unzip();
     if !rest.is_empty() {
         items.push(Item::new(idle(separator())));
+        keys.push(Key::Sep);
         let (max, top) = place(y + km::MENU_SEPARATOR_H, rest.len(), h);
+        let (sub, sub_keys) = menu(rest, -crate::ui::icons::hairline(), max, top, h);
+        keys.push(Key::Sub(first_letter(&more), sub_keys));
         items.push(Item::with_menu(
             entry(None, more, String::new(), None, true),
-            menu(rest, -crate::ui::icons::hairline(), max, top, h),
+            sub,
         ));
     }
     // The rows sit just inside the one-pixel border, with no room above the
     // first or below the last; the menu's edge lines up with its title.
-    Menu::new(items)
+    let menu = Menu::new(items)
         .width(width)
         .padding(crate::ui::icons::hairline())
-        .offset(offset)
+        .offset(offset);
+    (menu, keys)
+}
+
+/// The letter a row without a marked one goes by: its first.
+fn first_letter(label: &str) -> Option<char> {
+    label
+        .chars()
+        .find(|c| c.is_alphanumeric())
+        .and_then(|c| c.to_uppercase().next())
 }
 
 fn rows(
@@ -1063,14 +1018,22 @@ mod tests {
         assert_eq!(title(dimension), "Dimension");
         let (file, _) = super::menu_for_letter(&set, 'f', false).expect("Alt+F");
         let aliases = rustc_hash::FxHashMap::default();
-        let menu = super::keyboard_menu(&set, file, &aliases, &[], &[], None).expect("File");
+        let menus = super::menu_rows(&set, &aliases, &[], &[]);
+        let rows: Vec<&super::Row> = menus[file].iter().collect();
+        let (_, keys) = super::menu(&rows, 0.0, 100, 0.0, 4000.0);
         // Matched by label: the test has no command table to run lines.
         let letter = |label: &str| {
             let label = super::shown_title(label);
-            menu.rows.iter().find_map(|row| match row {
-                MenuRow::Item(item) if item.label == label => item.mnemonic,
-                _ => None,
-            })
+            rows.iter()
+                .zip(&keys)
+                .find_map(|(row, key)| match (row, key) {
+                    (super::Row::Cmd { label: shown, .. }, super::Key::Cmd(letter))
+                        if *shown == label =>
+                    {
+                        *letter
+                    }
+                    _ => None,
+                })
         };
         assert_eq!(letter("Open..."), Some('O'));
         assert_eq!(letter("Plotter Manager..."), Some('M'));
@@ -1089,6 +1052,7 @@ mod tests {
             set: &set,
             diesel: Vec::new(),
             room: 600.0,
+            open: None,
         };
         // In the title bar the menus take their own width, so the rest of
         // the row still moves the window; the row of its own spans it.

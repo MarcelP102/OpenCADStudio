@@ -543,7 +543,6 @@ impl OpenCADStudio {
                     sel.menu.open(p);
                     sel.menu.snap = true;
                     drop(sel);
-                    self.menus.menu_bar_popup = None;
                     return self.unfocus_widgets();
                 }
                 return Task::none();

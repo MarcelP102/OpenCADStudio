@@ -719,16 +719,13 @@ mod menu_keyboard_tests {
         let _ = app.automation_op(r#"{"op":"new"}"#);
         app.prefs.show_menu_bar = true;
         let _ = app.update(Message::Shortcut(ShortcutMsg::Pressed("ALT+F".into())));
-        assert!(app.context_menu_open());
-        let menu = app.current_context_menu();
-        let rows = menu.selectable();
-        assert!(rows.len() > 3);
-        assert!(rows.iter().all(|row| row.mnemonic.is_some()));
-        assert!(rows.iter().any(|row| matches!(&row.action, MenuAction::MenuLine(line)
-            if crate::ui::cui::xml::macro_command(line)
-                .is_some_and(|verb| verb == "NEW" || verb == "QNEW"))));
-        let _ = app.close_context_menu();
-        assert!(app.menus.menu_bar_popup.is_none());
+        let file = app.ribbon.menu_set.menus().iter().position(|menu| {
+            crate::ui::menu_bar::shown_title(&menu.title) == "File"
+        });
+        assert_eq!(app.menus.menu_bar_open, Some((file.expect("File"), 1)));
+        // The next ask is a new one, also for the same menu.
+        let _ = app.update(Message::Shortcut(ShortcutMsg::Pressed("ALT+F".into())));
+        assert_eq!(app.menus.menu_bar_open.map(|(_, seq)| seq), Some(2));
     }
 
     #[test]

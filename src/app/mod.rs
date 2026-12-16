@@ -875,9 +875,9 @@ pub(crate) struct MenuEditing {
     /// The object menus the selection adds to the Edit menu, found when
     /// the menu opens (see `object_menus`).
     pub(super) object_menus: Vec<String>,
-    /// The menu-bar menu Alt+letter opened as a keyboard-driven shortcut
-    /// menu; the shortcut menu shows it instead of its own rows.
-    pub(super) menu_bar_popup: Option<usize>,
+    /// The menu-bar menu Alt+letter or its key tip last asked to open
+    /// (index in the menu set), with a number that grows at each ask.
+    pub(super) menu_bar_open: Option<(usize, u64)>,
 }
 
 
@@ -2801,7 +2801,7 @@ impl OpenCADStudio {
                 context_menu_custom: Default::default(),
                 command_names: crate::app::commands::command_names(),
                 object_menus: Vec::new(),
-                menu_bar_popup: None,
+                menu_bar_open: None,
             },
             interaction_index: InteractionIndexState {
                 active_interaction_index: None,

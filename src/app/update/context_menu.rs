@@ -132,18 +132,6 @@ impl OpenCADStudio {
             .menu
             .ui
             .open_submenu;
-        if let Some(menu) = self.menus.menu_bar_popup.and_then(|index| {
-            crate::ui::menu_bar::keyboard_menu(
-                &self.ribbon.menu_set,
-                index,
-                &self.command_aliases,
-                &self.shown_toolbar_aliases(),
-                &self.menu_diesel(),
-                open,
-            )
-        }) {
-            return menu;
-        }
         if self.tabs[self.active_tab]
             .scene
             .selection
@@ -213,8 +201,8 @@ impl OpenCADStudio {
         }
     }
 
-    /// Alt+letter with the menu bar shown: that menu opens under its title
-    /// as a shortcut menu, driven by arrows, Enter and the row letters.
+    /// Alt+letter with the menu bar shown: that menu of the bar opens,
+    /// driven by the arrows, Enter and the rows' letters.
     pub(in crate::app) fn open_menu_bar_menu(&mut self, letter: char) -> Option<Task<Message>> {
         let i = self.active_tab;
         if !self.prefs.show_menu_bar {
@@ -228,28 +216,14 @@ impl OpenCADStudio {
         Some(self.open_menu_bar_index(index))
     }
 
-    /// The menu bar's menu `index` opens under its title as a shortcut menu.
+    /// The menu bar's menu `index` opens under its title.
     pub(in crate::app) fn open_menu_bar_index(&mut self, index: usize) -> Task<Message> {
-        let i = self.active_tab;
         if !self.prefs.show_menu_bar || index >= self.ribbon.menu_set.menus().len() {
             return Task::none();
         }
-        let x = crate::ui::menu_bar::menu_x(&self.ribbon.menu_set, index, self.tabs[i].is_start);
-        self.menus.menu_bar_popup = Some(index);
-        // The menu opens at the top of the drawing, under its title: the
-        // menus may start after the logo, in the title bar or a row of their
-        // own, and the drawing after a pallet docked on the left.
-        let menus_x = crate::ui::wrap_bar::dropdown_bounds(crate::ui::menu_bar::MENUS_ID)
-            .map_or(0.0, |b| b.x);
-        let viewport_x =
-            crate::ui::wrap_bar::dropdown_bounds(crate::app::view::VIEWPORT_CAPTURE_BOUNDS_ID)
-                .map_or(0.0, |b| b.x);
-        let x = (menus_x + x - viewport_x).max(0.0);
-        let mut sel = self.tabs[i].scene.selection.borrow_mut();
-        sel.menu.open(iced::Point::new(x, 2.0));
-        sel.menu.ui.highlighted = Some(0);
-        drop(sel);
-        self.unfocus_widgets()
+        let seq = self.menus.menu_bar_open.map_or(1, |(_, seq)| seq + 1);
+        self.menus.menu_bar_open = Some((index, seq));
+        Task::none()
     }
 
     /// Close the menu and give the keyboard back to the command line.
@@ -261,7 +235,6 @@ impl OpenCADStudio {
         }
         sel.menu.close();
         drop(sel);
-        self.menus.menu_bar_popup = None;
         self.focus_cmd_input()
     }
 
@@ -310,7 +283,6 @@ impl OpenCADStudio {
             sel.menu.open(at);
             sel.menu.drop = true;
         }
-        self.menus.menu_bar_popup = None;
         self.unfocus_widgets()
     }
 
@@ -405,8 +377,7 @@ impl OpenCADStudio {
             }
             MenuAction::Command(cmd) => self.update(Message::Command(cmd)),
             MenuAction::MenuLine(line) => {
-                self.menus.menu_bar_popup = None;
-                self.update(Message::MenuCommand(line))
+                        self.update(Message::MenuCommand(line))
             }
             MenuAction::Mtp => self.update(Message::Snap(SnapMsg::OverrideMtp)),
             MenuAction::From => self.update(Message::Snap(SnapMsg::OverrideFrom)),
@@ -552,7 +523,6 @@ impl OpenCADStudio {
         if !self.prefs.dyn_input || !has_options || !self.command_line.input.trim().is_empty() {
             return None;
         }
-        self.menus.menu_bar_popup = None;
         let first = {
             let mut sel = self.tabs[i].scene.selection.borrow_mut();
             // Beside the cursor; before the pointer has moved, the corner.
