@@ -8192,6 +8192,560 @@
         </Macro>
       </MenuMacro>
     </MacroGroup>
+    <MacroGroup Name="Other">
+      <MenuMacro UID="vscurrent">
+        <Macro>
+          <Name>Visual Style</Name>
+          <Command>^C^C_VSCURRENT</Command>
+          <Image ID="wireframe"/>
+          <CLICommand>VSCURRENT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="3dalign">
+        <Macro>
+          <Name>3D Align</Name>
+          <Command>^C^C_3DALIGN</Command>
+          <Image ID="modify_align"/>
+          <CLICommand>3DALIGN</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="3dmirror">
+        <Macro>
+          <Name>3D Mirror</Name>
+          <Command>^C^C_3DMIRROR</Command>
+          <Image ID="mirror"/>
+          <CLICommand>3DMIRROR</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="3drotate">
+        <Macro>
+          <Name>3D Rotate</Name>
+          <Command>^C^C_3DROTATE</Command>
+          <Image ID="rotate"/>
+          <CLICommand>3DROTATE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="alignspace">
+        <Macro>
+          <Name>Align Space</Name>
+          <Command>^C^C_ALIGNSPACE</Command>
+          <Image ID="viewport"/>
+          <CLICommand>ALIGNSPACE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="annoscale">
+        <Macro>
+          <Name>Annotation Scale</Name>
+          <Command>^C^C_ANNOSCALE</Command>
+          <Image ID="scale_list"/>
+          <CLICommand>ANNOSCALE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="annoupdate">
+        <Macro>
+          <Name>Update Annotative Objects</Name>
+          <Command>^C^C_ANNOUPDATE</Command>
+          <Image ID="scale_list"/>
+          <CLICommand>ANNOUPDATE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="archive">
+        <Macro>
+          <Name>Archive</Name>
+          <Command>^C^C_ARCHIVE</Command>
+          <Image ID="ui/file_export"/>
+          <CLICommand>ARCHIVE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="arctext">
+        <Macro>
+          <Name>Arc Text</Name>
+          <Command>^C^C_ARCTEXT</Command>
+          <Image ID="text"/>
+          <CLICommand>ARCTEXT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="attredef">
+        <Macro>
+          <Name>Redefine Attributes</Name>
+          <Command>^C^C_ATTREDEF</Command>
+          <Image ID="attman"/>
+          <CLICommand>ATTREDEF</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="barray">
+        <Macro>
+          <Name>Array Action</Name>
+          <Command>^C^C_BARRAY</Command>
+          <Image ID="ui/bolt"/>
+          <CLICommand>BARRAY</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="bauthorpaletteclose">
+        <Macro>
+          <Name>Close Authoring Palettes</Name>
+          <Command>^C^C_BAUTHORPALETTECLOSE</Command>
+          <Image ID="authoring_palettes"/>
+          <CLICommand>BAUTHORPALETTECLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="blockspaletteclose">
+        <Macro>
+          <Name>Close Blocks Palette</Name>
+          <Command>^C^C_BLOCKSPALETTECLOSE</Command>
+          <Image ID="blocks/insert"/>
+          <CLICommand>BLOCKSPALETTECLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="bparameter">
+        <Macro>
+          <Name>Parameter</Name>
+          <Command>^C^C_BPARAMETER</Command>
+          <Image ID="constrain/parameters"/>
+          <CLICommand>BPARAMETER</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="btable">
+        <Macro>
+          <Name>Block Table</Name>
+          <Command>^C^C_BTABLE</Command>
+          <Image ID="table"/>
+          <CLICommand>BTABLE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="cal">
+        <Macro>
+          <Name>Calculator</Name>
+          <Command>^C^C_CAL</Command>
+          <Image ID="quickcalc/quickcalc"/>
+          <CLICommand>CAL</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="chprop">
+        <Macro>
+          <Name>Change Properties</Name>
+          <Command>^C^C_CHPROP</Command>
+          <Image ID="properties"/>
+          <CLICommand>CHPROP</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="countclose">
+        <Macro>
+          <Name>Close Count</Name>
+          <Command>^C^C_COUNTCLOSE</Command>
+          <Image ID="count_list"/>
+          <CLICommand>COUNTCLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dblist">
+        <Macro>
+          <Name>Database List</Name>
+          <Command>^C^C_DBLIST</Command>
+          <Image ID="ui/list"/>
+          <CLICommand>DBLIST</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dgnadjust">
+        <Macro>
+          <Name>DGN Adjust</Name>
+          <Command>^C^C_DGNADJUST</Command>
+          <Image ID="xadjust"/>
+          <CLICommand>DGNADJUST</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dgnclip">
+        <Macro>
+          <Name>DGN Clip</Name>
+          <Command>^C^C_DGNCLIP</Command>
+          <Image ID="xclip"/>
+          <CLICommand>DGNCLIP</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dwfadjust">
+        <Macro>
+          <Name>DWF Adjust</Name>
+          <Command>^C^C_DWFADJUST</Command>
+          <Image ID="xadjust"/>
+          <CLICommand>DWFADJUST</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dwfclip">
+        <Macro>
+          <Name>DWF Clip</Name>
+          <Command>^C^C_DWFCLIP</Command>
+          <Image ID="xclip"/>
+          <CLICommand>DWFCLIP</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dwgunits">
+        <Macro>
+          <Name>Drawing Units</Name>
+          <Command>^C^C_DWGUNITS</Command>
+          <Image ID="ui/gear"/>
+          <CLICommand>DWGUNITS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="exportdwf">
+        <Macro>
+          <Name>Export DWF</Name>
+          <Command>^C^C_EXPORTDWF</Command>
+          <Image ID="ui/file_export"/>
+          <CLICommand>EXPORTDWF</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="exportstep">
+        <Macro>
+          <Name>Export STEP</Name>
+          <Command>^C^C_EXPORTSTEP</Command>
+          <Image ID="ui/file_export"/>
+          <CLICommand>EXPORTSTEP</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="exportstl">
+        <Macro>
+          <Name>Export STL</Name>
+          <Command>^C^C_EXPORTSTL</Command>
+          <Image ID="ui/file_export"/>
+          <CLICommand>EXPORTSTL</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="exportsvg">
+        <Macro>
+          <Name>Export SVG</Name>
+          <Command>^C^C_EXPORTSVG</Command>
+          <Image ID="ui/file_export"/>
+          <CLICommand>EXPORTSVG</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="externalreferencesclose">
+        <Macro>
+          <Name>Close External References</Name>
+          <Command>^C^C_EXTERNALREFERENCESCLOSE</Command>
+          <Image ID="blocks/insert"/>
+          <CLICommand>EXTERNALREFERENCESCLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="fbxexport">
+        <Macro>
+          <Name>Export FBX</Name>
+          <Command>^C^C_FBXEXPORT</Command>
+          <Image ID="ui/file_export"/>
+          <CLICommand>FBXEXPORT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="filespaletteclose">
+        <Macro>
+          <Name>Close Files Palette</Name>
+          <Command>^C^C_FILESPALETTECLOSE</Command>
+          <Image ID="ui/folder_tree"/>
+          <CLICommand>FILESPALETTECLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="flatten">
+        <Macro>
+          <Name>Flatten</Name>
+          <Command>^C^C_FLATTEN</Command>
+          <Image ID="model/flatshot"/>
+          <CLICommand>FLATTEN</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="geometrycleanupclose">
+        <Macro>
+          <Name>Close Geometry Cleanup</Name>
+          <Command>^C^C_GEOMETRYCLEANUPCLOSE</Command>
+          <Image ID="geometry_cleanup"/>
+          <CLICommand>GEOMETRYCLEANUPCLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="imageembed">
+        <Macro>
+          <Name>Embed Image</Name>
+          <Command>^C^C_IMAGEEMBED</Command>
+          <Image ID="underlay_layers"/>
+          <CLICommand>IMAGEEMBED</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="isodraft">
+        <Macro>
+          <Name>Isometric Drafting</Name>
+          <Command>^C^C_ISODRAFT</Command>
+          <Image ID="ui/snap"/>
+          <CLICommand>ISODRAFT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="isoplane">
+        <Macro>
+          <Name>Isometric Plane</Name>
+          <Command>^C^C_ISOPLANE</Command>
+          <Image ID="ui/snap"/>
+          <CLICommand>ISOPLANE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="layoutmanager">
+        <Macro>
+          <Name>Layout Manager</Name>
+          <Command>^C^C_LAYOUTMANAGER</Command>
+          <Image ID="layout_tabs"/>
+          <CLICommand>LAYOUTMANAGER</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="laytrans">
+        <Macro>
+          <Name>Layer Translator</Name>
+          <Command>^C^C_LAYTRANS</Command>
+          <Image ID="layers/panel"/>
+          <CLICommand>LAYTRANS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="mspace">
+        <Macro>
+          <Name>Model Space</Name>
+          <Command>^C^C_MSPACE</Command>
+          <Image ID="viewport"/>
+          <CLICommand>MSPACE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="mvsetup">
+        <Macro>
+          <Name>Viewport Setup</Name>
+          <Command>^C^C_MVSETUP</Command>
+          <Image ID="viewport"/>
+          <CLICommand>MVSETUP</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="namedselclose">
+        <Macro>
+          <Name>Close Selection Sets</Name>
+          <Command>^C^C_NAMEDSELCLOSE</Command>
+          <Image ID="blocks/select_objects"/>
+          <CLICommand>NAMEDSELCLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="oops">
+        <Macro>
+          <Name>Oops</Name>
+          <Command>^C^C_OOPS</Command>
+          <Image ID="ui/undo"/>
+          <CLICommand>OOPS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="parametersclose">
+        <Macro>
+          <Name>Close Parameters Manager</Name>
+          <Command>^C^C_PARAMETERSCLOSE</Command>
+          <Image ID="constrain/parameters"/>
+          <CLICommand>PARAMETERSCLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="plotstyleeditor">
+        <Macro>
+          <Name>Plot Style Editor</Name>
+          <Command>^C^C_PLOTSTYLEEDITOR</Command>
+          <Image ID="pagesetup"/>
+          <CLICommand>PLOTSTYLEEDITOR</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pointcloudmanager">
+        <Macro>
+          <Name>Point Cloud Manager</Name>
+          <Command>^C^C_POINTCLOUDMANAGER</Command>
+          <Image ID="pc_attach"/>
+          <CLICommand>POINTCLOUDMANAGER</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pointcloudmanagerclose">
+        <Macro>
+          <Name>Close Point Cloud Manager</Name>
+          <Command>^C^C_POINTCLOUDMANAGERCLOSE</Command>
+          <Image ID="pc_attach"/>
+          <CLICommand>POINTCLOUDMANAGERCLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="psetupin">
+        <Macro>
+          <Name>Import Page Setups</Name>
+          <Command>^C^C_PSETUPIN</Command>
+          <Image ID="pagesetup"/>
+          <CLICommand>PSETUPIN</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pspace">
+        <Macro>
+          <Name>Paper Space</Name>
+          <Command>^C^C_PSPACE</Command>
+          <Image ID="viewport"/>
+          <CLICommand>PSPACE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="saveall">
+        <Macro>
+          <Name>Save All</Name>
+          <Command>^C^C_SAVEALL</Command>
+          <Image ID="ui/save"/>
+          <CLICommand>SAVEALL</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="select">
+        <Macro>
+          <Name>Select</Name>
+          <Command>^C^C_SELECT</Command>
+          <Image ID="blocks/select_objects"/>
+          <CLICommand>SELECT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="sheetsethide">
+        <Macro>
+          <Name>Close Sheet Set Manager</Name>
+          <Command>^C^C_SHEETSETHIDE</Command>
+          <Image ID="sheetset"/>
+          <CLICommand>SHEETSETHIDE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="splinefit">
+        <Macro>
+          <Name>Spline Fit</Name>
+          <Command>^C^C_SPLINEFIT</Command>
+          <Image ID="spline"/>
+          <CLICommand>SPLINEFIT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="syncpviewports">
+        <Macro>
+          <Name>Synchronize Viewports</Name>
+          <Command>^C^C_SYNCPVIEWPORTS</Command>
+          <Image ID="vports_restore"/>
+          <CLICommand>SYNCPVIEWPORTS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="tcase">
+        <Macro>
+          <Name>Change Text Case</Name>
+          <Command>^C^C_TCASE</Command>
+          <Image ID="text"/>
+          <CLICommand>TCASE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="tcircle">
+        <Macro>
+          <Name>Enclose Text</Name>
+          <Command>^C^C_TCIRCLE</Command>
+          <Image ID="circle/circle_cr"/>
+          <CLICommand>TCIRCLE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="tcount">
+        <Macro>
+          <Name>Number Text</Name>
+          <Command>^C^C_TCOUNT</Command>
+          <Image ID="text"/>
+          <CLICommand>TCOUNT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="textfit">
+        <Macro>
+          <Name>Fit Text</Name>
+          <Command>^C^C_TEXTFIT</Command>
+          <Image ID="text"/>
+          <CLICommand>TEXTFIT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="textmask">
+        <Macro>
+          <Name>Mask Text</Name>
+          <Command>^C^C_TEXTMASK</Command>
+          <Image ID="wipeout"/>
+          <CLICommand>TEXTMASK</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="texttoback">
+        <Macro>
+          <Name>Text to Back</Name>
+          <Command>^C^C_TEXTTOBACK</Command>
+          <Image ID="modify_draworder"/>
+          <CLICommand>TEXTTOBACK</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="toolpalettesclose">
+        <Macro>
+          <Name>Close Tool Palettes</Name>
+          <Command>^C^C_TOOLPALETTESCLOSE</Command>
+          <Image ID="tool_palettes"/>
+          <CLICommand>TOOLPALETTESCLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="underlay">
+        <Macro>
+          <Name>Underlay</Name>
+          <Command>^C^C_UNDERLAY</Command>
+          <Image ID="pdf_attach"/>
+          <CLICommand>UNDERLAY</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="xref">
+        <Macro>
+          <Name>External References</Name>
+          <Command>^C^C_XREF</Command>
+          <Image ID="blocks/insert"/>
+          <CLICommand>XREF</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="xreload">
+        <Macro>
+          <Name>Reload References</Name>
+          <Command>^C^C_XRELOAD</Command>
+          <Image ID="rotate"/>
+          <CLICommand>XRELOAD</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="zs">
+        <Macro>
+          <Name>Zoom Scale</Name>
+          <Command>^C^C_ZS</Command>
+          <Image ID="zoom_ext"/>
+          <CLICommand>ZS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="bmpout">
+        <Macro>
+          <Name>Export BMP</Name>
+          <Command>^C^C_BMPOUT</Command>
+          <Image ID="ui/file_export"/>
+          <CLICommand>BMPOUT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="jpgout">
+        <Macro>
+          <Name>Export JPEG</Name>
+          <Command>^C^C_JPGOUT</Command>
+          <Image ID="ui/file_export"/>
+          <CLICommand>JPGOUT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pngout">
+        <Macro>
+          <Name>Export PNG</Name>
+          <Command>^C^C_PNGOUT</Command>
+          <Image ID="ui/file_export"/>
+          <CLICommand>PNGOUT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="tifout">
+        <Macro>
+          <Name>Export TIFF</Name>
+          <Command>^C^C_TIFOUT</Command>
+          <Image ID="ui/file_export"/>
+          <CLICommand>TIFOUT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="bpropertiestable">
+        <Macro>
+          <Name>Block Properties Table</Name>
+          <Command>^C^C_BPROPERTIESTABLE</Command>
+          <Image ID="table"/>
+          <CLICommand>BPROPERTIESTABLE</CLICommand>
+        </Macro>
+      </MenuMacro>
+    </MacroGroup>
     <MenuRoot>
       <AcceleratorRoot>
         <MenuAccelerator>

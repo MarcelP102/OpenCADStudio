@@ -12,11 +12,13 @@
 //!    command line wins over an earlier one, its first word and its own id
 //!    are kept as first given;
 //! 2. the slide-out tools of those panels;
-//! 3. every other command of `main.cui` with a picture;
+//! 3. every other command of `main.cui` with a picture, by the command its
+//!    macro starts (`^C^C_LAYER` is `LAYER`);
 //! 4. the system variables, with the `VAR` badge;
-//! 5. the synonyms, sub-command variants and `-` forms
-//!    (`registry::COMMAND_ICON_ALIASES`), and the default command aliases,
-//!    as the command they stand for.
+//! 5. the default command aliases (`assets/ocad.pgp`), as the command they
+//!    stand for, also when that is an alias itself.
+//!
+//! A `-` form shows the picture of its command (see [`command_icon`]).
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -161,6 +163,25 @@ fn ribbon_command_ids(file: &CuiFile) -> std::collections::HashSet<&str> {
     out
 }
 
+/// The upper-case command line of a macro, and whether it was given as
+/// is. A macro that cancels first and names one command (`^C^C_LAYER`)
+/// gives that command (`LAYER`); one with more in it, a transparent or a
+/// command-line form gives none.
+fn command_line_of(macro_: &str) -> Option<(String, bool)> {
+    let line = macro_.trim();
+    let mut rest = line;
+    while rest.get(..2).is_some_and(|c| c.eq_ignore_ascii_case("^C")) {
+        rest = &rest[2..];
+    }
+    let rest = rest.trim_start_matches(['_', '.']);
+    let plain = rest.len() == line.len();
+    let single = !rest.contains([' ', ';', '\\', '^']);
+    if rest.is_empty() || rest.starts_with(['\'', '-', '^']) || (!plain && !single) {
+        return None;
+    }
+    Some((rest.to_ascii_uppercase(), plain))
+}
+
 /// The table `file` (the shipped customization file) gives; its ribbon
 /// panels are read as converted once (`native::shipped`).
 fn build(file: &CuiFile) -> HashMap<String, Entry> {
@@ -198,11 +219,15 @@ fn build(file: &CuiFile) -> HashMap<String, Entry> {
         let Some(icon) = picture(command.small.as_ref()) else {
             continue;
         };
-        let line = command.macro_.trim();
-        if line.is_empty() || line.starts_with(['^', '_', '.', '\'', '-']) {
+        let Some((line, plain)) = command_line_of(&command.macro_) else {
+            continue;
+        };
+        // A command started from scratch (`^C^C_LAYER`) names a command
+        // the table may know already; it keeps what it knows.
+        if !plain {
+            out.entry(line).or_insert((keep(&command.name), icon));
             continue;
         }
-        let line = line.to_ascii_uppercase();
         // A button's name stays; the command's picture wins.
         let name = match out.get(&line) {
             Some(known) if from_tabs.contains(&line) => known.0,
@@ -216,14 +241,13 @@ fn build(file: &CuiFile) -> HashMap<String, Entry> {
             IconKind::Svg(crate::modules::registry::SYSVAR_ICON),
         ));
     }
-    for &(alias, target) in crate::modules::registry::COMMAND_ICON_ALIASES {
-        if let Some(entry) = out.get(target).copied() {
-            out.entry(alias.to_string()).or_insert(entry);
-        }
-    }
-    for (alias, target) in crate::command::aliases::default_alias_rows() {
-        if let Some(entry) = out.get(&target).copied() {
-            out.entry(alias).or_insert(entry);
+    // Twice: an alias of an alias gets its picture the second time.
+    let aliases = crate::command::aliases::default_alias_rows();
+    for _ in 0..2 {
+        for (alias, target) in &aliases {
+            if let Some(entry) = out.get(target).copied() {
+                out.entry(alias.clone()).or_insert(entry);
+            }
         }
     }
     out

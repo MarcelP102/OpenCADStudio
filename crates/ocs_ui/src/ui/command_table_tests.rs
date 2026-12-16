@@ -263,3 +263,22 @@ fn quad_menu_commands_have_icons() {
         assert!(options > 0, "no split tool has options");
     }
 }
+
+/// A command of `main.cui` that cancels first names the command it starts;
+/// one with more in it names none.
+#[test]
+fn a_macro_gives_the_command_it_starts() {
+    assert_eq!(command_line_of("^C^C_LAYER"), Some(("LAYER".into(), false)));
+    assert_eq!(
+        command_line_of("ZOOM EXTENTS"),
+        Some(("ZOOM EXTENTS".into(), true))
+    );
+    assert_eq!(command_line_of("^C^C_ZOOM;_E"), None);
+    assert_eq!(command_line_of("'_PAN"), None);
+    assert_eq!(command_line_of("_-LAYER"), None);
+    assert!(command_icon("REGEN").is_some());
+    assert!(
+        command_icon("RECTANGLE").is_some(),
+        "an alias of the shipped file"
+    );
+}
