@@ -220,11 +220,21 @@ impl OpenCADStudio {
         if !self.prefs.show_menu_bar {
             return None;
         }
-        let (index, x) = crate::ui::menu_bar::menu_for_letter(
+        let (index, _) = crate::ui::menu_bar::menu_for_letter(
             &self.ribbon.menu_set,
             letter,
             self.tabs[i].is_start,
         )?;
+        Some(self.open_menu_bar_index(index))
+    }
+
+    /// The menu bar's menu `index` opens under its title as a shortcut menu.
+    pub(in crate::app) fn open_menu_bar_index(&mut self, index: usize) -> Task<Message> {
+        let i = self.active_tab;
+        if !self.prefs.show_menu_bar || index >= self.ribbon.menu_set.menus().len() {
+            return Task::none();
+        }
+        let x = crate::ui::menu_bar::menu_x(&self.ribbon.menu_set, index, self.tabs[i].is_start);
         self.menus.menu_bar_popup = Some(index);
         // The menu opens at the top of the drawing, under its title: the
         // menus may start after the logo, in the title bar or a row of their
@@ -239,7 +249,7 @@ impl OpenCADStudio {
         sel.menu.open(iced::Point::new(x, 2.0));
         sel.menu.ui.highlighted = Some(0);
         drop(sel);
-        Some(self.unfocus_widgets())
+        self.unfocus_widgets()
     }
 
     /// Close the menu and give the keyboard back to the command line.

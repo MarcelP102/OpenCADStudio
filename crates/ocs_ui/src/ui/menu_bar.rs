@@ -234,8 +234,9 @@ fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Messa
         .menus
         .iter()
         .zip(menus.iter())
-        .filter(|(def, _)| !context.is_start || start_menu(def))
-        .map(|(def, rows)| {
+        .enumerate()
+        .filter(|(_, (def, _))| !context.is_start || start_menu(def))
+        .map(|(index, (def, rows))| {
             let mut extra = Vec::new();
             if def.alias.eq_ignore_ascii_case("mnWindow") && !context.drawings.is_empty() {
                 extra.push(Row::Sep);
@@ -253,11 +254,12 @@ fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Messa
             // The menu hangs from under its title.
             let top = TITLE_H + 1.0;
             Item::with_menu(
-                Title::new(
+                Title::new(crate::ui::ribbon::menu_title_anchor(
+                    index,
                     container(text(shown_title(&def.title)).size(12))
                         .center_y(TITLE_H)
                         .padding([0, 9]),
-                ),
+                )),
                 menu(
                     &rows,
                     0.0,
@@ -327,6 +329,16 @@ pub fn menus_width(set: &MenuSet, is_start: bool) -> f32 {
 /// One menu title's width: its text and the padding on both sides.
 fn title_width(label: &str) -> f32 {
     crate::ui::style::text_metrics::width(label, 12.0, false) + 18.0
+}
+
+/// Where the title of menu `index` sits along the bar.
+pub fn menu_x(set: &MenuSet, index: usize, is_start: bool) -> f32 {
+    set.menus
+        .iter()
+        .take(index)
+        .filter(|menu| !is_start || start_menu(menu))
+        .map(|menu| title_width(&shown_title(&menu.title)))
+        .sum()
 }
 
 /// The menu whose (translated) title starts with `letter`, for Alt+letter,

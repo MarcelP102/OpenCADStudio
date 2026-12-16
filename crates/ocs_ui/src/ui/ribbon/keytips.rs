@@ -105,6 +105,10 @@ pub(super) struct State {
     typed: String,
     /// The command line had the focus when the tips opened.
     refocus: bool,
+    /// The ribbon is open: its tabs and the Quick Access Toolbar get codes.
+    ribbon: bool,
+    /// The menu bar shows: its menus get codes beside the tabs'.
+    menus: bool,
 }
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -135,6 +139,19 @@ const COLLAPSED_PREFIX: &str = "panel:";
 
 pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
+}
+
+/// The anchor of the menu bar's `index`th menu title.
+pub fn menu_anchor(index: usize) -> String {
+    format!("menu:{index}")
+}
+
+/// Record the bounds of the menu bar's `index`th title while key tips show.
+pub fn menu_title_anchor<'a>(
+    index: usize,
+    el: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    anchor_with(|| menu_anchor(index), el)
 }
 
 /// Record `el`'s bounds under `id` while key tips show.
@@ -533,6 +550,12 @@ impl Ribbon {
     }
 
     pub fn show_keytips(&mut self, refocus: bool) {
+        self.show_keytips_on(refocus, true, false);
+    }
+
+    /// Key tips on the ribbon (when `ribbon`) and the menu bar's menus
+    /// (when `menus`).
+    pub fn show_keytips_on(&mut self, refocus: bool, ribbon: bool, menus: bool) {
         self.close_dropdown();
         self.collapsed_open = None;
         self.keytips = Some(State {
@@ -540,6 +563,8 @@ impl Ribbon {
             path: Vec::new(),
             typed: String::new(),
             refocus,
+            ribbon,
+            menus,
         });
         ACTIVE.store(true, Ordering::Relaxed);
         // Bounds reported before now belong to an earlier frame.
@@ -630,12 +655,62 @@ impl Ribbon {
             return Vec::new();
         };
         if state.top {
-            return self.tab_tips();
+            let mut tips = if state.ribbon {
+                self.tab_tips()
+            } else {
+                Vec::new()
+            };
+            if state.menus {
+                let menus = self.menu_tips(&tips);
+                tips.extend(menus);
+            }
+            return tips;
         }
         if let Some(open) = self.open_dropdown.as_deref() {
             return self.item_tips(self.active, open);
         }
         self.module_tips(self.active)
+    }
+
+    /// The menu bar's menus: each its marked letter, or where a tab or a
+    /// Quick Access item already has that code (or one starting with it),
+    /// that letter with another of its title, else another free code.
+    fn menu_tips(&self, others: &[Tip]) -> Vec<Tip> {
+        let mut taken: Vec<String> = others.iter().filter_map(|t| t.code.clone()).collect();
+        let free = |code: &str, taken: &[String]| {
+            !taken
+                .iter()
+                .any(|t| t == code || t.starts_with(code) || code.starts_with(t.as_str()))
+        };
+        let mut tips = Vec::new();
+        for (index, menu) in self.menu_set.menus().iter().enumerate() {
+            let shown = crate::ui::menu_bar::shown_title(&menu.title).to_uppercase();
+            let letters: Vec<char> = shown.chars().filter(|c| c.is_alphanumeric()).collect();
+            let Some(first) = crate::ui::menu_bar::access_letter(&menu.title, &shown)
+                .or_else(|| letters.first().copied())
+            else {
+                continue;
+            };
+            let mut candidates = vec![first.to_string()];
+            candidates.extend(
+                letters
+                    .iter()
+                    .filter(|c| **c != first)
+                    .map(|c| format!("{first}{c}")),
+            );
+            let code = candidates
+                .into_iter()
+                .find(|c| free(c, &taken))
+                .unwrap_or_else(|| made_code(&shown, &taken));
+            taken.push(code.clone());
+            tips.push(Tip {
+                anchor: menu_anchor(index),
+                target: menu.alias.clone().into(),
+                code: Some(code),
+                action: Action::Run(Message::Ribbon(RibbonMsg::OpenMenuBarMenu(index))),
+            });
+        }
+        tips
     }
 
     fn tab_tips(&self) -> Vec<Tip> {
@@ -1408,7 +1483,7 @@ fn pill_candidates(
     let corner = |x: f32, y: f32| Point::new(x + width / 2.0, y + PILL_H / 2.0);
     let left_corner = |x: f32, y: f32| Point::new(x - width / 2.0, y + PILL_H / 2.0);
     let label = fresh_bounds(&label_id(anchor));
-    if anchor.starts_with("tab:") {
+    if anchor.starts_with("tab:") || anchor.starts_with("menu:") {
         return vec![Point::new(
             b.center_x(),
             b.y + b.height - 4.0 + PILL_H / 2.0,
@@ -1591,6 +1666,32 @@ mod tests {
         anchors.sort_unstable();
         anchors.dedup();
         assert_eq!(anchors.len(), tips.len());
+    }
+
+    /// With the menu bar on, Alt gives each menu a code too: its marked
+    /// letter, or another free one where a tab has it (Help beside Draw's
+    /// H), and no two codes are the same.
+    #[test]
+    fn the_menus_get_codes_that_do_not_clash_with_the_tabs() {
+        let mut ribbon = Ribbon::new();
+        ribbon.menu_set = crate::ui::menu_bar::MenuSet::new(crate::ui::cui::main_cui(), 0);
+        ribbon.show_keytips_on(false, true, true);
+        let tips = ribbon.keytip_list();
+        let code = |alias: &str| {
+            tips.iter()
+                .find(|t| t.anchor.starts_with("menu:") && t.target.eq_ignore_ascii_case(alias))
+                .and_then(|t| t.code.clone())
+        };
+        assert_eq!(code("mnFile").as_deref(), Some("F"));
+        let help = code("mnHelp").expect("Help has a code");
+        // Draw keeps H; Help takes a free letter of its title.
+        assert_ne!(help, "H");
+        assert!(help.chars().all(|c| "HELP".contains(c)), "{help}");
+        let codes: Vec<&str> = tips.iter().filter_map(|t| t.code.as_deref()).collect();
+        for (n, c) in codes.iter().enumerate() {
+            assert!(!codes[n + 1..].contains(c), "{c} twice");
+        }
+        ribbon.hide_keytips();
     }
 
     /// The lists, boxes and launchers take their codes from the shipped

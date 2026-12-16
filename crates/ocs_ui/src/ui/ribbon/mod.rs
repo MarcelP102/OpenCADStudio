@@ -45,6 +45,7 @@ mod app_menu;
 mod collapse;
 mod floating;
 mod keytips;
+pub use keytips::menu_title_anchor;
 pub use keytips::text_width;
 mod layout;
 mod locate;
@@ -3597,6 +3598,8 @@ pub enum RibbonMsg {
     TextHeight(String),
     TextHeightSubmit,
     TextHeightFocus,
+    /// The menu bar's `n`th menu opens under its title, from its key tip.
+    OpenMenuBarMenu(usize),
     /// Annotate > Text slide-out: TEXTLAYER picked (empty: Use Current).
     TextLayer(String),
     /// Annotate > Dimensions: DIMLAYER picked (empty: Use Current).
