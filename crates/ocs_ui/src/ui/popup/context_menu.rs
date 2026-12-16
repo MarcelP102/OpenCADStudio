@@ -201,6 +201,8 @@ pub enum MenuRow {
     Submenu {
         id: SubmenuId,
         label: String,
+        /// The letter that opens it; `None`: its label's first.
+        mnemonic: Option<char>,
         icon: Option<MenuIcon>,
         items: Vec<MenuItem>,
         open: bool,
@@ -247,14 +249,17 @@ impl ContextMenu {
                     items,
                     open,
                     label,
+                    mnemonic,
                     ..
                 } => {
                     out.push(Selectable {
                         action: MenuAction::ToggleSubmenu(*id),
-                        mnemonic: label
-                            .chars()
-                            .find(|c| c.is_alphanumeric())
-                            .and_then(|c| c.to_uppercase().next()),
+                        mnemonic: mnemonic.or_else(|| {
+                            label
+                                .chars()
+                                .find(|c| c.is_alphanumeric())
+                                .and_then(|c| c.to_uppercase().next())
+                        }),
                         enabled: !items.is_empty(),
                         header: Some(*id),
                     });
@@ -541,6 +546,7 @@ fn recent_input_submenu(items: Vec<MenuItem>, open_submenu: Option<SubmenuId>) -
     MenuRow::Submenu {
         id: SubmenuId::RecentInput,
         label: t!("Recent Input").into_owned(),
+        mnemonic: None,
         icon: None,
         items,
         open: open_submenu == Some(SubmenuId::RecentInput),

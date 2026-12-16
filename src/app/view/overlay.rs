@@ -2099,6 +2099,7 @@ pub(super) fn viewport_context_menu_overlay(
                 icon,
                 items: children,
                 open,
+                ..
             } => {
                 let is_hl = highlighted == Some(sel_idx);
                 let enabled = !children.is_empty();

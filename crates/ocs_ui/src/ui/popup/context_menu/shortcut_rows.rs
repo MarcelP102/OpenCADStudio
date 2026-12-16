@@ -125,6 +125,7 @@ impl Build<'_> {
                         .map(|snap| self.flat_items(snap))
                         .unwrap_or_default();
                     rows.push(MenuRow::Submenu {
+                        mnemonic: None,
                         id: SubmenuId::SnapOverrides,
                         label: t!("Snap Overrides").into_owned(),
                         icon: None,
@@ -225,6 +226,7 @@ impl Build<'_> {
         }
         if macro_ == "FILTER" && !saved_filters.is_empty() {
             rows.push(MenuRow::Submenu {
+                mnemonic: None,
                 id: SubmenuId::SavedFilters,
                 label: t!("Apply saved filter").into_owned(),
                 icon: None,
@@ -252,11 +254,11 @@ impl Build<'_> {
             ),
             _ => (SubmenuId::Cui(n), None),
         };
+        let (label, mnemonic) = label_of(&sub.title);
         MenuRow::Submenu {
             id,
-            label: crate::ui::toolbars::button::title(&cui::command::plain_name(
-                &cui::xml::without_diesel(&sub.title),
-            )),
+            label,
+            mnemonic,
             icon,
             items: self.flat_items(sub),
             open: self.open == Some(id),

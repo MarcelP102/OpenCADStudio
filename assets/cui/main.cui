@@ -9419,123 +9419,138 @@
       <PopMenuRoot>
         <PopMenu UID="mnFile">
           <Alias>POP1</Alias>
-          <Name>File</Name>
+          <Name>&amp;File</Name>
           <PopMenuItem>
+            <NameRef>&amp;New</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="new"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>New &amp;Sheet Set...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="newsheetset"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Open...</NameRef>
+            <NameRef>&amp;Open...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="open"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Open S&amp;heet Set...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="opensheetset"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Load Markup Set...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="markup"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Close</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="close"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
-            <NameRef>Import...</NameRef>
+            <NameRef>&amp;Import...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="import"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Attach...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="attach"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Save</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="qsave"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Save As...</NameRef>
+            <NameRef>&amp;Save As...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="saveas"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Export</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="export"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>S&amp;TL Out...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="stlout"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>E&amp;xport STEP AP214</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="stepout"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>eTransmit/&amp;Upload...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="etransmit"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
-            <NameRef>Page Setup Manager...</NameRef>
+            <NameRef>&amp;Page Setup Manager...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="pagesetup"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Plotter &amp;Manager...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="plottermanager"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Plotst&amp;yle Manager...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="stylesmanager"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>P&amp;rint Preview...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="preview"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Plot...</NameRef>
+            <NameRef>&amp;Plot...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="plot"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Publish...</NameRef>
+            <NameRef>Pu&amp;blish...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="publish"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>MultiPlot (Model Space)...</NameRef>
+            <NameRef>&amp;MultiPlot (Model Space)...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="multiplot"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;View Plot Details...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="viewplotdetails"/>
             </MenuItem>
@@ -9543,17 +9558,20 @@
           <PopMenuItem IsSeparator="true"/>
           <PopMenuRef pUID="mnFileDrawingUtilities"/>
           <PopMenuItem>
+            <NameRef>&amp;Send...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="send"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Dra&amp;wing Properties</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dwgprops"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Exit</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="quit"/>
             </MenuItem>
@@ -9561,89 +9579,102 @@
         </PopMenu>
         <PopMenu UID="mnEdit">
           <Alias>POP2</Alias>
-          <Name>Edit</Name>
+          <Name>&amp;Edit</Name>
           <PopMenuItem>
+            <NameRef>&amp;Undo</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="u"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Redo</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="mredo"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Cut</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="cutclip_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>C&amp;opy</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="copyclip_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Copy &amp;with Base Point</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="copybase"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Cut with &amp;Base Point</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="cutbase"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Copy &amp;Link</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="copylink"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Paste</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="pasteclip_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Paste &amp;as Block</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="pasteblock_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Paste as &amp;Hyperlink</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="pasteashyperlink_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Paste &amp;to Original Coordinates</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="pasteorig_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Paste Special...</NameRef>
+            <NameRef>Paste &amp;Special...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="pastespec_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
-            <NameRef>Clear</NameRef>
+            <NameRef>Cl&amp;ear</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="erase_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Select All</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ai_selall"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>L&amp;inks...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="olelinks"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Find...</NameRef>
+            <NameRef>&amp;Find...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="find"/>
             </MenuItem>
@@ -9651,18 +9682,21 @@
         </PopMenu>
         <PopMenu UID="mnView">
           <Alias>POP3</Alias>
-          <Name>View</Name>
+          <Name>&amp;View</Name>
           <PopMenuItem>
+            <NameRef>&amp;Redraw All</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="redrawall"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>R&amp;egen</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="regen"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Regen &amp;All</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="regenall"/>
             </MenuItem>
@@ -9672,6 +9706,7 @@
           <PopMenuRef pUID="mnViewPan"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Clean Screen</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="cleanscreen"/>
             </MenuItem>
@@ -9679,18 +9714,20 @@
           <PopMenuItem IsSeparator="true"/>
           <PopMenuRef pUID="mnViewViewports"/>
           <PopMenuItem>
-            <NameRef>Named Views...</NameRef>
+            <NameRef>&amp;Named Views...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="view"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuRef pUID="mnView3dViews"/>
           <PopMenuItem>
+            <NameRef>3D &amp;Orbit</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="3dorbit"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Hide</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="hide"/>
             </MenuItem>
@@ -9703,45 +9740,46 @@
         </PopMenu>
         <PopMenu UID="mnInsert">
           <Alias>POP4</Alias>
-          <Name>Insert</Name>
+          <Name>&amp;Insert</Name>
           <PopMenuItem>
-            <NameRef>Block...</NameRef>
+            <NameRef>&amp;Block...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="insert"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>DWG Reference...</NameRef>
+            <NameRef>&amp;DWG Reference...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="xattach"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>DWF Underlay...</NameRef>
+            <NameRef>DWF &amp;Underlay...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dwfattach"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>DGN Underlay...</NameRef>
+            <NameRef>D&amp;GN Underlay...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dgnattach"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>PDF Underlay...</NameRef>
+            <NameRef>&amp;PDF Underlay...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="pdfattach"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Raster Image Reference...</NameRef>
+            <NameRef>&amp;Raster Image Reference...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="imageattach"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Field</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="field"/>
             </MenuItem>
@@ -9750,18 +9788,20 @@
           <PopMenuRef pUID="mnInsertLayout"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
-            <NameRef>OLE Object...</NameRef>
+            <NameRef>&amp;OLE Object...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="insertobj"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;External References</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="externalreferences"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Hyperlink</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="hyperlink"/>
             </MenuItem>
@@ -9769,20 +9809,21 @@
         </PopMenu>
         <PopMenu UID="mnFormat">
           <Alias>POP5</Alias>
-          <Name>Format</Name>
+          <Name>F&amp;ormat</Name>
           <PopMenuItem>
+            <NameRef>&amp;Layers</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="layers_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Layer States Manager...</NameRef>
+            <NameRef>Layer &amp;States Manager...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="layerstate"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Layer Walk...</NameRef>
+            <NameRef>Layer &amp;Walk...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="laywalk_2"/>
             </MenuItem>
@@ -9790,88 +9831,100 @@
           <PopMenuRef pUID="mnFormatLayerTools"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>Select &amp;Color...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="color"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Li&amp;netype</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="linetype"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Lin&amp;eweight</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="lweight"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Image Transparency</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="transparency"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Sc&amp;ale List</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="scalelistedit"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
-            <NameRef>Text Style...</NameRef>
+            <NameRef>Te&amp;xt Style...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="style"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Dimension Style...</NameRef>
+            <NameRef>&amp;Dimension Style...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimstyle_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Table Style...</NameRef>
+            <NameRef>Ta&amp;ble Style...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="tablestyle"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Multileader Style...</NameRef>
+            <NameRef>&amp;Multileader Style...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="mleaderstyle"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Plot Style...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="plotstyle"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>P&amp;oint Style</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ptype"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Multiline St&amp;yles...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="mlstyle"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>Drawing &amp;Units...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="units"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>T&amp;hickness</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="thickness"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Drawin&amp;g Limits</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="limits"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Rename...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="rename"/>
             </MenuItem>
@@ -9879,60 +9932,69 @@
         </PopMenu>
         <PopMenu UID="mnTools">
           <Alias>POP6</Alias>
-          <Name>Tools</Name>
+          <Name>&amp;Tools</Name>
           <PopMenuRef pUID="mnToolsWorkspaces"/>
           <PopMenuRef pUID="mnToolsPalettes"/>
           <PopMenuRef pUID="mnToolsToolbars"/>
           <PopMenuItem>
+            <NameRef>&amp;Command Line</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="commandlinetoggle"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Clean &amp;Screen</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="cleanscreen"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
-            <NameRef>Spelling</NameRef>
+            <NameRef>&amp;Spelling</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="spell"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Quick Select</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="qselect"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Selection &amp;Filter</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="filter"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Select Si&amp;milar</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="selectsimilar"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Select &amp;All</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="selectall"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Group</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="group_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Ungroup</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ungroup_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Edit Group</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="groupedit_2"/>
             </MenuItem>
@@ -9942,17 +10004,19 @@
           <PopMenuRef pUID="mnToolsInquiry"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Update Fields</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="updatefield"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Edit &amp;Block</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="bedit_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Data Extraction...</NameRef>
+            <NameRef>&amp;Data Extraction...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dataextraction"/>
             </MenuItem>
@@ -9960,45 +10024,53 @@
           <PopMenuRef pUID="mnToolsXrefAndBlockInPlaceEditing"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Load Application</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="appload"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Run Script...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="script"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Named UCS...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ucsman"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuRef pUID="mnToolsNewUcs"/>
           <PopMenuItem>
+            <NameRef>Geograp&amp;hic Location...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="geographiclocation"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Drafting Settings...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dsettings"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Group</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="group_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Ungroup</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ungroup_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuRef pUID="mnToolsCustomize"/>
           <PopMenuItem>
+            <NameRef>&amp;Options</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="options"/>
             </MenuItem>
@@ -10006,49 +10078,58 @@
         </PopMenu>
         <PopMenu UID="mnDraw">
           <Alias>POP7</Alias>
-          <Name>Draw</Name>
+          <Name>&amp;Draw</Name>
           <PopMenuItem>
+            <NameRef>&amp;Line</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="line"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Ray</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ray"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Construction Line</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="xline"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Multiline</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="mline"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Polyline</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="pline"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;3D Polyline</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="3dpoly"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>P&amp;olygon</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="polygon"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Recta&amp;ngle</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="rectang"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Helix</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="helix"/>
             </MenuItem>
@@ -10057,6 +10138,7 @@
           <PopMenuRef pUID="mnDrawArc"/>
           <PopMenuRef pUID="mnDrawCircle"/>
           <PopMenuItem>
+            <NameRef>&amp;Donut</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="donut"/>
             </MenuItem>
@@ -10065,7 +10147,7 @@
           <PopMenuRef pUID="mnDrawEllipse"/>
           <PopMenuRef pUID="mnDrawBlock"/>
           <PopMenuItem>
-            <NameRef>Table...</NameRef>
+            <NameRef>&amp;Table...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="table"/>
             </MenuItem>
@@ -10073,34 +10155,37 @@
           <PopMenuRef pUID="mnDrawPoint"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
-            <NameRef>Hatch...</NameRef>
+            <NameRef>&amp;Hatch...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="hatch"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Gradient...</NameRef>
+            <NameRef>&amp;Gradient...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="gradient"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Boundary...</NameRef>
+            <NameRef>Bo&amp;undary...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="boundary"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Region</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="region_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Wipeout</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="wipeout"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Re&amp;vision Cloud</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="revcloud"/>
             </MenuItem>
@@ -10112,111 +10197,128 @@
         </PopMenu>
         <PopMenu UID="mnDimension">
           <Alias>POP8</Alias>
-          <Name>Dimension</Name>
+          <Name>Dime&amp;nsion</Name>
           <PopMenuItem>
+            <NameRef>&amp;Quick Dim</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="qdim"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Dimension</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dim"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Linear</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimlinear"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Aligned</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimaligned"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Arc L&amp;ength</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimarc"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Ordinate</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimordinate"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Radius</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimradius"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Jogged Radius</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimjogged"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Diameter</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimdiameter"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>A&amp;ngular</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimangular"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Baseline</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimbaseline"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Continue</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimcontinue"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Dimension Space</NameRef>
+            <NameRef>Dimension &amp;Space</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimspace"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Dimension Break</NameRef>
+            <NameRef>Dimension Brea&amp;k</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimbreak"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;MLeader</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="mleader"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Tolerance...</NameRef>
+            <NameRef>&amp;Tolerance...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="tolerance"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Dim Center</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimcenter"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Inspect</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="diminspect"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Jo&amp;g Line</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimjogline"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Oblique</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimedit_o"/>
             </MenuItem>
@@ -10224,22 +10326,25 @@
           <PopMenuRef pUID="mnDimensionAlignText"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
-            <NameRef>Dimension Style...</NameRef>
+            <NameRef>Dimension St&amp;yle...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimstyle_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>O&amp;verride</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimoverride"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Update</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimstyle_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Reassociate</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimreassociate"/>
             </MenuItem>
@@ -10247,18 +10352,21 @@
         </PopMenu>
         <PopMenu UID="mnModify">
           <Alias>POP9</Alias>
-          <Name>Modify</Name>
+          <Name>&amp;Modify</Name>
           <PopMenuItem>
+            <NameRef>&amp;Properties</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="properties"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Match</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="matchprop_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Set to ByLayer</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="setbylayer_2"/>
             </MenuItem>
@@ -10267,100 +10375,119 @@
           <PopMenuRef pUID="mnModifyClip"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Delete</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="erase_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Cop&amp;y</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="copy_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>M&amp;irror</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="mirror_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Offset</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="offset_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuRef pUID="mnModifyArray"/>
           <PopMenuItem>
+            <NameRef>O&amp;verkill</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="overkill"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Move</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="move_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Rotate</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="rotate_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Scale</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="scale_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Stretc&amp;h</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="stretch_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Lengthen</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="lengthen_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Ali&amp;gn</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="align_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Trim</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="trim_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Extend</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="extend_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Break</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="break_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Join</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="join_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Chamfer</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="chamfer_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Fillet</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="fillet_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>Cha&amp;nge Space</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="chspace"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>E&amp;xplode</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="explode_2"/>
             </MenuItem>
@@ -10368,9 +10495,9 @@
         </PopMenu>
         <PopMenu UID="mnParametric">
           <Alias>POP10</Alias>
-          <Name>Parametric</Name>
+          <Name>&amp;Parametric</Name>
           <PopMenuItem>
-            <NameRef>AutoConstrain</NameRef>
+            <NameRef>&amp;AutoConstrain</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="autoconstrain"/>
             </MenuItem>
@@ -10381,17 +10508,19 @@
           <PopMenuRef pUID="mnParametricDynamicDimensions"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>D&amp;elete Constraints</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="delconstraint"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Constraint Settings...</NameRef>
+            <NameRef>Constraint &amp;Settings...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="constraintsettings"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Parameters Manager</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="parameters"/>
             </MenuItem>
@@ -10399,34 +10528,40 @@
         </PopMenu>
         <PopMenu UID="mnWindow">
           <Alias>POP11</Alias>
-          <Name>Window</Name>
+          <Name>&amp;Window</Name>
           <PopMenuItem>
+            <NameRef>&amp;Close</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="close"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Close &amp;All</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="closeall"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>Ca&amp;scade</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="syswindows_c"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Tile Horizontally</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="syswindows_h"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Tile &amp;Vertically</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="syswindows_v"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Arrange &amp;Icons</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="syswindows_a"/>
             </MenuItem>
@@ -10434,29 +10569,34 @@
         </PopMenu>
         <PopMenu UID="mnHelp">
           <Alias>POP12</Alias>
-          <Name>Help</Name>
+          <Name>&amp;Help</Name>
           <PopMenuItem>
+            <NameRef>&amp;Help</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="help"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Keyboard Shortcuts</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="shortcuts"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Send Feedback</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="feedback"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Check for Updates</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="checkforupdates"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;About</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="about"/>
             </MenuItem>
@@ -11547,172 +11687,197 @@
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnParametricGeometricConstraints">
-          <Name>Geometric Constraints</Name>
+          <Name>&amp;Geometric Constraints</Name>
           <PopMenuItem>
+            <NameRef>&amp;Coincident</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="gccoincident"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>C&amp;ollinear</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="gccollinear"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Co&amp;ncentric</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="gcconcentric"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Fix</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="gcfix"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Parallel</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="gcparallel"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Pe&amp;rpendicular</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="gcperpendicular"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Horizontal</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="gchorizontal"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Vertical</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="gcvertical"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Tangent</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="gctangent"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Smooth</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="gcsmooth"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>S&amp;ymmetric</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="gcsymmetric"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Equal</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="gcequal"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnParametricConstraintBars">
-          <Name>Constraint Bars</Name>
+          <Name>&amp;Constraint Bars</Name>
           <PopMenuItem>
+            <NameRef>&amp;Show/Hide Geometric Constraint</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="constraintbar"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Show &amp;All</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="constraintbar_s"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Hide All</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="constraintbar_h"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnParametricDimensionalConstraints">
-          <Name>Dimensional Constraints</Name>
+          <Name>&amp;Dimensional Constraints</Name>
           <PopMenuItem>
+            <NameRef>&amp;Aligned</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dcaligned"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Horizontal</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dchorizontal"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Vertical</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dcvertical"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>A&amp;ngular</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dcangular"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Radius</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dcradius"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Diameter</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dcdiameter"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Convert</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dcconvert"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnParametricDynamicDimensions">
-          <Name>Dynamic Dimensions</Name>
+          <Name>D&amp;ynamic Dimensions</Name>
           <PopMenuItem>
-            <NameRef>Select Objects</NameRef>
+            <NameRef>&amp;Select Objects</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dcdisplay"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Show &amp;All</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dcdisplay_s"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Hide All</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dcdisplay_h"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnModifyObject">
-          <Name>Object</Name>
+          <Name>&amp;Object</Name>
           <PopMenuItem>
-            <NameRef>Hatch...</NameRef>
+            <NameRef>&amp;Hatch...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="hatchedit_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Polyline</NameRef>
+            <NameRef>&amp;Polyline</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="pedit_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Spline</NameRef>
+            <NameRef>&amp;Spline</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="splinedit_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Multiline...</NameRef>
+            <NameRef>&amp;Multiline...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="mledit"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Block Description...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="blockdesc"/>
             </MenuItem>
@@ -11721,1000 +11886,1141 @@
           <PopMenuRef pUID="mnModifyObjectMultileader"/>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
-            <NameRef>Text Edit...</NameRef>
+            <NameRef>&amp;Text Edit...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="textedit"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Text Scale</NameRef>
+            <NameRef>T&amp;ext Scale</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="scaletext"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Text Justify</NameRef>
+            <NameRef>Text &amp;Justify</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="justifytext"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnModifyObjectMultileader">
-          <Name>Multileader</Name>
+          <Name>M&amp;ultileader</Name>
           <PopMenuItem>
+            <NameRef>&amp;Edit Multileader</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="mleaderedit"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Align</NameRef>
+            <NameRef>&amp;Align</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="mleaderalign"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Collect</NameRef>
+            <NameRef>&amp;Collect</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="mleadercollect"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnModifyObjectAttribute">
-          <Name>Attribute</Name>
+          <Name>&amp;Attribute</Name>
           <PopMenuItem>
-            <NameRef>Single...</NameRef>
+            <NameRef>&amp;Single...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="eattedit"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Block Attribute Manager...</NameRef>
+            <NameRef>&amp;Block Attribute Manager...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="battman"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>S&amp;ynchronize</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="attsync"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnModifyClip">
-          <Name>Clip</Name>
+          <Name>&amp;Clip</Name>
           <PopMenuItem>
+            <NameRef>&amp;XRef Clip</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="xclip"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Clip Image</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="imageclip"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Underlay</NameRef>
+            <NameRef>&amp;Underlay</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="clip"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Viewport</NameRef>
+            <NameRef>&amp;Viewport</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vpclip"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnModifyArray">
-          <Name>Array</Name>
+          <Name>&amp;Array</Name>
           <PopMenuItem>
+            <NameRef>&amp;Rectangular Array</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="arrayrect_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Path Array</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="arraypath_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Polar &amp;Array</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="arraypolar_2"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnDimensionAlignText">
-          <Name>Align Text</Name>
+          <Name>Align Te&amp;xt</Name>
           <PopMenuItem>
+            <NameRef>&amp;Home</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimtedit_h"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Angle</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimtedit_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Left</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimtedit_l"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Center</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimtedit_c"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Right</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="dimtedit_r"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnDrawArc">
-          <Name>Arc</Name>
+          <Name>&amp;Arc</Name>
           <PopMenuItem>
+            <NameRef>&amp;Arc</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="arc"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Start, Center, End</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="arc_sce_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Start, &amp;Center, Angle</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="arc_sca_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Start, Center, &amp;Length</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="arc_scl_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Start, &amp;End, Angle</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="arc_sea_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Start, End, &amp;Direction</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="arc_sed_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Start, End, &amp;Radius</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="arc_ser_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>Ce&amp;nter, Start, End</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="arc_cse_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Cen&amp;ter, Start, Angle</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="arc_csa_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Center, Start, Len&amp;gth</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="arc_csl_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>C&amp;ontinue</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="arc_c"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnDrawCircle">
-          <Name>Circle</Name>
+          <Name>C&amp;ircle</Name>
           <PopMenuItem>
+            <NameRef>&amp;Center, Radius</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="circle"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Center, &amp;Diameter</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="circle_d"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>Circle &amp;2-Point</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="circle_2p_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Circle &amp;3-Point</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="circle_3p_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>Circle &amp;Tangent, Tangent, Radius</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="circle_ttr_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>C&amp;ircle Tangent, Tangent, Tangent</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="circle_ttt_2"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnDrawSpline">
-          <Name>Spline</Name>
+          <Name>&amp;Spline</Name>
           <PopMenuItem>
+            <NameRef>&amp;Fit Points</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="spline_f"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Control Vertices</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="spline_cv"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnDrawEllipse">
-          <Name>Ellipse</Name>
+          <Name>&amp;Ellipse</Name>
           <PopMenuItem>
+            <NameRef>&amp;Center</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ellipse_c"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Axis, End</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ellipse"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Elliptical Arc</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ellipse_a"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnDrawBlock">
-          <Name>Block</Name>
+          <Name>&amp;Block</Name>
           <PopMenuItem>
-            <NameRef>Make...</NameRef>
+            <NameRef>&amp;Make...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="block_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Write Block</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="wblock"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Set Base Point</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="base_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Define Attributes</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="attdef"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnDrawPoint">
-          <Name>Point</Name>
+          <Name>&amp;Point</Name>
           <PopMenuItem>
-            <NameRef>Single Point</NameRef>
+            <NameRef>&amp;Single Point</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="point"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Multiple Points</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="point_m"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Divide</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="divide_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>M&amp;easure</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="measure_2"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnDrawSection">
-          <Name>Section</Name>
+          <Name>&amp;Section</Name>
           <PopMenuItem>
+            <NameRef>&amp;Section Plane</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="sectionplane"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>S&amp;ection</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="section"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Section &amp;Cull</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="sectioncull"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Flatshot</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="flatshot"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnDrawText">
-          <Name>Text</Name>
+          <Name>Te&amp;xt</Name>
           <PopMenuItem>
-            <NameRef>Multiline Text...</NameRef>
+            <NameRef>&amp;Multiline Text...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="mtext"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Text</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="text"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnToolsWorkspaces">
-          <Name>Workspaces</Name>
+          <Name>&amp;Workspaces</Name>
           <PopMenuItem>
+            <NameRef>&amp;Ribbon</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="wscurrent_ribbon"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Classic</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="wscurrent_classic"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;User Interface</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="cui"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnToolsPalettes">
-          <Name>Palettes</Name>
+          <Name>&amp;Palettes</Name>
           <PopMenuItem>
+            <NameRef>&amp;Properties</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="properties"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Layers</NameRef>
+            <NameRef>&amp;Layers</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="layers_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Design Center</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="adcenter"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Tool Palettes</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="toolpalettes"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Sheet Sets...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="sheetset"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Markup Set Manager</NameRef>
+            <NameRef>&amp;Markup Set Manager</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="markup"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;QuickCalc</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="quickcalc"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;External References</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="externalreferences"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnToolsToolbars" OcsGenerated="toolbars">
-          <Name>Toolbars</Name>
+          <Name>&amp;Toolbars</Name>
         </PopMenu>
         <PopMenu UID="mnToolsDrawOrder">
-          <Name>Draw Order</Name>
+          <Name>&amp;Draw Order</Name>
           <PopMenuItem>
+            <NameRef>&amp;Bring to Front</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="draworder_f"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Send to Back</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="draworder_b"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Bring &amp;Above Objects</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="draworder_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Send &amp;Under Objects</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="draworder_u"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>Bring &amp;Text to Front</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="texttofront_t"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Bring &amp;Dimensions to Front</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="texttofront_d"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Bring &amp;Leaders to Front</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="texttofront_l"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Send &amp;Hatches to Back</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="hatchtoback"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnToolsInquiry">
-          <Name>Inquiry</Name>
+          <Name>&amp;Inquiry</Name>
           <PopMenuItem>
+            <NameRef>&amp;Distance</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="measuregeom_d"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Radius</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="measuregeom_r"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Angle</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="measuregeom_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Ar&amp;ea</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="measuregeom_ar"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Volume</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="measuregeom_v"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Mass Properties</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="massprop"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;List</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="list"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>ID Point</NameRef>
+            <NameRef>&amp;ID Point</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="id"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Time Variables</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="time"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Drawing &amp;Status</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="status"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Set Varia&amp;ble</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="setvar"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnToolsXrefAndBlockInPlaceEditing">
-          <Name>Xref and Block In-place Editing</Name>
+          <Name>&amp;Xref and Block In-place Editing</Name>
           <PopMenuItem>
+            <NameRef>&amp;Edit Reference</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="refedit"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Add to Working Set</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="refset_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Remove from Working Set</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="refset_r"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Save Reference Edits</NameRef>
+            <NameRef>&amp;Save Reference Edits</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="refclose_s"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Discard Reference Edits</NameRef>
+            <NameRef>&amp;Discard Reference Edits</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="refclose_d"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnToolsNewUcs">
-          <Name>New UCS</Name>
+          <Name>&amp;New UCS</Name>
           <PopMenuItem>
+            <NameRef>&amp;UCS World</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ucs_w"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Origin</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ucs_o"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>UCS &amp;3 Points</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ucs_3"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>O&amp;bject</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ucs_ob"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>UCS &amp;View</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ucs_v"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnToolsCustomize">
-          <Name>Customize</Name>
+          <Name>Customi&amp;ze</Name>
           <PopMenuItem>
-            <NameRef>Interface...</NameRef>
+            <NameRef>&amp;Interface...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="cui"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Tool Palettes...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="customize"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Edit Program Parameters (ocad.pgp)</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ai_editcustfile"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnFormatLayerTools">
-          <Name>Layer Tools</Name>
+          <Name>Layer &amp;Tools</Name>
           <PopMenuItem>
+            <NameRef>&amp;Make Current</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="laymcur_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Layer Previous</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="layerp"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Layer Match</NameRef>
+            <NameRef>La&amp;yer Match</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="laymch"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Change to Current Layer</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="laycur_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Copy &amp;to Layer</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="copytolayer_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Isolate Layer</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="layiso_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Unisolate Layers</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="layuniso_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Layer &amp;Off</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="layoff_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Turn &amp;All Layers On</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="layon_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Layer &amp;Freeze</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="layfrz_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>T&amp;haw All Layers</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="laythw_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Lay&amp;er Lock</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="laylck_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Laye&amp;r Unlock</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="layulk_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>Layer Mer&amp;ge</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="laymrg"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Delete Layer</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="laydel"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnInsertLayout">
-          <Name>Layout</Name>
+          <Name>&amp;Layout</Name>
           <PopMenuItem>
+            <NameRef>&amp;New Layout</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="layout_n"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Layout from Template...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="layout_t"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Create Layout Wizard</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="layoutwizard"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnViewZoom">
-          <Name>Zoom</Name>
+          <Name>&amp;Zoom</Name>
           <PopMenuItem>
-            <NameRef>Realtime</NameRef>
+            <NameRef>&amp;Realtime</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="zoom"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Previous</NameRef>
+            <NameRef>&amp;Previous</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="zoom_p"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Zoom Window</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="zoom_w"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Dynamic</NameRef>
+            <NameRef>&amp;Dynamic</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="zoom_d"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Scale</NameRef>
+            <NameRef>&amp;Scale</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="zoom_s"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Center</NameRef>
+            <NameRef>&amp;Center</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="zoom_c"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>Object</NameRef>
+            <NameRef>&amp;Object</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="zoom_o"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>Zoom &amp;In</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="zoom_2x"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Zoo&amp;m Out</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="zoom_5x"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
-            <NameRef>All</NameRef>
+            <NameRef>&amp;All</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="zoom_a"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Zoom &amp;Extents</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="zoom_e"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnViewPan">
-          <Name>Pan</Name>
+          <Name>&amp;Pan</Name>
           <PopMenuItem>
-            <NameRef>Realtime</NameRef>
+            <NameRef>&amp;Realtime</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="pan"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Point</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="pan_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Left</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="panleft"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>R&amp;ight</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="panright"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Up</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="panup"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Down</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="pandown"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnViewViewports">
-          <Name>Viewports</Name>
+          <Name>&amp;Viewports</Name>
           <PopMenuItem>
-            <NameRef>Named Viewports...</NameRef>
+            <NameRef>&amp;Named Viewports...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vports"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
-            <NameRef>New Viewports...</NameRef>
+            <NameRef>New &amp;Viewports...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vports"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;1 Viewport</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vports_1"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;2 Viewports</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vports_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;3 Viewports</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vports_3"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;4 Viewports</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vports_4"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Join</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vpjoin"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Maximize Viewport</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vpmax"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>M&amp;inimize Viewport</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vpmin"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnView3dViews">
-          <Name>3D Views</Name>
+          <Name>&amp;3D Views</Name>
           <PopMenuItem>
+            <NameRef>&amp;Set Viewpoint...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ddvpoint"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Plan View</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="plan"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>&amp;Top</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="view_top_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Bottom</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="view_bottom"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Left</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="view_left"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Right</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="view_right_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Front</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="view_front_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>B&amp;ack</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="view_back"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
+            <NameRef>SW &amp;Isometric</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="view_swiso"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>S&amp;E Isometric</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="view_seiso"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;NE Isometric</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="view_neiso"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>N&amp;W Isometric</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="view_nwiso"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnViewVisualStyles">
-          <Name>Visual Styles</Name>
+          <Name>Visual &amp;Styles</Name>
           <PopMenuItem>
+            <NameRef>&amp;2D Wireframe</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vscurrent_2"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Wireframe</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vscurrent_w"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Hidden</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vscurrent_h"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Realistic</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vscurrent_r"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Conceptual</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vscurrent_c"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Shaded</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="vscurrent_s"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
           <PopMenuItem>
-            <NameRef>Visual Styles Manager...</NameRef>
+            <NameRef>&amp;Visual Styles Manager...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="visualstyles"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnViewDisplay">
-          <Name>Display</Name>
+          <Name>&amp;Display</Name>
           <PopMenuItem>
+            <NameRef>&amp;UCS Icon</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="ucsicon"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Attribute Display</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="attdisp"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Prompt History...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="textscr"/>
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnViewToolbars" OcsGenerated="toolbars">
-          <Name>Toolbars</Name>
+          <Name>&amp;Toolbars</Name>
         </PopMenu>
         <PopMenu UID="mnFileDrawingUtilities">
-          <Name>Drawing Utilities</Name>
+          <Name>&amp;Drawing Utilities</Name>
           <PopMenuItem>
+            <NameRef>&amp;Audit</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="audit"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Drawing Status</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="status"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Purge</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="purge"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>&amp;Recover...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="recover"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
+            <NameRef>Recover Drawing and &amp;Xrefs...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="recoverall"/>
             </MenuItem>

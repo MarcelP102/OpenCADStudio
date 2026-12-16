@@ -104,6 +104,22 @@ pub fn shown_title(title: &str) -> String {
     crate::t!(&plain).into_owned()
 }
 
+/// The letter the `&` in `title` marks, upper case, when `shown` (the title
+/// as shown, perhaps translated) still has it; else the menu gives the row
+/// a letter of its own.
+pub fn access_letter(title: &str, shown: &str) -> Option<char> {
+    let plain = cui::xml::without_diesel(title).replace("&&", "");
+    let letter = plain
+        .split_once('&')
+        .and_then(|(_, rest)| rest.chars().next())?
+        .to_uppercase()
+        .next()?;
+    shown
+        .chars()
+        .any(|c| c.to_uppercase().next() == Some(letter))
+        .then_some(letter)
+}
+
 /// The labels of `menus` with DIESEL in them (`$(if,$(getvar,GRIDMODE),!.)&Grid`),
 /// each once: the app evaluates them for [`MenuContext::diesel`].
 pub fn diesel_labels(menus: &[cui::Menu]) -> Vec<String> {
@@ -229,6 +245,7 @@ fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Messa
                         label: format!("{} {name}", n + 1),
                         tail: String::new(),
                         on_press: Some(Box::new(Message::Tab(TabMsg::Switch(*tab)))),
+                        key: None,
                     }
                 }));
             }
@@ -358,6 +375,7 @@ pub fn keyboard_menu(
             label,
             tail,
             on_press,
+            key,
         } = row
         else {
             return None;
@@ -366,12 +384,14 @@ pub fn keyboard_menu(
             Some(Message::MenuCommand(line)) => Some(line.clone()),
             _ => None,
         };
-        Some(menu_line_item(label.clone(), line, tail.clone(), *icon))
+        let mut item = menu_line_item(label.clone(), line, tail.clone(), *icon);
+        item.mnemonic = *key;
+        Some(item)
     }
     fn flatten(rows: &[Row], out: &mut Vec<crate::ui::popup::context_menu::MenuItem>) {
         for row in rows {
             match row {
-                Row::Sub(_, inner) => flatten(inner, out),
+                Row::Sub(_, inner, _) => flatten(inner, out),
                 _ => out.extend(item(row)),
             }
         }
@@ -380,12 +400,13 @@ pub fn keyboard_menu(
     for (n, row) in rows.iter().enumerate() {
         match row {
             Row::Sep => out.push(MenuRow::Separator),
-            Row::Sub(label, inner) => {
+            Row::Sub(label, inner, key) => {
                 let id = SubmenuId::MenuBar(n as u16);
                 let mut items = Vec::new();
                 flatten(inner, &mut items);
                 out.push(MenuRow::Submenu {
                     id,
+                    mnemonic: *key,
                     label: label.clone(),
                     icon: None,
                     items,
@@ -563,9 +584,12 @@ enum Row {
         label: String,
         tail: String,
         on_press: Option<Box<Message>>,
+        /// The letter its `&` marks, when the shown label has it.
+        key: Option<char>,
     },
     Sep,
-    Sub(String, Vec<Row>),
+    /// A submenu: its label, rows and the letter its `&` marks.
+    Sub(String, Vec<Row>, Option<char>),
 }
 
 impl Row {
@@ -575,7 +599,7 @@ impl Row {
         let (label, end) = match self {
             Row::Cmd { label, tail, .. } if tail.is_empty() => (label, 0.0),
             Row::Cmd { label, tail, .. } => (label, TAIL_GAP + width(tail, TAIL_SIZE, false)),
-            Row::Sub(label, _) => (label, TAIL_GAP + ARROW),
+            Row::Sub(label, ..) => (label, TAIL_GAP + ARROW),
             Row::Sep => return 0.0,
         };
         // Icon, label, filler and tail with a gap between each.
@@ -623,7 +647,7 @@ fn menu<'a>(
     let more = crate::tr!("toolbar", "menu-more");
     let mut width = shown.iter().map(|row| row.width()).fold(0.0, f32::max);
     if !rest.is_empty() {
-        width = width.max(Row::Sub(more.clone(), Vec::new()).width());
+        width = width.max(Row::Sub(more.clone(), Vec::new(), None).width());
     }
     let width = width + 2.0;
     // Each row's top, for where its submenu opens.
@@ -645,6 +669,7 @@ fn menu<'a>(
                 label,
                 tail,
                 on_press,
+                ..
             } => Item::new(entry(
                 *icon,
                 label.clone(),
@@ -653,7 +678,7 @@ fn menu<'a>(
                 false,
             )),
             Row::Sep => Item::new(idle(separator())),
-            Row::Sub(label, rows) => {
+            Row::Sub(label, rows, _) => {
                 let (max, top) = place(row_y, rows.len(), h);
                 Item::with_menu(
                     entry(None, label.clone(), String::new(), None, true),
@@ -717,6 +742,7 @@ fn rows(
                     } else {
                         item_icon(tool)
                     },
+                    key: access_letter(&tool.title, &label),
                     label,
                     tail,
                     on_press: (implemented(command) && !greyed)
@@ -746,14 +772,21 @@ fn rows(
                         on_press: Some(Box::new(Message::Toolbars(
                             crate::ui::toolbars::Msg::ToggleShown(alias),
                         ))),
+                        key: None,
                     },
-                    &Row::Sub,
+                    &|label, rows| Row::Sub(label, rows, None),
                 ),
+                access_letter(&sub.title, &shown_title(&sub.title)),
             ),
-            cui::MenuItem::Sub(sub) => Row::Sub(
-                marked_title(&sub.title, diesel).0,
-                rows(&sub.items, toolbars, shown, aliases, diesel),
-            ),
+            cui::MenuItem::Sub(sub) => {
+                let label = marked_title(&sub.title, diesel).0;
+                let key = access_letter(&sub.title, &label);
+                Row::Sub(
+                    label,
+                    rows(&sub.items, toolbars, shown, aliases, diesel),
+                    key,
+                )
+            }
         })
         .collect()
 }
@@ -1007,6 +1040,30 @@ impl<'a> From<Title<'a>> for Element<'a, Message> {
 
 #[cfg(test)]
 mod tests {
+    /// Alt+letter goes by the letter each title's `&` marks, and in the
+    /// open menu each row by its own marked letter, not its first.
+    #[test]
+    fn the_menus_open_and_pick_by_their_marked_letters() {
+        use crate::ui::popup::context_menu::MenuRow;
+        let set = super::MenuSet::new(crate::ui::cui::main_cui(), 0);
+        let title = |index: usize| super::shown_title(&set.menus[index].title);
+        let (dimension, _) = super::menu_for_letter(&set, 'n', false).expect("Alt+N");
+        assert_eq!(title(dimension), "Dimension");
+        let (file, _) = super::menu_for_letter(&set, 'f', false).expect("Alt+F");
+        let aliases = rustc_hash::FxHashMap::default();
+        let menu = super::keyboard_menu(&set, file, &aliases, &[], &[], None).expect("File");
+        // Matched by label: the test has no command table to run lines.
+        let letter = |label: &str| {
+            let label = super::shown_title(label);
+            menu.rows.iter().find_map(|row| match row {
+                MenuRow::Item(item) if item.label == label => item.mnemonic,
+                _ => None,
+            })
+        };
+        assert_eq!(letter("Open..."), Some('O'));
+        assert_eq!(letter("Plotter Manager..."), Some('M'));
+    }
+
     #[test]
     fn the_title_bar_menus_leave_the_rest_of_the_row_free() {
         use iced::Length;
