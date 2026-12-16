@@ -5,12 +5,9 @@ use document::MText;
 use glam::DVec3;
 
 use crate::command::{CadCommand, CmdOption, CmdResult, DynField, InputKind, WorkingPlane};
-use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 use crate::t;
 use crate::command::result::HostRequest;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/mtext.svg"));
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {

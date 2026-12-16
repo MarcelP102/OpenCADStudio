@@ -2,18 +2,10 @@
 //! written-out snapshot of every shipped tab and panel, so a change to the
 //! file shows in review.
 
-use super::native::{print_extras, print_group, to_native};
+use super::native::{keep, keep_list, print_extras, print_group, to_native};
 use super::user_tabs::shipped_module;
 use crate::ui::cui::ribbon::{PanelItem, PanelRow};
 use crate::ui::cui::{main_cui, Image};
-
-fn keep(text: &str) -> &'static str {
-    Box::leak(text.to_string().into_boxed_str())
-}
-
-fn keep_list(list: Vec<(&'static str, &'static str)>) -> &'static [(&'static str, &'static str)] {
-    Box::leak(list.into_boxed_slice())
-}
 
 /// The snapshot file, next to this one.
 const SNAPSHOT: &str = include_str!("main_cui_ribbon.txt");

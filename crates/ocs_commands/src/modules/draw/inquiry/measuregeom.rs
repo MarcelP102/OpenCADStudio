@@ -31,7 +31,6 @@ use glam::{DVec2, DVec3, Vec2};
 use crate::command::{CadCommand, CmdOption, CmdResult, WorkingPlane};
 use crate::modules::draw::draw::polyline::{arc_for, compute_bulge, seg_exit_tangent, Sub};
 use crate::modules::draw::inquiry::area::{AreaCommand, AreaMeasurement};
-use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 
 // ── Ribbon definition ─────────────────────────────────────────────────────
@@ -89,12 +88,6 @@ enum AreaStep {
 }
 
 // ── Command implementation ──────────────────────────────────────────────────
-
-pub const RADIUS_ICON: IconKind = IconKind::Svg(include_bytes!(
-    "../../../../../../assets/icons/measure-radius.svg"
-));
-pub const ANGLE_ICON: IconKind =
-    IconKind::Svg(include_bytes!("../../../../../../assets/icons/measure-angle.svg"));
 
 pub struct MeasureGeomCommand {
     name: &'static str,

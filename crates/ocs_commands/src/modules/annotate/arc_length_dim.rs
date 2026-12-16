@@ -8,7 +8,6 @@ use crate::command::{
     CadCommand, CmdOption, CmdResult, DimensionAssociationInput, DimensionAssociationSource,
     DimensionPreview, InputKind, WorkingPlane,
 };
-use crate::modules::IconKind;
 use crate::scene::dimension_assoc::{
     polyline_arc_point_marker, RadialSourceGeometry, ARC_DIMENSION_POINT_MARKER,
     POLYLINE_ARC_CENTER_MARKER,
@@ -16,8 +15,6 @@ use crate::scene::dimension_assoc::{
 use crate::scene::model::wire_model::WireModel;
 use crate::command::result::HostRequest;
 use crate::command::result::DocumentEdit;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_arc.svg"));
 
 #[derive(Clone, Copy)]
 enum SourceBinding {

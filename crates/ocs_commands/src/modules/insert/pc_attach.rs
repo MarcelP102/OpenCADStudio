@@ -16,12 +16,9 @@ use std::path::PathBuf;
 use glam::DVec3;
 
 use crate::command::{CadCommand, CmdResult, InputKind, WorkingPlane};
-use crate::modules::IconKind;
 pub use crate::command::requests::{AttachOptions, PointCloudPlacement};
 use crate::command::result::HostRequest;
 use crate::command::result::DocumentEdit;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/pc_attach.svg"));
 
 impl Default for AttachOptions {
     fn default() -> Self {

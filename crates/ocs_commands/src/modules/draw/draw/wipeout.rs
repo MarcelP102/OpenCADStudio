@@ -9,11 +9,8 @@ use ocs_geom::geom2d::{polygon_frame, Tolerance};
 use ocs_geom::space::Plane;
 
 use crate::command::{CadCommand, CmdOption, CmdResult, InputKind, WorkingPlane};
-use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 use crate::command::result::DocumentEdit;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../../assets/icons/wipeout.svg"));
 
 pub struct WipeoutCommand {
     mode: WipeoutMode,

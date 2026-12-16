@@ -4,11 +4,8 @@ use crate::t;
 use glam::{DVec3, Vec3};
 
 use crate::command::{CadCommand, CmdOption, CmdResult};
-use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 use crate::command::result::HostRequest;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/zoom_window.svg"));
 
 pub struct ZoomWindowCommand {
     first: Option<Vec3>,

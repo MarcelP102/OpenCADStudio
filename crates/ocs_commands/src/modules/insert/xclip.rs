@@ -23,12 +23,9 @@ use glam::DVec3;
 use crate::command::{CadCommand, CmdOption, CmdResult, InputKind};
 use crate::modules::insert::pdf_clip::PdfClipCommand;
 use crate::modules::layout::mview::MviewCommand;
-use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 pub use crate::command::requests::XclipAction;
 use crate::command::result::DocumentEdit;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/xclip.svg"));
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {

@@ -22,10 +22,7 @@ use document::types::Handle;
 use document::EntityType;
 
 use crate::command::{CadCommand, CmdOption, CmdResult, InputKind};
-use crate::modules::IconKind;
 use crate::t;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/xadjust.svg"));
 
 /// What a command takes: `A` images or underlays, `I` images, `P` / `W` /
 /// `G` PDF / DWF / DGN underlays.

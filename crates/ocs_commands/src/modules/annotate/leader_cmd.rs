@@ -16,12 +16,9 @@ use document::EntityType;
 use glam::{DVec3, Mat4, Vec3};
 
 use crate::command::{CadCommand, CmdOption, CmdResult, InputKind, WorkingPlane};
-use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 use crate::t;
 use crate::command::result::DocumentEdit;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/leader.svg"));
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {

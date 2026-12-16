@@ -1,14 +1,10 @@
 // Insert module — references, point clouds, blocks, attributes, import, content.
 
-pub mod attedit;
 pub mod attman;
 pub mod base_point;
 pub mod block_cmdline;
-pub mod content_browser;
 pub mod create_block;
-pub mod design_center;
 pub mod dgn_import;
-pub mod edit_block;
 pub mod hyperlink_cmd;
 pub mod image_transparency;
 pub mod insert_block;

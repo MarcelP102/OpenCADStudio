@@ -1,15 +1,12 @@
 // DATALINK command — manages persistent links to external tabular data.
 
 use crate::command::{CadCommand, CmdOption, CmdResult, WorkingPlane};
-use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 use crate::t;
 use document::entities::Table;
 use document::EntityType;
 use glam::DVec3;
 use crate::command::result::DocumentEdit;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/data_link.svg"));
 
 /// Marks a table waiting to be linked to the extraction settings named after
 /// the marker.

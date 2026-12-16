@@ -9,7 +9,6 @@ use crate::command::{
     CadCommand, CmdOption, CmdResult, DimensionAssociationInput, DimensionAssociationSource,
     DimensionPreview, InputKind, WorkingPlane,
 };
-use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 use crate::t;
 use glam::DVec3;
@@ -18,8 +17,6 @@ pub use crate::entities::dimension::build::angular::{
 };
 use crate::command::result::HostRequest;
 use crate::command::result::DocumentEdit;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_angular.svg"));
 
 enum Step {
     Vertex,

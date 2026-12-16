@@ -24,6 +24,7 @@ use std::sync::OnceLock;
 use crate::modules::{CadModule, IconKind, ModuleEvent, RibbonGroup, RibbonItem, ToolDef};
 use crate::ui::cui::ribbon::{PanelItem, PanelRow};
 use crate::ui::cui::{main_cui, CuiFile, Image};
+use crate::ui::ribbon::native::keep;
 
 /// A command's name and picture.
 pub type Entry = (&'static str, IconKind);
@@ -48,15 +49,6 @@ pub fn command_icon(command: &str) -> Option<&'static [u8]> {
         IconKind::Svg(bytes) => Some(bytes),
         IconKind::Glyph(_) => None,
     }
-}
-
-/// Text kept for the life of the app: the table is made once.
-fn keep(text: &str) -> &'static str {
-    Box::leak(text.to_string().into_boxed_str())
-}
-
-fn keep_list(list: Vec<(&'static str, &'static str)>) -> &'static [(&'static str, &'static str)] {
-    Box::leak(list.into_boxed_slice())
 }
 
 /// The first word of an upper-case command line, when it has more.
@@ -169,32 +161,23 @@ fn ribbon_command_ids(file: &CuiFile) -> std::collections::HashSet<&str> {
     out
 }
 
-/// The table `file` (the shipped customization file) gives.
+/// The table `file` (the shipped customization file) gives; its ribbon
+/// panels are read as converted once (`native::shipped`).
 fn build(file: &CuiFile) -> HashMap<String, Entry> {
-    use crate::ui::ribbon::native::{tab_module, to_native};
     let mut out = HashMap::new();
-    let mut slide_outs = Vec::new();
-    for tab in &file.ribbon_tabs {
-        let Some(module) = tab_module(&tab.alias) else {
-            continue;
-        };
-        for alias in &tab.panels {
-            let Some(panel) = file.ribbon_panel(alias) else {
-                continue;
-            };
-            let Some(native) = to_native(panel, &module, &keep, &keep_list) else {
-                continue;
-            };
-            add_group(&mut out, &native.group);
-            slide_outs.extend(native.extras);
-        }
+    let shipped = crate::ui::ribbon::native::shipped();
+    for panel in shipped {
+        add_group(&mut out, &panel.native.group);
     }
     // Layout has no tab: its tools are the side toolbar, still in code.
     for group in crate::modules::layout::LayoutModule.ribbon_groups() {
         add_group(&mut out, group);
     }
     let from_tabs: std::collections::HashSet<String> = out.keys().cloned().collect();
-    for extras in &slide_outs {
+    let slide_outs = shipped
+        .iter()
+        .filter_map(|panel| panel.native.extras.as_ref());
+    for extras in slide_outs {
         for tool in extras.tools() {
             let IconKind::Svg(icon) = tool.tool.icon else {
                 continue;

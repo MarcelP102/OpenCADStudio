@@ -1,14 +1,6 @@
 use super::*;
 use super::super::extras::panel_key;
 
-fn intern(text: &str) -> &'static str {
-    Box::leak(text.to_string().into_boxed_str())
-}
-
-fn lists(list: Vec<(&'static str, &'static str)>) -> &'static [(&'static str, &'static str)] {
-    Box::leak(list.into_boxed_slice())
-}
-
 use super::{print_extras as extras, print_group as group};
 
 /// The panels of the tabs that come with OCS, read from `main.cui`: tab
@@ -36,11 +28,11 @@ fn shipped_panels() -> Vec<(String, &'static RibbonPanelDef)> {
 fn every_shipped_panel_comes_back_from_the_cui_unchanged() {
     let mut checked = 0;
     for (module, panel) in shipped_panels() {
-        let native = to_native(panel, &module, &intern, &lists)
+        let native = to_native(panel, &module, &keep, &keep_list)
             .unwrap_or_else(|| panic!("{} is not in the ribbon's own shape", panel.alias));
         let key = panel_key(&module, native.group.title);
         let again = to_panel(&native.group, &key, &key, native.extras.as_ref());
-        let back = to_native(&again, &module, &intern, &lists)
+        let back = to_native(&again, &module, &keep, &keep_list)
             .unwrap_or_else(|| panic!("{key} does not come back"));
         assert_eq!(group(&back.group), group(&native.group), "{key}");
         assert_eq!(
@@ -63,9 +55,9 @@ fn a_reshaped_panel_is_drawn_as_the_users() {
         .ribbon_panel(&panel_alias("draw", "Draw"))
         .expect("Draw")
         .clone();
-    assert!(to_native(&panel, "draw", &intern, &lists).is_some());
+    assert!(to_native(&panel, "draw", &keep, &keep_list).is_some());
     panel.rows[0].items.push(PanelItem::Separator);
-    assert!(to_native(&panel, "draw", &intern, &lists).is_none());
+    assert!(to_native(&panel, "draw", &keep, &keep_list).is_none());
 }
 
 /// Every shipped tab and panel has its own title in the tree, and a
@@ -118,7 +110,7 @@ fn the_ribbon_reads_its_tabs_from_main_cui() {
             .panels
             .iter()
             .map(|alias| main.ribbon_panel(alias).expect("panel"))
-            .map(|panel| to_native(panel, &id, &intern, &lists).expect("native"))
+            .map(|panel| to_native(panel, &id, &keep, &keep_list).expect("native"))
             .map(|native| group(&native.group))
             .collect();
         assert_eq!(read, shipped, "{id}");

@@ -54,7 +54,6 @@ mod hatch_region;
 // ── Dropdown constants ─────────────────────────────────────────────────────
 
 pub const DROPDOWN_ID: &str = "trim_extend";
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../../../assets/icons/trim.svg"));
 
 pub const DROPDOWN_ITEMS: &[(&str, &str, IconKind)] = &[
     (

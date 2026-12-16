@@ -13,19 +13,12 @@ use glam::{DVec3, Vec3};
 use ocs_geom::geom2d::{closest_point, Curve, Line};
 
 use crate::command::{CadCommand, CmdOption, CmdResult, InputKind};
-use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 use crate::t;
 pub use crate::command::requests::{MLeaderAlignMode, MLeaderCollectLayout};
 use crate::command::result::DocumentEdit;
 
 // ── MLEADEREDIT ───────────────────────────────────────────────────────────────
-
-pub const ICON_ADD: IconKind =
-    IconKind::Svg(include_bytes!("../../../../../assets/icons/mleader_add.svg"));
-
-pub const ICON_REMOVE: IconKind =
-    IconKind::Svg(include_bytes!("../../../../../assets/icons/mleader_remove.svg"));
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum EditMode {
@@ -311,9 +304,6 @@ impl crate::command::EntityPickOptions for MLeaderEditCommand {
 }
 
 // ── MLEADERALIGN ─────────────────────────────────────────────────────────────
-
-pub const ICON_ALIGN: IconKind =
-    IconKind::Svg(include_bytes!("../../../../../assets/icons/mleader_align.svg"));
 
 thread_local! {
     /// The align mode and spacing carry over to the next MLEADERALIGN.
@@ -645,9 +635,6 @@ impl crate::command::SelectionOptions for MLeaderAlignCommand {
 }
 
 // ── MLEADERCOLLECT ────────────────────────────────────────────────────────────
-
-pub const ICON_COLLECT: IconKind =
-    IconKind::Svg(include_bytes!("../../../../../assets/icons/mleader_collect.svg"));
 
 thread_local! {
     /// The layout carries over to the next MLEADERCOLLECT.

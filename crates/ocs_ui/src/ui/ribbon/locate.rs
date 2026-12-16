@@ -297,98 +297,113 @@ mod tests {
         }
     }
 
-    /// Home: OFFSET (button id differs from its command), a CIRCLE dropdown,
-    /// LAYERS (a non-command event). View: ZOOM EXTENTS and a second OFFSET.
+    /// Two tabs of a plugin after the shipped ones, with commands the
+    /// shipped ribbon does not have. Home: TOFFSET (button id differs from
+    /// its command), a TCIRCLE dropdown, TLAYERS (a non-command event).
+    /// View: TZOOM EXTENTS and a second TOFFSET. Home is on show.
     fn ribbon() -> Ribbon {
-        let mut layers = tool("LAYERS", "");
+        let mut layers = tool("TLAYERS", "");
         layers.event = ModuleEvent::ToggleLayers;
         let home = TestTab {
-            id: "home",
+            id: "test_home",
             groups: vec![RibbonGroup {
                 title: "Modify",
                 tools: vec![
-                    RibbonItem::LargeTool(tool("OFFSET_TOOL", "OFFSET")),
+                    RibbonItem::LargeTool(tool("TOFFSET_TOOL", "TOFFSET")),
                     RibbonItem::Dropdown {
-                        id: "circle_dd",
+                        id: "tcircle_dd",
                         icon: IconKind::Glyph("o"),
                         items: vec![
-                            ("CIRCLE", "Center, Radius", IconKind::Glyph("o")),
-                            ("CIRCLE_2P", "2-Point", IconKind::Glyph("o")),
+                            ("TCIRCLE", "Center, Radius", IconKind::Glyph("o")),
+                            ("TCIRCLE_2P", "2-Point", IconKind::Glyph("o")),
                         ],
-                        default: "CIRCLE",
+                        default: "TCIRCLE",
                     },
                     RibbonItem::Tool(layers),
                 ],
             }],
         };
         let view = TestTab {
-            id: "view",
+            id: "test_view",
             groups: vec![RibbonGroup {
                 title: "Navigate",
                 tools: vec![
-                    RibbonItem::Tool(tool("ZOOM_EXTENTS", "ZOOM EXTENTS")),
-                    RibbonItem::Tool(tool("OFFSET_VIEW", "OFFSET")),
+                    RibbonItem::Tool(tool("TZOOM_EXTENTS", "TZOOM EXTENTS")),
+                    RibbonItem::Tool(tool("TOFFSET_VIEW", "TOFFSET")),
                 ],
             }],
         };
-        Ribbon::with_modules_alone(vec![Box::new(home), Box::new(view)])
+        let mut ribbon = Ribbon::with_modules(vec![Box::new(home), Box::new(view)]);
+        ribbon.select(tab(&ribbon, "test_home"));
+        ribbon
+    }
+
+    /// The index of tab `id`.
+    fn tab(ribbon: &Ribbon, id: &str) -> usize {
+        ribbon
+            .modules
+            .iter()
+            .position(|module| module.id() == id)
+            .unwrap_or_else(|| panic!("{id} on the ribbon"))
     }
 
     #[test]
     fn a_command_lights_the_button_that_runs_it_not_one_named_like_it() {
         let mut r = ribbon();
-        r.show_command("OFFSET");
-        assert_eq!(r.active_tool.as_deref(), Some("OFFSET_TOOL"));
+        r.show_command("TOFFSET");
+        assert_eq!(r.active_tool.as_deref(), Some("TOFFSET_TOOL"));
         assert_eq!(r.tab_holding_active_tool(), None);
     }
 
     #[test]
     fn a_dropdown_item_is_keyed_on_its_command_so_the_dropdown_lights() {
         let mut r = ribbon();
-        r.show_command("circle_2p");
-        assert_eq!(r.active_tool.as_deref(), Some("CIRCLE_2P"));
+        r.show_command("tcircle_2p");
+        assert_eq!(r.active_tool.as_deref(), Some("TCIRCLE_2P"));
     }
 
     #[test]
     fn a_button_on_another_tab_lights_that_tab() {
         let mut r = ribbon();
-        r.show_command("ZOOM EXTENTS");
-        assert_eq!(r.active_tool.as_deref(), Some("ZOOM_EXTENTS"));
-        assert_eq!(r.tab_holding_active_tool(), Some(1));
-        r.select(1);
+        let view = tab(&r, "test_view");
+        r.show_command("TZOOM EXTENTS");
+        assert_eq!(r.active_tool.as_deref(), Some("TZOOM_EXTENTS"));
+        assert_eq!(r.tab_holding_active_tool(), Some(view));
+        r.select(view);
         assert_eq!(r.tab_holding_active_tool(), None);
     }
 
     #[test]
     fn a_command_on_two_tabs_prefers_the_tab_on_show_then_the_clicked_one() {
         let mut r = ribbon();
-        r.select(1);
-        r.show_command("OFFSET");
-        assert_eq!(r.active_tool.as_deref(), Some("OFFSET_VIEW"));
+        let (home, view) = (tab(&r, "test_home"), tab(&r, "test_view"));
+        r.select(view);
+        r.show_command("TOFFSET");
+        assert_eq!(r.active_tool.as_deref(), Some("TOFFSET_VIEW"));
         // A clicked button keeps its highlight when its command dispatches,
         // even though another button for the same command comes first.
-        r.select(0);
-        r.activate_tool("OFFSET_VIEW");
-        r.show_command("OFFSET");
-        assert_eq!(r.active_tool.as_deref(), Some("OFFSET_VIEW"));
+        r.select(home);
+        r.activate_tool("TOFFSET_VIEW");
+        r.show_command("TOFFSET");
+        assert_eq!(r.active_tool.as_deref(), Some("TOFFSET_VIEW"));
     }
 
     #[test]
     fn arguments_fall_back_to_the_bare_verb() {
         let mut r = ribbon();
-        r.show_command("OFFSET 5");
-        assert_eq!(r.active_tool.as_deref(), Some("OFFSET_TOOL"));
+        r.show_command("TOFFSET 5");
+        assert_eq!(r.active_tool.as_deref(), Some("TOFFSET_TOOL"));
     }
 
     #[test]
     fn a_command_without_a_button_clears_the_previous_highlight() {
         let mut r = ribbon();
-        r.show_command("OFFSET");
-        r.show_command("DIST");
+        r.show_command("TOFFSET");
+        r.show_command("TNOBUTTON");
         assert_eq!(r.active_tool, None);
         assert_eq!(r.tab_holding_active_tool(), None);
         // A non-command button has no command line to match.
-        r.show_command("LAYERS");
+        r.show_command("TLAYERS");
         assert_eq!(r.active_tool, None);
     }
 

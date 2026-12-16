@@ -7,14 +7,11 @@ use crate::command::{
     CadCommand, CmdOption, CmdResult, DimensionAssociationInput, DimensionPreview, InputKind,
     WorkingPlane,
 };
-use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 use crate::t;
 pub use crate::entities::dimension::build::radial::diameter_constraint_entity;
 use crate::command::result::HostRequest;
 use crate::command::result::DocumentEdit;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_diameter.svg"));
 
 enum Step {
     SelectObject,

@@ -4,13 +4,10 @@ use document::types::Vector3;
 use glam::DVec3;
 
 use crate::command::{CadCommand, CmdOption, CmdResult, WorkingPlane};
-use crate::modules::IconKind;
 use crate::scene::creation_style::TextCreationDefaults;
 use crate::scene::model::wire_model::WireModel;
 use crate::t;
 use crate::command::result::HostRequest;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/text.svg"));
 
 /// What the next TEXT starts from: the rotation last typed and, for each
 /// drawing, the last line it wrote — which Enter at the start point continues

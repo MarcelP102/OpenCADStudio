@@ -39,6 +39,19 @@ pub type Intern<'a> = &'a dyn Fn(&str) -> &'static str;
 pub type InternList<'a> =
     &'a dyn Fn(Vec<(&'static str, &'static str)>) -> &'static [(&'static str, &'static str)];
 
+/// An [`Intern`] for tables made once for the whole run (the command
+/// table, the shipped slide-outs): the text is kept until the app ends.
+pub(crate) fn keep(text: &str) -> &'static str {
+    Box::leak(text.to_string().into_boxed_str())
+}
+
+/// The [`InternList`] beside [`keep`].
+pub(crate) fn keep_list(
+    list: Vec<(&'static str, &'static str)>,
+) -> &'static [(&'static str, &'static str)] {
+    Box::leak(list.into_boxed_slice())
+}
+
 /// A CUI panel as the ribbon's own panel.
 pub struct Native {
     pub group: RibbonGroup,
@@ -679,6 +692,50 @@ fn more_tool(item: &PanelItem, intern: Intern<'_>, lists: InternList<'_>) -> Opt
         }
         _ => None,
     }
+}
+
+/// A panel of a ribbon tab of `main.cui` in the ribbon's own shape, made
+/// once (see [`shipped`]).
+pub struct Shipped {
+    /// The panel's alias in `main.cui`.
+    pub alias: &'static str,
+    /// The module id of its tab (`draw`).
+    pub module: String,
+    /// Whether its tab is one of the tabs that come with OCS (not My Tools
+    /// or Layout).
+    pub on_shipped_tab: bool,
+    pub native: Native,
+}
+
+/// Every panel of `main.cui`'s ribbon tabs in the ribbon's own shape, in
+/// tab order, converted once for the whole run: the ribbon, the command
+/// table and the slide-outs all read it.
+pub fn shipped() -> &'static [Shipped] {
+    static SHIPPED: std::sync::OnceLock<Vec<Shipped>> = std::sync::OnceLock::new();
+    SHIPPED.get_or_init(|| {
+        let main = crate::ui::cui::main_cui();
+        let mut out = Vec::new();
+        for tab in &main.ribbon_tabs {
+            let Some(module) = tab_module(&tab.alias) else {
+                continue;
+            };
+            let on_shipped_tab = super::user_tabs::shipped_module(&tab.alias).is_some();
+            for alias in &tab.panels {
+                let Some(panel) = main.ribbon_panel(alias) else {
+                    continue;
+                };
+                if let Some(native) = to_native(panel, &module, &keep, &keep_list) {
+                    out.push(Shipped {
+                        alias: panel.alias.as_str(),
+                        module: module.clone(),
+                        on_shipped_tab,
+                        native,
+                    });
+                }
+            }
+        }
+        out
+    })
 }
 
 /// CUI panel `panel` on tab `module` as the ribbon's own panel, when it is

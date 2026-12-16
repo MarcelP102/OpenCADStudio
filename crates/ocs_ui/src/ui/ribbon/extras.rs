@@ -4,47 +4,24 @@
 //! [`super::native::to_native`]. The kinds themselves (slide-out layouts,
 //! tools, launcher anchors) are the host's, in `ocs_commands`.
 
-use std::sync::OnceLock;
-
 pub use crate::modules::panel_extras::*;
 
-fn keep(text: &str) -> &'static str {
-    Box::leak(text.to_string().into_boxed_str())
-}
-
-fn keep_list(list: Vec<(&'static str, &'static str)>) -> &'static [(&'static str, &'static str)] {
-    Box::leak(list.into_boxed_slice())
-}
-
-/// Every shipped panel's extras, made once.
-fn shipped() -> &'static [PanelExtras] {
-    static SHIPPED: OnceLock<Vec<PanelExtras>> = OnceLock::new();
-    SHIPPED.get_or_init(|| {
-        let main = crate::ui::cui::main_cui();
-        let mut out = Vec::new();
-        for tab in &main.ribbon_tabs {
-            let Some(module) = super::user_tabs::shipped_module(&tab.alias) else {
-                continue;
-            };
-            for alias in &tab.panels {
-                let native = main
-                    .ribbon_panel(alias)
-                    .and_then(|panel| super::native::to_native(panel, &module, &keep, &keep_list));
-                out.extend(native.and_then(|native| native.extras));
-            }
-        }
-        out
-    })
+/// Every shipped panel's extras, in tab order.
+fn shipped() -> impl Iterator<Item = &'static PanelExtras> {
+    super::native::shipped()
+        .iter()
+        .filter(|panel| panel.on_shipped_tab)
+        .filter_map(|panel| panel.native.extras.as_ref())
 }
 
 /// The extras of the panel `key` (`module/title`), if it has any.
 pub fn for_panel(key: &str) -> Option<&'static PanelExtras> {
-    shipped().iter().find(|extras| extras.key == key)
+    shipped().find(|extras| extras.key == key)
 }
 
 /// Every panel's extras.
 pub fn all() -> impl Iterator<Item = &'static PanelExtras> {
-    shipped().iter()
+    shipped()
 }
 
 #[cfg(test)]

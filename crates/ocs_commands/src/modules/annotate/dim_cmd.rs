@@ -17,11 +17,8 @@ use crate::modules::annotate::diameter_dim::DiameterDimensionCommand;
 use crate::modules::annotate::linear_dim::{dimension_source_points, LinearDimensionCommand};
 use crate::modules::annotate::ordinate_dim::OrdinateDimCommand;
 use crate::modules::annotate::radius_dim::RadiusDimensionCommand;
-use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 use crate::command::result::DocumentEdit;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_linear.svg"));
 
 /// What a radial pick was, so its options can switch the kind.
 #[derive(Clone)]

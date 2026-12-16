@@ -15,11 +15,8 @@ use super::dim_baseline::{OriginPicks, SourceStyle};
 use crate::command::{
     CadCommand, CmdOption, CmdResult, DimensionAssociationInput, DimensionPreview,
 };
-use crate::modules::IconKind;
 use crate::scene::model::wire_model::WireModel;
 use crate::command::result::DocumentEdit;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_continue.svg"));
 
 #[derive(Clone)]
 enum ContinueKind {

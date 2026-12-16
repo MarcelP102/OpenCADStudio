@@ -7,9 +7,6 @@ use glam::DVec3;
 
 use crate::command::{CadCommand, CmdOption, CmdResult, InputKind};
 use crate::entities::dim_inspect::Shape;
-use crate::modules::IconKind;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_edit.svg"));
 
 /// Separates the fields of the internal apply command.
 pub const SEP: char = '\u{1f}';

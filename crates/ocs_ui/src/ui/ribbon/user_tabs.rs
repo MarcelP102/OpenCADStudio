@@ -203,9 +203,6 @@ impl Ribbon {
     /// a panel of the user's, into `built`.
     fn read_shipped_tabs(&mut self, built: &mut Vec<(&'static str, super::user_panel::Built)>) {
         self.shipped_codes.clear();
-        if !self.cui_tabs {
-            return;
-        }
         let main = crate::ui::cui::main_cui();
         let mut tabs: Vec<RibbonTabDef> = self.shipped_cui.clone();
         for tab in &main.ribbon_tabs {
@@ -269,6 +266,21 @@ impl Ribbon {
     /// are the ones the code has for it.
     fn native_panel(&self, def: &RibbonPanelDef, module: &str) -> Option<RibbonGroup> {
         use super::native;
+        // Unchanged from `main.cui`: the panel as converted once.
+        let main = crate::ui::cui::main_cui();
+        if main.ribbon_panel(&def.alias) == Some(def) {
+            if let Some(shipped) = native::shipped()
+                .iter()
+                .find(|panel| panel.module == module && panel.alias == def.alias)
+            {
+                let key = super::extras::panel_key(module, shipped.native.group.title);
+                let extras = shipped.native.extras.as_ref().map(std::ptr::from_ref);
+                let own = super::extras::for_panel(&key).map(std::ptr::from_ref) == extras
+                    && shipped.native.trail
+                        == native::trail_for(&key).into_iter().collect::<Vec<_>>();
+                return own.then(|| shipped.native.group.clone());
+            }
+        }
         let intern = |text: &str| self.name(text);
         let lists = |list: Vec<(&'static str, &'static str)>| self.option_list(list);
         let found = native::to_native(def, module, &intern, &lists)?;

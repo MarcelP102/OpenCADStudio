@@ -4,11 +4,8 @@ use document::Handle;
 use glam::DVec3;
 
 use crate::command::{CadCommand, CmdOption, CmdResult, DimensionEditOperation, InputKind};
-use crate::modules::IconKind;
 use crate::t;
 use crate::command::result::DocumentEdit;
-
-pub const ICON: IconKind = IconKind::Svg(include_bytes!("../../../../../assets/icons/dim_edit.svg"));
 
 enum Step {
     Choose,
