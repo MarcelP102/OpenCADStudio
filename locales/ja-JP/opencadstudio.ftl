@@ -11999,7 +11999,6 @@ cui =
     .main-file = メイン カスタマイズ ファイル:
     .tab-ribbon = リボン
     .available-tools = 使用可能なツール
-    .all-commands = コマンド
     .manage = カスタマイズを管理…
     .ok = OK
     .cancel = キャンセル

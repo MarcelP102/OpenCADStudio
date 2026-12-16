@@ -12021,7 +12021,6 @@ cui =
     .main-file = Κύριο αρχείο προσαρμογής:
     .tab-ribbon = Κορδέλα
     .available-tools = Διαθέσιμα εργαλεία
-    .all-commands = Εντολές
     .manage = Διαχείριση προσαρμογών…
     .ok = OK
     .cancel = Άκυρο

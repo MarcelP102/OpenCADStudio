@@ -8129,6 +8129,513 @@
       </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Other">
+      <MenuMacro UID="addpointtable">
+        <Macro>
+          <Name>Add Point Table</Name>
+          <Command>^C^C_ADDPOINTTABLE</Command>
+          <CLICommand>ADDPOINTTABLE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="addvertex">
+        <Macro>
+          <Name>Add Vertex</Name>
+          <Command>^C^C_ADDVERTEX</Command>
+          <CLICommand>ADDVERTEX</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="background">
+        <Macro>
+          <Name>Background</Name>
+          <Command>^C^C_BACKGROUND</Command>
+          <CLICommand>BACKGROUND</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="bactionbar">
+        <Macro>
+          <Name>Action Bars</Name>
+          <Command>^C^C_BACTIONBAR</Command>
+          <CLICommand>BACTIONBAR</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="bparameters">
+        <Macro>
+          <Name>Parameters Manager</Name>
+          <Command>^C^C_BPARAMETERS</Command>
+          <CLICommand>BPARAMETERS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="bparametersclose">
+        <Macro>
+          <Name>Close Parameters Manager</Name>
+          <Command>^C^C_BPARAMETERSCLOSE</Command>
+          <CLICommand>BPARAMETERSCLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="browser">
+        <Macro>
+          <Name>Browser</Name>
+          <Command>^C^C_BROWSER</Command>
+          <CLICommand>BROWSER</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="burst">
+        <Macro>
+          <Name>Burst</Name>
+          <Command>^C^C_BURST</Command>
+          <CLICommand>BURST</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="bylayer">
+        <Macro>
+          <Name>ByLayer Color</Name>
+          <Command>^C^C_BYLAYER</Command>
+          <CLICommand>BYLAYER</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="clear">
+        <Macro>
+          <Name>Clear Drawing</Name>
+          <Command>^C^C_CLEAR</Command>
+          <CLICommand>CLEAR</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="commandhistory">
+        <Macro>
+          <Name>Command History</Name>
+          <Command>^C^C_COMMANDHISTORY</Command>
+          <CLICommand>COMMANDHISTORY</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="commandline">
+        <Macro>
+          <Name>Command Line</Name>
+          <Command>^C^C_COMMANDLINE</Command>
+          <CLICommand>COMMANDLINE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="commandlinehide">
+        <Macro>
+          <Name>Hide Command Line</Name>
+          <Command>^C^C_COMMANDLINEHIDE</Command>
+          <CLICommand>COMMANDLINEHIDE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="compare">
+        <Macro>
+          <Name>Compare Drawings</Name>
+          <Command>^C^C_COMPARE</Command>
+          <CLICommand>COMPARE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="convertcadpoints">
+        <Macro>
+          <Name>Convert Points</Name>
+          <Command>^C^C_CONVERTCADPOINTS</Command>
+          <CLICommand>CONVERTCADPOINTS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="countarea">
+        <Macro>
+          <Name>Count Area</Name>
+          <Command>^C^C_COUNTAREA</Command>
+          <CLICommand>COUNTAREA</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="countfield">
+        <Macro>
+          <Name>Count Field</Name>
+          <Command>^C^C_COUNTFIELD</Command>
+          <CLICommand>COUNTFIELD</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="countlist">
+        <Macro>
+          <Name>Count Palette</Name>
+          <Command>^C^C_COUNTLIST</Command>
+          <Image ID="count_list"/>
+          <CLICommand>COUNTLIST</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="countlistclose">
+        <Macro>
+          <Name>Close Count Palette</Name>
+          <Command>^C^C_COUNTLISTCLOSE</Command>
+          <CLICommand>COUNTLISTCLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="createblocksfrompoints">
+        <Macro>
+          <Name>Blocks from Points</Name>
+          <Command>^C^C_CREATEBLOCKSFROMPOINTS</Command>
+          <CLICommand>CREATEBLOCKSFROMPOINTS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="createpointsfromcorridor">
+        <Macro>
+          <Name>Points from Corridor</Name>
+          <Command>^C^C_CREATEPOINTSFROMCORRIDOR</Command>
+          <CLICommand>CREATEPOINTSFROMCORRIDOR</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="createsketch">
+        <Macro>
+          <Name>Create Sketch</Name>
+          <Command>^C^C_CREATESKETCH</Command>
+          <CLICommand>CREATESKETCH</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="cuiunload">
+        <Macro>
+          <Name>Unload Customization</Name>
+          <Command>^C^C_CUIUNLOAD</Command>
+          <CLICommand>CUIUNLOAD</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dcform">
+        <Macro>
+          <Name>Constraint Form</Name>
+          <Command>^C^C_DCFORM</Command>
+          <CLICommand>DCFORM</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="delvertex">
+        <Macro>
+          <Name>Delete Vertex</Name>
+          <Command>^C^C_DELVERTEX</Command>
+          <CLICommand>DELVERTEX</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="edge">
+        <Macro>
+          <Name>Edge</Name>
+          <Command>^C^C_EDGE</Command>
+          <CLICommand>EDGE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="extrim">
+        <Macro>
+          <Name>Extended Trim</Name>
+          <Command>^C^C_EXTRIM</Command>
+          <CLICommand>EXTRIM</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="finishsketch">
+        <Macro>
+          <Name>Finish Sketch</Name>
+          <Command>^C^C_FINISHSKETCH</Command>
+          <CLICommand>FINISHSKETCH</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="gapcheck">
+        <Macro>
+          <Name>Gap Check</Name>
+          <Command>^C^C_GAPCHECK</Command>
+          <CLICommand>GAPCHECK</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="geometryerrorreviewclose">
+        <Macro>
+          <Name>End Geometry Review</Name>
+          <Command>^C^C_GEOMETRYERRORREVIEWCLOSE</Command>
+          <CLICommand>GEOMETRYERRORREVIEWCLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="hyperlinkoptions">
+        <Macro>
+          <Name>Hyperlink Options</Name>
+          <Command>^C^C_HYPERLINKOPTIONS</Command>
+          <CLICommand>HYPERLINKOPTIONS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="importobj">
+        <Macro>
+          <Name>Import OBJ or glTF</Name>
+          <Command>^C^C_IMPORTOBJ</Command>
+          <CLICommand>IMPORTOBJ</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="logfileoff">
+        <Macro>
+          <Name>Log File Off</Name>
+          <Command>^C^C_LOGFILEOFF</Command>
+          <CLICommand>LOGFILEOFF</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="logfileon">
+        <Macro>
+          <Name>Log File On</Name>
+          <Command>^C^C_LOGFILEON</Command>
+          <CLICommand>LOGFILEON</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="multiple">
+        <Macro>
+          <Name>Multiple</Name>
+          <Command>^C^C_MULTIPLE</Command>
+          <CLICommand>MULTIPLE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="namedsel">
+        <Macro>
+          <Name>Selection Sets</Name>
+          <Command>^C^C_NAMEDSEL</Command>
+          <CLICommand>NAMEDSEL</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="objimport">
+        <Macro>
+          <Name>Import OBJ</Name>
+          <Command>^C^C_OBJIMPORT</Command>
+          <CLICommand>OBJIMPORT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="ortho">
+        <Macro>
+          <Name>Ortho</Name>
+          <Command>^C^C_ORTHO</Command>
+          <Image ID="ortho"/>
+          <CLICommand>ORTHO</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pcextractcenterline">
+        <Macro>
+          <Name>Extract Centerline</Name>
+          <Command>^C^C_PCEXTRACTCENTERLINE</Command>
+          <CLICommand>PCEXTRACTCENTERLINE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pcextractcorner">
+        <Macro>
+          <Name>Extract Corner</Name>
+          <Command>^C^C_PCEXTRACTCORNER</Command>
+          <CLICommand>PCEXTRACTCORNER</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pcextractedge">
+        <Macro>
+          <Name>Extract Edge</Name>
+          <Command>^C^C_PCEXTRACTEDGE</Command>
+          <CLICommand>PCEXTRACTEDGE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pcextractsection">
+        <Macro>
+          <Name>Extract Section</Name>
+          <Command>^C^C_PCEXTRACTSECTION</Command>
+          <CLICommand>PCEXTRACTSECTION</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="perf">
+        <Macro>
+          <Name>Performance Panel</Name>
+          <Command>^C^C_PERF</Command>
+          <CLICommand>PERF</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="plotwindow">
+        <Macro>
+          <Name>Plot Window</Name>
+          <Command>^C^C_PLOTWINDOW</Command>
+          <CLICommand>PLOTWINDOW</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pluginmanager">
+        <Macro>
+          <Name>Plugin Manager</Name>
+          <Command>^C^C_PLUGINMANAGER</Command>
+          <CLICommand>PLUGINMANAGER</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="pointcloudstylize">
+        <Macro>
+          <Name>Point Cloud Colors</Name>
+          <Command>^C^C_POINTCLOUDSTYLIZE</Command>
+          <CLICommand>POINTCLOUDSTYLIZE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="popmenu">
+        <Macro>
+          <Name>Shortcut Menu</Name>
+          <Command>^C^C_POPMENU</Command>
+          <CLICommand>POPMENU</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="printall">
+        <Macro>
+          <Name>Print All</Name>
+          <Command>^C^C_PRINTALL</Command>
+          <Image ID="plot"/>
+          <CLICommand>PRINTALL</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="printers">
+        <Macro>
+          <Name>Printers</Name>
+          <Command>^C^C_PRINTERS</Command>
+          <CLICommand>PRINTERS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="qlayer">
+        <Macro>
+          <Name>Quick Layer</Name>
+          <Command>^C^C_QLAYER</Command>
+          <CLICommand>QLAYER</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="quickprint">
+        <Macro>
+          <Name>Quick Print</Name>
+          <Command>^C^C_QUICKPRINT</Command>
+          <CLICommand>QUICKPRINT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="replacelegacypointblocks">
+        <Macro>
+          <Name>Replace Point Blocks</Name>
+          <Command>^C^C_REPLACELEGACYPOINTBLOCKS</Command>
+          <CLICommand>REPLACELEGACYPOINTBLOCKS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="ribbon">
+        <Macro>
+          <Name>Ribbon</Name>
+          <Command>^C^C_RIBBON</Command>
+          <CLICommand>RIBBON</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="ribbonclose">
+        <Macro>
+          <Name>Hide Ribbon</Name>
+          <Command>^C^C_RIBBONCLOSE</Command>
+          <CLICommand>RIBBONCLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="selectprevious">
+        <Macro>
+          <Name>Select Previous</Name>
+          <Command>^C^C_SELECTPREVIOUS</Command>
+          <CLICommand>SELECTPREVIOUS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="selhandles">
+        <Macro>
+          <Name>Selection Report</Name>
+          <Command>^C^C_SELHANDLES</Command>
+          <CLICommand>SELHANDLES</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="spacemouse">
+        <Macro>
+          <Name>3D Mouse Settings</Name>
+          <Command>^C^C_SPACEMOUSE</Command>
+          <CLICommand>SPACEMOUSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="spacemouse3d">
+        <Macro>
+          <Name>3D Mouse: 3D</Name>
+          <Command>^C^C_SPACEMOUSE3D</Command>
+          <CLICommand>SPACEMOUSE3D</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="spacemouseauto">
+        <Macro>
+          <Name>3D Mouse: Automatic</Name>
+          <Command>^C^C_SPACEMOUSEAUTO</Command>
+          <CLICommand>SPACEMOUSEAUTO</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="spacemousepan">
+        <Macro>
+          <Name>3D Mouse: Pan</Name>
+          <Command>^C^C_SPACEMOUSEPAN</Command>
+          <CLICommand>SPACEMOUSEPAN</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="spacemousepanzoom">
+        <Macro>
+          <Name>3D Mouse: Pan and Zoom</Name>
+          <Command>^C^C_SPACEMOUSEPANZOOM</Command>
+          <CLICommand>SPACEMOUSEPANZOOM</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="spacemousepause">
+        <Macro>
+          <Name>3D Mouse: Pause</Name>
+          <Command>^C^C_SPACEMOUSEPAUSE</Command>
+          <CLICommand>SPACEMOUSEPAUSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="texteditmode">
+        <Macro>
+          <Name>Text Edit Mode</Name>
+          <Command>^C^C_TEXTEDITMODE</Command>
+          <CLICommand>TEXTEDITMODE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="toolbar">
+        <Macro>
+          <Name>Toolbars</Name>
+          <Command>^C^C_TOOLBAR</Command>
+          <CLICommand>TOOLBAR</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="transform">
+        <Macro>
+          <Name>Transform</Name>
+          <Command>^C^C_TRANSFORM</Command>
+          <CLICommand>TRANSFORM</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="visibilitystates">
+        <Macro>
+          <Name>Visibility States</Name>
+          <Command>^C^C_VISIBILITYSTATES</Command>
+          <CLICommand>VISIBILITYSTATES</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="visibilitystatespanelclose">
+        <Macro>
+          <Name>Close Visibility States</Name>
+          <Command>^C^C_VISIBILITYSTATESPANELCLOSE</Command>
+          <CLICommand>VISIBILITYSTATESPANELCLOSE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="webversion">
+        <Macro>
+          <Name>Web Version</Name>
+          <Command>^C^C_WEBVERSION</Command>
+          <CLICommand>WEBVERSION</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="workspace">
+        <Macro>
+          <Name>Workspace</Name>
+          <Command>^C^C_WORKSPACE</Command>
+          <CLICommand>WORKSPACE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="wssave">
+        <Macro>
+          <Name>Save Workspace</Name>
+          <Command>^C^C_WSSAVE</Command>
+          <CLICommand>WSSAVE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="wssettings">
+        <Macro>
+          <Name>Workspace Settings</Name>
+          <Command>^C^C_WSSETTINGS</Command>
+          <CLICommand>WSSETTINGS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="xdata">
+        <Macro>
+          <Name>Extended Data</Name>
+          <Command>^C^C_XDATA</Command>
+          <CLICommand>XDATA</CLICommand>
+        </Macro>
+      </MenuMacro>
       <MenuMacro UID="vscurrent">
         <Macro>
           <Name>Visual Style</Name>

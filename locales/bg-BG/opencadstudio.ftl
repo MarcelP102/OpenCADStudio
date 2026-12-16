@@ -12021,7 +12021,6 @@ cui =
     .main-file = Основен файл за персонализиране:
     .tab-ribbon = Лента
     .available-tools = Налични инструменти
-    .all-commands = Команди
     .manage = Управление на персонализациите…
     .ok = OK
     .cancel = Отказ

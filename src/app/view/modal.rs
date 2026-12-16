@@ -292,7 +292,6 @@ impl OpenCADStudio {
             main_file: crate::ui::cui::store::user_file()
                 .map(|file| file.display().to_string())
                 .unwrap_or_default(),
-            commands: &state.matches,
             changes: if state.dialog == Some(crate::ui::window::cui_editor::Dialog::Manage) {
                 crate::ui::cui::changes::changes(cui)
             } else {

@@ -13,9 +13,6 @@ use crate::ui::cui::{CuiFile, Tool, ToolbarItem};
 use crate::ui::message::Message;
 use crate::ui::style::kit_metrics as km;
 
-/// The toolbox of the commands the search finds outside every toolbox.
-pub const COMMANDS: &str = "\u{0}commands";
-
 /// The files the toolboxes come from: the shipped file and the loaded
 /// partial files, without the user's own changes.
 pub fn sources(cui: &crate::ui::cui::merge::Cui) -> Vec<&CuiFile> {
@@ -59,20 +56,8 @@ pub fn draft_picture(tool: &ToolDraft) -> &'static [u8] {
         .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon)
 }
 
-/// A command found by the search, as a tool.
-pub fn command_tool(menus: &[crate::ui::cui::Menu], command: &str) -> ToolDraft {
-    let title = crate::ui::menu_bar::entry_for_line(menus, command)
-        .map(|(label, _)| crate::ui::menu_bar::shown_title(&label))
-        .unwrap_or_else(|| command.to_string());
-    ToolDraft {
-        title,
-        command: command.to_string(),
-        ..ToolDraft::default()
-    }
-}
-
 /// How many tools the search shows (for F3).
-pub fn match_count(files: &[&CuiFile], commands: usize, search: &str) -> usize {
+pub fn match_count(files: &[&CuiFile], search: &str) -> usize {
     if search.trim().is_empty() {
         return 0;
     }
@@ -80,7 +65,6 @@ pub fn match_count(files: &[&CuiFile], commands: usize, search: &str) -> usize {
         .iter()
         .map(|(_, tools)| tools.len())
         .sum::<usize>()
-        + commands
 }
 
 /// The key that folds a file group of the Add tool dialog's list (kept
@@ -176,18 +160,6 @@ pub fn pick_rows<'a>(
             }
         }
     }
-    if searching && !state.dialog_matches.is_empty() {
-        let all = crate::tr!("cui", "all-commands");
-        out.push(
-            ctx.row(crate::tr!("cui", "all-commands"))
-                .depth(1)
-                .fold(true, Message::Noop)
-                .view(),
-        );
-        for tool in &state.dialog_matches {
-            tool_row(tool.clone(), &all, 2, &mut out);
-        }
-    }
     out
 }
 
@@ -239,9 +211,6 @@ pub fn box_key(name: &str) -> String {
     format!("box:{}", name.to_lowercase())
 }
 
-/// The key the All commands node's fold is kept under.
-pub const ALL_KEY: &str = "all";
-
 /// The key a file group's fold is kept under in `State::folded` (open
 /// unless there).
 pub fn group_key(group: Option<&str>) -> String {
@@ -254,8 +223,6 @@ enum Entry<'b> {
     Group(Option<&'b str>, bool),
     Toolbox(String, bool),
     Command(&'b CommandDef),
-    AllHead(bool),
-    Name(&'static str),
 }
 
 /// The partial file toolbox `name` (as resolved) belongs to.
@@ -313,16 +280,6 @@ fn entries<'a: 'c, 'c>(ctx: &'c Ctx<'a>) -> Vec<Entry<'c>> {
             }
         }
     }
-    let open = searching || state.open_toolboxes.contains(ALL_KEY);
-    out.push(Entry::AllHead(open));
-    if open {
-        out.extend(
-            crate::command::all_registered_command_names()
-                .into_iter()
-                .filter(|n| found(&needle, n))
-                .map(Entry::Name),
-        );
-    }
     out
 }
 
@@ -367,8 +324,8 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     // The rows off screen count for the lines of those on it.
     let depth = |entry: &Entry| match entry {
         Entry::Root => 0,
-        Entry::Group(..) | Entry::AllHead(_) => 1,
-        Entry::Toolbox(..) | Entry::Name(_) => 2,
+        Entry::Group(..) => 1,
+        Entry::Toolbox(..) => 2,
         Entry::Command(_) => 3,
     };
     for entry in &entries[..first] {
@@ -429,25 +386,6 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     .view();
                 // A tool let go here takes its place.
                 super::tree::drop_target(ctx, row, target)
-            }
-            Entry::AllHead(open) => ctx
-                .row(crate::tr!("cui", "all-commands"))
-                .depth(1)
-                .fold(*open, msg(Msg::FoldToolbox(ALL_KEY.to_string())))
-                .on_press(msg(Msg::FoldToolbox(ALL_KEY.to_string())))
-                .view(),
-            Entry::Name(name) => {
-                let draft = command_tool(&ctx.cui.menus, name);
-                let bytes = crate::ui::command_table::command_icon(name)
-                    .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon);
-                ctx.row(name.to_string())
-                    .depth(2)
-                    .caret_room()
-                    .icon(crate::ui::icons::tool(bytes, km::ROW_ICON))
-                    .active(ctx.active)
-                    .on_press(msg(Msg::DragTool(draft.clone())))
-                    .on_double_click(msg(Msg::AddTool(draft)))
-                    .view()
             }
         });
     }

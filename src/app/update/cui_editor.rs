@@ -24,7 +24,6 @@ fn dialog_edit(state: &mut crate::ui::window::cui_editor::State, msg: Msg) {
             }
             state.dialog = dialog;
             state.dialog_search.clear();
-            state.dialog_matches.clear();
             state.dialog_at = iced::Vector::ZERO;
             state.dialog_grab = None;
         }
@@ -214,21 +213,6 @@ impl OpenCADStudio {
                 state.menu = Some((alias, Vec::new()));
             }
         }
-    }
-
-    /// The commands a search for `text` finds, as tools.
-    fn search_tools(&self, text: &str) -> Vec<crate::ui::window::cui_editor::ToolDraft> {
-        let mut matches = crate::ui::command_line::ranked_matches(
-            text,
-            &self.command_line.dynamic_commands,
-            &self.command_aliases,
-        );
-        matches.truncate(crate::ui::window::cui_editor::commands::MAX_ROWS);
-        let menus = &self.cui.resolved().menus;
-        matches
-            .iter()
-            .map(|command| crate::ui::window::cui_editor::tools::command_tool(menus, command))
-            .collect()
     }
 
     /// Write the loaded partial files (a toolbox edit changes them).
@@ -1445,26 +1429,20 @@ impl OpenCADStudio {
             }
 
             Msg::DialogSearch(text) => {
-                let matches = self.search_tools(&text);
                 if let Some(state) = self.cui_editor.as_mut() {
                     state.dialog_search = text;
-                    state.dialog_matches = matches;
                 }
             }
             Msg::Search(text) => {
-                let matches = self.search_tools(&text);
                 if let Some(state) = self.cui_editor.as_mut() {
                     state.search = text;
-                    state.matches = matches;
                     state.hit = 0;
                 }
                 return self.command_list_to_top();
             }
             Msg::FindNext(forward) => {
-                let commands = state.matches.len();
                 let count = crate::ui::window::cui_editor::tools::match_count(
                     &crate::ui::window::cui_editor::tools::sources(&self.cui),
-                    commands,
                     &state.search,
                 );
                 if let Some(state) = self.cui_editor.as_mut() {
@@ -2282,20 +2260,12 @@ mod tests {
             let mut app = OpenCADStudio::new_for_test();
             let _ = app.open_customize(None);
             editor(&mut app, Msg::Search("circ".into()));
-            let hits = crate::ui::command_line::ranked_matches(
-                "circ",
-                &app.command_line.dynamic_commands,
-                &app.command_aliases,
-            );
-            assert!(hits.len() > 1);
-            // F3 steps through the available tools the search shows: the
-            // toolboxes' matching tools, then the commands found.
+            // F3 steps through the available tools the search shows.
             let count = crate::ui::window::cui_editor::tools::match_count(
                 &crate::ui::window::cui_editor::tools::sources(&app.cui),
-                hits.len(),
                 "circ",
             );
-            assert!(count > hits.len());
+            assert!(count > 1);
             editor(&mut app, Msg::FindNext(true));
             assert_eq!(app.cui_editor.as_ref().unwrap().hit, 1);
             editor(&mut app, Msg::FindNext(false));

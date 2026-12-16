@@ -478,10 +478,6 @@ pub struct State {
     /// The search in a dialog's list of tools (Add tool), apart from the
     /// window's.
     pub dialog_search: String,
-    pub dialog_matches: Vec<ToolDraft>,
-    /// The commands the search finds, as tools (titled from the menus),
-    /// found when it changes rather than on every frame.
-    pub matches: Vec<ToolDraft>,
     /// What is being dragged: an available tool, or a tree row.
     pub drag: Option<Drag>,
     /// Where the pointer first moved in the drag, and where it is now
@@ -758,8 +754,6 @@ pub struct Ctx<'a> {
     pub partials: Vec<String>,
     /// Where the user's file is kept.
     pub main_file: String,
-    /// The commands the search finds, as tools.
-    pub commands: &'a [ToolDraft],
     /// The user's changes, while "Manage your customizations…" is open.
     pub changes: Vec<crate::ui::cui::changes::Change>,
     /// The workspace in use.

@@ -12020,7 +12020,6 @@ cui =
     .main-file = Asosiy moslash fayli:
     .tab-ribbon = Lenta
     .available-tools = Mavjud asboblar
-    .all-commands = Buyruqlar
     .manage = Moslashlarni boshqarish…
     .ok = OK
     .cancel = Bekor qilish

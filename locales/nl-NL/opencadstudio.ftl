@@ -12019,7 +12019,6 @@ cui =
     .main-file = Hoofdaanpassingsbestand:
     .tab-ribbon = Lint
     .available-tools = Beschikbare gereedschappen
-    .all-commands = Opdrachten
     .manage = Uw aanpassingen beheren…
     .ok = OK
     .cancel = Annuleren

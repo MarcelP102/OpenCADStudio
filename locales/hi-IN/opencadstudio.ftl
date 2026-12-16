@@ -12009,7 +12009,6 @@ cui =
     .main-file = मुख्य अनुकूलन फ़ाइल:
     .tab-ribbon = रिबन
     .available-tools = उपलब्ध टूल
-    .all-commands = कमांड
     .manage = अपने अनुकूलन प्रबंधित करें…
     .ok = ठीक है
     .cancel = रद्द करें

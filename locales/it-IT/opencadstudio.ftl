@@ -12020,7 +12020,6 @@ cui =
     .main-file = File di personalizzazione principale:
     .tab-ribbon = Barra multifunzione
     .available-tools = Strumenti disponibili
-    .all-commands = Comandi
     .manage = Gestisci le personalizzazioni…
     .ok = OK
     .cancel = Annulla

@@ -12056,7 +12056,6 @@ cui =
     .main-file = 主自訂檔：
     .tab-ribbon = 功能區
     .available-tools = 可用工具
-    .all-commands = 指令
     .manage = 管理自訂…
     .ok = 確定
     .cancel = 取消

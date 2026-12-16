@@ -12012,7 +12012,6 @@ cui =
     .main-file = ໄຟລ໌ປັບແຕ່ງຫຼັກ:
     .tab-ribbon = ຣິບບອນ
     .available-tools = ເຄື່ອງມືທີ່ມີ
-    .all-commands = ຄຳສັ່ງ
     .manage = ຈັດການການປັບແຕ່ງ…
     .ok = ຕົກລົງ
     .cancel = ຍົກເລີກ

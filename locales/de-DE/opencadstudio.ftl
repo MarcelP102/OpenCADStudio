@@ -12019,7 +12019,6 @@ cui =
     .main-file = Haupt-Anpassungsdatei:
     .tab-ribbon = Multifunktionsleiste
     .available-tools = Verfügbare Werkzeuge
-    .all-commands = Befehle
     .manage = Anpassungen verwalten…
     .ok = OK
     .cancel = Abbrechen

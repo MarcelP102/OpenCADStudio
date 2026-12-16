@@ -11999,7 +11999,6 @@ cui =
     .main-file = Fő testreszabási fájl:
     .tab-ribbon = Szalag
     .available-tools = Elérhető eszközök
-    .all-commands = Parancsok
     .manage = Testreszabások kezelése…
     .ok = OK
     .cancel = Mégse

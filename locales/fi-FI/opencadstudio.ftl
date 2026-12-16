@@ -12018,7 +12018,6 @@ cui =
     .main-file = Pääasiallinen mukautustiedosto:
     .tab-ribbon = Valintanauha
     .available-tools = Käytettävissä olevat työkalut
-    .all-commands = Komennot
     .manage = Hallitse mukautuksia…
     .ok = OK
     .cancel = Peruuta

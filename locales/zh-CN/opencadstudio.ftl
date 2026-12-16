@@ -11990,7 +11990,6 @@ cui =
     .main-file = 主自定义文件：
     .tab-ribbon = 功能区
     .available-tools = 可用工具
-    .all-commands = 命令
     .manage = 管理自定义…
     .ok = 确定
     .cancel = 取消

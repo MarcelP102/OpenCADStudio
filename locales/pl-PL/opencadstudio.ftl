@@ -12023,7 +12023,6 @@ cui =
     .main-file = Główny plik dostosowań:
     .tab-ribbon = Wstążka
     .available-tools = Dostępne narzędzia
-    .all-commands = Polecenia
     .manage = Zarządzaj dostosowaniami…
     .ok = OK
     .cancel = Anuluj
