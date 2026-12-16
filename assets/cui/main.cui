@@ -3115,7 +3115,7 @@
       </MenuMacro>
       <MenuMacro UID="attedit">
         <Macro>
-          <Name>Edit&#10;Attribute</Name>
+          <Name>Edit Attribute</Name>
           <Command>^C^C_ATTEDIT</Command>
           <Image ID="attedit"/>
           <CLICommand>ATTEDIT</CLICommand>
@@ -3990,7 +3990,7 @@
       </MenuMacro>
       <MenuMacro UID="ssmtoggle">
         <Macro>
-          <Name>Sheet Set&#10;Manager</Name>
+          <Name>Sheet Set Manager</Name>
           <Command>_SSMTOGGLE</Command>
           <Image ID="sheetset"/>
           <CLICommand>SSMTOGGLE</CLICommand>
@@ -4971,7 +4971,7 @@
       </MenuMacro>
       <MenuMacro UID="ucsicon_toggle">
         <Macro>
-          <Name>UCS&#10;Icon</Name>
+          <Name>UCS Icon</Name>
           <Command>^C^C_UCSICON TOGGLE</Command>
           <Image ID="ucs_icon"/>
           <CLICommand>UCSICON</CLICommand>
@@ -5325,7 +5325,7 @@
       </MenuMacro>
       <MenuMacro UID="adcenter">
         <Macro>
-          <Name>Design&#10;Center</Name>
+          <Name>Design Center</Name>
           <Command>^C^C_ADCENTER</Command>
           <Image ID="design_center"/>
           <CLICommand>ADCENTER</CLICommand>
@@ -5333,7 +5333,7 @@
       </MenuMacro>
       <MenuMacro UID="toolpalettes">
         <Macro>
-          <Name>Tool&#10;Palettes</Name>
+          <Name>Tool Palettes</Name>
           <Command>^C^C_TOOLPALETTES</Command>
           <Image ID="tool_palettes"/>
           <CLICommand>TOOLPALETTES</CLICommand>
@@ -6024,7 +6024,7 @@
       </MenuMacro>
       <MenuMacro UID="zoom_extents">
         <Macro>
-          <Name>Zoom&#10;Extents</Name>
+          <Name>Zoom Extents</Name>
           <Command>^C^C_ZOOM EXTENTS</Command>
           <Image ID="zoom_ext"/>
           <CLICommand>ZOOM</CLICommand>
@@ -6237,7 +6237,7 @@
       </MenuMacro>
       <MenuMacro UID="navvcube">
         <Macro>
-          <Name>View&#10;Cube</Name>
+          <Name>View Cube</Name>
           <Command>^C^C_NAVVCUBE</Command>
           <Image ID="viewcube"/>
           <CLICommand>NAVVCUBE</CLICommand>
@@ -6341,7 +6341,7 @@
       </MenuMacro>
       <MenuMacro UID="vphighlight_toggle">
         <Macro>
-          <Name>Hover&#10;Outline</Name>
+          <Name>Hover Outline</Name>
           <Command>^C^C_VPHIGHLIGHT TOGGLE</Command>
           <Image ID="vports_highlight"/>
           <CLICommand>VPHIGHLIGHT</CLICommand>
@@ -6453,7 +6453,7 @@
       </MenuMacro>
       <MenuMacro UID="filetab">
         <Macro>
-          <Name>File&#10;Tabs</Name>
+          <Name>File Tabs</Name>
           <Command>^C^C_FILETAB</Command>
           <Image ID="file_tabs"/>
           <CLICommand>FILETAB</CLICommand>
@@ -6461,7 +6461,7 @@
       </MenuMacro>
       <MenuMacro UID="layouttab">
         <Macro>
-          <Name>Layout&#10;Tabs</Name>
+          <Name>Layout Tabs</Name>
           <Command>^C^C_LAYOUTTAB</Command>
           <Image ID="layout_tabs"/>
           <CLICommand>LAYOUTTAB</CLICommand>
@@ -6469,7 +6469,7 @@
       </MenuMacro>
       <MenuMacro UID="horizontal">
         <Macro>
-          <Name>Tile&#10;Horiz.</Name>
+          <Name>Tile Horiz.</Name>
           <Command>^C^C_HORIZONTAL</Command>
           <Image ID="tile_horiz"/>
           <CLICommand>HORIZONTAL</CLICommand>
@@ -6477,7 +6477,7 @@
       </MenuMacro>
       <MenuMacro UID="vertical">
         <Macro>
-          <Name>Tile&#10;Vert.</Name>
+          <Name>Tile Vert.</Name>
           <Command>^C^C_VERTICAL</Command>
           <Image ID="tile_vert"/>
           <CLICommand>VERTICAL</CLICommand>
@@ -6555,7 +6555,7 @@
       </MenuMacro>
       <MenuMacro UID="cui">
         <Macro>
-          <Name>User&#10;Interface</Name>
+          <Name>User Interface</Name>
           <Command>^C^C_CUI</Command>
           <Image ID="user_interface"/>
           <CLICommand>CUI</CLICommand>
@@ -6647,7 +6647,7 @@
     <MacroGroup Name="Insert">
       <MenuMacro UID="blockpalette">
         <Macro>
-          <Name>Block&#10;Palette</Name>
+          <Name>Block Palette</Name>
           <Command>^C^C_BLOCKPALETTE</Command>
           <Image ID="blocks/insert"/>
           <CLICommand>BLOCKPALETTE</CLICommand>
@@ -6687,7 +6687,7 @@
       </MenuMacro>
       <MenuMacro UID="ulayers">
         <Macro>
-          <Name>Underlay&#10;Layers</Name>
+          <Name>Underlay Layers</Name>
           <Command>^C^C_ULAYERS</Command>
           <Image ID="underlay_layers"/>
           <CLICommand>ULAYERS</CLICommand>
@@ -6815,7 +6815,7 @@
       </MenuMacro>
       <MenuMacro UID="datalink">
         <Macro>
-          <Name>Data&#10;Link</Name>
+          <Name>Data Link</Name>
           <Command>^C^C_DATALINK</Command>
           <Image ID="data_link"/>
           <CLICommand>DATALINK</CLICommand>
@@ -6839,7 +6839,7 @@
       </MenuMacro>
       <MenuMacro UID="contentbrowser">
         <Macro>
-          <Name>Content&#10;Browser</Name>
+          <Name>Content Browser</Name>
           <Command>^C^C_CONTENTBROWSER</Command>
           <Image ID="content_browser"/>
           <CLICommand>CONTENTBROWSER</CLICommand>
@@ -6955,7 +6955,7 @@
       </MenuMacro>
       <MenuMacro UID="findnonpurgeable">
         <Macro>
-          <Name>Find Non-&#10;Purgeable Items</Name>
+          <Name>Find Non- Purgeable Items</Name>
           <Command>^C^C_FINDNONPURGEABLE</Command>
           <Image ID="find_nonpurgeable"/>
           <CLICommand>FINDNONPURGEABLE</CLICommand>
@@ -7135,7 +7135,7 @@
     <MacroGroup Name="Table Cell">
       <MenuMacro UID="tcellrowabove">
         <Macro>
-          <Name>Insert&#10;Above</Name>
+          <Name>Insert Above</Name>
           <Command>_TCELLROWABOVE</Command>
           <Image ID="table_row_above"/>
           <CLICommand>TCELLROWABOVE</CLICommand>
@@ -7143,7 +7143,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellrowbelow">
         <Macro>
-          <Name>Insert&#10;Below</Name>
+          <Name>Insert Below</Name>
           <Command>_TCELLROWBELOW</Command>
           <Image ID="table_row_below"/>
           <CLICommand>TCELLROWBELOW</CLICommand>
@@ -7151,7 +7151,7 @@
       </MenuMacro>
       <MenuMacro UID="tcelldelrows">
         <Macro>
-          <Name>Delete&#10;Row(s)</Name>
+          <Name>Delete Row(s)</Name>
           <Command>_TCELLDELROWS</Command>
           <Image ID="table_row_delete"/>
           <CLICommand>TCELLDELROWS</CLICommand>
@@ -7159,7 +7159,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellcolleft">
         <Macro>
-          <Name>Insert&#10;Left</Name>
+          <Name>Insert Left</Name>
           <Command>_TCELLCOLLEFT</Command>
           <Image ID="table_col_left"/>
           <CLICommand>TCELLCOLLEFT</CLICommand>
@@ -7167,7 +7167,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellcolright">
         <Macro>
-          <Name>Insert&#10;Right</Name>
+          <Name>Insert Right</Name>
           <Command>_TCELLCOLRIGHT</Command>
           <Image ID="table_col_right"/>
           <CLICommand>TCELLCOLRIGHT</CLICommand>
@@ -7175,7 +7175,7 @@
       </MenuMacro>
       <MenuMacro UID="tcelldelcols">
         <Macro>
-          <Name>Delete&#10;Column(s)</Name>
+          <Name>Delete Column(s)</Name>
           <Command>_TCELLDELCOLS</Command>
           <Image ID="table_col_delete"/>
           <CLICommand>TCELLDELCOLS</CLICommand>
@@ -7183,7 +7183,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellmerge">
         <Macro>
-          <Name>Merge&#10;Cells</Name>
+          <Name>Merge Cells</Name>
           <Command>_TCELLMERGE</Command>
           <Image ID="table_merge"/>
           <CLICommand>TCELLMERGE</CLICommand>
@@ -7191,7 +7191,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellunmerge">
         <Macro>
-          <Name>Unmerge&#10;Cells</Name>
+          <Name>Unmerge Cells</Name>
           <Command>_TCELLUNMERGE</Command>
           <Image ID="table_unmerge"/>
           <CLICommand>TCELLUNMERGE</CLICommand>
@@ -7199,7 +7199,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellmatch">
         <Macro>
-          <Name>Match&#10;Cell</Name>
+          <Name>Match Cell</Name>
           <Command>_TCELLMATCH</Command>
           <Image ID="match_prop"/>
           <CLICommand>TCELLMATCH</CLICommand>
@@ -7207,7 +7207,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellalign_tl">
         <Macro>
-          <Name>Top&#10;Left</Name>
+          <Name>Top Left</Name>
           <Command>_TCELLALIGN TL</Command>
           <Image ID="table_align_tl"/>
           <CLICommand>TCELLALIGN</CLICommand>
@@ -7215,7 +7215,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellalign_tc">
         <Macro>
-          <Name>Top&#10;Center</Name>
+          <Name>Top Center</Name>
           <Command>_TCELLALIGN TC</Command>
           <Image ID="table_align_tc"/>
           <CLICommand>TCELLALIGN</CLICommand>
@@ -7223,7 +7223,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellalign_tr">
         <Macro>
-          <Name>Top&#10;Right</Name>
+          <Name>Top Right</Name>
           <Command>_TCELLALIGN TR</Command>
           <Image ID="table_align_tr"/>
           <CLICommand>TCELLALIGN</CLICommand>
@@ -7231,7 +7231,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellalign_ml">
         <Macro>
-          <Name>Middle&#10;Left</Name>
+          <Name>Middle Left</Name>
           <Command>_TCELLALIGN ML</Command>
           <Image ID="table_align_ml"/>
           <CLICommand>TCELLALIGN</CLICommand>
@@ -7239,7 +7239,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellalign_mc">
         <Macro>
-          <Name>Middle&#10;Center</Name>
+          <Name>Middle Center</Name>
           <Command>_TCELLALIGN MC</Command>
           <Image ID="table_align_mc"/>
           <CLICommand>TCELLALIGN</CLICommand>
@@ -7247,7 +7247,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellalign_mr">
         <Macro>
-          <Name>Middle&#10;Right</Name>
+          <Name>Middle Right</Name>
           <Command>_TCELLALIGN MR</Command>
           <Image ID="table_align_mr"/>
           <CLICommand>TCELLALIGN</CLICommand>
@@ -7255,7 +7255,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellalign_bl">
         <Macro>
-          <Name>Bottom&#10;Left</Name>
+          <Name>Bottom Left</Name>
           <Command>_TCELLALIGN BL</Command>
           <Image ID="table_align_bl"/>
           <CLICommand>TCELLALIGN</CLICommand>
@@ -7263,7 +7263,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellalign_bc">
         <Macro>
-          <Name>Bottom&#10;Center</Name>
+          <Name>Bottom Center</Name>
           <Command>_TCELLALIGN BC</Command>
           <Image ID="table_align_bc"/>
           <CLICommand>TCELLALIGN</CLICommand>
@@ -7271,7 +7271,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellalign_br">
         <Macro>
-          <Name>Bottom&#10;Right</Name>
+          <Name>Bottom Right</Name>
           <Command>_TCELLALIGN BR</Command>
           <Image ID="table_align_br"/>
           <CLICommand>TCELLALIGN</CLICommand>
@@ -7279,7 +7279,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellborders">
         <Macro>
-          <Name>Cell&#10;Borders</Name>
+          <Name>Cell Borders</Name>
           <Command>_TCELLBORDERS</Command>
           <Image ID="table_cell_borders"/>
           <CLICommand>TCELLBORDERS</CLICommand>
@@ -7327,7 +7327,7 @@
       </MenuMacro>
       <MenuMacro UID="tcellcontents">
         <Macro>
-          <Name>Manage Cell&#10;Contents</Name>
+          <Name>Manage Cell Contents</Name>
           <Command>_TCELLCONTENTS</Command>
           <Image ID="table_cell_contents"/>
           <CLICommand>TCELLCONTENTS</CLICommand>
@@ -7335,7 +7335,7 @@
       </MenuMacro>
       <MenuMacro UID="tcelllink">
         <Macro>
-          <Name>Link&#10;Cell</Name>
+          <Name>Link Cell</Name>
           <Command>_TCELLLINK</Command>
           <Image ID="data_link"/>
           <CLICommand>TCELLLINK</CLICommand>
@@ -7343,7 +7343,7 @@
       </MenuMacro>
       <MenuMacro UID="tcelldownload">
         <Macro>
-          <Name>Download&#10;from Source</Name>
+          <Name>Download from Source</Name>
           <Command>_TCELLDOWNLOAD</Command>
           <Image ID="sync"/>
           <CLICommand>TCELLDOWNLOAD</CLICommand>
@@ -7993,7 +7993,7 @@
       </MenuMacro>
       <MenuMacro UID="mted_spell">
         <Macro>
-          <Name>Spell&#10;Check</Name>
+          <Name>Spell Check</Name>
           <Command>_MTED SPELL</Command>
           <Image ID="glyph:ABC"/>
           <CLICommand>MTED</CLICommand>
@@ -8001,7 +8001,7 @@
       </MenuMacro>
       <MenuMacro UID="mted_dictionaries">
         <Macro>
-          <Name>Edit&#10;Dictionaries</Name>
+          <Name>Edit Dictionaries</Name>
           <Command>_MTED DICTIONARIES</Command>
           <Image ID="glyph:Aa"/>
           <CLICommand>MTED</CLICommand>
@@ -8009,7 +8009,7 @@
       </MenuMacro>
       <MenuMacro UID="mted_find">
         <Macro>
-          <Name>Find &amp;&#10;Replace</Name>
+          <Name>Find &amp; Replace</Name>
           <Command>_MTED FIND</Command>
           <Image ID="find"/>
           <CLICommand>MTED</CLICommand>
@@ -8121,7 +8121,7 @@
       </MenuMacro>
       <MenuMacro UID="mted_close">
         <Macro>
-          <Name>Close&#10;Text Editor</Name>
+          <Name>Close Text Editor</Name>
           <Command>_MTED CLOSE</Command>
           <Image ID="mt_ok"/>
           <CLICommand>MTED</CLICommand>
@@ -16253,7 +16253,7 @@
                 <RibbonCommandButton MenuMacroID="block_2" KeyTip="BC"/>
                 <RibbonCommandButton MenuMacroID="wblock" KeyTip="WB"/>
               </RibbonSplitButton>
-              <RibbonCommandButton MenuMacroID="attdef" Text="Define&#10;Attributes" ButtonStyle="LargeWithText" KeyTip="AD"/>
+              <RibbonCommandButton MenuMacroID="attdef" Text="Define Attributes" ButtonStyle="LargeWithText" KeyTip="AD"/>
               <RibbonCommandButton MenuMacroID="attman" ButtonStyle="LargeWithText" KeyTip="AM"/>
               <RibbonCommandButton MenuMacroID="bedit_2" Text="Block Editor" ButtonStyle="LargeWithText" KeyTip="BE"/>
             </RibbonRow>
@@ -16575,7 +16575,7 @@
           <RibbonPanelSource UID="rpViewModelViewports" Text="Model Viewports" KeyTip="VP">
             <Name>View Model Viewports</Name>
             <RibbonRow>
-              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Viewport&#10;Configuration" OcsId="VPORTS_CONFIG" OcsImage="vports_config" OcsDefault="VPORTS SINGLE">
+              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Viewport Configuration" OcsId="VPORTS_CONFIG" OcsImage="vports_config" OcsDefault="VPORTS SINGLE">
                 <RibbonCommandButton MenuMacroID="vports_single_2"/>
                 <RibbonCommandButton MenuMacroID="vports_2v"/>
                 <RibbonCommandButton MenuMacroID="vports_2h"/>
@@ -16608,7 +16608,7 @@
           <RibbonPanelSource UID="rpViewVisualStyle" Text="Visual Style" KeyTip="VY">
             <Name>View Visual Style</Name>
             <RibbonRow>
-              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Visual&#10;Style" OcsId="VISUAL_STYLE" OcsImage="wireframe" OcsDefault="VISUALSTYLES WIREFRAME2D" KeyTip="VS">
+              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Visual Style" OcsId="VISUAL_STYLE" OcsImage="wireframe" OcsDefault="VISUALSTYLES WIREFRAME2D" KeyTip="VS">
                 <RibbonCommandButton MenuMacroID="visualstyles_wireframe2d"/>
                 <RibbonCommandButton MenuMacroID="visualstyles_wireframe3d"/>
                 <RibbonCommandButton MenuMacroID="visualstyles_hiddenline"/>

@@ -258,11 +258,19 @@ fn measure_split_width(renderer: &iced::Renderer, label: &str) -> f32 {
     (widest + LARGE_LABEL_HPAD).ceil().max(LARGE_W)
 }
 
-/// A large split button's label as its first line and, when it has an
-/// explicit break, its second.
+/// A large split button's label as its first line and its second: at its
+/// break, else at the space nearest its middle (`Zoom Extents`).
 fn split_label(label: &str) -> (&str, Option<&str>) {
-    match label.split_once('\n') {
-        Some((first, second)) => (first, Some(second)),
+    if let Some((first, second)) = label.split_once('\n') {
+        return (first, Some(second));
+    }
+    let middle = label.len() / 2;
+    match label
+        .match_indices(' ')
+        .map(|(at, _)| at)
+        .min_by_key(|at| at.abs_diff(middle))
+    {
+        Some(at) => (&label[..at], Some(&label[at + 1..])),
         None => (label, None),
     }
 }
