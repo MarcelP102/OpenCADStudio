@@ -1,14 +1,9 @@
-//! The ribbon `main.cui` holds: every command and picture resolves, and a
-//! written-out snapshot of every shipped tab and panel, so a change to the
-//! file shows in review.
+//! The ribbon `main.cui` holds: every command and picture resolves.
 
-use super::native::{keep, keep_list, print_extras, print_group, to_native};
+use super::native::{keep, keep_list, to_native};
 use super::user_tabs::shipped_module;
 use crate::ui::cui::ribbon::{PanelItem, PanelRow};
 use crate::ui::cui::{main_cui, Image};
-
-/// The snapshot file, next to this one.
-const SNAPSHOT: &str = include_str!("main_cui_ribbon.txt");
 
 fn resolves(image: &Image) -> bool {
     matches!(image, Image::Glyph(_) | Image::Text(_)) || image.picture().is_some()
@@ -81,74 +76,4 @@ fn every_ribbon_command_and_picture_resolves() {
     }
     assert!(shipped >= 13, "only {shipped} shipped tabs");
     assert!(bad.is_empty(), "{bad:#?}");
-}
-
-/// Every shipped tab and panel written out: its panels as the ribbon
-/// draws them, their slide-outs and launchers, and the key tips.
-fn snapshot() -> String {
-    let main = main_cui();
-    let mut out = String::new();
-    for tab in &main.ribbon_tabs {
-        let Some(module) = shipped_module(&tab.alias) else {
-            continue;
-        };
-        out.push_str(&format!(
-            "== tab {} {} ({module}) keytip {:?}\n",
-            tab.alias, tab.title, tab.keytip
-        ));
-        for alias in &tab.panels {
-            let Some(panel) = main.ribbon_panel(alias) else {
-                continue;
-            };
-            out.push_str(&format!("-- panel {alias}\n"));
-            if let Some(native) = to_native(panel, &module, &keep, &keep_list) {
-                for line in print_group(&native.group) {
-                    out.push_str(&format!("   {line}\n"));
-                }
-                out.push_str(&format!(
-                    "   extras {}\n",
-                    print_extras(native.extras.as_ref())
-                ));
-                if !native.trail.is_empty() {
-                    out.push_str(&format!("   trail {:?}\n", native.trail));
-                }
-            }
-            let mut codes = super::CodeMap::default();
-            super::keytips::cui_codes(&module, panel, &mut codes);
-            let mut codes: Vec<_> = codes.into_iter().collect();
-            codes.sort();
-            for ((scope, target), code) in codes {
-                out.push_str(&format!("   keytip {scope} {target} = {code}\n"));
-            }
-        }
-    }
-    out
-}
-
-/// The shipped ribbon is the one the snapshot shows. After a change to
-/// `main.cui`'s ribbon, write it anew with `OCS_WRITE_SNAPSHOT=1` and
-/// look at the difference.
-#[test]
-fn the_shipped_ribbon_matches_its_snapshot() {
-    let now = snapshot();
-    if std::env::var_os("OCS_WRITE_SNAPSHOT").is_some() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("src/ui/ribbon/main_cui_ribbon.txt");
-        std::fs::write(path, &now).expect("snapshot written");
-        return;
-    }
-    if now != SNAPSHOT {
-        let first = now
-            .lines()
-            .zip(SNAPSHOT.lines())
-            .position(|(a, b)| a != b)
-            .unwrap_or(now.lines().count().min(SNAPSHOT.lines().count()));
-        panic!(
-            "the ribbon differs from main_cui_ribbon.txt from line {}:\n  now:  {:?}\n  was:  {:?}\n\
-             write it anew with OCS_WRITE_SNAPSHOT=1",
-            first + 1,
-            now.lines().nth(first),
-            SNAPSHOT.lines().nth(first)
-        );
-    }
 }

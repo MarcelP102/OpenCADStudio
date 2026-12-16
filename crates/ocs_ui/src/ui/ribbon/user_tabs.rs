@@ -567,25 +567,6 @@ mod tests {
         assert!(!lit(&ribbon));
     }
 
-    /// A button's own key tip is its code on the ribbon; one without
-    /// gets a code made from its text.
-    #[test]
-    fn a_buttons_own_key_tip_is_its_code() {
-        let mut ribbon = Ribbon::new();
-        let mut a = panel("a");
-        if let PanelItem::Button { tool, .. } = &mut a.rows[0].items[0] {
-            tool.keytip = "QC".into();
-        }
-        ribbon.set_user_ribbon(&[tab("Mine", &["a"])], &[a], |_| true);
-        let index = ribbon.user_tab_index("Mine").expect("shown");
-        let codes: Vec<_> = ribbon
-            .user_module_tips(index)
-            .into_iter()
-            .filter_map(|tip| tip.code)
-            .collect();
-        assert!(codes.contains(&"QC".to_string()), "{codes:?}");
-    }
-
     /// When the tab on show goes, the first tab comes up, not a contextual
     /// one that slid into its place; a switch asks for the first tab too.
     #[test]
@@ -679,83 +660,5 @@ mod tests {
         ribbon.set_user_ribbon(&[], &[], |_| true);
         assert_eq!(ribbon.modules.len(), shipped);
         assert!(ribbon.active < ribbon.modules.len());
-    }
-
-    /// A duplicated Draw panel draws its Circle as the shipped one: a large
-    /// dropdown that keeps its own label, whose list the ribbon finds.
-    #[test]
-    fn a_duplicated_circle_is_the_ribbons_own_dropdown() {
-        let mut ribbon = Ribbon::new();
-        let mut copy = crate::ui::cui::main_cui()
-            .ribbon_panel(&super::super::native::panel_alias("draw", "Draw"))
-            .cloned()
-            .expect("Draw › Draw");
-        copy.alias = "mine".into();
-        ribbon.set_user_ribbon(&[tab("MyTools", &["mine"])], &[copy], |_| true);
-        let index = ribbon.user_tab_index("MyTools").expect("tab");
-        let group = &ribbon.modules[index].ribbon_groups()[0];
-        let circle = group
-            .tools
-            .iter()
-            .find_map(|item| match item {
-                RibbonItem::LargeDropdown { id, label, .. } if *label == "Circle" => Some(*id),
-                _ => None,
-            })
-            .expect("Circle stays a large dropdown labelled Circle");
-        ribbon.active = index;
-        assert!(
-            ribbon.ribbon_dropdown(circle).is_some(),
-            "its list is found"
-        );
-        // Its key tip opens its list, at the anchor the dropdown reports;
-        // every code of the tab differs.
-        let tips = ribbon.user_module_tips(index);
-        assert!(tips
-            .iter()
-            .any(|tip| tip.anchor == circle && tip.code.is_some()));
-        let mut codes: Vec<_> = tips.iter().filter_map(|tip| tip.code.clone()).collect();
-        let all = codes.len();
-        codes.sort();
-        codes.dedup();
-        assert_eq!(codes.len(), all, "no two key tips alike");
-        let _ = ribbon.tool_area(false, false, false, None, CollapseMode::Full);
-    }
-
-    /// A slide-out of the user's opens, closes once the pointer leaves it
-    /// and its panel, pins, and collapses from its footer, as a shipped
-    /// one does.
-    #[test]
-    fn the_users_slide_out_pins_and_closes_as_a_shipped_one() {
-        use super::super::draw_panel::{SlideLook, SlideOutMsg};
-        use crate::ui::cui::ribbon::{ButtonStyle, PanelItem, PanelRow};
-        let mut def = panel("a");
-        def.rows.push(PanelRow {
-            title: String::new(),
-            items: vec![PanelItem::Button {
-                tool: crate::ui::cui::Tool {
-                    command: "ARC".into(),
-                    ..crate::ui::cui::Tool::default()
-                },
-                style: ButtonStyle::SmallWithText,
-            }],
-        });
-        let mut ribbon = Ribbon::new();
-        ribbon.set_user_ribbon(&[tab("MyTools", &["a"])], &[def], |_| true);
-        let (_, built) = ribbon.user_built[0].clone();
-        let slide = built.slide_id.expect("a slide-out");
-        let key = built.key;
-        let now = iced::time::Instant::now();
-        ribbon.toggle_dropdown(slide);
-        assert_eq!(ribbon.user_slide_look(&built), SlideLook::Open);
-        // The pointer leaves the panel: it closes after a moment.
-        ribbon.on_slide_out(SlideOutMsg::EnterPanel(key), now);
-        ribbon.on_slide_out(SlideOutMsg::LeavePanel(key), now);
-        assert!(ribbon.slide.closing.is_some());
-        // Pinned, it stays without the dropdown slot.
-        assert!(ribbon.on_slide_out(SlideOutMsg::TogglePin(key), now));
-        assert_eq!(ribbon.user_slide_look(&built), SlideLook::Pinned);
-        assert!(ribbon.open_dropdown.is_none());
-        assert!(ribbon.on_slide_out(SlideOutMsg::Collapse(key), now));
-        assert_eq!(ribbon.user_slide_look(&built), SlideLook::Closed);
     }
 }

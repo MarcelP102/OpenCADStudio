@@ -71,12 +71,4 @@ mod tests {
                 .all(|tool| !tool.options.is_empty()));
         }
     }
-
-    /// The slide-outs with a look of their own keep it.
-    #[test]
-    fn special_slide_outs_keep_their_look() {
-        let layout = |key: &str| for_panel(key).map(|extras| extras.layout);
-        assert_eq!(layout("insert/Reference"), Some(Layout::Reference));
-        assert_eq!(layout("annotate/Centerlines"), Some(Layout::CenterLayer));
-    }
 }

@@ -107,6 +107,31 @@ fn aliases_and_ids_are_unique() {
         }
         assert!(wrong.is_empty(), "IDs without their prefix: {wrong:?}");
     }
+    // Was `shipped_tabs_and_panels_have_their_own_titles`.
+    {
+        let main = crate::ui::cui::main_cui();
+        let mut seen = std::collections::HashSet::new();
+        for panel in &main.ribbon_panels {
+            assert!(
+                seen.insert(panel.tree_title()),
+                "{} twice",
+                panel.tree_title()
+            );
+            assert!(
+                panel.tree_title().ends_with(panel.title.as_str()),
+                "{}",
+                panel.alias
+            );
+        }
+        let mut seen = std::collections::HashSet::new();
+        for tab in &main.ribbon_tabs {
+            assert!(seen.insert(tab.tree_title()), "{} twice", tab.tree_title());
+        }
+        let editor = main
+            .ribbon_tab(&crate::ui::ribbon::native::tab_alias("text_editor"))
+            .expect("text editor");
+        assert!(editor.tree_title().starts_with("Contextual "));
+    }
 }
 
 #[test]

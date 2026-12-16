@@ -1,5 +1,5 @@
-use super::*;
 use super::super::extras::panel_key;
+use super::*;
 
 use super::{print_extras as extras, print_group as group};
 
@@ -44,48 +44,6 @@ fn every_shipped_panel_comes_back_from_the_cui_unchanged() {
         checked += 1;
     }
     assert!(checked > 50, "only {checked} panels");
-}
-
-/// A panel reshaped beyond what the ribbon draws itself (two rows, a
-/// separator) is no native panel: it is drawn as one of the user's.
-#[test]
-fn a_reshaped_panel_is_drawn_as_the_users() {
-    let main = crate::ui::cui::main_cui();
-    let mut panel = main
-        .ribbon_panel(&panel_alias("draw", "Draw"))
-        .expect("Draw")
-        .clone();
-    assert!(to_native(&panel, "draw", &keep, &keep_list).is_some());
-    panel.rows[0].items.push(PanelItem::Separator);
-    assert!(to_native(&panel, "draw", &keep, &keep_list).is_none());
-}
-
-/// Every shipped tab and panel has its own title in the tree, and a
-/// panel's title ends with the label the ribbon shows.
-#[test]
-fn shipped_tabs_and_panels_have_their_own_titles() {
-    let main = crate::ui::cui::main_cui();
-    let mut seen = std::collections::HashSet::new();
-    for panel in &main.ribbon_panels {
-        assert!(
-            seen.insert(panel.tree_title()),
-            "{} twice",
-            panel.tree_title()
-        );
-        assert!(
-            panel.tree_title().ends_with(panel.title.as_str()),
-            "{}",
-            panel.alias
-        );
-    }
-    let mut seen = std::collections::HashSet::new();
-    for tab in &main.ribbon_tabs {
-        assert!(seen.insert(tab.tree_title()), "{} twice", tab.tree_title());
-    }
-    let editor = main
-        .ribbon_tab(&tab_alias("text_editor"))
-        .expect("text editor");
-    assert!(editor.tree_title().starts_with("Contextual "));
 }
 
 /// The ribbon reads its tabs from `main.cui` and draws every one with its
@@ -175,6 +133,17 @@ fn a_changed_shipped_panel_draws_as_the_users_in_its_place() {
         .collect();
     assert_eq!(titles, code);
     assert!(ribbon.user_layout("draw", "Modify").is_some());
+    // Was `a_reshaped_panel_is_drawn_as_the_users`.
+    {
+        let main = crate::ui::cui::main_cui();
+        let mut panel = main
+            .ribbon_panel(&panel_alias("draw", "Draw"))
+            .expect("Draw")
+            .clone();
+        assert!(to_native(&panel, "draw", &keep, &keep_list).is_some());
+        panel.rows[0].items.push(PanelItem::Separator);
+        assert!(to_native(&panel, "draw", &keep, &keep_list).is_none());
+    }
 }
 
 /// The states show the tabs their rules name: a tab of the user's put on
