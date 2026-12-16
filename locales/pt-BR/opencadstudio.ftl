@@ -12021,6 +12021,7 @@ cui =
     .main-file = Arquivo de personalização principal:
     .tab-ribbon = Faixa de opções
     .available-tools = Ferramentas disponíveis
+    .controls = Controls
     .manage = Gerenciar suas personalizações…
     .ok = OK
     .cancel = Cancelar

@@ -12025,6 +12025,7 @@ cui =
     .main-file = Основной файл адаптации:
     .tab-ribbon = Лента
     .available-tools = Доступные инструменты
+    .controls = Controls
     .manage = Управление адаптацией…
     .ok = OK
     .cancel = Отмена

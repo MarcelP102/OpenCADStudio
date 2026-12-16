@@ -223,6 +223,8 @@ enum Entry<'b> {
     Group(Option<&'b str>, bool),
     Toolbox(String, bool),
     Command(&'b CommandDef),
+    ControlsHead(bool),
+    Control(crate::ui::cui::ControlKind),
 }
 
 /// The partial file toolbox `name` (as resolved) belongs to.
@@ -280,7 +282,47 @@ fn entries<'a: 'c, 'c>(ctx: &'c Ctx<'a>) -> Vec<Entry<'c>> {
             }
         }
     }
+    // The controls, on the pages whose items can be one.
+    let kinds = controls(state.node);
+    if !kinds.is_empty() {
+        let open = searching || state.open_toolboxes.contains(CONTROLS_KEY);
+        let kinds: Vec<_> = kinds
+            .into_iter()
+            .filter(|kind| found(&needle, &super::tree::control_name(*kind)))
+            .collect();
+        if !(searching && kinds.is_empty()) {
+            out.push(Entry::ControlsHead(open));
+            if open {
+                out.extend(kinds.into_iter().map(Entry::Control));
+            }
+        }
+    }
     out
+}
+
+/// The key the Controls node's fold is kept under.
+const CONTROLS_KEY: &str = "\u{1}controls";
+
+/// The controls page `node` can take: the Quick Access Toolbar its own,
+/// a toolbar or ribbon panel the others.
+fn controls(node: super::Node) -> Vec<crate::ui::cui::ControlKind> {
+    use super::Node;
+    use crate::ui::cui::ControlKind;
+    let all = ControlKind::ALL.into_iter();
+    match node {
+        Node::Qat => all
+            .filter(|kind| crate::ui::cui::qat::shows(*kind))
+            .collect(),
+        Node::Toolbars | Node::RibbonPanels | Node::RibbonTabs => all
+            .filter(|kind| {
+                !matches!(
+                    kind,
+                    ControlKind::SwitchWindows | ControlKind::UserInterface
+                )
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 pub fn group_title(group: &str) -> String {
@@ -324,8 +366,9 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     // The rows off screen count for the lines of those on it.
     let depth = |entry: &Entry| match entry {
         Entry::Root => 0,
-        Entry::Group(..) => 1,
+        Entry::Group(..) | Entry::ControlsHead(_) => 1,
         Entry::Toolbox(..) => 2,
+        Entry::Control(_) => 2,
         Entry::Command(_) => 3,
     };
     for entry in &entries[..first] {
@@ -366,6 +409,19 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 // A tool let go here goes to its end.
                 super::tree::drop_target(ctx, row, target)
             }
+            Entry::ControlsHead(open) => ctx
+                .row(crate::tr!("cui", "controls"))
+                .depth(1)
+                .fold(*open, msg(Msg::FoldToolbox(CONTROLS_KEY.to_string())))
+                .on_press(msg(Msg::FoldToolbox(CONTROLS_KEY.to_string())))
+                .view(),
+            Entry::Control(kind) => ctx
+                .row(super::tree::control_name(*kind))
+                .depth(2)
+                .caret_room()
+                .active(ctx.active)
+                .on_press(msg(Msg::DragControl(*kind)))
+                .view(),
             Entry::Command(command) => {
                 let mut title = crate::ui::toolbars::button::title(&command.name);
                 if edited.contains(command.id.as_str()) {

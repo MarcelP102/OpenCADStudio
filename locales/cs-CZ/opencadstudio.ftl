@@ -12027,6 +12027,7 @@ cui =
     .main-file = Hlavní soubor přizpůsobení:
     .tab-ribbon = Pás karet
     .available-tools = Dostupné nástroje
+    .controls = Controls
     .manage = Spravovat přizpůsobení…
     .ok = OK
     .cancel = Zrušit

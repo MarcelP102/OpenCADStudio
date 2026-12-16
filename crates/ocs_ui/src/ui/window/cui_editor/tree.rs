@@ -199,6 +199,16 @@ pub(super) fn drag_look(drag: Option<&Drag>, target: &TreeTarget) -> Option<bool
     use crate::ui::cui::ribbon::Part;
     use TreeTarget as T;
     let drag = drag?;
+    if let Drag::Control(_) = drag {
+        // A control goes onto a toolbar, the Quick Access Toolbar or a
+        // ribbon panel, not into a split button's list.
+        return Some(
+            matches!(
+                target,
+                T::Toolbar(_) | T::ToolbarItem(..) | T::QatItem(_) | T::RibbonPanel(_)
+            ) || matches!(target, T::PanelPart(_, part) if !matches!(part, Part::Entry(..))),
+        );
+    }
     let Drag::Row(from) = drag else {
         // A tool goes into any page's list, not onto the file's own rows.
         return Some(!matches!(

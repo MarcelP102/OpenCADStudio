@@ -30,6 +30,11 @@ fn builtin(kind: ControlKind) -> Option<QatBuiltin> {
     })
 }
 
+/// Whether the Quick Access Toolbar can show control `kind`.
+pub fn shows(kind: ControlKind) -> bool {
+    builtin(kind).is_some()
+}
+
 fn control(builtin: QatBuiltin) -> ControlKind {
     match builtin {
         QatBuiltin::Undo => ControlKind::UndoList,

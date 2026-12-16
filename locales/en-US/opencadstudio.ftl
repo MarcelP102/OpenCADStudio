@@ -12020,6 +12020,7 @@ cui =
     .main-file = Main customization file:
     .tab-ribbon = Ribbon
     .available-tools = Available tools
+    .controls = Controls
     .manage = Manage your customizations…
     .ok = OK
     .cancel = Cancel

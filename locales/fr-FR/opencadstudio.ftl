@@ -12021,6 +12021,7 @@ cui =
     .main-file = Fichier de personnalisation principal :
     .tab-ribbon = Ruban
     .available-tools = Outils disponibles
+    .controls = Controls
     .manage = Gérer vos personnalisations…
     .ok = OK
     .cancel = Annuler

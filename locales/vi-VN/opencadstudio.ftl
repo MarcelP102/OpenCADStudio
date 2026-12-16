@@ -12018,6 +12018,7 @@ cui =
     .main-file = Tệp tùy chỉnh chính:
     .tab-ribbon = Ribbon
     .available-tools = Công cụ có sẵn
+    .controls = Controls
     .manage = Quản lý tùy chỉnh…
     .ok = OK
     .cancel = Hủy

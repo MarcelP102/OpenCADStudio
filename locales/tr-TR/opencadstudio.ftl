@@ -11940,6 +11940,7 @@ cui =
     .main-file = Ana özelleştirme dosyası:
     .tab-ribbon = Şerit
     .available-tools = Kullanılabilir araçlar
+    .controls = Controls
     .manage = Özelleştirmelerinizi yönetin…
     .ok = Tamam
     .cancel = İptal

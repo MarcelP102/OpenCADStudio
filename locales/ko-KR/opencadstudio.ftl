@@ -12010,6 +12010,7 @@ cui =
     .main-file = 주 사용자화 파일:
     .tab-ribbon = 리본
     .available-tools = 사용 가능한 도구
+    .controls = Controls
     .manage = 사용자화 관리…
     .ok = 확인
     .cancel = 취소

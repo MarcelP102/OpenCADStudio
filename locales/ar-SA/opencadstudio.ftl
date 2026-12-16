@@ -12024,6 +12024,7 @@ cui =
     .main-file = ملف التخصيص الرئيسي:
     .tab-ribbon = الشريط
     .available-tools = الأدوات المتاحة
+    .controls = Controls
     .manage = إدارة التخصيصات…
     .ok = موافق
     .cancel = إلغاء

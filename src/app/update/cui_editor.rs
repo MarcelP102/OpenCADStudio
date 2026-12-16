@@ -731,6 +731,41 @@ impl OpenCADStudio {
         self.add_tool_draft(tool)
     }
 
+    /// A control dragged from the Available tools, let go over `target`:
+    /// it goes after that item of a toolbar or the Quick Access Toolbar,
+    /// or into the ribbon panel part.
+    fn drop_control(&mut self, kind: ControlKind, target: TreeTarget) {
+        match target {
+            TreeTarget::Toolbar(_) | TreeTarget::ToolbarItem(..) => {
+                let (alias, item) = match target {
+                    TreeTarget::ToolbarItem(alias, index) => (alias, Some(index)),
+                    TreeTarget::Toolbar(alias) => (alias, None),
+                    _ => return,
+                };
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.toolbar = Some(alias);
+                    state.item = item;
+                }
+                self.append_item(edit::new_control(kind));
+            }
+            TreeTarget::QatItem(index) => {
+                if let Some(at) = self.edit_cui(|user, resolved| {
+                    Ok(edit::insert_qat(
+                        user,
+                        resolved,
+                        Some(index),
+                        ToolbarItem::Control(kind),
+                    ))
+                }) {
+                    if let Some(state) = self.cui_state() {
+                        state.qat_item = Some(at);
+                    }
+                }
+            }
+            target => self.ribbon_drop_control(kind, target),
+        }
+    }
+
     /// A tree row dragged onto another of its kind takes its place (see
     /// `edit::move_item_to` and its siblings), and stays picked.
     fn move_row(&mut self, from: TreeTarget, to: TreeTarget) {
@@ -877,6 +912,10 @@ impl OpenCADStudio {
                 state.drag = Some(Drag::Tool(tool));
                 state.drag_at = None;
             }
+            Msg::DragControl(kind) => {
+                state.drag = Some(Drag::Control(kind));
+                state.drag_at = None;
+            }
             Msg::DragMove(at) => {
                 if state.drag.is_some() {
                     let from = state.drag_at.map_or(at, |(from, _)| from);
@@ -896,6 +935,10 @@ impl OpenCADStudio {
                 state.drag_at = None;
                 return Ok(match state.drag.take() {
                     Some(Drag::Tool(tool)) => self.drop_tool(tool, target),
+                    Some(Drag::Control(kind)) => {
+                        self.drop_control(kind, target);
+                        Task::none()
+                    }
                     Some(Drag::Row(from)) => {
                         self.move_row(from, target);
                         Task::none()
@@ -1471,6 +1514,7 @@ impl OpenCADStudio {
             | Msg::ShowFile
             | Msg::FoldToolbox(_)
             | Msg::DragTool(_)
+            | Msg::DragControl(_)
             | Msg::AddTool(_)
             | Msg::DropOn(_)
             | Msg::DragEnd
@@ -2058,6 +2102,21 @@ mod tests {
         assert!(matches!(&toolbar.items[1], ToolbarItem::Flyout(f) if f.target == "TB_FlyZoom"));
         assert!(matches!(toolbar.items[2], ToolbarItem::Separator));
         assert!(matches!(toolbar.items[3], ToolbarItem::Control(_)));
+        // A control dragged from the Available tools goes after the row it
+        // is let go on.
+        editor(
+            &mut app,
+            Msg::DragControl(crate::ui::cui::ControlKind::Color),
+        );
+        editor(
+            &mut app,
+            Msg::DropOn(TreeTarget::ToolbarItem("TB_MyToolbar".into(), 0)),
+        );
+        let toolbar = app.cui.resolved().toolbar("TB_MyToolbar").cloned().unwrap();
+        assert_eq!(
+            toolbar.items[1],
+            ToolbarItem::Control(crate::ui::cui::ControlKind::Color)
+        );
 
         // A bad name is refused with a reason.
         editor(&mut app, Msg::ToolbarDraft("Bad/Name".into()));

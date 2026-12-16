@@ -123,6 +123,28 @@ impl OpenCADStudio {
 
     /// Put `draft` into the picked panel or onto `target`: after an item,
     /// at the end of a row, into a flyout's list.
+    /// A control let go over a ribbon panel or one of its parts: after
+    /// that part, or at the panel's end.
+    pub(super) fn ribbon_drop_control(&mut self, kind: ControlKind, target: TreeTarget) {
+        let Some((alias, part)) = picked_part(Some(&target)) else {
+            return;
+        };
+        if matches!(part, Some(Part::Entry(..))) {
+            return;
+        }
+        if let Some(new) = self.edit_cui(|user, resolved| {
+            er::insert_item(
+                user,
+                resolved,
+                &alias,
+                part.as_ref(),
+                PanelItem::Control(kind),
+            )
+        }) {
+            self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
+        }
+    }
+
     pub(super) fn ribbon_drop_tool(
         &mut self,
         draft: ToolDraft,

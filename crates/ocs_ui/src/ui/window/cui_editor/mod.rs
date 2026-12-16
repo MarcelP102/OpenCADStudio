@@ -272,6 +272,9 @@ pub enum Drag {
     Tool(ToolDraft),
     /// A row of the tree, to another place in it.
     Row(TreeTarget),
+    /// A control of the Available tools, onto a toolbar, the Quick Access
+    /// Toolbar or a ribbon panel.
+    Control(crate::ui::cui::ControlKind),
 }
 
 /// What a title dialog names.
@@ -573,6 +576,8 @@ pub enum Msg {
     FoldToolbox(String),
     /// An available tool was pressed: it may be dragged into the tree.
     DragTool(ToolDraft),
+    /// An available control was pressed: it may be dragged into the tree.
+    DragControl(crate::ui::cui::ControlKind),
     /// An available tool was double-clicked: it goes after the picked row.
     AddTool(ToolDraft),
     /// OK: apply the changes and close; Apply: apply them and stay.
@@ -1065,17 +1070,28 @@ pub fn dialog_view<'a>(ctx: Ctx<'a>) -> Option<Element<'a, Message>> {
 /// A dragged tool, its picture and title, floating by the pointer once
 /// it has moved.
 fn drag_preview<'a>(state: &State) -> Option<Element<'a, Message>> {
-    let (Some(Drag::Tool(tool)), Some((from, at))) = (&state.drag, state.drag_at) else {
+    let (Some(drag), Some((from, at))) = (&state.drag, state.drag_at) else {
         return None;
     };
     if from.distance(at) < DRAG_SLOP {
         return None;
     }
-    let chip = container(
-        row![
+    let (picture, title) = match drag {
+        Drag::Tool(tool) => (
             crate::ui::icons::tool(tools::draft_picture(tool), km::ROW_ICON),
-            text(crate::ui::toolbars::button::title(&tool.title)).size(ui_text::UI),
-        ]
+            crate::ui::toolbars::button::title(&tool.title),
+        ),
+        Drag::Control(kind) => (
+            iced::widget::Space::new()
+                .width(km::ROW_ICON)
+                .height(km::ROW_ICON)
+                .into(),
+            tree::control_name(*kind),
+        ),
+        Drag::Row(_) => return None,
+    };
+    let chip = container(
+        row![picture, text(title).size(ui_text::UI),]
         .spacing(km::FORM_BUTTON_GAP)
         .align_y(iced::Center),
     )
