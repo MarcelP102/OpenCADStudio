@@ -102,8 +102,7 @@ impl OpenCADStudio {
                 }
             }
             WsEdit::AddCopy(index) => {
-                let resolved = self.cui.resolved().clone();
-                if let Some(name) = entry_workspace(&resolved, index) {
+                if let Some(name) = entry_workspace(self.cui.resolved(), index) {
                     if let Some(at) = self.edit_cui(|user, resolved| {
                         ew::copy_workspace(user, resolved, &name, Some(index))
                     }) {
@@ -602,7 +601,7 @@ impl OpenCADStudio {
     /// "Add tool" dialog's OK.
     pub(super) fn ws_tool_target(&self) -> Option<TreeTarget> {
         let (name, which, index) = picked_list(self.ws_pick().as_ref())?;
-        (which == WsList::OnSwitch).then(|| match index {
+        (which == WsList::OnSwitch).then_some(match index {
             Some(index) => TreeTarget::WsItem(name, which, index),
             None => TreeTarget::WsNode(name, which),
         })

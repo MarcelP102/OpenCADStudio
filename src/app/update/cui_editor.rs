@@ -34,7 +34,7 @@ fn dialog_edit(state: &mut crate::ui::window::cui_editor::State, msg: Msg) {
                 // The pointer's moves are only heard over the window,
                 // so the head under it stays inside.
                 if let Some(from) = *last {
-                    state.dialog_at = state.dialog_at + (at - from);
+                    state.dialog_at += at - from;
                 }
                 *last = Some(at);
             }
@@ -121,8 +121,7 @@ impl OpenCADStudio {
         change: impl FnOnce(&mut CuiFile, &CuiFile) -> Result<T, EditError>,
     ) -> Option<T> {
         let mut user = self.cui.user().clone();
-        let resolved = self.cui.resolved().clone();
-        match change(&mut user, &resolved) {
+        match change(&mut user, self.cui.resolved()) {
             Ok(value) => {
                 self.cui.set_user(user);
                 match self.cui_editor.as_mut() {
@@ -153,13 +152,12 @@ impl OpenCADStudio {
     ) -> Option<T> {
         let mut user = self.cui.user().clone();
         let mut partials = self.cui.partials().to_vec();
-        let resolved = self.cui.resolved().clone();
         let result = change(
             crate::ui::cui::edit_toolbox::Files {
                 user: &mut user,
                 partials: &mut partials,
             },
-            &resolved,
+            self.cui.resolved(),
         );
         match result {
             Ok(value) => {

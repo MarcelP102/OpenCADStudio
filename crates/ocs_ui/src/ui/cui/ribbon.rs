@@ -89,14 +89,6 @@ impl ButtonStyle {
             ButtonStyle::LargeVertical | ButtonStyle::LargeWithoutText
         )
     }
-
-    /// Whether the button shows its text.
-    pub fn has_text(self) -> bool {
-        !matches!(
-            self,
-            ButtonStyle::SmallWithoutText | ButtonStyle::LargeWithoutText
-        )
-    }
 }
 
 /// A moment some tabs show for, on top of the others.

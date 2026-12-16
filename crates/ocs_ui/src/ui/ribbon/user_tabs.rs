@@ -300,8 +300,7 @@ impl Ribbon {
             .iter()
             .map(|(command, label)| format!("{command}\u{1}{label}\u{2}"))
             .collect();
-        *self
-            .option_lists
+        self.option_lists
             .borrow_mut()
             .entry(key)
             .or_insert_with(|| Box::leak(list.into_boxed_slice()))

@@ -462,8 +462,6 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
     )
 }
 
-/// A popover of the window, moved by its head.
-
 /// "Add tool…": an available tool, or a new one typed into the fields.
 fn tool_dialog<'a>(
     ctx: &Ctx<'a>,

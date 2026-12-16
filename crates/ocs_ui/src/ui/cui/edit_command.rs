@@ -64,29 +64,3 @@ pub fn new_command(user: &mut CuiFile, resolved: &CuiFile, group: &str) -> Strin
     });
     id
 }
-
-/// Delete the user's command `id`: refused while a place uses it
-/// ([`EditError::InUse`], naming them) and for a shipped or partial one
-/// ([`EditError::Shipped`]).
-pub fn delete_command(
-    user: &mut CuiFile,
-    resolved: &CuiFile,
-    base: &[CommandDef],
-    id: &str,
-) -> Result<(), EditError> {
-    if is_shipped(base, id) {
-        return Err(EditError::Shipped);
-    }
-    if resolved.command(id).is_none() {
-        return Err(EditError::Missing);
-    }
-    let places = super::command::places_of(resolved, id);
-    if !places.is_empty() {
-        return Err(EditError::InUse(places));
-    }
-    user.commands.retain(|c| !c.id.eq_ignore_ascii_case(id));
-    for toolbox in &mut user.toolboxes {
-        toolbox.order.retain(|o| !o.eq_ignore_ascii_case(id));
-    }
-    Ok(())
-}

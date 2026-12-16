@@ -585,7 +585,7 @@ fn workspace_props<'a>(
         .switch_list()
         .into_iter()
         .find(|e| e.name.eq_ignore_ascii_case(&entry.name));
-    let changed = |f: &dyn Fn(&Workspace) -> bool| was.is_none_or(|w| f(w));
+    let changed = |f: &dyn Fn(&Workspace) -> bool| was.is_none_or(f);
     let sizes = vec![
         (ButtonSize::Small, crate::tr!("toolbar", "size-small")),
         (ButtonSize::Large, crate::tr!("toolbar", "size-large")),

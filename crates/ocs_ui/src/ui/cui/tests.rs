@@ -692,8 +692,6 @@ mod merging {
         assert_eq!(ids("Draw"), ["a"]);
         assert_eq!(ids("Changes"), ["b", "c"]);
         assert_eq!(ids("ET:Draw"), ["ET:x"]);
-        assert_eq!(cui.toolbox_owner("et:Draw"), Some("ET"));
-        assert_eq!(cui.toolbox_owner("Draw"), None);
     }
 
     /// A workspace that shows every menu shows OCS's and the user's, not a

@@ -75,7 +75,7 @@ pub(super) fn command_props<'a>(
     }
     let then = ctx.applied.command(id);
     let changed = |now: &str, was: fn(&crate::ui::cui::command::CommandDef) -> String| {
-        then.map_or(true, |then| was(then) != now)
+        then.is_none_or(|then| was(then) != now)
     };
     let used = crate::ui::cui::command::places_of(ctx.cui, id);
     let used = if used.is_empty() {
@@ -217,7 +217,7 @@ fn toolbar_props<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Vec<Element<'a, Mes
         .padding([2, 6])
         .style(field_style);
     let then = ctx.applied.toolbar(&toolbar.alias);
-    let changed = |was: &dyn Fn(&Toolbar) -> bool| then.map_or(true, |then| !was(then));
+    let changed = |was: &dyn Fn(&Toolbar) -> bool| then.is_none_or(|then| !was(then));
     let positions = ToolbarPos::ALL
         .into_iter()
         .map(|pos| (pos, position_name(pos)))
@@ -484,7 +484,7 @@ fn shortcut_menu_props<'a>(
     let changed = ctx
         .applied
         .shortcut_menu(&menu.alias)
-        .map_or(true, |m| m.title != menu.title);
+        .is_none_or(|m| m.title != menu.title);
     let aliases: Vec<String> = menu.answers().iter().map(|a| a.to_string()).collect();
     let edit = msg(Msg::Dialog(Some(super::Dialog::ContextMenu(Box::new(
         super::context_menu::CtxDraft::editing(&menu.alias, &menu.title, aliases.clone()),
@@ -541,7 +541,7 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
         let changed = ctx
             .applied
             .menu(&path.0)
-            .map_or(true, |m| m.title != menu.title);
+            .is_none_or(|m| m.title != menu.title);
         return vec![
             kit::form::section(crate::tr!("cui", "menu-props")),
             element_id(&menu.alias),
@@ -565,12 +565,12 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
                 kit::form::row_marked(
                     crate::tr!("cui", "prop-label"),
                     field(&tool.label, Msg::Label),
-                    was.map_or(true, |was| was.label != tool.label),
+                    was.is_none_or(|was| was.label != tool.label),
                 ),
                 kit::form::row_marked(
                     crate::tr!("cui", "prop-shortcut"),
                     field(&tool.shortcut, Msg::MenuShortcut),
-                    was.map_or(true, |was| was.shortcut != tool.shortcut),
+                    was.is_none_or(|was| was.shortcut != tool.shortcut),
                 ),
                 kit::form::hint(crate::tr!("cui", "mnemonic-hint"), false),
             ];

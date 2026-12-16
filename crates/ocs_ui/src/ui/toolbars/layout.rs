@@ -488,17 +488,6 @@ impl ToolbarLayout {
         }
         out
     }
-
-    /// The band's thickness at `side`: one row thickness per row.
-    pub fn band_thickness(
-        &self,
-        side: Side,
-        band_len: f32,
-        thickness: f32,
-        len: &dyn Fn(&str, Side) -> f32,
-    ) -> f32 {
-        self.rows(side, band_len, len).len() as f32 * thickness
-    }
 }
 
 /// The geometry a drop is judged against.

@@ -139,16 +139,6 @@ impl Cui {
         from_partial(&self.partials, alias)
     }
 
-    /// The group of the partial file toolbox `name` (as resolved, with
-    /// that group in front) belongs to; `None` for the main file's and the
-    /// user's.
-    pub fn toolbox_owner(&self, name: &str) -> Option<&str> {
-        self.partials
-            .iter()
-            .find(|p| from_partial(std::slice::from_ref(p), name))
-            .map(|p| p.group.as_str())
-    }
-
     /// Load a partial file, replacing a loaded one of the same group.
     /// Answers whether one was replaced.
     pub fn load_partial(&mut self, partial: CuiFile) -> bool {
