@@ -1119,7 +1119,25 @@ fn only_positional(props: &[Prop]) -> bool {
         .iter()
         .filter(|p| p.before.as_deref() != Some(p.now.as_str()))
         .peekable();
-    changed.peek().is_some() && changed.all(|p| POSITIONAL_PROPS.contains(&p.name.as_ref()))
+    changed.peek().is_some()
+        && changed.all(|p| POSITIONAL_PROPS.contains(&p.name.as_ref()) || reordered(p))
+}
+
+/// Whether list property `prop` (a tab's panels, a workspace's tabs) holds
+/// the same entries as before, in another order.
+fn reordered(prop: &Prop) -> bool {
+    if !matches!(prop.name.as_ref(), "prop-panels" | "prop-tabs") {
+        return false;
+    }
+    let Some(before) = prop.before.as_deref() else {
+        return false;
+    };
+    fn sorted(list: &str) -> Vec<&str> {
+        let mut parts: Vec<&str> = list.split(", ").collect();
+        parts.sort_unstable();
+        parts
+    }
+    sorted(before) == sorted(&prop.now)
 }
 
 /// Per entry of `now`, whether it moved: of the entries both lists have
@@ -2380,9 +2398,18 @@ mod tests {
             .expect("a panel with two rows");
         let mut moved = panel.clone();
         moved.rows.swap(at, at + 1);
+        let tab = main_cui()
+            .ribbon_tabs
+            .iter()
+            .find(|t| t.panels.len() > 2)
+            .cloned()
+            .expect("a tab with panels");
+        let mut panels_moved = tab.clone();
+        panels_moved.panels.swap(0, 1);
         let user = CuiFile {
             workspaces: vec![workspace.clone()],
             ribbon_panels: vec![moved],
+            ribbon_tabs: vec![panels_moved],
             ..CuiFile::default()
         };
         let cui = Cui::new(main_cui().clone(), Vec::new(), user.clone());
@@ -2392,6 +2419,11 @@ mod tests {
             .find(|c| c.part == Part::Workspace(workspace.name.clone()))
             .expect("the workspace listed");
         assert!(ws.positional, "{:?}", ws.children);
+        let tab_change = list
+            .iter()
+            .find(|c| c.part == Part::RibbonTab(tab.alias.clone()))
+            .expect("the tab listed");
+        assert!(tab_change.positional, "{:?}", tab_change.props);
         let change = list
             .iter()
             .find(|c| c.part == Part::RibbonPanel(panel.alias.clone()))
