@@ -169,7 +169,7 @@ pub fn shown_image(tool: &ToolDraft) -> String {
     }
     crate::ui::cui::command_icon(&tool.command)
         .and_then(crate::ui::icons::builtin_icon_name)
-        .map(str::to_string)
+        .map(|name| crate::ui::icons::short_icon_name(name).to_string())
         .unwrap_or_default()
 }
 

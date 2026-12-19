@@ -50,6 +50,36 @@ pub fn builtin_icon(name: &str) -> Option<&'static [u8]> {
     lookup(ICON_LEAVES, leaf).and_then(icon_named)
 }
 
+/// The path below `assets/icons` of the built-in icon `name` stands for
+/// (`ui/folder_open` for `folder_open`), as [`builtin_icon`] finds it.
+pub fn icon_path(name: &str) -> Option<&'static str> {
+    let name = name.trim().trim_end_matches(".svg");
+    let exact = |name: &str| {
+        ICON_NAMES
+            .binary_search_by(|(known, _)| (*known).cmp(name))
+            .ok()
+            .map(|index| ICON_NAMES[index].0)
+    };
+    exact(name)
+        .or_else(|| lookup(other_ids::OTHER_IDS, name).and_then(exact))
+        .or_else(|| {
+            let leaf = name.rsplit('/').next().unwrap_or(name);
+            lookup(ICON_LEAVES, leaf).and_then(exact)
+        })
+}
+
+/// The shortest name that finds the built-in icon at path `name`: its
+/// file name alone when that finds it (`folder_open` for
+/// `ui/folder_open`), else the path.
+pub fn short_icon_name(name: &str) -> &str {
+    let leaf = name.rsplit('/').next().unwrap_or(name);
+    if leaf != name && icon_path(leaf) == Some(name) {
+        leaf
+    } else {
+        name
+    }
+}
+
 /// The icon at path `name` below `assets/icons`, exactly, or one drawn in
 /// code by its name here.
 fn icon_named(name: &str) -> Option<&'static [u8]> {

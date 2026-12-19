@@ -210,7 +210,8 @@ impl<'a> TreeRow<'a> {
         }
         let selected = self.selected;
         let active = self.active;
-        let interactive = self.on_press.is_some();
+        // A row that opens on a double click lights up like one that picks.
+        let interactive = self.on_press.is_some() || double_click.is_some();
         let body = move |hovered: bool| {
             move |theme: &Theme| {
                 let mut style = row_style(selected, hovered && interactive)(theme);

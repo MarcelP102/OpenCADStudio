@@ -23,8 +23,16 @@ fn field<'a>(value: &str, on_input: impl Fn(String) -> Msg + 'a) -> Element<'a, 
         .into()
 }
 
+/// A picture as its field shows it: a built-in icon by its shortest name.
 fn image_text(image: &Option<Image>) -> String {
-    image.as_ref().map(Image::to_attr).unwrap_or_default()
+    match image {
+        Some(Image::Builtin(name)) => {
+            let path = crate::ui::icons::icon_path(name).unwrap_or(name);
+            crate::ui::icons::short_icon_name(path).to_string()
+        }
+        Some(image) => image.to_attr(),
+        None => String::new(),
+    }
 }
 
 /// A property of a command.
@@ -103,11 +111,13 @@ pub(super) fn command_props<'a>(
         ),
     ];
     let (small, large) = (image_text(&command.small), image_text(&command.large));
-    if small == large {
-        // One picture for both sizes: one field sets both.
+    if small == large || small.is_empty() || large.is_empty() {
+        // One picture for both sizes (or only one set): one field shows
+        // it and sets both.
+        let one = if small.is_empty() { &large } else { &small };
         out.push(kit::form::row_marked(
             crate::tr!("cui", "prop-image"),
-            with_picker(field(CmdField::Image, &small), command),
+            with_picker(field(CmdField::Image, one), command),
             then.is_none_or(|c| image_text(&c.small) != small || image_text(&c.large) != large),
         ));
     } else {

@@ -3705,6 +3705,7 @@ impl OpenCADStudio {
         // shipped customization, and loads the stored one when it asks.
         if !cfg!(test) {
             app.load_customization();
+            app.start_in_default_workspace();
         }
         crate::sys::startup_times::mark("App::new: done");
         app.lifecycle.last_saved_config = Some(app.current_config());

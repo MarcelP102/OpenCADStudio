@@ -151,6 +151,22 @@ impl OpenCADStudio {
         }
     }
 
+    /// At start: the workspace the customization marks as default, over
+    /// the one in use last; without one marked, the one in use last.
+    pub(in crate::app) fn start_in_default_workspace(&mut self) {
+        let marked = self
+            .cui
+            .resolved()
+            .workspaces
+            .iter()
+            .find(|w| w.default)
+            .map(|w| w.name.clone());
+        if let Some(name) = marked.filter(|name| !name.eq_ignore_ascii_case(&self.prefs.workspace))
+        {
+            let _ = self.set_workspace(&name);
+        }
+    }
+
     /// The customization in effect changed: the menu bar follows it (not
     /// while the Customize window edits its working copy).
     pub(in crate::app) fn cui_changed(&mut self) {
@@ -385,6 +401,25 @@ pub(crate) fn customization_file_lock() -> std::sync::MutexGuard<'static, ()> {
 mod tests {
     use crate::app::OpenCADStudio;
     use crate::ui::ribbon::{default_qat, QatBuiltin, QatItem};
+
+    /// At start the workspace marked default wins over the one in use
+    /// last; without one marked, the one in use last stays.
+    #[test]
+    fn the_default_workspace_wins_at_start() {
+        let mut app = OpenCADStudio::new_for_test();
+        let _ = app.set_workspace("Ribbon");
+        app.start_in_default_workspace();
+        assert_eq!(app.workspace_name(), "Ribbon");
+        let mut mine = app.cui.resolved().workspace("Classic").cloned().unwrap();
+        mine.name = "Mine".into();
+        mine.id = "WS_Mine".into();
+        mine.default = true;
+        let mut user = app.cui.user().clone();
+        user.workspaces.push(mine);
+        app.cui.set_user(user);
+        app.start_in_default_workspace();
+        assert_eq!(app.workspace_name(), "Mine");
+    }
 
     /// A QAT edit on the ribbon lands in the user's customization file and
     /// comes back from it after a restart; an older settings file's QAT

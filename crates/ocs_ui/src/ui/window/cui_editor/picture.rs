@@ -23,8 +23,6 @@ const CELL_W: f32 = 116.0;
 const CELL_H: f32 = 52.0;
 const CELL_ICON: f32 = 24.0;
 const COLUMNS: usize = 4;
-/// The most icons the grid shows at once: a search narrows them down.
-const MAX_SHOWN: usize = 200;
 /// The grid's scrollable, scrolled to the picked icon when it opens.
 pub const PIC_GRID_ID: &str = "cui-picture-grid";
 /// The letters' preview, large.
@@ -108,7 +106,11 @@ impl PicDraft {
         match small.or(large) {
             Some(Image::Builtin(name)) => {
                 draft.kind = PicKind::Builtin;
-                draft.builtin = Some(name.clone());
+                draft.builtin = Some(
+                    crate::ui::icons::icon_path(name)
+                        .unwrap_or(name)
+                        .to_string(),
+                );
             }
             Some(Image::File(file)) => {
                 draft.kind = PicKind::File;
@@ -178,7 +180,8 @@ impl PicDraft {
                 if self.builtin.is_some() && self.builtin == self.fallback {
                     return Some((None, None));
                 }
-                let image = Image::Builtin(self.builtin.clone()?);
+                let name = crate::ui::icons::short_icon_name(self.builtin.as_deref()?);
+                let image = Image::Builtin(name.to_string());
                 Some((Some(image.clone()), Some(image)))
             }
             PicKind::File => {
@@ -208,28 +211,15 @@ fn edit(e: PicEdit) -> Message {
     msg(Msg::Pic(e))
 }
 
-/// The built-in icons whose name has `search` in it, A to Z, at most
-/// [`MAX_SHOWN`], and the `picked` one among them even past that; and
-/// whether there were more.
-pub fn found(search: &str, picked: Option<&str>) -> (Vec<&'static str>, bool) {
+/// The built-in icons whose name has `search` in it, A to Z: all of
+/// them, so the picked one is in its place.
+pub fn found(search: &str) -> Vec<&'static str> {
     let needle = search.trim().to_lowercase();
-    let hit = |name: &str| needle.is_empty() || name.to_lowercase().contains(&needle);
-    let mut names = crate::ui::icons::ICON_NAMES
+    crate::ui::icons::ICON_NAMES
         .iter()
         .map(|(name, _)| *name)
-        .filter(|name| hit(name));
-    let mut shown: Vec<&'static str> = names.by_ref().take(MAX_SHOWN).collect();
-    let more = names.next().is_some();
-    if more {
-        let past = crate::ui::icons::ICON_NAMES
-            .iter()
-            .map(|(name, _)| *name)
-            .find(|name| picked == Some(*name) && hit(name));
-        if let Some(name) = past.filter(|name| !shown.contains(name)) {
-            shown.push(name);
-        }
-    }
-    (shown, more)
+        .filter(|name| needle.is_empty() || name.to_lowercase().contains(&needle))
+        .collect()
 }
 
 /// The window.
@@ -293,7 +283,7 @@ pub fn view<'a>(draft: &PicDraft) -> Element<'a, Message> {
 
 /// A search box over a grid of the built-in icons with their names.
 fn builtin_view<'a>(draft: &PicDraft) -> Element<'a, Message> {
-    let (names, more) = found(&draft.search, draft.builtin.as_deref());
+    let names = found(&draft.search);
     let cells: Vec<Element<'a, Message>> = names
         .into_iter()
         .map(|name| cell(name, draft.builtin.as_deref() == Some(name)))
@@ -304,7 +294,7 @@ fn builtin_view<'a>(draft: &PicDraft) -> Element<'a, Message> {
         let line: Vec<Element<'a, Message>> = cells.by_ref().take(COLUMNS).collect();
         grid = grid.push(row(line).spacing(km::FORM_TILE_GAP));
     }
-    let mut parts: Vec<Element<'a, Message>> = vec![
+    let parts: Vec<Element<'a, Message>> = vec![
         kit::search_field(&crate::tr!("cui", "search"), &draft.search, |s| {
             edit(PicEdit::Search(s))
         })
@@ -319,12 +309,6 @@ fn builtin_view<'a>(draft: &PicDraft) -> Element<'a, Message> {
         .style(super::well_style)
         .into(),
     ];
-    if more {
-        parts.push(kit::form::hint(
-            crate::tr!("cui", "pic-more", shown = MAX_SHOWN as i64),
-            false,
-        ));
-    }
     column(parts).spacing(km::FORM_ROW_GAP).into()
 }
 
@@ -508,16 +492,32 @@ mod tests {
     }
 
     /// A command without a picture of its own opens on the icon it shows
-    /// anyway, picked and in the grid even past the most shown; OK with it
+    /// anyway, picked and in the grid; OK with it
     /// still picked leaves the command without a picture of its own, and
     /// another icon picked replaces it.
+    /// A picked icon is kept by its file name alone when that finds it,
+    /// and opens picked again from that name.
+    #[test]
+    fn a_picked_icon_is_kept_without_its_folder() {
+        let mut draft = PicDraft::of("cmd", None, None, None);
+        draft.kind = PicKind::Builtin;
+        draft.apply(PicEdit::Pick("ui/folder_open".into()));
+        let short = Image::Builtin("folder_open".into());
+        assert_eq!(
+            draft.images(),
+            Some((Some(short.clone()), Some(short.clone())))
+        );
+        let again = PicDraft::of("cmd", Some(&short), Some(&short), None);
+        assert_eq!(again.builtin.as_deref(), Some("ui/folder_open"));
+    }
+
     #[test]
     fn a_command_without_a_picture_opens_on_its_own_icon() {
         let last = crate::ui::icons::ICON_NAMES.last().unwrap().0;
         let mut draft = PicDraft::of("cmd", None, None, Some(last));
         assert_eq!(draft.kind, PicKind::Builtin);
         assert_eq!(draft.builtin.as_deref(), Some(last));
-        assert!(found("", draft.builtin.as_deref()).0.contains(&last));
+        assert!(found("").contains(&last));
         assert_eq!(draft.images(), Some((None, None)));
         draft.apply(PicEdit::Pick("draw/line".into()));
         let line = Image::Builtin("draw/line".into());
