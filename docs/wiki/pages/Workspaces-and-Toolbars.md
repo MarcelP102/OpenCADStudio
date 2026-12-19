@@ -15,13 +15,13 @@ In the Classic workspace, **Tools › Workspaces** in the menu bar switches betw
 
 A workspace also chooses its menus, ribbon tabs and palettes, and can run commands when you switch to it; [`WORKSPACE`](WORKSPACE-Command) renames and deletes workspaces from the command line, and [`WSAUTOSAVE`](WSAUTOSAVE-System-Variable) keeps how you left a workspace when you switch away.
 
-## Toolbars
-
-### Palettes in a workspace
+## Palettes in a workspace
 
 A workspace keeps every palette: whether it is open, on which side it is docked or where it floats, its group on that side and its place in the group, and its width and height in pixels. Each side keeps the palette in front and whether it is open, folded to its icons or auto-hides. In the `CUI` Customize window, a workspace's **Palettes** list shows them by side (Left side, Right side, Floating, Not placed), A to Z; pick a side for its settings, or a palette to change its group, place, width or height. A palette without a height shares the room the others leave. Palettes from another program that OCS does not have are shown greyed and saved back as they are.
 
 The file keeps the layout other DWG programs read: all palettes of a side in one stack, with OCS's group in an attribute of its own.
+
+## Toolbars
 
 Every ribbon panel can also be shown as a floating toolbar.
 
