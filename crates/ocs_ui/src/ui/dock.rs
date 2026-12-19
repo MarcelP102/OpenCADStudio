@@ -835,7 +835,14 @@ impl Default for DockState {
 
 /// The fields of [`DockState`] that say where the pallets are, which a
 /// workspace keeps.
-pub const LAYOUT_FIELDS: [&str; 5] = ["left", "right", "shown", "folded", "floating"];
+pub const LAYOUT_FIELDS: [&str; 6] = [
+    "left",
+    "right",
+    "shown",
+    "folded",
+    "auto_hide",
+    "floating",
+];
 
 impl DockState {
     /// The groups on `side`, in icon-strip order.
@@ -1019,6 +1026,17 @@ impl DockState {
             Some((side, _)) => self.edge_auto_hide(side),
             None => self.auto_collapse(id),
         }
+    }
+
+    /// Make `side` auto-hide, or not. Returns whether it changed.
+    pub fn set_edge_auto_hide(&mut self, side: DockSide, on: bool) -> bool {
+        let slot = match side {
+            DockSide::Left => &mut self.auto_hide.0,
+            DockSide::Right => &mut self.auto_hide.1,
+        };
+        let changed = *slot != on;
+        *slot = on;
+        changed
     }
 
     /// Flip auto-hide where `id` is: its whole edge when docked, the pallet

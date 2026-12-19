@@ -692,9 +692,11 @@ mod tests {
             assert!(value.get(field).is_none(), "{field}");
         }
         let old: AppConfig =
-            serde_json::from_str(r#"{"dock":{"folded":[true,false]},"show_layers":true}"#)
+            serde_json::from_str(
+                r#"{"dock":{"folded":[true,false],"auto_hide":[false,true]},"show_layers":true}"#,
+            )
                 .expect("old");
-        assert!(old.dock.folded.0 && old.show_layers);
+        assert!(old.dock.folded.0 && old.dock.auto_hide.1 && old.show_layers);
     }
 
     #[test]

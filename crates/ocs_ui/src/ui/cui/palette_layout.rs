@@ -121,6 +121,35 @@ pub fn write_side(groups: &[PaletteGroup]) -> Vec<(String, PanelPos)> {
     out
 }
 
+/// How a side shows its palettes (the side stack's `Collapse`): open,
+/// folded to its icons (`true`), or sliding out while the pointer is over
+/// its icons (`auto`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SideFold {
+    #[default]
+    Open,
+    Folded,
+    AutoHide,
+}
+
+impl SideFold {
+    pub fn from_key(key: &str) -> SideFold {
+        match key.trim().to_ascii_lowercase().as_str() {
+            "auto" => SideFold::AutoHide,
+            "true" | "yes" | "1" | "on" => SideFold::Folded,
+            _ => SideFold::Open,
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            SideFold::Open => "false",
+            SideFold::Folded => "true",
+            SideFold::AutoHide => "auto",
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

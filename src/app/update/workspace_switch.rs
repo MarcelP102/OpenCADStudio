@@ -53,14 +53,6 @@ pub(crate) fn with_kept(mut now: Vec<WsPanel>, before: &[WsPanel]) -> Vec<WsPane
     now
 }
 
-/// A stack setting that is on (`Collapse="true"`).
-fn is_true(value: &str) -> bool {
-    matches!(
-        value.trim().to_ascii_lowercase().as_str(),
-        "true" | "yes" | "1" | "on"
-    )
-}
-
 /// Where a panel floats when its workspace gives no frame.
 const FLOAT_AT: (f32, f32) = (300.0, 160.0);
 const FLOAT_H: f32 = 420.0;
@@ -188,7 +180,9 @@ impl OpenCADStudio {
         dock.place_groups(side, groups);
         dock.show_group(side, front);
         if let Some(setting) = setting {
-            dock.set_folded(side, is_true(&setting.collapse));
+            let fold = palette_layout::SideFold::from_key(&setting.collapse);
+            dock.set_edge_auto_hide(side, fold == palette_layout::SideFold::AutoHide);
+            dock.set_folded(side, fold == palette_layout::SideFold::Folded);
         }
     }
 
@@ -335,10 +329,27 @@ impl OpenCADStudio {
                     .and_then(|id| id.cui_id())
                     .unwrap_or_default()
                     .to_string(),
-                collapse: if dock.folded(side) { "true" } else { "false" }.to_string(),
+                collapse: self.side_fold(side).key().to_string(),
             });
         }
         stacks
+    }
+
+    /// How `side` shows its palettes now. An edge auto-hides by its own
+    /// setting (a narrow window makes both do so, which is not kept).
+    fn side_fold(&self, side: DockSide) -> palette_layout::SideFold {
+        let dock = &self.dock_ui.dock;
+        let auto_hide = match side {
+            DockSide::Left => dock.auto_hide.0,
+            DockSide::Right => dock.auto_hide.1,
+        };
+        if auto_hide {
+            palette_layout::SideFold::AutoHide
+        } else if dock.folded(side) {
+            palette_layout::SideFold::Folded
+        } else {
+            palette_layout::SideFold::Open
+        }
     }
 
     /// Run `workspace`'s On Switch commands, in order, each once.
@@ -499,7 +510,7 @@ mod tests {
     }
 
     /// Every group of a side comes back as it was: its palettes stacked in
-    /// order, the group in front, the side folded or not.
+    /// order, the group in front, the side folded or auto-hiding.
     #[test]
     fn a_workspace_keeps_every_palette_group() {
         use crate::ui::prefs::DockSide;
@@ -517,6 +528,7 @@ mod tests {
         dock.dock(PanelId::Layers, DockSide::Left, 1);
         dock.show_group(DockSide::Left, 1);
         dock.set_folded(DockSide::Left, true);
+        dock.set_edge_auto_hide(DockSide::Right, true);
         let before: Vec<Vec<PanelId>> = dock
             .groups(DockSide::Left)
             .iter()
@@ -528,6 +540,7 @@ mod tests {
         dock.dock(PanelId::GraphicAttributes, DockSide::Right, 0);
         dock.dock(PanelId::Layers, DockSide::Right, 0);
         dock.set_folded(DockSide::Left, false);
+        dock.set_edge_auto_hide(DockSide::Right, false);
         app.prefs.ws_autosave = false;
         let _ = app.switch_workspace("Ribbon");
         let dock = &app.dock_ui.dock;
@@ -540,6 +553,7 @@ mod tests {
         assert_eq!(after, before);
         assert_eq!(dock.shown(DockSide::Left), 1);
         assert!(dock.folded(DockSide::Left));
+        assert!(dock.edge_auto_hide(DockSide::Right));
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 }
