@@ -25,6 +25,8 @@ const CELL_ICON: f32 = 24.0;
 const COLUMNS: usize = 4;
 /// The most icons the grid shows at once: a search narrows them down.
 const MAX_SHOWN: usize = 200;
+/// The grid's scrollable, scrolled to the picked icon when it opens.
+pub const PIC_GRID_ID: &str = "cui-picture-grid";
 /// The letters' preview, large.
 const PREVIEW: f32 = 32.0;
 
@@ -56,6 +58,10 @@ pub struct PicDraft {
     /// Opened for a split button's own picture: panel alias, row path and
     /// place in the row. OK gives the split its picture, not a command.
     pub split: Option<(String, Vec<usize>, usize)>,
+    /// The icon the command shows without a picture of its own (its
+    /// ribbon icon): picked when the window opens, and OK with it still
+    /// picked gives the command no picture of its own.
+    pub fallback: Option<String>,
     /// Why the last picture file picked was refused, shown on the
     /// picture page until another one is taken.
     pub refused: Option<String>,
@@ -77,8 +83,14 @@ pub enum PicEdit {
 
 impl PicDraft {
     /// The window for command `id`, showing its `small` and `large`
-    /// pictures.
-    pub fn of(id: &str, small: Option<&Image>, large: Option<&Image>) -> PicDraft {
+    /// pictures; without either, its `fallback` icon (the one it shows
+    /// anyway) is picked.
+    pub fn of(
+        id: &str,
+        small: Option<&Image>,
+        large: Option<&Image>,
+        fallback: Option<&str>,
+    ) -> PicDraft {
         let mut draft = PicDraft {
             id: id.to_string(),
             kind: PicKind::None,
@@ -90,6 +102,7 @@ impl PicDraft {
             text: String::new(),
             back: None,
             split: None,
+            fallback: None,
             refused: None,
         };
         match small.or(large) {
@@ -113,7 +126,13 @@ impl PicDraft {
                 draft.kind = PicKind::Text;
                 draft.text = glyph.clone();
             }
-            None => {}
+            None => {
+                if let Some(name) = fallback {
+                    draft.kind = PicKind::Builtin;
+                    draft.builtin = Some(name.to_string());
+                    draft.fallback = Some(name.to_string());
+                }
+            }
         }
         draft
     }
@@ -122,7 +141,7 @@ impl PicDraft {
     /// going back to `back` after.
     pub fn for_new_tool(image: &str, back: super::Dialog) -> PicDraft {
         let image = Image::from_attr(image.trim());
-        let mut draft = PicDraft::of("", image.as_ref(), image.as_ref());
+        let mut draft = PicDraft::of("", image.as_ref(), image.as_ref(), None);
         draft.back = Some(Box::new(back));
         draft
     }
@@ -155,6 +174,9 @@ impl PicDraft {
     pub fn images(&self) -> Option<(Option<Image>, Option<Image>)> {
         match self.kind {
             PicKind::Builtin => {
+                if self.builtin.is_some() && self.builtin == self.fallback {
+                    return Some((None, None));
+                }
                 let image = Image::Builtin(self.builtin.clone()?);
                 Some((Some(image.clone()), Some(image)))
             }
@@ -186,15 +208,26 @@ fn edit(e: PicEdit) -> Message {
 }
 
 /// The built-in icons whose name has `search` in it, A to Z, at most
-/// [`MAX_SHOWN`]; and whether there were more.
-pub fn found(search: &str) -> (Vec<&'static str>, bool) {
+/// [`MAX_SHOWN`], and the `picked` one among them even past that; and
+/// whether there were more.
+pub fn found(search: &str, picked: Option<&str>) -> (Vec<&'static str>, bool) {
     let needle = search.trim().to_lowercase();
+    let hit = |name: &str| needle.is_empty() || name.to_lowercase().contains(&needle);
     let mut names = crate::ui::icons::ICON_NAMES
         .iter()
         .map(|(name, _)| *name)
-        .filter(|name| needle.is_empty() || name.to_lowercase().contains(&needle));
-    let shown: Vec<&'static str> = names.by_ref().take(MAX_SHOWN).collect();
+        .filter(|name| hit(name));
+    let mut shown: Vec<&'static str> = names.by_ref().take(MAX_SHOWN).collect();
     let more = names.next().is_some();
+    if more {
+        let past = crate::ui::icons::ICON_NAMES
+            .iter()
+            .map(|(name, _)| *name)
+            .find(|name| picked == Some(*name) && hit(name));
+        if let Some(name) = past.filter(|name| !shown.contains(name)) {
+            shown.push(name);
+        }
+    }
     (shown, more)
 }
 
@@ -259,7 +292,7 @@ pub fn view<'a>(draft: &PicDraft) -> Element<'a, Message> {
 
 /// A search box over a grid of the built-in icons with their names.
 fn builtin_view<'a>(draft: &PicDraft) -> Element<'a, Message> {
-    let (names, more) = found(&draft.search);
+    let (names, more) = found(&draft.search, draft.builtin.as_deref());
     let cells: Vec<Element<'a, Message>> = names
         .into_iter()
         .map(|name| cell(name, draft.builtin.as_deref() == Some(name)))
@@ -275,11 +308,15 @@ fn builtin_view<'a>(draft: &PicDraft) -> Element<'a, Message> {
             edit(PicEdit::Search(s))
         })
         .into(),
-        container(scrollable(container(grid).padding(km::line())).height(Length::Fill))
-            .height(Length::Fill)
-            .width(Length::Fill)
-            .style(super::well_style)
-            .into(),
+        container(
+            scrollable(container(grid).padding(km::line()))
+                .id(iced::widget::Id::new(PIC_GRID_ID))
+                .height(Length::Fill),
+        )
+        .height(Length::Fill)
+        .width(Length::Fill)
+        .style(super::well_style)
+        .into(),
     ];
     if more {
         parts.push(kit::form::hint(
@@ -295,7 +332,7 @@ fn cell<'a>(name: &'static str, on: bool) -> Element<'a, Message> {
     let picture = crate::ui::icons::builtin_icon(name)
         .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon);
     let leaf = name.rsplit('/').next().unwrap_or(name);
-    button(
+    let tile = button(
         column![
             crate::ui::icons::tool(picture, CELL_ICON),
             kit::one_line_middle(text(leaf.to_string()))
@@ -339,8 +376,13 @@ fn cell<'a>(name: &'static str, on: bool) -> Element<'a, Message> {
             },
             ..Default::default()
         }
-    })
-    .into()
+    });
+    // The picked one is found to scroll it into view.
+    let mut tile = container(tile);
+    if on {
+        tile = tile.id(kit::picked_row_id());
+    }
+    tile.into()
 }
 
 /// One picture file for both sizes, or a small and a large one, each with
@@ -444,7 +486,7 @@ mod tests {
     fn the_kind_chosen_gives_both_pictures() {
         let small = Image::File("a.png".into());
         let large = Image::File("b.png".into());
-        let mut draft = PicDraft::of("cmd", Some(&small), Some(&large));
+        let mut draft = PicDraft::of("cmd", Some(&small), Some(&large), None);
         assert_eq!((draft.kind, draft.two), (PicKind::File, true));
         assert_eq!(draft.images(), Some((Some(small.clone()), Some(large))));
         draft.apply(PicEdit::Two(false));
@@ -463,12 +505,34 @@ mod tests {
         assert_eq!(draft.images(), Some((None, None)));
         // Was `a_picked_file_goes_to_its_size`.
         {
-            let mut draft = PicDraft::of("cmd", None, None);
+            let mut draft = PicDraft::of("cmd", None, None, None);
             draft.take_file(true, "x.png".into());
             assert_eq!((draft.small.as_str(), draft.large.as_str()), ("x.png", ""));
             draft.apply(PicEdit::Two(true));
             draft.take_file(true, "y.png".into());
             assert_eq!(draft.large, "y.png");
         }
+    }
+
+    /// A command without a picture of its own opens on the icon it shows
+    /// anyway, picked and in the grid even past the most shown; OK with it
+    /// still picked leaves the command without a picture of its own, and
+    /// another icon picked replaces it.
+    #[test]
+    fn a_command_without_a_picture_opens_on_its_own_icon() {
+        let last = crate::ui::icons::ICON_NAMES.last().unwrap().0;
+        let mut draft = PicDraft::of("cmd", None, None, Some(last));
+        assert_eq!(draft.kind, PicKind::Builtin);
+        assert_eq!(draft.builtin.as_deref(), Some(last));
+        assert!(found("", draft.builtin.as_deref()).0.contains(&last));
+        assert_eq!(draft.images(), Some((None, None)));
+        draft.apply(PicEdit::Pick("draw/line".into()));
+        let line = Image::Builtin("draw/line".into());
+        assert_eq!(draft.images(), Some((Some(line.clone()), Some(line))));
+        // A picture of its own wins over the fallback.
+        let own = Image::Builtin("draw/circle".into());
+        let draft = PicDraft::of("cmd", Some(&own), Some(&own), Some(last));
+        assert_eq!(draft.builtin.as_deref(), Some("draw/circle"));
+        assert_eq!(draft.images(), Some((Some(own.clone()), Some(own))));
     }
 }

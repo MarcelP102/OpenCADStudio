@@ -281,6 +281,12 @@ pub(super) fn row_style(selected: bool, hovered: bool) -> impl Fn(&Theme) -> con
 /// The widget id of a picked tree row.
 const PICKED_ROW: &str = "kit-tree-picked";
 
+/// The id that marks a picked element other than a tree row (a tile of
+/// a grid) for [`reveal_picked`].
+pub fn picked_row_id() -> iced::widget::Id {
+    iced::widget::Id::new(PICKED_ROW)
+}
+
 /// Scrolls the scrollable `scroll` just enough that its picked row (one
 /// drawn `selected`) is in view; nothing when it already is or none is
 /// picked. Run after the pick changed, once the tree is drawn anew.

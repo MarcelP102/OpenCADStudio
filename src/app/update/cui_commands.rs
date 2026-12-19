@@ -316,13 +316,17 @@ impl OpenCADStudio {
         &mut self,
         change: crate::ui::window::cui_editor::picture::PicEdit,
     ) -> Task<Message> {
-        use crate::ui::window::cui_editor::picture::PicEdit;
+        use crate::ui::window::cui_editor::picture::{PicEdit, PicKind};
         let Some(Dialog::Picture(draft)) = self.cui_editor.as_mut().and_then(|s| s.dialog.as_mut())
         else {
             return Task::none();
         };
         match change {
             PicEdit::Browse(large) => browse_picture(draft.id.clone(), large),
+            PicEdit::Kind(PicKind::Builtin) => {
+                draft.apply(change);
+                super::cui_editor::reveal_picked_icon()
+            }
             PicEdit::Cancel => {
                 let back = draft.back.take().map(|back| *back);
                 if let Some(state) = self.cui_editor.as_mut() {
@@ -451,7 +455,7 @@ mod tests {
             editor(
                 app,
                 Msg::Dialog(Some(Dialog::Picture(Box::new(PicDraft::of(
-                    &id, None, None,
+                    &id, None, None, None,
                 ))))),
             );
             for edit in edits {

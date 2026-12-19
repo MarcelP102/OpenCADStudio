@@ -13,6 +13,11 @@ use crate::ui::window::cui_editor::{
     Dialog, Draft, Drag, Msg, Node, TitleFor, ToolDraft, ToolField, TreeTarget,
 };
 
+/// Tool image's grid scrolled to its picked icon, once drawn.
+pub(super) fn reveal_picked_icon() -> Task<Message> {
+    crate::ui::kit::reveal_picked(crate::ui::window::cui_editor::picture::PIC_GRID_ID)
+}
+
 /// An edit of the open dialog: shown, moved by its head, or its fields.
 fn dialog_edit(state: &mut crate::ui::window::cui_editor::State, msg: Msg) {
     match msg {
@@ -882,7 +887,13 @@ impl OpenCADStudio {
             | Msg::DialogTitle(_)
             | Msg::DialogCreate(_)
             | Msg::DialogPick(..)
-            | Msg::DialogField(..) => dialog_edit(state, msg),
+            | Msg::DialogField(..) => {
+                let opened = matches!(msg, Msg::Dialog(Some(Dialog::Picture(_))));
+                dialog_edit(state, msg);
+                if opened {
+                    return Ok(reveal_picked_icon());
+                }
+            }
             Msg::ToolImage => {
                 if let Some(back @ (Dialog::Tool { .. } | Dialog::NewTool { .. })) =
                     state.dialog.take()

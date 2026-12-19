@@ -772,6 +772,12 @@ fn command_icon(line: &str) -> Option<&'static [u8]> {
     crate::ui::command_table::command_icon(verb.trim_start_matches('\''))
 }
 
+/// The name of the built-in icon a menu row shows for command line `line`
+/// when its command has no picture of its own.
+pub fn command_icon_name(line: &str) -> Option<&'static str> {
+    command_icon(line).and_then(crate::ui::icons::builtin_icon_name)
+}
+
 /// `content` with the plain pointer: a row that takes no click would let the
 /// drawing's crosshair cursor show through the menu.
 fn idle<'a>(content: Element<'a, Message>) -> Element<'a, Message> {

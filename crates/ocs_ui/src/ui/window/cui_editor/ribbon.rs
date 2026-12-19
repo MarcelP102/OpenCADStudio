@@ -765,7 +765,7 @@ fn split_picture<'a>(
     else {
         return super::props::read_only(crate::tr!("cui", "prop-image"), &shown);
     };
-    let mut open = super::picture::PicDraft::of(&split.id, split.image.as_ref(), None);
+    let mut open = super::picture::PicDraft::of(&split.id, split.image.as_ref(), None, None);
     open.split = Some((alias, path, index));
     kit::form::row(
         crate::tr!("cui", "prop-image"),

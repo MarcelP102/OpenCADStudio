@@ -140,8 +140,18 @@ fn with_picker<'a>(
     field: Element<'a, Message>,
     command: &crate::ui::cui::command::CommandDef,
 ) -> Element<'a, Message> {
-    let open =
-        super::picture::PicDraft::of(&command.id, command.small.as_ref(), command.large.as_ref());
+    // Only a command without a picture of its own needs its fallback.
+    let fallback = if command.small.is_none() && command.large.is_none() {
+        crate::ui::menu_bar::command_icon_name(&command.macro_)
+    } else {
+        None
+    };
+    let open = super::picture::PicDraft::of(
+        &command.id,
+        command.small.as_ref(),
+        command.large.as_ref(),
+        fallback,
+    );
     iced::widget::row![
         iced::widget::container(field).width(iced::Length::Fill),
         kit::form::button(

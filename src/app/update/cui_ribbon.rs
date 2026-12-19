@@ -1559,7 +1559,7 @@ mod tests {
             let Some(TreeTarget::PanelPart(_, Part::Item(path, index))) = pick(&app) else {
                 panic!("the split is picked");
             };
-            let mut open = PicDraft::of("split", None, None);
+            let mut open = PicDraft::of("split", None, None, None);
             open.split = Some((alias.clone(), path.clone(), index));
             send(
                 &mut app,
