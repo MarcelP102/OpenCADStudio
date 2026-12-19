@@ -184,7 +184,7 @@
         <Macro>
           <Name>Coincident</Name>
           <Command>^C^C_GCCOINCIDENT</Command>
-          <Image ID="constrain/gc_coincident"/>
+          <Image ID="gc_coincident"/>
           <CLICommand>GCCOINCIDENT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -192,7 +192,7 @@
         <Macro>
           <Name>Collinear</Name>
           <Command>^C^C_GCCOLLINEAR</Command>
-          <Image ID="constrain/gc_collinear"/>
+          <Image ID="gc_collinear"/>
           <CLICommand>GCCOLLINEAR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -200,7 +200,7 @@
         <Macro>
           <Name>Concentric</Name>
           <Command>^C^C_GCCONCENTRIC</Command>
-          <Image ID="constrain/gc_concentric"/>
+          <Image ID="gc_concentric"/>
           <CLICommand>GCCONCENTRIC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -208,7 +208,7 @@
         <Macro>
           <Name>Parallel</Name>
           <Command>^C^C_GCPARALLEL</Command>
-          <Image ID="constrain/gc_parallel"/>
+          <Image ID="gc_parallel"/>
           <CLICommand>GCPARALLEL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -216,7 +216,7 @@
         <Macro>
           <Name>Perpendicular</Name>
           <Command>^C^C_GCPERPENDICULAR</Command>
-          <Image ID="constrain/gc_perpendicular"/>
+          <Image ID="gc_perpendicular"/>
           <CLICommand>GCPERPENDICULAR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -224,7 +224,7 @@
         <Macro>
           <Name>Tangent</Name>
           <Command>^C^C_GCTANGENT</Command>
-          <Image ID="constrain/gc_tangent"/>
+          <Image ID="gc_tangent"/>
           <CLICommand>GCTANGENT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -232,7 +232,7 @@
         <Macro>
           <Name>Horizontal</Name>
           <Command>^C^C_GCHORIZONTAL</Command>
-          <Image ID="constrain/gc_horizontal"/>
+          <Image ID="gc_horizontal"/>
           <CLICommand>GCHORIZONTAL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -240,7 +240,7 @@
         <Macro>
           <Name>Vertical</Name>
           <Command>^C^C_GCVERTICAL</Command>
-          <Image ID="constrain/gc_vertical"/>
+          <Image ID="gc_vertical"/>
           <CLICommand>GCVERTICAL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -248,7 +248,7 @@
         <Macro>
           <Name>Smooth</Name>
           <Command>^C^C_GCSMOOTH</Command>
-          <Image ID="constrain/gc_smooth"/>
+          <Image ID="gc_smooth"/>
           <CLICommand>GCSMOOTH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -256,7 +256,7 @@
         <Macro>
           <Name>Symmetric</Name>
           <Command>^C^C_GCSYMMETRIC</Command>
-          <Image ID="constrain/gc_symmetric"/>
+          <Image ID="gc_symmetric"/>
           <CLICommand>GCSYMMETRIC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -264,7 +264,7 @@
         <Macro>
           <Name>Equal</Name>
           <Command>^C^C_GCEQUAL</Command>
-          <Image ID="constrain/gc_equal"/>
+          <Image ID="gc_equal"/>
           <CLICommand>GCEQUAL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -272,7 +272,7 @@
         <Macro>
           <Name>Fix</Name>
           <Command>^C^C_GCFIX</Command>
-          <Image ID="constrain/gc_fix"/>
+          <Image ID="gc_fix"/>
           <CLICommand>GCFIX</CLICommand>
         </Macro>
       </MenuMacro>
@@ -280,7 +280,7 @@
         <Macro>
           <Name>Aligned</Name>
           <Command>^C^C_DCALIGNED</Command>
-          <Image ID="constrain/dc_aligned"/>
+          <Image ID="dc_aligned"/>
           <CLICommand>DCALIGNED</CLICommand>
         </Macro>
       </MenuMacro>
@@ -288,7 +288,7 @@
         <Macro>
           <Name>Horizontal</Name>
           <Command>^C^C_DCHORIZONTAL</Command>
-          <Image ID="constrain/dc_horizontal"/>
+          <Image ID="dc_horizontal"/>
           <CLICommand>DCHORIZONTAL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -296,7 +296,7 @@
         <Macro>
           <Name>Vertical</Name>
           <Command>^C^C_DCVERTICAL</Command>
-          <Image ID="constrain/dc_vertical"/>
+          <Image ID="dc_vertical"/>
           <CLICommand>DCVERTICAL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -320,7 +320,7 @@
         <Macro>
           <Name>Radius</Name>
           <Command>^C^C_DCRADIUS</Command>
-          <Image ID="constrain/dc_radius"/>
+          <Image ID="dc_radius"/>
           <CLICommand>DCRADIUS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -328,7 +328,7 @@
         <Macro>
           <Name>Diameter</Name>
           <Command>^C^C_DCDIAMETER</Command>
-          <Image ID="constrain/dc_diameter"/>
+          <Image ID="dc_diameter"/>
           <CLICommand>DCDIAMETER</CLICommand>
         </Macro>
       </MenuMacro>
@@ -336,7 +336,7 @@
         <Macro>
           <Name>Convert</Name>
           <Command>^C^C_DCCONVERT</Command>
-          <Image ID="constrain/dc_convert"/>
+          <Image ID="dc_convert"/>
           <CLICommand>DCCONVERT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -344,7 +344,7 @@
         <Macro>
           <Name>Show/Hide Geometric Constraint</Name>
           <Command>^C^C_CONSTRAINTBAR</Command>
-          <Image ID="constrain/gc_show_hide"/>
+          <Image ID="gc_show_hide"/>
           <CLICommand>CONSTRAINTBAR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -352,7 +352,7 @@
         <Macro>
           <Name>Show/Hide Dimensional Constraint</Name>
           <Command>^C^C_DCDISPLAY</Command>
-          <Image ID="constrain/dc_show_hide"/>
+          <Image ID="dc_show_hide"/>
           <CLICommand>DCDISPLAY</CLICommand>
         </Macro>
       </MenuMacro>
@@ -360,7 +360,7 @@
         <Macro>
           <Name>Delete Constraints</Name>
           <Command>^C^C_DELCONSTRAINT</Command>
-          <Image ID="constrain/delete"/>
+          <Image ID="delete"/>
           <CLICommand>DELCONSTRAINT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -368,7 +368,7 @@
         <Macro>
           <Name>Geometric Constraint</Name>
           <Command>^C^C_GEOMCONSTRAINT</Command>
-          <Image ID="constrain/geometric"/>
+          <Image ID="geometric"/>
           <CLICommand>GEOMCONSTRAINT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -376,7 +376,7 @@
         <Macro>
           <Name>Dimensional Constraint</Name>
           <Command>^C^C_DIMCONSTRAINT</Command>
-          <Image ID="constrain/dc_linear"/>
+          <Image ID="dc_linear"/>
           <CLICommand>DIMCONSTRAINT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -384,7 +384,7 @@
         <Macro>
           <Name>Constraint Settings</Name>
           <Command>^C^C_CONSTRAINTSETTINGS</Command>
-          <Image ID="constrain/settings"/>
+          <Image ID="settings"/>
           <CLICommand>CONSTRAINTSETTINGS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -392,7 +392,7 @@
         <Macro>
           <Name>Show All</Name>
           <Command>^C^C_CONSTRAINTBAR;_S</Command>
-          <Image ID="constrain/gc_show_hide"/>
+          <Image ID="gc_show_hide"/>
           <CLICommand>CONSTRAINTBAR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -400,7 +400,7 @@
         <Macro>
           <Name>Hide All</Name>
           <Command>^C^C_CONSTRAINTBAR;_H</Command>
-          <Image ID="constrain/gc_show_hide"/>
+          <Image ID="gc_show_hide"/>
           <CLICommand>CONSTRAINTBAR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -408,7 +408,7 @@
         <Macro>
           <Name>Show All</Name>
           <Command>^C^C_DCDISPLAY;_S</Command>
-          <Image ID="constrain/dc_show_hide"/>
+          <Image ID="dc_show_hide"/>
           <CLICommand>DCDISPLAY</CLICommand>
         </Macro>
       </MenuMacro>
@@ -416,7 +416,7 @@
         <Macro>
           <Name>Hide All</Name>
           <Command>^C^C_DCDISPLAY;_H</Command>
-          <Image ID="constrain/dc_show_hide"/>
+          <Image ID="dc_show_hide"/>
           <CLICommand>DCDISPLAY</CLICommand>
         </Macro>
       </MenuMacro>
@@ -426,7 +426,7 @@
         <Macro>
           <Name>Auto Constrain</Name>
           <Command>^C^C_AUTOCONSTRAIN</Command>
-          <Image ID="constrain/auto"/>
+          <Image ID="auto"/>
           <CLICommand>AUTOCONSTRAIN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -436,7 +436,7 @@
         <Macro>
           <Name>Union</Name>
           <Command>^C^C_UNION</Command>
-          <Image ID="model/union"/>
+          <Image ID="union"/>
           <CLICommand>UNION</CLICommand>
         </Macro>
       </MenuMacro>
@@ -444,7 +444,7 @@
         <Macro>
           <Name>Subtract</Name>
           <Command>^C^C_SUBTRACT</Command>
-          <Image ID="model/subtract"/>
+          <Image ID="subtract"/>
           <CLICommand>SUBTRACT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -452,7 +452,7 @@
         <Macro>
           <Name>Intersect</Name>
           <Command>^C^C_INTERSECT</Command>
-          <Image ID="model/intersect"/>
+          <Image ID="intersect"/>
           <CLICommand>INTERSECT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -460,7 +460,7 @@
         <Macro>
           <Name>Extrude Faces</Name>
           <Command>^C^C_SOLIDEDIT FACE EXTRUDE</Command>
-          <Image ID="model/extrude_faces"/>
+          <Image ID="extrude_faces"/>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -468,7 +468,7 @@
         <Macro>
           <Name>Move Faces</Name>
           <Command>^C^C_SOLIDEDIT FACE MOVE</Command>
-          <Image ID="model/move_faces"/>
+          <Image ID="move_faces"/>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -476,7 +476,7 @@
         <Macro>
           <Name>Offset Faces</Name>
           <Command>^C^C_SOLIDEDIT FACE OFFSET</Command>
-          <Image ID="model/offset_faces"/>
+          <Image ID="offset_faces"/>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -484,7 +484,7 @@
         <Macro>
           <Name>Delete Faces</Name>
           <Command>^C^C_SOLIDEDIT FACE DELETE</Command>
-          <Image ID="model/delete_faces"/>
+          <Image ID="delete_faces"/>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -492,7 +492,7 @@
         <Macro>
           <Name>Rotate Faces</Name>
           <Command>^C^C_SOLIDEDIT FACE ROTATE</Command>
-          <Image ID="model/rotate_faces"/>
+          <Image ID="rotate_faces"/>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -500,7 +500,7 @@
         <Macro>
           <Name>Taper Faces</Name>
           <Command>^C^C_SOLIDEDIT FACE TAPER</Command>
-          <Image ID="model/taper_faces"/>
+          <Image ID="taper_faces"/>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -508,7 +508,7 @@
         <Macro>
           <Name>Copy Faces</Name>
           <Command>^C^C_SOLIDEDIT FACE COPY</Command>
-          <Image ID="model/copy_faces"/>
+          <Image ID="copy_faces"/>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -516,7 +516,7 @@
         <Macro>
           <Name>Color Faces</Name>
           <Command>^C^C_SOLIDEDIT FACE COLOR</Command>
-          <Image ID="model/color_faces"/>
+          <Image ID="color_faces"/>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -524,7 +524,7 @@
         <Macro>
           <Name>Copy Edges</Name>
           <Command>^C^C_SOLIDEDIT EDGE COPY</Command>
-          <Image ID="model/copy_edges"/>
+          <Image ID="copy_edges"/>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -532,7 +532,7 @@
         <Macro>
           <Name>Color Edges</Name>
           <Command>^C^C_SOLIDEDIT EDGE COLOR</Command>
-          <Image ID="model/color_edges"/>
+          <Image ID="color_edges"/>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -540,7 +540,7 @@
         <Macro>
           <Name>Clean</Name>
           <Command>^C^C_SOLIDEDIT BODY CLEAN</Command>
-          <Image ID="model/clean"/>
+          <Image ID="clean"/>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -548,7 +548,7 @@
         <Macro>
           <Name>Check</Name>
           <Command>^C^C_SOLIDEDIT BODY CHECK</Command>
-          <Image ID="model/check"/>
+          <Image ID="solid_check"/>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -556,7 +556,7 @@
         <Macro>
           <Name>Separate</Name>
           <Command>^C^C_SOLIDEDIT BODY SEPARATE</Command>
-          <Image ID="model/separate"/>
+          <Image ID="separate"/>
           <CLICommand>SOLIDEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -564,7 +564,7 @@
         <Macro>
           <Name>Imprint</Name>
           <Command>^C^C_IMPRINT</Command>
-          <Image ID="model/imprint"/>
+          <Image ID="imprint"/>
           <CLICommand>IMPRINT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -572,7 +572,7 @@
         <Macro>
           <Name>Sweep</Name>
           <Command>^C^C_SWEEP;MO;SU</Command>
-          <Image ID="model/sweep"/>
+          <Image ID="sweep"/>
           <CLICommand>SWEEP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -580,7 +580,7 @@
         <Macro>
           <Name>Loft</Name>
           <Command>^C^C_LOFT;MO;SU</Command>
-          <Image ID="model/loft"/>
+          <Image ID="loft"/>
           <CLICommand>LOFT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -588,7 +588,7 @@
         <Macro>
           <Name>Convert to Solid</Name>
           <Command>^C^C_CONVTOSOLID</Command>
-          <Image ID="mesh/tosolid"/>
+          <Image ID="tosolid"/>
           <CLICommand>CONVTOSOLID</CLICommand>
         </Macro>
       </MenuMacro>
@@ -596,7 +596,7 @@
         <Macro>
           <Name>Convert to Surface</Name>
           <Command>^C^C_CONVTOSURFACE</Command>
-          <Image ID="mesh/tosurface"/>
+          <Image ID="tosurface"/>
           <CLICommand>CONVTOSURFACE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -604,7 +604,7 @@
         <Macro>
           <Name>Loft</Name>
           <Command>^C^C_LOFT;MO;SO</Command>
-          <Image ID="model/loft"/>
+          <Image ID="loft"/>
           <CLICommand>LOFT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -612,7 +612,7 @@
         <Macro>
           <Name>Sweep</Name>
           <Command>^C^C_SWEEP;MO;SO</Command>
-          <Image ID="model/sweep"/>
+          <Image ID="sweep"/>
           <CLICommand>SWEEP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -620,7 +620,7 @@
         <Macro>
           <Name>Thicken</Name>
           <Command>^C^C_THICKEN</Command>
-          <Image ID="model/thicken"/>
+          <Image ID="thicken"/>
           <CLICommand>THICKEN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -628,7 +628,7 @@
         <Macro>
           <Name>Fillet Edge</Name>
           <Command>^C^C_FILLETEDGE</Command>
-          <Image ID="model/fillet"/>
+          <Image ID="solid_fillet"/>
           <CLICommand>FILLETEDGE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -636,7 +636,7 @@
         <Macro>
           <Name>Chamfer</Name>
           <Command>^C^C_CHAMFEREDGE</Command>
-          <Image ID="model/chamfer"/>
+          <Image ID="solid_chamfer"/>
           <CLICommand>CHAMFEREDGE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -644,7 +644,7 @@
         <Macro>
           <Name>Shell</Name>
           <Command>^C^C_SHELL</Command>
-          <Image ID="model/shell"/>
+          <Image ID="shell"/>
           <CLICommand>SHELL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -654,7 +654,7 @@
         <Macro>
           <Name>Wedge</Name>
           <Command>^C^C_WEDGE</Command>
-          <Image ID="model/wedge"/>
+          <Image ID="wedge"/>
           <CLICommand>WEDGE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -662,7 +662,7 @@
         <Macro>
           <Name>Pyramid</Name>
           <Command>^C^C_PYRAMID</Command>
-          <Image ID="model/pyramid"/>
+          <Image ID="pyramid"/>
           <CLICommand>PYRAMID</CLICommand>
         </Macro>
       </MenuMacro>
@@ -670,7 +670,7 @@
         <Macro>
           <Name>Box</Name>
           <Command>^C^C_BOX</Command>
-          <Image ID="model/box"/>
+          <Image ID="box"/>
           <CLICommand>BOX</CLICommand>
         </Macro>
       </MenuMacro>
@@ -678,7 +678,7 @@
         <Macro>
           <Name>Polysolid</Name>
           <Command>^C^C_POLYSOLID</Command>
-          <Image ID="model/polysolid"/>
+          <Image ID="polysolid"/>
           <CLICommand>POLYSOLID</CLICommand>
         </Macro>
       </MenuMacro>
@@ -686,7 +686,7 @@
         <Macro>
           <Name>Cone</Name>
           <Command>^C^C_CONE</Command>
-          <Image ID="model/cone"/>
+          <Image ID="cone"/>
           <CLICommand>CONE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -694,7 +694,7 @@
         <Macro>
           <Name>Cylinder</Name>
           <Command>^C^C_CYLINDER</Command>
-          <Image ID="model/cylinder"/>
+          <Image ID="cylinder"/>
           <CLICommand>CYLINDER</CLICommand>
         </Macro>
       </MenuMacro>
@@ -702,7 +702,7 @@
         <Macro>
           <Name>Sphere</Name>
           <Command>^C^C_SPHERE</Command>
-          <Image ID="model/sphere"/>
+          <Image ID="sphere"/>
           <CLICommand>SPHERE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -710,7 +710,7 @@
         <Macro>
           <Name>Torus</Name>
           <Command>^C^C_TORUS</Command>
-          <Image ID="model/torus"/>
+          <Image ID="torus"/>
           <CLICommand>TORUS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -726,7 +726,7 @@
         <Macro>
           <Name>Slice</Name>
           <Command>^C^C_SLICE</Command>
-          <Image ID="model/slice"/>
+          <Image ID="slice"/>
           <CLICommand>SLICE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -734,7 +734,7 @@
         <Macro>
           <Name>Section</Name>
           <Command>^C^C_SECTION</Command>
-          <Image ID="model/section"/>
+          <Image ID="section"/>
           <CLICommand>SECTION</CLICommand>
         </Macro>
       </MenuMacro>
@@ -742,7 +742,7 @@
         <Macro>
           <Name>Interfere</Name>
           <Command>^C^C_INTERFERE</Command>
-          <Image ID="model/interfere"/>
+          <Image ID="interfere"/>
           <CLICommand>INTERFERE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -750,7 +750,7 @@
         <Macro>
           <Name>Presspull</Name>
           <Command>^C^C_PRESSPULL</Command>
-          <Image ID="model/presspull"/>
+          <Image ID="presspull"/>
           <CLICommand>PRESSPULL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -821,7 +821,7 @@
         <Macro>
           <Name>Create Point Group</Name>
           <Command>^C^C_CREATEPOINTGROUP</Command>
-          <Image ID="civil/pointgroup"/>
+          <Image ID="pointgroup"/>
           <CLICommand>CREATEPOINTGROUP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -829,7 +829,7 @@
         <Macro>
           <Name>Create Point Label Style</Name>
           <Command>^C^C_CREATEPOINTLABELSTYLE</Command>
-          <Image ID="civil/pointlabelstyle"/>
+          <Image ID="pointlabelstyle"/>
           <CLICommand>CREATEPOINTLABELSTYLE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -837,7 +837,7 @@
         <Macro>
           <Name>Create Alignment</Name>
           <Command>^C^C_CREATEALIGNMENT</Command>
-          <Image ID="civil/alignment"/>
+          <Image ID="alignment"/>
           <CLICommand>CREATEALIGNMENT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -845,7 +845,7 @@
         <Macro>
           <Name>Create Offset Alignment</Name>
           <Command>^C^C_CREATEOFFSETALIGNMENT</Command>
-          <Image ID="civil/offsetalignment"/>
+          <Image ID="offsetalignment"/>
           <CLICommand>CREATEOFFSETALIGNMENT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -853,7 +853,7 @@
         <Macro>
           <Name>Add Design Speeds</Name>
           <Command>^C^C_ADDDESIGNSPEEDS</Command>
-          <Image ID="civil/designspeeds"/>
+          <Image ID="designspeeds"/>
           <CLICommand>ADDDESIGNSPEEDS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -861,7 +861,7 @@
         <Macro>
           <Name>Add Station Equations</Name>
           <Command>^C^C_ADDSTATIONEQUATIONS</Command>
-          <Image ID="civil/stationequations"/>
+          <Image ID="stationequations"/>
           <CLICommand>ADDSTATIONEQUATIONS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -869,7 +869,7 @@
         <Macro>
           <Name>Add Superelevation</Name>
           <Command>^C^C_ADDSUPERELEVATION</Command>
-          <Image ID="civil/superelevation"/>
+          <Image ID="superelevation"/>
           <CLICommand>ADDSUPERELEVATION</CLICommand>
         </Macro>
       </MenuMacro>
@@ -877,7 +877,7 @@
         <Macro>
           <Name>Create Profile</Name>
           <Command>^C^C_CREATEPROFILE</Command>
-          <Image ID="civil/profile"/>
+          <Image ID="profile"/>
           <CLICommand>CREATEPROFILE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -885,7 +885,7 @@
         <Macro>
           <Name>Create Surface Profile</Name>
           <Command>^C^C_CREATESURFACEPROFILE</Command>
-          <Image ID="civil/surfaceprofile"/>
+          <Image ID="surfaceprofile"/>
           <CLICommand>CREATESURFACEPROFILE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -893,7 +893,7 @@
         <Macro>
           <Name>Create Offset Profile</Name>
           <Command>^C^C_CREATEOFFSETPROFILE</Command>
-          <Image ID="civil/offsetprofile"/>
+          <Image ID="offsetprofile"/>
           <CLICommand>CREATEOFFSETPROFILE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -901,7 +901,7 @@
         <Macro>
           <Name>Create Profile View</Name>
           <Command>^C^C_CREATEPROFILEVIEW</Command>
-          <Image ID="civil/profileview"/>
+          <Image ID="profileview"/>
           <CLICommand>CREATEPROFILEVIEW</CLICommand>
         </Macro>
       </MenuMacro>
@@ -909,7 +909,7 @@
         <Macro>
           <Name>Create Feature Line</Name>
           <Command>^C^C_CREATEFEATURELINE</Command>
-          <Image ID="civil/featureline"/>
+          <Image ID="featureline"/>
           <CLICommand>CREATEFEATURELINE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -917,7 +917,7 @@
         <Macro>
           <Name>Edit Feature Line</Name>
           <Command>^C^C_EDITFEATURELINE</Command>
-          <Image ID="civil/editfeatureline"/>
+          <Image ID="editfeatureline"/>
           <CLICommand>EDITFEATURELINE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -925,7 +925,7 @@
         <Macro>
           <Name>Parcel Creation Tools</Name>
           <Command>^C^C_CREATEPARCELBYLAYOUT</Command>
-          <Image ID="civil/parcel"/>
+          <Image ID="parcel"/>
           <CLICommand>CREATEPARCELBYLAYOUT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -933,7 +933,7 @@
         <Macro>
           <Name>Create Assembly</Name>
           <Command>^C^C_CREATEASSEMBLY</Command>
-          <Image ID="civil/assembly"/>
+          <Image ID="assembly"/>
           <CLICommand>CREATEASSEMBLY</CLICommand>
         </Macro>
       </MenuMacro>
@@ -941,7 +941,7 @@
         <Macro>
           <Name>Create Corridor</Name>
           <Command>^C^C_CREATECORRIDOR</Command>
-          <Image ID="civil/corridor"/>
+          <Image ID="corridor"/>
           <CLICommand>CREATECORRIDOR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -949,7 +949,7 @@
         <Macro>
           <Name>Create Sample Lines</Name>
           <Command>^C^C_CREATESAMPLELINES</Command>
-          <Image ID="civil/samplelines"/>
+          <Image ID="samplelines"/>
           <CLICommand>CREATESAMPLELINES</CLICommand>
         </Macro>
       </MenuMacro>
@@ -957,7 +957,7 @@
         <Macro>
           <Name>Create Section Views</Name>
           <Command>^C^C_CREATESECTIONVIEWS</Command>
-          <Image ID="civil/sectionviews"/>
+          <Image ID="sectionviews"/>
           <CLICommand>CREATESECTIONVIEWS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -965,7 +965,7 @@
         <Macro>
           <Name>Create Intersection</Name>
           <Command>^C^C_CREATEINTERSECTION</Command>
-          <Image ID="civil/intersection"/>
+          <Image ID="civil_intersection"/>
           <CLICommand>CREATEINTERSECTION</CLICommand>
         </Macro>
       </MenuMacro>
@@ -973,7 +973,7 @@
         <Macro>
           <Name>Create Curb Return</Name>
           <Command>^C^C_CREATECURBRETURN</Command>
-          <Image ID="civil/curbreturn"/>
+          <Image ID="curbreturn"/>
           <CLICommand>CREATECURBRETURN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -981,7 +981,7 @@
         <Macro>
           <Name>Create Pipe Network</Name>
           <Command>^C^C_CREATEPIPENETWORK</Command>
-          <Image ID="civil/pipenetwork"/>
+          <Image ID="pipenetwork"/>
           <CLICommand>CREATEPIPENETWORK</CLICommand>
         </Macro>
       </MenuMacro>
@@ -989,7 +989,7 @@
         <Macro>
           <Name>Create Pressure Network</Name>
           <Command>^C^C_CREATEPRESSURENETWORK</Command>
-          <Image ID="civil/pressurenetwork"/>
+          <Image ID="pressurenetwork"/>
           <CLICommand>CREATEPRESSURENETWORK</CLICommand>
         </Macro>
       </MenuMacro>
@@ -997,7 +997,7 @@
         <Macro>
           <Name>Create Surface</Name>
           <Command>^C^C_CREATESURFACE</Command>
-          <Image ID="civil/surfaces/create"/>
+          <Image ID="terrain_create"/>
           <CLICommand>CREATESURFACE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1005,7 +1005,7 @@
         <Macro>
           <Name>Create Surface from DEM</Name>
           <Command>^C^C_CREATESURFACEGRIDFROMDEM</Command>
-          <Image ID="civil/surfaces/dem"/>
+          <Image ID="dem"/>
           <CLICommand>CREATESURFACEGRIDFROMDEM</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1013,7 +1013,7 @@
         <Macro>
           <Name>Create Surface from Point Cloud</Name>
           <Command>^C^C_SURFACEFROMPOINTCLOUD</Command>
-          <Image ID="civil/surfaces/pointcloud"/>
+          <Image ID="pointcloud"/>
           <CLICommand>SURFACEFROMPOINTCLOUD</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1021,7 +1021,7 @@
         <Macro>
           <Name>Create Surface from TIN</Name>
           <Command>^C^C_CREATESURFACEFROMTIN</Command>
-          <Image ID="civil/surfaces/tin"/>
+          <Image ID="tin"/>
           <CLICommand>CREATESURFACEFROMTIN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1029,7 +1029,7 @@
         <Macro>
           <Name>Create Surface from GIS Data</Name>
           <Command>^C^C_CREATESURFACEFROMGISDATA</Command>
-          <Image ID="civil/surfaces/gis"/>
+          <Image ID="gis"/>
           <CLICommand>CREATESURFACEFROMGISDATA</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1037,7 +1037,7 @@
         <Macro>
           <Name>Create Surface from Grading</Name>
           <Command>^C^C_CREATEDETACHEDGRADINGSURF</Command>
-          <Image ID="civil/surfaces/grading"/>
+          <Image ID="grading"/>
           <CLICommand>CREATEDETACHEDGRADINGSURF</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1045,7 +1045,7 @@
         <Macro>
           <Name>Create Surface from Corridor</Name>
           <Command>^C^C_CORRIDOREXTRACTSURFACES</Command>
-          <Image ID="civil/surfaces/corridor"/>
+          <Image ID="terrain_corridor"/>
           <CLICommand>CORRIDOREXTRACTSURFACES</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1053,7 +1053,7 @@
         <Macro>
           <Name>Create Cropped Surface</Name>
           <Command>^C^C_CREATECROPSURFACE</Command>
-          <Image ID="civil/surfaces/cropped"/>
+          <Image ID="cropped"/>
           <CLICommand>CREATECROPSURFACE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1061,7 +1061,7 @@
         <Macro>
           <Name>Manual</Name>
           <Command>^C^C_CREATEPOINTMANUAL</Command>
-          <Image ID="civil/points/manual"/>
+          <Image ID="manual"/>
           <CLICommand>CREATEPOINTMANUAL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1069,7 +1069,7 @@
         <Macro>
           <Name>Northing/Easting</Name>
           <Command>^C^C_CREATEPOINTNORTHINGEASTING</Command>
-          <Image ID="civil/points/ne"/>
+          <Image ID="ne"/>
           <CLICommand>CREATEPOINTNORTHINGEASTING</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1077,7 +1077,7 @@
         <Macro>
           <Name>Bearing</Name>
           <Command>^C^C_CREATEPOINTBEARING</Command>
-          <Image ID="civil/points/bearing"/>
+          <Image ID="bearing"/>
           <CLICommand>CREATEPOINTBEARING</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1085,7 +1085,7 @@
         <Macro>
           <Name>Azimuth</Name>
           <Command>^C^C_CREATEPOINTAZIMUTH</Command>
-          <Image ID="civil/points/azimuth"/>
+          <Image ID="azimuth"/>
           <CLICommand>CREATEPOINTAZIMUTH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1093,7 +1093,7 @@
         <Macro>
           <Name>Angle</Name>
           <Command>^C^C_CREATEPOINTANGLE</Command>
-          <Image ID="civil/points/angle"/>
+          <Image ID="point_angle"/>
           <CLICommand>CREATEPOINTANGLE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1101,7 +1101,7 @@
         <Macro>
           <Name>Deflection</Name>
           <Command>^C^C_CREATEPOINTDEFLECTION</Command>
-          <Image ID="civil/points/deflect"/>
+          <Image ID="deflect"/>
           <CLICommand>CREATEPOINTDEFLECTION</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1109,7 +1109,7 @@
         <Macro>
           <Name>Geodetic Direct</Name>
           <Command>^C^C_CREATEPTGEODETICDIR</Command>
-          <Image ID="civil/points/geodir"/>
+          <Image ID="geodir"/>
           <CLICommand>CREATEPTGEODETICDIR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1117,7 +1117,7 @@
         <Macro>
           <Name>Resection</Name>
           <Command>^C^C_CREATEPOINTRESECTION</Command>
-          <Image ID="civil/points/resect"/>
+          <Image ID="resect"/>
           <CLICommand>CREATEPOINTRESECTION</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1125,7 +1125,7 @@
         <Macro>
           <Name>Station/Offset Object</Name>
           <Command>^C^C_CREATEPTSTATIONOFFSETOBJ</Command>
-          <Image ID="civil/points/staoff"/>
+          <Image ID="staoff"/>
           <CLICommand>CREATEPTSTATIONOFFSETOBJ</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1133,7 +1133,7 @@
         <Macro>
           <Name>Automatic</Name>
           <Command>^C^C_CREATEPOINTAUTOMATIC</Command>
-          <Image ID="civil/points/auto"/>
+          <Image ID="point_auto"/>
           <CLICommand>CREATEPOINTAUTOMATIC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1141,7 +1141,7 @@
         <Macro>
           <Name>Along Line/Curve</Name>
           <Command>^C^C_CREATEPTALONGLNCURVESPIR</Command>
-          <Image ID="civil/points/along"/>
+          <Image ID="along"/>
           <CLICommand>CREATEPTALONGLNCURVESPIR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1149,7 +1149,7 @@
         <Macro>
           <Name>On Line/Curve</Name>
           <Command>^C^C_CREATEPTONLINECURVESPIRAL</Command>
-          <Image ID="civil/points/online"/>
+          <Image ID="online"/>
           <CLICommand>CREATEPTONLINECURVESPIRAL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1157,7 +1157,7 @@
         <Macro>
           <Name>Divide Object</Name>
           <Command>^C^C_CREATEPOINTDIVIDEOBJECT</Command>
-          <Image ID="civil/points/divide"/>
+          <Image ID="point_divide"/>
           <CLICommand>CREATEPOINTDIVIDEOBJECT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1165,7 +1165,7 @@
         <Macro>
           <Name>Measure Object</Name>
           <Command>^C^C_CREATEPOINTMEASUREOBJECT</Command>
-          <Image ID="civil/points/measure"/>
+          <Image ID="point_measure"/>
           <CLICommand>CREATEPOINTMEASUREOBJECT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1173,7 +1173,7 @@
         <Macro>
           <Name>Polyline Vertices - Manual</Name>
           <Command>^C^C_CREATEPTPLYLINECTRVERTMAN</Command>
-          <Image ID="civil/points/plvman"/>
+          <Image ID="plvman"/>
           <CLICommand>CREATEPTPLYLINECTRVERTMAN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1181,7 +1181,7 @@
         <Macro>
           <Name>Polyline Vertices - Automatic</Name>
           <Command>^C^C_CREATEPTPLYLNCTRVERTAUTO</Command>
-          <Image ID="civil/points/plvauto"/>
+          <Image ID="plvauto"/>
           <CLICommand>CREATEPTPLYLNCTRVERTAUTO</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1189,7 +1189,7 @@
         <Macro>
           <Name>Direction/Direction</Name>
           <Command>^C^C_CREATEPOINTDIRECTIONDIR</Command>
-          <Image ID="civil/points/dirdir"/>
+          <Image ID="dirdir"/>
           <CLICommand>CREATEPOINTDIRECTIONDIR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1197,7 +1197,7 @@
         <Macro>
           <Name>Distance/Distance</Name>
           <Command>^C^C_CREATEPOINTDISTANCEDIST</Command>
-          <Image ID="civil/points/distdist"/>
+          <Image ID="distdist"/>
           <CLICommand>CREATEPOINTDISTANCEDIST</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1205,7 +1205,7 @@
         <Macro>
           <Name>Direction/Distance</Name>
           <Command>^C^C_CREATEPOINTDIRECTIONDIST</Command>
-          <Image ID="civil/points/dirdist"/>
+          <Image ID="dirdist"/>
           <CLICommand>CREATEPOINTDIRECTIONDIST</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1213,7 +1213,7 @@
         <Macro>
           <Name>Direction/Perpendicular</Name>
           <Command>^C^C_CREATEPOINTDIRECTIONPERP</Command>
-          <Image ID="civil/points/dirperp"/>
+          <Image ID="dirperp"/>
           <CLICommand>CREATEPOINTDIRECTIONPERP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1221,7 +1221,7 @@
         <Macro>
           <Name>Distance/Perpendicular</Name>
           <Command>^C^C_CREATEPOINTDISTANCEPERP</Command>
-          <Image ID="civil/points/distperp"/>
+          <Image ID="distperp"/>
           <CLICommand>CREATEPOINTDISTANCEPERP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1229,7 +1229,7 @@
         <Macro>
           <Name>Direction/Object</Name>
           <Command>^C^C_CREATEPOINTDIRECTIONOBJ</Command>
-          <Image ID="civil/points/dirobj"/>
+          <Image ID="dirobj"/>
           <CLICommand>CREATEPOINTDIRECTIONOBJ</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1237,7 +1237,7 @@
         <Macro>
           <Name>Distance/Object</Name>
           <Command>^C^C_CREATEPOINTDISTANCEOBJECT</Command>
-          <Image ID="civil/points/distobj"/>
+          <Image ID="distobj"/>
           <CLICommand>CREATEPOINTDISTANCEOBJECT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1245,7 +1245,7 @@
         <Macro>
           <Name>Object/Object</Name>
           <Command>^C^C_CREATEPOINTOBJECTOBJECT</Command>
-          <Image ID="civil/points/objobj"/>
+          <Image ID="objobj"/>
           <CLICommand>CREATEPOINTOBJECTOBJECT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1253,7 +1253,7 @@
         <Macro>
           <Name>Perpendicular</Name>
           <Command>^C^C_CREATEPTINTERSECTPERP</Command>
-          <Image ID="civil/points/perp"/>
+          <Image ID="perp"/>
           <CLICommand>CREATEPTINTERSECTPERP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1261,7 +1261,7 @@
         <Macro>
           <Name>Direction/Alignment</Name>
           <Command>^C^C_CREATEPOINTDIRECTIONALIGN</Command>
-          <Image ID="civil/points/diralign"/>
+          <Image ID="diralign"/>
           <CLICommand>CREATEPOINTDIRECTIONALIGN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1269,7 +1269,7 @@
         <Macro>
           <Name>Distance/Alignment</Name>
           <Command>^C^C_CREATEPOINTDISTANCEALIGN</Command>
-          <Image ID="civil/points/distalign"/>
+          <Image ID="distalign"/>
           <CLICommand>CREATEPOINTDISTANCEALIGN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1277,7 +1277,7 @@
         <Macro>
           <Name>Object/Alignment</Name>
           <Command>^C^C_CREATEPOINTOBJECTALIGN</Command>
-          <Image ID="civil/points/objalign"/>
+          <Image ID="objalign"/>
           <CLICommand>CREATEPOINTOBJECTALIGN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1285,7 +1285,7 @@
         <Macro>
           <Name>Alignment/Alignment</Name>
           <Command>^C^C_CREATEPOINTALIGNALIGN</Command>
-          <Image ID="civil/points/alal"/>
+          <Image ID="alal"/>
           <CLICommand>CREATEPOINTALIGNALIGN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1293,7 +1293,7 @@
         <Macro>
           <Name>Station/Offset</Name>
           <Command>^C^C_CREATEPOINTSTATIONOFFSET</Command>
-          <Image ID="civil/points/staoff2"/>
+          <Image ID="staoff2"/>
           <CLICommand>CREATEPOINTSTATIONOFFSET</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1301,7 +1301,7 @@
         <Macro>
           <Name>Divide Alignment</Name>
           <Command>^C^C_CREATEPOINTDIVIDEALIGN</Command>
-          <Image ID="civil/points/divalign"/>
+          <Image ID="divalign"/>
           <CLICommand>CREATEPOINTDIVIDEALIGN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1309,7 +1309,7 @@
         <Macro>
           <Name>Measure Alignment</Name>
           <Command>^C^C_CREATEPOINTMEASUREALIGN</Command>
-          <Image ID="civil/points/measalign"/>
+          <Image ID="measalign"/>
           <CLICommand>CREATEPOINTMEASUREALIGN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1317,7 +1317,7 @@
         <Macro>
           <Name>At Geometry Points</Name>
           <Command>^C^C_CREATEPOINTATGEOMETRYPOINTS</Command>
-          <Image ID="civil/points/geompts"/>
+          <Image ID="geompts"/>
           <CLICommand>CREATEPOINTATGEOMETRYPOINTS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1325,7 +1325,7 @@
         <Macro>
           <Name>Radial or Perpendicular</Name>
           <Command>^C^C_CREATEPOINTRADIALORPERP</Command>
-          <Image ID="civil/points/radial"/>
+          <Image ID="radial"/>
           <CLICommand>CREATEPOINTRADIALORPERP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1333,7 +1333,7 @@
         <Macro>
           <Name>Import from File</Name>
           <Command>^C^C_CREATEPOINTIMPORTFROMFILE</Command>
-          <Image ID="civil/points/impfile"/>
+          <Image ID="impfile"/>
           <CLICommand>CREATEPOINTIMPORTFROMFILE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1341,7 +1341,7 @@
         <Macro>
           <Name>Profile Geometry Points</Name>
           <Command>^C^C_CREATEPROFILEGEOMPOINTS</Command>
-          <Image ID="civil/points/profgeom"/>
+          <Image ID="profgeom"/>
           <CLICommand>CREATEPROFILEGEOMPOINTS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1349,7 +1349,7 @@
         <Macro>
           <Name>Random Points</Name>
           <Command>^C^C_CREATEPOINTRANDOMPOINTS</Command>
-          <Image ID="civil/points/random"/>
+          <Image ID="random"/>
           <CLICommand>CREATEPOINTRANDOMPOINTS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1357,7 +1357,7 @@
         <Macro>
           <Name>On Grid</Name>
           <Command>^C^C_CREATEPOINTONGRID</Command>
-          <Image ID="civil/points/grid"/>
+          <Image ID="point_grid"/>
           <CLICommand>CREATEPOINTONGRID</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1365,7 +1365,7 @@
         <Macro>
           <Name>Along Polyline/Contour</Name>
           <Command>^C^C_CREATEPTALONGPOLYCONTOUR</Command>
-          <Image ID="civil/points/alongpc"/>
+          <Image ID="alongpc"/>
           <CLICommand>CREATEPTALONGPOLYCONTOUR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1373,7 +1373,7 @@
         <Macro>
           <Name>Polyline/Contour Vertices</Name>
           <Command>^C^C_CREATEPTPOLYCONTOURVERT</Command>
-          <Image ID="civil/points/pcvert"/>
+          <Image ID="pcvert"/>
           <CLICommand>CREATEPTPOLYCONTOURVERT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1381,7 +1381,7 @@
         <Macro>
           <Name>High/Low Point</Name>
           <Command>^C^C_CREATEPOINTHIGHLOWPOINT</Command>
-          <Image ID="civil/points/highlow"/>
+          <Image ID="highlow"/>
           <CLICommand>CREATEPOINTHIGHLOWPOINT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1389,7 +1389,7 @@
         <Macro>
           <Name>Slope/Grade - Distance</Name>
           <Command>^C^C_CREATEPOINTSLOPEGRADEDIST</Command>
-          <Image ID="civil/points/slopedist"/>
+          <Image ID="slopedist"/>
           <CLICommand>CREATEPOINTSLOPEGRADEDIST</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1397,7 +1397,7 @@
         <Macro>
           <Name>Slope/Grade - Elevation</Name>
           <Command>^C^C_CREATEPOINTSLOPEGRADEELEV</Command>
-          <Image ID="civil/points/slopeelev"/>
+          <Image ID="slopeelev"/>
           <CLICommand>CREATEPOINTSLOPEGRADEELEV</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1405,7 +1405,7 @@
         <Macro>
           <Name>Interpolate</Name>
           <Command>^C^C_CREATEPOINTINTERPOLATE</Command>
-          <Image ID="civil/points/interp1"/>
+          <Image ID="interp1"/>
           <CLICommand>CREATEPOINTINTERPOLATE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1413,7 +1413,7 @@
         <Macro>
           <Name>By Relative Location</Name>
           <Command>^C^C_CREATEPOINTBYRELLOCATION</Command>
-          <Image ID="civil/points/rel_loc"/>
+          <Image ID="rel_loc"/>
           <CLICommand>CREATEPOINTBYRELLOCATION</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1421,7 +1421,7 @@
         <Macro>
           <Name>By Relative Elevation</Name>
           <Command>^C^C_CREATEPOINTBYRELELEV</Command>
-          <Image ID="civil/points/rel_elev"/>
+          <Image ID="rel_elev"/>
           <CLICommand>CREATEPOINTBYRELELEV</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1429,7 +1429,7 @@
         <Macro>
           <Name>Number by Distance</Name>
           <Command>^C^C_CREATEPOINTNUMBYDIST</Command>
-          <Image ID="civil/points/numdist"/>
+          <Image ID="numdist"/>
           <CLICommand>CREATEPOINTNUMBYDIST</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1437,7 +1437,7 @@
         <Macro>
           <Name>Perpendicular</Name>
           <Command>^C^C_CREATEPTINTERPPERPENDIC</Command>
-          <Image ID="civil/points/iperp"/>
+          <Image ID="iperp"/>
           <CLICommand>CREATEPTINTERPPERPENDIC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1445,7 +1445,7 @@
         <Macro>
           <Name>Incremental Distance</Name>
           <Command>^C^C_CREATEPTINCREMENTALDIST</Command>
-          <Image ID="civil/points/incdist"/>
+          <Image ID="incdist"/>
           <CLICommand>CREATEPTINCREMENTALDIST</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1453,7 +1453,7 @@
         <Macro>
           <Name>Incremental Elevation</Name>
           <Command>^C^C_CREATEPTINCRMNTLELEV</Command>
-          <Image ID="civil/points/incelev"/>
+          <Image ID="incelev"/>
           <CLICommand>CREATEPTINCRMNTLELEV</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1461,7 +1461,7 @@
         <Macro>
           <Name>Intersection</Name>
           <Command>^C^C_CREATEPTINTERPOLINTERSEC</Command>
-          <Image ID="civil/points/iinter"/>
+          <Image ID="iinter"/>
           <CLICommand>CREATEPTINTERPOLINTERSEC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1469,7 +1469,7 @@
         <Macro>
           <Name>Create Points</Name>
           <Command>_CIVILPOINTSMENU</Command>
-          <Image ID="civil/points"/>
+          <Image ID="points"/>
           <CLICommand>CIVILPOINTSMENU</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1477,7 +1477,7 @@
         <Macro>
           <Name>Traverse Editor</Name>
           <Command>^C^C_TRAVERSEEDITOR</Command>
-          <Image ID="civil/traverse/editor"/>
+          <Image ID="editor"/>
           <CLICommand>TRAVERSEEDITOR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1485,7 +1485,7 @@
         <Macro>
           <Name>Traverse Adjustment</Name>
           <Command>^C^C_TRAVERSEADJUSTMENT</Command>
-          <Image ID="civil/traverse/adjust"/>
+          <Image ID="adjust"/>
           <CLICommand>TRAVERSEADJUSTMENT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1493,7 +1493,7 @@
         <Macro>
           <Name>Create Site</Name>
           <Command>^C^C_CREATESITE</Command>
-          <Image ID="civil/site"/>
+          <Image ID="site"/>
           <CLICommand>CREATESITE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1501,7 +1501,7 @@
         <Macro>
           <Name>Create Survey Figure</Name>
           <Command>^C^C_CREATESURVEYFIGURE</Command>
-          <Image ID="civil/surveyfigure"/>
+          <Image ID="surveyfigure"/>
           <CLICommand>CREATESURVEYFIGURE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1509,7 +1509,7 @@
         <Macro>
           <Name>Create Parcel from Objects</Name>
           <Command>^C^C_CREATEPARCELFROMOBJECTS</Command>
-          <Image ID="civil/parcel/objects"/>
+          <Image ID="objects"/>
           <CLICommand>CREATEPARCELFROMOBJECTS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1517,7 +1517,7 @@
         <Macro>
           <Name>Create Right of Way</Name>
           <Command>^C^C_CREATEPARCELROW</Command>
-          <Image ID="civil/parcel/row"/>
+          <Image ID="row"/>
           <CLICommand>CREATEPARCELROW</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1525,7 +1525,7 @@
         <Macro>
           <Name>Add Parcel Table</Name>
           <Command>^C^C_ADDPARCELTABLE</Command>
-          <Image ID="civil/parcel"/>
+          <Image ID="parcel"/>
           <CLICommand>ADDPARCELTABLE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1533,7 +1533,7 @@
         <Macro>
           <Name>Create Mass Haul Line</Name>
           <Command>^C^C_CREATEMASSHAULLINE</Command>
-          <Image ID="civil/masshaul"/>
+          <Image ID="masshaul"/>
           <CLICommand>CREATEMASSHAULLINE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1541,7 +1541,7 @@
         <Macro>
           <Name>Add Alignment Label Group</Name>
           <Command>^C^C_ADDALIGNMENTLABELGROUP</Command>
-          <Image ID="civil/alignmentlabelgroup"/>
+          <Image ID="alignmentlabelgroup"/>
           <CLICommand>ADDALIGNMENTLABELGROUP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1549,7 +1549,7 @@
         <Macro>
           <Name>Add Profile Label Group</Name>
           <Command>^C^C_ADDPROFILELABELGROUP</Command>
-          <Image ID="civil/profilelabelgroup"/>
+          <Image ID="profilelabelgroup"/>
           <CLICommand>ADDPROFILELABELGROUP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1557,7 +1557,7 @@
         <Macro>
           <Name>Add Section Data Band</Name>
           <Command>^C^C_ADDSECTIONBAND</Command>
-          <Image ID="civil/sectionband"/>
+          <Image ID="sectionband"/>
           <CLICommand>ADDSECTIONBAND</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1565,7 +1565,7 @@
         <Macro>
           <Name>Add Segment Label</Name>
           <Command>^C^C_ADDSEGMENTLABEL</Command>
-          <Image ID="civil/segmentlabel"/>
+          <Image ID="segmentlabel"/>
           <CLICommand>ADDSEGMENTLABEL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1573,7 +1573,7 @@
         <Macro>
           <Name>Add Parcel Segment Label</Name>
           <Command>^C^C_ADDPARCELSEGMENTLABEL</Command>
-          <Image ID="civil/parcelsegmentlabel"/>
+          <Image ID="parcelsegmentlabel"/>
           <CLICommand>ADDPARCELSEGMENTLABEL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1581,7 +1581,7 @@
         <Macro>
           <Name>Create Grading Group</Name>
           <Command>^C^C_CREATEGRADINGGROUP</Command>
-          <Image ID="civil/gradinggroup"/>
+          <Image ID="gradinggroup"/>
           <CLICommand>CREATEGRADINGGROUP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1591,7 +1591,7 @@
         <Macro>
           <Name>Parameters Manager</Name>
           <Command>^C^C_PARAMETERS</Command>
-          <Image ID="constrain/parameters"/>
+          <Image ID="parameters"/>
           <CLICommand>PARAMETERS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1971,7 +1971,7 @@
         <Macro>
           <Name>Extrude</Name>
           <Command>^C^C_EXTRUDE;MO;SO</Command>
-          <Image ID="model/extrude"/>
+          <Image ID="extrude"/>
           <CLICommand>EXTRUDE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1979,7 +1979,7 @@
         <Macro>
           <Name>Extrude</Name>
           <Command>^C^C_EXTRUDE;MO;SU</Command>
-          <Image ID="model/extrude"/>
+          <Image ID="extrude"/>
           <CLICommand>EXTRUDE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1987,7 +1987,7 @@
         <Macro>
           <Name>Revolve</Name>
           <Command>^C^C_REVOLVE;MO;SO</Command>
-          <Image ID="model/revolve"/>
+          <Image ID="revolve"/>
           <CLICommand>REVOLVE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -1995,7 +1995,7 @@
         <Macro>
           <Name>Revolve</Name>
           <Command>^C^C_REVOLVE;MO;SU</Command>
-          <Image ID="model/revolve"/>
+          <Image ID="revolve"/>
           <CLICommand>REVOLVE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2003,7 +2003,7 @@
         <Macro>
           <Name>Patch</Name>
           <Command>^C^C_SURFPATCH</Command>
-          <Image ID="surface/patch"/>
+          <Image ID="patch"/>
           <CLICommand>SURFPATCH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2053,7 +2053,7 @@
         <Macro>
           <Name>Boundary Polyline...</Name>
           <Command>^C^C_BOUNDARY</Command>
-          <Image ID="hatch/hatch_boundary"/>
+          <Image ID="hatch_boundary"/>
           <CLICommand>BOUNDARY</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2069,7 +2069,7 @@
         <Macro>
           <Name>Center, Radius</Name>
           <Command>^C^C_CIRCLE</Command>
-          <Image ID="circle/circle_cr"/>
+          <Image ID="circle_cr"/>
           <CLICommand>CIRCLE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2077,7 +2077,7 @@
         <Macro>
           <Name>Circle 2-Point</Name>
           <Command>^C^C_CIRCLE;2P</Command>
-          <Image ID="circle/circle_cr"/>
+          <Image ID="circle_cr"/>
           <CLICommand>CIRCLE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2085,7 +2085,7 @@
         <Macro>
           <Name>Circle 3-Point</Name>
           <Command>^C^C_CIRCLE;3P</Command>
-          <Image ID="circle/circle_cr"/>
+          <Image ID="circle_cr"/>
           <CLICommand>CIRCLE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2093,7 +2093,7 @@
         <Macro>
           <Name>Circle Tangent, Tangent, Radius</Name>
           <Command>^C^C_CIRCLE;_TTR</Command>
-          <Image ID="circle/circle_cr"/>
+          <Image ID="circle_cr"/>
           <CLICommand>CIRCLE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2101,7 +2101,7 @@
         <Macro>
           <Name>Circle Tangent, Tangent, Tangent</Name>
           <Command>^C^C_CIRCLE;_TTT</Command>
-          <Image ID="circle/circle_cr"/>
+          <Image ID="circle_cr"/>
           <CLICommand>CIRCLE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2109,7 +2109,7 @@
         <Macro>
           <Name>Arc</Name>
           <Command>^C^C_ARC</Command>
-          <Image ID="arc/arc_3p"/>
+          <Image ID="arc_3p"/>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2117,7 +2117,7 @@
         <Macro>
           <Name>Axis, End</Name>
           <Command>^C^C_ELLIPSE</Command>
-          <Image ID="ellipse/ellipse_axis"/>
+          <Image ID="ellipse_axis"/>
           <CLICommand>ELLIPSE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2125,7 +2125,7 @@
         <Macro>
           <Name>Elliptical Arc</Name>
           <Command>^C^C_ELLIPSE;_A</Command>
-          <Image ID="ellipse/ellipse_axis"/>
+          <Image ID="ellipse_axis"/>
           <CLICommand>ELLIPSE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2133,7 +2133,7 @@
         <Macro>
           <Name>Rectangle</Name>
           <Command>^C^C_RECTANG</Command>
-          <Image ID="shapes/rect"/>
+          <Image ID="rect"/>
           <CLICommand>RECTANG</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2141,7 +2141,7 @@
         <Macro>
           <Name>Polygon</Name>
           <Command>^C^C_POLYGON</Command>
-          <Image ID="shapes/poly_i"/>
+          <Image ID="poly_i"/>
           <CLICommand>POLYGON</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2197,7 +2197,7 @@
         <Macro>
           <Name>Insert Block</Name>
           <Command>^C^C_INSERT</Command>
-          <Image ID="blocks/insert"/>
+          <Image ID="insert"/>
           <CLICommand>INSERT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2213,7 +2213,7 @@
         <Macro>
           <Name>Hatch</Name>
           <Command>^C^C_HATCH</Command>
-          <Image ID="hatch/hatch_lines"/>
+          <Image ID="hatch_lines"/>
           <CLICommand>HATCH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2221,7 +2221,7 @@
         <Macro>
           <Name>Gradient</Name>
           <Command>^C^C_GRADIENT</Command>
-          <Image ID="hatch/hatch_gradient"/>
+          <Image ID="hatch_gradient"/>
           <CLICommand>GRADIENT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2253,7 +2253,7 @@
         <Macro>
           <Name>Project to UCS</Name>
           <Command>^C^C_PROJECTGEOMETRY UCS</Command>
-          <Image ID="surface/projectucs"/>
+          <Image ID="projectucs"/>
           <CLICommand>PROJECTGEOMETRY</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2269,7 +2269,7 @@
         <Macro>
           <Name>Project to View</Name>
           <Command>^C^C_PROJECTGEOMETRY VIEW</Command>
-          <Image ID="surface/projectview"/>
+          <Image ID="projectview"/>
           <CLICommand>PROJECTGEOMETRY</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2277,7 +2277,7 @@
         <Macro>
           <Name>Project to 2 Points</Name>
           <Command>^C^C_PROJECTGEOMETRY POINTS</Command>
-          <Image ID="surface/project2points"/>
+          <Image ID="project2points"/>
           <CLICommand>PROJECTGEOMETRY</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2285,7 +2285,7 @@
         <Macro>
           <Name>Center, Diameter</Name>
           <Command>^C^C_CIRCLE_CD</Command>
-          <Image ID="circle/circle_cd"/>
+          <Image ID="circle_cd"/>
           <CLICommand>CIRCLE_CD</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2293,7 +2293,7 @@
         <Macro>
           <Name>2-Point</Name>
           <Command>^C^C_CIRCLE_2P</Command>
-          <Image ID="circle/circle_2p"/>
+          <Image ID="circle_2p"/>
           <CLICommand>CIRCLE_2P</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2301,7 +2301,7 @@
         <Macro>
           <Name>3-Point</Name>
           <Command>^C^C_CIRCLE_3P</Command>
-          <Image ID="circle/circle_3p"/>
+          <Image ID="circle_3p"/>
           <CLICommand>CIRCLE_3P</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2309,7 +2309,7 @@
         <Macro>
           <Name>Tan, Tan, Radius</Name>
           <Command>^C^C_CIRCLE_TTR</Command>
-          <Image ID="circle/circle_ttr"/>
+          <Image ID="circle_ttr"/>
           <CLICommand>CIRCLE_TTR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2317,7 +2317,7 @@
         <Macro>
           <Name>Tan, Tan, Tan</Name>
           <Command>^C^C_CIRCLE_TTT</Command>
-          <Image ID="circle/circle_ttt"/>
+          <Image ID="circle_ttt"/>
           <CLICommand>CIRCLE_TTT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2325,7 +2325,7 @@
         <Macro>
           <Name>3-Point</Name>
           <Command>^C^C_ARC_3P</Command>
-          <Image ID="arc/arc_3p"/>
+          <Image ID="arc_3p"/>
           <CLICommand>ARC_3P</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2333,7 +2333,7 @@
         <Macro>
           <Name>Start, Center, End</Name>
           <Command>^C^C_ARC_SCE</Command>
-          <Image ID="arc/arc_sce"/>
+          <Image ID="arc_sce"/>
           <CLICommand>ARC_SCE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2341,7 +2341,7 @@
         <Macro>
           <Name>Start, Center, Angle</Name>
           <Command>^C^C_ARC_SCA</Command>
-          <Image ID="arc/arc_sca"/>
+          <Image ID="arc_sca"/>
           <CLICommand>ARC_SCA</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2349,7 +2349,7 @@
         <Macro>
           <Name>Start, Center, Length</Name>
           <Command>^C^C_ARC_SCL</Command>
-          <Image ID="arc/arc_scl"/>
+          <Image ID="arc_scl"/>
           <CLICommand>ARC_SCL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2357,7 +2357,7 @@
         <Macro>
           <Name>Start, End, Angle</Name>
           <Command>^C^C_ARC_SEA</Command>
-          <Image ID="arc/arc_sea"/>
+          <Image ID="arc_sea"/>
           <CLICommand>ARC_SEA</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2365,7 +2365,7 @@
         <Macro>
           <Name>Start, End, Direction</Name>
           <Command>^C^C_ARC_SED</Command>
-          <Image ID="arc/arc_sed"/>
+          <Image ID="arc_sed"/>
           <CLICommand>ARC_SED</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2373,7 +2373,7 @@
         <Macro>
           <Name>Start, End, Radius</Name>
           <Command>^C^C_ARC_SER</Command>
-          <Image ID="arc/arc_ser"/>
+          <Image ID="arc_ser"/>
           <CLICommand>ARC_SER</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2381,7 +2381,7 @@
         <Macro>
           <Name>Center, Start, End</Name>
           <Command>^C^C_ARC_CSE</Command>
-          <Image ID="arc/arc_cse"/>
+          <Image ID="arc_cse"/>
           <CLICommand>ARC_CSE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2389,7 +2389,7 @@
         <Macro>
           <Name>Center, Start, Angle</Name>
           <Command>^C^C_ARC_CSA</Command>
-          <Image ID="arc/arc_csa"/>
+          <Image ID="arc_csa"/>
           <CLICommand>ARC_CSA</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2397,7 +2397,7 @@
         <Macro>
           <Name>Center, Start, Length</Name>
           <Command>^C^C_ARC_CSL</Command>
-          <Image ID="arc/arc_csl"/>
+          <Image ID="arc_csl"/>
           <CLICommand>ARC_CSL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2405,7 +2405,7 @@
         <Macro>
           <Name>Continue</Name>
           <Command>^C^C_ARC_CONT</Command>
-          <Image ID="arc/arc_cont"/>
+          <Image ID="arc_cont"/>
           <CLICommand>ARC_CONT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2413,7 +2413,7 @@
         <Macro>
           <Name>Rectangle - Two Corners</Name>
           <Command>^C^C_RECT</Command>
-          <Image ID="shapes/rect"/>
+          <Image ID="rect"/>
           <CLICommand>RECT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2421,7 +2421,7 @@
         <Macro>
           <Name>Rectangle - Rotated</Name>
           <Command>^C^C_RECT_ROT</Command>
-          <Image ID="shapes/rect_rot"/>
+          <Image ID="rect_rot"/>
           <CLICommand>RECT_ROT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2429,7 +2429,7 @@
         <Macro>
           <Name>Rectangle - Center</Name>
           <Command>^C^C_RECT_CEN</Command>
-          <Image ID="shapes/rect_cen"/>
+          <Image ID="rect_cen"/>
           <CLICommand>RECT_CEN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2437,7 +2437,7 @@
         <Macro>
           <Name>Polygon - Inscribed</Name>
           <Command>^C^C_POLY</Command>
-          <Image ID="shapes/poly_i"/>
+          <Image ID="poly_i"/>
           <CLICommand>POLY</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2445,7 +2445,7 @@
         <Macro>
           <Name>Polygon - Circumscribed</Name>
           <Command>^C^C_POLY_C</Command>
-          <Image ID="shapes/poly_c"/>
+          <Image ID="poly_c"/>
           <CLICommand>POLY_C</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2453,7 +2453,7 @@
         <Macro>
           <Name>Polygon - Edge</Name>
           <Command>^C^C_POLY_E</Command>
-          <Image ID="shapes/poly_e"/>
+          <Image ID="poly_e"/>
           <CLICommand>POLY_E</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2461,7 +2461,7 @@
         <Macro>
           <Name>Center, Axes</Name>
           <Command>^C^C_ELLIPSE_CENTER</Command>
-          <Image ID="ellipse/ellipse_ctr"/>
+          <Image ID="ellipse_ctr"/>
           <CLICommand>ELLIPSE_CENTER</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2469,7 +2469,7 @@
         <Macro>
           <Name>Ellipse Arc</Name>
           <Command>^C^C_ELLIPSE_ARC</Command>
-          <Image ID="ellipse/ellipse_arc"/>
+          <Image ID="ellipse_arc"/>
           <CLICommand>ELLIPSE_ARC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2501,7 +2501,7 @@
         <Macro>
           <Name>Start, Center, End</Name>
           <Command>^C^C_ARC;_SCE</Command>
-          <Image ID="arc/arc_3p"/>
+          <Image ID="arc_3p"/>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2509,7 +2509,7 @@
         <Macro>
           <Name>Start, Center, Angle</Name>
           <Command>^C^C_ARC;_SCA</Command>
-          <Image ID="arc/arc_3p"/>
+          <Image ID="arc_3p"/>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2517,7 +2517,7 @@
         <Macro>
           <Name>Start, Center, Length</Name>
           <Command>^C^C_ARC;_SCL</Command>
-          <Image ID="arc/arc_3p"/>
+          <Image ID="arc_3p"/>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2525,7 +2525,7 @@
         <Macro>
           <Name>Start, End, Angle</Name>
           <Command>^C^C_ARC;_SEA</Command>
-          <Image ID="arc/arc_3p"/>
+          <Image ID="arc_3p"/>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2533,7 +2533,7 @@
         <Macro>
           <Name>Start, End, Direction</Name>
           <Command>^C^C_ARC;_SED</Command>
-          <Image ID="arc/arc_3p"/>
+          <Image ID="arc_3p"/>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2541,7 +2541,7 @@
         <Macro>
           <Name>Start, End, Radius</Name>
           <Command>^C^C_ARC;_SER</Command>
-          <Image ID="arc/arc_3p"/>
+          <Image ID="arc_3p"/>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2549,7 +2549,7 @@
         <Macro>
           <Name>Center, Start, End</Name>
           <Command>^C^C_ARC;_CSE</Command>
-          <Image ID="arc/arc_3p"/>
+          <Image ID="arc_3p"/>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2557,7 +2557,7 @@
         <Macro>
           <Name>Center, Start, Angle</Name>
           <Command>^C^C_ARC;_CSA</Command>
-          <Image ID="arc/arc_3p"/>
+          <Image ID="arc_3p"/>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2565,7 +2565,7 @@
         <Macro>
           <Name>Center, Start, Length</Name>
           <Command>^C^C_ARC;_CSL</Command>
-          <Image ID="arc/arc_3p"/>
+          <Image ID="arc_3p"/>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2573,7 +2573,7 @@
         <Macro>
           <Name>Continue</Name>
           <Command>^C^C_ARC;_C</Command>
-          <Image ID="arc/arc_3p"/>
+          <Image ID="arc_3p"/>
           <CLICommand>ARC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2581,7 +2581,7 @@
         <Macro>
           <Name>Center, Diameter</Name>
           <Command>^C^C_CIRCLE;_D</Command>
-          <Image ID="circle/circle_cr"/>
+          <Image ID="circle_cr"/>
           <CLICommand>CIRCLE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2605,7 +2605,7 @@
         <Macro>
           <Name>Center</Name>
           <Command>^C^C_ELLIPSE;_C</Command>
-          <Image ID="ellipse/ellipse_axis"/>
+          <Image ID="ellipse_axis"/>
           <CLICommand>ELLIPSE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2613,7 +2613,7 @@
         <Macro>
           <Name>Boundary</Name>
           <Command>^C^C_BOUNDARY</Command>
-          <Image ID="hatch/hatch_boundary"/>
+          <Image ID="hatch_boundary"/>
           <CLICommand>BOUNDARY</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2989,7 +2989,7 @@
         <Macro>
           <Name>Layers</Name>
           <Command>^C^C_LAYERS</Command>
-          <Image ID="layers/panel"/>
+          <Image ID="panel"/>
           <CLICommand>LAYERS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -2997,7 +2997,7 @@
         <Macro>
           <Name>Layer Off</Name>
           <Command>^C^C_LAYOFF</Command>
-          <Image ID="layers/layoff"/>
+          <Image ID="layoff"/>
           <CLICommand>LAYOFF</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3005,7 +3005,7 @@
         <Macro>
           <Name>Layer Freeze</Name>
           <Command>^C^C_LAYFRZ</Command>
-          <Image ID="layers/layfrz"/>
+          <Image ID="layfrz"/>
           <CLICommand>LAYFRZ</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3013,7 +3013,7 @@
         <Macro>
           <Name>Layer Lock</Name>
           <Command>^C^C_LAYLCK</Command>
-          <Image ID="layers/laylck"/>
+          <Image ID="laylck"/>
           <CLICommand>LAYLCK</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3021,7 +3021,7 @@
         <Macro>
           <Name>Isolate Layer</Name>
           <Command>^C^C_LAYISO</Command>
-          <Image ID="layers/layiso"/>
+          <Image ID="layiso"/>
           <CLICommand>LAYISO</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3029,7 +3029,7 @@
         <Macro>
           <Name>Make Current</Name>
           <Command>^C^C_LAYMCUR</Command>
-          <Image ID="layers/laymcur"/>
+          <Image ID="laymcur"/>
           <CLICommand>LAYMCUR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3037,7 +3037,7 @@
         <Macro>
           <Name>Match Layer</Name>
           <Command>^C^C_LAYMATCH</Command>
-          <Image ID="layers/laymatch"/>
+          <Image ID="laymatch"/>
           <CLICommand>LAYMATCH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3045,7 +3045,7 @@
         <Macro>
           <Name>Layer Walk</Name>
           <Command>^C^C_LAYWALK</Command>
-          <Image ID="layers/laywalk"/>
+          <Image ID="laywalk"/>
           <CLICommand>LAYWALK</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3053,7 +3053,7 @@
         <Macro>
           <Name>Turn All Layers On</Name>
           <Command>^C^C_LAYON</Command>
-          <Image ID="layers/layon"/>
+          <Image ID="layon"/>
           <CLICommand>LAYON</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3061,7 +3061,7 @@
         <Macro>
           <Name>Thaw All Layers</Name>
           <Command>^C^C_LAYTHW</Command>
-          <Image ID="layers/laythw"/>
+          <Image ID="laythw"/>
           <CLICommand>LAYTHW</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3069,7 +3069,7 @@
         <Macro>
           <Name>Layer Unlock</Name>
           <Command>^C^C_LAYULK</Command>
-          <Image ID="layers/layulk"/>
+          <Image ID="layulk"/>
           <CLICommand>LAYULK</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3077,7 +3077,7 @@
         <Macro>
           <Name>Unisolate Layers</Name>
           <Command>^C^C_LAYUNISO</Command>
-          <Image ID="layers/layuniso"/>
+          <Image ID="layuniso"/>
           <CLICommand>LAYUNISO</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3085,7 +3085,7 @@
         <Macro>
           <Name>Change to Current Layer</Name>
           <Command>^C^C_LAYCUR</Command>
-          <Image ID="layers/laycur"/>
+          <Image ID="laycur"/>
           <CLICommand>LAYCUR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3093,7 +3093,7 @@
         <Macro>
           <Name>Copy to Layer</Name>
           <Command>^C^C_COPYTOLAYER</Command>
-          <Image ID="layers/copytolayer"/>
+          <Image ID="copytolayer"/>
           <CLICommand>COPYTOLAYER</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3101,7 +3101,7 @@
         <Macro>
           <Name>Create Block</Name>
           <Command>^C^C_BLOCK</Command>
-          <Image ID="blocks/block"/>
+          <Image ID="block"/>
           <CLICommand>BLOCK</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3109,7 +3109,7 @@
         <Macro>
           <Name>Edit Block</Name>
           <Command>^C^C_BEDIT</Command>
-          <Image ID="blocks/block_edit"/>
+          <Image ID="block_edit"/>
           <CLICommand>BEDIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3181,7 +3181,7 @@
         <Macro>
           <Name>Selection Sets</Name>
           <Command>^C^C_NAMEDSELOPEN</Command>
-          <Image ID="blocks/select_objects"/>
+          <Image ID="select_objects"/>
           <CLICommand>NAMEDSELOPEN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3277,7 +3277,7 @@
         <Macro>
           <Name>Close Test Block</Name>
           <Command>^C^C_BCLOSETESTBLOCK</Command>
-          <Image ID="blocks/close_test_block"/>
+          <Image ID="close_test_block"/>
           <CLICommand>BCLOSETESTBLOCK</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3369,7 +3369,7 @@
         <Macro>
           <Name>Layer States...</Name>
           <Command>^C^C_LAYERSTATE</Command>
-          <Image ID="layers/panel"/>
+          <Image ID="panel"/>
           <CLICommand>LAYERSTATE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3417,7 +3417,7 @@
         <Macro>
           <Name>Layer Properties Manager</Name>
           <Command>^C^C_LAYER</Command>
-          <Image ID="layers/panel"/>
+          <Image ID="panel"/>
           <CLICommand>LAYER</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3443,7 +3443,7 @@
         <Macro>
           <Name>Undo</Name>
           <Command>^C^C_U</Command>
-          <Image ID="ui/undo"/>
+          <Image ID="undo"/>
           <CLICommand>U</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3451,7 +3451,7 @@
         <Macro>
           <Name>Redo</Name>
           <Command>^C^C_REDO</Command>
-          <Image ID="ui/redo"/>
+          <Image ID="redo"/>
           <CLICommand>REDO</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3467,7 +3467,7 @@
         <Macro>
           <Name>Add selected</Name>
           <Command>^C^C_ADDSELECTED</Command>
-          <Image ID="blocks/select_objects"/>
+          <Image ID="select_objects"/>
           <CLICommand>ADDSELECTED</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3475,7 +3475,7 @@
         <Macro>
           <Name>Select Similar</Name>
           <Command>^C^C_SELECTSIMILAR</Command>
-          <Image ID="blocks/select_objects"/>
+          <Image ID="select_objects"/>
           <CLICommand>SELECTSIMILAR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3483,7 +3483,7 @@
         <Macro>
           <Name>Quick Select</Name>
           <Command>^C^C_QSELECT</Command>
-          <Image ID="blocks/quick_select"/>
+          <Image ID="quick_select"/>
           <CLICommand>QSELECT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3521,7 +3521,7 @@
         <Macro>
           <Name>Hide Objects</Name>
           <Command>^C^C_HIDEOBJECTS</Command>
-          <Image ID="status/isolate"/>
+          <Image ID="isolate"/>
           <CLICommand>HIDEOBJECTS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3529,7 +3529,7 @@
         <Macro>
           <Name>Isolate Objects</Name>
           <Command>^C^C_ISOLATEOBJECTS</Command>
-          <Image ID="status/isolate"/>
+          <Image ID="isolate"/>
           <CLICommand>ISOLATEOBJECTS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3537,7 +3537,7 @@
         <Macro>
           <Name>End Object Isolation</Name>
           <Command>^C^C_UNISOLATEOBJECTS</Command>
-          <Image ID="status/isolate"/>
+          <Image ID="isolate"/>
           <CLICommand>UNISOLATEOBJECTS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3545,7 +3545,7 @@
         <Macro>
           <Name>Redo</Name>
           <Command>^C^C_MREDO</Command>
-          <Image ID="ui/redo"/>
+          <Image ID="redo"/>
           <CLICommand>MREDO</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3568,7 +3568,7 @@
         <Macro>
           <Name>Select All</Name>
           <Command>^C^C_AI_SELALL</Command>
-          <Image ID="blocks/select_objects"/>
+          <Image ID="select_objects"/>
           <CLICommand>AI_SELALL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3597,7 +3597,7 @@
         <Macro>
           <Name>Deselect All</Name>
           <Command>^C^C_DESELECT</Command>
-          <Image ID="blocks/select_objects"/>
+          <Image ID="select_objects"/>
           <CLICommand>DESELECT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3635,7 +3635,7 @@
         <Macro>
           <Name>Mid Between 2 Points</Name>
           <Command>_M2P</Command>
-          <Image ID="osnap/mtp"/>
+          <Image ID="mtp"/>
           <CLICommand>M2P</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3643,7 +3643,7 @@
         <Macro>
           <Name>Endpoint</Name>
           <Command>_ENDP</Command>
-          <Image ID="osnap/endpoint"/>
+          <Image ID="endpoint"/>
           <CLICommand>ENDP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3651,7 +3651,7 @@
         <Macro>
           <Name>Midpoint</Name>
           <Command>_MID</Command>
-          <Image ID="osnap/midpoint"/>
+          <Image ID="midpoint"/>
           <CLICommand>MID</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3659,7 +3659,7 @@
         <Macro>
           <Name>Intersection</Name>
           <Command>_INT</Command>
-          <Image ID="osnap/intersection"/>
+          <Image ID="intersection"/>
           <CLICommand>INT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3667,7 +3667,7 @@
         <Macro>
           <Name>Apparent Intersection</Name>
           <Command>_APPINT</Command>
-          <Image ID="osnap/apparent"/>
+          <Image ID="apparent"/>
           <CLICommand>APPINT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3675,7 +3675,7 @@
         <Macro>
           <Name>Extension</Name>
           <Command>_EXT</Command>
-          <Image ID="osnap/extension"/>
+          <Image ID="extension"/>
           <CLICommand>EXT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3683,7 +3683,7 @@
         <Macro>
           <Name>Center</Name>
           <Command>_CEN</Command>
-          <Image ID="osnap/center"/>
+          <Image ID="center"/>
           <CLICommand>CEN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3691,7 +3691,7 @@
         <Macro>
           <Name>Geometric Center</Name>
           <Command>_GCEN</Command>
-          <Image ID="osnap/geometric_center"/>
+          <Image ID="geometric_center"/>
           <CLICommand>GCEN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3699,7 +3699,7 @@
         <Macro>
           <Name>Quadrant</Name>
           <Command>_QUA</Command>
-          <Image ID="osnap/quadrant"/>
+          <Image ID="quadrant"/>
           <CLICommand>QUA</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3707,7 +3707,7 @@
         <Macro>
           <Name>Tangent</Name>
           <Command>_TAN</Command>
-          <Image ID="osnap/tangent"/>
+          <Image ID="tangent"/>
           <CLICommand>TAN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3715,7 +3715,7 @@
         <Macro>
           <Name>Perpendicular</Name>
           <Command>_PER</Command>
-          <Image ID="osnap/perpendicular"/>
+          <Image ID="perpendicular"/>
           <CLICommand>PER</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3723,7 +3723,7 @@
         <Macro>
           <Name>Parallel</Name>
           <Command>_PAR</Command>
-          <Image ID="osnap/parallel"/>
+          <Image ID="parallel"/>
           <CLICommand>PAR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3731,7 +3731,7 @@
         <Macro>
           <Name>Insertion</Name>
           <Command>_INS</Command>
-          <Image ID="osnap/insertion"/>
+          <Image ID="insertion"/>
           <CLICommand>INS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3739,7 +3739,7 @@
         <Macro>
           <Name>Node</Name>
           <Command>_NOD</Command>
-          <Image ID="osnap/node"/>
+          <Image ID="node"/>
           <CLICommand>NOD</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3747,7 +3747,7 @@
         <Macro>
           <Name>Nearest</Name>
           <Command>_NEA</Command>
-          <Image ID="osnap/nearest"/>
+          <Image ID="nearest"/>
           <CLICommand>NEA</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3764,7 +3764,7 @@
         <Macro>
           <Name>Layer Match</Name>
           <Command>^C^C_LAYMCH</Command>
-          <Image ID="layers/laymatch"/>
+          <Image ID="laymatch"/>
           <CLICommand>LAYMCH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3772,7 +3772,7 @@
         <Macro>
           <Name>Layer Merge</Name>
           <Command>^C^C_LAYMRG</Command>
-          <Image ID="layers/panel"/>
+          <Image ID="panel"/>
           <CLICommand>LAYMRG</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3780,7 +3780,7 @@
         <Macro>
           <Name>Delete Layer</Name>
           <Command>^C^C_LAYDEL</Command>
-          <Image ID="layers/panel"/>
+          <Image ID="panel"/>
           <CLICommand>LAYDEL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3790,7 +3790,7 @@
         <Macro>
           <Name>New</Name>
           <Command>^C^C_QNEW</Command>
-          <Image ID="ui/doc_new"/>
+          <Image ID="doc_new"/>
           <CLICommand>QNEW</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3798,7 +3798,7 @@
         <Macro>
           <Name>New</Name>
           <Command>^C^C_NEW</Command>
-          <Image ID="ui/doc_new"/>
+          <Image ID="doc_new"/>
           <CLICommand>NEW</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3806,7 +3806,7 @@
         <Macro>
           <Name>Open</Name>
           <Command>^C^C_OPEN</Command>
-          <Image ID="ui/folder_open"/>
+          <Image ID="folder_open"/>
           <CLICommand>OPEN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3814,7 +3814,7 @@
         <Macro>
           <Name>Close</Name>
           <Command>^C^C_CLOSE</Command>
-          <Image ID="ui/close"/>
+          <Image ID="close"/>
           <CLICommand>CLOSE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3830,7 +3830,7 @@
         <Macro>
           <Name>Export</Name>
           <Command>^C^C_EXPORT</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>EXPORT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3838,7 +3838,7 @@
         <Macro>
           <Name>Save</Name>
           <Command>^C^C_QSAVE</Command>
-          <Image ID="ui/save"/>
+          <Image ID="save"/>
           <CLICommand>QSAVE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3846,7 +3846,7 @@
         <Macro>
           <Name>Save As</Name>
           <Command>^C^C_SAVEAS</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>SAVEAS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3877,7 +3877,7 @@
         <Macro>
           <Name>STL Out...</Name>
           <Command>^C^C_STLOUT</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>STLOUT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3892,7 +3892,7 @@
         <Macro>
           <Name>Print...</Name>
           <Command>^C^C_PRINT</Command>
-          <Image ID="ui/print"/>
+          <Image ID="print"/>
           <CLICommand>PRINT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3907,7 +3907,7 @@
         <Macro>
           <Name>Print Preview...</Name>
           <Command>^C^C_PREVIEW</Command>
-          <Image ID="ui/preview"/>
+          <Image ID="preview"/>
           <CLICommand>PREVIEW</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3945,7 +3945,7 @@
         <Macro>
           <Name>Check Spelling</Name>
           <Command>^C^C_SPELL</Command>
-          <Image ID="ui/check"/>
+          <Image ID="check"/>
           <CLICommand>SPELL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3953,7 +3953,7 @@
         <Macro>
           <Name>eTransmit/Upload...</Name>
           <Command>^C^C_ETRANSMIT</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>ETRANSMIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3969,7 +3969,7 @@
         <Macro>
           <Name>Exit</Name>
           <Command>^C^C_QUIT</Command>
-          <Image ID="ui/close"/>
+          <Image ID="close"/>
           <CLICommand>QUIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4000,7 +4000,7 @@
         <Macro>
           <Name>Save</Name>
           <Command>^C^C_SAVE</Command>
-          <Image ID="ui/save"/>
+          <Image ID="save"/>
           <CLICommand>SAVE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4015,7 +4015,7 @@
         <Macro>
           <Name>Export STEP AP214</Name>
           <Command>^C^C_STEPOUT</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>STEPOUT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4044,7 +4044,7 @@
         <Macro>
           <Name>Exit</Name>
           <Command>EXIT</Command>
-          <Image ID="ui/close"/>
+          <Image ID="close"/>
           <CLICommand>EXIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4062,7 +4062,7 @@
         <Macro>
           <Name>Help</Name>
           <Command>^C^C_HELP</Command>
-          <Image ID="ui/help"/>
+          <Image ID="help"/>
           <CLICommand>HELP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4127,7 +4127,7 @@
         <Macro>
           <Name>ID Coordinates</Name>
           <Command>^C^C_ID</Command>
-          <Image ID="ui/pick_point"/>
+          <Image ID="pick_point"/>
           <CLICommand>ID</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4135,7 +4135,7 @@
         <Macro>
           <Name>List</Name>
           <Command>^C^C_LIST</Command>
-          <Image ID="ui/list"/>
+          <Image ID="list"/>
           <CLICommand>LIST</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4143,7 +4143,7 @@
         <Macro>
           <Name>Drawing Status</Name>
           <Command>^C^C_STATUS</Command>
-          <Image ID="ui/list"/>
+          <Image ID="list"/>
           <CLICommand>STATUS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4322,7 +4322,7 @@
         <Macro>
           <Name>Revolved Surface</Name>
           <Command>^C^C_REVSURF</Command>
-          <Image ID="mesh/revsurf"/>
+          <Image ID="revsurf"/>
           <CLICommand>REVSURF</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4330,7 +4330,7 @@
         <Macro>
           <Name>Ruled Surface</Name>
           <Command>^C^C_RULESURF</Command>
-          <Image ID="mesh/rulesurf"/>
+          <Image ID="rulesurf"/>
           <CLICommand>RULESURF</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4338,7 +4338,7 @@
         <Macro>
           <Name>Tabulated Surface</Name>
           <Command>^C^C_TABSURF</Command>
-          <Image ID="mesh/tabsurf"/>
+          <Image ID="tabsurf"/>
           <CLICommand>TABSURF</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4346,7 +4346,7 @@
         <Macro>
           <Name>Edge Surface</Name>
           <Command>^C^C_EDGESURF</Command>
-          <Image ID="mesh/edgesurf"/>
+          <Image ID="edgesurf"/>
           <CLICommand>EDGESURF</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4362,7 +4362,7 @@
         <Macro>
           <Name>Mesh Box</Name>
           <Command>^C^C_MESH BOX</Command>
-          <Image ID="mesh/box"/>
+          <Image ID="mesh_box"/>
           <CLICommand>MESH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4370,7 +4370,7 @@
         <Macro>
           <Name>Mesh Cylinder</Name>
           <Command>^C^C_MESH CYLINDER</Command>
-          <Image ID="mesh/cylinder"/>
+          <Image ID="mesh_cylinder"/>
           <CLICommand>MESH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4378,7 +4378,7 @@
         <Macro>
           <Name>Mesh Cone</Name>
           <Command>^C^C_MESH CONE</Command>
-          <Image ID="mesh/cone"/>
+          <Image ID="mesh_cone"/>
           <CLICommand>MESH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4386,7 +4386,7 @@
         <Macro>
           <Name>Mesh Sphere</Name>
           <Command>^C^C_MESH SPHERE</Command>
-          <Image ID="mesh/sphere"/>
+          <Image ID="mesh_sphere"/>
           <CLICommand>MESH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4394,7 +4394,7 @@
         <Macro>
           <Name>Mesh Pyramid</Name>
           <Command>^C^C_MESH PYRAMID</Command>
-          <Image ID="mesh/pyramid"/>
+          <Image ID="mesh_pyramid"/>
           <CLICommand>MESH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4402,7 +4402,7 @@
         <Macro>
           <Name>Mesh Wedge</Name>
           <Command>^C^C_MESH WEDGE</Command>
-          <Image ID="mesh/wedge"/>
+          <Image ID="mesh_wedge"/>
           <CLICommand>MESH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4410,7 +4410,7 @@
         <Macro>
           <Name>Mesh Torus</Name>
           <Command>^C^C_MESH TORUS</Command>
-          <Image ID="mesh/torus"/>
+          <Image ID="mesh_torus"/>
           <CLICommand>MESH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4418,7 +4418,7 @@
         <Macro>
           <Name>Mesh Primitive Options</Name>
           <Command>^C^C_MESHPRIMITIVEOPTIONS</Command>
-          <Image ID="mesh/primitiveoptions"/>
+          <Image ID="primitiveoptions"/>
           <CLICommand>MESHPRIMITIVEOPTIONS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4426,7 +4426,7 @@
         <Macro>
           <Name>Smooth Object</Name>
           <Command>^C^C_MESHSMOOTH</Command>
-          <Image ID="mesh/smooth"/>
+          <Image ID="smooth"/>
           <CLICommand>MESHSMOOTH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4434,7 +4434,7 @@
         <Macro>
           <Name>Smooth More</Name>
           <Command>^C^C_MESHSMOOTHMORE</Command>
-          <Image ID="mesh/smoothmore"/>
+          <Image ID="smoothmore"/>
           <CLICommand>MESHSMOOTHMORE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4442,7 +4442,7 @@
         <Macro>
           <Name>Smooth Less</Name>
           <Command>^C^C_MESHSMOOTHLESS</Command>
-          <Image ID="mesh/smoothless"/>
+          <Image ID="smoothless"/>
           <CLICommand>MESHSMOOTHLESS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4450,7 +4450,7 @@
         <Macro>
           <Name>Refine Mesh</Name>
           <Command>^C^C_MESHREFINE</Command>
-          <Image ID="mesh/refine"/>
+          <Image ID="refine"/>
           <CLICommand>MESHREFINE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4458,7 +4458,7 @@
         <Macro>
           <Name>Add Crease</Name>
           <Command>^C^C_MESHCREASE</Command>
-          <Image ID="mesh/crease"/>
+          <Image ID="crease"/>
           <CLICommand>MESHCREASE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4466,7 +4466,7 @@
         <Macro>
           <Name>Remove Crease</Name>
           <Command>^C^C_MESHUNCREASE</Command>
-          <Image ID="mesh/uncrease"/>
+          <Image ID="uncrease"/>
           <CLICommand>MESHUNCREASE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4474,7 +4474,7 @@
         <Macro>
           <Name>Tessellation Options</Name>
           <Command>^C^C_MESHOPTIONS</Command>
-          <Image ID="mesh/options"/>
+          <Image ID="options"/>
           <CLICommand>MESHOPTIONS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4482,7 +4482,7 @@
         <Macro>
           <Name>Extrude Face</Name>
           <Command>^C^C_MESHEXTRUDE</Command>
-          <Image ID="mesh/extrude"/>
+          <Image ID="mesh_extrude"/>
           <CLICommand>MESHEXTRUDE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4490,7 +4490,7 @@
         <Macro>
           <Name>Split Face</Name>
           <Command>^C^C_MESHSPLIT</Command>
-          <Image ID="mesh/split"/>
+          <Image ID="split"/>
           <CLICommand>MESHSPLIT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4498,7 +4498,7 @@
         <Macro>
           <Name>Merge Face</Name>
           <Command>^C^C_MESHMERGE</Command>
-          <Image ID="mesh/merge"/>
+          <Image ID="merge"/>
           <CLICommand>MESHMERGE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4506,7 +4506,7 @@
         <Macro>
           <Name>Close Hole</Name>
           <Command>^C^C_MESHCAP</Command>
-          <Image ID="mesh/cap"/>
+          <Image ID="cap"/>
           <CLICommand>MESHCAP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4514,7 +4514,7 @@
         <Macro>
           <Name>Collapse Face or Edge</Name>
           <Command>^C^C_MESHCOLLAPSE</Command>
-          <Image ID="mesh/collapse"/>
+          <Image ID="collapse"/>
           <CLICommand>MESHCOLLAPSE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4522,7 +4522,7 @@
         <Macro>
           <Name>Spin Triangle Face</Name>
           <Command>^C^C_MESHSPIN</Command>
-          <Image ID="mesh/spin"/>
+          <Image ID="spin"/>
           <CLICommand>MESHSPIN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4530,7 +4530,7 @@
         <Macro>
           <Name>Smooth, optimized</Name>
           <Command>^C^C_SMOOTHMESHCONVERT 0</Command>
-          <Image ID="mesh/smoothoptimized"/>
+          <Image ID="smoothoptimized"/>
           <CLICommand>SMOOTHMESHCONVERT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4538,7 +4538,7 @@
         <Macro>
           <Name>Smooth, not optimized</Name>
           <Command>^C^C_SMOOTHMESHCONVERT 1</Command>
-          <Image ID="mesh/smooth"/>
+          <Image ID="smooth"/>
           <CLICommand>SMOOTHMESHCONVERT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4546,7 +4546,7 @@
         <Macro>
           <Name>Faceted, optimized</Name>
           <Command>^C^C_SMOOTHMESHCONVERT 2</Command>
-          <Image ID="mesh/facetedoptimized"/>
+          <Image ID="facetedoptimized"/>
           <CLICommand>SMOOTHMESHCONVERT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4554,7 +4554,7 @@
         <Macro>
           <Name>Faceted, not optimized</Name>
           <Command>^C^C_SMOOTHMESHCONVERT 3</Command>
-          <Image ID="mesh/faceted"/>
+          <Image ID="faceted"/>
           <CLICommand>SMOOTHMESHCONVERT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4564,7 +4564,7 @@
         <Macro>
           <Name>Extract Edges</Name>
           <Command>^C^C_XEDGES</Command>
-          <Image ID="model/extract_edges"/>
+          <Image ID="extract_edges"/>
           <CLICommand>XEDGES</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4572,7 +4572,7 @@
         <Macro>
           <Name>Flatshot</Name>
           <Command>^C^C_FLATSHOT</Command>
-          <Image ID="model/flatshot"/>
+          <Image ID="flatshot"/>
           <CLICommand>FLATSHOT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4757,7 +4757,7 @@
         <Macro>
           <Name>Reset Block</Name>
           <Command>^C^C_RESETBLOCK</Command>
-          <Image ID="blocks/reset_block"/>
+          <Image ID="reset_block"/>
           <CLICommand>RESETBLOCK</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4765,7 +4765,7 @@
         <Macro>
           <Name>Open XRef</Name>
           <Command>^C^C_XOPEN</Command>
-          <Image ID="ui/folder_open"/>
+          <Image ID="folder_open"/>
           <CLICommand>XOPEN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4848,7 +4848,7 @@
         <Macro>
           <Name>Section Plane</Name>
           <Command>^C^C_SECTIONPLANE</Command>
-          <Image ID="model/sectionplane"/>
+          <Image ID="sectionplane"/>
           <CLICommand>SECTIONPLANE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4856,7 +4856,7 @@
         <Macro>
           <Name>Section Cull</Name>
           <Command>^C^C_SECTIONCULL</Command>
-          <Image ID="model/sectioncull"/>
+          <Image ID="sectioncull"/>
           <CLICommand>SECTIONCULL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4866,7 +4866,7 @@
         <Macro>
           <Name>Osnap Settings...</Name>
           <Command>OSNAP</Command>
-          <Image ID="status/osnap"/>
+          <Image ID="osnap"/>
           <CLICommand>OSNAP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4882,7 +4882,7 @@
         <Macro>
           <Name>Linetype</Name>
           <Command>^C^C_LINETYPE</Command>
-          <Image ID="attributes/linetype"/>
+          <Image ID="linetype"/>
           <CLICommand>LINETYPE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4957,7 +4957,7 @@
         <Macro>
           <Name>Drafting Settings...</Name>
           <Command>^C^C_DSETTINGS</Command>
-          <Image ID="status/osnap"/>
+          <Image ID="osnap"/>
           <CLICommand>DSETTINGS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4965,7 +4965,7 @@
         <Macro>
           <Name>Drawing Units...</Name>
           <Command>^C^C_UNITS</Command>
-          <Image ID="ui/gear"/>
+          <Image ID="gear"/>
           <CLICommand>UNITS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4995,7 +4995,7 @@
         <Macro>
           <Name>Lineweight</Name>
           <Command>^C^C_LWEIGHT</Command>
-          <Image ID="attributes/lineweight"/>
+          <Image ID="lineweight"/>
           <CLICommand>LWEIGHT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5031,7 +5031,7 @@
         <Macro>
           <Name>Network</Name>
           <Command>^C^C_SURFNETWORK</Command>
-          <Image ID="surface/network"/>
+          <Image ID="network"/>
           <CLICommand>SURFNETWORK</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5039,7 +5039,7 @@
         <Macro>
           <Name>Planar</Name>
           <Command>^C^C_PLANESURF</Command>
-          <Image ID="surface/planesurf"/>
+          <Image ID="planesurf"/>
           <CLICommand>PLANESURF</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5047,7 +5047,7 @@
         <Macro>
           <Name>Blend</Name>
           <Command>^C^C_SURFBLEND</Command>
-          <Image ID="surface/blend"/>
+          <Image ID="surface_blend"/>
           <CLICommand>SURFBLEND</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5055,7 +5055,7 @@
         <Macro>
           <Name>Offset</Name>
           <Command>^C^C_SURFOFFSET</Command>
-          <Image ID="surface/offset"/>
+          <Image ID="surface_offset"/>
           <CLICommand>SURFOFFSET</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5063,7 +5063,7 @@
         <Macro>
           <Name>Surface Associativity</Name>
           <Command>^C^C_SURFACEASSOCIATIVITY TOGGLE</Command>
-          <Image ID="surface/associativity"/>
+          <Image ID="associativity"/>
           <CLICommand>SURFACEASSOCIATIVITY</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5071,7 +5071,7 @@
         <Macro>
           <Name>NURBS Creation</Name>
           <Command>^C^C_SURFACEMODELINGMODE TOGGLE</Command>
-          <Image ID="surface/nurbscreation"/>
+          <Image ID="nurbscreation"/>
           <CLICommand>SURFACEMODELINGMODE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5079,7 +5079,7 @@
         <Macro>
           <Name>Extract Isolines</Name>
           <Command>^C^C_SURFEXTRACTCURVE</Command>
-          <Image ID="surface/extractcurve"/>
+          <Image ID="extractcurve"/>
           <CLICommand>SURFEXTRACTCURVE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5087,7 +5087,7 @@
         <Macro>
           <Name>Fillet</Name>
           <Command>^C^C_SURFFILLET</Command>
-          <Image ID="surface/fillet"/>
+          <Image ID="surface_fillet"/>
           <CLICommand>SURFFILLET</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5095,7 +5095,7 @@
         <Macro>
           <Name>Trim</Name>
           <Command>^C^C_SURFTRIM</Command>
-          <Image ID="surface/trim"/>
+          <Image ID="surface_trim"/>
           <CLICommand>SURFTRIM</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5103,7 +5103,7 @@
         <Macro>
           <Name>Untrim</Name>
           <Command>^C^C_SURFUNTRIM</Command>
-          <Image ID="surface/untrim"/>
+          <Image ID="untrim"/>
           <CLICommand>SURFUNTRIM</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5111,7 +5111,7 @@
         <Macro>
           <Name>Extend</Name>
           <Command>^C^C_SURFEXTEND</Command>
-          <Image ID="surface/extend"/>
+          <Image ID="surface_extend"/>
           <CLICommand>SURFEXTEND</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5119,7 +5119,7 @@
         <Macro>
           <Name>Sculpt</Name>
           <Command>^C^C_SURFSCULPT</Command>
-          <Image ID="surface/sculpt"/>
+          <Image ID="sculpt"/>
           <CLICommand>SURFSCULPT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5127,7 +5127,7 @@
         <Macro>
           <Name>Extract Intersections</Name>
           <Command>^C^C_EXTRACTINTERSECTIONS</Command>
-          <Image ID="surface/extractintersections"/>
+          <Image ID="extractintersections"/>
           <CLICommand>EXTRACTINTERSECTIONS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5135,7 +5135,7 @@
         <Macro>
           <Name>Offset Edge</Name>
           <Command>^C^C_OFFSETEDGE</Command>
-          <Image ID="surface/offsetedge"/>
+          <Image ID="offsetedge"/>
           <CLICommand>OFFSETEDGE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5143,7 +5143,7 @@
         <Macro>
           <Name>Auto Trim</Name>
           <Command>^C^C_SURFACEAUTOTRIM TOGGLE</Command>
-          <Image ID="surface/autotrim"/>
+          <Image ID="autotrim"/>
           <CLICommand>SURFACEAUTOTRIM</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5151,7 +5151,7 @@
         <Macro>
           <Name>Zebra</Name>
           <Command>^C^C_ANALYSISZEBRA</Command>
-          <Image ID="surface/zebra"/>
+          <Image ID="zebra"/>
           <CLICommand>ANALYSISZEBRA</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5159,7 +5159,7 @@
         <Macro>
           <Name>Curvature</Name>
           <Command>^C^C_ANALYSISCURVATURE</Command>
-          <Image ID="surface/curvature"/>
+          <Image ID="curvature"/>
           <CLICommand>ANALYSISCURVATURE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5167,7 +5167,7 @@
         <Macro>
           <Name>Draft</Name>
           <Command>^C^C_ANALYSISDRAFT</Command>
-          <Image ID="surface/draft"/>
+          <Image ID="draft"/>
           <CLICommand>ANALYSISDRAFT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5175,7 +5175,7 @@
         <Macro>
           <Name>Analysis Options</Name>
           <Command>^C^C_ANALYSISOPTIONS</Command>
-          <Image ID="surface/analysisoptions"/>
+          <Image ID="analysisoptions"/>
           <CLICommand>ANALYSISOPTIONS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5183,7 +5183,7 @@
         <Macro>
           <Name>CV Edit Bar</Name>
           <Command>^C^C_3DEDITBAR</Command>
-          <Image ID="surface/editbar"/>
+          <Image ID="editbar"/>
           <CLICommand>3DEDITBAR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5191,7 +5191,7 @@
         <Macro>
           <Name>Convert to NURBS</Name>
           <Command>^C^C_CONVTONURBS</Command>
-          <Image ID="surface/convtonurbs"/>
+          <Image ID="convtonurbs"/>
           <CLICommand>CONVTONURBS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5199,7 +5199,7 @@
         <Macro>
           <Name>Show CV</Name>
           <Command>^C^C_CVSHOW</Command>
-          <Image ID="surface/cvshow"/>
+          <Image ID="cvshow"/>
           <CLICommand>CVSHOW</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5207,7 +5207,7 @@
         <Macro>
           <Name>Hide CV</Name>
           <Command>^C^C_CVHIDE</Command>
-          <Image ID="surface/cvhide"/>
+          <Image ID="cvhide"/>
           <CLICommand>CVHIDE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5215,7 +5215,7 @@
         <Macro>
           <Name>Rebuild</Name>
           <Command>^C^C_CVREBUILD</Command>
-          <Image ID="surface/cvrebuild"/>
+          <Image ID="cvrebuild"/>
           <CLICommand>CVREBUILD</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5223,7 +5223,7 @@
         <Macro>
           <Name>Add</Name>
           <Command>^C^C_CVADD</Command>
-          <Image ID="surface/cvadd"/>
+          <Image ID="cvadd"/>
           <CLICommand>CVADD</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5231,7 +5231,7 @@
         <Macro>
           <Name>Remove</Name>
           <Command>^C^C_CVREMOVE</Command>
-          <Image ID="surface/cvremove"/>
+          <Image ID="cvremove"/>
           <CLICommand>CVREMOVE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5249,7 +5249,7 @@
         <Macro>
           <Name>Write Block</Name>
           <Command>^C^C_WBLOCK</Command>
-          <Image ID="blocks/insert"/>
+          <Image ID="insert"/>
           <CLICommand>WBLOCK</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5280,7 +5280,7 @@
         <Macro>
           <Name>Attach...</Name>
           <Command>^C^C_ATTACH</Command>
-          <Image ID="blocks/insert"/>
+          <Image ID="insert"/>
           <CLICommand>ATTACH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5288,7 +5288,7 @@
         <Macro>
           <Name>Attach XREF</Name>
           <Command>^C^C_XATTACH</Command>
-          <Image ID="blocks/insert"/>
+          <Image ID="insert"/>
           <CLICommand>XATTACH</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5311,7 +5311,7 @@
         <Macro>
           <Name>Options</Name>
           <Command>^C^C_OPTIONS</Command>
-          <Image ID="ui/gear"/>
+          <Image ID="gear"/>
           <CLICommand>OPTIONS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5319,7 +5319,7 @@
         <Macro>
           <Name>Hyperlink</Name>
           <Command>^C^C_HYPERLINK</Command>
-          <Image ID="ui/arrow_long_right"/>
+          <Image ID="arrow_long_right"/>
           <CLICommand>HYPERLINK</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5343,7 +5343,7 @@
         <Macro>
           <Name>QuickCalc</Name>
           <Command>^C^C_QUICKCALC</Command>
-          <Image ID="quickcalc/quickcalc"/>
+          <Image ID="quickcalc"/>
           <CLICommand>QUICKCALC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5351,7 +5351,7 @@
         <Macro>
           <Name>External References</Name>
           <Command>^C^C_EXTERNALREFERENCES</Command>
-          <Image ID="blocks/insert"/>
+          <Image ID="insert"/>
           <CLICommand>EXTERNALREFERENCES</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5382,7 +5382,7 @@
         <Macro>
           <Name>Selection Filter</Name>
           <Command>^C^C_FILTER</Command>
-          <Image ID="status/filter"/>
+          <Image ID="filter"/>
           <CLICommand>FILTER</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5390,7 +5390,7 @@
         <Macro>
           <Name>Select All</Name>
           <Command>^C^C_SELECTALL</Command>
-          <Image ID="blocks/select_objects"/>
+          <Image ID="select_objects"/>
           <CLICommand>SELECTALL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5412,7 +5412,7 @@
         <Macro>
           <Name>3D Array</Name>
           <Command>^C^C_3DARRAY</Command>
-          <Image ID="model/array3d"/>
+          <Image ID="array3d"/>
           <CLICommand>3DARRAY</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5436,7 +5436,7 @@
         <Macro>
           <Name>Angle</Name>
           <Command>^C^C_ACONSTRAINT</Command>
-          <Image ID="constrain/dc_angular"/>
+          <Image ID="dc_angular"/>
           <CLICommand>ACONSTRAINT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5452,7 +5452,7 @@
         <Macro>
           <Name>Block Action</Name>
           <Command>^C^C_BACTION</Command>
-          <Image ID="ui/bolt"/>
+          <Image ID="bolt"/>
           <CLICommand>BACTION</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5460,7 +5460,7 @@
         <Macro>
           <Name>QuickCalc</Name>
           <Command>^C^C_CALC</Command>
-          <Image ID="quickcalc/quickcalc"/>
+          <Image ID="quickcalc"/>
           <CLICommand>CALC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5476,7 +5476,7 @@
         <Macro>
           <Name>Clean Screen Off</Name>
           <Command>^C^C_CLEANSCREENOFF</Command>
-          <Image ID="status/cleanscreen"/>
+          <Image ID="cleanscreen"/>
           <CLICommand>CLEANSCREENOFF</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5484,7 +5484,7 @@
         <Macro>
           <Name>Clean Screen On</Name>
           <Command>^C^C_CLEANSCREENON</Command>
-          <Image ID="status/cleanscreen"/>
+          <Image ID="cleanscreen"/>
           <CLICommand>CLEANSCREENON</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5492,7 +5492,7 @@
         <Macro>
           <Name>Center Point</Name>
           <Command>^C^C_CPCONSTRAINT</Command>
-          <Image ID="constrain/gc_center_point"/>
+          <Image ID="gc_center_point"/>
           <CLICommand>CPCONSTRAINT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5500,7 +5500,7 @@
         <Macro>
           <Name>Distance</Name>
           <Command>^C^C_DCONSTRAINT</Command>
-          <Image ID="constrain/dc_linear"/>
+          <Image ID="dc_linear"/>
           <CLICommand>DCONSTRAINT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5508,7 +5508,7 @@
         <Macro>
           <Name>Object Snap</Name>
           <Command>^C^C_DDOSNAP</Command>
-          <Image ID="status/osnap"/>
+          <Image ID="osnap"/>
           <CLICommand>DDOSNAP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5532,7 +5532,7 @@
         <Macro>
           <Name>Equal Distance</Name>
           <Command>^C^C_EDCONSTRAINT</Command>
-          <Image ID="constrain/gc_equal_distance"/>
+          <Image ID="gc_equal_distance"/>
           <CLICommand>EDCONSTRAINT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5540,7 +5540,7 @@
         <Macro>
           <Name>Export PDF</Name>
           <Command>^C^C_EXPORTPDF</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>EXPORTPDF</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5548,7 +5548,7 @@
         <Macro>
           <Name>Grid</Name>
           <Command>^C^C_GRID</Command>
-          <Image ID="ui/grid"/>
+          <Image ID="grid"/>
           <CLICommand>GRID</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5556,7 +5556,7 @@
         <Macro>
           <Name>Array Insert</Name>
           <Command>^C^C_MINSERT</Command>
-          <Image ID="blocks/minsert"/>
+          <Image ID="minsert"/>
           <CLICommand>MINSERT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5564,7 +5564,7 @@
         <Macro>
           <Name>Midpoint</Name>
           <Command>^C^C_MPCONSTRAINT</Command>
-          <Image ID="constrain/gc_midpoint"/>
+          <Image ID="gc_midpoint"/>
           <CLICommand>MPCONSTRAINT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5572,7 +5572,7 @@
         <Macro>
           <Name>Mid Between 2 Points</Name>
           <Command>^C^C_MTP</Command>
-          <Image ID="osnap/mtp"/>
+          <Image ID="mtp"/>
           <CLICommand>MTP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5580,7 +5580,7 @@
         <Macro>
           <Name>Normal</Name>
           <Command>^C^C_NRCONSTRAINT</Command>
-          <Image ID="constrain/gc_normal"/>
+          <Image ID="gc_normal"/>
           <CLICommand>NRCONSTRAINT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5588,7 +5588,7 @@
         <Macro>
           <Name>Point on Curve</Name>
           <Command>^C^C_OCCONSTRAINT</Command>
-          <Image ID="constrain/gc_point_on_curve"/>
+          <Image ID="gc_point_on_curve"/>
           <CLICommand>OCCONSTRAINT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5596,7 +5596,7 @@
         <Macro>
           <Name>Object Snap Tracking</Name>
           <Command>^C^C_OTRACK</Command>
-          <Image ID="status/otrack"/>
+          <Image ID="otrack"/>
           <CLICommand>OTRACK</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5628,7 +5628,7 @@
         <Macro>
           <Name>Polar Tracking</Name>
           <Command>^C^C_POLAR</Command>
-          <Image ID="status/polar"/>
+          <Image ID="polar"/>
           <CLICommand>POLAR</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5636,7 +5636,7 @@
         <Macro>
           <Name>QuickCalc</Name>
           <Command>^C^C_QC</Command>
-          <Image ID="quickcalc/quickcalc"/>
+          <Image ID="quickcalc"/>
           <CLICommand>QC</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5644,7 +5644,7 @@
         <Macro>
           <Name>Quick Properties</Name>
           <Command>^C^C_QUICKPROPERTIES</Command>
-          <Image ID="status/quickprops"/>
+          <Image ID="quickprops"/>
           <CLICommand>QUICKPROPERTIES</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5676,7 +5676,7 @@
         <Macro>
           <Name>Snap</Name>
           <Command>^C^C_SNAP</Command>
-          <Image ID="ui/snap"/>
+          <Image ID="snap"/>
           <CLICommand>SNAP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5716,7 +5716,7 @@
         <Macro>
           <Name>Undo</Name>
           <Command>^C^C_UNDO</Command>
-          <Image ID="ui/undo"/>
+          <Image ID="undo"/>
           <CLICommand>UNDO</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5724,7 +5724,7 @@
         <Macro>
           <Name>Viewport Layer</Name>
           <Command>^C^C_VPLAYER</Command>
-          <Image ID="layers/layvpfrz"/>
+          <Image ID="layvpfrz"/>
           <CLICommand>VPLAYER</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5740,7 +5740,7 @@
         <Macro>
           <Name>Action Tool</Name>
           <Command>^C^C_BACTIONTOOL</Command>
-          <Image ID="blocks/action_tool"/>
+          <Image ID="action_tool"/>
           <CLICommand>BACTIONTOOL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5748,7 +5748,7 @@
         <Macro>
           <Name>Lookup Table</Name>
           <Command>^C^C_BLOOKUPTABLE</Command>
-          <Image ID="blocks/lookup_table"/>
+          <Image ID="lookup_table"/>
           <CLICommand>BLOOKUPTABLE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -5812,7 +5812,7 @@
         <Macro>
           <Name>Quick Properties</Name>
           <Command>^C^C_QP</Command>
-          <Image ID="status/quickprops"/>
+          <Image ID="quickprops"/>
           <CLICommand>QP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6110,7 +6110,7 @@
         <Macro>
           <Name>Clean Screen</Name>
           <Command>^C^C_CLEANSCREEN</Command>
-          <Image ID="status/cleanscreen"/>
+          <Image ID="cleanscreen"/>
           <CLICommand>CLEANSCREEN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6431,7 +6431,7 @@
         <Macro>
           <Name>Files</Name>
           <Command>^C^C_FILESPALETTE</Command>
-          <Image ID="ui/folder_tree"/>
+          <Image ID="folder_tree"/>
           <CLICommand>FILESPALETTE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6505,7 +6505,7 @@
         <Macro>
           <Name>Close All</Name>
           <Command>^C^C_CLOSEALL</Command>
-          <Image ID="ui/close"/>
+          <Image ID="close"/>
           <CLICommand>CLOSEALL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6567,7 +6567,7 @@
         <Macro>
           <Name>Show</Name>
           <Command>^C^C_GCSHOW</Command>
-          <Image ID="ui/eye"/>
+          <Image ID="eye"/>
           <CLICommand>GCSHOW</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6575,7 +6575,7 @@
         <Macro>
           <Name>Hide</Name>
           <Command>^C^C_GCHIDE</Command>
-          <Image ID="ui/eye_off"/>
+          <Image ID="eye_off"/>
           <CLICommand>GCHIDE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6583,7 +6583,7 @@
         <Macro>
           <Name>Reset</Name>
           <Command>^C^C_GCRESET</Command>
-          <Image ID="ui/eye"/>
+          <Image ID="eye"/>
           <CLICommand>GCRESET</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6591,7 +6591,7 @@
         <Macro>
           <Name>Show All</Name>
           <Command>^C^C_GCSHOWALL</Command>
-          <Image ID="constrain/gc_show_all"/>
+          <Image ID="gc_show_all"/>
           <CLICommand>GCSHOWALL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6599,7 +6599,7 @@
         <Macro>
           <Name>Hide All</Name>
           <Command>^C^C_GCHIDEALL</Command>
-          <Image ID="constrain/gc_hide_all"/>
+          <Image ID="gc_hide_all"/>
           <CLICommand>GCHIDEALL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6607,7 +6607,7 @@
         <Macro>
           <Name>Show</Name>
           <Command>^C^C_DCSHOW</Command>
-          <Image ID="ui/eye"/>
+          <Image ID="eye"/>
           <CLICommand>DCSHOW</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6615,7 +6615,7 @@
         <Macro>
           <Name>Hide</Name>
           <Command>^C^C_DCHIDE</Command>
-          <Image ID="ui/eye_off"/>
+          <Image ID="eye_off"/>
           <CLICommand>DCHIDE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6623,7 +6623,7 @@
         <Macro>
           <Name>Show All</Name>
           <Command>^C^C_DCSHOWALL</Command>
-          <Image ID="constrain/dc_show_all"/>
+          <Image ID="dc_show_all"/>
           <CLICommand>DCSHOWALL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6631,7 +6631,7 @@
         <Macro>
           <Name>Hide All</Name>
           <Command>^C^C_DCHIDEALL</Command>
-          <Image ID="constrain/dc_hide_all"/>
+          <Image ID="dc_hide_all"/>
           <CLICommand>DCHIDEALL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6639,7 +6639,7 @@
         <Macro>
           <Name>Visibility States</Name>
           <Command>^C^C_VISIBILITYSTATESPANELOPEN</Command>
-          <Image ID="ui/eye"/>
+          <Image ID="eye"/>
           <CLICommand>VISIBILITYSTATESPANELOPEN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6649,7 +6649,7 @@
         <Macro>
           <Name>Block Palette</Name>
           <Command>^C^C_BLOCKPALETTE</Command>
-          <Image ID="blocks/insert"/>
+          <Image ID="insert"/>
           <CLICommand>BLOCKPALETTE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6793,7 +6793,7 @@
         <Macro>
           <Name>Recognition Settings</Name>
           <Command>^C^C_PDFSHXTEXT;SETTINGS</Command>
-          <Image ID="ui/gear"/>
+          <Image ID="gear"/>
           <CLICommand>PDFSHXTEXT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6833,7 +6833,7 @@
         <Macro>
           <Name>Upload to Source</Name>
           <Command>^C^C_DATALINKUPDATE;_W</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>DATALINKUPDATE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6975,7 +6975,7 @@
         <Macro>
           <Name>Save Block</Name>
           <Command>^C^C_BSAVE</Command>
-          <Image ID="blocks/save"/>
+          <Image ID="block_save"/>
           <CLICommand>BSAVE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6983,7 +6983,7 @@
         <Macro>
           <Name>Save Block As</Name>
           <Command>^C^C_BSAVEAS</Command>
-          <Image ID="ui/save"/>
+          <Image ID="save"/>
           <CLICommand>BSAVEAS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -6991,7 +6991,7 @@
         <Macro>
           <Name>Test Block</Name>
           <Command>^C^C_BTESTBLOCK</Command>
-          <Image ID="blocks/test_block"/>
+          <Image ID="test_block"/>
           <CLICommand>BTESTBLOCK</CLICommand>
         </Macro>
       </MenuMacro>
@@ -7015,7 +7015,7 @@
         <Macro>
           <Name>Parameter Grips</Name>
           <Command>^C^C_BGRIPSET</Command>
-          <Image ID="ui/list"/>
+          <Image ID="list"/>
           <CLICommand>BGRIPSET</CLICommand>
         </Macro>
       </MenuMacro>
@@ -7023,7 +7023,7 @@
         <Macro>
           <Name>Constraint Status</Name>
           <Command>^C^C_BCONSTATUSMODE TOGGLE</Command>
-          <Image ID="constrain/gc_fix"/>
+          <Image ID="gc_fix"/>
           <CLICommand>BCONSTATUSMODE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -7031,7 +7031,7 @@
         <Macro>
           <Name>Convert</Name>
           <Command>^C^C_BCONSTRUCTION CONVERT</Command>
-          <Image ID="ui/eye"/>
+          <Image ID="eye"/>
           <CLICommand>BCONSTRUCTION</CLICommand>
         </Macro>
       </MenuMacro>
@@ -7039,7 +7039,7 @@
         <Macro>
           <Name>Revert</Name>
           <Command>^C^C_BCONSTRUCTION REVERT</Command>
-          <Image ID="ui/eye"/>
+          <Image ID="eye"/>
           <CLICommand>BCONSTRUCTION</CLICommand>
         </Macro>
       </MenuMacro>
@@ -7047,7 +7047,7 @@
         <Macro>
           <Name>Show All</Name>
           <Command>^C^C_BCONSTRUCTION SHOW</Command>
-          <Image ID="ui/eye_all"/>
+          <Image ID="eye_all"/>
           <CLICommand>BCONSTRUCTION</CLICommand>
         </Macro>
       </MenuMacro>
@@ -7055,7 +7055,7 @@
         <Macro>
           <Name>Hide All</Name>
           <Command>^C^C_BCONSTRUCTION HIDE</Command>
-          <Image ID="ui/eye_off"/>
+          <Image ID="eye_off"/>
           <CLICommand>BCONSTRUCTION</CLICommand>
         </Macro>
       </MenuMacro>
@@ -7063,7 +7063,7 @@
         <Macro>
           <Name>Grip Cycle Order</Name>
           <Command>^C^C_BCYCLEORDER</Command>
-          <Image ID="ui/list"/>
+          <Image ID="list"/>
           <CLICommand>BCYCLEORDER</CLICommand>
         </Macro>
       </MenuMacro>
@@ -7071,7 +7071,7 @@
         <Macro>
           <Name>Action Selection</Name>
           <Command>^C^C_BACTIONSET</Command>
-          <Image ID="blocks/select_objects"/>
+          <Image ID="select_objects"/>
           <CLICommand>BACTIONSET</CLICommand>
         </Macro>
       </MenuMacro>
@@ -7079,7 +7079,7 @@
         <Macro>
           <Name>Associate Action</Name>
           <Command>^C^C_BASSOCIATE</Command>
-          <Image ID="blocks/select_objects"/>
+          <Image ID="select_objects"/>
           <CLICommand>BASSOCIATE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -7087,7 +7087,7 @@
         <Macro>
           <Name>Visibility States</Name>
           <Command>^C^C_BVSTATE DIALOG</Command>
-          <Image ID="ui/list"/>
+          <Image ID="list"/>
           <CLICommand>BVSTATE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -7095,7 +7095,7 @@
         <Macro>
           <Name>Visibility Mode</Name>
           <Command>^C^C_BVMODE TOGGLE</Command>
-          <Image ID="ui/eye_all"/>
+          <Image ID="eye_all"/>
           <CLICommand>BVMODE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -7103,7 +7103,7 @@
         <Macro>
           <Name>Make Visible</Name>
           <Command>^C^C_BVSHOW</Command>
-          <Image ID="ui/eye"/>
+          <Image ID="eye"/>
           <CLICommand>BVSHOW</CLICommand>
         </Macro>
       </MenuMacro>
@@ -7111,7 +7111,7 @@
         <Macro>
           <Name>Make Invisible</Name>
           <Command>^C^C_BVHIDE</Command>
-          <Image ID="ui/eye_off"/>
+          <Image ID="eye_off"/>
           <CLICommand>BVHIDE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -7127,7 +7127,7 @@
         <Macro>
           <Name>Visibility States</Name>
           <Command>^C^C_BVSTATE</Command>
-          <Image ID="blocks/visibility_state"/>
+          <Image ID="visibility_state"/>
           <CLICommand>BVSTATE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8019,7 +8019,7 @@
         <Macro>
           <Name>Import Text</Name>
           <Command>_MTED IMPORT</Command>
-          <Image ID="ui/import"/>
+          <Image ID="import"/>
           <CLICommand>MTED</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8107,7 +8107,7 @@
         <Macro>
           <Name>Undo</Name>
           <Command>_MTED UNDO</Command>
-          <Image ID="ui/undo"/>
+          <Image ID="undo"/>
           <CLICommand>MTED</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8115,7 +8115,7 @@
         <Macro>
           <Name>Redo</Name>
           <Command>_MTED REDO</Command>
-          <Image ID="ui/redo"/>
+          <Image ID="redo"/>
           <CLICommand>MTED</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8696,7 +8696,7 @@
         <Macro>
           <Name>Archive</Name>
           <Command>^C^C_ARCHIVE</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>ARCHIVE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8720,7 +8720,7 @@
         <Macro>
           <Name>Array Action</Name>
           <Command>^C^C_BARRAY</Command>
-          <Image ID="ui/bolt"/>
+          <Image ID="bolt"/>
           <CLICommand>BARRAY</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8736,7 +8736,7 @@
         <Macro>
           <Name>Close Blocks Palette</Name>
           <Command>^C^C_BLOCKSPALETTECLOSE</Command>
-          <Image ID="blocks/insert"/>
+          <Image ID="insert"/>
           <CLICommand>BLOCKSPALETTECLOSE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8744,7 +8744,7 @@
         <Macro>
           <Name>Parameter</Name>
           <Command>^C^C_BPARAMETER</Command>
-          <Image ID="constrain/parameters"/>
+          <Image ID="parameters"/>
           <CLICommand>BPARAMETER</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8760,7 +8760,7 @@
         <Macro>
           <Name>Calculator</Name>
           <Command>^C^C_CAL</Command>
-          <Image ID="quickcalc/quickcalc"/>
+          <Image ID="quickcalc"/>
           <CLICommand>CAL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8784,7 +8784,7 @@
         <Macro>
           <Name>Database List</Name>
           <Command>^C^C_DBLIST</Command>
-          <Image ID="ui/list"/>
+          <Image ID="list"/>
           <CLICommand>DBLIST</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8824,7 +8824,7 @@
         <Macro>
           <Name>Drawing Units</Name>
           <Command>^C^C_DWGUNITS</Command>
-          <Image ID="ui/gear"/>
+          <Image ID="gear"/>
           <CLICommand>DWGUNITS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8832,7 +8832,7 @@
         <Macro>
           <Name>Export DWF</Name>
           <Command>^C^C_EXPORTDWF</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>EXPORTDWF</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8840,7 +8840,7 @@
         <Macro>
           <Name>Export STEP</Name>
           <Command>^C^C_EXPORTSTEP</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>EXPORTSTEP</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8848,7 +8848,7 @@
         <Macro>
           <Name>Export STL</Name>
           <Command>^C^C_EXPORTSTL</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>EXPORTSTL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8856,7 +8856,7 @@
         <Macro>
           <Name>Export SVG</Name>
           <Command>^C^C_EXPORTSVG</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>EXPORTSVG</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8864,7 +8864,7 @@
         <Macro>
           <Name>Close External References</Name>
           <Command>^C^C_EXTERNALREFERENCESCLOSE</Command>
-          <Image ID="blocks/insert"/>
+          <Image ID="insert"/>
           <CLICommand>EXTERNALREFERENCESCLOSE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8872,7 +8872,7 @@
         <Macro>
           <Name>Export FBX</Name>
           <Command>^C^C_FBXEXPORT</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>FBXEXPORT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8880,7 +8880,7 @@
         <Macro>
           <Name>Close Files Palette</Name>
           <Command>^C^C_FILESPALETTECLOSE</Command>
-          <Image ID="ui/folder_tree"/>
+          <Image ID="folder_tree"/>
           <CLICommand>FILESPALETTECLOSE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8888,7 +8888,7 @@
         <Macro>
           <Name>Flatten</Name>
           <Command>^C^C_FLATTEN</Command>
-          <Image ID="model/flatshot"/>
+          <Image ID="flatshot"/>
           <CLICommand>FLATTEN</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8912,7 +8912,7 @@
         <Macro>
           <Name>Isometric Drafting</Name>
           <Command>^C^C_ISODRAFT</Command>
-          <Image ID="ui/snap"/>
+          <Image ID="snap"/>
           <CLICommand>ISODRAFT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8920,7 +8920,7 @@
         <Macro>
           <Name>Isometric Plane</Name>
           <Command>^C^C_ISOPLANE</Command>
-          <Image ID="ui/snap"/>
+          <Image ID="snap"/>
           <CLICommand>ISOPLANE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8936,7 +8936,7 @@
         <Macro>
           <Name>Layer Translator</Name>
           <Command>^C^C_LAYTRANS</Command>
-          <Image ID="layers/panel"/>
+          <Image ID="panel"/>
           <CLICommand>LAYTRANS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8960,7 +8960,7 @@
         <Macro>
           <Name>Close Selection Sets</Name>
           <Command>^C^C_NAMEDSELCLOSE</Command>
-          <Image ID="blocks/select_objects"/>
+          <Image ID="select_objects"/>
           <CLICommand>NAMEDSELCLOSE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8968,7 +8968,7 @@
         <Macro>
           <Name>Oops</Name>
           <Command>^C^C_OOPS</Command>
-          <Image ID="ui/undo"/>
+          <Image ID="undo"/>
           <CLICommand>OOPS</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8976,7 +8976,7 @@
         <Macro>
           <Name>Close Parameters Manager</Name>
           <Command>^C^C_PARAMETERSCLOSE</Command>
-          <Image ID="constrain/parameters"/>
+          <Image ID="parameters"/>
           <CLICommand>PARAMETERSCLOSE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -9024,7 +9024,7 @@
         <Macro>
           <Name>Save All</Name>
           <Command>^C^C_SAVEALL</Command>
-          <Image ID="ui/save"/>
+          <Image ID="save"/>
           <CLICommand>SAVEALL</CLICommand>
         </Macro>
       </MenuMacro>
@@ -9032,7 +9032,7 @@
         <Macro>
           <Name>Select</Name>
           <Command>^C^C_SELECT</Command>
-          <Image ID="blocks/select_objects"/>
+          <Image ID="select_objects"/>
           <CLICommand>SELECT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -9072,7 +9072,7 @@
         <Macro>
           <Name>Enclose Text</Name>
           <Command>^C^C_TCIRCLE</Command>
-          <Image ID="circle/circle_cr"/>
+          <Image ID="circle_cr"/>
           <CLICommand>TCIRCLE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -9128,7 +9128,7 @@
         <Macro>
           <Name>External References</Name>
           <Command>^C^C_XREF</Command>
-          <Image ID="blocks/insert"/>
+          <Image ID="insert"/>
           <CLICommand>XREF</CLICommand>
         </Macro>
       </MenuMacro>
@@ -9152,7 +9152,7 @@
         <Macro>
           <Name>Export BMP</Name>
           <Command>^C^C_BMPOUT</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>BMPOUT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -9160,7 +9160,7 @@
         <Macro>
           <Name>Export JPEG</Name>
           <Command>^C^C_JPGOUT</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>JPGOUT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -9168,7 +9168,7 @@
         <Macro>
           <Name>Export PNG</Name>
           <Command>^C^C_PNGOUT</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>PNGOUT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -9176,7 +9176,7 @@
         <Macro>
           <Name>Export TIFF</Name>
           <Command>^C^C_TIFOUT</Command>
-          <Image ID="ui/file_export"/>
+          <Image ID="file_export"/>
           <CLICommand>TIFOUT</CLICommand>
         </Macro>
       </MenuMacro>
@@ -15779,7 +15779,7 @@
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="line" ButtonStyle="LargeWithText" KeyTip="LI"/>
               <RibbonCommandButton MenuMacroID="pline" ButtonStyle="LargeWithText" KeyTip="PL"/>
-              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Circle" OcsId="CIRCLE" OcsImage="circle/circle_cr" OcsDefault="CIRCLE" KeyTip="CI">
+              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Circle" OcsId="CIRCLE" OcsImage="circle_cr" OcsDefault="CIRCLE" KeyTip="CI">
                 <RibbonCommandButton MenuMacroID="circle"/>
                 <RibbonCommandButton MenuMacroID="circle_cd"/>
                 <RibbonCommandButton MenuMacroID="circle_2p"/>
@@ -15787,7 +15787,7 @@
                 <RibbonCommandButton MenuMacroID="circle_ttr"/>
                 <RibbonCommandButton MenuMacroID="circle_ttt"/>
               </RibbonSplitButton>
-              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Arc" OcsId="ARC" OcsImage="arc/arc_3p" OcsDefault="ARC_3P" KeyTip="AR">
+              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Arc" OcsId="ARC" OcsImage="arc_3p" OcsDefault="ARC_3P" KeyTip="AR">
                 <RibbonCommandButton MenuMacroID="arc_3p"/>
                 <RibbonCommandButton MenuMacroID="arc_sce"/>
                 <RibbonCommandButton MenuMacroID="arc_sca"/>
@@ -15802,7 +15802,7 @@
               </RibbonSplitButton>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonSplitButton ButtonStyle="SmallWithoutText" Behavior="SplitFollowStaticText" OcsId="SHAPES" OcsImage="shapes/rect" OcsDefault="RECT" KeyTip="RE">
+                  <RibbonSplitButton ButtonStyle="SmallWithoutText" Behavior="SplitFollowStaticText" OcsId="SHAPES" OcsImage="rect" OcsDefault="RECT" KeyTip="RE">
                     <RibbonCommandButton MenuMacroID="rect" KeyTip="RE"/>
                     <RibbonCommandButton MenuMacroID="rect_rot"/>
                     <RibbonCommandButton MenuMacroID="rect_cen"/>
@@ -15812,14 +15812,14 @@
                   </RibbonSplitButton>
                 </RibbonRow>
                 <RibbonRow>
-                  <RibbonSplitButton ButtonStyle="SmallWithoutText" Behavior="SplitFollowStaticText" OcsId="ELLIPSE" OcsImage="ellipse/ellipse_ctr" OcsDefault="ELLIPSE_CENTER" KeyTip="EL">
+                  <RibbonSplitButton ButtonStyle="SmallWithoutText" Behavior="SplitFollowStaticText" OcsId="ELLIPSE" OcsImage="ellipse_ctr" OcsDefault="ELLIPSE_CENTER" KeyTip="EL">
                     <RibbonCommandButton MenuMacroID="ellipse_center"/>
                     <RibbonCommandButton MenuMacroID="ellipse"/>
                     <RibbonCommandButton MenuMacroID="ellipse_arc"/>
                   </RibbonSplitButton>
                 </RibbonRow>
                 <RibbonRow>
-                  <RibbonSplitButton ButtonStyle="SmallWithoutText" Behavior="SplitFollowStaticText" OcsId="HATCH" OcsImage="hatch/hatch_lines" OcsDefault="HATCH" KeyTip="HA">
+                  <RibbonSplitButton ButtonStyle="SmallWithoutText" Behavior="SplitFollowStaticText" OcsId="HATCH" OcsImage="hatch_lines" OcsDefault="HATCH" KeyTip="HA">
                     <RibbonCommandButton MenuMacroID="hatch" KeyTip="HA"/>
                     <RibbonCommandButton MenuMacroID="gradient" KeyTip="GR"/>
                     <RibbonCommandButton MenuMacroID="boundary_2" KeyTip="BO"/>
@@ -15989,7 +15989,7 @@
           <RibbonPanelSource UID="rpDrawBlock" Text="Block" OcsSlideId="home_block_extension" KeyTip="BK">
             <Name>Draw Block</Name>
             <RibbonRow>
-              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Insert Block" OcsId="INSERT_GALLERY" OcsImage="blocks/insert" OcsDefault="INSERT">
+              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Insert Block" OcsId="INSERT_GALLERY" OcsImage="insert" OcsDefault="INSERT">
                 <RibbonCommandButton MenuMacroID="insert"/>
               </RibbonSplitButton>
               <RibbonRowPanel>
@@ -16108,7 +16108,7 @@
               <RibbonCommandButton MenuMacroID="gcequal" ButtonStyle="LargeWithText" KeyTip="EQ"/>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" Text="Show/Hide" OcsId="GCVISIBILITY" OcsImage="ui/eye" OcsDefault="GCSHOW" KeyTip="SH">
+                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" Text="Show/Hide" OcsId="GCVISIBILITY" OcsImage="eye" OcsDefault="GCSHOW" KeyTip="SH">
                     <RibbonCommandButton MenuMacroID="gcshow"/>
                     <RibbonCommandButton MenuMacroID="gchide"/>
                     <RibbonCommandButton MenuMacroID="gcreset"/>
@@ -16144,7 +16144,7 @@
               </RibbonRowPanel>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" Text="Show/Hide" OcsId="DCVISIBILITY" OcsImage="ui/eye" OcsDefault="DCSHOW" KeyTip="TD">
+                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" Text="Show/Hide" OcsId="DCVISIBILITY" OcsImage="eye" OcsDefault="DCSHOW" KeyTip="TD">
                     <RibbonCommandButton MenuMacroID="dcshow"/>
                     <RibbonCommandButton MenuMacroID="dchide"/>
                   </RibbonSplitButton>
@@ -16169,7 +16169,7 @@
           <RibbonPanelSource UID="rpModelCreate" Text="Create">
             <Name>Model Create</Name>
             <RibbonRow>
-              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Box" OcsId="MODEL_PRIMITIVES" OcsImage="model/box" OcsDefault="BOX" KeyTip="SS">
+              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Box" OcsId="MODEL_PRIMITIVES" OcsImage="box" OcsDefault="BOX" KeyTip="SS">
                 <RibbonCommandButton MenuMacroID="box" KeyTip="BO"/>
                 <RibbonCommandButton MenuMacroID="cylinder" KeyTip="CY"/>
                 <RibbonCommandButton MenuMacroID="cone" KeyTip="CO"/>
@@ -16195,13 +16195,13 @@
               <RibbonCommandButton MenuMacroID="interfere" ButtonStyle="LargeWithText" KeyTip="IF"/>
               <RibbonCommandButton MenuMacroID="slice" ButtonStyle="LargeWithText" KeyTip="SL"/>
               <RibbonCommandButton MenuMacroID="thicken" ButtonStyle="LargeWithText" KeyTip="TH"/>
-              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Extract Edges" OcsId="SOLIDEDIT_EDGES" OcsImage="model/extract_edges" OcsDefault="XEDGES" KeyTip="XE">
+              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Extract Edges" OcsId="SOLIDEDIT_EDGES" OcsImage="extract_edges" OcsDefault="XEDGES" KeyTip="XE">
                 <RibbonCommandButton MenuMacroID="xedges" KeyTip="XE"/>
                 <RibbonCommandButton MenuMacroID="imprint" KeyTip="IM"/>
                 <RibbonCommandButton MenuMacroID="solidedit_edge_color" KeyTip="CE"/>
                 <RibbonCommandButton MenuMacroID="solidedit_edge_copy" KeyTip="CO"/>
               </RibbonSplitButton>
-              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Extrude Faces" OcsId="SOLIDEDIT_FACES" OcsImage="model/extrude_faces" OcsDefault="SOLIDEDIT FACE EXTRUDE" KeyTip="FE">
+              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Extrude Faces" OcsId="SOLIDEDIT_FACES" OcsImage="extrude_faces" OcsDefault="SOLIDEDIT FACE EXTRUDE" KeyTip="FE">
                 <RibbonCommandButton MenuMacroID="solidedit_face_extrude" KeyTip="EF"/>
                 <RibbonCommandButton MenuMacroID="solidedit_face_taper" KeyTip="TF"/>
                 <RibbonCommandButton MenuMacroID="solidedit_face_move" KeyTip="MF"/>
@@ -16211,7 +16211,7 @@
                 <RibbonCommandButton MenuMacroID="solidedit_face_rotate" KeyTip="RF"/>
                 <RibbonCommandButton MenuMacroID="solidedit_face_color" KeyTip="LF"/>
               </RibbonSplitButton>
-              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Separate" OcsId="SOLIDEDIT_BODY" OcsImage="model/separate" OcsDefault="SOLIDEDIT BODY SEPARATE" KeyTip="BE">
+              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Separate" OcsId="SOLIDEDIT_BODY" OcsImage="separate" OcsDefault="SOLIDEDIT BODY SEPARATE" KeyTip="BE">
                 <RibbonCommandButton MenuMacroID="solidedit_body_separate" KeyTip="SP"/>
                 <RibbonCommandButton MenuMacroID="solidedit_body_clean" KeyTip="CL"/>
                 <RibbonCommandButton MenuMacroID="shell" KeyTip="SH"/>
@@ -16362,7 +16362,7 @@
           <RibbonPanelSource UID="rpMeshPrimitives" Text="Primitives">
             <Name>Mesh Primitives</Name>
             <RibbonRow>
-              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollow" OcsId="MESH_PRIMITIVES" OcsImage="mesh/box" OcsDefault="MESH BOX">
+              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollow" OcsId="MESH_PRIMITIVES" OcsImage="mesh_box" OcsDefault="MESH BOX">
                 <RibbonCommandButton MenuMacroID="mesh_box"/>
                 <RibbonCommandButton MenuMacroID="mesh_cylinder"/>
                 <RibbonCommandButton MenuMacroID="mesh_cone"/>
@@ -16444,7 +16444,7 @@
                   <RibbonCommandButton MenuMacroID="convtosurface" ButtonStyle="SmallWithText"/>
                 </RibbonRow>
               </RibbonRowPanel>
-              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollow" OcsId="SMOOTHMESHCONVERT" OcsImage="mesh/smoothoptimized" OcsDefault="SMOOTHMESHCONVERT 0">
+              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollow" OcsId="SMOOTHMESHCONVERT" OcsImage="smoothoptimized" OcsDefault="SMOOTHMESHCONVERT 0">
                 <RibbonCommandButton MenuMacroID="smoothmeshconvert_0"/>
                 <RibbonCommandButton MenuMacroID="smoothmeshconvert_1"/>
                 <RibbonCommandButton MenuMacroID="smoothmeshconvert_2"/>
@@ -16460,7 +16460,7 @@
               <RibbonCommandButton MenuMacroID="createpointlabelstyle" ButtonStyle="LargeWithText"/>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitNoFollow" Text="Surfaces" OcsId="SURFACES_DROPDOWN" OcsImage="civil/surfaces/create" KeyTip="SR">
+                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitNoFollow" Text="Surfaces" OcsId="SURFACES_DROPDOWN" OcsImage="terrain_create" KeyTip="SR">
                     <RibbonCommandButton MenuMacroID="createsurface"/>
                     <RibbonCommandButton MenuMacroID="createsurfacegridfromdem"/>
                     <RibbonCommandButton MenuMacroID="surfacefrompointcloud"/>
@@ -16472,7 +16472,7 @@
                   </RibbonSplitButton>
                 </RibbonRow>
                 <RibbonRow>
-                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitNoFollow" Text="Traverse" OcsId="TRAVERSE_DROPDOWN" OcsImage="civil/traverse">
+                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitNoFollow" Text="Traverse" OcsId="TRAVERSE_DROPDOWN" OcsImage="traverse">
                     <RibbonCommandButton MenuMacroID="traverseeditor"/>
                     <RibbonCommandButton MenuMacroID="traverseadjustment"/>
                   </RibbonSplitButton>
@@ -16487,7 +16487,7 @@
             <RibbonRow>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitNoFollow" Text="Parcel" OcsId="PARCEL_DROPDOWN" OcsImage="civil/parcel" KeyTip="PX">
+                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitNoFollow" Text="Parcel" OcsId="PARCEL_DROPDOWN" OcsImage="parcel" KeyTip="PX">
                     <RibbonCommandButton MenuMacroID="createparcel"/>
                     <RibbonCommandButton MenuMacroID="createparcelfromobjects"/>
                     <RibbonCommandButton MenuMacroID="createparcelrow"/>
@@ -16532,7 +16532,7 @@
             <Name>Insert Block</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="blockpalette" ButtonStyle="LargeWithText"/>
-              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Insert Block" OcsId="INSERT_GALLERY" OcsImage="blocks/insert" OcsDefault="INSERT" KeyTip="BI">
+              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Insert Block" OcsId="INSERT_GALLERY" OcsImage="insert" OcsDefault="INSERT" KeyTip="BI">
                 <RibbonCommandButton MenuMacroID="insert"/>
               </RibbonSplitButton>
               <RibbonRowPanel>
@@ -16555,7 +16555,7 @@
           <RibbonPanelSource UID="rpInsertBlockDefinition" Text="Block Definition" OcsSlideId="block_definition_extension" KeyTip="BD">
             <Name>Insert Block Definition</Name>
             <RibbonRow>
-              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Create Block" OcsId="CREATE_BLOCK_DROPDOWN" OcsImage="blocks/block" OcsDefault="BLOCK" KeyTip="BC">
+              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Create Block" OcsId="CREATE_BLOCK_DROPDOWN" OcsImage="block" OcsDefault="BLOCK" KeyTip="BC">
                 <RibbonCommandButton MenuMacroID="block_2" KeyTip="BC"/>
                 <RibbonCommandButton MenuMacroID="wblock" KeyTip="WB"/>
               </RibbonSplitButton>
@@ -17148,7 +17148,7 @@
               </RibbonRowPanel>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" Text="Show/Hide" OcsId="GCVISIBILITY" OcsImage="ui/eye" OcsDefault="GCSHOW" KeyTip="SH">
+                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" Text="Show/Hide" OcsId="GCVISIBILITY" OcsImage="eye" OcsDefault="GCSHOW" KeyTip="SH">
                     <RibbonCommandButton MenuMacroID="gcshow"/>
                     <RibbonCommandButton MenuMacroID="gchide"/>
                     <RibbonCommandButton MenuMacroID="gcreset"/>
@@ -17190,7 +17190,7 @@
               </RibbonRowPanel>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" Text="Show/Hide" OcsId="DCVISIBILITY" OcsImage="ui/eye" OcsDefault="DCSHOW">
+                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" Text="Show/Hide" OcsId="DCVISIBILITY" OcsImage="eye" OcsDefault="DCSHOW">
                     <RibbonCommandButton MenuMacroID="dcshow"/>
                     <RibbonCommandButton MenuMacroID="dchide"/>
                   </RibbonSplitButton>
@@ -17213,7 +17213,7 @@
               <RibbonCommandButton MenuMacroID="besettings" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="bgripset" ButtonStyle="LargeWithText"/>
               <RibbonCommandButton MenuMacroID="bconstatusmode_toggle" ButtonStyle="LargeWithText"/>
-              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Construction Geometry" OcsId="BLOCK_CONSTRUCTION" OcsImage="ui/eye" OcsDefault="BCONSTRUCTION CONVERT">
+              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Construction Geometry" OcsId="BLOCK_CONSTRUCTION" OcsImage="eye" OcsDefault="BCONSTRUCTION CONVERT">
                 <RibbonCommandButton MenuMacroID="bconstruction_convert"/>
                 <RibbonCommandButton MenuMacroID="bconstruction_revert"/>
                 <RibbonCommandButton MenuMacroID="bconstruction_show"/>

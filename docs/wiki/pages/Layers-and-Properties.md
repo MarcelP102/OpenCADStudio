@@ -97,7 +97,7 @@ To add your own linetypes, put `.lin` files in the `linetypes` folder of your se
 
 ## Transparency
 
-<img src="images/icons/attributes/transparency.svg" width="20" alt=""> Transparency runs from 0 (opaque) to 90. It shows on screen when <img src="images/icons/status/transparency.svg" width="20" alt=""> **Show Transparency** is on, and can be plotted.
+<img src="images/icons/attributes/transparency.svg" width="20" alt=""> Transparency runs from 0 (opaque) to 90. It shows on screen when <img src="images/icons/status/status_transparency.svg" width="20" alt=""> **Show Transparency** is on, and can be plotted.
 
 ## Changing properties
 

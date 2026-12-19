@@ -1306,7 +1306,7 @@ fn bar<'a>() -> Element<'a, Message> {
 pub fn view_layout_tools<'a>(state: &'a ParcelLayoutTools) -> Element<'a, Message> {
     let current = |tool: &'static str| state.current == Some(tool);
     let tools = row![
-        tool_button(tool_icon!("create"), "Create Parcel", Some(ParcelDialogMsg::Tool("CREATE")), false),
+        tool_button(tool_icon!("parcel_create"), "Create Parcel", Some(ParcelDialogMsg::Tool("CREATE")), false),
         bar(),
         tool_button(tool_icon!("fixedline"), "Add Fixed Line - Two Points", Some(ParcelDialogMsg::Tool("FIXEDLINE")), current("FIXEDLINE")),
         split(state, LayoutMenu::Curve, state.curve, if state.curve == 0 { tool_icon!("curve3") } else { tool_icon!("curve2r") }),
@@ -1315,16 +1315,16 @@ pub fn view_layout_tools<'a>(state: &'a ParcelLayoutTools) -> Element<'a, Messag
         bar(),
         split(state, LayoutMenu::Pi, state.pi, tool_icon!("pi")),
         tool_button(tool_icon!("deletesub"), "Delete Sub-entity", Some(ParcelDialogMsg::Tool("DELETESUB")), current("DELETESUB")),
-        split(state, LayoutMenu::Union, state.union, tool_icon!("union")),
+        split(state, LayoutMenu::Union, state.union, tool_icon!("parcel_union")),
         bar(),
         tool_button(tool_icon!("picksub"), "Pick Sub-entity", Some(ParcelDialogMsg::Tool("PICKSUB")), current("PICKSUB")),
         tool_button(tool_icon!("subeditor"), "Sub-entity Editor", Some(ParcelDialogMsg::Tool("SUBEDITOR")), false),
         bar(),
-        tool_button(tool_icon!("undo"), "Undo", (state.undo > 0).then_some(ParcelDialogMsg::Undo), false),
-        tool_button(tool_icon!("redo"), "Redo", (state.redo > 0).then_some(ParcelDialogMsg::Redo), false),
+        tool_button(tool_icon!("parcel_undo"), "Undo", (state.undo > 0).then_some(ParcelDialogMsg::Undo), false),
+        tool_button(tool_icon!("parcel_redo"), "Redo", (state.redo > 0).then_some(ParcelDialogMsg::Redo), false),
         bar(),
         tool_button(
-            if state.expanded { tool_icon!("collapse") } else { tool_icon!("expand") },
+            if state.expanded { tool_icon!("parcel_collapse") } else { tool_icon!("expand") },
             if state.expanded { "Collapse the toolbar" } else { "Expand the toolbar" },
             Some(ParcelDialogMsg::Expand),
             false,

@@ -74,14 +74,14 @@ The status bar shows the cursor coordinates and buttons for the drafting aids. C
 
 | | Button | Key |
 |---|---|---|
-| <img src="images/icons/status/ortho.svg" width="20" alt=""> | Ortho Mode | F8 |
+| <img src="images/icons/status/status_ortho.svg" width="20" alt=""> | Ortho Mode | F8 |
 | <img src="images/icons/status/polar.svg" width="20" alt=""> | Polar Tracking | F10 |
 | <img src="images/icons/status/osnap.svg" width="20" alt=""> | Object Snap | F3 |
 | <img src="images/icons/status/otrack.svg" width="20" alt=""> | Object Snap Tracking | F11 |
 | <img src="images/icons/status/dyn.svg" width="20" alt=""> | Dynamic Input | F12 |
 | <img src="images/icons/status/ducs.svg" width="20" alt=""> | Dynamic UCS | F6 |
 | <img src="images/icons/status/lwt.svg" width="20" alt=""> | Show Lineweight | |
-| <img src="images/icons/status/transparency.svg" width="20" alt=""> | Show Transparency | |
+| <img src="images/icons/status/status_transparency.svg" width="20" alt=""> | Show Transparency | |
 | <img src="images/icons/status/selcycle.svg" width="20" alt=""> | Selection Cycling | Ctrl+W |
 | <img src="images/icons/status/filter.svg" width="20" alt=""> | Selection Filtering | |
 | <img src="images/icons/status/quickprops.svg" width="20" alt=""> | Quick Properties | |

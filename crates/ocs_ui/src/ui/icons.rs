@@ -41,6 +41,10 @@ pub fn builtin_icon(name: &str) -> Option<&'static [u8]> {
     if let Some(bytes) = icon_named(name) {
         return Some(bytes);
     }
+    // A path it had before it was renamed.
+    if let Some(bytes) = lookup(RENAMED, name).and_then(icon_named) {
+        return Some(bytes);
+    }
     // Another program's ID for it.
     if let Some(bytes) = lookup(other_ids::OTHER_IDS, name).and_then(icon_named) {
         return Some(bytes);
@@ -61,6 +65,7 @@ pub fn icon_path(name: &str) -> Option<&'static str> {
             .map(|index| ICON_NAMES[index].0)
     };
     exact(name)
+        .or_else(|| lookup(RENAMED, name).and_then(exact))
         .or_else(|| lookup(other_ids::OTHER_IDS, name).and_then(exact))
         .or_else(|| {
             let leaf = name.rsplit('/').next().unwrap_or(name);
@@ -90,6 +95,49 @@ fn icon_named(name: &str) -> Option<&'static [u8]> {
             .map(|(_, draw)| draw())
     })
 }
+
+/// Icons renamed so that every icon's file name is its own, by the path
+/// they had: a customization file written before still finds them.
+/// Sorted by the old path (the lookup searches it).
+static RENAMED: &[(&str, &str)] = &[
+    ("blocks/save", "blocks/block_save"),
+    ("civil/intersection", "civil/civil_intersection"),
+    ("civil/parcel/collapse", "civil/parcel/parcel_collapse"),
+    ("civil/parcel/create", "civil/parcel/parcel_create"),
+    ("civil/parcel/redo", "civil/parcel/parcel_redo"),
+    ("civil/parcel/undo", "civil/parcel/parcel_undo"),
+    ("civil/parcel/union", "civil/parcel/parcel_union"),
+    ("civil/points/angle", "civil/points/point_angle"),
+    ("civil/points/auto", "civil/points/point_auto"),
+    ("civil/points/divide", "civil/points/point_divide"),
+    ("civil/points/grid", "civil/points/point_grid"),
+    ("civil/points/group", "civil/points/point_group"),
+    ("civil/points/measure", "civil/points/point_measure"),
+    ("civil/surfaces/corridor", "civil/surfaces/terrain_corridor"),
+    ("civil/surfaces/create", "civil/surfaces/terrain_create"),
+    ("mesh/box", "mesh/mesh_box"),
+    ("mesh/cone", "mesh/mesh_cone"),
+    ("mesh/cylinder", "mesh/mesh_cylinder"),
+    ("mesh/extrude", "mesh/mesh_extrude"),
+    ("mesh/pyramid", "mesh/mesh_pyramid"),
+    ("mesh/sphere", "mesh/mesh_sphere"),
+    ("mesh/torus", "mesh/mesh_torus"),
+    ("mesh/wedge", "mesh/mesh_wedge"),
+    ("model/chamfer", "model/solid_chamfer"),
+    ("model/check", "model/solid_check"),
+    ("model/fillet", "model/solid_fillet"),
+    ("osnap/grid", "osnap/snap_grid"),
+    ("quickcalc/copy", "quickcalc/calc_copy"),
+    ("status/ortho", "status/status_ortho"),
+    ("status/transparency", "status/status_transparency"),
+    ("surface/blend", "surface/surface_blend"),
+    ("surface/extend", "surface/surface_extend"),
+    ("surface/fillet", "surface/surface_fillet"),
+    ("surface/offset", "surface/surface_offset"),
+    ("surface/trim", "surface/surface_trim"),
+    ("ui/copy", "ui/clipboard_copy"),
+    ("ui/move", "ui/drag_move"),
+];
 
 /// The icons drawn in code rather than kept as files, by the name a
 /// customization file gives them.
@@ -1532,6 +1580,20 @@ pub fn themed_redo<'a, M: 'a>(size: f32, enabled: bool) -> Element<'a, M> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every icon's file name is its own, so a customization file can name
+    /// any icon without its folder; an old path finds the renamed icon.
+    #[test]
+    fn every_icon_has_a_name_of_its_own() {
+        assert_eq!(ICON_LEAVES.len(), ICON_NAMES.len());
+        assert!(RENAMED.windows(2).all(|w| w[0].0 < w[1].0));
+        for (old, new) in RENAMED {
+            assert!(icon_named(new).is_some(), "{new}");
+            assert_eq!(icon_path(old), Some(*new));
+        }
+        assert_eq!(builtin_icon("mesh/box"), icon_named("mesh/mesh_box"));
+        assert_eq!(short_icon_name("model/union"), "union");
+    }
 
     #[test]
     fn semantic_svg_uses_multiple_theme_roles() {
