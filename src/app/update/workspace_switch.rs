@@ -159,14 +159,17 @@ impl OpenCADStudio {
         let setting = stacks
             .iter()
             .find(|s| s.id.eq_ignore_ascii_case(stack_of(side)));
+        let tall = self.dock_group_height();
         let (read, front) = palette_layout::read_side(&panels, setting.map(|s| s.active.as_str()));
         let groups: Vec<DockGroup> = read
             .into_iter()
             .filter_map(|group| {
+                // Heights as shares of the group's height.
                 let (panels, weights): (Vec<PanelId>, Vec<f32>) = group
                     .panels
                     .iter()
-                    .filter_map(|(id, weight)| Some((PanelId::from_cui_id(id)?, *weight)))
+                    .zip(group.heights(tall))
+                    .filter_map(|((id, _), height)| Some((PanelId::from_cui_id(id)?, height)))
                     .unzip();
                 let first = *panels.first()?;
                 let mut dock_group = DockGroup::single(first);
@@ -237,6 +240,16 @@ impl OpenCADStudio {
     /// see `palette_layout` for how the groups are written.
     pub(crate) fn workspace_panels_now(&self) -> Vec<WsPanel> {
         let dock = &self.dock_ui.dock;
+        // A palette's share of its group's height, written in pixels.
+        let tall = self.dock_group_height();
+        let pixels = |weight: f32, all: &[f32]| {
+            let sum: f32 = all.iter().sum();
+            if sum > 0.0 {
+                (weight / sum * tall).round().max(1.0)
+            } else {
+                tall
+            }
+        };
         // Each side's palettes where `palette_layout` writes them.
         let docked: Vec<(DockSide, Vec<(PanelId, palette_layout::PanelPos)>)> =
             [DockSide::Left, DockSide::Right]
@@ -251,7 +264,12 @@ impl OpenCADStudio {
                                 .panels
                                 .iter()
                                 .zip(&group.weights)
-                                .filter_map(|(id, w)| Some((id.cui_id()?.to_string(), *w)))
+                                .filter_map(|(id, w)| {
+                                    Some((
+                                        id.cui_id()?.to_string(),
+                                        Some(pixels(*w, &group.weights)),
+                                    ))
+                                })
                                 .collect(),
                             width: Some(dock.group_width(side, gi)),
                         })
@@ -296,7 +314,7 @@ impl OpenCADStudio {
                     panel.order = Some(pos.order);
                     panel.group = Some(pos.group);
                     panel.dock_y = Some(pos.row as f32);
-                    panel.dock_height = Some(pos.height);
+                    panel.dock_height = pos.height;
                     panel.dock_width = pos.width;
                 }
                 Some(panel)
@@ -333,6 +351,17 @@ impl OpenCADStudio {
             });
         }
         stacks
+    }
+
+    /// The height a docked group has, in pixels (a window not drawn yet
+    /// counts as a usual one).
+    fn dock_group_height(&self) -> f32 {
+        let (_, tall) = self.dock_workspace_size();
+        if tall > 0.0 {
+            tall
+        } else {
+            FLOAT_H * 2.0
+        }
     }
 
     /// How `side` shows its palettes now. An edge auto-hides by its own

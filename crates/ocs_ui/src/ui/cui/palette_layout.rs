@@ -8,12 +8,31 @@
 
 use super::workspace::WsPanel;
 
-/// One group of a side: its palettes top to bottom, each with its share of
-/// the height, and the group's width.
+/// One group of a side: its palettes top to bottom, each with its height
+/// in pixels if it has one, and the group's width.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PaletteGroup {
-    pub panels: Vec<(String, f32)>,
+    pub panels: Vec<(String, Option<f32>)>,
     pub width: Option<f32>,
+}
+
+impl PaletteGroup {
+    /// Each palette's height in a group `tall` pixels high: a palette with
+    /// a height keeps it; those without share what is left equally (all of
+    /// it when none has one).
+    pub fn heights(&self, tall: f32) -> Vec<f32> {
+        let set: f32 = self.panels.iter().filter_map(|(_, h)| *h).sum();
+        let unset = self.panels.iter().filter(|(_, h)| h.is_none()).count();
+        let share = if unset == 0 {
+            0.0
+        } else {
+            ((tall - set) / unset as f32).max(crate::ui::dock::GROUP_MIN_H)
+        };
+        self.panels
+            .iter()
+            .map(|(_, h)| h.unwrap_or(share))
+            .collect()
+    }
 }
 
 /// Where a palette of a side is written.
@@ -25,17 +44,14 @@ pub struct PanelPos {
     pub group: u32,
     /// Its place in the group (`dockyval`).
     pub row: u32,
-    /// Its share of the group's height (`dockheight`).
-    pub height: f32,
+    /// Its height in pixels (`dockheight`), if it has one.
+    pub height: Option<f32>,
     /// The group's width (`dockwidth`).
     pub width: Option<f32>,
 }
 
-fn weight(panel: &WsPanel) -> f32 {
-    panel
-        .dock_height
-        .filter(|h| h.is_finite() && *h > 0.0)
-        .unwrap_or(1.0)
+fn weight(panel: &WsPanel) -> Option<f32> {
+    panel.dock_height.filter(|h| h.is_finite() && *h > 0.0)
 }
 
 fn row(panel: &WsPanel) -> u32 {
@@ -176,11 +192,11 @@ mod tests {
     fn written_groups_read_back_the_same() {
         let groups = vec![
             PaletteGroup {
-                panels: vec![("PROPERTIES".into(), 2.0), ("LIBRARY".into(), 1.0)],
+                panels: vec![("PROPERTIES".into(), Some(500.0)), ("LIBRARY".into(), None)],
                 width: Some(300.0),
             },
             PaletteGroup {
-                panels: vec![("LAYERS".into(), 1.0)],
+                panels: vec![("LAYERS".into(), Some(300.0))],
                 width: None,
             },
         ];
@@ -191,7 +207,7 @@ mod tests {
                 order: Some(pos.order),
                 group: Some(pos.group),
                 dock_y: Some(pos.row as f32),
-                dock_height: Some(pos.height),
+                dock_height: pos.height,
                 dock_width: pos.width,
                 ..WsPanel::default()
             })
@@ -218,5 +234,16 @@ mod tests {
             vec![vec!["PROPERTIES"], vec!["LAYERS", "REPORT"]]
         );
         assert_eq!(front, 1);
+    }
+
+    /// A palette without a height shares what the others leave.
+    #[test]
+    fn palettes_without_a_height_share_what_is_left() {
+        let group = |heights: &[Option<f32>]| PaletteGroup {
+            panels: heights.iter().map(|h| ("P".to_string(), *h)).collect(),
+            width: None,
+        };
+        assert_eq!(group(&[None, None]).heights(800.0), [400.0, 400.0]);
+        assert_eq!(group(&[None, Some(300.0)]).heights(800.0), [500.0, 300.0]);
     }
 }

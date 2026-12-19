@@ -484,6 +484,8 @@ impl OpenCADStudio {
                         let Some(panel) = ew::panel_mut(w, index) else {
                             return;
                         };
+                        // A palette's positions and sizes are whole pixels.
+                        let number = number.map(f32::round);
                         match field {
                             WsField::StackId => panel.stack = text.to_uppercase(),
                             WsField::StackOrder => panel.order = text.parse().ok(),

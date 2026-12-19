@@ -665,11 +665,18 @@ fn a_workspace_tab_keeps_its_hidden_panels() {
         group: "T".into(),
         workspaces: vec![Workspace {
             ribbon_tabs: Some(vec![tab, hidden]),
+            panels: vec![crate::ui::cui::WsPanel {
+                id: "LAYERS".into(),
+                float_x: Some(300.6),
+                ..Default::default()
+            }],
             ..Workspace::named("Mine", "wsMine")
         }],
         ..CuiFile::default()
     };
     let text = super::write(&file);
+    // Positions are written in whole pixels.
+    assert!(text.contains(r#"xval="301""#), "{text}");
     let back = super::read(&text).unwrap();
     assert_eq!(
         back.workspaces[0].ribbon_tabs,

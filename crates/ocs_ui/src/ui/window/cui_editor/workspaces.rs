@@ -500,8 +500,12 @@ fn field<'a>(ctx: &Ctx<'a>, which: WsField, value: &str) -> Element<'a, Message>
         .into()
 }
 
+/// A palette's position or size, in whole pixels.
 fn num(value: Option<f32>) -> String {
-    value.map(|v| v.to_string()).unwrap_or_default()
+    value
+        .filter(|v| v.is_finite())
+        .map(|v| format!("{}", v.round() as i64))
+        .unwrap_or_default()
 }
 
 fn yes_no() -> Vec<(bool, String)> {
