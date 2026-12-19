@@ -562,6 +562,12 @@ impl OpenCADStudio {
             ) => {
                 self.ws_panel(&name, index, |p| p.display = value);
             }
+            (WsEdit::SideFront(id), Some(TreeTarget::WsSide(name, side))) => {
+                self.ws_side(&name, side, |s| s.active = id);
+            }
+            (WsEdit::SideFold(fold), Some(TreeTarget::WsSide(name, side))) => {
+                self.ws_side(&name, side, |s| s.collapse = fold.key().to_string());
+            }
             (WsEdit::PanelState(value), Some(TreeTarget::WsItem(name, WsList::Panels, index))) => {
                 self.ws_panel(&name, index, |p| {
                     p.state = value;
@@ -595,6 +601,23 @@ impl OpenCADStudio {
                 if let Some(panel) = ew::panel_mut(w, index) {
                     change(panel);
                 }
+            })
+        });
+    }
+
+    /// Change docked side `side`'s settings in workspace `name`.
+    fn ws_side(
+        &mut self,
+        name: &str,
+        side: crate::ui::cui::edit_workspace::PaletteSide,
+        change: impl FnOnce(&mut crate::ui::cui::WsStack),
+    ) {
+        let Some(stack) = side.stack() else {
+            return;
+        };
+        self.edit_cui(|user, resolved| {
+            crate::ui::cui::edit::edit_workspace(user, resolved, name, |w| {
+                change(ew::stack_mut(w, stack));
             })
         });
     }

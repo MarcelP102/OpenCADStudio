@@ -229,6 +229,8 @@ pub enum TreeTarget {
     WsEntry(usize),
     /// A list of workspace `name`.
     WsNode(String, crate::ui::cui::edit_workspace::WsList),
+    /// A side of the Palettes list of workspace `name`.
+    WsSide(String, crate::ui::cui::edit_workspace::PaletteSide),
     /// Entry `n` of a list of workspace `name`.
     WsItem(String, crate::ui::cui::edit_workspace::WsList, usize),
     /// A file of the Available tools: the main file (`None`) or a loaded

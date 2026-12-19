@@ -6,7 +6,8 @@ use iced::widget::text_input;
 use iced::Element;
 
 use super::{msg, Ctx, Dialog, Msg, Node, TitleFor, ToolDraft, TreeTarget};
-use crate::ui::cui::edit_workspace::{ref_shown, WsList};
+use crate::ui::cui::edit_workspace::{ref_shown, PaletteSide, WsList};
+use crate::ui::cui::palette_layout::SideFold;
 use crate::ui::cui::{
     ButtonSize, CuiFile, PanelState, ToolbarPos, Tristate, Workspace, WsListEntry, WsPanel,
 };
@@ -64,6 +65,10 @@ pub enum WsEdit {
     ToolbarPos(ToolbarPos),
     PanelDisplay(Tristate),
     PanelState(Option<PanelState>),
+    // A side's (the picked `WsSide`).
+    /// The palette the side shows in front, by its id.
+    SideFront(String),
+    SideFold(SideFold),
 }
 
 /// A text property of the Workspaces page.
@@ -347,6 +352,10 @@ fn list_rows<'a>(ctx: &Ctx<'a>, workspace: &'a Workspace, out: &mut Vec<Element<
         if !open {
             continue;
         }
+        if which == WsList::Panels {
+            palette_rows(ctx, workspace, out);
+            continue;
+        }
         let len = crate::ui::cui::edit_workspace::list_len(ctx.cui, workspace, which);
         for index in 0..len {
             let (label, known) = entry_label(ctx, workspace, which, index);
@@ -358,6 +367,59 @@ fn list_rows<'a>(ctx: &Ctx<'a>, workspace: &'a Workspace, out: &mut Vec<Element<
             if let Some(found) = entry_target(ctx, workspace, which, index) {
                 row = row.on_double_click(msg(Msg::Reveal(found)));
             }
+            out.push(super::tree::drop_target(ctx, row.view(), target));
+        }
+    }
+}
+
+fn side_label(side: PaletteSide) -> String {
+    match side {
+        PaletteSide::Left => crate::tr!("cui", "ws-side-left"),
+        PaletteSide::Right => crate::tr!("cui", "ws-side-right"),
+        PaletteSide::Floating => crate::tr!("cui", "ws-side-floating"),
+        PaletteSide::Unplaced => crate::tr!("cui", "ws-side-unplaced"),
+    }
+}
+
+/// The Palettes list: a node per side, its palettes A to Z.
+fn palette_rows<'a>(ctx: &Ctx<'a>, workspace: &'a Workspace, out: &mut Vec<Element<'a, Message>>) {
+    let name = workspace.name.clone();
+    let panels = crate::ui::cui::edit_workspace::panels_of(workspace);
+    for side in PaletteSide::ALL {
+        let mut items: Vec<(usize, String, bool)> = panels
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| PaletteSide::of(p) == side)
+            .map(|(index, p)| {
+                let (label, known) = panel_label(p);
+                (index, label, known)
+            })
+            .collect();
+        if items.is_empty() {
+            continue;
+        }
+        items.sort_by_key(|(_, label, _)| label.to_lowercase());
+        let key = format!("{}:{side:?}", fold_key(&name, Some(WsList::Panels)));
+        let open = ctx.state.open_ws.contains(&key);
+        out.push(
+            row_line(
+                ctx,
+                side_label(side),
+                4,
+                TreeTarget::WsSide(name.clone(), side),
+            )
+            .fold(open, edit(WsEdit::Fold(key)))
+            .view(),
+        );
+        if !open {
+            continue;
+        }
+        for (index, label, known) in items {
+            let shown = ref_shown(ctx.cui, workspace, WsList::Panels, index);
+            let target = TreeTarget::WsItem(name.clone(), WsList::Panels, index);
+            let row = row_line(ctx, label, 5, target.clone())
+                .shown(shown)
+                .muted(!known || !shown);
             out.push(super::tree::drop_target(ctx, row.view(), target));
         }
     }
@@ -552,6 +614,10 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
                 Some(workspace) => workspace_props(ctx, entry, workspace),
                 None => Vec::new(),
             },
+            None => Vec::new(),
+        },
+        Some(TreeTarget::WsSide(name, side)) => match ctx.cui.workspace(name) {
+            Some(workspace) => side_props(ctx, workspace, *side),
             None => Vec::new(),
         },
         Some(TreeTarget::WsNode(_, WsList::Panels)) => {
@@ -850,8 +916,75 @@ fn item_props<'a>(
     }
 }
 
+/// A docked side's settings: the palette in front and how it shows.
+fn side_props<'a>(
+    ctx: &Ctx<'a>,
+    workspace: &Workspace,
+    side: PaletteSide,
+) -> Vec<Element<'a, Message>> {
+    let Some(stack) = side.stack() else {
+        return Vec::new();
+    };
+    let setting = workspace
+        .stacks
+        .iter()
+        .find(|s| s.id.eq_ignore_ascii_case(stack));
+    let active = setting.map(|s| s.active.clone()).unwrap_or_default();
+    let fold = setting.map_or(SideFold::Open, |s| SideFold::from_key(&s.collapse));
+    let mut palettes: Vec<(String, String)> = crate::ui::cui::edit_workspace::panels_of(workspace)
+        .iter()
+        .filter(|p| {
+            PaletteSide::of(p) == side && crate::ui::dock::PanelId::from_cui_id(&p.id).is_some()
+        })
+        .map(|p| (p.id.clone(), panel_label(p).0))
+        .collect();
+    palettes.sort_by_key(|(_, label)| label.to_lowercase());
+    let at = palettes
+        .iter()
+        .position(|(id, _)| id.eq_ignore_ascii_case(&active))
+        .unwrap_or(0);
+    let ids: Vec<String> = palettes.iter().map(|(id, _)| id.clone()).collect();
+    let labeled = palettes
+        .into_iter()
+        .enumerate()
+        .map(|(i, (_, label))| (i, label))
+        .collect();
+    let folds = vec![
+        (SideFold::Open, crate::tr!("cui", "ws-fold-open")),
+        (SideFold::Folded, crate::tr!("cui", "ws-fold-folded")),
+        (SideFold::AutoHide, crate::tr!("cui", "ws-fold-auto")),
+    ];
+    vec![
+        kit::form::section(crate::tr!("cui", "ws-head-side")),
+        grey(crate::tr!("cui", "ws-prop-id"), stack),
+        kit::form::row(
+            crate::tr!("cui", "ws-side-front"),
+            select(ctx, "ws-side-front", at, labeled, move |i| {
+                WsEdit::SideFront(ids.get(i).cloned().unwrap_or_default())
+            }),
+        ),
+        kit::form::row(
+            crate::tr!("cui", "ws-side-fold"),
+            select(ctx, "ws-side-fold", fold, folds, WsEdit::SideFold),
+        ),
+    ]
+}
+
 fn panel_props<'a>(ctx: &Ctx<'a>, panel: &WsPanel) -> Vec<Element<'a, Message>> {
-    let (title, _) = panel_label(panel);
+    let (title, known) = panel_label(panel);
+    // A palette OCS does not have: shown as the file has it, not edited.
+    if !known {
+        return vec![
+            kit::form::section(crate::tr!("cui", "ws-head-panel")),
+            grey(crate::tr!("cui", "ws-prop-id"), &panel.id),
+            grey(crate::tr!("cui", "ws-prop-title"), &title),
+            grey(
+                crate::tr!("cui", "ws-prop-display"),
+                panel.display.yes_no_key(),
+            ),
+            grey(crate::tr!("cui", "ws-stack-id"), &panel.stack),
+        ];
+    }
     let displays = vec![
         (Tristate::On, crate::tr!("cui", "ws-show")),
         (Tristate::Off, crate::tr!("cui", "ws-hide")),

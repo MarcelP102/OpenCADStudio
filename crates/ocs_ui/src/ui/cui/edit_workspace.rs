@@ -5,7 +5,7 @@
 
 use super::command::{self, CommandDef};
 use super::edit::{edit_workspace, unique, EditError};
-use super::workspace::{new_workspace_id, WsListEntry, WsPanel, WsRef};
+use super::workspace::{new_workspace_id, PanelState, WsListEntry, WsPanel, WsRef, WsStack};
 use super::{CuiFile, Tool, Workspace, WorkspaceToolbar};
 
 /// A list inside a workspace.
@@ -26,6 +26,63 @@ impl WsList {
         WsList::Ribbon,
         WsList::OnSwitch,
     ];
+}
+
+/// Where a palette of a workspace is, as the Workspaces page lists them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PaletteSide {
+    Left,
+    Right,
+    Floating,
+    /// Left as it is, or at a place OCS has no dock for (top, bottom).
+    Unplaced,
+}
+
+impl PaletteSide {
+    pub const ALL: [PaletteSide; 4] = [
+        PaletteSide::Left,
+        PaletteSide::Right,
+        PaletteSide::Floating,
+        PaletteSide::Unplaced,
+    ];
+
+    pub fn of(panel: &WsPanel) -> PaletteSide {
+        match panel.state {
+            Some(PanelState::Left) => PaletteSide::Left,
+            Some(PanelState::Right) => PaletteSide::Right,
+            Some(PanelState::Floating) => PaletteSide::Floating,
+            _ => PaletteSide::Unplaced,
+        }
+    }
+
+    /// The side's stack (`LDOCK`, `RDOCK`); none for the others.
+    pub fn stack(self) -> Option<&'static str> {
+        match self {
+            PaletteSide::Left => Some("LDOCK"),
+            PaletteSide::Right => Some("RDOCK"),
+            _ => None,
+        }
+    }
+}
+
+/// Workspace `workspace`'s settings of stack `id`, a new entry when it has
+/// none.
+pub fn stack_mut<'a>(workspace: &'a mut Workspace, id: &str) -> &'a mut WsStack {
+    let at = match workspace
+        .stacks
+        .iter()
+        .position(|s| s.id.eq_ignore_ascii_case(id))
+    {
+        Some(at) => at,
+        None => {
+            workspace.stacks.push(WsStack {
+                id: id.to_string(),
+                ..WsStack::default()
+            });
+            workspace.stacks.len() - 1
+        }
+    };
+    &mut workspace.stacks[at]
 }
 
 /// Change the switch list with `change`; the user's file gets the list in

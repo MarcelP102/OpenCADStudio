@@ -238,6 +238,7 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
         | TreeTarget::RibbonNode(..)
         | TreeTarget::WsEntry(_)
         | TreeTarget::WsNode(..)
+        | TreeTarget::WsSide(..)
         | TreeTarget::WsItem(..) => Vec::new(),
     }
 }
