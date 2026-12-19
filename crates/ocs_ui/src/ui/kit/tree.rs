@@ -118,7 +118,8 @@ impl<'a> TreeRow<'a> {
         self
     }
 
-    /// Send `message` on a double-click.
+    /// Send `message` on a double-click; without one, a double-click on a
+    /// row with a fold caret folds it.
     pub fn on_double_click(mut self, message: Message) -> Self {
         self.on_double_click = Some(message);
         self
@@ -154,6 +155,9 @@ impl<'a> TreeRow<'a> {
                 },
             })
         });
+        let double_click = self
+            .on_double_click
+            .or_else(|| self.fold.as_ref().map(|(_, toggle)| toggle.clone()));
         let mut cells = row![Space::new().width(f32::from(self.depth) * km::INDENT)]
             .spacing(0)
             .align_y(iced::Center)
@@ -249,7 +253,7 @@ impl<'a> TreeRow<'a> {
                 .on_press(m)
                 .interaction(iced::mouse::Interaction::Pointer);
         }
-        if let Some(m) = self.on_double_click {
+        if let Some(m) = double_click {
             area = area.on_double_click(m);
         }
         if let Some(m) = self.on_right_press {

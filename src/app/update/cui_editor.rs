@@ -1033,6 +1033,16 @@ impl OpenCADStudio {
         state.tree_menu = None;
         let _ = self.update_cui_node(Msg::Node(node));
         let _ = self.update_cui_node(select);
+        // Revealed, a tab or panel opens too (a click only picks it).
+        use crate::ui::window::cui_editor::ribbon::{panel_key, tab_key};
+        let own = match &target {
+            TreeTarget::RibbonTab(alias) => Some(tab_key(alias)),
+            TreeTarget::RibbonPanel(alias) => Some(panel_key(alias)),
+            _ => None,
+        };
+        if let (Some(key), Some(state)) = (own, self.cui_editor.as_mut()) {
+            state.open_ribbon.insert(key);
+        }
         // The opened row may be below the tree's view.
         crate::ui::kit::reveal_picked(crate::ui::window::cui_editor::tree::TREE_ID)
     }

@@ -838,7 +838,24 @@ impl OpenCADStudio {
         }
         let picked = self.ribbon_pick();
         match edit {
-            RibbonEdit::Select(target) => self.set_ribbon_pick(Some(target)),
+            RibbonEdit::Select(target) => {
+                // A click picks a tab or panel; only its triangle or a
+                // double click opens it.
+                let own = match &target {
+                    TreeTarget::RibbonTab(alias) => Some(tab_key(alias)),
+                    TreeTarget::RibbonPanel(alias) => Some(panel_key(alias)),
+                    _ => None,
+                };
+                let shut = own.filter(|key| {
+                    self.cui_editor
+                        .as_ref()
+                        .is_some_and(|s| !s.open_ribbon.contains(key))
+                });
+                self.set_ribbon_pick(Some(target));
+                if let (Some(key), Some(state)) = (shut, self.cui_editor.as_mut()) {
+                    state.open_ribbon.remove(&key);
+                }
+            }
             RibbonEdit::Fold(key) => {
                 if let Some(state) = self.cui_editor.as_mut() {
                     if !state.open_ribbon.remove(&key) {

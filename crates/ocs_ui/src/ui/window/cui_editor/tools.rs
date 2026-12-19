@@ -124,8 +124,7 @@ pub fn pick_rows<'a>(
         out.push(
             ctx.row(name)
                 .depth(1)
-                .fold(open, msg(Msg::FoldToolbox(key.clone())))
-                .on_press(msg(Msg::FoldToolbox(key)))
+                .fold(open, msg(Msg::FoldToolbox(key)))
                 .view(),
         );
         if !open {
@@ -148,8 +147,7 @@ pub fn pick_rows<'a>(
             out.push(
                 ctx.row(toolbox_title(&ctx.partials, name))
                     .depth(2)
-                    .fold(open, msg(Msg::FoldToolbox(key.clone())))
-                    .on_press(msg(Msg::FoldToolbox(key)))
+                    .fold(open, msg(Msg::FoldToolbox(key)))
                     .view(),
             );
             if open {
@@ -413,7 +411,6 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 .row(crate::tr!("cui", "controls"))
                 .depth(1)
                 .fold(*open, msg(Msg::FoldToolbox(CONTROLS_KEY.to_string())))
-                .on_press(msg(Msg::FoldToolbox(CONTROLS_KEY.to_string())))
                 .view(),
             Entry::Control(kind) => ctx
                 .row(super::tree::control_name(*kind))
