@@ -112,12 +112,15 @@ impl OpenCADStudio {
                 .map_err(|refused| crate::i18n::plain(refused.text())),
             Some(Err(error)) => Err(error),
         };
-        // Picked in Tool Image: it shows there, until OK.
-        if let (Ok(file), Some(Dialog::Picture(draft))) = (
-            &stored,
-            self.cui_editor.as_mut().and_then(|s| s.dialog.as_mut()),
-        ) {
-            draft.take_file(large, file.clone());
+        // Picked in Tool Image: it shows there, until OK; a refused file
+        // says why on the picture page.
+        if let Some(Dialog::Picture(draft)) =
+            self.cui_editor.as_mut().and_then(|s| s.dialog.as_mut())
+        {
+            match &stored {
+                Ok(file) => draft.take_file(large, file.clone()),
+                Err(error) => draft.refused = Some(error.clone()),
+            }
             return;
         }
         match stored {

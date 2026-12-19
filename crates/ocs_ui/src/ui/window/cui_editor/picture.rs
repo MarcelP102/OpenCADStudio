@@ -56,6 +56,9 @@ pub struct PicDraft {
     /// Opened for a split button's own picture: panel alias, row path and
     /// place in the row. OK gives the split its picture, not a command.
     pub split: Option<(String, Vec<usize>, usize)>,
+    /// Why the last picture file picked was refused, shown on the
+    /// picture page until another one is taken.
+    pub refused: Option<String>,
 }
 
 /// An edit of the window.
@@ -87,6 +90,7 @@ impl PicDraft {
             text: String::new(),
             back: None,
             split: None,
+            refused: None,
         };
         match small.or(large) {
             Some(Image::Builtin(name)) => {
@@ -138,6 +142,7 @@ impl PicDraft {
     /// A picture file was picked (kept as `file`) for the small or the
     /// `large` one; in one-file mode it is both.
     pub fn take_file(&mut self, large: bool, file: String) {
+        self.refused = None;
         if large && self.two && self.back.is_none() {
             self.large = file;
         } else {
@@ -341,8 +346,10 @@ fn cell<'a>(name: &'static str, on: bool) -> Element<'a, Message> {
 /// One picture file for both sizes, or a small and a large one, each with
 /// its preview and "…".
 fn file_view<'a>(draft: &PicDraft) -> Element<'a, Message> {
+    let refused = || draft.refused.clone().map(|why| kit::form::hint(why, true));
     if draft.back.is_some() {
         let mut parts = vec![file_row(&draft.small, false)];
+        parts.extend(refused());
         if cfg!(target_arch = "wasm32") {
             parts.push(kit::form::hint(crate::tr!("cui", "pic-no-files"), true));
         }
@@ -368,6 +375,7 @@ fn file_view<'a>(draft: &PicDraft) -> Element<'a, Message> {
     } else {
         parts.push(file_row(&draft.small, false));
     }
+    parts.extend(refused());
     if cfg!(target_arch = "wasm32") {
         parts.push(kit::form::hint(crate::tr!("cui", "pic-no-files"), true));
     }
