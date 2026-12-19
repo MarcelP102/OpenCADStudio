@@ -85,12 +85,6 @@ pub(super) fn command_props<'a>(
     let changed = |now: &str, was: fn(&crate::ui::cui::command::CommandDef) -> String| {
         then.is_none_or(|then| was(then) != now)
     };
-    let used = crate::ui::cui::command::places_of(ctx.cui, id);
-    let used = if used.is_empty() {
-        crate::tr!("cui", "used-nowhere")
-    } else {
-        used.join(", ")
-    };
     let mut out = vec![
         kit::form::section(title),
         kit::form::row_marked(
@@ -132,7 +126,7 @@ pub(super) fn command_props<'a>(
             changed(&large, |c| image_text(&c.large)),
         ));
     }
-    out.push(read_only(crate::tr!("cui", "used-in"), &used));
+    out.push(used_in(ctx, id));
     let mut buttons: Vec<Element<'a, Message>> = Vec::new();
     if edited {
         buttons.push(kit::form::button(
@@ -540,6 +534,95 @@ fn shortcut_menu_props<'a>(
 
 pub(super) fn element_id<'a>(id: &str) -> Element<'a, Message> {
     read_only(crate::tr!("cui", "prop-element-id"), id)
+}
+
+/// Where a command is used: each place by its name and kind; a double
+/// click on one opens it on its page, its item picked.
+fn used_in<'a>(ctx: &Ctx<'a>, id: &str) -> Element<'a, Message> {
+    use crate::ui::cui::command::{uses_of, PlaceAt, PlaceKind};
+    use crate::ui::cui::ribbon::Part;
+    let places = uses_of(ctx.cui, id);
+    if places.is_empty() {
+        return read_only(
+            crate::tr!("cui", "used-in"),
+            &crate::tr!("cui", "used-nowhere"),
+        );
+    }
+    let chips: Vec<Element<'a, Message>> = places
+        .into_iter()
+        .map(|place| {
+            let label = match place.kind {
+                PlaceKind::Toolbar => crate::tr!("cui", "place-toolbar", name = place.title),
+                PlaceKind::Qat => place.title,
+                PlaceKind::RibbonPanel => crate::tr!("cui", "place-panel", name = place.title),
+                PlaceKind::Menu => crate::tr!("cui", "place-menu", name = place.title),
+                PlaceKind::ShortcutMenu => {
+                    let alias = match &place.at {
+                        PlaceAt::Menu(alias, _) => alias.as_str(),
+                        _ => "",
+                    };
+                    let name = ctx
+                        .cui
+                        .shortcut_menu(alias)
+                        .map_or(place.title, super::tree::shortcut_title);
+                    crate::tr!("cui", "place-shortcut-menu", name = name)
+                }
+            };
+            let target = match place.at {
+                PlaceAt::Toolbar(alias, index) => TreeTarget::ToolbarItem(alias, index),
+                PlaceAt::Qat(index) => TreeTarget::QatItem(index),
+                PlaceAt::Panel(alias, path, index, entry) => TreeTarget::PanelPart(
+                    alias,
+                    match entry {
+                        Some(entry) => Part::Entry(path, index, entry),
+                        None => Part::Item(path, index),
+                    },
+                ),
+                PlaceAt::Menu(alias, path) => TreeTarget::Menu((alias, path)),
+            };
+            place_chip(label, target)
+        })
+        .collect();
+    kit::form::row(
+        crate::tr!("cui", "used-in"),
+        iced::widget::container(
+            iced::widget::Row::with_children(chips)
+                .spacing(km::FORM_TILE_GAP)
+                .wrap()
+                .vertical_spacing(km::FORM_TILE_GAP),
+        )
+        .width(Length::Fill)
+        .padding([2, 4])
+        .style(super::well_style)
+        .into(),
+    )
+}
+
+/// One place of [`used_in`]: lit under the pointer, opened by a double
+/// click.
+fn place_chip<'a>(label: String, target: TreeTarget) -> Element<'a, Message> {
+    use crate::ui::style::chrome;
+    let chip = |lit: bool| {
+        iced::widget::container(iced::widget::text(label.clone()).size(ui_text::UI))
+            .padding([0, 6])
+            .style(move |theme: &iced::Theme| iced::widget::container::Style {
+                background: Some(iced::Background::Color(if lit {
+                    chrome::hover(theme)
+                } else {
+                    chrome::row_selected_inactive(theme)
+                })),
+                border: iced::Border {
+                    radius: 3.0.into(),
+                    ..Default::default()
+                },
+                text_color: Some(chrome::text(theme)),
+                ..Default::default()
+            })
+    };
+    iced::widget::mouse_area(iced::widget::hover(chip(false), chip(true)))
+        .on_double_click(msg(Msg::Reveal(target)))
+        .interaction(iced::mouse::Interaction::Pointer)
+        .into()
 }
 
 pub(super) fn read_only<'a>(name: String, value: &str) -> Element<'a, Message> {

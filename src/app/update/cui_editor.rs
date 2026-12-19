@@ -1053,7 +1053,26 @@ impl OpenCADStudio {
         use crate::ui::window::cui_editor::ribbon::RibbonEdit;
         let (node, select) = match &target {
             TreeTarget::Toolbar(alias) => (Node::Toolbars, Msg::SelectToolbar(alias.clone())),
-            TreeTarget::Menu(path) => (Node::Menus, Msg::SelectMenu(path.clone())),
+            TreeTarget::ToolbarItem(alias, index) => {
+                state.open.insert(alias.clone());
+                (Node::Toolbars, Msg::SelectItem(alias.clone(), *index))
+            }
+            TreeTarget::QatItem(index) => (Node::Qat, Msg::SelectQat(*index)),
+            TreeTarget::Menu((top, path)) => {
+                // Its menu and the submenus it is in open.
+                for depth in 0..path.len() {
+                    let parent: Vec<String> = path[..depth].iter().map(usize::to_string).collect();
+                    state
+                        .open_menus
+                        .insert(format!("{top}/{}", parent.join("/")));
+                }
+                let node = if self.cui.resolved().menu(top).is_some() {
+                    Node::Menus
+                } else {
+                    Node::ShortcutMenus
+                };
+                (node, Msg::SelectMenu((top.clone(), path.clone())))
+            }
             TreeTarget::RibbonTab(_) => (
                 Node::RibbonTabs,
                 Msg::Ribbon(RibbonEdit::Select(target.clone())),
@@ -1062,6 +1081,25 @@ impl OpenCADStudio {
                 Node::RibbonPanels,
                 Msg::Ribbon(RibbonEdit::Select(target.clone())),
             ),
+            TreeTarget::PanelPart(alias, part) => {
+                // Its panel opens, and the rows it is in (open until
+                // folded shut).
+                use crate::ui::cui::ribbon::Part;
+                use crate::ui::window::cui_editor::ribbon::row_key;
+                let path = match part {
+                    Part::Row(path) | Part::Item(path, _) | Part::Entry(path, ..) => {
+                        path.as_slice()
+                    }
+                    Part::Launcher | Part::Slideout => &[],
+                };
+                for depth in 1..=path.len() {
+                    state.open_ribbon.remove(&row_key(alias, &path[..depth]));
+                }
+                (
+                    Node::RibbonPanels,
+                    Msg::Ribbon(RibbonEdit::Select(target.clone())),
+                )
+            }
             _ => return Task::none(),
         };
         state.tree_menu = None;
@@ -1071,7 +1109,9 @@ impl OpenCADStudio {
         use crate::ui::window::cui_editor::ribbon::{panel_key, tab_key};
         let own = match &target {
             TreeTarget::RibbonTab(alias) => Some(tab_key(alias)),
-            TreeTarget::RibbonPanel(alias) => Some(panel_key(alias)),
+            TreeTarget::RibbonPanel(alias) | TreeTarget::PanelPart(alias, _) => {
+                Some(panel_key(alias))
+            }
             _ => None,
         };
         if let (Some(key), Some(state)) = (own, self.cui_editor.as_mut()) {

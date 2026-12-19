@@ -1107,6 +1107,63 @@ mod commands {
         assert_eq!(button.small, Some(Image::Builtin("mine".into())));
         assert!(places_of(resolved, "open").len() >= 3);
     }
+
+    /// Each place a command is in says what it is, and points at the
+    /// button or item there that runs it.
+    #[test]
+    fn a_command_s_places_say_what_they_are_and_where() {
+        use super::super::command::{uses_of, PlaceAt, PlaceKind};
+        use super::super::ribbon::{row_at, PanelItem, SplitEntry};
+        let file = main_cui();
+        let places = uses_of(file, "union");
+        let kinds: Vec<PlaceKind> = places.iter().map(|p| p.kind).collect();
+        assert!(kinds.contains(&PlaceKind::Toolbar), "{kinds:?}");
+        assert!(kinds.contains(&PlaceKind::RibbonPanel), "{kinds:?}");
+        for place in &places {
+            let tool = match &place.at {
+                PlaceAt::Toolbar(alias, index) => match &file.toolbar(alias).unwrap().items[*index]
+                {
+                    ToolbarItem::Tool(tool) => tool.clone(),
+                    other => panic!("{other:?}"),
+                },
+                PlaceAt::Panel(alias, path, index, entry) => {
+                    let panel = file
+                        .ribbon_panels
+                        .iter()
+                        .find(|p| &p.alias == alias)
+                        .unwrap();
+                    match (&row_at(&panel.rows, path).unwrap().items[*index], entry) {
+                        (PanelItem::Button { tool, .. }, None) => tool.clone(),
+                        (PanelItem::Split(split), Some(entry)) => match &split.entries()[*entry] {
+                            SplitEntry::Tool(tool) => tool.clone(),
+                            SplitEntry::Separator => panic!("a separator"),
+                        },
+                        other => panic!("{other:?}"),
+                    }
+                }
+                PlaceAt::Menu(alias, path) => {
+                    let menu = file
+                        .menu(alias)
+                        .or_else(|| file.shortcut_menu(alias))
+                        .unwrap();
+                    let mut items = &menu.items;
+                    let (last, parents) = path.split_last().unwrap();
+                    for index in parents {
+                        let MenuItem::Sub(sub) = &items[*index] else {
+                            panic!("a submenu")
+                        };
+                        items = &sub.items;
+                    }
+                    let MenuItem::Item(tool) = &items[*last] else {
+                        panic!("an item")
+                    };
+                    tool.clone()
+                }
+                PlaceAt::Qat(_) => continue,
+            };
+            assert!(tool.cmd.eq_ignore_ascii_case("union"), "{place:?}");
+        }
+    }
 }
 
 mod shortcut_menus {

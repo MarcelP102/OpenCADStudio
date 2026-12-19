@@ -569,6 +569,48 @@ mod tests {
             .contains(&crate::ui::window::cui_editor::tools::box_key(&toolbox)));
     }
 
+    /// A double click on a place under Used in opens it on its page with
+    /// the command's item there picked: a toolbar's, a menu's, a panel's.
+    #[test]
+    fn a_place_a_command_is_used_in_opens_on_its_page() {
+        use crate::ui::cui::command::{uses_of, PlaceAt};
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = open();
+        let places = uses_of(app.cui.resolved(), "union");
+        for place in places {
+            let target = match place.at.clone() {
+                PlaceAt::Toolbar(alias, index) => TreeTarget::ToolbarItem(alias, index),
+                PlaceAt::Menu(alias, path) => TreeTarget::Menu((alias, path)),
+                PlaceAt::Panel(alias, path, index, None) => {
+                    TreeTarget::PanelPart(alias, crate::ui::cui::ribbon::Part::Item(path, index))
+                }
+                _ => continue,
+            };
+            editor(&mut app, Msg::Reveal(target.clone()));
+            let state = app.cui_editor.as_ref().unwrap();
+            match &place.at {
+                PlaceAt::Toolbar(alias, index) => {
+                    assert_eq!(state.node, Node::Toolbars);
+                    assert_eq!(state.toolbar.as_deref(), Some(alias.as_str()));
+                    assert_eq!(state.item, Some(*index));
+                    assert!(state.open.contains(alias));
+                }
+                PlaceAt::Menu(alias, path) => {
+                    assert_eq!(state.node, Node::Menus);
+                    assert_eq!(state.menu, Some((alias.clone(), path.clone())));
+                }
+                PlaceAt::Panel(alias, ..) => {
+                    assert_eq!(state.node, Node::RibbonPanels);
+                    assert_eq!(state.ribbon_pick.as_ref(), Some(&target));
+                    assert!(state
+                        .open_ribbon
+                        .contains(&crate::ui::window::cui_editor::ribbon::panel_key(alias)));
+                }
+                PlaceAt::Qat(_) => {}
+            }
+        }
+    }
+
     /// A command picked in the Command List and let go on a toolbar is
     /// placed there referring to that command, not a copy.
     #[test]

@@ -334,53 +334,148 @@ fn resolve_with(file: &mut CuiFile, base: &[CommandDef]) {
     file.commands = own;
 }
 
-/// Where a command is used: one line per place, as the properties list it.
-pub fn places_of(file: &CuiFile, id: &str) -> Vec<String> {
+/// What kind of place uses a command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaceKind {
+    Toolbar,
+    Qat,
+    RibbonPanel,
+    Menu,
+    ShortcutMenu,
+}
+
+/// Where in it the command is: the first of its buttons or items there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlaceAt {
+    /// Item `.1` of the toolbar with alias `.0`.
+    Toolbar(String, usize),
+    Qat(usize),
+    /// In the panel with alias `.0`: item `.2` of the row at path `.1`,
+    /// and entry `.3` of it when it is a split button.
+    Panel(String, Vec<usize>, usize, Option<usize>),
+    /// The item at path `.1` in the menu (or shortcut menu) with alias `.0`.
+    Menu(String, Vec<usize>),
+}
+
+/// A place that uses a command.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Place {
+    pub kind: PlaceKind,
+    pub title: String,
+    pub at: PlaceAt,
+}
+
+/// Where a command is used: once per toolbar, panel or menu that has it.
+pub fn uses_of(file: &CuiFile, id: &str) -> Vec<Place> {
     let mut out = Vec::new();
     let uses = |tool: &Tool| tool.cmd.eq_ignore_ascii_case(id);
     let title = crate::ui::toolbars::button::title;
     for toolbar in &file.toolbars {
-        for item in &toolbar.items {
-            if matches!(item, ToolbarItem::Tool(tool) if uses(tool)) {
-                out.push(title(&toolbar.title));
-            }
+        let first = toolbar
+            .items
+            .iter()
+            .position(|item| matches!(item, ToolbarItem::Tool(tool) if uses(tool)));
+        if let Some(index) = first {
+            out.push(Place {
+                kind: PlaceKind::Toolbar,
+                title: title(&toolbar.title),
+                at: PlaceAt::Toolbar(toolbar.alias.clone(), index),
+            });
         }
     }
     if let Some(qat) = &file.qat {
-        if qat
+        let first = qat
             .items
             .iter()
-            .any(|i| matches!(i, ToolbarItem::Tool(t) if uses(t)))
-        {
-            out.push(crate::tr!("cui", "node-qat"));
+            .position(|i| matches!(i, ToolbarItem::Tool(t) if uses(t)));
+        if let Some(index) = first {
+            out.push(Place {
+                kind: PlaceKind::Qat,
+                title: crate::tr!("cui", "node-qat"),
+                at: PlaceAt::Qat(index),
+            });
         }
     }
-    fn in_rows(rows: &[PanelRow], uses: &dyn Fn(&Tool) -> bool) -> bool {
-        rows.iter().flat_map(|r| &r.items).any(|item| match item {
-            PanelItem::Button { tool, .. } => uses(tool),
-            PanelItem::Split(split) => split.tools.iter().any(uses),
-            PanelItem::SubPanel(sub) => in_rows(sub, uses),
-            _ => false,
-        })
+    /// The row path, item and split entry of the first use in `rows`,
+    /// whose paths start with `prefix` and count from `first`.
+    fn in_rows(
+        rows: &[PanelRow],
+        prefix: &[usize],
+        first: usize,
+        uses: &dyn Fn(&Tool) -> bool,
+    ) -> Option<(Vec<usize>, usize, Option<usize>)> {
+        for (offset, row) in rows.iter().enumerate() {
+            let mut path = prefix.to_vec();
+            path.push(first + offset);
+            for (index, item) in row.items.iter().enumerate() {
+                let found = match item {
+                    PanelItem::Button { tool, .. } if uses(tool) => {
+                        Some((path.clone(), index, None))
+                    }
+                    PanelItem::Split(split) => split
+                        .entries()
+                        .iter()
+                        .position(|e| matches!(e, super::ribbon::SplitEntry::Tool(t) if uses(t)))
+                        .map(|entry| (path.clone(), index, Some(entry))),
+                    PanelItem::SubPanel(sub) => {
+                        let mut inner = path.clone();
+                        inner.push(index);
+                        in_rows(sub, &inner, 0, uses)
+                    }
+                    _ => None,
+                };
+                if found.is_some() {
+                    return found;
+                }
+            }
+        }
+        None
     }
     for panel in &file.ribbon_panels {
-        if in_rows(&panel.rows, &uses) {
-            out.push(panel.title.clone());
+        if let Some((path, index, entry)) = in_rows(&panel.rows, &[], 0, &uses) {
+            out.push(Place {
+                kind: PlaceKind::RibbonPanel,
+                title: panel.title.clone(),
+                at: PlaceAt::Panel(panel.alias.clone(), path, index, entry),
+            });
         }
     }
-    fn in_menu(items: &[MenuItem], uses: &dyn Fn(&Tool) -> bool) -> bool {
-        items.iter().any(|item| match item {
-            MenuItem::Item(tool) => uses(tool),
-            MenuItem::Sub(sub) => in_menu(&sub.items, uses),
-            MenuItem::Separator | MenuItem::Kept(_) => false,
-        })
+    fn in_menu(items: &[MenuItem], uses: &dyn Fn(&Tool) -> bool) -> Option<Vec<usize>> {
+        items
+            .iter()
+            .enumerate()
+            .find_map(|(index, item)| match item {
+                MenuItem::Item(tool) if uses(tool) => Some(vec![index]),
+                MenuItem::Sub(sub) => in_menu(&sub.items, uses).map(|mut path| {
+                    path.insert(0, index);
+                    path
+                }),
+                _ => None,
+            })
     }
-    for menu in file.menus.iter().chain(&file.shortcut_menus) {
-        if in_menu(&menu.items, &uses) {
-            out.push(crate::ui::menu_bar::shown_title(&menu.title));
+    let menus = file.menus.iter().map(|m| (m, PlaceKind::Menu));
+    let shortcut = file
+        .shortcut_menus
+        .iter()
+        .map(|m| (m, PlaceKind::ShortcutMenu));
+    for (menu, kind) in menus.chain(shortcut) {
+        if let Some(path) = in_menu(&menu.items, &uses) {
+            out.push(Place {
+                kind,
+                title: crate::ui::menu_bar::shown_title(&menu.title),
+                at: PlaceAt::Menu(menu.alias.clone(), path),
+            });
         }
     }
     out
+}
+
+/// Where a command is used: one name per place, as [`uses_of`] finds them.
+pub fn places_of(file: &CuiFile, id: &str) -> Vec<String> {
+    uses_of(file, id)
+        .into_iter()
+        .map(|place| place.title)
+        .collect()
 }
 
 /// The commands of `file` the user typed a name for or gave a picture of
