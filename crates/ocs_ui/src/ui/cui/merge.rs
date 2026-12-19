@@ -521,6 +521,11 @@ pub fn prefixed(partial: &CuiFile) -> CuiFile {
             if own_tab(&tab.id) {
                 tab.id = group_alias(group, &tab.id);
             }
+            for panel in &mut tab.panels {
+                if own_panel(&panel.id) {
+                    panel.id = group_alias(group, &panel.id);
+                }
+            }
         }
     }
     for panel in &mut out.ribbon_panels {

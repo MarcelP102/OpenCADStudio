@@ -620,11 +620,22 @@ mod tests {
         let serialized = serde_json::to_string(&original).expect("serialize config");
         // The fields sit directly in the ribbon section.
         let value: serde_json::Value = serde_json::from_str(&serialized).expect("json");
-        assert_eq!(value["ribbon"]["hidden_tabs"][0], "manage");
         assert_eq!(value["ribbon"]["minimize"], "PanelTitles");
         assert_eq!(value["ribbon"]["search_expanded"], false);
-        let restored: AppConfig = serde_json::from_str(&serialized).expect("deserialize config");
+        // Hidden tabs and panels and the panel order live in the
+        // customization file now: read from an older file, not written.
+        for field in ["hidden_tabs", "hidden_panels", "panel_order"] {
+            assert!(value["ribbon"].get(field).is_none(), "{field}");
+        }
+        let mut restored: AppConfig =
+            serde_json::from_str(&serialized).expect("deserialize config");
+        restored.ribbon.layout.hidden_tabs = original.ribbon.layout.hidden_tabs.clone();
+        restored.ribbon.layout.hidden_panels = original.ribbon.layout.hidden_panels.clone();
+        restored.ribbon.layout.panel_order = original.ribbon.layout.panel_order.clone();
         assert!(restored.ribbon == original.ribbon);
+        let old: AppConfig =
+            serde_json::from_str(r#"{"ribbon":{"hidden_tabs":["manage"]}}"#).expect("old");
+        assert!(old.ribbon.layout.hidden_tabs.contains("manage"));
     }
 
     #[test]

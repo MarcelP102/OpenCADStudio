@@ -649,3 +649,31 @@ fn tab_rules_controls_and_button_key_tips_read_back() {
         assert_eq!(split.map(|s| s.keytip.as_str()), Some("SP"));
     }
 }
+
+/// A workspace's ribbon tab names the panels it hides; they read back.
+#[test]
+fn a_workspace_tab_keeps_its_hidden_panels() {
+    use crate::ui::cui::{CuiFile, Workspace, WsRef};
+    let mut tab = WsRef::new("rtDraw");
+    tab.panels.push(WsRef {
+        display: false,
+        ..WsRef::new("rpDrawModify")
+    });
+    let mut hidden = WsRef::new("rtManage");
+    hidden.display = false;
+    let file = CuiFile {
+        group: "T".into(),
+        workspaces: vec![Workspace {
+            ribbon_tabs: Some(vec![tab, hidden]),
+            ..Workspace::named("Mine", "wsMine")
+        }],
+        ..CuiFile::default()
+    };
+    let text = super::write(&file);
+    let back = super::read(&text).unwrap();
+    assert_eq!(
+        back.workspaces[0].ribbon_tabs,
+        file.workspaces[0].ribbon_tabs
+    );
+    assert_eq!(super::write(&back), text);
+}

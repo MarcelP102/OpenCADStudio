@@ -33,6 +33,29 @@ fn own_panel<'u>(
     user.ribbon_panels.last_mut().ok_or(EditError::Missing)
 }
 
+/// Tab `alias`'s panels in the order `order` (panel aliases) gives them:
+/// the panels it names take the places those panels have, in its order;
+/// the others keep theirs. In the user's copy of the tab, so every
+/// workspace shows it.
+pub fn order_tab_panels(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    alias: &str,
+    order: &[String],
+) -> Result<(), EditError> {
+    let tab = own_tab(user, resolved, alias)?;
+    let rank = |panel: &String| order.iter().position(|o| o.eq_ignore_ascii_case(panel));
+    let slots: Vec<usize> = (0..tab.panels.len())
+        .filter(|&i| rank(&tab.panels[i]).is_some())
+        .collect();
+    let mut listed: Vec<String> = slots.iter().map(|&i| tab.panels[i].clone()).collect();
+    listed.sort_by_key(|p| rank(p));
+    for (slot, panel) in slots.into_iter().zip(listed) {
+        tab.panels[slot] = panel;
+    }
+    Ok(())
+}
+
 /// The user's copy of tab `alias`.
 fn own_tab<'u>(
     user: &'u mut CuiFile,

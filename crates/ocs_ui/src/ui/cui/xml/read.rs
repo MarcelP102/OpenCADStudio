@@ -519,6 +519,7 @@ impl<'a, 'input> Reader<'a, 'input> {
                         menus.push(WsRef {
                             id: uid,
                             display: shown(attr(pop, "Display")),
+                            panels: Vec::new(),
                         });
                     }
                 }
@@ -544,9 +545,21 @@ impl<'a, 'input> Reader<'a, 'input> {
                         .children()
                         .filter(|c| c.has_tag_name("WSRibbonTabSourceReference"))
                     {
+                        let mut panels = Vec::new();
+                        for panel in tab
+                            .children()
+                            .filter(|c| c.has_tag_name("WSRibbonPanelSourceReference"))
+                        {
+                            panels.push(WsRef {
+                                id: self.required(panel, "PanelId")?,
+                                display: shown(attr(panel, "Display")),
+                                panels: Vec::new(),
+                            });
+                        }
                         tabs.push(WsRef {
                             id: self.required(tab, "TabId")?,
                             display: shown(attr(tab, "Display")),
+                            panels,
                         });
                     }
                 }

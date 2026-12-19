@@ -92,6 +92,8 @@ impl WsListEntry {
 pub struct WsRef {
     pub id: String,
     pub display: bool,
+    /// A ribbon tab's panels the workspace names (to hide one), by id.
+    pub panels: Vec<WsRef>,
 }
 
 impl WsRef {
@@ -99,6 +101,7 @@ impl WsRef {
         WsRef {
             id: id.into(),
             display: true,
+            panels: Vec::new(),
         }
     }
 }

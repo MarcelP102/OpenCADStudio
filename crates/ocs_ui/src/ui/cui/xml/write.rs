@@ -250,7 +250,26 @@ fn write_workspace(out: &mut String, file: &CuiFile, workspace: &Workspace, dept
                 if !tab.display {
                     attrs.push(("Display", "no".to_string()));
                 }
-                open(out, depth + 2, "WSRibbonTabSourceReference", &attrs, true);
+                open(
+                    out,
+                    depth + 2,
+                    "WSRibbonTabSourceReference",
+                    &attrs,
+                    tab.panels.is_empty(),
+                );
+                if !tab.panels.is_empty() {
+                    for panel in &tab.panels {
+                        let mut attrs = vec![
+                            ("MenuGroup", file.group.clone()),
+                            ("PanelId", panel.id.clone()),
+                        ];
+                        if !panel.display {
+                            attrs.push(("Display", "no".to_string()));
+                        }
+                        open(out, depth + 3, "WSRibbonPanelSourceReference", &attrs, true);
+                    }
+                    close(out, depth + 2, "WSRibbonTabSourceReference");
+                }
             }
             close(out, depth + 1, "WSRibbonRoot");
         }

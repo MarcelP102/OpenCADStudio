@@ -193,11 +193,18 @@ impl FloatingPanel {
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RibbonLayout {
-    /// Module ids of the tabs the user hid.
+    /// Module ids of the tabs the user hid. The current workspace keeps
+    /// them (its tab references): read from older settings once, to move
+    /// them there, and no longer written.
+    #[serde(skip_serializing)]
     pub hidden_tabs: BTreeSet<String>,
-    /// Panel keys of the panels the user hid.
+    /// Panel keys of the panels the user hid; kept in the workspace too.
+    #[serde(skip_serializing)]
     pub hidden_panels: BTreeSet<String>,
-    /// Per module id, its panel keys in the user's order.
+    /// Per module id, its panel keys in the user's order, until the tab
+    /// in the customization file takes it (a plugin's tab keeps it for
+    /// the session). Read from older settings once, no longer written.
+    #[serde(skip_serializing)]
     pub panel_order: BTreeMap<String, Vec<String>>,
     pub show_panel_titles: bool,
     pub minimize: RibbonMinimize,
@@ -235,7 +242,10 @@ pub struct RibbonLayout {
     /// (see [`Self::migrate_legacy`]). Read, never written.
     #[serde(skip_serializing)]
     pub toolbar_layout_seeded: bool,
-    /// The user's own panels, shown on the My Tools tab.
+    /// The user's own panels, shown on the My Tools tab. Kept in the
+    /// customization file now: read from older settings once, to move them
+    /// there, and no longer written.
+    #[serde(skip_serializing)]
     pub custom_panels: Vec<CustomPanel>,
     /// The commands the user made, as the customization file has them
     /// ([`crate::ui::cui::command::user_commands`]). Panels and toolbars

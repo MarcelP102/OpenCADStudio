@@ -1,0 +1,287 @@
+//! The ribbon tabs and panels a workspace hides, and the panel order of a
+//! tab: kept in the customization file. The ribbon's right-click hides and
+//! shows them in the current workspace; a panel dragged to another place
+//! changes the tab itself, in every workspace.
+
+use std::collections::BTreeSet;
+
+use crate::app::OpenCADStudio;
+use crate::modules::panel_extras::panel_key;
+use crate::ui::cui::{Workspace, WsRef};
+
+/// Tabs the ribbon shows only in a state, never hidden by a workspace.
+const CONTEXTUAL: [&str; 4] = ["text_editor", "table_cell", "block_editor", "layout"];
+
+impl OpenCADStudio {
+    /// The tabs (by module) and panels (by panel key) workspace
+    /// `workspace` hides.
+    pub(crate) fn ribbon_hidden_of(
+        &self,
+        workspace: &Workspace,
+    ) -> (BTreeSet<String>, BTreeSet<String>) {
+        let resolved = self.cui.resolved();
+        let mut tabs = BTreeSet::new();
+        let mut panels = BTreeSet::new();
+        for tab in workspace.ribbon_tabs.iter().flatten() {
+            let module = self.ribbon.tab_module_name(&tab.id);
+            for panel in tab.panels.iter().filter(|p| !p.display) {
+                if let Some(def) = resolved.ribbon_panel(&panel.id) {
+                    panels.insert(panel_key(&module, panel_title(def)));
+                }
+            }
+            if !tab.display {
+                tabs.insert(module);
+            }
+        }
+        (tabs, panels)
+    }
+
+    /// Workspace `workspace` hides tabs `tabs` (by module) and panels
+    /// `panels` (by panel key), and shows the others it lists. One that
+    /// lists no tabs (all of them) lists them all first, to hide one.
+    fn set_ribbon_hidden(
+        &self,
+        workspace: &mut Workspace,
+        tabs: &BTreeSet<String>,
+        panels: &BTreeSet<String>,
+    ) {
+        let resolved = self.cui.resolved();
+        if workspace.ribbon_tabs.is_none() {
+            if tabs.is_empty() && panels.is_empty() {
+                return;
+            }
+            workspace.ribbon_tabs = Some(self.every_tab_ref());
+        }
+        for tab in workspace.ribbon_tabs.iter_mut().flatten() {
+            let module = self.ribbon.tab_module_name(&tab.id);
+            tab.display = !tabs.contains(&module);
+            let def = resolved.ribbon_tab(&tab.id);
+            let prefix = format!("{module}/");
+            tab.panels = panels
+                .iter()
+                .filter_map(|key| key.strip_prefix(&prefix))
+                .map(|title| {
+                    let alias = def
+                        .and_then(|def| {
+                            def.panels.iter().find(|p| {
+                                resolved
+                                    .ribbon_panel(p)
+                                    .is_some_and(|panel| panel_title(panel) == title)
+                            })
+                        })
+                        .cloned()
+                        .unwrap_or_else(|| crate::ui::ribbon::native::panel_alias(&module, title));
+                    WsRef {
+                        display: false,
+                        ..WsRef::new(alias)
+                    }
+                })
+                .collect();
+        }
+    }
+
+    /// Every tab the ribbon has, as a workspace lists them: those of the
+    /// customization (a partial file's aside) and the plugins'.
+    fn every_tab_ref(&self) -> Vec<WsRef> {
+        let resolved = self.cui.resolved();
+        let mut refs: Vec<WsRef> = Vec::new();
+        let mut modules = BTreeSet::new();
+        for tab in &resolved.ribbon_tabs {
+            let module = self.ribbon.tab_module_name(&tab.alias);
+            if CONTEXTUAL.contains(&module.as_str()) || self.cui.from_partial(&tab.alias) {
+                continue;
+            }
+            modules.insert(module);
+            refs.push(WsRef::new(tab.alias.clone()));
+        }
+        for (id, _) in self.ribbon.shipped_tabs() {
+            if !CONTEXTUAL.contains(&id) && !modules.contains(id) {
+                refs.push(WsRef::new(id));
+            }
+        }
+        refs
+    }
+
+    /// The ribbon hides what the current workspace hides.
+    pub(crate) fn show_workspace_ribbon_hidden(&mut self, workspace: Option<&Workspace>) {
+        // Older settings keep theirs until they moved in.
+        if !self.prefs.layout_in_cui {
+            return;
+        }
+        let (tabs, panels) = workspace
+            .map(|w| self.ribbon_hidden_of(w))
+            .unwrap_or_default();
+        let layout = self.ribbon.layout();
+        if layout.hidden_tabs != tabs || layout.hidden_panels != panels {
+            let mut layout = layout.clone();
+            layout.hidden_tabs = tabs;
+            layout.hidden_panels = panels;
+            self.ribbon.set_layout(layout);
+        }
+    }
+
+    /// A tab or panel hidden or shown on the ribbon goes into the current
+    /// workspace; panels dragged to another place into their tab.
+    pub(crate) fn sync_ribbon_into_cui(&mut self) {
+        // Not before older settings moved their layout in.
+        if !self.prefs.layout_in_cui {
+            return;
+        }
+        let name = self.workspace_name();
+        let Some(workspace) = self.cui.resolved().workspace(&name).cloned() else {
+            return;
+        };
+        let layout = self.ribbon.layout().clone();
+        let hidden = (layout.hidden_tabs.clone(), layout.hidden_panels.clone());
+        let order_moves = self.order_into_tabs(&layout.panel_order);
+        if self.ribbon_hidden_of(&workspace) == hidden && order_moves.is_empty() {
+            return;
+        }
+        let mut user = self.cui.user().clone();
+        let resolved = self.cui.resolved();
+        for (alias, order, _) in &order_moves {
+            let _ =
+                crate::ui::cui::edit_ribbon::order_tab_panels(&mut user, resolved, alias, order);
+        }
+        if self.ribbon_hidden_of(&workspace) != hidden {
+            let mut changed = workspace.clone();
+            self.set_ribbon_hidden(&mut changed, &hidden.0, &hidden.1);
+            let _ =
+                crate::ui::cui::edit::edit_workspace(&mut user, resolved, &name, |w| *w = changed);
+        }
+        if !order_moves.is_empty() {
+            let mut layout = layout;
+            layout
+                .panel_order
+                .retain(|module, _| !order_moves.iter().any(|(_, _, m)| m == module));
+            self.ribbon.set_layout(layout);
+        }
+        self.cui.set_user(user);
+        self.cui_changed();
+        if crate::ui::cui::store::save_user(self.cui.user()).is_err()
+            && !self.lifecycle.layout_not_saved_told
+        {
+            self.lifecycle.layout_not_saved_told = true;
+            self.command_line
+                .push_error(&crate::tr!("cui", "layout-not-saved"));
+        }
+    }
+
+    /// The panel orders `orders` (by module, panel keys) as the tabs of
+    /// the customization take them: (tab alias, panel aliases, module). A
+    /// module without a tab there (a plugin's) is left out.
+    fn order_into_tabs(
+        &self,
+        orders: &std::collections::BTreeMap<String, Vec<String>>,
+    ) -> Vec<(String, Vec<String>, String)> {
+        let resolved = self.cui.resolved();
+        orders
+            .iter()
+            .filter_map(|(module, keys)| {
+                let tab = resolved
+                    .ribbon_tabs
+                    .iter()
+                    .find(|t| self.ribbon.tab_module_name(&t.alias) == *module)?;
+                let prefix = format!("{module}/");
+                let aliases = keys
+                    .iter()
+                    .filter_map(|key| key.strip_prefix(&prefix))
+                    .filter_map(|title| {
+                        tab.panels
+                            .iter()
+                            .find(|p| {
+                                resolved
+                                    .ribbon_panel(p)
+                                    .is_some_and(|d| panel_title(d) == title)
+                            })
+                            .cloned()
+                    })
+                    .collect();
+                Some((tab.alias.clone(), aliases, module.clone()))
+            })
+            .collect()
+    }
+
+    /// Older settings: the tabs and panels they hid go into workspace
+    /// `workspace` (they were hidden in every one).
+    pub(crate) fn move_ribbon_hidden(&self, workspace: &mut Workspace) {
+        let layout = self.ribbon.layout();
+        self.set_ribbon_hidden(workspace, &layout.hidden_tabs, &layout.hidden_panels);
+    }
+
+    /// Older settings: their panel orders go into the tabs.
+    pub(crate) fn move_panel_orders(&self, user: &mut crate::ui::cui::CuiFile) {
+        let resolved = self.cui.resolved();
+        for (alias, order, _) in self.order_into_tabs(&self.ribbon.layout().panel_order) {
+            let _ = crate::ui::cui::edit_ribbon::order_tab_panels(user, resolved, &alias, &order);
+        }
+    }
+}
+
+/// The title a panel's key is made of: its title, else its alias.
+fn panel_title(def: &crate::ui::cui::ribbon::RibbonPanelDef) -> &str {
+    if def.title.trim().is_empty() {
+        &def.alias
+    } else {
+        &def.title
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::OpenCADStudio;
+
+    /// A panel hidden on the ribbon is hidden in the workspace in use
+    /// only; panels dragged to another place keep it in every workspace.
+    #[test]
+    fn a_hidden_panel_is_the_workspaces_and_an_order_the_tabs() {
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.dispatch_command("WSCURRENT Ribbon");
+        let mut layout = app.ribbon.layout().clone();
+        layout.hidden_panels.insert("draw/Modify".into());
+        app.ribbon.set_layout(layout);
+        app.save_config();
+        let ribbon = app.cui.resolved().workspace("Ribbon").cloned().unwrap();
+        assert!(app.ribbon_hidden_of(&ribbon).1.contains("draw/Modify"));
+        assert!(app.ribbon.layout().hidden_panels.contains("draw/Modify"));
+        let _ = app.dispatch_command("WSCURRENT Classic");
+        assert!(!app.ribbon.layout().hidden_panels.contains("draw/Modify"));
+        let _ = app.dispatch_command("WSCURRENT Ribbon");
+        assert!(app.ribbon.layout().hidden_panels.contains("draw/Modify"));
+
+        // The tab's panels in a new order: the tab in the user's file.
+        let tab = app
+            .cui
+            .resolved()
+            .ribbon_tabs
+            .iter()
+            .find(|t| app.ribbon.tab_module_name(&t.alias) == "draw")
+            .cloned()
+            .unwrap();
+        let titles: Vec<String> = tab
+            .panels
+            .iter()
+            .filter_map(|p| app.cui.resolved().ribbon_panel(p))
+            .map(|p| p.title.clone())
+            .collect();
+        let mut layout = app.ribbon.layout().clone();
+        let reversed: Vec<String> = titles.iter().rev().map(|t| format!("draw/{t}")).collect();
+        layout.panel_order.insert("draw".into(), reversed);
+        app.ribbon.set_layout(layout);
+        app.save_config();
+        assert!(app.ribbon.layout().panel_order.is_empty());
+        let mut now = app
+            .cui
+            .user()
+            .ribbon_tab(&tab.alias)
+            .unwrap()
+            .panels
+            .clone();
+        now.reverse();
+        assert_eq!(now, tab.panels);
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
+}

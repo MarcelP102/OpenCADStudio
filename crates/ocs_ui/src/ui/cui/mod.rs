@@ -912,6 +912,14 @@ impl Workspace {
         }
     }
 
+    /// Whether the workspace has ribbon tab `alias` on its ribbon, shown
+    /// or hidden (a hidden one can be shown again from the ribbon).
+    pub fn lists_ribbon_tab(&self, alias: &str) -> bool {
+        self.ribbon_tabs
+            .as_ref()
+            .is_none_or(|tabs| tabs.iter().any(|t| t.id.eq_ignore_ascii_case(alias)))
+    }
+
     /// Whether the workspace shows ribbon tab `alias`.
     pub fn shows_ribbon_tab(&self, alias: &str) -> bool {
         self.ribbon_tabs.as_ref().is_none_or(|tabs| {

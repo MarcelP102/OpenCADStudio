@@ -216,13 +216,11 @@ impl OpenCADStudio {
             workspace
                 .as_ref()
                 .and_then(|w| w.ribbon_tabs.as_ref())
-                .map(|tabs| {
-                    tabs.iter()
-                        .filter(|t| t.display)
-                        .map(|t| t.id.clone())
-                        .collect()
-                }),
+                .map(|tabs| tabs.iter().map(|t| t.id.clone()).collect()),
         );
+        // The tabs and panels it hides, hidden (a right-click shows them).
+        self.show_workspace_ribbon_hidden(workspace.as_ref());
+        let resolved = self.cui.resolved();
         let tabs = resolved.ribbon_tabs.clone();
         let panels = resolved.ribbon_panels.clone();
         self.ribbon.set_context_rules(&resolved.tab_rules);
@@ -238,7 +236,7 @@ impl OpenCADStudio {
         });
         self.ribbon
             .set_user_ribbon(&tabs, &panels, |alias| match &workspace {
-                Some(w) if w.ribbon_tabs.is_some() => w.shows_ribbon_tab(alias),
+                Some(w) if w.ribbon_tabs.is_some() => w.lists_ribbon_tab(alias),
                 _ => partial_workspace || !cui.from_partial(alias),
             });
     }
@@ -310,7 +308,7 @@ impl OpenCADStudio {
         let moved =
             crate::ui::cui::legacy_panels::add_to_my_tools(&mut user, self.cui.resolved(), &old);
         if moved > 0 && crate::ui::cui::store::save_user(&user).is_err() {
-            // Kept in the settings for the next start.
+            // Kept for this session.
             let mut layout = self.ribbon.layout().clone();
             layout.custom_panels = old;
             self.ribbon.set_layout(layout);
@@ -387,7 +385,13 @@ impl OpenCADStudio {
         let mut user = self.cui.user().clone();
         // Each workspace once, with all it takes (an edit starts from the
         // workspace as in effect).
+        let layout = self.ribbon.layout();
+        let ribbon_hidden = !layout.hidden_tabs.is_empty() || !layout.hidden_panels.is_empty();
         let mut names = vec![current.clone()];
+        // Hidden tabs and panels were hidden in every workspace.
+        if ribbon_hidden {
+            names.extend(resolved.workspaces.iter().map(|w| w.name.clone()));
+        }
         names.extend(self.prefs.toolbar_layouts.keys().cloned());
         names.extend(self.prefs.toolbar_button_sizes.keys().cloned());
         names.sort_by_key(|n| n.to_ascii_lowercase());
@@ -410,15 +414,23 @@ impl OpenCADStudio {
                 {
                     w.button_size = size;
                 }
+                if ribbon_hidden {
+                    self.move_ribbon_hidden(w);
+                }
             });
             if moved.is_err() {
                 return;
             }
         }
+        // Panel orders go into the tabs.
+        self.move_panel_orders(&mut user);
         if crate::ui::cui::store::save_user(&user).is_err() {
             return;
         }
         self.cui.set_user(user);
+        let mut layout = self.ribbon.layout().clone();
+        layout.panel_order.clear();
+        self.ribbon.set_layout(layout);
         self.prefs.layout_in_cui = true;
         self.save_config();
     }

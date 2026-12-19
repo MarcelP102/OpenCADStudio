@@ -58,6 +58,9 @@ impl OpenCADStudio {
     /// workspace, see `toolbar_layout`). "Don't change" leaves a setting
     /// as it is.
     pub(crate) fn apply_workspace(&mut self, workspace: &Workspace) -> Task<Message> {
+        // First: a save on the way must not take the last workspace's
+        // hidden tabs and panels for this one's.
+        self.show_workspace_ribbon_hidden(Some(workspace));
         if let Some(on) = workspace.ribbon.value() {
             self.prefs.ribbon_closed = !on;
             self.ribbon.closed = !on;

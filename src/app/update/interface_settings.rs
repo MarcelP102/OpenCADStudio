@@ -134,8 +134,16 @@ impl OpenCADStudio {
         } else {
             crate::ui::cui::RIBBON_WORKSPACE
         };
-        if let Some(workspace) = self.cui.resolved().workspace_by_id(id) {
+        if let Some(workspace) = self.cui.resolved().workspace_by_id(id).cloned() {
+            // WSAUTOSAVE: the workspace left keeps its layout first; the
+            // ribbon hides what the new one hides before anything saves.
+            if self.prefs.ws_autosave
+                && !workspace.name.eq_ignore_ascii_case(&self.workspace_name())
+            {
+                self.keep_workspace_state();
+            }
             self.prefs.workspace = workspace.name.clone();
+            self.show_workspace_ribbon_hidden(Some(&workspace));
         }
         self.prefs.ribbon_closed = toolbar;
         self.ribbon.closed = toolbar;

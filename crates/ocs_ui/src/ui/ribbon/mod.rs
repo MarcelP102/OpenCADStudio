@@ -1153,6 +1153,16 @@ impl Ribbon {
             .collect();
     }
 
+    /// The module the ribbon knows tab `alias` of the customization by:
+    /// a tab that comes with OCS by its module (`rtDraw` → `draw`), one of
+    /// the user's as `user:alias`, a plugin's by its own id.
+    pub fn tab_module_name(&self, alias: &str) -> String {
+        if self.modules.iter().any(|m| m.id() == alias) {
+            return alias.to_string();
+        }
+        user_tabs::shipped_module(alias).unwrap_or_else(|| user_panel::tab_module_id(alias))
+    }
+
     /// Whether the Text Editor tab is on show (the in-place editor then
     /// leaves out its own toolbar, MTEXTTOOLBAR 2).
     pub fn text_editor_tab_shown(&self) -> bool {

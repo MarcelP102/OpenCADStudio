@@ -1011,6 +1011,8 @@ impl OpenCADStudio {
         }
         // A QAT edit on the ribbon goes into the customization file.
         self.sync_qat_into_cui();
+        // A ribbon tab or panel hidden, or panels moved, too.
+        self.sync_ribbon_into_cui();
         let cur = self.current_config();
         let Some(prev) = self.lifecycle.last_saved_config.as_ref() else {
             cur.save();
