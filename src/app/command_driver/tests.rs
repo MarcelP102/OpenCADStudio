@@ -711,7 +711,7 @@ mod undo_view_tests {
 mod menu_keyboard_tests {
     use crate::ui::window::shortcuts::ShortcutMsg;
     use crate::app::{Message, OpenCADStudio};
-    use crate::ui::popup::context_menu::{MenuAction, MenuRow};
+    use crate::ui::popup::context_menu::MenuRow;
 
     #[test]
     fn alt_letter_opens_the_menu_bar_menu() {

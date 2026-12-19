@@ -1035,7 +1035,6 @@ mod tests {
     /// open menu each row by its own marked letter, not its first.
     #[test]
     fn the_menus_open_and_pick_by_their_marked_letters() {
-        use crate::ui::popup::context_menu::MenuRow;
         let set = super::MenuSet::new(crate::ui::cui::main_cui(), 0);
         let title = |index: usize| super::shown_title(&set.menus[index].title);
         let (dimension, _) = super::menu_for_letter(&set, 'n', false).expect("Alt+N");
