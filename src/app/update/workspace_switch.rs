@@ -14,8 +14,8 @@ use crate::ui::prefs::DockSide;
 /// names it.
 fn stack_of(side: DockSide) -> &'static str {
     match side {
-        DockSide::Left => "LDOCK",
-        DockSide::Right => "RDOCK",
+        DockSide::Left => palette_layout::LEFT_STACK,
+        DockSide::Right => palette_layout::RIGHT_STACK,
     }
 }
 
@@ -164,13 +164,19 @@ impl OpenCADStudio {
         let groups: Vec<DockGroup> = read
             .into_iter()
             .filter_map(|group| {
-                // Heights as shares of the group's height.
-                let (panels, weights): (Vec<PanelId>, Vec<f32>) = group
+                // Heights as shares of the group's height, around 1 as the
+                // dock keeps them (it bounds a share).
+                let (panels, heights): (Vec<PanelId>, Vec<f32>) = group
                     .panels
                     .iter()
                     .zip(group.heights(tall))
                     .filter_map(|((id, _), height)| Some((PanelId::from_cui_id(id)?, height)))
                     .unzip();
+                let mean = heights.iter().sum::<f32>() / heights.len().max(1) as f32;
+                let weights: Vec<f32> = heights
+                    .iter()
+                    .map(|h| if mean > 0.0 { h / mean } else { 1.0 })
+                    .collect();
                 let first = *panels.first()?;
                 let mut dock_group = DockGroup::single(first);
                 dock_group.panels = panels;

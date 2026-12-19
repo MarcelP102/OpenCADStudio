@@ -588,10 +588,10 @@ impl OpenCADStudio {
                     // A docked panel joins its side's stack.
                     match value {
                         Some(crate::ui::cui::PanelState::Left) if p.stack.is_empty() => {
-                            p.stack = "LDOCK".into()
+                            p.stack = crate::ui::cui::palette_layout::LEFT_STACK.into()
                         }
                         Some(crate::ui::cui::PanelState::Right) if p.stack.is_empty() => {
-                            p.stack = "RDOCK".into()
+                            p.stack = crate::ui::cui::palette_layout::RIGHT_STACK.into()
                         }
                         _ => {}
                     }

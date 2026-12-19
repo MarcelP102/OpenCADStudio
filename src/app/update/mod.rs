@@ -1717,7 +1717,7 @@ mod small_dialogs;
 mod styles;
 mod toolbars;
 pub(in crate::app) use toolbars::float_at;
-mod workspace_ribbon;
+pub(crate) mod workspace_ribbon;
 mod workspace_switch;
 
 impl OpenCADStudio {

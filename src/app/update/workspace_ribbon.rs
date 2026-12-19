@@ -9,16 +9,16 @@ use crate::app::OpenCADStudio;
 use crate::modules::panel_extras::panel_key;
 use crate::ui::cui::{Workspace, WsRef};
 
+/// The tabs (by module) and panels (by panel key) a workspace hides.
+pub(crate) type RibbonHidden = (BTreeSet<String>, BTreeSet<String>);
+
 /// Tabs the ribbon shows only in a state, never hidden by a workspace.
 const CONTEXTUAL: [&str; 4] = ["text_editor", "table_cell", "block_editor", "layout"];
 
 impl OpenCADStudio {
     /// The tabs (by module) and panels (by panel key) workspace
     /// `workspace` hides.
-    pub(crate) fn ribbon_hidden_of(
-        &self,
-        workspace: &Workspace,
-    ) -> (BTreeSet<String>, BTreeSet<String>) {
+    pub(crate) fn ribbon_hidden_of(&self, workspace: &Workspace) -> RibbonHidden {
         let resolved = self.cui.resolved();
         let mut tabs = BTreeSet::new();
         let mut panels = BTreeSet::new();
@@ -134,7 +134,13 @@ impl OpenCADStudio {
         let layout = self.ribbon.layout().clone();
         let hidden = (layout.hidden_tabs.clone(), layout.hidden_panels.clone());
         let order_moves = self.order_into_tabs(&layout.panel_order);
-        if self.ribbon_hidden_of(&workspace) == hidden && order_moves.is_empty() {
+        let synced = self
+            .lifecycle
+            .ribbon_hidden_synced
+            .as_ref()
+            .is_some_and(|(at, last)| at.eq_ignore_ascii_case(&name) && *last == hidden);
+        let hidden_changed = !synced && self.ribbon_hidden_of(&workspace) != hidden;
+        if !hidden_changed && order_moves.is_empty() {
             return;
         }
         let mut user = self.cui.user().clone();
@@ -143,7 +149,8 @@ impl OpenCADStudio {
             let _ =
                 crate::ui::cui::edit_ribbon::order_tab_panels(&mut user, resolved, alias, order);
         }
-        if self.ribbon_hidden_of(&workspace) != hidden {
+        if hidden_changed {
+            self.lifecycle.ribbon_hidden_synced = Some((name.clone(), hidden.clone()));
             let mut changed = workspace.clone();
             self.set_ribbon_hidden(&mut changed, &hidden.0, &hidden.1);
             let _ =
@@ -251,6 +258,20 @@ mod tests {
         assert!(!app.ribbon.layout().hidden_panels.contains("draw/Modify"));
         let _ = app.dispatch_command("WSCURRENT Ribbon");
         assert!(app.ribbon.layout().hidden_panels.contains("draw/Modify"));
+
+        // A panel the workspace cannot keep (a plugin's) is written once,
+        // not again after every message.
+        let mut layout = app.ribbon.layout().clone();
+        layout.hidden_panels.insert("some_plugin/Tools".into());
+        app.ribbon.set_layout(layout);
+        app.save_config();
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+        app.save_config();
+        assert!(crate::ui::cui::store::load()
+            .cui
+            .user()
+            .workspaces
+            .is_empty());
 
         // The tab's panels in a new order: the tab in the user's file.
         let tab = app

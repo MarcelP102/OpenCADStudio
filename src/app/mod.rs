@@ -846,6 +846,10 @@ pub(crate) struct Lifecycle {
     /// The user's customization file could not be written when the
     /// workspace kept its layout, and the user was told so.
     pub(super) layout_not_saved_told: bool,
+    /// The ribbon's hidden tabs and panels last written into a workspace
+    /// (by name): what a workspace cannot keep (a plugin's panel) is not
+    /// written again after every message.
+    pub(super) ribbon_hidden_synced: Option<(String, update::workspace_ribbon::RibbonHidden)>,
     /// SIGTERM arrived: leave once the recovery copies are written.
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) terminating: bool,
@@ -2789,6 +2793,7 @@ impl OpenCADStudio {
                 update_notice_asset: None,
                 exit_requested: false,
                 layout_not_saved_told: false,
+                ribbon_hidden_synced: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 terminating: false,
                 #[cfg(not(target_arch = "wasm32"))]

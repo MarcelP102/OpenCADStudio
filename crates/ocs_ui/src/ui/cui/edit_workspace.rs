@@ -58,8 +58,8 @@ impl PaletteSide {
     /// The side's stack (`LDOCK`, `RDOCK`); none for the others.
     pub fn stack(self) -> Option<&'static str> {
         match self {
-            PaletteSide::Left => Some("LDOCK"),
-            PaletteSide::Right => Some("RDOCK"),
+            PaletteSide::Left => Some(super::palette_layout::LEFT_STACK),
+            PaletteSide::Right => Some(super::palette_layout::RIGHT_STACK),
             _ => None,
         }
     }

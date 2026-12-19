@@ -8,6 +8,10 @@
 
 use super::workspace::WsPanel;
 
+/// The stack of the palettes docked on the left, and on the right.
+pub const LEFT_STACK: &str = "LDOCK";
+pub const RIGHT_STACK: &str = "RDOCK";
+
 /// One group of a side: its palettes top to bottom, each with its height
 /// in pixels if it has one, and the group's width.
 #[derive(Clone, Debug, Default, PartialEq)]
