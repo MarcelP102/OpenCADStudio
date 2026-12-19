@@ -467,17 +467,27 @@ pub fn implemented(line: &str) -> bool {
         || cui::xml::macro_command(line).is_some_and(|verb| crate::ui::user_commands::exists(&verb))
 }
 
-/// Whether the command a line starts is one of OCS's own.
+/// Whether the command a line starts is one of OCS's own, or a shipped
+/// alias of one (`-HATCH`).
 pub fn built_in(line: &str) -> bool {
     thread_local! {
         static KNOWN: rustc_hash::FxHashSet<&'static str> =
             crate::command::all_registered_command_names().into_iter().collect();
+        static ALIASES: rustc_hash::FxHashMap<String, String> =
+            crate::command::aliases::default_map();
     }
     let Some(verb) = cui::xml::macro_command(line) else {
         return false;
     };
     let verb = verb.trim_start_matches('\'');
-    KNOWN.with(|known| known.contains(verb))
+    KNOWN.with(|known| {
+        known.contains(verb)
+            || ALIASES.with(|aliases| {
+                aliases
+                    .get(verb)
+                    .is_some_and(|c| known.contains(c.as_str()))
+            })
+    })
 }
 
 /// A menu item as the command search lists it.

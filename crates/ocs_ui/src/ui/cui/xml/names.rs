@@ -303,10 +303,29 @@ pub fn macro_command(macro_: &str) -> Option<String> {
         let verb = macro_.split_whitespace().next()?;
         return Some(verb.to_ascii_uppercase());
     }
-    macro_rows(macro_)?
+    let row = macro_rows(macro_)?
         .rows
         .into_iter()
-        .find(|row| !row.is_empty() && row != "\\")
+        .find(|row| !row.is_empty() && row != "\\")?;
+    // A LISP expression names the command it runs:
+    // `(command "_draworder" …)` → `DRAWORDER`.
+    if row.starts_with('(') {
+        if let Some(verb) = lisp_command(&row) {
+            return Some(verb);
+        }
+    }
+    Some(row)
+}
+
+/// The command the first `(command "…")` of a LISP expression runs, in
+/// capitals without its `_`, `.` or `'`.
+fn lisp_command(lisp: &str) -> Option<String> {
+    let lower = lisp.to_ascii_lowercase();
+    let at = lower.find("(command")? + "(command".len();
+    let rest = lisp[at..].trim_start().strip_prefix('"')?;
+    let word = rest.split('"').next()?;
+    let verb = word.trim_start_matches(['\'', '_', '.']);
+    (!verb.is_empty() && !verb.contains(char::is_whitespace)).then(|| verb.to_ascii_uppercase())
 }
 
 /// A shortcut as the file writes it: the modifiers (`Ctrl+Shift`), and

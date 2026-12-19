@@ -56,6 +56,28 @@ fn a_macro_types_its_entries() {
     assert_eq!(macro_command("^c^c_line;0,0").as_deref(), Some("LINE"));
     assert_eq!(macro_command("zoom e").as_deref(), Some("ZOOM"));
     assert_eq!(macro_command("'_zoom").as_deref(), Some("'ZOOM"));
+    // The forms other programs write: a dash form, a repeat, a transparent
+    // dash form, `^P` in front, and LISP that runs a command.
+    assert_eq!(macro_command("^c^c_-hatch").as_deref(), Some("-HATCH"));
+    assert_eq!(macro_command("*^C^C_line").as_deref(), Some("LINE"));
+    assert_eq!(macro_command("'_-pan;_u").as_deref(), Some("'-PAN"));
+    assert_eq!(
+        macro_command("^p_arrayedit;_x").as_deref(),
+        Some("ARRAYEDIT")
+    );
+    assert_eq!(
+        macro_command("^c^c^P(command \"_draworder\" (ssget) \"\" \"_f\")(princ)^P").as_deref(),
+        Some("DRAWORDER")
+    );
+    assert_eq!(
+        macro_command("^c^c^p(ai_tiledvp 1 nil)").as_deref(),
+        Some("(ai_tiledvp 1 nil)")
+    );
+    // A shipped alias of one of OCS's commands is OCS's.
+    assert!(crate::ui::menu_bar::built_in("^c^c_-hatch"));
+    assert!(crate::ui::menu_bar::built_in(
+        "^c^c^P(command \"_line\" \"0,0\")"
+    ));
 }
 
 #[test]
