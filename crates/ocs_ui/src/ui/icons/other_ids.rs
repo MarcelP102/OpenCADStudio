@@ -75,7 +75,6 @@ pub(super) static OTHER_IDS: &[(&str, &str)] = &[
     ("dimreassociate", "sync"),
     ("dimspace", "dim_space"),
     ("dimtedit", "dim_tedit"),
-    ("dist", "distance"),
     ("eattedit", "attribute_edit_enhanced"),
     ("ellipse_", "ellipse/ellipse_axis"),
     ("et_copytolayer", "layers/copytolayer"),

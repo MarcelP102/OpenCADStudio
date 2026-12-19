@@ -3245,7 +3245,7 @@
         <Macro>
           <Name>Distance</Name>
           <Command>^C^C_DIST</Command>
-          <Image ID="distance"/>
+          <Image ID="measure"/>
           <CLICommand>DIST</CLICommand>
         </Macro>
       </MenuMacro>
