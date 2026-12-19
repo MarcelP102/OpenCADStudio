@@ -487,6 +487,15 @@ fn image_icon(image: Option<&Image>, intern: Intern<'_>) -> Option<IconKind> {
     }
 }
 
+/// A tool's icon: its picture, else (a name OCS has no picture for) its
+/// command's.
+fn tool_icon(tool: &Tool, intern: Intern<'_>) -> Option<IconKind> {
+    match &tool.small {
+        Some(Image::Builtin(_)) => crate::ui::cui::tool_icon(tool).map(IconKind::Svg),
+        image => image_icon(image.as_ref(), intern),
+    }
+}
+
 /// The command line `tool` runs, without the cancels in front.
 pub(super) fn run_line(tool: &Tool) -> &str {
     crate::ui::cui::xml::plain_line(&tool.command)
@@ -521,7 +530,7 @@ fn tool_def(tool: &Tool, intern: Intern<'_>) -> Option<ToolDef> {
     Some(ToolDef {
         id: intern(id),
         label: intern(tool_text(tool)),
-        icon: image_icon(tool.small.as_ref(), intern)?,
+        icon: tool_icon(tool, intern)?,
         event,
     })
 }
@@ -530,7 +539,7 @@ fn listed(tool: &Tool, intern: Intern<'_>) -> (&'static str, &'static str, IconK
     (
         intern(run_line(tool)),
         intern(tool_text(tool)),
-        image_icon(tool.small.as_ref(), intern).unwrap_or(IconKind::Glyph("")),
+        tool_icon(tool, intern).unwrap_or(IconKind::Glyph("")),
     )
 }
 

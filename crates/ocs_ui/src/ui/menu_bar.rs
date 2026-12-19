@@ -788,16 +788,12 @@ fn rows(
 
 /// A menu item's picture: its own, else its command's ribbon icon.
 fn item_icon(tool: &cui::Tool) -> Option<&'static [u8]> {
-    match &tool.small {
-        Some(image) => image.picture(),
-        None => command_icon(&tool.command),
-    }
+    cui::tool_icon(tool)
 }
 
 /// The ribbon icon of the command a menu line starts.
 fn command_icon(line: &str) -> Option<&'static [u8]> {
-    let verb = cui::xml::macro_command(line)?;
-    crate::ui::command_table::command_icon(verb.trim_start_matches('\''))
+    cui::command_icon(line)
 }
 
 /// The name of the built-in icon a menu row shows for command line `line`

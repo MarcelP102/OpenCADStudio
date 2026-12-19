@@ -73,7 +73,9 @@ pub const PLACEHOLDER: &str = "ui/tool_placeholder";
 /// ribbon icon, else the placeholder.
 pub fn tool_picture(tool: &Tool, own: Option<&Image>) -> &'static [u8] {
     let bytes = match own {
-        Some(image) => image.picture(),
+        Some(image) => image
+            .picture()
+            .or_else(|| crate::ui::cui::command_icon(&tool.command)),
         None => tool_icon(tool),
     };
     bytes.unwrap_or_else(placeholder_icon)

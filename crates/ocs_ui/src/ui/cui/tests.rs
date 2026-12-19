@@ -1629,3 +1629,29 @@ fn the_switch_list_changes_show_as_order_and_per_workspace() {
     changes::revert(&mut user, &main, &display);
     assert!(user.workspace_list.is_none());
 }
+
+/// A partial file's tool whose picture OCS doesn't have shows the picture
+/// of OCS's own command that starts the same command; every command of
+/// the shipped file with a picture lends it so.
+#[test]
+fn tool_icon_borrows_the_same_commands_picture() {
+    let tool = Tool {
+        command: "^C^C_SOLIDEDIT _F _E".into(),
+        small: Some(Image::Builtin("RCDATA_16_SOLEDIT_UNKNOWN".into())),
+        ..Tool::default()
+    };
+    assert!(tool_icon(&tool).is_some());
+    for command in &main_cui().commands {
+        let own = [&command.small, &command.large]
+            .into_iter()
+            .flatten()
+            .find_map(Image::picture);
+        if own.is_some() && xml::macro_command(&command.macro_).is_some() {
+            assert!(
+                command_icon(&command.macro_).is_some(),
+                "{}",
+                command.macro_
+            );
+        }
+    }
+}

@@ -90,10 +90,49 @@ pub fn tool_icon(tool: &Tool) -> Option<&'static [u8]> {
     }
 }
 
-/// The ribbon icon of the command a macro starts.
+/// The ribbon icon of the command a macro starts; else the picture of
+/// the shipped file's first command that starts the same command (a
+/// partial file's tool with a picture OCS doesn't have).
 pub fn command_icon(macro_: &str) -> Option<&'static [u8]> {
     let verb = xml::macro_command(macro_)?;
-    crate::ui::command_table::command_icon(verb.trim_start_matches('\''))
+    let verb = verb.trim_start_matches('\'');
+    crate::ui::command_table::command_icon(verb).or_else(|| main_picture(verb))
+}
+
+/// The command a macro's first entry starts: its first word
+/// (`SOLIDEDIT FACE EXTRUDE` → `SOLIDEDIT`).
+fn first_word(entry: &str) -> &str {
+    entry.split_whitespace().next().unwrap_or_default()
+}
+
+/// The picture of the shipped file's first command (in file order) that
+/// starts command `verb` (its first word) and has a picture of its own.
+fn main_picture(verb: &str) -> Option<&'static [u8]> {
+    static PICTURES: std::sync::OnceLock<rustc_hash::FxHashMap<String, &'static [u8]>> =
+        std::sync::OnceLock::new();
+    PICTURES
+        .get_or_init(|| {
+            let mut map = rustc_hash::FxHashMap::default();
+            for command in &main_cui().commands {
+                let Some(verb) = xml::macro_command(&command.macro_) else {
+                    continue;
+                };
+                let verb = first_word(verb.trim_start_matches('\'')).to_string();
+                if map.contains_key(&verb) {
+                    continue;
+                }
+                let picture = [&command.small, &command.large]
+                    .into_iter()
+                    .flatten()
+                    .find_map(Image::picture);
+                if let Some(picture) = picture {
+                    map.insert(verb, picture);
+                }
+            }
+            map
+        })
+        .get(first_word(verb))
+        .copied()
 }
 
 /// One customization file: a named group of toolbars, menus and the rest.
