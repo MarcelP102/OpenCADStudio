@@ -12257,6 +12257,7 @@ cui =
     .no-groups = Không có tệp tùy chỉnh một phần nào được tải.
     .groups = Các tệp tùy chỉnh một phần đã tải: { $groups }
     .save-failed = Không thể lưu các tệp tùy chỉnh: { $error }
+    .layout-not-saved = The customization file could not be saved: the layout is kept for this session only.
     .file-filter = Customization (*.cui)
     .loaded = CUILOAD: đã tải "{ $group }" từ "{ $path }".
     .load-failed = CUILOAD: không thể đọc "{ $path }": { $error }

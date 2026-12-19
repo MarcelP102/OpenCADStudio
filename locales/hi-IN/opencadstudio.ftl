@@ -12248,6 +12248,7 @@ cui =
     .no-groups = कोई आंशिक अनुकूलन फ़ाइल लोड नहीं है।
     .groups = लोड की गई आंशिक अनुकूलन फ़ाइलें: { $groups }
     .save-failed = अनुकूलन फ़ाइलें सहेजी नहीं जा सकीं: { $error }
+    .layout-not-saved = The customization file could not be saved: the layout is kept for this session only.
     .file-filter = Customization (*.cui)
     .loaded = CUILOAD: "{ $path }" से "{ $group }" लोड किया गया।
     .load-failed = CUILOAD: "{ $path }" पढ़ा नहीं जा सकता: { $error }

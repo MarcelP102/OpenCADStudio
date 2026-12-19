@@ -12259,6 +12259,7 @@ cui =
     .no-groups = Qisman moslash fayllari yuklanmagan.
     .groups = Yuklangan qisman moslash fayllari: { $groups }
     .save-failed = Moslash fayllarini saqlab bo'lmadi: { $error }
+    .layout-not-saved = The customization file could not be saved: the layout is kept for this session only.
     .file-filter = Customization (*.cui)
     .loaded = CUILOAD: "{ $group }" "{ $path }" dan yuklandi.
     .load-failed = CUILOAD: "{ $path }" ni o'qib bo'lmadi: { $error }

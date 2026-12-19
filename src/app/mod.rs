@@ -843,6 +843,9 @@ pub(crate) struct Lifecycle {
     failed_views: std::sync::Mutex<Vec<iced::window::Id>>,
     /// The app asked to exit; a headless batch run stops there.
     pub(super) exit_requested: bool,
+    /// The user's customization file could not be written when the
+    /// workspace kept its layout, and the user was told so.
+    pub(super) layout_not_saved_told: bool,
     /// SIGTERM arrived: leave once the recovery copies are written.
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) terminating: bool,
@@ -2785,6 +2788,7 @@ impl OpenCADStudio {
                 update_notice_body: None,
                 update_notice_asset: None,
                 exit_requested: false,
+                layout_not_saved_told: false,
                 #[cfg(not(target_arch = "wasm32"))]
                 terminating: false,
                 #[cfg(not(target_arch = "wasm32"))]

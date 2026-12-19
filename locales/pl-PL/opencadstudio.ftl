@@ -12262,6 +12262,7 @@ cui =
     .no-groups = Nie wczytano żadnych częściowych plików dostosowania.
     .groups = Wczytane częściowe pliki dostosowania: { $groups }
     .save-failed = Nie można zapisać plików dostosowania: { $error }
+    .layout-not-saved = The customization file could not be saved: the layout is kept for this session only.
     .file-filter = Customization (*.cui)
     .loaded = CUILOAD: wczytano „{ $group }” z „{ $path }”.
     .load-failed = CUILOAD: nie można odczytać „{ $path }”: { $error }

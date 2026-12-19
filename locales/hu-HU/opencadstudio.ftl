@@ -12238,6 +12238,7 @@ cui =
     .no-groups = Nincs betöltött részleges testreszabási fájl.
     .groups = Betöltött részleges testreszabási fájlok: { $groups }
     .save-failed = A testreszabási fájlokat nem sikerült menteni: { $error }
+    .layout-not-saved = The customization file could not be saved: the layout is kept for this session only.
     .file-filter = Customization (*.cui)
     .loaded = CUILOAD: „{ $group }” betöltve innen: „{ $path }”.
     .load-failed = CUILOAD: „{ $path }” nem olvasható: { $error }

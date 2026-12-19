@@ -12238,6 +12238,7 @@ cui =
     .no-groups = 部分カスタマイズ ファイルは読み込まれていません。
     .groups = 読み込まれた部分カスタマイズ ファイル: { $groups }
     .save-failed = カスタマイズ ファイルを保存できませんでした: { $error }
+    .layout-not-saved = The customization file could not be saved: the layout is kept for this session only.
     .file-filter = Customization (*.cui)
     .loaded = CUILOAD: "{ $path }" から "{ $group }" を読み込みました。
     .load-failed = CUILOAD: "{ $path }" を読み取れません: { $error }

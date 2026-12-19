@@ -12260,6 +12260,7 @@ cui =
     .no-groups = Aucun fichier de personnalisation partiel n'est chargé.
     .groups = Fichiers de personnalisation partiels chargés : { $groups }
     .save-failed = Impossible d'enregistrer les fichiers de personnalisation : { $error }
+    .layout-not-saved = The customization file could not be saved: the layout is kept for this session only.
     .file-filter = Customization (*.cui)
     .loaded = CUILOAD : « { $group } » chargé depuis « { $path } ».
     .load-failed = CUILOAD : impossible de lire « { $path } » : { $error }

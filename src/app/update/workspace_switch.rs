@@ -130,9 +130,11 @@ impl OpenCADStudio {
     }
 
     /// WSAUTOSAVE: the workspace in use keeps how its panels, menu bar and
-    /// ribbon are now (its toolbars are kept apart, always). Settings it
-    /// leaves alone ("Don't change") stay so.
-    fn keep_workspace_state(&mut self) {
+    /// ribbon are now (its toolbars are kept apart, always), on a switch
+    /// and when OCS closes. Settings it leaves alone ("Don't change") stay
+    /// so. A user file that cannot be written keeps it for this session,
+    /// and says so once.
+    pub(crate) fn keep_workspace_state(&mut self) {
         let name = self.workspace_name();
         let Some(before) = self.cui.resolved().workspace(&name).cloned() else {
             return;
@@ -160,9 +162,23 @@ impl OpenCADStudio {
         if after == before {
             return;
         }
-        self.edit_cui(|user, resolved| {
-            crate::ui::cui::edit::edit_workspace(user, resolved, &name, |w| *w = after)
-        });
+        let mut user = self.cui.user().clone();
+        if crate::ui::cui::edit::edit_workspace(&mut user, self.cui.resolved(), &name, |w| {
+            *w = after
+        })
+        .is_err()
+        {
+            return;
+        }
+        self.cui.set_user(user);
+        self.cui_changed();
+        if crate::ui::cui::store::save_user(self.cui.user()).is_err()
+            && !self.lifecycle.layout_not_saved_told
+        {
+            self.lifecycle.layout_not_saved_told = true;
+            self.command_line
+                .push_error(&crate::tr!("cui", "layout-not-saved"));
+        }
     }
 
     /// The panels as they are now, as a workspace keeps them (WSSAVE).

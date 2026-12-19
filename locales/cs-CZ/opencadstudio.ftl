@@ -12266,6 +12266,7 @@ cui =
     .no-groups = Nejsou načteny žádné dílčí soubory přizpůsobení.
     .groups = Načtené dílčí soubory přizpůsobení: { $groups }
     .save-failed = Soubory přizpůsobení nelze uložit: { $error }
+    .layout-not-saved = The customization file could not be saved: the layout is kept for this session only.
     .file-filter = Customization (*.cui)
     .loaded = CUILOAD: načteno „{ $group }“ z „{ $path }“.
     .load-failed = CUILOAD: „{ $path }“ nelze přečíst: { $error }

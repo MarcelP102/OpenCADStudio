@@ -12257,6 +12257,7 @@ cui =
     .no-groups = Osittaisia mukautustiedostoja ei ole ladattu.
     .groups = Ladatut osittaiset mukautustiedostot: { $groups }
     .save-failed = Mukautustiedostoja ei voitu tallentaa: { $error }
+    .layout-not-saved = The customization file could not be saved: the layout is kept for this session only.
     .file-filter = Customization (*.cui)
     .loaded = CUILOAD: ladattiin ”{ $group }” tiedostosta ”{ $path }”.
     .load-failed = CUILOAD: tiedostoa ”{ $path }” ei voi lukea: { $error }

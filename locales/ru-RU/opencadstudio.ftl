@@ -12264,6 +12264,7 @@ cui =
     .no-groups = Частичные файлы адаптации не загружены.
     .groups = Загруженные частичные файлы адаптации: { $groups }
     .save-failed = Не удалось сохранить файлы адаптации: { $error }
+    .layout-not-saved = The customization file could not be saved: the layout is kept for this session only.
     .file-filter = Customization (*.cui)
     .loaded = CUILOAD: «{ $group }» загружено из «{ $path }».
     .load-failed = CUILOAD: не удаётся прочитать «{ $path }»: { $error }

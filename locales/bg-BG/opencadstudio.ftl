@@ -12260,6 +12260,7 @@ cui =
     .no-groups = Няма заредени частични файлове за персонализиране.
     .groups = Заредени частични файлове за персонализиране: { $groups }
     .save-failed = Файловете за персонализиране не можаха да бъдат записани: { $error }
+    .layout-not-saved = The customization file could not be saved: the layout is kept for this session only.
     .file-filter = Customization (*.cui)
     .loaded = CUILOAD: заредено „{ $group }“ от „{ $path }“.
     .load-failed = CUILOAD: „{ $path }“ не може да бъде прочетен: { $error }

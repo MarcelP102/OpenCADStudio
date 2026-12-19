@@ -12251,6 +12251,7 @@ cui =
     .no-groups = ບໍ່ມີໄຟລ໌ປັບແຕ່ງບາງສ່ວນທີ່ໂຫຼດໄວ້.
     .groups = ໄຟລ໌ປັບແຕ່ງບາງສ່ວນທີ່ໂຫຼດແລ້ວ: { $groups }
     .save-failed = ບໍ່ສາມາດບັນທຶກໄຟລ໌ປັບແຕ່ງໄດ້: { $error }
+    .layout-not-saved = The customization file could not be saved: the layout is kept for this session only.
     .file-filter = Customization (*.cui)
     .loaded = CUILOAD: ໂຫຼດ "{ $group }" ຈາກ "{ $path }" ແລ້ວ.
     .load-failed = CUILOAD: ບໍ່ສາມາດອ່ານ "{ $path }": { $error }

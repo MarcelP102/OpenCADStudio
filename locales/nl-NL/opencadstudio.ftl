@@ -12258,6 +12258,7 @@ cui =
     .no-groups = Er zijn geen gedeeltelijke aanpassingsbestanden geladen.
     .groups = Geladen gedeeltelijke aanpassingsbestanden: { $groups }
     .save-failed = De aanpassingsbestanden konden niet worden opgeslagen: { $error }
+    .layout-not-saved = The customization file could not be saved: the layout is kept for this session only.
     .file-filter = Aanpassingsbestand (*.cui)
     .loaded = CUILOAD: "{ $group }" geladen uit "{ $path }".
     .load-failed = CUILOAD: kan "{ $path }" niet lezen: { $error }

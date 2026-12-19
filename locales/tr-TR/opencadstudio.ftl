@@ -12179,6 +12179,7 @@ cui =
     .no-groups = Yüklü kısmi özelleştirme dosyası yok.
     .groups = Yüklü kısmi özelleştirme dosyaları: { $groups }
     .save-failed = Özelleştirme dosyaları kaydedilemedi: { $error }
+    .layout-not-saved = The customization file could not be saved: the layout is kept for this session only.
     .file-filter = Customization (*.cui)
     .loaded = CUILOAD: "{ $group }", "{ $path }" dosyasından yüklendi.
     .load-failed = CUILOAD: "{ $path }" okunamıyor: { $error }
