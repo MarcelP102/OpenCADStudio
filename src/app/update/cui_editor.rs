@@ -71,7 +71,10 @@ fn dialog_edit(state: &mut crate::ui::window::cui_editor::State, msg: Msg) {
                     if let Some(picked) = picked {
                         *draft = picked.clone();
                         // The picture it shows, kept to edit too.
-                        draft.image = crate::ui::window::cui_editor::tools::shown_image(picked);
+                        draft.small = crate::ui::window::cui_editor::tools::shown_image(picked);
+                        if picked.large.trim().is_empty() {
+                            draft.large.clear();
+                        }
                     }
                 }
             }
@@ -94,7 +97,18 @@ fn dialog_edit(state: &mut crate::ui::window::cui_editor::State, msg: Msg) {
                     ToolField::Title => draft.title = text,
                     ToolField::Help => draft.help = text,
                     ToolField::Command => draft.command = text,
-                    ToolField::Image => draft.image = text,
+                    ToolField::Image => {
+                        draft.small = text;
+                        draft.large.clear();
+                    }
+                    ToolField::SmallImage => {
+                        // The large one keeps its picture.
+                        if draft.large.trim().is_empty() {
+                            draft.large = draft.small.clone();
+                        }
+                        draft.small = text;
+                    }
+                    ToolField::LargeImage => draft.large = text,
                 }
             }
         }
@@ -648,7 +662,8 @@ impl OpenCADStudio {
         let draft = draft.clone();
         if draft.title.trim().is_empty()
             && draft.help.trim().is_empty()
-            && draft.image.trim().is_empty()
+            && draft.small.trim().is_empty()
+            && draft.large.trim().is_empty()
         {
             return;
         }
@@ -662,9 +677,13 @@ impl OpenCADStudio {
                 tool.help = draft.help.clone();
             }
             // One picture: a large button shows the small one, so the tool
-            // still matches the command it came from.
-            if !draft.image.trim().is_empty() {
-                tool.small = Image::from_attr(&draft.image);
+            // still matches the command it came from; a large one of its
+            // own is kept.
+            if !draft.small.trim().is_empty() {
+                tool.small = Image::from_attr(&draft.small);
+            }
+            if draft.two_pictures() {
+                tool.large = Image::from_attr(&draft.large);
             }
         });
     }
@@ -898,15 +917,15 @@ impl OpenCADStudio {
                 if let Some(back @ (Dialog::Tool { .. } | Dialog::NewTool { .. })) =
                     state.dialog.take()
                 {
-                    let image = match &back {
+                    let (small, large) = match &back {
                         Dialog::Tool { draft, .. } | Dialog::NewTool { draft, .. } => {
-                            draft.image.clone()
+                            (draft.small.clone(), draft.large_or_small().to_string())
                         }
-                        _ => String::new(),
+                        _ => Default::default(),
                     };
                     state.dialog = Some(Dialog::Picture(Box::new(
                         crate::ui::window::cui_editor::picture::PicDraft::for_new_tool(
-                            &image, back,
+                            &small, &large, back,
                         ),
                     )));
                 } else {
@@ -2265,6 +2284,31 @@ mod tests {
             &mut app,
             Msg::DialogField(ToolField::Help, "A filled ring".into()),
         );
+        // "…": a small and a large picture file, back in Add tool.
+        send(&mut app, Msg::ToolImage);
+        {
+            use crate::ui::window::cui_editor::picture::{PicEdit, PicKind};
+            send(&mut app, Msg::Pic(PicEdit::Kind(PicKind::File)));
+            send(&mut app, Msg::Pic(PicEdit::Two(true)));
+            let Some(Dialog::Picture(pic)) =
+                app.cui_editor.as_mut().and_then(|s| s.dialog.as_mut())
+            else {
+                panic!("Tool image is open");
+            };
+            pic.take_file(false, "ring16.png".into());
+            pic.take_file(true, "ring32.png".into());
+            let _ = app.view_main();
+            send(&mut app, Msg::Pic(PicEdit::Ok));
+        }
+        let Some(Dialog::Tool { draft: tool, .. }) =
+            app.cui_editor.as_ref().and_then(|s| s.dialog.as_ref())
+        else {
+            panic!("back in Add tool");
+        };
+        assert_eq!(
+            (tool.small.as_str(), tool.large.as_str()),
+            ("file:ring16.png", "file:ring32.png")
+        );
         let _ = app.view_main();
         send(&mut app, Msg::DialogOk);
         let draw = draft(&app).resolved().toolbar("TB_Draw").cloned().unwrap();
@@ -2278,6 +2322,13 @@ mod tests {
                 crate::ui::cui::xml::macro_as_line(&ring.command).unwrap_or_default()
             ),
             ("Ring", "A filled ring", "DONUT".to_string())
+        );
+        assert_eq!(
+            (ring.small.clone(), ring.large.clone()),
+            (
+                Some(crate::ui::cui::Image::File("ring16.png".into())),
+                Some(crate::ui::cui::Image::File("ring32.png".into()))
+            )
         );
         assert!(app.cui_editor.as_ref().unwrap().dialog.is_none());
 

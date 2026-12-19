@@ -209,7 +209,8 @@ impl OpenCADStudio {
             title: draft.title.clone(),
             help: draft.help.clone(),
             command: draft.command.clone(),
-            image: draft.image.clone(),
+            small: draft.small.clone(),
+            large: draft.large.clone(),
         };
         let made = self.edit_toolboxes(|files, resolved| {
             edit_toolbox::add_tool(files, resolved, into, at, &tool)

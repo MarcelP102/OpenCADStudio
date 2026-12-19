@@ -53,7 +53,7 @@ pub struct PicDraft {
     pub large: String,
     pub text: String,
     /// Opened from Add tool: OK and Cancel go back to it, OK with the
-    /// picture in its Image field (one picture, for both sizes).
+    /// pictures in its Image field(s).
     pub back: Option<Box<super::Dialog>>,
     /// Opened for a split button's own picture: panel alias, row path and
     /// place in the row. OK gives the split its picture, not a command.
@@ -137,11 +137,12 @@ impl PicDraft {
         draft
     }
 
-    /// The window for a new tool's Image field (`image`, as typed),
-    /// going back to `back` after.
-    pub fn for_new_tool(image: &str, back: super::Dialog) -> PicDraft {
-        let image = Image::from_attr(image.trim());
-        let mut draft = PicDraft::of("", image.as_ref(), image.as_ref(), None);
+    /// The window for a new tool's `small` and `large` pictures (as
+    /// typed), going back to `back` after.
+    pub fn for_new_tool(small: &str, large: &str, back: super::Dialog) -> PicDraft {
+        let small = Image::from_attr(small.trim());
+        let large = Image::from_attr(large.trim());
+        let mut draft = PicDraft::of("", small.as_ref(), large.as_ref(), None);
         draft.back = Some(Box::new(back));
         draft
     }
@@ -162,7 +163,7 @@ impl PicDraft {
     /// `large` one; in one-file mode it is both.
     pub fn take_file(&mut self, large: bool, file: String) {
         self.refused = None;
-        if large && self.two && self.back.is_none() {
+        if large && self.two {
             self.large = file;
         } else {
             self.small = file;
@@ -181,7 +182,7 @@ impl PicDraft {
                 Some((Some(image.clone()), Some(image)))
             }
             PicKind::File => {
-                let two = self.two && self.back.is_none();
+                let two = self.two;
                 if self.small.is_empty() || (two && self.large.is_empty()) {
                     return None;
                 }
@@ -389,14 +390,6 @@ fn cell<'a>(name: &'static str, on: bool) -> Element<'a, Message> {
 /// its preview and "…".
 fn file_view<'a>(draft: &PicDraft) -> Element<'a, Message> {
     let refused = || draft.refused.clone().map(|why| kit::form::hint(why, true));
-    if draft.back.is_some() {
-        let mut parts = vec![file_row(&draft.small, false)];
-        parts.extend(refused());
-        if cfg!(target_arch = "wasm32") {
-            parts.push(kit::form::hint(crate::tr!("cui", "pic-no-files"), true));
-        }
-        return column(parts).spacing(km::FORM_ROW_GAP).into();
-    }
     let mut parts: Vec<Element<'a, Message>> = vec![
         kit::form::radio(
             crate::tr!("cui", "pic-one-file"),

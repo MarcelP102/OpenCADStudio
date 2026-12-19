@@ -340,7 +340,7 @@ impl OpenCADStudio {
                 Task::none()
             }
             PicEdit::Ok if draft.back.is_some() => {
-                let Some((small, _)) = draft.images() else {
+                let Some((small, large)) = draft.images() else {
                     return Task::none();
                 };
                 let mut back = draft.back.take().map(|back| *back);
@@ -348,7 +348,13 @@ impl OpenCADStudio {
                     Dialog::Tool { draft: tool, .. } | Dialog::NewTool { draft: tool, .. },
                 ) = back.as_mut()
                 {
-                    tool.image = small.map(|image| image.to_attr()).unwrap_or_default();
+                    let attr =
+                        |image: Option<Image>| image.map(|i| i.to_attr()).unwrap_or_default();
+                    tool.small = attr(small);
+                    tool.large = attr(large);
+                    if tool.large == tool.small {
+                        tool.large.clear();
+                    }
                 }
                 if let Some(state) = self.cui_editor.as_mut() {
                     state.dialog = back;

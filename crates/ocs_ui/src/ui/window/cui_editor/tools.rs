@@ -50,7 +50,7 @@ pub fn toolboxes<'a>(files: &[&'a CuiFile], search: &str) -> Vec<(String, Vec<&'
 /// A dragged tool's picture: its image, else its command's icon, else the
 /// placeholder.
 pub fn draft_picture(tool: &ToolDraft) -> &'static [u8] {
-    crate::ui::cui::Image::from_attr(&tool.image)
+    crate::ui::cui::Image::from_attr(&tool.small)
         .and_then(|image| image.picture())
         .or_else(|| crate::ui::cui::command_icon(&tool.command))
         .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon)
@@ -164,8 +164,8 @@ pub fn pick_rows<'a>(
 /// The image a picked tool shows in the dialog: its own, else the name of
 /// its command's built-in icon.
 pub fn shown_image(tool: &ToolDraft) -> String {
-    if !tool.image.trim().is_empty() {
-        return tool.image.clone();
+    if !tool.small.trim().is_empty() {
+        return tool.small.clone();
     }
     crate::ui::cui::command_icon(&tool.command)
         .and_then(crate::ui::icons::builtin_icon_name)
@@ -176,16 +176,13 @@ pub fn shown_image(tool: &ToolDraft) -> String {
 /// A command of the list as a tool to drag: placed, it refers to that
 /// command again (nothing differs).
 pub fn command_draft(command: &CommandDef) -> ToolDraft {
-    ToolDraft {
-        title: command.name.clone(),
-        help: command.help.clone(),
-        command: command.macro_.clone(),
-        image: command
-            .small
-            .as_ref()
-            .map(crate::ui::cui::Image::to_attr)
-            .unwrap_or_default(),
-    }
+    ToolDraft::with_pictures(
+        command.name.clone(),
+        command.help.clone(),
+        command.macro_.clone(),
+        command.small.as_ref(),
+        command.large.as_ref(),
+    )
 }
 
 /// Whether `text` holds the search's `needle` (lower case), any case.

@@ -247,21 +247,58 @@ pub struct ToolDraft {
     pub title: String,
     pub help: String,
     pub command: String,
-    pub image: String,
+    /// The small picture, as typed; and the large one, empty when it is
+    /// the small one.
+    pub small: String,
+    pub large: String,
 }
 
 impl ToolDraft {
     pub fn of(tool: &crate::ui::cui::Tool) -> ToolDraft {
+        ToolDraft::with_pictures(
+            tool.title.clone(),
+            tool.help.clone(),
+            tool.command.clone(),
+            tool.small.as_ref(),
+            tool.large.as_ref(),
+        )
+    }
+
+    /// A draft with `small` and `large` pictures (the large one kept only
+    /// when it differs).
+    pub fn with_pictures(
+        title: String,
+        help: String,
+        command: String,
+        small: Option<&crate::ui::cui::Image>,
+        large: Option<&crate::ui::cui::Image>,
+    ) -> ToolDraft {
+        let attr = |image: Option<&crate::ui::cui::Image>| {
+            image.map(crate::ui::cui::Image::to_attr).unwrap_or_default()
+        };
+        let (small, large) = (attr(small), attr(large));
+        let large = if large == small { String::new() } else { large };
         ToolDraft {
-            title: tool.title.clone(),
-            help: tool.help.clone(),
-            command: tool.command.clone(),
-            image: tool
-                .small
-                .as_ref()
-                .map(crate::ui::cui::Image::to_attr)
-                .unwrap_or_default(),
+            title,
+            help,
+            command,
+            small,
+            large,
         }
+    }
+
+    /// The large picture as typed: the small one unless it has its own.
+    pub fn large_or_small(&self) -> &str {
+        if self.large.trim().is_empty() {
+            &self.small
+        } else {
+            &self.large
+        }
+    }
+
+    /// Whether it has two different pictures.
+    pub fn two_pictures(&self) -> bool {
+        self.large_or_small().trim() != self.small.trim()
     }
 }
 
@@ -403,7 +440,10 @@ pub enum ToolField {
     Title,
     Help,
     Command,
+    /// The small and large picture at once.
     Image,
+    SmallImage,
+    LargeImage,
 }
 
 /// The working copy the window edits: the customization, and the toolbar

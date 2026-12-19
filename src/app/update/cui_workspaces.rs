@@ -389,8 +389,8 @@ impl OpenCADStudio {
             title: draft.title.clone(),
             help: draft.help.clone(),
             command: draft.command.trim().to_string(),
-            small: Image::from_attr(&draft.image),
-            large: Image::from_attr(&draft.image),
+            small: Image::from_attr(&draft.small),
+            large: Image::from_attr(draft.large_or_small()),
             ..Tool::default()
         };
         let index = self.edit_cui(|user, resolved| {

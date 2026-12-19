@@ -529,24 +529,41 @@ fn tool_dialog<'a>(
             &shown.command,
             ToolField::Command,
         ),
-        // A picked tool shows its picture's name; "…" waits for a new
-        // tool.
+    ];
+    // A picked tool shows its picture's name; "…" waits for a new tool,
+    // which has one Image field until its small and large pictures differ.
+    let image_row = |name: String, input: Element<'a, Message>| {
         kit::form::row(
-            crate::tr!("cui", "prop-image"),
+            name,
             iced::widget::row![
-                iced::widget::container(if create {
-                    tool_input(&shown.image, Some(ToolField::Image))
-                } else {
-                    tool_input(&super::tools::shown_image(shown), None)
-                })
-                .width(Length::Fill),
+                iced::widget::container(input).width(Length::Fill),
                 kit::form::button_enabled("…", msg(Msg::ToolImage), create),
             ]
             .spacing(km::FORM_BUTTON_GAP)
             .align_y(iced::Center)
             .into(),
-        ),
-    ];
+        )
+    };
+    if !create {
+        parts.push(image_row(
+            crate::tr!("cui", "prop-image"),
+            tool_input(&super::tools::shown_image(shown), None),
+        ));
+    } else if shown.two_pictures() {
+        parts.push(image_row(
+            crate::tr!("cui", "prop-image-small"),
+            tool_input(&shown.small, Some(ToolField::SmallImage)),
+        ));
+        parts.push(image_row(
+            crate::tr!("cui", "prop-image-large"),
+            tool_input(&shown.large, Some(ToolField::LargeImage)),
+        ));
+    } else {
+        parts.push(image_row(
+            crate::tr!("cui", "prop-image"),
+            tool_input(&shown.small, Some(ToolField::Image)),
+        ));
+    }
     // The tools to pick from, still while a new one is made.
     parts.push(
         kit::search_field(

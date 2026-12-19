@@ -23,7 +23,9 @@ pub struct NewTool {
     pub title: String,
     pub help: String,
     pub command: String,
-    pub image: String,
+    /// The small picture; the large one, empty when it is the small one.
+    pub small: String,
+    pub large: String,
 }
 
 fn same(a: &str, b: &str) -> bool {
@@ -242,14 +244,18 @@ pub fn add_tool(
     if title.is_empty() {
         return Err(EditError::BadTitle);
     }
-    let image = Image::from_attr(tool.image.trim());
+    let small = Image::from_attr(tool.small.trim());
+    let large = match tool.large.trim() {
+        "" => small.clone(),
+        large => Image::from_attr(large),
+    };
     let command = |id: String, group: String| CommandDef {
         id,
         name: title.to_string(),
         macro_: tool.command.trim().to_string(),
         help: tool.help.trim().to_string(),
-        small: image.clone(),
-        large: image.clone(),
+        small: small.clone(),
+        large: large.clone(),
         group,
         ..CommandDef::default()
     };
