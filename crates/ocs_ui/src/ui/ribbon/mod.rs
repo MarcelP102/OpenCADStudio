@@ -659,15 +659,6 @@ use crate::ui::cui::ribbon::ContextRule;
 /// Key tip codes by (scope, target), see `keytips::cui_codes`.
 type CodeMap = HashMap<(String, String), String>;
 
-/// The tabs that come with OCS for each state.
-fn default_context_tabs() -> Vec<(ContextRule, Vec<&'static str>)> {
-    vec![
-        (ContextRule::TextEdit, vec!["text_editor"]),
-        (ContextRule::TableCell, vec!["table_cell"]),
-        (ContextRule::BlockEdit, vec!["block_editor"]),
-    ]
-}
-
 impl Ribbon {
     /// The current layer's colour: what ByLayer looks like for new objects.
     pub fn active_layer_color(&self) -> Option<Color> {
@@ -694,6 +685,7 @@ impl Ribbon {
         let mut ribbon = Self::bare(modules);
         let main = crate::ui::cui::main_cui();
         ribbon.set_user_ribbon(&main.ribbon_tabs, &main.ribbon_panels, |_| true);
+        ribbon.set_context_rules(&main.tab_rules);
         // The host's modules came first while the tabs were read: the first
         // tab comes up, not Layout's.
         ribbon.show_first_tab();
@@ -740,7 +732,7 @@ impl Ribbon {
             user_built: Vec::new(),
             shipped_codes: CodeMap::default(),
             shipped_cui: Vec::new(),
-            context_tabs: default_context_tabs(),
+            context_tabs: Vec::new(),
             option_lists: Default::default(),
             // Empty until a document is open — populated by sync_ribbon_layers.
             active_layer: String::new(),
@@ -1143,13 +1135,8 @@ impl Ribbon {
     }
 
     /// The tabs each state shows, as the customization's rules say (the
-    /// tab aliases of `rules`); none at all: the tabs that come with OCS
-    /// for them.
+    /// tab aliases of `rules`); none at all: no tab waits for a state.
     pub fn set_context_rules(&mut self, rules: &[crate::ui::cui::ribbon::TabRule]) {
-        if rules.is_empty() {
-            self.context_tabs = default_context_tabs();
-            return;
-        }
         self.context_tabs = rules
             .iter()
             .map(|rule| {

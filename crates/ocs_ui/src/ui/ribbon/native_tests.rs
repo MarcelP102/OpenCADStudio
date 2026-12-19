@@ -172,9 +172,9 @@ fn a_state_shows_the_tabs_its_rule_names() {
     assert_eq!(ribbon.tab_state("user:rtMine"), ("user:rtMine", true));
     ribbon.set_block_editing(false);
     assert!(!ribbon.tab_state("user:rtMine").1);
-    // No rules at all: the states show the tabs that come with OCS.
+    // No rules at all: no tab waits for a state.
     ribbon.set_context_rules(&[]);
-    assert!(!ribbon.tab_state("block_editor").1);
+    assert!(ribbon.tab_state("block_editor").1);
     assert!(ribbon.tab_state("user:rtMine").1);
 }
 
