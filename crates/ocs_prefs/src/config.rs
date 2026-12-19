@@ -659,13 +659,15 @@ mod tests {
         let value: serde_json::Value = serde_json::from_str(&serialized).expect("json");
         // The items live in the customization file now: not written here.
         assert!(value["ribbon"].get("qat").is_none());
-        assert_eq!(value["ribbon"]["qat_position"], "BeforeTabs");
+        // So does its place (the workspace keeps it).
+        assert!(value["ribbon"].get("qat_position").is_none());
         // The setting it replaced is no longer written.
         assert!(value["ribbon"].get("qat_below").is_none());
         let mut restored: AppConfig =
             serde_json::from_str(&serialized).expect("deserialize config");
         assert_eq!(restored.ribbon.layout.qat, crate::ui::ribbon::default_qat());
         restored.ribbon.layout.qat = original.ribbon.layout.qat.clone();
+        restored.ribbon.layout.qat_position = original.ribbon.layout.qat_position;
         assert!(restored.ribbon == original.ribbon);
         // An older file that has them is still read, to move them.
         let old: AppConfig =

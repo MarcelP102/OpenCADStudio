@@ -3,7 +3,7 @@
 use iced::Task;
 
 use crate::app::OpenCADStudio;
-use crate::ui::cui::Msg;
+use crate::ui::cui::{Msg, Tristate};
 use crate::ui::message::Message;
 
 impl OpenCADStudio {
@@ -136,23 +136,16 @@ impl OpenCADStudio {
         self.cui = loaded.cui;
         self.publish_shipped_tabs();
         self.migrate_qat();
+        self.move_layout_into_workspace();
         self.migrate_context_menu();
         self.migrate_user_commands();
         self.migrate_ribbon_panels();
         self.migrate_shortcut_keys();
         self.cui_changed();
-        // The workspace in use is gone: the one in its place shows as it
-        // says (its ribbon, menu bar and panels), not as the old one left
-        // the screen.
-        if !self.prefs.workspace.is_empty()
-            && self
-                .cui
-                .resolved()
-                .workspace(&self.prefs.workspace)
-                .is_none()
-        {
-            let _ = self.set_workspace(&self.workspace_name());
-        }
+        // The workspace in use shows as the customization keeps it (its
+        // ribbon, menu bar, toolbars and panels); one that is gone, the one
+        // in its place. Its On Switch commands do not run.
+        let _ = self.set_workspace(&self.workspace_name());
         for problem in loaded.problems {
             self.command_line
                 .push_error(&crate::tr!("cui", "read-failed", problem = problem));
@@ -381,6 +374,40 @@ impl OpenCADStudio {
         }
     }
 
+    /// Settings from before the workspace layout moved into the
+    /// customization file: the layout they kept goes into the current
+    /// workspace of the user's file, once, so nothing changes on screen.
+    /// Not written, they stay for the next start.
+    pub(in crate::app) fn move_layout_into_workspace(&mut self) {
+        if self.prefs.layout_in_cui {
+            return;
+        }
+        let current = self.workspace_name();
+        let resolved = self.cui.resolved();
+        let mut user = self.cui.user().clone();
+        // Each workspace once, with all it takes (an edit starts from the
+        // workspace as in effect).
+        let mut names = vec![current.clone()];
+        for name in names.iter().filter(|n| resolved.workspace(n).is_some()) {
+            let moved = crate::ui::cui::edit::edit_workspace(&mut user, resolved, name, |w| {
+                if name.eq_ignore_ascii_case(&current) {
+                    w.menubar = Tristate::of(self.prefs.show_menu_bar);
+                    w.ribbon = Tristate::of(!self.prefs.ribbon_closed);
+                    w.qat_position = self.ribbon.layout().qat_position;
+                }
+            });
+            if moved.is_err() {
+                return;
+            }
+        }
+        if crate::ui::cui::store::save_user(&user).is_err() {
+            return;
+        }
+        self.cui.set_user(user);
+        self.prefs.layout_in_cui = true;
+        self.save_config();
+    }
+
     /// Settings from before the right-click menu's edits moved into the
     /// customization file: they move into the user's file, once.
     fn migrate_context_menu(&mut self) {
@@ -409,6 +436,36 @@ pub(crate) fn customization_file_lock() -> std::sync::MutexGuard<'static, ()> {
 mod tests {
     use crate::app::OpenCADStudio;
     use crate::ui::ribbon::{default_qat, QatBuiltin, QatItem};
+
+    /// Older settings: the menu bar, ribbon and QAT place move into the
+    /// current workspace once, and the settings no longer write them.
+    #[test]
+    fn the_layout_moves_from_the_settings_into_the_workspace() {
+        let _file = super::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+        let mut app = OpenCADStudio::new_for_test();
+        let name = "Ribbon".to_string();
+        app.prefs.workspace = name.clone();
+        app.prefs.layout_in_cui = false;
+        app.prefs.show_menu_bar = false;
+        app.prefs.ribbon_closed = true;
+        app.move_layout_into_workspace();
+        let workspace = app.cui.resolved().workspace(&name).unwrap();
+        assert_eq!(workspace.menubar, crate::ui::cui::Tristate::Off);
+        assert_eq!(workspace.ribbon, crate::ui::cui::Tristate::Off);
+        assert!(app.prefs.layout_in_cui);
+        let text = serde_json::to_string(&app.current_config()).unwrap();
+        assert!(!text.contains("show_menu_bar") && !text.contains("ribbon_closed"));
+        assert!(!text.contains("qat_position")  );
+        // Once moved, it is not moved again.
+        app.prefs.show_menu_bar = true;
+        app.move_layout_into_workspace();
+        assert_eq!(
+            app.cui.resolved().workspace(&name).unwrap().menubar,
+            crate::ui::cui::Tristate::Off
+        );
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
 
     /// At start the workspace marked default wins over the one in use
     /// last; without one marked, the one in use last stays.

@@ -320,17 +320,27 @@ pub struct UserSettings {
     pub hatch_path_alignment: u8,
     /// "Do not show this message again" on the hatch boundary warning.
     pub hatch_boundary_warning_off: bool,
-    /// MENUBAR: the classic pull-down menus show above the ribbon.
+    /// MENUBAR: the classic pull-down menus show above the ribbon. Kept
+    /// in the workspace now: read from older settings once, to move it
+    /// there, and no longer written.
+    #[serde(skip_serializing)]
     pub show_menu_bar: bool,
     /// Where the pull-down menus show while MENUBAR is 1.
     pub menu_bar_position: MenuBarPosition,
     /// STATUSBAR 0 hid the status bar along the bottom of the window.
     pub status_bar_hidden: bool,
-    /// RIBBONCLOSE hid the ribbon; RIBBON brings it back.
+    /// RIBBONCLOSE hid the ribbon; RIBBON brings it back. Kept in the
+    /// workspace now: read from older settings once, no longer written.
+    #[serde(skip_serializing)]
     pub ribbon_closed: bool,
     /// The toolbars each workspace shows and where, by workspace name. A
     /// workspace with no entry is seeded from the customization file.
     pub toolbar_layouts: std::collections::BTreeMap<String, crate::ui::toolbars::ToolbarLayout>,
+    /// The workspace layout (menu bar, ribbon, toolbars, palettes) is kept
+    /// in the customization file only. A settings file from before has
+    /// none of this: its layout moves into the current workspace once.
+    #[serde(default)]
+    pub layout_in_cui: bool,
     /// WSCURRENT: the current workspace of the customization file. Empty:
     /// Ribbon, or Classic while the ribbon is closed (older settings).
     pub workspace: String,
@@ -1025,6 +1035,7 @@ impl Default for UserSettings {
             status_bar_hidden: false,
             ribbon_closed: false,
             toolbar_layouts: Default::default(),
+            layout_in_cui: true,
             workspace: String::new(),
             flyout_last: Default::default(),
             toolbar_button_sizes: Default::default(),

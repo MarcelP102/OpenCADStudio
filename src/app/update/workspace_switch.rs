@@ -159,6 +159,7 @@ impl OpenCADStudio {
         if after.ribbon != Tristate::Keep {
             after.ribbon = Tristate::of(!self.ribbon.closed);
         }
+        after.qat_position = self.ribbon.layout().qat_position;
         if after == before {
             return;
         }

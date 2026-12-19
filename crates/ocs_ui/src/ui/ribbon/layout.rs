@@ -214,7 +214,10 @@ pub struct RibbonLayout {
     /// to move it there, and no longer written.
     #[serde(deserialize_with = "lenient_qat", skip_serializing)]
     pub qat: Vec<QatItem>,
-    /// Where the Quick Access Toolbar shows while the ribbon is open.
+    /// Where the Quick Access Toolbar shows while the ribbon is open. Kept
+    /// in the workspace now: read from older settings once, no longer
+    /// written.
+    #[serde(skip_serializing)]
     pub qat_position: QatPosition,
     /// The Quick Access Toolbar is hidden everywhere.
     pub qat_hidden: bool,
