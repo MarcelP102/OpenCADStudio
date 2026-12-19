@@ -806,6 +806,9 @@ fn ws_panel(node: Node<'_, '_>) -> WsPanel {
         order: node
             .attribute("StackZOrder")
             .and_then(|v| v.trim().parse().ok()),
+        group: node
+            .attribute("OcsGroup")
+            .and_then(|v| v.trim().parse().ok()),
         dock_width: num("dockwidth"),
         dock_height: num("dockheight"),
         dock_x: num("dockxval"),
@@ -818,8 +821,9 @@ fn ws_panel(node: Node<'_, '_>) -> WsPanel {
     };
     for a in node.attributes() {
         match a.name() {
-            "ClassName" | "Display" | "Orientation" | "StackId" | "StackZOrder" | "dockwidth"
-            | "dockheight" | "dockxval" | "dockyval" | "xval" | "yval" | "Width" | "Height" => {}
+            "ClassName" | "Display" | "Orientation" | "StackId" | "StackZOrder" | "OcsGroup"
+            | "dockwidth" | "dockheight" | "dockxval" | "dockyval" | "xval" | "yval" | "Width"
+            | "Height" => {}
             other => panel.attrs.push((other.to_string(), a.value().to_string())),
         }
     }

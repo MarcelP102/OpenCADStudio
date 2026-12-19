@@ -329,6 +329,9 @@ fn write_panels(out: &mut String, workspace: &Workspace, depth: usize) {
         if let Some(order) = panel.order {
             attrs.push(("StackZOrder", order.to_string()));
         }
+        if let Some(group) = panel.group {
+            attrs.push(("OcsGroup", group.to_string()));
+        }
         let nums = [
             ("dockwidth", panel.dock_width),
             ("dockheight", panel.dock_height),

@@ -152,10 +152,12 @@ pub struct WsPanel {
     pub display: Tristate,
     /// Where it goes; `None` leaves it.
     pub state: Option<PanelState>,
-    /// The docked group it joins (`LDOCK`, `RDOCK`).
+    /// The side's stack it is in (`LDOCK`, `RDOCK`).
     pub stack: String,
-    /// Its place in that group.
+    /// Its place in the side's icon strip.
     pub order: Option<u32>,
+    /// OCS's group on the side (`OcsGroup`); see `palette_layout`.
+    pub group: Option<u32>,
     pub dock_width: Option<f32>,
     pub dock_height: Option<f32>,
     pub dock_x: Option<f32>,

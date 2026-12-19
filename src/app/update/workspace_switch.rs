@@ -5,8 +5,8 @@
 use iced::Task;
 
 use crate::app::OpenCADStudio;
-use crate::ui::cui::{PanelState, Tristate, Workspace, WsPanel, WsStack};
-use crate::ui::dock::{FloatPanel, PanelId};
+use crate::ui::cui::{palette_layout, PanelState, Tristate, Workspace, WsPanel, WsStack};
+use crate::ui::dock::{DockGroup, FloatPanel, PanelId};
 use crate::ui::message::Message;
 use crate::ui::prefs::DockSide;
 
@@ -148,67 +148,42 @@ impl OpenCADStudio {
         Task::batch(tasks)
     }
 
-    /// Side `side`'s groups as `named` says. The side's stack (`LDOCK`)
-    /// holds each group's top panel, in group order (`StackZOrder`); the
-    /// panels below it are in a stack of that group's own (`LDOCK-2`, by
-    /// its top panel's order), each with its height. A stack of another
-    /// name (another program's) joins the group in front.
+    /// Side `side`'s groups as `named` says (see `palette_layout` for
+    /// how they are written), the group in front and whether the side is
+    /// folded.
     fn place_side(&mut self, side: DockSide, named: &[(PanelId, &WsPanel)], stacks: &[WsStack]) {
         let wanted = match side {
             DockSide::Left => PanelState::Left,
             DockSide::Right => PanelState::Right,
         };
-        let main = stack_of(side);
-        let mut tops: Vec<(PanelId, &WsPanel)> = Vec::new();
-        let mut below: Vec<(Option<u32>, PanelId, &WsPanel)> = Vec::new();
-        for (id, panel) in named.iter().filter(|(_, p)| p.state == Some(wanted)) {
-            let stack = panel.stack.trim();
-            if stack.is_empty() || stack.eq_ignore_ascii_case(main) {
-                tops.push((*id, panel));
-            } else {
-                let group = stack
-                    .strip_prefix(main)
-                    .and_then(|rest| rest.strip_prefix('-'))
-                    .and_then(|n| n.parse().ok());
-                below.push((group, *id, panel));
-            }
-        }
-        if tops.is_empty() && below.is_empty() {
+        let panels: Vec<&WsPanel> = named
+            .iter()
+            .filter(|(_, p)| p.state == Some(wanted))
+            .map(|(_, p)| *p)
+            .collect();
+        if panels.is_empty() {
             return;
         }
-        // Without a top panel the first one below takes its place.
-        if tops.is_empty() {
-            let (_, id, panel) = below.remove(0);
-            tops.push((id, panel));
-        }
-        tops.sort_by_key(|(_, p)| p.order.unwrap_or(u32::MAX));
-        below.sort_by_key(|(_, _, p)| p.order.unwrap_or(u32::MAX));
-        let setting = stacks.iter().find(|s| s.id.eq_ignore_ascii_case(main));
-        let front = setting
-            .and_then(|s| PanelId::from_cui_id(&s.active))
-            .and_then(|active| tops.iter().position(|(id, _)| *id == active))
-            .unwrap_or(0);
-        let weight = |p: &WsPanel| {
-            p.dock_height
-                .filter(|h| h.is_finite() && *h > 0.0)
-                .unwrap_or(1.0)
-        };
-        let mut groups: Vec<crate::ui::dock::DockGroup> = tops
+        let setting = stacks
             .iter()
-            .map(|(id, p)| {
-                let mut group = crate::ui::dock::DockGroup::single(*id);
-                group.weights = vec![weight(p)];
-                group.width = p.dock_width.unwrap_or(0.0);
-                group
+            .find(|s| s.id.eq_ignore_ascii_case(stack_of(side)));
+        let (read, front) = palette_layout::read_side(&panels, setting.map(|s| s.active.as_str()));
+        let groups: Vec<DockGroup> = read
+            .into_iter()
+            .filter_map(|group| {
+                let (panels, weights): (Vec<PanelId>, Vec<f32>) = group
+                    .panels
+                    .iter()
+                    .filter_map(|(id, weight)| Some((PanelId::from_cui_id(id)?, *weight)))
+                    .unzip();
+                let first = *panels.first()?;
+                let mut dock_group = DockGroup::single(first);
+                dock_group.panels = panels;
+                dock_group.weights = weights;
+                dock_group.width = group.width.unwrap_or(0.0);
+                Some(dock_group)
             })
             .collect();
-        for (group, id, panel) in below {
-            let index = group
-                .and_then(|n| tops.iter().position(|(_, p)| p.order == Some(n)))
-                .unwrap_or(front);
-            groups[index].panels.push(id);
-            groups[index].weights.push(weight(panel));
-        }
         let dock = &mut self.dock_ui.dock;
         dock.place_groups(side, groups);
         dock.show_group(side, front);
@@ -265,9 +240,36 @@ impl OpenCADStudio {
     }
 
     /// The panels as they are now, as a workspace keeps them (WSSAVE):
-    /// see `place_side` for how the groups are written.
+    /// see `palette_layout` for how the groups are written.
     pub(crate) fn workspace_panels_now(&self) -> Vec<WsPanel> {
         let dock = &self.dock_ui.dock;
+        // Each side's palettes where `palette_layout` writes them.
+        let docked: Vec<(DockSide, Vec<(PanelId, palette_layout::PanelPos)>)> =
+            [DockSide::Left, DockSide::Right]
+                .into_iter()
+                .map(|side| {
+                    let groups: Vec<palette_layout::PaletteGroup> = dock
+                        .groups(side)
+                        .iter()
+                        .enumerate()
+                        .map(|(gi, group)| palette_layout::PaletteGroup {
+                            panels: group
+                                .panels
+                                .iter()
+                                .zip(&group.weights)
+                                .filter_map(|(id, w)| Some((id.cui_id()?.to_string(), *w)))
+                                .collect(),
+                            width: Some(dock.group_width(side, gi)),
+                        })
+                        .filter(|group| !group.panels.is_empty())
+                        .collect();
+                    let positions = palette_layout::write_side(&groups)
+                        .into_iter()
+                        .filter_map(|(id, pos)| Some((PanelId::from_cui_id(&id)?, pos)))
+                        .collect();
+                    (side, positions)
+                })
+                .collect();
         PanelId::ALL
             .into_iter()
             .filter_map(|id| {
@@ -288,22 +290,20 @@ impl OpenCADStudio {
                     panel.float_y = Some(rect.y);
                     panel.float_width = Some(rect.w);
                     panel.float_height = Some(rect.h);
-                } else if let Some((side, group)) = dock.location(id) {
+                } else if let Some((side, pos)) = docked
+                    .iter()
+                    .find_map(|(side, list)| Some((*side, list.iter().find(|(p, _)| *p == id)?.1)))
+                {
                     panel.state = Some(match side {
                         DockSide::Left => PanelState::Left,
                         DockSide::Right => PanelState::Right,
                     });
-                    let in_group = &dock.groups(side)[group];
-                    let at = in_group.panels.iter().position(|p| *p == id).unwrap_or(0);
-                    if at == 0 {
-                        panel.stack = stack_of(side).to_string();
-                        panel.order = u32::try_from(group).ok();
-                        panel.dock_width = Some(dock.group_width(side, group));
-                    } else {
-                        panel.stack = format!("{}-{group}", stack_of(side));
-                        panel.order = u32::try_from(at).ok();
-                    }
-                    panel.dock_height = in_group.weights.get(at).copied();
+                    panel.stack = stack_of(side).to_string();
+                    panel.order = Some(pos.order);
+                    panel.group = Some(pos.group);
+                    panel.dock_y = Some(pos.row as f32);
+                    panel.dock_height = Some(pos.height);
+                    panel.dock_width = pos.width;
                 }
                 Some(panel)
             })

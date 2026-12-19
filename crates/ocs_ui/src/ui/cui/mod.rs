@@ -17,6 +17,7 @@ pub mod edit_workspace;
 pub mod ids;
 pub mod legacy_panels;
 pub mod merge;
+pub mod palette_layout;
 pub mod qat;
 pub mod ribbon;
 pub mod shortcut;

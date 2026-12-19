@@ -858,6 +858,7 @@ mod tests {
     /// from the customization file the first time.
     #[test]
     fn each_workspace_keeps_its_own_toolbars() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         let _ = app.dispatch_command("WSCURRENT 3D Modeling Classic");

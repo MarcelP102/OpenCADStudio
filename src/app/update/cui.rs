@@ -560,6 +560,7 @@ mod tests {
     /// last; without one marked, the one in use last stays.
     #[test]
     fn the_default_workspace_wins_at_start() {
+        let _file = crate::app::update::customization_file_lock();
         let mut app = OpenCADStudio::new_for_test();
         let _ = app.set_workspace("Ribbon");
         app.start_in_default_workspace();
