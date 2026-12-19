@@ -7,7 +7,7 @@
 use iced::widget::column;
 use iced::Element;
 
-use super::{msg, Ctx, Msg, ToolDraft, TreeTarget};
+use super::{msg, Ctx, Msg, State, ToolDraft, TreeTarget};
 use crate::ui::cui::command::CommandDef;
 use crate::ui::cui::{CuiFile, Tool, ToolbarItem};
 use crate::ui::message::Message;
@@ -246,12 +246,16 @@ pub fn toolbox_title(partials: &[String], name: &str) -> String {
 /// The tree's rows from the top: the files, their toolboxes (those with
 /// matches while searching, unfolded) and tools, then All commands.
 fn entries<'a: 'c, 'c>(ctx: &'c Ctx<'a>) -> Vec<Entry<'c>> {
-    let state = ctx.state;
+    entries_of(ctx.cui, &ctx.partials, ctx.state)
+}
+
+/// [`entries`] of the resolved file `cui` with partial files `partials`.
+fn entries_of<'c>(cui: &'c CuiFile, partials: &'c [String], state: &State) -> Vec<Entry<'c>> {
     let needle = state.search.trim().to_lowercase();
     let searching = !needle.is_empty();
-    let toolboxes = ctx.cui.toolboxes_with_tools();
+    let toolboxes = cui.toolboxes_with_tools();
     let mut out = vec![Entry::Root];
-    let groups = std::iter::once(None).chain(ctx.partials.iter().map(|g| Some(g.as_str())));
+    let groups = std::iter::once(None).chain(partials.iter().map(|g| Some(g.as_str())));
     for group in groups {
         let open = searching || !state.folded.contains(&group_key(group));
         out.push(Entry::Group(group, open));
@@ -260,7 +264,7 @@ fn entries<'a: 'c, 'c>(ctx: &'c Ctx<'a>) -> Vec<Entry<'c>> {
         }
         for (name, tools) in toolboxes
             .iter()
-            .filter(|(n, _)| owner(&ctx.partials, n) == group)
+            .filter(|(n, _)| owner(partials, n) == group)
         {
             let tools: Vec<&CommandDef> = tools
                 .iter()
@@ -293,6 +297,40 @@ fn entries<'a: 'c, 'c>(ctx: &'c Ctx<'a>) -> Vec<Entry<'c>> {
         }
     }
     out
+}
+
+/// Shows command `id` in the Available tools, lit: the toolbox it is in
+/// (the first, in several) and its file fold open, and a search that
+/// hides it cleared. Gives the offset to scroll the list to when the row
+/// is out of view; `None` when it is in view or not in any toolbox.
+pub fn reveal(state: &mut State, cui: &CuiFile, partials: &[String], id: &str) -> Option<f32> {
+    state.command_shown = Some(id.to_string());
+    let toolboxes = cui.toolboxes_with_tools();
+    let (name, command) = toolboxes.iter().find_map(|(name, tools)| {
+        tools
+            .iter()
+            .find(|c| c.id.eq_ignore_ascii_case(id))
+            .map(|c| (name.clone(), *c))
+    })?;
+    let needle = state.search.trim().to_lowercase();
+    if !(found(&needle, &command.name) || found(&needle, &command.macro_)) {
+        state.search.clear();
+    }
+    state.folded.remove(&group_key(owner(partials, &name)));
+    state.open_toolboxes.insert(box_key(&name));
+    let row = entries_of(cui, partials, state)
+        .iter()
+        .position(|e| matches!(e, Entry::Command(c) if std::ptr::eq(*c, command)))?;
+    let top = row as f32 * km::ROW_H;
+    let (offset, view_h) = state.list_view;
+    let view_h = if view_h > 0.0 {
+        view_h
+    } else {
+        km::LIST_FIRST_VIEW_H
+    };
+    let shown = top >= offset && top + km::ROW_H <= offset + view_h;
+    // Out of view: scrolled to the middle.
+    (!shown).then(|| (top - (view_h - km::ROW_H) / 2.0).max(0.0))
 }
 
 /// The key the Controls node's fold is kept under.
@@ -428,7 +466,10 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     .depth(3)
                     .caret_room()
                     .icon(crate::ui::icons::tool(draft_picture(&draft), km::ROW_ICON))
-                    .selected(state.command_pick.as_deref() == Some(command.id.as_str()))
+                    .selected(match &state.command_pick {
+                        Some(picked) => *picked == command.id,
+                        None => state.command_shown.as_deref() == Some(command.id.as_str()),
+                    })
                     .active(ctx.active)
                     .on_press(msg(Msg::PickCommand(Some(command.id.clone()))))
                     .on_double_click(msg(Msg::AddTool(draft)))

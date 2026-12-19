@@ -488,6 +488,9 @@ pub struct State {
     /// The command picked in the Command List; its properties show until
     /// a row of the tree is picked.
     pub command_pick: Option<String>,
+    /// The command of the row picked in the tree, lit in the Available
+    /// tools while nothing there is picked.
+    pub command_shown: Option<String>,
     /// The file or toolbox picked in the Available tools; its properties
     /// show until another row is picked.
     pub tools_pick: Option<TreeTarget>,

@@ -536,6 +536,39 @@ mod tests {
         assert_eq!(draw_line(&app).title, "Line");
     }
 
+    /// A menu item picked selects its command in the Available tools:
+    /// the toolbox it is in opens, and a search that hid it is cleared.
+    #[test]
+    fn a_picked_menu_item_selects_its_command_in_the_tools() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = open();
+        editor(&mut app, Msg::Node(Node::Menus));
+        if let Some(state) = app.cui_editor.as_mut() {
+            state.search = "no such tool".into();
+        }
+        let draw = app.cui.resolved().menu("mnDraw").unwrap();
+        let index = draw
+            .items
+            .iter()
+            .position(|i| matches!(i, MenuItem::Item(t) if t.cmd == "line"))
+            .unwrap();
+        editor(&mut app, Msg::SelectMenu(("mnDraw".into(), vec![index])));
+        let state = app.cui_editor.as_ref().unwrap();
+        assert_eq!(state.command_shown.as_deref(), Some("line"));
+        assert!(state.search.is_empty());
+        let toolbox = app
+            .cui
+            .resolved()
+            .toolboxes_with_tools()
+            .into_iter()
+            .find(|(_, tools)| tools.iter().any(|c| c.id == "line"))
+            .unwrap()
+            .0;
+        assert!(state
+            .open_toolboxes
+            .contains(&crate::ui::window::cui_editor::tools::box_key(&toolbox)));
+    }
+
     /// A command picked in the Command List and let go on a toolbar is
     /// placed there referring to that command, not a copy.
     #[test]

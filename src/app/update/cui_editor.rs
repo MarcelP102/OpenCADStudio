@@ -645,10 +645,14 @@ impl OpenCADStudio {
             }
             _ => None,
         };
+        let picked_row = row.is_some();
         let task = self.update_cui_node(msg);
         if let (Some(row), Some(state)) = (row, self.cui_editor.as_mut()) {
             state.drag = Some(Drag::Row(row));
             state.drag_at = None;
+        }
+        if picked_row {
+            return Task::batch([task, self.reveal_tool()]);
         }
         task
     }

@@ -10,6 +10,36 @@ use crate::ui::message::Message;
 use crate::ui::window::cui_editor::{tools, Dialog, Msg, TitleFor, ToolDraft, TreeTarget};
 
 impl OpenCADStudio {
+    /// The command of the row picked in the tree, selected in the
+    /// Available tools and scrolled into view (nothing lit for a row that
+    /// is no command).
+    pub(super) fn reveal_tool(&mut self) -> Task<Message> {
+        let id = self.picked_command_id();
+        let Some(state) = self.cui_editor.as_mut() else {
+            return Task::none();
+        };
+        let Some(id) = id else {
+            state.command_shown = None;
+            return Task::none();
+        };
+        // The window shows its working copy.
+        let draft = state.draft.take();
+        let cui = draft.as_ref().map_or(&self.cui, |draft| &draft.cui);
+        let partials: Vec<String> = cui.partials().iter().map(|p| p.group.clone()).collect();
+        let offset = tools::reveal(state, cui.resolved(), &partials, &id);
+        state.draft = draft;
+        match offset {
+            Some(y) => iced::widget::operation::scroll_to(
+                iced::widget::Id::new(tools::LIST_ID),
+                iced::widget::scrollable::AbsoluteOffset {
+                    x: None,
+                    y: Some(y),
+                },
+            ),
+            None => Task::none(),
+        }
+    }
+
     /// The Available tools' messages, on the working copy. `Err` gives
     /// back a message they do not handle.
     pub(super) fn update_cui_tools(&mut self, msg: Msg) -> Result<Task<Message>, Msg> {
