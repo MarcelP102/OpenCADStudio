@@ -10,16 +10,24 @@ impl OpenCADStudio {
     pub(in crate::app) fn update_cui(&mut self, msg: Msg) -> Task<Message> {
         match msg {
             Msg::Loaded(path, file) => {
-                // Loaded at once, in the Customize window's working copy too.
-                let loaded = file.as_ref().ok().cloned();
-                self.finish_partial_load(&path, file);
-                if let (Some(file), Some(draft)) = (
-                    loaded,
-                    self.cui_editor
-                        .as_mut()
-                        .and_then(|state| state.draft.as_mut()),
-                ) {
-                    draft.cui.load_partial(file);
+                // With the Customize window open it goes in its working
+                // copy: Apply puts it in effect, Cancel drops it.
+                let draft = self
+                    .cui_editor
+                    .as_mut()
+                    .and_then(|state| state.draft.as_mut());
+                match (draft, file) {
+                    (Some(draft), Ok(file)) => {
+                        let group = file.group.clone();
+                        draft.cui.load_partial(file);
+                        self.command_line.push_output(&crate::tr!(
+                            "cui",
+                            "loaded",
+                            group = group,
+                            path = path
+                        ));
+                    }
+                    (_, file) => self.finish_partial_load(&path, file),
                 }
             }
             Msg::MainRead(path, file) => match file {

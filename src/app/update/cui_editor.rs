@@ -488,7 +488,7 @@ impl OpenCADStudio {
                 }
             }
             // Manage's OK: the unchecked changes go back, in the working
-            // copy; loaded files are unloaded at once, in both.
+            // copy, loaded files too (Apply unloads them).
             Msg::ManageOk => {
                 let Some(state) = self.cui_editor.as_mut() else {
                     return Task::none();
@@ -538,17 +538,26 @@ impl OpenCADStudio {
                 self.set_main_cui(None);
                 Task::none()
             }
-            // Loaded and unloaded at once, in the working copy too.
+            // Unloaded in the working copy: Apply puts it in effect, Cancel
+            // takes it back.
             Msg::UnloadPartial(group) => {
-                let task = self.update(Message::MenuCommand(format!("CUIUNLOAD {group}")));
-                if let Some(draft) = self
+                match self
                     .cui_editor
                     .as_mut()
                     .and_then(|state| state.draft.as_mut())
                 {
-                    draft.cui.unload_partial(&group);
+                    Some(draft) => {
+                        if draft.cui.unload_partial(&group) {
+                            self.command_line.push_output(&crate::tr!(
+                                "cui",
+                                "unloaded",
+                                group = group
+                            ));
+                        }
+                        Task::none()
+                    }
+                    None => self.update(Message::MenuCommand(format!("CUIUNLOAD {group}"))),
                 }
-                task
             }
             msg => self.with_cui_draft(|app| app.update_cui_draft(msg)),
         }
@@ -2124,6 +2133,43 @@ mod tests {
         let _ = app.open_customize(Some("TB_Draw".into()));
         send(&mut app, Msg::Close);
         assert!(app.cui_editor.is_none());
+
+        // A partial file loaded in the window shows there; Cancel drops
+        // it, Apply puts it in effect, and an unload waits for Apply too.
+        let partial = || {
+            let mut file = crate::ui::cui::CuiFile {
+                group: "PTEST".into(),
+                ..Default::default()
+            };
+            file.toolbars.push(crate::ui::cui::Toolbar {
+                alias: "Mine".into(),
+                title: "Mine".into(),
+                ..Default::default()
+            });
+            file
+        };
+        let loaded =
+            |cui: &crate::ui::cui::merge::Cui| cui.partials().iter().any(|p| p.group == "PTEST");
+        let load = |app: &mut OpenCADStudio| {
+            let _ = app.update_cui(crate::ui::cui::Msg::Loaded("p.cui".into(), Ok(partial())));
+        };
+        let _ = app.open_customize(None);
+        load(&mut app);
+        assert!(loaded(draft(&app)) && !loaded(&app.cui));
+        send(&mut app, Msg::Close);
+        send(&mut app, Msg::CloseAnswer(Some(false)));
+        assert!(!loaded(&app.cui));
+        let _ = app.open_customize(None);
+        load(&mut app);
+        send(&mut app, Msg::Ok);
+        assert!(loaded(&app.cui));
+        let _ = app.open_customize(None);
+        send(&mut app, Msg::UnloadPartial("PTEST".into()));
+        assert!(!loaded(draft(&app)) && loaded(&app.cui));
+        send(&mut app, Msg::Apply);
+        assert!(!loaded(&app.cui));
+        send(&mut app, Msg::Close);
+        let _ = crate::ui::cui::store::save_partials(&[]);
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
     }
 
