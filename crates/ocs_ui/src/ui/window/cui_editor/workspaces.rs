@@ -80,9 +80,10 @@ pub enum WsField {
     Column,
     X,
     Y,
-    StackId,
-    StackOrder,
+    Group,
+    Place,
     DockWidth,
+    DockHeight,
     FloatLeft,
     FloatTop,
     FloatWidth,
@@ -872,7 +873,7 @@ fn item_props<'a>(
             out
         }
         WsList::Panels => match crate::ui::cui::edit_workspace::panels_of(workspace).get(index) {
-            Some(panel) => panel_props(ctx, panel),
+            Some(panel) => panel_props(ctx, workspace, panel),
             None => Vec::new(),
         },
         WsList::Ribbon => {
@@ -970,7 +971,11 @@ fn side_props<'a>(
     ]
 }
 
-fn panel_props<'a>(ctx: &Ctx<'a>, panel: &WsPanel) -> Vec<Element<'a, Message>> {
+fn panel_props<'a>(
+    ctx: &Ctx<'a>,
+    workspace: &Workspace,
+    panel: &WsPanel,
+) -> Vec<Element<'a, Message>> {
     let (title, known) = panel_label(panel);
     // A palette OCS does not have: shown as the file has it, not edited.
     if !known {
@@ -1048,20 +1053,28 @@ fn panel_props<'a>(ctx: &Ctx<'a>, panel: &WsPanel) -> Vec<Element<'a, Message>> 
             ));
         }
         Some(_) => {
+            // Counted from 1 on the page.
+            let place = crate::ui::cui::edit_workspace::palette_place(workspace, &panel.id);
+            let shown = |n: Option<u32>| n.map(|n| (n + 1).to_string()).unwrap_or_default();
             out.push(row(
-                crate::tr!("cui", "ws-stack-id"),
-                WsField::StackId,
-                panel.stack.clone(),
+                crate::tr!("cui", "ws-group"),
+                WsField::Group,
+                shown(place.map(|(group, _)| group)),
             ));
             out.push(row(
-                crate::tr!("cui", "ws-stack-order"),
-                WsField::StackOrder,
-                panel.order.map(|o| o.to_string()).unwrap_or_default(),
+                crate::tr!("cui", "ws-place"),
+                WsField::Place,
+                shown(place.map(|(_, row)| row)),
             ));
             out.push(row(
                 crate::tr!("cui", "ws-dock-width"),
                 WsField::DockWidth,
                 num(panel.dock_width),
+            ));
+            out.push(row(
+                crate::tr!("cui", "ws-dock-height"),
+                WsField::DockHeight,
+                num(panel.dock_height),
             ));
         }
         None => {}

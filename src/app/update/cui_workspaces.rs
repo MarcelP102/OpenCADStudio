@@ -484,12 +484,26 @@ impl OpenCADStudio {
                         let Some(panel) = ew::panel_mut(w, index) else {
                             return;
                         };
+                        let id = panel.id.clone();
+                        // Group and place are counted from 1 on the page.
+                        if matches!(field, WsField::Group | WsField::Place) {
+                            let Some(typed) = text.parse::<u32>().ok().map(|n| n.saturating_sub(1))
+                            else {
+                                return;
+                            };
+                            let (group, _) = ew::palette_place(w, &id).unwrap_or_default();
+                            match field {
+                                // Into another group: at its bottom.
+                                WsField::Group => ew::move_palette(w, &id, typed, u32::MAX),
+                                _ => ew::move_palette(w, &id, group, typed),
+                            }
+                            return;
+                        }
                         // A palette's positions and sizes are whole pixels.
                         let number = number.map(f32::round);
                         match field {
-                            WsField::StackId => panel.stack = text.to_uppercase(),
-                            WsField::StackOrder => panel.order = text.parse().ok(),
                             WsField::DockWidth => panel.dock_width = number,
+                            WsField::DockHeight => panel.dock_height = number,
                             WsField::FloatLeft => panel.float_x = number,
                             WsField::FloatTop => panel.float_y = number,
                             WsField::FloatWidth => panel.float_width = number,

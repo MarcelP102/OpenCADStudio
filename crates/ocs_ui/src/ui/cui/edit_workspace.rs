@@ -65,6 +65,91 @@ impl PaletteSide {
     }
 }
 
+/// The groups of the docked side palette `id` is on in `workspace`, and
+/// that side; `None` when it is not docked.
+fn side_groups(
+    workspace: &Workspace,
+    id: &str,
+) -> Option<(PaletteSide, Vec<super::palette_layout::PaletteGroup>)> {
+    let side = PaletteSide::of(
+        workspace
+            .panels
+            .iter()
+            .find(|p| p.id.eq_ignore_ascii_case(id))?,
+    );
+    side.stack()?;
+    let panels: Vec<&WsPanel> = workspace
+        .panels
+        .iter()
+        .filter(|p| PaletteSide::of(p) == side)
+        .collect();
+    let (groups, _) = super::palette_layout::read_side(&panels, None);
+    Some((side, groups))
+}
+
+/// Docked palette `id`'s group and its place in it (both from 0).
+pub fn palette_place(workspace: &Workspace, id: &str) -> Option<(u32, u32)> {
+    let (_, groups) = side_groups(workspace, id)?;
+    groups.iter().enumerate().find_map(|(group, g)| {
+        let row = g
+            .panels
+            .iter()
+            .position(|(p, _)| p.eq_ignore_ascii_case(id))?;
+        Some((group as u32, row as u32))
+    })
+}
+
+/// Move docked palette `id` into group `group` at place `place` (both from
+/// 0) of its side; the side's other palettes shift. A group past the last
+/// makes a new one at the end, a place past the bottom is the bottom.
+pub fn move_palette(workspace: &mut Workspace, id: &str, group: u32, place: u32) {
+    let Some((side, mut groups)) = side_groups(workspace, id) else {
+        return;
+    };
+    let mut moving = None;
+    for g in &mut groups {
+        if let Some(at) = g
+            .panels
+            .iter()
+            .position(|(p, _)| p.eq_ignore_ascii_case(id))
+        {
+            moving = Some(g.panels.remove(at));
+        }
+    }
+    let Some(moving) = moving else {
+        return;
+    };
+    let group = group as usize;
+    // Counted before the move: a group the palette left empty is not gone
+    // yet.
+    match groups.get_mut(group) {
+        Some(g) => {
+            let at = (place as usize).min(g.panels.len());
+            g.panels.insert(at, moving);
+        }
+        None => groups.push(super::palette_layout::PaletteGroup {
+            panels: vec![moving],
+            width: None,
+        }),
+    }
+    groups.retain(|g| !g.panels.is_empty());
+    let stack = side.stack().unwrap_or_default();
+    for (pid, pos) in super::palette_layout::write_side(&groups) {
+        if let Some(panel) = workspace
+            .panels
+            .iter_mut()
+            .find(|p| p.id.eq_ignore_ascii_case(&pid))
+        {
+            panel.stack = stack.to_string();
+            panel.order = Some(pos.order);
+            panel.group = Some(pos.group);
+            panel.dock_y = Some(pos.row as f32);
+            panel.dock_height = pos.height;
+            panel.dock_width = pos.width;
+        }
+    }
+}
+
 /// Workspace `workspace`'s settings of stack `id`, a new entry when it has
 /// none.
 pub fn stack_mut<'a>(workspace: &'a mut Workspace, id: &str) -> &'a mut WsStack {
@@ -755,6 +840,35 @@ pub fn panel_mut(workspace: &mut Workspace, index: usize) -> Option<&mut WsPanel
 
 #[cfg(test)]
 mod tests {
+    /// Moving a palette into another group renumbers its side, so no two
+    /// palettes share a place.
+    #[test]
+    fn a_palette_moved_to_another_group_renumbers_the_side() {
+        let docked = |id: &str, group: u32| WsPanel {
+            id: id.into(),
+            state: Some(PanelState::Left),
+            stack: "LDOCK".into(),
+            group: Some(group),
+            ..WsPanel::default()
+        };
+        let mut w = Workspace::named("W", "wsW");
+        w.panels = vec![
+            docked("PROPERTIES", 0),
+            docked("LAYERS", 1),
+            docked("LIBRARY", 1),
+        ];
+        move_palette(&mut w, "LIBRARY", 0, 0);
+        assert_eq!(palette_place(&w, "LIBRARY"), Some((0, 0)));
+        assert_eq!(palette_place(&w, "PROPERTIES"), Some((0, 1)));
+        assert_eq!(palette_place(&w, "LAYERS"), Some((1, 0)));
+        let mut orders: Vec<u32> = w.panels.iter().filter_map(|p| p.order).collect();
+        orders.sort_unstable();
+        assert_eq!(orders, [0, 1, 2]);
+        // A group past the last is a new one at the end.
+        move_palette(&mut w, "PROPERTIES", 9, 0);
+        assert_eq!(palette_place(&w, "PROPERTIES"), Some((2, 0)));
+    }
+
     use super::*;
     use crate::ui::cui::merge::Cui;
     use crate::ui::cui::workspace::SEPARATOR;
