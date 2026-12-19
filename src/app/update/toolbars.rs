@@ -66,6 +66,11 @@ impl OpenCADStudio {
         let Some(workspace) = self.cui.resolved().workspace(name).cloned() else {
             return iced::Task::none();
         };
+        // Another workspace shows its toolbars as the customization keeps
+        // them, not as this session last left them.
+        if !workspace.name.eq_ignore_ascii_case(&self.prefs.workspace) {
+            self.forget_session_toolbars(&workspace.name);
+        }
         self.prefs.workspace = workspace.name.clone();
         let task = self.apply_workspace(&workspace);
         self.toolbars_ui.menu = None;
@@ -124,11 +129,25 @@ impl OpenCADStudio {
         Some(name)
     }
 
+    /// Workspace `name`'s toolbars and button size as this session changed
+    /// them go: they come from the customization file again.
+    pub(crate) fn forget_session_toolbars(&mut self, name: &str) {
+        self.prefs.toolbar_layouts.remove(name);
+        self.prefs.toolbar_button_sizes.remove(name);
+    }
+
     /// Reset toolbars: the current workspace's toolbars go back to the
-    /// customization file's defaults.
+    /// customization file's defaults, as the workspace is without the
+    /// user's changes (WSAUTOSAVE keeps them so).
     pub(crate) fn reseed_toolbars(&mut self) {
         let name = self.workspace_name();
-        self.prefs.toolbar_layouts.remove(&name);
+        let layout = self
+            .cui
+            .below_user()
+            .workspace(&name)
+            .map(ToolbarLayout::seed)
+            .unwrap_or_else(|| self.seeded_layout(&name));
+        self.prefs.toolbar_layouts.insert(name, layout);
     }
 
     /// The current workspace's toolbar layout; the customization file's

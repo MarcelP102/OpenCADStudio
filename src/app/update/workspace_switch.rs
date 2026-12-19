@@ -19,6 +19,19 @@ fn stack_of(side: DockSide) -> &'static str {
     }
 }
 
+/// The toolbars `shown` lists, then those of `before` it keeps hidden.
+fn with_hidden(
+    mut shown: Vec<crate::ui::cui::WorkspaceToolbar>,
+    before: &[crate::ui::cui::WorkspaceToolbar],
+) -> Vec<crate::ui::cui::WorkspaceToolbar> {
+    for toolbar in before.iter().filter(|t| !t.display) {
+        if !shown.iter().any(|t| t.alias.eq_ignore_ascii_case(&toolbar.alias)) {
+            shown.push(toolbar.clone());
+        }
+    }
+    shown
+}
+
 /// Where a panel floats when its workspace gives no frame.
 const FLOAT_AT: (f32, f32) = (300.0, 160.0);
 const FLOAT_H: f32 = 420.0;
@@ -34,6 +47,7 @@ impl OpenCADStudio {
         if self.prefs.ws_autosave && !workspace.name.eq_ignore_ascii_case(&self.workspace_name()) {
             self.keep_workspace_state();
         }
+        self.forget_session_toolbars(&workspace.name);
         let shown = self.set_workspace(&workspace.name);
         // A switch starts on the first tab of the new ribbon.
         self.ribbon.show_first_tab();
@@ -129,9 +143,9 @@ impl OpenCADStudio {
         }
     }
 
-    /// WSAUTOSAVE: the workspace in use keeps how its panels, menu bar and
-    /// ribbon are now (its toolbars are kept apart, always), on a switch
-    /// and when OCS closes. Settings it leaves alone ("Don't change") stay
+    /// WSAUTOSAVE: the workspace in use keeps how its panels, menu bar,
+    /// ribbon, toolbars and their button size are now, on a switch and
+    /// when OCS closes. Settings it leaves alone ("Don't change") stay
     /// so. A user file that cannot be written keeps it for this session,
     /// and says so once.
     pub(crate) fn keep_workspace_state(&mut self) {
@@ -160,6 +174,11 @@ impl OpenCADStudio {
             after.ribbon = Tristate::of(!self.ribbon.closed);
         }
         after.qat_position = self.ribbon.layout().qat_position;
+        // Toolbars moved this session; the ones it keeps hidden stay.
+        if let Some(layout) = self.prefs.toolbar_layouts.get(&name) {
+            after.toolbars = with_hidden(layout.to_workspace(), &before.toolbars);
+        }
+        after.button_size = self.toolbar_button_size();
         if after == before {
             return;
         }

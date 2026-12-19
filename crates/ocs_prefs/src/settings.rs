@@ -333,8 +333,11 @@ pub struct UserSettings {
     /// workspace now: read from older settings once, no longer written.
     #[serde(skip_serializing)]
     pub ribbon_closed: bool,
-    /// The toolbars each workspace shows and where, by workspace name. A
-    /// workspace with no entry is seeded from the customization file.
+    /// The toolbars each workspace shows and where, by workspace name, as
+    /// they are this session. A workspace with no entry is seeded from the
+    /// customization file, which keeps them (WSAUTOSAVE): read from older
+    /// settings once, to move them there, and no longer written.
+    #[serde(skip_serializing)]
     pub toolbar_layouts: std::collections::BTreeMap<String, crate::ui::toolbars::ToolbarLayout>,
     /// The workspace layout (menu bar, ribbon, toolbars, palettes) is kept
     /// in the customization file only. A settings file from before has
@@ -347,8 +350,11 @@ pub struct UserSettings {
     /// The tool each flyout shows on its face (the last one picked), by
     /// flyout id.
     pub flyout_last: std::collections::BTreeMap<String, String>,
-    /// TOOLBUTTONSIZE per workspace (0 small, 1 large, 2 extra large); a
-    /// workspace with no entry takes the customization file's size.
+    /// TOOLBUTTONSIZE per workspace (0 small, 1 large, 2 extra large) this
+    /// session; a workspace with no entry takes the customization file's
+    /// size. Kept in the workspace: read from older settings once, no
+    /// longer written.
+    #[serde(skip_serializing)]
     pub toolbar_button_sizes: std::collections::BTreeMap<String, u8>,
     /// LOCKUI: bit 1 locks docked toolbars, bit 4 floating ones (2 and 8,
     /// the palettes, are kept as set); a negative value suspends the lock.

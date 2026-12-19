@@ -388,12 +388,27 @@ impl OpenCADStudio {
         // Each workspace once, with all it takes (an edit starts from the
         // workspace as in effect).
         let mut names = vec![current.clone()];
+        names.extend(self.prefs.toolbar_layouts.keys().cloned());
+        names.extend(self.prefs.toolbar_button_sizes.keys().cloned());
+        names.sort_by_key(|n| n.to_ascii_lowercase());
+        names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
         for name in names.iter().filter(|n| resolved.workspace(n).is_some()) {
             let moved = crate::ui::cui::edit::edit_workspace(&mut user, resolved, name, |w| {
                 if name.eq_ignore_ascii_case(&current) {
                     w.menubar = Tristate::of(self.prefs.show_menu_bar);
                     w.ribbon = Tristate::of(!self.prefs.ribbon_closed);
                     w.qat_position = self.ribbon.layout().qat_position;
+                }
+                if let Some(layout) = self.prefs.toolbar_layouts.get(name) {
+                    w.toolbars = layout.to_workspace();
+                }
+                if let Some(size) = self
+                    .prefs
+                    .toolbar_button_sizes
+                    .get(name)
+                    .and_then(|&i| crate::ui::cui::ButtonSize::from_index(i64::from(i)))
+                {
+                    w.button_size = size;
                 }
             });
             if moved.is_err() {
@@ -449,14 +464,29 @@ mod tests {
         app.prefs.layout_in_cui = false;
         app.prefs.show_menu_bar = false;
         app.prefs.ribbon_closed = true;
+        let mut layout = crate::ui::toolbars::ToolbarLayout::default();
+        layout.show(
+            "TB_Draw",
+            crate::ui::toolbars::Placement::Docked {
+                side: crate::ui::toolbars::Side::Right,
+                row: 0,
+                offset: 0.0,
+            },
+        );
+        app.prefs.toolbar_layouts.insert("Classic".into(), layout);
+        app.prefs.toolbar_button_sizes.insert("Classic".into(), 1);
         app.move_layout_into_workspace();
+        let classic = app.cui.resolved().workspace("Classic").unwrap();
+        assert_eq!(classic.toolbars.len(), 1);
+        assert_eq!(classic.toolbars[0].alias, "TB_Draw");
+        assert_eq!(classic.button_size, crate::ui::cui::ButtonSize::from_index(1).unwrap());
         let workspace = app.cui.resolved().workspace(&name).unwrap();
         assert_eq!(workspace.menubar, crate::ui::cui::Tristate::Off);
         assert_eq!(workspace.ribbon, crate::ui::cui::Tristate::Off);
         assert!(app.prefs.layout_in_cui);
         let text = serde_json::to_string(&app.current_config()).unwrap();
         assert!(!text.contains("show_menu_bar") && !text.contains("ribbon_closed"));
-        assert!(!text.contains("qat_position")  );
+        assert!(!text.contains("qat_position") && !text.contains("toolbar_layouts"));
         // Once moved, it is not moved again.
         app.prefs.show_menu_bar = true;
         app.move_layout_into_workspace();
