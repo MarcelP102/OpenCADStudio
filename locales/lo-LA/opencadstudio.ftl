@@ -11999,7 +11999,6 @@ cui =
     .menu-props = ເມນູ
     .menu-item-props = ລາຍການເມນູ
     .mnemonic-hint = & ກ່ອນຕົວອັກສອນເຮັດໃຫ້ມັນເປັນຕົວທີ່ Alt ເປີດ.
-    .prop-shortcut = ປຸ່ມລັດທີ່ສະແດງ
     .pick-workspace = ເລືອກພື້ນທີ່ເຮັດວຽກທາງຊ້າຍ.
     .ws-menubar = ແຖບເມນູ
     .ws-ribbon = ຣິບບອນ

@@ -1,7 +1,6 @@
 //! Writing the model as a `CustSection`.
 
 use std::borrow::Cow;
-use std::collections::HashSet;
 
 use super::names::{cli_command, control_name, KeyCombo};
 use super::{close, open, tag_of, text_element, write_kept, CUSTOM_GROUP};
@@ -447,43 +446,41 @@ fn write_macro_ref(out: &mut String, cmd: &str, depth: usize) {
     close(out, depth, "MenuItem");
 }
 
-/// The keys menus show: one accelerator per command and key a menu item
-/// shows, then the kept ones.
+/// The commands' keyboard shortcuts, then the kept ones (those for one
+/// platform). An empty key is written as a key combination without one.
 fn write_accelerators(out: &mut String, file: &CuiFile, kept: &[String], depth: usize) {
-    let mut pairs: Vec<(String, String)> = Vec::new();
-    let mut seen: HashSet<String> = HashSet::new();
-    let mut probe = file.clone();
-    command::for_each_menu_tool(&mut probe, &mut |tool| {
-        if tool.cmd.is_empty() || tool.shortcut.trim().is_empty() {
-            return;
-        }
-        if seen.insert(tool.cmd.to_ascii_lowercase()) {
-            pairs.push((tool.cmd.clone(), tool.shortcut.trim().to_string()));
-        }
-    });
-    if pairs.is_empty() && kept.is_empty() {
+    let accelerators: Vec<_> = file
+        .accelerators
+        .iter()
+        .filter(|a| !a.command.trim().is_empty())
+        .collect();
+    if accelerators.is_empty() && kept.is_empty() {
         return;
     }
     open(out, depth, "AcceleratorRoot", &[], false);
-    for (cmd, text) in pairs {
-        let Some(combo) = KeyCombo::from_text(&text) else {
-            continue;
-        };
+    for accelerator in accelerators {
+        let mut attrs = Vec::new();
+        if !accelerator.key.trim().is_empty() {
+            let Some(combo) = KeyCombo::from_text(&accelerator.key) else {
+                continue;
+            };
+            if !combo.modifiers.is_empty() {
+                attrs.push(("accKeys", combo.modifiers.clone()));
+            }
+            if combo.is_char() {
+                attrs.push(("AccelChar", combo.key.clone()));
+            } else {
+                attrs.push(("VirtualChar", combo.key.clone()));
+            }
+            let virtual_key = !combo.is_char();
+            attrs.push(("bUseVirtual", virtual_key.to_string()));
+        } else {
+            attrs.push(("bUseVirtual", "false".to_string()));
+        }
         open(out, depth + 1, "MenuAccelerator", &[], false);
         open(out, depth + 2, "Accelerator", &[], false);
-        let mut attrs = Vec::new();
-        if !combo.modifiers.is_empty() {
-            attrs.push(("accKeys", combo.modifiers.clone()));
-        }
-        if combo.is_char() {
-            attrs.push(("AccelChar", combo.key.clone()));
-            attrs.push(("bUseVirtual", "false".into()));
-        } else {
-            attrs.push(("VirtualChar", combo.key.clone()));
-            attrs.push(("bUseVirtual", "true".into()));
-        }
         open(out, depth + 3, "KeyCombo", &attrs, true);
-        write_macro_ref(out, &cmd, depth + 3);
+        write_macro_ref(out, accelerator.command.trim(), depth + 3);
         close(out, depth + 2, "Accelerator");
         close(out, depth + 1, "MenuAccelerator");
     }

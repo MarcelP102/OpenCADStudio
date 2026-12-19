@@ -260,6 +260,7 @@ impl Cui {
             for tab in partial.ribbon_tabs {
                 put(&mut out.ribbon_tabs, tab, |t| &t.alias);
             }
+            keys_over(&mut out.accelerators, &partial.accelerators);
             // A partial file's rule adds its tabs to the rule.
             for rule in partial.tab_rules {
                 match out.tab_rules.iter_mut().find(|r| r.rule == rule.rule) {
@@ -274,6 +275,7 @@ impl Cui {
                 }
             }
         }
+        out.accelerators.retain(|a| !a.key.is_empty());
         self.base = out.commands.clone();
         self.below_user = out.clone();
         let user = self.user.clone();
@@ -328,6 +330,8 @@ impl Cui {
         if user.qat.is_some() {
             out.qat = user.qat;
         }
+        keys_over(&mut out.accelerators, &user.accelerators);
+        out.accelerators.retain(|a| !a.key.is_empty());
         workspace_toolbars_by_alias(&mut out);
         out.shipped_tabs = self.shipped_tabs.clone();
         own_menus_for_all(&mut out, &self.partials);
@@ -401,6 +405,23 @@ pub fn group_alias(group: &str, alias: &str) -> String {
 
 /// A partial file with its group name in front of every alias it defines
 /// and every alias it refers to among its own toolbars: as it is in effect.
+/// `over`'s keyboard shortcuts over those in `out`: a command `over` gives
+/// keys (or takes them away, with an empty key) has only those, and a key
+/// `over` gives runs only its command.
+fn keys_over(out: &mut Vec<super::Accelerator>, over: &[super::Accelerator]) {
+    let same_key = |a: &str, b: &str| {
+        let plain = |k: &str| k.replace(' ', "").to_ascii_lowercase();
+        plain(a) == plain(b)
+    };
+    out.retain(|have| {
+        !over.iter().any(|a| {
+            a.command.eq_ignore_ascii_case(&have.command)
+                || (!a.key.is_empty() && same_key(&a.key, &have.key))
+        })
+    });
+    out.extend(over.iter().cloned());
+}
+
 pub fn prefixed(partial: &CuiFile) -> CuiFile {
     let group = partial.group.as_str();
     let own = |alias: &str| {
@@ -432,6 +453,11 @@ pub fn prefixed(partial: &CuiFile) -> CuiFile {
             tool.cmd = group_alias(group, &tool.cmd);
         }
     });
+    for accelerator in &mut out.accelerators {
+        if own_command(&accelerator.command) {
+            accelerator.command = group_alias(group, &accelerator.command);
+        }
+    }
     for toolbar in &mut out.toolbars {
         toolbar.alias = group_alias(group, &toolbar.alias);
         if !toolbar.uid.is_empty() {

@@ -11997,7 +11997,6 @@ cui =
     .menu-props = 메뉴
     .menu-item-props = 메뉴 항목
     .mnemonic-hint = 글자 앞의 &는 Alt로 여는 글자가 됩니다.
-    .prop-shortcut = 표시되는 바로 가기
     .pick-workspace = 왼쪽에서 작업공간을 고르세요.
     .ws-menubar = 메뉴 막대
     .ws-ribbon = 리본

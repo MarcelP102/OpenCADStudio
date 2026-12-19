@@ -12043,7 +12043,6 @@ cui =
     .menu-props = 功能表
     .menu-item-props = 功能表項目
     .mnemonic-hint = 字母前的 & 使其成為 Alt 開啟時使用的字母。
-    .prop-shortcut = 顯示的快速鍵
     .pick-workspace = 在左側選擇一個工作區。
     .ws-menubar = 功能表列
     .ws-ribbon = 功能區

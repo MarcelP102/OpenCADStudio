@@ -140,6 +140,10 @@ pub struct ShortcutConfig {
     /// struct's default (every current key).
     #[serde(default)]
     pub known_defaults: std::collections::BTreeSet<String>,
+    /// The keys of the customization file's commands moved from here into
+    /// the user's customization file. A table saved before has not.
+    #[serde(default)]
+    pub keys_in_cui: bool,
 }
 
 impl Default for ShortcutConfig {
@@ -147,6 +151,7 @@ impl Default for ShortcutConfig {
         Self {
             bindings: crate::shortcuts::default_bindings(),
             known_defaults: crate::shortcuts::default_bindings().into_keys().collect(),
+            keys_in_cui: true,
         }
     }
 }

@@ -12008,7 +12008,6 @@ cui =
     .menu-props = Μενού
     .menu-item-props = Στοιχείο μενού
     .mnemonic-hint = Ένα & πριν από ένα γράμμα το κάνει το πλήκτρο που το ανοίγει με Alt.
-    .prop-shortcut = Εμφανιζόμενη συντόμευση
     .pick-workspace = Επιλέξτε αριστερά έναν χώρο εργασίας.
     .ws-menubar = Γραμμή μενού
     .ws-ribbon = Κορδέλα

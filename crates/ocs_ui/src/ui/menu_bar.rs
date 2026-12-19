@@ -42,6 +42,8 @@ pub struct MenuSet {
     menus: Vec<cui::Menu>,
     /// Alias and title of each listable toolbar.
     toolbars: Vec<(String, String)>,
+    /// The first key of each command (by its id, lower case).
+    keys: rustc_hash::FxHashMap<String, String>,
     /// Counts the changes, so cached rows are rebuilt.
     generation: u64,
 }
@@ -57,9 +59,15 @@ impl MenuSet {
     /// The menus of `file` (the customization in effect); `generation`
     /// counts the sets made, so each new one is told apart.
     pub fn new(file: &cui::CuiFile, generation: u64) -> Self {
+        let mut keys = rustc_hash::FxHashMap::default();
+        for accelerator in file.accelerators.iter().filter(|a| !a.key.is_empty()) {
+            keys.entry(accelerator.command.to_ascii_lowercase())
+                .or_insert_with(|| accelerator.key.clone());
+        }
         Self {
             menus: file.menus.clone(),
             toolbars: listable_toolbars(file),
+            keys,
             generation,
         }
     }
@@ -85,6 +93,11 @@ impl MenuSet {
     /// The pull-down menus, in menu-bar order.
     pub fn menus(&self) -> &[cui::Menu] {
         &self.menus
+    }
+
+    /// The key a menu row of command `id` shows, if it has one.
+    pub fn key_of(&self, id: &str) -> Option<&str> {
+        self.keys.get(&id.to_ascii_lowercase()).map(String::as_str)
     }
 }
 
@@ -416,6 +429,7 @@ fn menu_rows(
                 .map(|menu| {
                     rows(
                         &menu.items,
+                        &set.keys,
                         &set.toolbars,
                         shown_toolbars,
                         &by_command,
@@ -678,6 +692,7 @@ fn first_letter(label: &str) -> Option<char> {
 
 fn rows(
     items: &[cui::MenuItem],
+    keys: &rustc_hash::FxHashMap<String, String>,
     toolbars: &[(String, String)],
     shown: &[String],
     aliases: &rustc_hash::FxHashMap<String, Vec<String>>,
@@ -697,7 +712,10 @@ fn rows(
                     .flatten()
                     .map(|list| list.join(", "))
                     .unwrap_or_default();
-                let tail = [tool.shortcut.as_str(), own.as_str()]
+                let key = keys
+                    .get(&tool.cmd.to_ascii_lowercase())
+                    .map_or("", String::as_str);
+                let tail = [key, own.as_str()]
                     .into_iter()
                     .filter(|part| !part.is_empty())
                     .collect::<Vec<_>>()
@@ -750,7 +768,7 @@ fn rows(
                 let key = access_letter(&sub.title, &label);
                 Row::Sub(
                     label,
-                    rows(&sub.items, toolbars, shown, aliases, diesel),
+                    rows(&sub.items, keys, toolbars, shown, aliases, diesel),
                     key,
                 )
             }

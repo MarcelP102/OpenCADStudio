@@ -11927,7 +11927,6 @@ cui =
     .menu-props = Menü
     .menu-item-props = Menü öğesi
     .mnemonic-hint = Bir harften önceki &, Alt ile açılacak harfi belirler.
-    .prop-shortcut = Gösterilen kısayol
     .pick-workspace = Soldan bir çalışma alanı seçin.
     .ws-menubar = Menü çubuğu
     .ws-ribbon = Şerit

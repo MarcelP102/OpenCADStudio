@@ -279,7 +279,12 @@ fn a_reference_file_reads_into_the_model() {
         (item.cmd.as_str(), item.label.as_str()),
         ("acLine", "&Line")
     );
-    assert_eq!(item.shortcut, "Ctrl+L");
+    // Its key is the command's, for every platform; the Mac's is kept.
+    assert_eq!(file.keys_of("acLine"), ["Ctrl+L"]);
+    assert!(file
+        .extra
+        .iter()
+        .any(|raw| raw.contains("platform=\"mac\"")));
     assert!(matches!(&tools.items[2], MenuItem::Sub(sub) if sub.alias == "mnMore"));
     assert!(file.extra.iter().any(|raw| raw.contains("mnUnused")));
     // The right-click menu goes by its fixed alias.

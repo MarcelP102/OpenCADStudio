@@ -12008,7 +12008,6 @@ cui =
     .menu-props = Меню
     .menu-item-props = Елемент на меню
     .mnemonic-hint = Знак & пред буква я прави клавиша, с който Alt го отваря.
-    .prop-shortcut = Показан пряк път
     .pick-workspace = Изберете работно пространство вляво.
     .ws-menubar = Лента с менюта
     .ws-ribbon = Лента

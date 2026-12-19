@@ -140,10 +140,7 @@ fn sample() -> CuiFile {
             title: "&File".into(),
             generated: String::new(),
             items: vec![
-                MenuItem::Item(Tool {
-                    shortcut: "Ctrl+N".into(),
-                    ..place("new", "&New")
-                }),
+                MenuItem::Item(place("new", "&New")),
                 MenuItem::Separator,
                 MenuItem::Sub(Menu {
                     alias: "file-export".into(),
@@ -235,7 +232,22 @@ fn sample() -> CuiFile {
             panels: vec!["my-draw".into()],
             ..ribbon::RibbonTabDef::default()
         }],
-        extra: Vec::new(),
+        // A key with a letter, a named key, and one taken away.
+        accelerators: vec![
+            Accelerator {
+                key: "Ctrl+N".into(),
+                command: "new".into(),
+            },
+            Accelerator {
+                key: "Ctrl+F2".into(),
+                command: "line".into(),
+            },
+            Accelerator {
+                key: String::new(),
+                command: "circle".into(),
+            },
+        ],
+        extra: vec![r#"<MenuAccelerator platform="mac"><Accelerator><KeyCombo accKeys="Alt" AccelChar="L" bUseVirtual="false"/><MenuItem><MacroRef MenuMacroID="line"/></MenuItem></Accelerator></MenuAccelerator>"#.into()],
     }
 }
 
@@ -425,7 +437,9 @@ fn an_unknown_element_survives_a_save() {
     assert_eq!(file.workspaces[0].ribbon, Tristate::On);
     assert_eq!(file.workspaces[0].panels[0].id, "PROPERTIES");
     assert_eq!(file.workspaces[0].panels[0].display, Tristate::On);
-    assert_eq!(file.extra.len(), 3, "{:?}", file.extra);
+    assert_eq!(file.extra.len(), 2, "{:?}", file.extra);
+    // A key of a command no menu shows is the command's all the same.
+    assert_eq!(file.keys_of("line"), ["Ctrl+L"]);
     let saved = write(&file);
     let again = read(&saved).expect("reads the saved file");
     assert_eq!(again, file);

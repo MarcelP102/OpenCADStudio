@@ -860,11 +860,16 @@ impl OpenCADStudio {
             context_menu: self.menus.context_menu_custom.clone(),
             mcp_enabled: self.control.start_enabled,
             shortcuts: crate::app::config::ShortcutConfig {
+                // The customization file keeps its commands' keys.
                 bindings: self
                     .shortcut_editor.shortcut_bindings
                     .iter()
+                    .filter(|(key, command)| {
+                        self.shortcut_editor.cui_bindings.get(*key) != Some(*command)
+                    })
                     .map(|(key, command)| (key.clone(), command.clone()))
                     .collect(),
+                keys_in_cui: self.shortcut_editor.keys_in_cui,
                 // Loading offered every default (see `apply_config`).
                 known_defaults: crate::app::shortcuts::default_bindings()
                     .into_keys()
@@ -963,6 +968,17 @@ impl OpenCADStudio {
         self.plot_ui.plot_dialog = cfg.plot;
         self.menus.context_menu_custom = cfg.context_menu;
         let known = cfg.shortcuts.known_defaults;
+        self.shortcut_editor.keys_in_cui = cfg.shortcuts.keys_in_cui;
+        self.shortcut_editor.cui_bindings.clear();
+        self.shortcut_editor.removed_keys = if cfg.shortcuts.keys_in_cui {
+            Default::default()
+        } else {
+            known
+                .iter()
+                .filter(|key| !cfg.shortcuts.bindings.contains_key(*key))
+                .cloned()
+                .collect()
+        };
         self.shortcut_editor.shortcut_bindings = cfg.shortcuts.bindings.into_iter().collect();
         // A default shipped after the table was saved (Ctrl+9, Shift+F12 …)
         // is added once; a default the user removed is not brought back.
@@ -982,7 +998,8 @@ impl OpenCADStudio {
                     .or_insert_with(|| "TOGGLESELECTIONCYCLING".into());
             }
         }
-        crate::app::shortcuts::sync_space_dispatch_flag(&self.shortcut_editor.shortcut_bindings);
+        // The customization file's keys of its commands join them.
+        self.refresh_cui_bindings();
     }
 
     /// Write the config only when it changed since the last write, so a toggle

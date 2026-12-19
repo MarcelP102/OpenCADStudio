@@ -12005,7 +12005,6 @@ cui =
     .menu-props = Menu
     .menu-item-props = Mục menu
     .mnemonic-hint = Dấu & trước một chữ cái biến nó thành phím Alt để mở.
-    .prop-shortcut = Phím tắt hiển thị
     .pick-workspace = Chọn một không gian làm việc ở bên trái.
     .ws-menubar = Thanh menu
     .ws-ribbon = Ribbon

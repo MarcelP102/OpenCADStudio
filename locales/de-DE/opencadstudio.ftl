@@ -12006,7 +12006,6 @@ cui =
     .menu-props = Menü
     .menu-item-props = Menüeintrag
     .mnemonic-hint = Ein & vor einem Buchstaben macht ihn zur Taste, mit der Alt es öffnet.
-    .prop-shortcut = Angezeigtes Tastenkürzel
     .pick-workspace = Wählen Sie links einen Arbeitsbereich.
     .ws-menubar = Menüleiste
     .ws-ribbon = Multifunktionsleiste

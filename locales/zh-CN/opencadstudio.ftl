@@ -11977,7 +11977,6 @@ cui =
     .menu-props = 菜单
     .menu-item-props = 菜单项
     .mnemonic-hint = 字母前的 & 使其成为 Alt 打开时使用的字母。
-    .prop-shortcut = 显示的快捷键
     .pick-workspace = 在左侧选择一个工作空间。
     .ws-menubar = 菜单栏
     .ws-ribbon = 功能区

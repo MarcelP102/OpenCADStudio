@@ -12011,7 +12011,6 @@ cui =
     .menu-props = القائمة
     .menu-item-props = عنصر القائمة
     .mnemonic-hint = يجعل الرمز & قبل حرف ذلك الحرف هو الذي يفتحه Alt.
-    .prop-shortcut = الاختصار المعروض
     .pick-workspace = اختر مساحة عمل على اليسار.
     .ws-menubar = شريط القوائم
     .ws-ribbon = الشريط

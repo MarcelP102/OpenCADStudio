@@ -275,6 +275,94 @@ pub(super) const INPUT_ACTIONS: &[&str] = &[
     "PREVLAYOUT",
 ];
 
+/// The key of the table as the customization file writes it
+/// (`CTRL+SHIFT+K` → `Ctrl+Shift+K`); none for one it cannot hold (with
+/// Cmd).
+pub(crate) fn cui_key_text(key: &str) -> Option<String> {
+    let parts: Vec<&str> = key.split('+').collect();
+    let (last, modifiers) = parts.split_last()?;
+    if last.is_empty() || modifiers.iter().any(|m| m.is_empty()) {
+        return None;
+    }
+    let mut out: Vec<String> = Vec::new();
+    for modifier in modifiers {
+        out.push(
+            match *modifier {
+                "CTRL" => "Ctrl",
+                "ALT" => "Alt",
+                "SHIFT" => "Shift",
+                _ => return None,
+            }
+            .to_string(),
+        );
+    }
+    let function_key = last.len() > 1
+        && last.starts_with('F')
+        && last[1..].chars().all(|c| c.is_ascii_digit());
+    out.push(match *last {
+        "DELETE" => "Del".to_string(),
+        key if key.chars().count() == 1 || function_key => key.to_string(),
+        key => {
+            let mut chars = key.chars();
+            chars.next().map_or_else(String::new, |first| {
+                first.to_string() + &chars.as_str().to_lowercase()
+            })
+        }
+    });
+    Some(out.join("+"))
+}
+
+/// The key of the table for a key as the customization file writes it.
+pub(crate) fn table_key(text: &str) -> String {
+    let key = normalize_key(text);
+    // The file's `Del` is the table's Delete.
+    match key.rsplit_once('+') {
+        Some((modifiers, "DEL")) => format!("{modifiers}+DELETE"),
+        None if key == "DEL" => "DELETE".to_string(),
+        _ => key,
+    }
+}
+
+fn same_key(a: &str, b: &str) -> bool {
+    table_key(a) == table_key(b)
+}
+
+/// What a key of `command` runs in the key table: its command's name, when
+/// its macro runs just that command.
+fn command_action(command: &crate::ui::cui::command::CommandDef) -> Option<String> {
+    let plain = |text: &str| {
+        text.trim()
+            .trim_start_matches(['\'', '_', '.'])
+            .to_ascii_uppercase()
+    };
+    let verb = plain(&crate::ui::cui::xml::macro_command(&command.macro_)?);
+    let line = plain(&crate::ui::cui::xml::macro_as_line(&command.macro_)?);
+    (!verb.is_empty() && line == verb).then_some(verb)
+}
+
+/// The commands of `file` by what their keys run (the first of each).
+fn commands_by_action(file: &crate::ui::cui::CuiFile) -> FxHashMap<String, String> {
+    let mut out = FxHashMap::default();
+    for command in &file.commands {
+        if let Some(action) = command_action(command) {
+            out.entry(action).or_insert_with(|| command.id.clone());
+        }
+    }
+    out
+}
+
+/// The keys `file` gives its commands, as the key table holds them.
+fn cui_key_bindings(file: &crate::ui::cui::CuiFile) -> FxHashMap<String, String> {
+    let mut out = FxHashMap::default();
+    for accelerator in &file.accelerators {
+        let action = file.command(&accelerator.command).and_then(command_action);
+        if let (Some(action), false) = (action, accelerator.key.is_empty()) {
+            out.entry(table_key(&accelerator.key)).or_insert(action);
+        }
+    }
+    out
+}
+
 impl OpenCADStudio {
     /// Commit the working rows to the live bindings, discarding an
     /// unfinished draft and reporting duplicates. Shared by Apply and
@@ -388,9 +476,207 @@ impl OpenCADStudio {
                 (!key.is_empty() && !action.is_empty()).then_some((key, action))
             })
             .collect();
-        self.shortcut_editor.shortcut_bindings = bindings;
-        sync_space_dispatch_flag(&self.shortcut_editor.shortcut_bindings);
+        let before = std::mem::replace(&mut self.shortcut_editor.shortcut_bindings, bindings);
+        // A key of a command of the customization file, new or changed,
+        // goes into the user's file; the rest stays in the settings.
+        self.keys_into_cui(&before);
+        self.refresh_cui_bindings();
         self.persist_settings_if_changed();
+    }
+
+    /// Take the keys the customization file gives its commands into the
+    /// key table: in place of those it gave before, except where a key of
+    /// the settings is bound to something else.
+    pub(in crate::app) fn refresh_cui_bindings(&mut self) {
+        let new = cui_key_bindings(self.cui.resolved());
+        let editor = &mut self.shortcut_editor;
+        let old = std::mem::take(&mut editor.cui_bindings);
+        for (key, action) in &old {
+            if editor.shortcut_bindings.get(key) == Some(action) && new.get(key) != Some(action) {
+                editor.shortcut_bindings.remove(key);
+            }
+        }
+        for (key, action) in &new {
+            if editor.removed_keys.contains(key) {
+                continue;
+            }
+            editor
+                .shortcut_bindings
+                .entry(key.clone())
+                .or_insert_with(|| action.clone());
+        }
+        editor.cui_bindings = new;
+        sync_space_dispatch_flag(&editor.shortcut_bindings);
+    }
+
+    /// After the key table changed from `before`: the commands of the
+    /// customization file whose keys changed get them in the user's file
+    /// (the keys of their rows; none takes the keys below away).
+    fn keys_into_cui(&mut self, before: &FxHashMap<String, String>) {
+        let resolved = self.cui.resolved();
+        let by_action = commands_by_action(resolved);
+        let bindings = &self.shortcut_editor.shortcut_bindings;
+        let mut changed: Vec<String> = Vec::new();
+        let mut note = |id: &String| {
+            if !changed.iter().any(|c| c.eq_ignore_ascii_case(id)) {
+                changed.push(id.clone());
+            }
+        };
+        // A key bound anew to a command.
+        for (key, action) in bindings {
+            if before.get(key) == Some(action) || cui_key_text(key).is_none() {
+                continue;
+            }
+            if let Some(id) = by_action.get(action) {
+                note(id);
+            }
+        }
+        // A key of the file, in effect, taken away or bound to another.
+        for (key, action) in &self.shortcut_editor.cui_bindings {
+            if before.get(key) == Some(action) && bindings.get(key) != Some(action) {
+                if let Some(id) = by_action.get(action) {
+                    note(id);
+                }
+            }
+        }
+        if changed.is_empty() {
+            return;
+        }
+        let below = self.cui.below_user();
+        let mut accelerators = self.cui.user().accelerators.clone();
+        for id in changed {
+            let Some(action) = resolved.command(&id).and_then(command_action) else {
+                continue;
+            };
+            let mut keys: Vec<String> = bindings
+                .iter()
+                .filter(|(_, a)| **a == action)
+                .filter_map(|(key, _)| cui_key_text(key))
+                .collect();
+            keys.sort();
+            accelerators.retain(|a| !a.command.eq_ignore_ascii_case(&id));
+            let mut shipped: Vec<String> = below.keys_of(&id).iter().map(|k| k.to_string()).collect();
+            shipped.sort();
+            // As the files below have them: nothing of the user's own.
+            if keys == shipped {
+                continue;
+            }
+            if keys.is_empty() {
+                accelerators.push(crate::ui::cui::Accelerator {
+                    key: String::new(),
+                    command: id.clone(),
+                });
+            }
+            accelerators.extend(keys.into_iter().map(|key| crate::ui::cui::Accelerator {
+                key,
+                command: id.clone(),
+            }));
+        }
+        self.set_user_keys(accelerators);
+    }
+
+    /// The user's customization file with `accelerators` as its keys: in
+    /// effect, in the Customize window's working copy, and written.
+    fn set_user_keys(&mut self, accelerators: Vec<crate::ui::cui::Accelerator>) {
+        if self.cui.user().accelerators == accelerators {
+            return;
+        }
+        if let Some(draft) = self
+            .cui_editor
+            .as_mut()
+            .and_then(|state| state.draft.as_mut())
+        {
+            let mut user = draft.cui.user().clone();
+            user.accelerators = accelerators.clone();
+            draft.cui.set_user(user);
+        }
+        let mut user = self.cui.user().clone();
+        user.accelerators = accelerators;
+        if let Err(error) = crate::ui::cui::store::save_user(&user) {
+            self.command_line
+                .push_error(&crate::tr!("cui", "save-failed", error = error));
+        }
+        self.cui.set_user(user);
+        self.cui_changed();
+    }
+
+    /// Settings from before the keys of commands were kept in the
+    /// customization file: the keys the user gave its commands (not the
+    /// shipped ones) move into the user's file, once.
+    pub(in crate::app) fn migrate_shortcut_keys(&mut self) {
+        if std::mem::replace(&mut self.shortcut_editor.keys_in_cui, true) {
+            return;
+        }
+        let defaults = default_bindings();
+        let resolved = self.cui.resolved();
+        let by_action = commands_by_action(resolved);
+        let mut own: Vec<(&String, &String)> = self
+            .shortcut_editor
+            .shortcut_bindings
+            .iter()
+            .filter(|(key, action)| defaults.get(*key) != Some(*action))
+            .collect();
+        own.sort();
+        let mut accelerators = self.cui.user().accelerators.clone();
+        let below = self.cui.below_user();
+        // A shipped key the settings took away: the file's goes too.
+        let file_keys = cui_key_bindings(resolved);
+        let mut removed: Vec<&String> = self.shortcut_editor.removed_keys.iter().collect();
+        removed.sort();
+        for key in removed {
+            let (Some(action), Some(text)) = (file_keys.get(key), cui_key_text(key)) else {
+                continue;
+            };
+            let Some(id) = by_action.get(action) else {
+                continue;
+            };
+            if !accelerators.iter().any(|a| a.command.eq_ignore_ascii_case(id)) {
+                accelerators.extend(below.keys_of(id).iter().map(|k| {
+                    crate::ui::cui::Accelerator {
+                        key: k.to_string(),
+                        command: id.clone(),
+                    }
+                }));
+            }
+            accelerators.retain(|a| {
+                !(a.command.eq_ignore_ascii_case(id) && same_key(&a.key, &text))
+            });
+            if !accelerators.iter().any(|a| a.command.eq_ignore_ascii_case(id)) {
+                accelerators.push(crate::ui::cui::Accelerator {
+                    key: String::new(),
+                    command: id.clone(),
+                });
+            }
+        }
+        for (key, action) in own {
+            let (Some(id), Some(text)) = (by_action.get(action), cui_key_text(key)) else {
+                continue;
+            };
+            if resolved.keys_of(id).iter().any(|k| same_key(k, &text)) {
+                continue;
+            }
+            // The first own key of a command keeps the ones it had.
+            if !accelerators.iter().any(|a| a.command.eq_ignore_ascii_case(id)) {
+                accelerators.extend(below.keys_of(id).iter().map(|k| {
+                    crate::ui::cui::Accelerator {
+                        key: k.to_string(),
+                        command: id.clone(),
+                    }
+                }));
+            }
+            accelerators.push(crate::ui::cui::Accelerator {
+                key: text,
+                command: id.clone(),
+            });
+        }
+        if accelerators != self.cui.user().accelerators {
+            let mut user = self.cui.user().clone();
+            user.accelerators = accelerators;
+            if crate::ui::cui::store::save_user(&user).is_ok() {
+                self.cui.set_user(user);
+            }
+        }
+        self.shortcut_editor.removed_keys.clear();
     }
 
     /// Ctrl+R: make the next viewport of the layout current, from paper
@@ -603,6 +889,58 @@ impl OpenCADStudio {
         };
 
         self.update(message)
+    }
+}
+
+#[cfg(test)]
+mod cui_key_tests {
+    use crate::app::OpenCADStudio;
+
+    /// The table's keys and the customization file's go both ways.
+    #[test]
+    fn keys_read_as_the_file_writes_them() {
+        use super::{cui_key_text, table_key};
+        assert_eq!(cui_key_text("CTRL+SHIFT+K").as_deref(), Some("Ctrl+Shift+K"));
+        assert_eq!(cui_key_text("F11").as_deref(), Some("F11"));
+        assert_eq!(cui_key_text("CTRL+DELETE").as_deref(), Some("Ctrl+Del"));
+        assert_eq!(cui_key_text("CMD+K"), None);
+        assert_eq!(table_key("Ctrl+Shift+K"), "CTRL+SHIFT+K");
+        assert_eq!(table_key("Del"), "DELETE");
+    }
+
+    /// A key bound to a command on the Keyboard shortcuts page lands in
+    /// the user's customization file, not the settings, and the menu row
+    /// of that command shows it.
+    #[test]
+    fn a_key_bound_to_a_command_is_kept_in_the_customization_file() {
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        let circle = super::commands_by_action(app.cui.resolved())
+            .get("CIRCLE")
+            .cloned()
+            .expect("a Circle command");
+        let mut rows: Vec<(String, String)> = app
+            .shortcut_editor
+            .shortcut_bindings
+            .iter()
+            .map(|(k, a)| (k.clone(), a.clone()))
+            .collect();
+        rows.push(("Ctrl+Shift+K".into(), "CIRCLE".into()));
+        app.shortcut_editor.shortcut_editor_rows = rows;
+        app.apply_shortcut_editor_rows();
+        assert_eq!(
+            app.shortcut_editor.shortcut_bindings.get("CTRL+SHIFT+K").map(String::as_str),
+            Some("CIRCLE")
+        );
+        assert!(app.cui.user().keys_of(&circle).contains(&"Ctrl+Shift+K"));
+        assert_eq!(app.ribbon.menu_set.key_of(&circle), Some("Ctrl+Shift+K"));
+        let saved = app.current_config();
+        assert!(!saved.shortcuts.bindings.contains_key("CTRL+SHIFT+K"));
+        // Written, and read back.
+        let stored = crate::ui::cui::store::load();
+        assert!(stored.cui.user().keys_of(&circle).contains(&"Ctrl+Shift+K"));
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
     }
 }
 

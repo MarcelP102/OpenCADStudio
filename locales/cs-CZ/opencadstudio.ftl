@@ -12014,7 +12014,6 @@ cui =
     .menu-props = Nabídka
     .menu-item-props = Položka nabídky
     .mnemonic-hint = Znak & před písmenem z něj udělá klávesu, kterou ho Alt otevře.
-    .prop-shortcut = Zobrazená zkratka
     .pick-workspace = Vyberte vlevo pracovní prostor.
     .ws-menubar = Řádek nabídek
     .ws-ribbon = Pás karet

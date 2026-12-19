@@ -11996,7 +11996,6 @@ cui =
     .menu-props = मेनू
     .menu-item-props = मेनू आइटम
     .mnemonic-hint = किसी अक्षर से पहले & उसे वह अक्षर बनाता है जिससे Alt इसे खोलता है।
-    .prop-shortcut = दिखाया गया शॉर्टकट
     .pick-workspace = बाईं ओर कोई कार्यक्षेत्र चुनें।
     .ws-menubar = मेनू बार
     .ws-ribbon = रिबन

@@ -754,7 +754,6 @@ pub enum Msg {
     AppendSubmenu,
     AppendMenuSeparator,
     MenuTitle(String),
-    MenuShortcut(String),
     // Quick Access Toolbar.
     SelectQat(usize),
     // Right-click menu.

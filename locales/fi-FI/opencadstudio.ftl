@@ -12005,7 +12005,6 @@ cui =
     .menu-props = Valikko
     .menu-item-props = Valikon kohde
     .mnemonic-hint = &-merkki kirjaimen edessä tekee siitä näppäimen, jolla Alt avaa sen.
-    .prop-shortcut = Näytettävä pikanäppäin
     .pick-workspace = Valitse vasemmalta työtila.
     .ws-menubar = Valikkorivi
     .ws-ribbon = Valintanauha

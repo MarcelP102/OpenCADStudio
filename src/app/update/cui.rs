@@ -131,6 +131,7 @@ impl OpenCADStudio {
         self.migrate_context_menu();
         self.migrate_user_commands();
         self.migrate_ribbon_panels();
+        self.migrate_shortcut_keys();
         self.cui_changed();
         // The workspace in use is gone: the one in its place shows as it
         // says (its ribbon, menu bar and panels), not as the old one left
@@ -165,6 +166,7 @@ impl OpenCADStudio {
             .set_user_commands(crate::ui::cui::command::user_commands(self.cui.resolved()));
         self.apply_cui_qat();
         self.show_user_ribbon();
+        self.refresh_cui_bindings();
     }
 
     /// The customization learns the ribbon tabs that come with OCS, so a

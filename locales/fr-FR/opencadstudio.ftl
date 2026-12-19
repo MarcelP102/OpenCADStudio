@@ -12008,7 +12008,6 @@ cui =
     .menu-props = Menu
     .menu-item-props = Élément de menu
     .mnemonic-hint = Un & devant une lettre en fait la touche qui l'ouvre avec Alt.
-    .prop-shortcut = Raccourci affiché
     .pick-workspace = Choisissez un espace de travail à gauche.
     .ws-menubar = Barre de menus
     .ws-ribbon = Ruban

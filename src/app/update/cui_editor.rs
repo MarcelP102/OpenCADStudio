@@ -1582,7 +1582,6 @@ impl OpenCADStudio {
             | Msg::AppendSubmenu
             | Msg::AppendMenuSeparator
             | Msg::MenuTitle(_)
-            | Msg::MenuShortcut(_)
             | Msg::SelectQat(_)
             | Msg::Ws(_) => {}
             // Taken by `update_cui_toolbar_edits` and `_props` before.
@@ -1713,7 +1712,6 @@ impl OpenCADStudio {
             Msg::ToolTitle(text) => self.edit_menu_tool(picked, |tool| tool.title = text),
             Msg::Command(text) => self.edit_menu_tool(picked, |tool| tool.command = text),
             Msg::Help(text) => self.edit_menu_tool(picked, |tool| tool.help = text),
-            Msg::MenuShortcut(text) => self.edit_menu_tool(picked, |tool| tool.shortcut = text),
             Msg::SmallImage(text) => {
                 self.edit_menu_tool(picked, |tool| tool.small = Image::from_attr(&text))
             }

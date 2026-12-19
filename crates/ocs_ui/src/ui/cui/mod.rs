@@ -133,9 +133,21 @@ pub struct CuiFile {
     /// The tabs shown only while something happens: text being edited,
     /// table cells picked, a block in the block editor.
     pub tab_rules: Vec<ribbon::TabRule>,
+    /// The keyboard shortcuts of commands (`AcceleratorRoot`), the ones
+    /// for every platform; those for one platform stay in `extra`.
+    pub accelerators: Vec<Accelerator>,
     /// Elements this version does not know, kept as their source text so a
     /// file from a later version survives a save.
     pub extra: Vec<String>,
+}
+
+/// A keyboard shortcut of a command: what it runs, and its key as menus
+/// show it (`Ctrl+Shift+S`, `F1`). An empty key, in the user's file only,
+/// takes away the keys the files below give that command.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Accelerator {
+    pub key: String,
+    pub command: String,
 }
 
 /// A toolbox: a group of commands in the Command List (the file's
@@ -156,6 +168,15 @@ pub struct Toolbox {
 }
 
 impl CuiFile {
+    /// The keys of command `id`, as menus show them, in file order.
+    pub fn keys_of(&self, id: &str) -> Vec<&str> {
+        self.accelerators
+            .iter()
+            .filter(|a| !a.key.is_empty() && a.command.eq_ignore_ascii_case(id))
+            .map(|a| a.key.as_str())
+            .collect()
+    }
+
     /// The toolbox named `name` (any case).
     pub fn toolbox(&self, name: &str) -> Option<&Toolbox> {
         self.toolboxes
@@ -460,8 +481,6 @@ pub struct Tool {
     pub help: String,
     /// The command line or macro, e.g. `LINE` or `^C^C_ZOOM _E`.
     pub command: String,
-    /// Shortcut text shown beside a menu item, e.g. `Ctrl+S`.
-    pub shortcut: String,
     pub small: Option<Image>,
     pub large: Option<Image>,
     /// A ribbon button's KeyTip; empty: made from its title.

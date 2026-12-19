@@ -11,8 +11,8 @@ use crate::ui::cui::ribbon::{
     SplitDef,
 };
 use crate::ui::cui::{
-    qat_position_from_key, workspace, ButtonSize, CuiFile, Flyout, Image, Menu, MenuItem,
-    PanelState, QatDef, Tool, Toolbar, ToolbarItem, ToolbarPos, Tristate, Workspace,
+    qat_position_from_key, workspace, Accelerator, ButtonSize, CuiFile, Flyout, Image, Menu,
+    MenuItem, PanelState, QatDef, Tool, Toolbar, ToolbarItem, ToolbarPos, Tristate, Workspace,
     WorkspaceToolbar, WsListEntry, WsPanel, WsRef, WsStack,
 };
 
@@ -692,30 +692,18 @@ impl<'a, 'input> Reader<'a, 'input> {
         Ok(menu)
     }
 
-    /// The keys menus show beside their items: the first shortcut of each
-    /// command goes to the menu items that run it; the others are kept.
+    /// The commands' keyboard shortcuts; those for one platform only, and
+    /// any OCS cannot read, are kept as they are.
     fn shortcut_keys(&self, file: &mut CuiFile, got: &Gathered<'a, 'input>) {
-        let mut used: HashSet<String> = HashSet::new();
-        crate::ui::cui::command::for_each_menu_tool(file, &mut |tool| {
-            used.insert(tool.cmd.to_ascii_lowercase());
-        });
-        let mut keys: HashMap<String, String> = HashMap::new();
         for node in &got.accelerators {
-            match accelerator(*node) {
-                Some((cmd, text))
-                    if used.contains(&cmd.to_ascii_lowercase())
-                        && !keys.contains_key(&cmd.to_ascii_lowercase()) =>
-                {
-                    keys.insert(cmd.to_ascii_lowercase(), text);
-                }
-                _ => file.extra.push(self.raw(*node)),
+            let every_platform = node
+                .attribute("platform")
+                .is_none_or(|p| p.trim().is_empty());
+            match accelerator(*node).filter(|_| every_platform) {
+                Some((command, key)) => file.accelerators.push(Accelerator { key, command }),
+                None => file.extra.push(self.raw(*node)),
             }
         }
-        crate::ui::cui::command::for_each_menu_tool(file, &mut |tool| {
-            if let Some(text) = keys.get(&tool.cmd.to_ascii_lowercase()) {
-                tool.shortcut = text.clone();
-            }
-        });
     }
 }
 
@@ -742,14 +730,20 @@ fn shortcut_aliases(node: Node<'_, '_>) -> Option<Vec<String>> {
     shortcut.then_some(aliases)
 }
 
-/// The command and key of a `MenuAccelerator`.
+/// The command and key of a `MenuAccelerator`; a key combination without
+/// a key (a user's file taking a command's keys away) gives an empty key.
 pub(super) fn accelerator(node: Node<'_, '_>) -> Option<(String, String)> {
     let acc = node.children().find(|c| c.has_tag_name("Accelerator"))?;
     let combo = acc.children().find(|c| c.has_tag_name("KeyCombo"))?;
+    let cmd = macro_ref(acc)?;
     let key = combo
         .attribute("AccelChar")
-        .or_else(|| combo.attribute("VirtualChar"))?;
-    let cmd = macro_ref(acc)?;
+        .or_else(|| combo.attribute("VirtualChar"))
+        .map(str::trim)
+        .unwrap_or_default();
+    if key.is_empty() {
+        return Some((cmd, String::new()));
+    }
     let text = KeyCombo {
         modifiers: attr(combo, "accKeys").to_string(),
         key: key.to_string(),

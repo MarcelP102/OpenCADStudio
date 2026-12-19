@@ -12006,7 +12006,6 @@ cui =
     .menu-props = Menu
     .menu-item-props = Menu-item
     .mnemonic-hint = Een & voor een letter maakt die de letter waarmee Alt het opent.
-    .prop-shortcut = Getoonde sneltoets
     .pick-workspace = Kies links een werkruimte.
     .ws-menubar = Menubalk
     .ws-ribbon = Lint

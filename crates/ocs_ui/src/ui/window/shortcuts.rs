@@ -825,8 +825,18 @@ pub fn normalize_key(value: &str) -> String {
 #[derive(Debug, Clone, Default)]
 pub struct ShortcutEditor {
     // ── Keyboard Shortcut Editor ──────────────────────────────────────────
-    /// Complete editable key → command/action table.
+    /// Complete editable key → command/action table: the settings' keys
+    /// and those of the customization file's commands.
     pub shortcut_bindings: rustc_hash::FxHashMap<String, String>,
+    /// The keys the customization file gives its commands, as last taken
+    /// into `shortcut_bindings` (a settings key of the same key wins).
+    pub cui_bindings: rustc_hash::FxHashMap<String, String>,
+    /// The settings' keys of commands were moved into the user's
+    /// customization file (once).
+    pub keys_in_cui: bool,
+    /// Until then: the shipped keys the settings took away, which the
+    /// customization file does not bring back.
+    pub removed_keys: rustc_hash::FxHashSet<String>,
     /// Working rows shown by the shortcut editor until Apply is pressed.
     pub shortcut_editor_rows: Vec<(String, String)>,
     /// Search text of the shortcut editor; filters the displayed rows only.

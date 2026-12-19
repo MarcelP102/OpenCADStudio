@@ -12007,7 +12007,6 @@ cui =
     .menu-props = Menyu
     .menu-item-props = Menyu bandi
     .mnemonic-hint = Harf oldidagi & uni Alt bilan ochiladigan harfga aylantiradi.
-    .prop-shortcut = Ko'rsatiladigan qisqa tugma
     .pick-workspace = Chap tomondan ish maydonini tanlang.
     .ws-menubar = Menyu paneli
     .ws-ribbon = Lenta

@@ -581,11 +581,6 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
                     field(&tool.label, Msg::Label),
                     was.is_none_or(|was| was.label != tool.label),
                 ),
-                kit::form::row_marked(
-                    crate::tr!("cui", "prop-shortcut"),
-                    field(&tool.shortcut, Msg::MenuShortcut),
-                    was.is_none_or(|was| was.shortcut != tool.shortcut),
-                ),
                 kit::form::hint(crate::tr!("cui", "mnemonic-hint"), false),
             ];
             out.extend(command_props(ctx, &tool.cmd, &instant_field));

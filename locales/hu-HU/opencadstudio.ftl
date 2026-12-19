@@ -11986,7 +11986,6 @@ cui =
     .menu-props = Menü
     .menu-item-props = Menüelem
     .mnemonic-hint = Egy & a betű előtt azt a betűt teszi, amellyel Alt megnyitja.
-    .prop-shortcut = Megjelenített billentyűparancs
     .pick-workspace = Válasszon bal oldalt egy munkaterületet.
     .ws-menubar = Menüsor
     .ws-ribbon = Szalag

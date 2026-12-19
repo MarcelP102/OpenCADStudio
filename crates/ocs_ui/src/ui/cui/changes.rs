@@ -40,6 +40,8 @@ pub enum Part {
     TabRule(String),
     Qat,
     Command(String),
+    /// The keyboard shortcuts of a command, by its id.
+    Keys(String),
     /// A toolbox of the Available tools: added, renamed, reordered or
     /// removed (by the name it has in the user's file).
     Toolbox(String),
@@ -59,6 +61,7 @@ pub enum Category {
     Ribbon,
     Qat,
     Commands,
+    Keys,
 }
 
 impl Part {
@@ -72,6 +75,7 @@ impl Part {
             Part::RibbonTab(_) | Part::RibbonPanel(_) | Part::TabRule(_) => Category::Ribbon,
             Part::Qat => Category::Qat,
             Part::Command(_) | Part::Toolbox(_) => Category::Commands,
+            Part::Keys(_) => Category::Keys,
             Part::Child(parent, _) => parent.category(),
         }
     }
@@ -123,6 +127,7 @@ pub fn changes(cui: &Cui) -> Vec<Change> {
     ribbon_changes(base, user, &mut out);
     toolbox_changes(cui, &mut out);
     command_changes(cui, &mut out);
+    key_changes(cui, &mut out);
     for change in &mut out {
         change.children = children(cui, &change.part);
         // Changed only by where things stand: its own place (a toolbar's),
@@ -645,6 +650,38 @@ fn toolbox_changes(cui: &Cui, out: &mut Vec<Change>) {
 }
 
 /// The commands of the Command List.
+/// The commands the user's file gives other keys than the files below.
+fn key_changes(cui: &Cui, out: &mut Vec<Change>) {
+    let (below, user) = (cui.below_user(), cui.user());
+    let mut seen: Vec<String> = Vec::new();
+    for accelerator in &user.accelerators {
+        let id = accelerator.command.to_ascii_lowercase();
+        if seen.contains(&id) {
+            continue;
+        }
+        seen.push(id);
+        let id = accelerator.command.as_str();
+        let was = below.keys_of(id).join(", ");
+        let now = user.keys_of(id).join(", ");
+        if was == now {
+            continue;
+        }
+        let title = cui
+            .resolved()
+            .command(id)
+            .map_or_else(|| id.to_string(), |c| super::command::plain_name(&c.name));
+        out.push(Change {
+            part: Part::Keys(id.to_string()),
+            heading: None,
+            children: Vec::new(),
+            title,
+            kind: Kind::Modified,
+            positional: false,
+            props: vec![prop("node-keyboard", Some(was), now)],
+        });
+    }
+}
+
 fn command_changes(cui: &Cui, out: &mut Vec<Change>) {
     let user = cui.user();
     for command in &user.commands {
@@ -787,6 +824,7 @@ pub fn revert(user: &mut CuiFile, below: &CuiFile, part: &Part) {
         Part::TabRule(key) => user.tab_rules.retain(|r| !same(r.rule.key(), key)),
         Part::Qat => user.qat = None,
         Part::Command(id) => user.commands.retain(|c| !same(&c.id, id)),
+        Part::Keys(id) => user.accelerators.retain(|a| !same(&a.command, id)),
         Part::Toolbox(name) => user.toolboxes.retain(|t| !same(&t.name, name)),
     }
 }
@@ -1929,7 +1967,6 @@ fn tool_props(before: Option<&super::Tool>, now: &super::Tool) -> Vec<Prop> {
         one("prop-label", &|t| t.label.clone()),
         one("prop-command", &|t| t.command.clone()),
         one("prop-help", &|t| t.help.clone()),
-        one("prop-shortcut", &|t| t.shortcut.clone()),
         one("prop-image-small", &|t| image(&t.small)),
         one("prop-image-large", &|t| image(&t.large)),
         one("prop-command-id", &|t| t.cmd.clone()),
@@ -1985,7 +2022,7 @@ pub fn prop_label(name: &str) -> String {
         "prop-tool-id" => crate::tr!("cui", "prop-tool-id"),
         "prop-command-id" => crate::tr!("cui", "prop-command-id"),
         "prop-label" => crate::tr!("cui", "prop-label"),
-        "prop-shortcut" => crate::tr!("cui", "prop-shortcut"),
+        "node-keyboard" => crate::tr!("ribbon-customize", "shortcuts"),
         "prop-image-small" => crate::tr!("cui", "prop-image-small"),
         "prop-image-large" => crate::tr!("cui", "prop-image-large"),
         "prop-cli" => crate::tr!("cui", "prop-cli"),

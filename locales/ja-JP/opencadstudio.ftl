@@ -11986,7 +11986,6 @@ cui =
     .menu-props = メニュー
     .menu-item-props = メニュー項目
     .mnemonic-hint = 文字の前の & は、Alt で開くときのキーになります。
-    .prop-shortcut = 表示するショートカット
     .pick-workspace = 左側でワークスペースを選んでください。
     .ws-menubar = メニュー バー
     .ws-ribbon = リボン
