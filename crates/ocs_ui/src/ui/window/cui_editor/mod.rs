@@ -656,6 +656,8 @@ pub enum Msg {
     ToolTitle(String),
     Help(String),
     Command(String),
+    /// A command's small and large picture at once.
+    Image(String),
     SmallImage(String),
     LargeImage(String),
     /// Pick row `n` of the Keyboard Shortcuts.

@@ -75,6 +75,8 @@ pub enum RibbonEdit {
     ToolTitle(String),
     Command(String),
     Help(String),
+    /// The picked button's command's small and large picture at once.
+    Image(String),
     SmallImage(String),
     LargeImage(String),
     Behavior(crate::ui::cui::ribbon::SplitBehavior),
@@ -115,6 +117,7 @@ pub enum Field {
     ToolTitle,
     Command,
     Help,
+    Image,
     SmallImage,
     LargeImage,
 }
@@ -135,6 +138,7 @@ impl Field {
             Field::ToolTitle => RibbonEdit::ToolTitle(text),
             Field::Command => RibbonEdit::Command(text),
             Field::Help => RibbonEdit::Help(text),
+            Field::Image => RibbonEdit::Image(text),
             Field::SmallImage => RibbonEdit::SmallImage(text),
             Field::LargeImage => RibbonEdit::LargeImage(text),
         }
@@ -741,6 +745,7 @@ fn tool_props<'a>(ctx: &Ctx<'a>, tool: &crate::ui::cui::Tool) -> Vec<Element<'a,
             CmdField::Name => Field::Name,
             CmdField::Macro => Field::Command,
             CmdField::Help => Field::Help,
+            CmdField::Image => Field::Image,
             CmdField::Small => Field::SmallImage,
             CmdField::Large => Field::LargeImage,
         };

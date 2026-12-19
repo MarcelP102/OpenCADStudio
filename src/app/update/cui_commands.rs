@@ -54,6 +54,7 @@ impl OpenCADStudio {
             Msg::ToolTitle(_)
             | Msg::Command(_)
             | Msg::Help(_)
+            | Msg::Image(_)
             | Msg::SmallImage(_)
             | Msg::LargeImage(_)
                 if self.picked_command_id().is_some() =>
@@ -62,6 +63,10 @@ impl OpenCADStudio {
                     Msg::ToolTitle(text) => command.name = text,
                     Msg::Command(text) => command.macro_ = text,
                     Msg::Help(text) => command.help = text,
+                    Msg::Image(text) => {
+                        command.small = Image::from_attr(&text);
+                        command.large = command.small.clone();
+                    }
                     Msg::SmallImage(text) => command.small = Image::from_attr(&text),
                     Msg::LargeImage(text) => command.large = Image::from_attr(&text),
                     _ => {}

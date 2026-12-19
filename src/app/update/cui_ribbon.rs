@@ -378,6 +378,7 @@ impl OpenCADStudio {
             // A tool added by a double-click is dressed through these.
             Msg::ToolTitle(text) => Ok(self.ribbon_edit(RibbonEdit::ToolTitle(text))),
             Msg::Help(text) => Ok(self.ribbon_edit(RibbonEdit::Help(text))),
+            Msg::Image(text) => Ok(self.ribbon_edit(RibbonEdit::Image(text))),
             Msg::SmallImage(text) => Ok(self.ribbon_edit(RibbonEdit::SmallImage(text))),
             Msg::LargeImage(text) => Ok(self.ribbon_edit(RibbonEdit::LargeImage(text))),
             Msg::Delete => Ok(self.ribbon_edit(RibbonEdit::Delete)),
@@ -832,6 +833,7 @@ impl OpenCADStudio {
             | RibbonEdit::Name(_)
             | RibbonEdit::Command(_)
             | RibbonEdit::Help(_)
+            | RibbonEdit::Image(_)
             | RibbonEdit::SmallImage(_)
             | RibbonEdit::LargeImage(_) => {}
             _ => self.commit_ribbon_draft(),
@@ -890,6 +892,7 @@ impl OpenCADStudio {
             | RibbonEdit::Name(_)
             | RibbonEdit::Command(_)
             | RibbonEdit::Help(_)
+            | RibbonEdit::Image(_)
             | RibbonEdit::SmallImage(_)
             | RibbonEdit::LargeImage(_) => self.ribbon_text_edit(edit, picked),
             RibbonEdit::AddPick(_)
@@ -1010,6 +1013,10 @@ impl OpenCADStudio {
             RibbonEdit::Name(text) => self.edit_picked_command(|command| command.name = text),
             RibbonEdit::Command(text) => self.edit_picked_command(|command| command.macro_ = text),
             RibbonEdit::Help(text) => self.edit_picked_command(|command| command.help = text),
+            RibbonEdit::Image(text) => self.edit_picked_command(|command| {
+                command.small = Image::from_attr(&text);
+                command.large = command.small.clone();
+            }),
             RibbonEdit::SmallImage(text) => {
                 self.edit_picked_command(|command| command.small = Image::from_attr(&text))
             }

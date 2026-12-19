@@ -33,6 +33,8 @@ pub(super) enum CmdField {
     Name,
     Macro,
     Help,
+    /// Small and large at once, while they are the same picture.
+    Image,
     Small,
     Large,
 }
@@ -43,6 +45,7 @@ pub(super) fn instant_field<'a>(which: CmdField, value: &str) -> Element<'a, Mes
         CmdField::Name => Msg::ToolTitle,
         CmdField::Macro => Msg::Command,
         CmdField::Help => Msg::Help,
+        CmdField::Image => Msg::Image,
         CmdField::Small => Msg::SmallImage,
         CmdField::Large => Msg::LargeImage,
     };
@@ -98,18 +101,28 @@ pub(super) fn command_props<'a>(
             field(CmdField::Help, &command.help),
             changed(&command.help, |c| c.help.clone()),
         ),
-        kit::form::row_marked(
-            crate::tr!("cui", "prop-image-small"),
-            with_picker(field(CmdField::Small, &image_text(&command.small)), command),
-            changed(&image_text(&command.small), |c| image_text(&c.small)),
-        ),
-        kit::form::row_marked(
-            crate::tr!("cui", "prop-image-large"),
-            with_picker(field(CmdField::Large, &image_text(&command.large)), command),
-            changed(&image_text(&command.large), |c| image_text(&c.large)),
-        ),
-        read_only(crate::tr!("cui", "used-in"), &used),
     ];
+    let (small, large) = (image_text(&command.small), image_text(&command.large));
+    if small == large {
+        // One picture for both sizes: one field sets both.
+        out.push(kit::form::row_marked(
+            crate::tr!("cui", "prop-image"),
+            with_picker(field(CmdField::Image, &small), command),
+            then.is_none_or(|c| image_text(&c.small) != small || image_text(&c.large) != large),
+        ));
+    } else {
+        out.push(kit::form::row_marked(
+            crate::tr!("cui", "prop-image-small"),
+            with_picker(field(CmdField::Small, &small), command),
+            changed(&small, |c| image_text(&c.small)),
+        ));
+        out.push(kit::form::row_marked(
+            crate::tr!("cui", "prop-image-large"),
+            with_picker(field(CmdField::Large, &large), command),
+            changed(&large, |c| image_text(&c.large)),
+        ));
+    }
+    out.push(read_only(crate::tr!("cui", "used-in"), &used));
     let mut buttons: Vec<Element<'a, Message>> = Vec::new();
     if edited {
         buttons.push(kit::form::button(
