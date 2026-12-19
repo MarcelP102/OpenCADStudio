@@ -36,6 +36,14 @@
         </WSPopRoot>
         <WSESWRoot>
           <WSESW Display="yes" ClassName="RIBBON"/>
+          <WSESW Display="yes" ClassName="PROPERTIES" Orientation="left" StackId="LDOCK" StackZOrder="0">
+            <Name>Properties</Name>
+          </WSESW>
+          <WSESW Display="no" ClassName="LIBRARY" Orientation="right" StackId="RDOCK" StackZOrder="0">
+            <Name>Block Palette</Name>
+          </WSESW>
+          <WSESWStack StackId="LDOCK" ActivePanel="PROPERTIES" Collapse="false"/>
+          <WSESWStack StackId="RDOCK" ActivePanel="LIBRARY" Collapse="false"/>
         </WSESWRoot>
         <WSRibbonRoot>
           <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtDraw"/>
@@ -77,6 +85,14 @@
         </WSToolbarRoot>
         <WSESWRoot>
           <WSESW Display="no" ClassName="RIBBON"/>
+          <WSESW Display="yes" ClassName="PROPERTIES" Orientation="left" StackId="LDOCK" StackZOrder="0">
+            <Name>Properties</Name>
+          </WSESW>
+          <WSESW Display="no" ClassName="LIBRARY" Orientation="right" StackId="RDOCK" StackZOrder="0">
+            <Name>Block Palette</Name>
+          </WSESW>
+          <WSESWStack StackId="LDOCK" ActivePanel="PROPERTIES" Collapse="false"/>
+          <WSESWStack StackId="RDOCK" ActivePanel="LIBRARY" Collapse="false"/>
         </WSESWRoot>
         <WSRibbonRoot>
           <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtDraw"/>
@@ -119,6 +135,14 @@
         </WSToolbarRoot>
         <WSESWRoot>
           <WSESW Display="no" ClassName="RIBBON"/>
+          <WSESW Display="yes" ClassName="PROPERTIES" Orientation="left" StackId="LDOCK" StackZOrder="0">
+            <Name>Properties</Name>
+          </WSESW>
+          <WSESW Display="no" ClassName="LIBRARY" Orientation="right" StackId="RDOCK" StackZOrder="0">
+            <Name>Block Palette</Name>
+          </WSESW>
+          <WSESWStack StackId="LDOCK" ActivePanel="PROPERTIES" Collapse="false"/>
+          <WSESWStack StackId="RDOCK" ActivePanel="LIBRARY" Collapse="false"/>
         </WSESWRoot>
         <WSRibbonRoot>
           <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtDraw"/>
@@ -161,6 +185,14 @@
         </WSToolbarRoot>
         <WSESWRoot>
           <WSESW Display="no" ClassName="RIBBON"/>
+          <WSESW Display="yes" ClassName="PROPERTIES" Orientation="left" StackId="LDOCK" StackZOrder="0">
+            <Name>Properties</Name>
+          </WSESW>
+          <WSESW Display="no" ClassName="LIBRARY" Orientation="right" StackId="RDOCK" StackZOrder="0">
+            <Name>Block Palette</Name>
+          </WSESW>
+          <WSESWStack StackId="LDOCK" ActivePanel="PROPERTIES" Collapse="false"/>
+          <WSESWStack StackId="RDOCK" ActivePanel="LIBRARY" Collapse="false"/>
         </WSESWRoot>
         <WSRibbonRoot>
           <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtDraw"/>
