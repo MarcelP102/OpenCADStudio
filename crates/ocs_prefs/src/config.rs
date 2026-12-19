@@ -32,14 +32,25 @@ pub struct AppConfig {
     pub start: StartConfig,
     /// Which status-bar pills the user has hidden.
     pub statusbar: StatusBarConfig,
-    /// General edge-stack dock layout (which panels are docked, side, order,
-    /// width and auto-collapse) for the Properties panel and block palette.
+    /// The pallets' own settings (width, auto-hide, windows of their own).
+    /// Where they are docked or float is kept in the workspace: read from
+    /// older settings once, no longer written.
+    #[serde(serialize_with = "dock_settings_only")]
     pub dock: crate::ui::dock::DockState,
     /// Whether the optional Graphic Attributes palette is visible.
+    /// Kept in the workspace now (whether it shows): read from older
+    /// settings once, no longer written.
+    #[serde(skip_serializing)]
     pub show_graphic_attributes: bool,
     /// Whether the Tool Palettes panel is visible.
+    /// Kept in the workspace now (whether it shows): read from older
+    /// settings once, no longer written.
+    #[serde(skip_serializing)]
     pub show_tool_palettes: bool,
     /// Whether the Command History pallet is open.
+    /// Kept in the workspace now (whether it shows): read from older
+    /// settings once, no longer written.
+    #[serde(skip_serializing)]
     pub show_command_history: bool,
     /// The Geometry Cleanup settings, in the form of a `.gcs` file. `None`
     /// until the user saves them: each drawing then uses its proposed
@@ -58,12 +69,24 @@ pub struct AppConfig {
     pub geometry_cleanup_kept:
         std::collections::BTreeMap<String, Vec<crate::ui::window::geometry_cleanup::KeptError>>,
     /// Whether the Layer Manager pallet is open.
+    /// Kept in the workspace now (whether it shows): read from older
+    /// settings once, no longer written.
+    #[serde(skip_serializing)]
     pub show_layers: bool,
     /// Whether the Blocks palette is open.
+    /// Kept in the workspace now (whether it shows): read from older
+    /// settings once, no longer written.
+    #[serde(skip_serializing)]
     pub show_block_palette: bool,
     /// Whether the Files palette is open.
+    /// Kept in the workspace now (whether it shows): read from older
+    /// settings once, no longer written.
+    #[serde(skip_serializing)]
     pub show_files_palette: bool,
     /// Whether the External References pallet is open.
+    /// Kept in the workspace now (whether it shows): read from older
+    /// settings once, no longer written.
+    #[serde(skip_serializing)]
     pub show_external_references: bool,
     /// Whether the document file tabs are shown (FILETAB).
     pub show_file_tabs: bool,
@@ -315,6 +338,21 @@ impl AppConfig {
 
 /// A field that is `None` when its value cannot be read, so that one bad
 /// value does not reset the whole profile.
+/// The pallets' own settings, without where they are (the workspace keeps
+/// that).
+fn dock_settings_only<S: serde::Serializer>(
+    dock: &crate::ui::dock::DockState,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let mut value = serde_json::to_value(dock).map_err(serde::ser::Error::custom)?;
+    if let Some(fields) = value.as_object_mut() {
+        for field in crate::ui::dock::LAYOUT_FIELDS {
+            fields.remove(field);
+        }
+    }
+    value.serialize(serializer)
+}
+
 fn lenient<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -555,15 +593,13 @@ mod tests {
     }
 
     #[test]
-    fn graphic_attributes_visibility_defaults_off_and_round_trips() {
+    fn graphic_attributes_visibility_defaults_off_and_is_read_once() {
         let missing: AppConfig = serde_json::from_str("{}").expect("deserialize old config");
         assert!(!missing.show_graphic_attributes);
-
-        let mut original = AppConfig::default();
-        original.show_graphic_attributes = true;
-        let serialized = serde_json::to_string(&original).expect("serialize config");
-        let restored: AppConfig = serde_json::from_str(&serialized).expect("deserialize config");
-        assert!(restored.show_graphic_attributes);
+        // An older file's value is read; the workspace keeps it from then on.
+        let old: AppConfig = serde_json::from_str(r#"{"show_graphic_attributes":true}"#)
+            .expect("deserialize old config");
+        assert!(old.show_graphic_attributes);
     }
 
     // All four plot flags are serde-defaulted to false and round-trip through
@@ -636,6 +672,29 @@ mod tests {
         let old: AppConfig =
             serde_json::from_str(r#"{"ribbon":{"hidden_tabs":["manage"]}}"#).expect("old");
         assert!(old.ribbon.layout.hidden_tabs.contains("manage"));
+    }
+
+    /// Where the pallets are is the workspace's: the settings keep only
+    /// the pallets' own settings, and still read an older layout.
+    #[test]
+    fn the_dock_layout_is_not_written() {
+        let config = AppConfig::default();
+        let value = serde_json::to_value(&config).expect("serialize config");
+        for field in crate::ui::dock::LAYOUT_FIELDS {
+            assert!(value["dock"].get(field).is_none(), "{field}");
+        }
+        assert!(value["dock"].get("panels").is_some());
+        for field in [
+            "show_layers",
+            "show_tool_palettes",
+            "show_graphic_attributes",
+        ] {
+            assert!(value.get(field).is_none(), "{field}");
+        }
+        let old: AppConfig =
+            serde_json::from_str(r#"{"dock":{"folded":[true,false]},"show_layers":true}"#)
+                .expect("old");
+        assert!(old.dock.folded.0 && old.show_layers);
     }
 
     #[test]

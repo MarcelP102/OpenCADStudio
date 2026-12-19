@@ -387,6 +387,7 @@ impl OpenCADStudio {
         // workspace as in effect).
         let layout = self.ribbon.layout();
         let ribbon_hidden = !layout.hidden_tabs.is_empty() || !layout.hidden_panels.is_empty();
+        let panels = self.workspace_panels_now();
         let mut names = vec![current.clone()];
         // Hidden tabs and panels were hidden in every workspace.
         if ribbon_hidden {
@@ -402,6 +403,9 @@ impl OpenCADStudio {
                     w.menubar = Tristate::of(self.prefs.show_menu_bar);
                     w.ribbon = Tristate::of(!self.prefs.ribbon_closed);
                     w.qat_position = self.ribbon.layout().qat_position;
+                    // The pallets, all of them, where they are.
+                    w.panels = super::workspace_switch::with_kept(panels.clone(), &w.panels);
+                    w.stacks = self.workspace_stacks_now(&w.stacks);
                 }
                 if let Some(layout) = self.prefs.toolbar_layouts.get(name) {
                     w.toolbars = layout.to_workspace();
@@ -491,13 +495,20 @@ mod tests {
         let classic = app.cui.resolved().workspace("Classic").unwrap();
         assert_eq!(classic.toolbars.len(), 1);
         assert_eq!(classic.toolbars[0].alias, "TB_Draw");
-        assert_eq!(classic.button_size, crate::ui::cui::ButtonSize::from_index(1).unwrap());
+        assert_eq!(
+            classic.button_size,
+            crate::ui::cui::ButtonSize::from_index(1).unwrap()
+        );
         let workspace = app.cui.resolved().workspace(&name).unwrap();
         assert_eq!(workspace.menubar, crate::ui::cui::Tristate::Off);
         assert_eq!(workspace.ribbon, crate::ui::cui::Tristate::Off);
+        // The pallets moved with it.
+        assert!(workspace.panels.iter().any(|p| p.id == "PROPERTIES"));
+        assert!(workspace.stacks.iter().any(|s| s.id == "LDOCK"));
         assert!(app.prefs.layout_in_cui);
         let text = serde_json::to_string(&app.current_config()).unwrap();
         assert!(!text.contains("show_menu_bar") && !text.contains("ribbon_closed"));
+        assert!(!text.contains("\"folded\"") && !text.contains("show_layers"));
         assert!(!text.contains("qat_position") && !text.contains("toolbar_layouts"));
         // Once moved, it is not moved again.
         app.prefs.show_menu_bar = true;

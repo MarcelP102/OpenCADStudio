@@ -276,6 +276,20 @@ impl PanelId {
         })
     }
 
+    /// Whether the panel opens and closes with a command's session (a
+    /// layer walk, a point or parcel tool), so a workspace places it but
+    /// does not open or close it.
+    pub fn opened_by_its_command(self) -> bool {
+        matches!(
+            self,
+            PanelId::Laywalk
+                | PanelId::CreatePoints
+                | PanelId::TraverseEditor
+                | PanelId::ParcelLayoutTools
+                | PanelId::ParcelLayoutParameters
+        )
+    }
+
     /// The panel a workspace's `ClassName` names, if OCS has it.
     pub fn from_cui_id(id: &str) -> Option<PanelId> {
         Self::ALL.into_iter().find(|panel| {
@@ -819,6 +833,10 @@ impl Default for DockState {
     }
 }
 
+/// The fields of [`DockState`] that say where the pallets are, which a
+/// workspace keeps.
+pub const LAYOUT_FIELDS: [&str; 5] = ["left", "right", "shown", "folded", "floating"];
+
 impl DockState {
     /// The groups on `side`, in icon-strip order.
     pub fn groups(&self, side: DockSide) -> &[DockGroup] {
@@ -1117,6 +1135,34 @@ impl DockState {
         if shown > gi || (shown == gi && shown > 0 && shown >= self.groups(side).len()) {
             self.show_group(side, shown - 1);
         }
+    }
+
+    /// Put `groups` first on `side`, in order: their pallets leave where
+    /// they are (another group, the other side, floating); the side's
+    /// other groups follow. A pallet in a window of its own stays there.
+    /// The first group shows.
+    pub fn place_groups(&mut self, side: DockSide, groups: Vec<DockGroup>) {
+        let mut placed = Vec::new();
+        for mut group in groups {
+            let (panels, weights): (Vec<PanelId>, Vec<f32>) = group
+                .panels
+                .iter()
+                .zip(&group.weights)
+                .filter(|(id, _)| !self.is_separate(**id))
+                .map(|(id, w)| (*id, *w))
+                .unzip();
+            for id in &panels {
+                self.detach(*id);
+            }
+            if panels.is_empty() {
+                continue;
+            }
+            group.panels = panels;
+            group.weights = weights;
+            placed.push(group);
+        }
+        self.groups_mut(side).splice(0..0, placed);
+        self.show_group(side, 0);
     }
 
     /// Dock `id` as a new group of its own on `side` at insertion `index`

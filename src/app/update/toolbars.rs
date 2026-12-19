@@ -115,6 +115,7 @@ impl OpenCADStudio {
         workspace.ribbon = Tristate::of(!self.ribbon.closed);
         workspace.toolbars = layout.to_workspace();
         workspace.panels = self.workspace_panels_now();
+        workspace.stacks = self.workspace_stacks_now(&workspace.stacks);
         workspace.qat_position = self.ribbon.layout().qat_position;
         self.edit_cui(|user, resolved| {
             let mut workspace = workspace;
