@@ -12240,6 +12240,7 @@ cui =
     .ws-not-in-ocs = (not in Open CAD Studio)
     .ws-panels-hint = What a switch to this workspace does with each palette. Don't change leaves it as it is.
     .ws-on-switch-hint = Commands run, in order, each time you switch to this workspace.
+    .ws-default-hint = OCS starts in this workspace when it has none remembered. Only one workspace is the default.
     .shipped = Een werkbalk die bij OCS hoort wordt niet verwijderd: verberg hem of zet uw wijzigingen terug.
     .pos-floating = Zwevend
     .pos-top = Boven

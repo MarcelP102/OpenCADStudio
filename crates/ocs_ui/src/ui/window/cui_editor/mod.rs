@@ -902,13 +902,15 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
     );
     let body = kit::right_press_at(catcher, |at, size| msg(Msg::RightAt(at, size)));
     let none = || -> Element<'a, Message> { Space::new().width(0).height(0).into() };
-    let menu = match (&state.tree_menu, state.menu_at) {
-        (Some(target), Some(at)) => kit::menu::popup_at(
-            tree_menu::items(&ctx, target),
-            at,
-            state.area,
-            msg(Msg::MenuClose),
-        ),
+    // A row with nothing to offer (a palette of a workspace) opens no menu.
+    let items = match (&state.tree_menu, state.menu_at) {
+        (Some(target), Some(at)) => Some((tree_menu::items(&ctx, target), at)),
+        _ => None,
+    };
+    let menu = match items {
+        Some((items, at)) if !items.is_empty() => {
+            kit::menu::popup_at(items, at, state.area, msg(Msg::MenuClose))
+        }
         _ => none(),
     };
     let preview = drag_preview(state).unwrap_or_else(none);

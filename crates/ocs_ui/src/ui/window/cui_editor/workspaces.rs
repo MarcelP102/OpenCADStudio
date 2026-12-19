@@ -661,6 +661,7 @@ fn workspace_props<'a>(
             ),
             changed(&|w| w.default != workspace.default),
         ),
+        kit::form::hint(crate::tr!("cui", "ws-default-hint"), false),
         marked(
             crate::tr!("cui", "ws-prop-qat"),
             select(ctx, "ws-qat", workspace.qat_position, qats, WsEdit::Qat),
