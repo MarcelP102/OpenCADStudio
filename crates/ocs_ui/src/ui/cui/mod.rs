@@ -304,6 +304,14 @@ impl CuiFile {
             })
     }
 
+    /// The alias of the toolbar `alias` names, also by its name from
+    /// before toolbar aliases started with `TB_` (`draw` → `TB_Draw`).
+    pub fn known_toolbar_alias(&self, alias: &str) -> Option<String> {
+        self.toolbar(alias)
+            .or_else(|| self.toolbar(&format!("TB_{alias}")))
+            .map(|t| t.alias.clone())
+    }
+
     pub fn menu(&self, alias: &str) -> Option<&Menu> {
         self.menus
             .iter()

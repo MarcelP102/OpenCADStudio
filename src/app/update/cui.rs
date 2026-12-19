@@ -137,6 +137,7 @@ impl OpenCADStudio {
         self.publish_shipped_tabs();
         self.migrate_qat();
         self.move_layout_into_workspace();
+        self.rename_old_workspace_toolbars();
         self.migrate_context_menu();
         self.migrate_user_commands();
         self.migrate_ribbon_panels();
@@ -409,6 +410,7 @@ impl OpenCADStudio {
                 }
                 if let Some(layout) = self.prefs.toolbar_layouts.get(name) {
                     w.toolbars = layout.to_workspace();
+                    rename_old_toolbars(&mut w.toolbars, resolved);
                 }
                 if let Some(size) = self
                     .prefs
@@ -439,6 +441,21 @@ impl OpenCADStudio {
         self.save_config();
     }
 
+    /// A workspace moved from older settings may name its toolbars as
+    /// they were named before they started with `TB_` (`draw`): they get
+    /// their names of today, once.
+    fn rename_old_workspace_toolbars(&mut self) {
+        let resolved = self.cui.resolved();
+        let mut user = self.cui.user().clone();
+        let mut renamed = false;
+        for workspace in &mut user.workspaces {
+            renamed |= rename_old_toolbars(&mut workspace.toolbars, resolved);
+        }
+        if renamed && crate::ui::cui::store::save_user(&user).is_ok() {
+            self.cui.set_user(user);
+        }
+    }
+
     /// Settings from before the right-click menu's edits moved into the
     /// customization file: they move into the user's file, once.
     fn migrate_context_menu(&mut self) {
@@ -453,6 +470,24 @@ impl OpenCADStudio {
             self.menus.context_menu_custom = Default::default();
         }
     }
+}
+
+/// Gives each of `toolbars` named as before toolbar aliases started with
+/// `TB_` its name of today. Answers whether one changed.
+fn rename_old_toolbars(
+    toolbars: &mut [crate::ui::cui::WorkspaceToolbar],
+    cui: &crate::ui::cui::CuiFile,
+) -> bool {
+    let mut renamed = false;
+    for toolbar in toolbars {
+        if cui.toolbar(&toolbar.alias).is_none() {
+            if let Some(alias) = cui.known_toolbar_alias(&toolbar.alias) {
+                toolbar.alias = alias;
+                renamed = true;
+            }
+        }
+    }
+    renamed
 }
 
 /// Tests that write the user's customization file and read it back take
@@ -481,8 +516,9 @@ mod tests {
         app.prefs.show_menu_bar = false;
         app.prefs.ribbon_closed = true;
         let mut layout = crate::ui::toolbars::ToolbarLayout::default();
+        // Named as before toolbar aliases started with TB_.
         layout.show(
-            "TB_Draw",
+            "draw",
             crate::ui::toolbars::Placement::Docked {
                 side: crate::ui::toolbars::Side::Right,
                 row: 0,
