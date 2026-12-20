@@ -505,7 +505,6 @@ impl Ribbon {
     pub fn control_widget(&self, kind: ControlKind, width: f32) -> Option<Element<'_, Message>> {
         Some(match kind {
             ControlKind::XrefFade => super::draw_panel::fade_row(self.xref_fade, "xref"),
-            ControlKind::TextLayer => super::draw_panel::text_layers(self),
             ControlKind::TextFind => container(widgets::text_find_box(&self.text_find))
                 .width(width)
                 .into(),
@@ -569,6 +568,12 @@ impl Ribbon {
                         &self.mleader_layer,
                         self.layer_color(&self.mleader_layer),
                         "MLEADERLAYER",
+                    )),
+                    ControlKind::TextLayer => Some((
+                        widgets::TEXT_LAYER_COMBO,
+                        &self.text_layer,
+                        self.layer_color(&self.text_layer),
+                        "TEXTLAYER",
                     )),
                     ControlKind::CenterLayer => Some((
                         widgets::CENTER_LAYER_COMBO,

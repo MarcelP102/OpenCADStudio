@@ -649,7 +649,13 @@ pub(super) fn extra_special<'a>(
     match panel.layout {
         Layout::Grid => None,
         Layout::Reference => Some(fade_row(ribbon.xref_fade, panel.id)),
-        Layout::TextLayer => Some(text_layers(ribbon)),
+        Layout::TextLayer => Some(super::widgets::layer_combo(
+            super::widgets::TEXT_LAYER_COMBO,
+            &ribbon.text_layer,
+            ribbon.layer_color(&ribbon.text_layer),
+            false,
+            super::widgets::tool_tip_text(&t!("Text Layer"), "TEXTLAYER"),
+        )),
         Layout::TextEditorFormat => super::text_editor::format_more(),
         Layout::CenterLayer => Some(super::widgets::layer_combo(
             super::widgets::CENTER_LAYER_COMBO,
@@ -662,89 +668,6 @@ pub(super) fn extra_special<'a>(
             ),
         )),
     }
-}
-
-/// The layer new text goes on (TEXTLAYER): Use Current, or a layer of the
-/// drawing, each with its colour.
-pub(super) fn text_layers<'a>(ribbon: &Ribbon) -> Element<'a, Message> {
-    use crate::ui::dropdown_list::{DropdownList, DropdownRow};
-    const SWATCH: f32 = 10.0;
-    const ROW: f32 = 24.0;
-    const MAX_H: f32 = 220.0;
-    let current = ribbon.text_layer.clone();
-    let entry = |value: String, label: String, color: Option<iced::Color>| {
-        let on = value.eq_ignore_ascii_case(&current);
-        let swatch: Element<'a, Message> = match color {
-            Some(color) => container(Space::new())
-                .width(SWATCH)
-                .height(SWATCH)
-                .style(move |theme: &Theme| container::Style {
-                    background: Some(color.into()),
-                    border: iced::Border {
-                        color: chrome::border(theme),
-                        width: crate::ui::icons::hairline(),
-                        radius: 0.0.into(),
-                    },
-                    ..Default::default()
-                })
-                .into(),
-            None => Space::new().width(SWATCH).height(SWATCH).into(),
-        };
-        let msg = Message::Ribbon(RibbonMsg::TextLayer(value));
-        let item: Element<'a, Message> = button(
-            row![swatch, text(label.clone()).size(ui_text::UI)]
-                .spacing(6)
-                .align_y(iced::Center),
-        )
-        .on_press(msg.clone())
-        .style(move |theme: &Theme, status| {
-            if on && !matches!(status, button::Status::Hovered) {
-                tool_btn_style(theme, true, status)
-            } else {
-                crate::ui::kit::dropdown_row_style(theme, status)
-            }
-        })
-        .width(Fill)
-        .padding([3, 6])
-        .into();
-        (on, DropdownRow::item(item, label, msg))
-    };
-    let mut initial_selected: Option<usize> = None;
-    let mut layers: Vec<DropdownRow<'a, Message>> =
-        Vec::with_capacity(ribbon.layer_infos.len() + 1);
-    let (on_cur, first) = entry(String::new(), t!("Use Current").into_owned(), None);
-    if on_cur {
-        initial_selected = Some(0);
-    }
-    layers.push(first);
-    for info in &ribbon.layer_infos {
-        let (on, row) = entry(info.name.clone(), info.name.clone(), Some(info.color));
-        if on && initial_selected.is_none() {
-            initial_selected = Some(layers.len());
-        }
-        layers.push(row);
-    }
-    let list_height = ((ribbon.layer_infos.len() + 1) as f32 * ROW).min(MAX_H);
-    let title = row![
-        make_icon(
-            IconKind::Svg(include_bytes!(
-                "../../../../../assets/icons/underlay_layers.svg"
-            )),
-            metrics::SMALL_ICON
-        ),
-        text(t!("Text Layer"))
-            .size(ui_text::UI)
-            .style(|theme: &Theme| text::Style {
-                color: Some(chrome::muted(theme)),
-            }),
-    ]
-    .spacing(6)
-    .align_y(iced::Center);
-    let list =
-        DropdownList::with_options(layers, Length::Fixed(list_height), Length::Fill, 1.0, 0.0)
-            .selected(initial_selected)
-            .on_escape(Message::Panels(PanelsMsg::CloseRibbonDropdown));
-    column![title, list].spacing(4).into()
 }
 
 /// The name of a tool group, upper case, with a hairline after it.

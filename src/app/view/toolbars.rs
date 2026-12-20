@@ -279,10 +279,7 @@ impl OpenCADStudio {
                     }
                     // The text find and height boxes, the text layer list and
                     // the xref fading row: the ribbon's own widgets.
-                    ControlKind::TextFind
-                    | ControlKind::TextHeight
-                    | ControlKind::TextLayer
-                    | ControlKind::XrefFade
+                    ControlKind::TextFind | ControlKind::TextHeight | ControlKind::XrefFade
                         if !vertical =>
                     {
                         self.ribbon

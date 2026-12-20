@@ -16,7 +16,7 @@ use super::widgets::{
     combo_btn_style, layer_combo_face, qat_split_part_style, quick_access_btn,
     render_history_control, split_outline, top_hist_btn_style, CENTER_LAYER_COMBO, DIM_LAYER_COMBO,
     LAYER_COMBO_ID, MLEADER_LAYER_COMBO, PROP_COLOR_ID, PROP_LINETYPE_ID, PROP_LW_ID, SMALL_ICON,
-    TOP_HIST_GAP,
+    TEXT_LAYER_COMBO, TOP_HIST_GAP,
 };
 use super::{Ribbon, REDO_HISTORY_ID, UNDO_HISTORY_ID};
 use crate::modules::IconKind;
@@ -73,7 +73,7 @@ struct QatList {
 }
 
 /// The ribbon lists the toolbar can hold.
-static LISTS: [QatList; 11] = {
+static LISTS: [QatList; 12] = {
     const fn list(
         control: QatBuiltin,
         id: &'static str,
@@ -167,6 +167,13 @@ static LISTS: [QatList; 11] = {
             "CENTERLAYER",
             || crate::tr!("ribbon-menu", "center-layer"),
         ),
+        list(
+            QatBuiltin::TextLayer,
+            "QAT_TEXT_LAYER",
+            TEXT_LAYER_COMBO,
+            "TEXTLAYER",
+            || crate::t!("Text Layer").into_owned(),
+        ),
     ]
 };
 
@@ -220,7 +227,8 @@ fn list_icon(control: QatBuiltin) -> Option<&'static [u8]> {
         QatBuiltin::LayerCombo
         | QatBuiltin::DimLayer
         | QatBuiltin::MleaderLayer
-        | QatBuiltin::CenterLayer => "LAYER",
+        | QatBuiltin::CenterLayer
+        | QatBuiltin::TextLayer => "LAYER",
         QatBuiltin::Color => "COLOR",
         QatBuiltin::Linetype => "LINETYPE",
         QatBuiltin::Lineweight => "LWEIGHT",
@@ -1114,6 +1122,7 @@ impl Ribbon {
             QatBuiltin::DimLayer => layer(&self.dim_layer),
             QatBuiltin::MleaderLayer => layer(&self.mleader_layer),
             QatBuiltin::CenterLayer => layer(&self.center_layer),
+            QatBuiltin::TextLayer => layer(&self.text_layer),
             // Drawn by `qat_items` with their own faces.
             QatBuiltin::Undo
             | QatBuiltin::Redo
@@ -1126,7 +1135,6 @@ impl Ribbon {
             | QatBuiltin::NamedView
             | QatBuiltin::Ucs
             | QatBuiltin::ViewportScale
-            | QatBuiltin::TextLayer
             | QatBuiltin::TextFind
             | QatBuiltin::TextHeight
             | QatBuiltin::XrefFade => return Space::new().into(),

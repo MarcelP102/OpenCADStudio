@@ -28,6 +28,7 @@ pub fn ribbon_list(kind: ControlKind) -> Option<QatBuiltin> {
         ControlKind::DimLayer => QatBuiltin::DimLayer,
         ControlKind::MleaderLayer => QatBuiltin::MleaderLayer,
         ControlKind::CenterLayer => QatBuiltin::CenterLayer,
+        ControlKind::TextLayer => QatBuiltin::TextLayer,
         _ => return None,
     })
 }

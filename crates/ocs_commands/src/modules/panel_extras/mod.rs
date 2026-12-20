@@ -91,7 +91,10 @@ impl PanelExtras {
     /// Whether the panel has a slide-out: tools, or a list of its own.
     pub fn has_slide_out(&self) -> bool {
         self.tools().next().is_some()
-            || matches!(self.layout, Layout::CenterLayer | Layout::TextEditorFormat)
+            || matches!(
+                self.layout,
+                Layout::TextLayer | Layout::CenterLayer | Layout::TextEditorFormat
+            )
     }
 }
 

@@ -2457,6 +2457,14 @@ impl Ribbon {
                 win,
             ));
         }
+        if list == widgets::TEXT_LAYER_COMBO {
+            return Some(self.annotation_layer_overlay(
+                open_id,
+                &self.text_layer,
+                |v0| Message::Ribbon(RibbonMsg::TextLayer(v0)),
+                win,
+            ));
+        }
         if list == widgets::CENTER_LAYER_COMBO {
             return Some(self.annotation_layer_overlay(
                 open_id,

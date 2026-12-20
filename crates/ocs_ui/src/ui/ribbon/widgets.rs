@@ -2030,6 +2030,8 @@ pub const DIM_LAYER_COMBO: &str = "DIM_LAYER_COMBO";
 pub const MLEADER_LAYER_COMBO: &str = "MLEADER_LAYER_COMBO";
 /// Annotate > Centerlines slide-out: the center layer list's id.
 pub const CENTER_LAYER_COMBO: &str = "CENTER_LAYER_COMBO";
+/// The layer new text goes on (TEXTLAYER).
+pub const TEXT_LAYER_COMBO: &str = "TEXT_LAYER_COMBO";
 
 /// A layer list of the Annotate panels (`id`): the layer new annotations of
 /// its kind go on (DIMLAYER, MLEADERLAYER), with its colour; "Use Current"
