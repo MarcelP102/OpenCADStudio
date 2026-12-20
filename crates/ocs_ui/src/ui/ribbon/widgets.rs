@@ -480,10 +480,12 @@ fn command_title(command: &str) -> &'static str {
     }
 }
 
-const PROP_COLOR_ICON: &[u8] = include_bytes!("../../../../../assets/icons/color_palette.svg");
-const PROP_LINETYPE_ICON: &[u8] =
+pub(super) const PROP_COLOR_ICON: &[u8] =
+    include_bytes!("../../../../../assets/icons/color_palette.svg");
+pub(super) const PROP_LINETYPE_ICON: &[u8] =
     include_bytes!("../../../../../assets/icons/attributes/linetype.svg");
-const PROP_LW_ICON: &[u8] = include_bytes!("../../../../../assets/icons/attributes/lineweight.svg");
+pub(super) const PROP_LW_ICON: &[u8] =
+    include_bytes!("../../../../../assets/icons/attributes/lineweight.svg");
 
 // ── Style context (passed from Ribbon to render_large) ────────────────────
 

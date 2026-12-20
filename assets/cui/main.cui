@@ -16047,17 +16047,18 @@
           <RibbonPanelSource UID="rpDrawProperties" Text="Properties" KeyTip="PE">
             <Name>Draw Properties</Name>
             <RibbonRow>
+              <RibbonCommandButton MenuMacroID="matchprop_2" ButtonStyle="LargeWithText" KeyTip="MA"/>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonCommandButton MenuMacroID="matchprop_2" ButtonStyle="LargeWithText" KeyTip="MA"/>
-                </RibbonRow>
-                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="color" KeyTip="CR"/>
                   <RibbonControl Id="OPTColorControl" KeyTip="OP"/>
                 </RibbonRow>
                 <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="linetype" KeyTip="LT"/>
                   <RibbonControl Id="LineTypeControl" KeyTip="PY"/>
                 </RibbonRow>
                 <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="lweight" KeyTip="WE"/>
                   <RibbonControl Id="LineWeightControl" KeyTip="PW"/>
                 </RibbonRow>
               </RibbonRowPanel>

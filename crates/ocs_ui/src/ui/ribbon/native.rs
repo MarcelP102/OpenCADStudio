@@ -331,6 +331,25 @@ fn columns_of(tools: &[RibbonItem]) -> Vec<PanelItem> {
             if column.len() == 3 {
                 flush(&mut column, &mut out);
             }
+        } else if let RibbonItem::PropertiesGroup { match_prop } = item {
+            // As the reference has it: the match button, then a row per
+            // list, each led by its property's command.
+            flush(&mut column, &mut out);
+            out.push(button(match_prop, ButtonStyle::LargeVertical));
+            out.push(PanelItem::sub(
+                PROPERTY_ROWS
+                    .iter()
+                    .map(|&(command, label, kind, icon)| {
+                        row(vec![
+                            PanelItem::Button {
+                                tool: listed_tool(command, label, IconKind::Svg(icon)),
+                                style: ButtonStyle::SmallWithoutText,
+                            },
+                            PanelItem::control(kind),
+                        ])
+                    })
+                    .collect(),
+            ));
         } else {
             flush(&mut column, &mut out);
             out.push(item_to_cui(item));
@@ -338,6 +357,42 @@ fn columns_of(tools: &[RibbonItem]) -> Vec<PanelItem> {
     }
     flush(&mut column, &mut out);
     out
+}
+
+/// The rows of the Properties panel's lists: each list's command, its
+/// name, the list and the picture its button shows.
+const PROPERTY_ROWS: [(&str, &str, ControlKind, &[u8]); 3] = [
+    (
+        "COLOR",
+        "Color...",
+        ControlKind::Color,
+        super::widgets::PROP_COLOR_ICON,
+    ),
+    (
+        "LINETYPE",
+        "Linetype...",
+        ControlKind::Linetype,
+        super::widgets::PROP_LINETYPE_ICON,
+    ),
+    (
+        "LWEIGHT",
+        "Lineweight...",
+        ControlKind::Lineweight,
+        super::widgets::PROP_LW_ICON,
+    ),
+];
+
+/// Whether `rows` are the Properties panel's lists, each led by its
+/// property's command (see [`PROPERTY_ROWS`]).
+fn property_rows(rows: &[PanelRow]) -> bool {
+    rows.len() == PROPERTY_ROWS.len()
+        && rows.iter().zip(PROPERTY_ROWS).all(|(row, (command, _, kind, _))| {
+            matches!(
+                row.items.as_slice(),
+                [PanelItem::Button { tool, .. }, PanelItem::Control { kind: k, .. }]
+                    if *k == kind && run_line(tool).eq_ignore_ascii_case(command)
+            )
+        })
 }
 
 /// A column of small items (see [`columns_of`]) as the ribbon's items.
@@ -782,7 +837,24 @@ pub fn to_native(
     let key = crate::modules::panel_extras::panel_key(module, title);
     let mut tools = Vec::new();
     let mut trail = Vec::new();
-    for item in &first.items {
+    let mut items = first.items.iter().peekable();
+    while let Some(item) = items.next() {
+        // The match button and the lists beside it: the Properties panel.
+        if let PanelItem::Button {
+            tool,
+            style: ButtonStyle::LargeVertical,
+        } = item
+        {
+            if let Some(PanelItem::SubPanel(rows)) = items.peek() {
+                if rows.top_justify && property_rows(rows) {
+                    tools.push(RibbonItem::PropertiesGroup {
+                        match_prop: tool_def(tool, intern)?,
+                    });
+                    items.next();
+                    continue;
+                }
+            }
+        }
         match item {
             PanelItem::Control { kind, .. } if Some(*kind) == trail_for(&key) => trail.push(*kind),
             PanelItem::SubPanel(rows)
