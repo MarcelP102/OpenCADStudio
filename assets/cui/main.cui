@@ -16813,7 +16813,7 @@
               <RibbonControl Id="CenterLayerControl" KeyTip="CA"/>
             </RibbonRow>
           </RibbonPanelSource>
-          <RibbonPanelSource UID="rpAnnotateLeaders" Text="Leaders" OcsLauncher="MLEADERSTYLE" OcsLauncherText="Multileader Style" OcsLauncherAnchor="LEADER_LAUNCHER" OcsLauncherKeyTip="MS" OcsSlideId="leaders_extension" KeyTip="LE">
+          <RibbonPanelSource UID="rpAnnotateLeaders" Text="Leaders" OcsLauncher="MLEADERSTYLE" OcsLauncherText="Multileader Style" OcsLauncherAnchor="LEADER_LAUNCHER" OcsLauncherKeyTip="MS" KeyTip="LE">
             <Name>Annotate Leaders</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="mleader" Text="Multileader" ButtonStyle="LargeWithText" KeyTip="ML"/>
@@ -16832,10 +16832,8 @@
                 </RibbonRow>
               </RibbonRowPanel>
             </RibbonRow>
-            <RibbonPanelBreak/>
-            <RibbonRow/>
           </RibbonPanelSource>
-          <RibbonPanelSource UID="rpAnnotateTables" Text="Tables" OcsLauncher="TABLESTYLE" OcsLauncherText="Table Style" OcsLauncherAnchor="TABLE_LAUNCHER" OcsLauncherKeyTip="TT" OcsSlideId="tables_extension" KeyTip="TP">
+          <RibbonPanelSource UID="rpAnnotateTables" Text="Tables" OcsLauncher="TABLESTYLE" OcsLauncherText="Table Style" OcsLauncherAnchor="TABLE_LAUNCHER" OcsLauncherKeyTip="TT" KeyTip="TP">
             <Name>Annotate Tables</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="table" ButtonStyle="LargeWithText" KeyTip="TB"/>
@@ -16853,8 +16851,6 @@
                 </RibbonRow>
               </RibbonRowPanel>
             </RibbonRow>
-            <RibbonPanelBreak/>
-            <RibbonRow/>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpAnnotateMarkup" Text="Markup" KeyTip="MR">
             <Name>Annotate Markup</Name>

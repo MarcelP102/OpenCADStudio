@@ -143,11 +143,10 @@ impl Ribbon {
             }
             RibbonMenuMsg::QatRemove(index) => {
                 self.menu = None;
-                if let Some(item) = self.layout.qat.get(index).cloned() {
-                    if item == QatItem::Separator {
-                        self.layout.qat.remove(index);
-                    } else {
-                        self.layout.qat_remove(&item);
+                // Only the copy right-clicked: an item may be on twice.
+                if index < self.layout.qat.len() {
+                    if self.layout.qat.remove(index) != QatItem::Separator {
+                        self.layout.tidy_qat_separators();
                     }
                 }
                 true

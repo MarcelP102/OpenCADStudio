@@ -856,7 +856,8 @@ impl Ribbon {
     pub fn set_layout(&mut self, layout: RibbonLayout) {
         self.layout = layout;
         self.refresh_user_commands();
-        self.layout.dedupe_qat();
+        // An item may repeat (each copy is drawn); stray separators go.
+        self.layout.tidy_qat_separators();
         self.layout
             .clamp_floating((self.win_w, self.win_h), Self::floating_size);
         self.show_a_visible_tab();

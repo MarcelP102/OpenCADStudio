@@ -193,7 +193,7 @@ pub fn list_source(id: &str) -> Option<&'static str> {
 /// by: `id` for the first, `id#qat<n>` for the n-th repeat.
 pub(super) fn copy_id(id: &str, qat: &[QatItem], at: usize) -> String {
     let repeat = qat.get(at).map_or(0, |item| {
-        qat[..at].iter().filter(|held| *held == item).count()
+        qat[..at].iter().filter(|held| held.same(item)).count()
     });
     if repeat == 0 {
         id.to_string()

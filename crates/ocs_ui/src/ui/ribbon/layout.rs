@@ -409,21 +409,6 @@ impl RibbonLayout {
         }
     }
 
-    /// Keep the first of any repeated Quick Access command (a hand-edited
-    /// config may repeat one), so no two items share a key tip anchor. A
-    /// control may repeat: each copy has an id of its own.
-    pub(super) fn dedupe_qat(&mut self) {
-        let mut kept: Vec<QatItem> = Vec::with_capacity(self.qat.len());
-        for item in self.qat.drain(..) {
-            let repeats = matches!(item, QatItem::Separator | QatItem::Builtin(_));
-            if repeats || !kept.iter().any(|held| held.same(&item)) {
-                kept.push(item);
-            }
-        }
-        self.qat = kept;
-        self.tidy_qat_separators();
-    }
-
     /// Drop separators at the ends of the toolbar and doubled ones.
     pub(super) fn tidy_qat_separators(&mut self) {
         let mut tidy: Vec<QatItem> = Vec::with_capacity(self.qat.len());

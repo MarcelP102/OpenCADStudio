@@ -1701,7 +1701,7 @@ mod tests {
     }
 
     #[test]
-    fn a_repeated_command_is_dropped_and_a_repeated_list_keeps_its_own_anchor() {
+    fn a_repeated_item_stays_and_its_copy_takes_no_anchor_of_the_first() {
         let layout = RibbonLayout {
             qat: vec![
                 QatItem::Command("HATCH".into()),
@@ -1720,6 +1720,7 @@ mod tests {
             [
                 QatItem::Command("HATCH".into()),
                 QatItem::Separator,
+                QatItem::Command("hatch".into()),
                 QatItem::Command("LINE".into()),
                 QatItem::Builtin(QatBuiltin::LayerCombo),
                 QatItem::Builtin(QatBuiltin::LayerCombo),

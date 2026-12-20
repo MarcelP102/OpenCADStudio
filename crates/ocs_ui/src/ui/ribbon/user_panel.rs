@@ -351,7 +351,10 @@ impl Ribbon {
                 title: self.name(title),
                 tools,
             },
-            slide_id: (!slide.is_empty())
+            // A slide-out of empty rows shows no arrow.
+            slide_id: slide
+                .iter()
+                .any(|row| !row.is_empty())
                 .then(|| self.name(&format!("{SLIDE}{scope}/{}", def.alias))),
             launcher: def.launcher.as_deref().map(|command| {
                 (
