@@ -732,6 +732,16 @@ pub(super) fn layer_combo_face<'a>(
 mod layer_color_tests {
     use super::*;
 
+    /// A CUI macro's tip names the command line it types, and finds that
+    /// command's description, as the shipped panels' buttons do.
+    #[test]
+    fn a_macros_tip_shows_the_plain_command() {
+        let tip = tool_tip_text("Move", "^C^C_MOVE");
+        assert_eq!(tip, tool_tip_text("Move", "MOVE"));
+        assert!(tip.ends_with("MOVE") && !tip.contains("^C"));
+        assert!(tool_tip_text("Zoom", "^C^C_ZOOM;_P").ends_with("ZOOM P"));
+    }
+
     #[test]
     fn ribbon_layer_color_swatch_click_does_not_open_layer_list() {
         for id in [LAYER_COMBO_ID, "QAT_LAYER_COMBO"] {
@@ -801,8 +811,13 @@ pub(super) fn muted_text_style(theme: &Theme) -> iced::widget::text::Style {
 /// A tool's tooltip: its name, its description when one is known, and the
 /// command it runs.
 pub(super) fn tool_tip_text(label: &str, id: &str) -> String {
+    // A CUI macro shows the command line it types (`^C^C_ZOOM;_P` is
+    // `ZOOM P`, `^C^C_LAYON` is `LAYON`), as the shipped panels' buttons
+    // hold it; the button still runs the whole macro.
+    let line = crate::ui::cui::xml::macro_as_line(id)
+        .unwrap_or_else(|| crate::ui::cui::xml::plain_line(id).to_string());
     // A macro (`PDFIMPORT;FILE`) shows the command it starts.
-    let id = id.split(';').next().unwrap_or(id);
+    let id = line.split(';').next().unwrap_or(&line);
     // A command with an option (`ZOOM WINDOW`) or a ribbon token (`ARC_3P`)
     // falls back to its command's summary.
     let summary = if crate::ui::user_commands::exists(id) {
