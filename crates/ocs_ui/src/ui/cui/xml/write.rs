@@ -888,11 +888,17 @@ fn write_panel_row(out: &mut String, row: &PanelRow, depth: usize) {
                 kind,
                 keytip,
                 part_keytip,
+                width,
             } => {
                 let mut attrs = vec![("Id", control_name(*kind).to_string())];
                 for (name, value) in [("KeyTip", keytip), ("OcsPartKeyTip", part_keytip)] {
                     if !value.is_empty() {
                         attrs.push((name, value.clone()));
+                    }
+                }
+                for (name, value) in [("MinWidth", width.min), ("MaxWidth", width.max)] {
+                    if let Some(value) = value {
+                        attrs.push((name, value.to_string()));
                     }
                 }
                 open(out, depth + 1, "RibbonControl", &attrs, true)

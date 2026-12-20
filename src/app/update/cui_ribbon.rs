@@ -825,7 +825,8 @@ impl OpenCADStudio {
             | RibbonEdit::TreeName(_)
             | RibbonEdit::KeyTip(_)
             | RibbonEdit::ItemKeyTip(_)
-            | RibbonEdit::PartKeyTip(_)
+            | RibbonEdit::MinWidth(_)
+            | RibbonEdit::MaxWidth(_)
             | RibbonEdit::LauncherKeyTip(_)
             | RibbonEdit::State(_)
             | RibbonEdit::Launcher(_)
@@ -886,7 +887,8 @@ impl OpenCADStudio {
             | RibbonEdit::Launcher(_)
             | RibbonEdit::State(_)
             | RibbonEdit::ItemKeyTip(_)
-            | RibbonEdit::PartKeyTip(_)
+            | RibbonEdit::MinWidth(_)
+            | RibbonEdit::MaxWidth(_)
             | RibbonEdit::LauncherKeyTip(_)
             | RibbonEdit::ToolTitle(_)
             | RibbonEdit::Name(_)
@@ -990,11 +992,19 @@ impl OpenCADStudio {
                     });
                 }
             }
-            RibbonEdit::PartKeyTip(text) => {
-                let text = text.trim().to_uppercase();
+            RibbonEdit::MinWidth(text) => {
+                let value = text.trim().parse::<u16>().ok();
                 self.edit_picked_panel_item(|item| {
-                    if let PanelItem::Control { part_keytip, .. } = item {
-                        *part_keytip = text;
+                    if let PanelItem::Control { width, .. } = item {
+                        width.min = value;
+                    }
+                });
+            }
+            RibbonEdit::MaxWidth(text) => {
+                let value = text.trim().parse::<u16>().ok();
+                self.edit_picked_panel_item(|item| {
+                    if let PanelItem::Control { width, .. } = item {
+                        width.max = value;
                     }
                 });
             }
@@ -1297,7 +1307,7 @@ mod tests {
             )),
         );
         ribbon(&mut app, RibbonEdit::ItemKeyTip("dq".into()));
-        ribbon(&mut app, RibbonEdit::PartKeyTip("dz".into()));
+        ribbon(&mut app, RibbonEdit::MinWidth("240".into()));
         ribbon(
             &mut app,
             RibbonEdit::Select(TreeTarget::PanelPart(alias.clone(), Part::Launcher)),
@@ -1311,7 +1321,7 @@ mod tests {
         };
         assert!(matches!(
             &rows[0].items[0],
-            PanelItem::Control { keytip, part_keytip, .. } if keytip == "DQ" && part_keytip == "DZ"
+            PanelItem::Control { keytip, width, .. } if keytip == "DQ" && width.min == Some(240)
         ));
         send(&mut app, Msg::CloseAnswer(Some(false)));
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());

@@ -46,8 +46,10 @@ pub enum RibbonEdit {
     Title(String),
     /// The picked button's, split button's or control's key tip.
     ItemKeyTip(String),
-    /// The key tip of the part the picked style list draws beside it.
-    PartKeyTip(String),
+    /// The least width of the picked list (empty: its own width).
+    MinWidth(String),
+    /// The most width of the picked list (empty: its own width).
+    MaxWidth(String),
     /// The picked panel's launcher's key tip.
     LauncherKeyTip(String),
     /// The picked toggle button's state (DIESEL).
@@ -110,8 +112,9 @@ pub enum Field {
     KeyTip,
     /// A button's, split button's or control's key tip.
     ItemKeyTip,
-    /// The part beside a style list.
-    PartKeyTip,
+    /// A list's least and most width.
+    MinWidth,
+    MaxWidth,
     LauncherKeyTip,
     /// A toggle button's state.
     State,
@@ -133,7 +136,8 @@ impl Field {
             Field::TreeName => RibbonEdit::TreeName(text),
             Field::KeyTip => RibbonEdit::KeyTip(text),
             Field::ItemKeyTip => RibbonEdit::ItemKeyTip(text),
-            Field::PartKeyTip => RibbonEdit::PartKeyTip(text),
+            Field::MinWidth => RibbonEdit::MinWidth(text),
+            Field::MaxWidth => RibbonEdit::MaxWidth(text),
             Field::LauncherKeyTip => RibbonEdit::LauncherKeyTip(text),
             Field::State => RibbonEdit::State(text),
             Field::Launcher => RibbonEdit::Launcher(text),
@@ -856,7 +860,8 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
         PanelItem::Control {
             kind,
             keytip,
-            part_keytip,
+            width,
+            ..
         } => {
             let kinds = ControlKind::ALL
                 .into_iter()
@@ -874,22 +879,16 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
                     field(ctx, Field::ItemKeyTip, keytip),
                 ),
             ];
-            // A style list that draws a second part beside it: the layer
-            // list of the dimension and multileader styles, the text height
-            // box of the text styles.
-            let part = match kind {
-                ControlKind::TextStyle => Some(crate::tr!("cui", "keytip-text-height")),
-                ControlKind::DimStyle | ControlKind::MleaderStyle => {
-                    Some(crate::tr!("cui", "keytip-layer-list"))
-                }
-                _ => None,
-            };
-            if let Some(label) = part {
-                out.push(kit::form::row(
-                    label,
-                    field(ctx, Field::PartKeyTip, part_keytip),
-                ));
-            }
+            // How wide the list may be; empty takes its own width.
+            let number = |value: Option<u16>| value.map(|v| v.to_string()).unwrap_or_default();
+            out.push(kit::form::row(
+                crate::tr!("cui", "min-width"),
+                field(ctx, Field::MinWidth, &number(width.min)),
+            ));
+            out.push(kit::form::row(
+                crate::tr!("cui", "max-width"),
+                field(ctx, Field::MaxWidth, &number(width.max)),
+            ));
             out
         }
         PanelItem::SubPanel(sub) => vec![

@@ -98,7 +98,7 @@ pub(super) enum Part {
     /// A button in the large style with its name beside the picture: a
     /// large picture, the name to its right.
     Wide(ToolDef),
-    Control(ControlKind),
+    Control(ControlKind, crate::ui::cui::ribbon::ControlWidth),
     /// Its rows, and whether they sit at the top (off: centred).
     SubPanel(Vec<Vec<Part>>, bool),
     Separator,
@@ -305,7 +305,7 @@ impl Ribbon {
                             let large = matches!(item, RibbonItem::LargeDropdown { .. });
                             Part::Item { item, large }
                         }
-                        PanelItem::Control { kind, .. } => Part::Control(*kind),
+                        PanelItem::Control { kind, width, .. } => Part::Control(*kind, *width),
                         PanelItem::SubPanel(rows) => {
                             Part::SubPanel(self.parts(scope, alias, rows), rows.top_justify)
                         }
@@ -332,7 +332,7 @@ impl Ribbon {
                     Part::Item { item, .. } => out.push(item.clone()),
                     Part::Wide(tool) => out.push(RibbonItem::LabeledTool(tool.clone())),
                     Part::SubPanel(rows, _) => collect(rows, out),
-                    Part::Control(_) | Part::Separator => {}
+                    Part::Control(..) | Part::Separator => {}
                 }
             }
         }
@@ -378,7 +378,7 @@ impl Ribbon {
         fn walk(rows: &[Vec<Part>], out: &mut Vec<ControlKind>) {
             for part in rows.iter().flatten() {
                 match part {
-                    Part::Control(kind) => out.push(*kind),
+                    Part::Control(kind, _) => out.push(*kind),
                     Part::SubPanel(rows, _) => walk(rows, out),
                     _ => {}
                 }
@@ -451,7 +451,7 @@ impl Ribbon {
                 }
                 // In a sub-panel or a narrow panel: a row with its name.
                 Part::Wide(tool) => small_part(&RibbonItem::LabeledTool(tool.clone()), ctx),
-                Part::Control(kind) => self.user_control(*kind, ctx),
+                Part::Control(kind, width) => self.user_control(*kind, *width, ctx),
                 // Rows of one icon button each stack as the shipped panels
                 // stack them: all as wide as the widest.
                 Part::SubPanel(rows, true)
@@ -498,7 +498,12 @@ impl Ribbon {
     /// A list in a row: the ribbon's own list, or for a list that reads the
     /// drawing on its own (views, UCSs, workspaces, scales, history) a
     /// button running its command.
-    fn user_control<'a>(&'a self, kind: ControlKind, ctx: &RenderCtx<'_>) -> Element<'a, Message> {
+    fn user_control<'a>(
+        &'a self,
+        kind: ControlKind,
+        width: crate::ui::cui::ribbon::ControlWidth,
+        ctx: &RenderCtx<'_>,
+    ) -> Element<'a, Message> {
         use crate::ui::toolbars::controls::ribbon_list;
         // The text editor's lists, the xref fading row and the text layer
         // list are drawn by the widgets that draw them on the shipped tabs.
@@ -513,13 +518,13 @@ impl Ribbon {
             ControlKind::TextLayer => Some(super::draw_panel::text_layers(self)),
             ControlKind::TextFind => Some(
                 container(widgets::text_find_box(&self.text_find))
-                    .width(CONTROL_W)
+                    .width(width.clamp(CONTROL_W))
                     .center_y(Length::Fixed(ROW_H))
                     .into(),
             ),
             ControlKind::TextHeight => Some(
                 container(widgets::text_height_box(&self.text_height))
-                    .width(CONTROL_W)
+                    .width(width.clamp(CONTROL_W))
                     .center_y(Length::Fixed(ROW_H))
                     .into(),
             ),
@@ -530,11 +535,11 @@ impl Ribbon {
         }
         let element = match ribbon_list(kind) {
             Some(list) => {
-                let width = if kind == ControlKind::Layer {
+                let width = width.clamp(if kind == ControlKind::Layer {
                     LAYER_CONTROL_W
                 } else {
                     CONTROL_W
-                };
+                });
                 // The annotation layer lists show the layer icon and its
                 // colour, as on the shipped tabs.
                 let layer = match kind {
@@ -921,10 +926,7 @@ fn separator<'a>(height: f32) -> Element<'a, Message> {
             ..Default::default()
         }
     });
-    container(line)
-        .padding([3.0, 2.0])
-        .height(height)
-        .into()
+    container(line).padding([3.0, 2.0]).height(height).into()
 }
 
 /// The command a control that is no ribbon list runs.

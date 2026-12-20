@@ -15996,7 +15996,7 @@
               <RibbonCommandButton MenuMacroID="layers_2" ButtonStyle="LargeWithText" KeyTip="LP"/>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonControl Id="LayerControl" KeyTip="LA"/>
+                  <RibbonControl Id="LayerControl" KeyTip="LA" MinWidth="250"/>
                 </RibbonRow>
                 <RibbonRow>
                   <RibbonCommandButton MenuMacroID="layoff_2" ButtonStyle="SmallWithoutText" KeyTip="LO"/>

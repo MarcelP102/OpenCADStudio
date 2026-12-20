@@ -275,6 +275,8 @@ pub enum PanelItem {
         /// list of the dimension and multileader styles, the text height
         /// box of the text styles.
         part_keytip: String,
+        /// How wide the list may be (`MinWidth` / `MaxWidth`).
+        width: ControlWidth,
     },
     /// Rows stacked inside the row.
     SubPanel(SubRows),
@@ -297,7 +299,30 @@ impl PanelItem {
             kind,
             keytip: String::new(),
             part_keytip: String::new(),
+            width: ControlWidth::default(),
         }
+    }
+}
+
+/// How wide a list on a ribbon panel may be, in pixels: none set takes
+/// the list's own width.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ControlWidth {
+    pub min: Option<u16>,
+    pub max: Option<u16>,
+}
+
+impl ControlWidth {
+    /// `default` raised to the least width and lowered to the most.
+    pub fn clamp(self, default: f32) -> f32 {
+        let mut width = default;
+        if let Some(min) = self.min {
+            width = width.max(f32::from(min));
+        }
+        if let Some(max) = self.max {
+            width = width.min(f32::from(max));
+        }
+        width
     }
 }
 

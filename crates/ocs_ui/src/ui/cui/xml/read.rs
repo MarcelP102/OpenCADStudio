@@ -412,6 +412,10 @@ impl<'a, 'input> Reader<'a, 'input> {
                         kind,
                         keytip: attr(child, "KeyTip").to_string(),
                         part_keytip: attr(child, "OcsPartKeyTip").to_string(),
+                        width: crate::ui::cui::ribbon::ControlWidth {
+                            min: attr(child, "MinWidth").trim().parse().ok(),
+                            max: attr(child, "MaxWidth").trim().parse().ok(),
+                        },
                     },
                     None => PanelItem::Kept(self.raw(child)),
                 },

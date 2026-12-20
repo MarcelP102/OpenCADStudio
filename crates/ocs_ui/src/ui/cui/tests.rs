@@ -297,6 +297,10 @@ fn ribbon_sample() -> ribbon::RibbonPanelDef {
                         kind: ControlKind::Layer,
                         keytip: "LA".into(),
                         part_keytip: "LB".into(),
+                        width: ribbon::ControlWidth {
+                            min: Some(250),
+                            max: None,
+                        },
                     },
                 ],
             },

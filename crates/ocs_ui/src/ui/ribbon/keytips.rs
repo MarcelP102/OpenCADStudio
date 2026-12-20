@@ -480,6 +480,7 @@ pub(super) fn cui_codes(
                     kind,
                     keytip,
                     part_keytip,
+                    ..
                 } => {
                     let (main, part) = control_anchors(*kind);
                     for (anchor, code) in [(main, keytip), (part, part_keytip)] {

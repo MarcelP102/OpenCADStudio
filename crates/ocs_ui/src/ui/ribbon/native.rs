@@ -616,7 +616,10 @@ fn small_defs(row: &PanelRow, intern: Intern<'_>) -> Option<Vec<ToolDef>> {
 
 fn single_control(row: &PanelRow) -> Option<ControlKind> {
     match row.items.as_slice() {
-        [PanelItem::Control { kind, .. }] => Some(*kind),
+        // A width of its own draws from the CUI.
+        [PanelItem::Control { kind, width, .. }] if width.min.is_none() && width.max.is_none() => {
+            Some(*kind)
+        }
         _ => None,
     }
 }
@@ -801,7 +804,11 @@ pub fn to_native(
     let mut trail = Vec::new();
     for item in &first.items {
         match item {
-            PanelItem::Control { kind, .. } if Some(*kind) == trail_for(&key) => trail.push(*kind),
+            PanelItem::Control { kind, width, .. }
+                if Some(*kind) == trail_for(&key) && width.min.is_none() && width.max.is_none() =>
+            {
+                trail.push(*kind)
+            }
             PanelItem::SubPanel(rows)
                 if rows.top_justify && column_items(rows, intern).is_some() =>
             {
