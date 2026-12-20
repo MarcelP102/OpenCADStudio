@@ -425,6 +425,8 @@ fn control_anchors(
         ControlKind::MleaderLayer => (Some(MLEADER_LAYER_COMBO), None),
         ControlKind::CenterLayer => (Some(CENTER_LAYER_COMBO), None),
         ControlKind::XrefFade => (Some(XREF_FADE), None),
+        ControlKind::TextFind => (Some(super::widgets::TEXT_FIND_ID), None),
+        ControlKind::TextHeight => (Some(TEXT_HEIGHT), None),
         _ => (None, None),
     }
 }

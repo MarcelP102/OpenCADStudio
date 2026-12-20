@@ -491,6 +491,18 @@ impl Ribbon {
                         _ => {}
                     }
                 }
+                // A panel drawn from the CUI: the lists in its rows.
+                if let Some((_, built)) = self
+                    .user_built
+                    .iter()
+                    .find(|(id, built)| *id == module.id() && built.group.title == group.title)
+                {
+                    held.extend(
+                        Self::built_controls(built)
+                            .into_iter()
+                            .filter_map(crate::ui::toolbars::controls::ribbon_list),
+                    );
+                }
                 if draw_panel::panel_for_group(&key)
                     .is_some_and(|panel| panel.layout == extras::Layout::CenterLayer)
                 {

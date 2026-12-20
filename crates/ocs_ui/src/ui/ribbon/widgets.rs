@@ -2099,7 +2099,7 @@ pub const TEXT_HEIGHT_ID: &str = "ribbon_text_height";
 
 /// Annotate > Text: text to find; Enter or the magnifier opens Find and
 /// Replace with it.
-fn text_find_box<'a>(value: &str) -> Element<'a, Message> {
+pub(super) fn text_find_box<'a>(value: &str) -> Element<'a, Message> {
     let input = iced::widget::text_input(&t!("Find text"), value)
         .id(iced::widget::Id::new(TEXT_FIND_ID))
         .on_input(|v0| Message::Ribbon(RibbonMsg::TextFind(v0)))
@@ -2123,7 +2123,7 @@ fn text_find_box<'a>(value: &str) -> Element<'a, Message> {
 }
 
 /// Annotate > Text: the text height new text takes (TEXTSIZE).
-fn text_height_box<'a>(value: &str) -> Element<'a, Message> {
+pub(super) fn text_height_box<'a>(value: &str) -> Element<'a, Message> {
     let input = iced::widget::text_input("", value)
         .id(iced::widget::Id::new(TEXT_HEIGHT_ID))
         .on_input(|v0| Message::Ribbon(RibbonMsg::TextHeight(v0)))

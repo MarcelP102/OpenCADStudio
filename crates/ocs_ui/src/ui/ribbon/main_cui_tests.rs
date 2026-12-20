@@ -1,6 +1,5 @@
 //! The ribbon `main.cui` holds: every command and picture resolves.
 
-use super::native::{keep, keep_list, to_native};
 use super::user_tabs::shipped_module;
 use crate::ui::cui::ribbon::{PanelItem, PanelRow};
 use crate::ui::cui::{main_cui, Image};
@@ -58,7 +57,7 @@ fn every_ribbon_command_and_picture_resolves() {
     let mut bad = Vec::new();
     let mut shipped = 0;
     for tab in &main.ribbon_tabs {
-        let Some(module) = shipped_module(&tab.alias) else {
+        let Some(_module) = shipped_module(&tab.alias) else {
             continue;
         };
         shipped += 1;
@@ -69,9 +68,6 @@ fn every_ribbon_command_and_picture_resolves() {
             };
             rows(panel.main_rows(), alias, false, &mut bad);
             rows(panel.slideout_rows(), alias, true, &mut bad);
-            if to_native(panel, &module, &keep, &keep_list).is_none() {
-                bad.push(format!("{alias} is not in the ribbon's own shape"));
-            }
         }
     }
     assert!(shipped >= 13, "only {shipped} shipped tabs");

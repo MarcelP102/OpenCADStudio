@@ -260,7 +260,7 @@ fn style_control(key: StyleKey) -> ControlKind {
 }
 
 /// A style list's own id and the command its manager button runs.
-fn style_combo(kind: ControlKind) -> Option<(StyleKey, &'static str, &'static str)> {
+pub(super) fn style_combo(kind: ControlKind) -> Option<(StyleKey, &'static str, &'static str)> {
     Some(match kind {
         ControlKind::TextStyle => (StyleKey::TextStyle, "TEXT_STYLE_COMBO", "STYLE"),
         ControlKind::DimStyle => (StyleKey::DimStyle, "DIM_STYLE_COMBO", "DIMSTYLE"),
@@ -382,18 +382,6 @@ const PROPERTY_ROWS: [(&str, &str, ControlKind, &[u8]); 3] = [
     ),
 ];
 
-/// Whether `rows` are the Properties panel's lists, each led by its
-/// property's command (see [`PROPERTY_ROWS`]).
-fn property_rows(rows: &[PanelRow]) -> bool {
-    rows.len() == PROPERTY_ROWS.len()
-        && rows.iter().zip(PROPERTY_ROWS).all(|(row, (command, _, kind, _))| {
-            matches!(
-                row.items.as_slice(),
-                [PanelItem::Button { tool, .. }, PanelItem::Control { kind: k, .. }]
-                    if *k == kind && run_line(tool).eq_ignore_ascii_case(command)
-            )
-        })
-}
 
 /// A column of small items (see [`columns_of`]) as the ribbon's items.
 fn column_items(rows: &[PanelRow], intern: Intern<'_>) -> Option<Vec<RibbonItem>> {
@@ -634,45 +622,19 @@ fn single_control(row: &PanelRow) -> Option<ControlKind> {
 }
 
 fn sub_to_item(rows: &[PanelRow], intern: Intern<'_>) -> Option<RibbonItem> {
-    let first = rows.first()?;
-    match single_control(first) {
-        Some(ControlKind::Layer) if rows.len() == 3 => {
-            return Some(RibbonItem::LayerComboGroup {
-                row2: small_defs(&rows[1], intern)?,
-                row3: small_defs(&rows[2], intern)?,
-            })
-        }
-        Some(kind) => {
-            let (style_key, combo_id, manager) = style_combo(kind)?;
-            return Some(RibbonItem::StyleComboGroup {
-                style_key,
-                combo_id,
-                manager_cmd: Some(manager),
-                rows: rows[1..]
-                    .iter()
-                    .map(|r| small_defs(r, intern))
-                    .collect::<Option<_>>()?,
-            });
-        }
-        None => {}
-    }
-    if let [PanelItem::Button {
-        tool,
-        style: ButtonStyle::LargeVertical,
-    }] = first.items.as_slice()
-    {
-        let rest: Vec<_> = rows[1..].iter().map(single_control).collect();
-        if rest
-            == [
-                Some(ControlKind::Color),
-                Some(ControlKind::Linetype),
-                Some(ControlKind::Lineweight),
-            ]
-        {
-            return Some(RibbonItem::PropertiesGroup {
-                match_prop: tool_def(tool, intern)?,
-            });
-        }
+    // Lists (the layer, property and style lists) and a large button in a
+    // sub-panel are drawn from the CUI as it is, not by the ribbon's own
+    // code: the CUI decides the layout.
+    let plain = rows.iter().flat_map(|row| &row.items).all(|item| {
+        matches!(
+            item,
+            PanelItem::Button {
+                style: ButtonStyle::SmallWithText | ButtonStyle::SmallWithoutText,
+                ..
+            }
+        )
+    });
+    if !plain {
         return None;
     }
     // A grid: its rows read across, its columns down.
@@ -837,24 +799,7 @@ pub fn to_native(
     let key = crate::modules::panel_extras::panel_key(module, title);
     let mut tools = Vec::new();
     let mut trail = Vec::new();
-    let mut items = first.items.iter().peekable();
-    while let Some(item) = items.next() {
-        // The match button and the lists beside it: the Properties panel.
-        if let PanelItem::Button {
-            tool,
-            style: ButtonStyle::LargeVertical,
-        } = item
-        {
-            if let Some(PanelItem::SubPanel(rows)) = items.peek() {
-                if rows.top_justify && property_rows(rows) {
-                    tools.push(RibbonItem::PropertiesGroup {
-                        match_prop: tool_def(tool, intern)?,
-                    });
-                    items.next();
-                    continue;
-                }
-            }
-        }
+    for item in &first.items {
         match item {
             PanelItem::Control { kind, .. } if Some(*kind) == trail_for(&key) => trail.push(*kind),
             PanelItem::SubPanel(rows)

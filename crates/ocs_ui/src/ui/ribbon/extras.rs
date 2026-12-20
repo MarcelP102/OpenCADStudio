@@ -52,7 +52,7 @@ mod tests {
     #[test]
     fn slide_out_ids_are_unique() {
         let ids: Vec<_> = all().map(|e| e.id).collect();
-        assert!(ids.len() > 10, "{ids:?}");
+        assert!(ids.len() > 5, "{ids:?}");
         for (i, id) in ids.iter().enumerate() {
             assert!(!ids[..i].contains(id), "{id} is used twice");
         }

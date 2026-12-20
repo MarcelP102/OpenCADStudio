@@ -68,6 +68,8 @@ pub fn control_name(kind: ControlKind) -> String {
         ControlKind::TextFormat => return crate::tr!("cui", "control-text-format"),
         ControlKind::XrefFade => return crate::tr!("cui", "control-xref-fade"),
         ControlKind::TextLayer => return crate::tr!("cui", "control-text-layer"),
+        ControlKind::TextFind => "Find text",
+        ControlKind::TextHeight => "Text height",
     };
     crate::t!(key).into_owned()
 }

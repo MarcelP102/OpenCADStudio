@@ -16002,8 +16002,11 @@
                   <RibbonCommandButton MenuMacroID="layoff_2" ButtonStyle="SmallWithoutText" KeyTip="LO"/>
                   <RibbonCommandButton MenuMacroID="layfrz_2" ButtonStyle="SmallWithoutText" KeyTip="LF"/>
                   <RibbonCommandButton MenuMacroID="laylck_2" ButtonStyle="SmallWithoutText" KeyTip="LK"/>
+                  <RibbonSeparator SeparatorStyle="Line"/>
                   <RibbonCommandButton MenuMacroID="layiso_2" ButtonStyle="SmallWithoutText" KeyTip="LS"/>
+                  <RibbonSeparator SeparatorStyle="Line"/>
                   <RibbonCommandButton MenuMacroID="laymcur_2" ButtonStyle="SmallWithoutText" KeyTip="LC"/>
+                  <RibbonSeparator SeparatorStyle="Line"/>
                   <RibbonCommandButton MenuMacroID="laymatch" ButtonStyle="SmallWithoutText" KeyTip="LM"/>
                   <RibbonCommandButton MenuMacroID="laywalk_2" ButtonStyle="SmallWithoutText" KeyTip="LX"/>
                 </RibbonRow>
@@ -16011,8 +16014,11 @@
                   <RibbonCommandButton MenuMacroID="layon_2" ButtonStyle="SmallWithoutText" KeyTip="LN"/>
                   <RibbonCommandButton MenuMacroID="laythw_2" ButtonStyle="SmallWithoutText" KeyTip="LW"/>
                   <RibbonCommandButton MenuMacroID="layulk_2" ButtonStyle="SmallWithoutText" KeyTip="UL"/>
+                  <RibbonSeparator SeparatorStyle="Line"/>
                   <RibbonCommandButton MenuMacroID="layuniso_2" ButtonStyle="SmallWithoutText" KeyTip="LU"/>
+                  <RibbonSeparator SeparatorStyle="Line"/>
                   <RibbonCommandButton MenuMacroID="laycur_2" ButtonStyle="SmallWithoutText" KeyTip="CH"/>
+                  <RibbonSeparator SeparatorStyle="Line"/>
                   <RibbonCommandButton MenuMacroID="copytolayer_2" ButtonStyle="SmallWithoutText" KeyTip="CP"/>
                 </RibbonRow>
               </RibbonRowPanel>
@@ -16730,7 +16736,13 @@
               </RibbonRowPanel>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonControl Id="TextStyleControl" KeyTip="TY" OcsPartKeyTip="TH"/>
+                  <RibbonControl Id="TextStyleControl" KeyTip="TY"/>
+                </RibbonRow>
+                <RibbonRow>
+                  <RibbonControl Id="TextFindControl" KeyTip="FX"/>
+                </RibbonRow>
+                <RibbonRow>
+                  <RibbonControl Id="TextHeightControl" KeyTip="TH"/>
                 </RibbonRow>
               </RibbonRowPanel>
             </RibbonRow>
@@ -16748,14 +16760,13 @@
               <RibbonCommandButton MenuMacroID="dim" ButtonStyle="LargeWithText" KeyTip="DI"/>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonControl Id="DimensionStyleControl" KeyTip="DY" OcsPartKeyTip="DA"/>
-                </RibbonRow>
-                <RibbonRow>
+                  <RibbonControl Id="DimensionStyleControl" KeyTip="DY"/>
                   <RibbonCommandButton MenuMacroID="dimbreak" ButtonStyle="SmallWithoutText" KeyTip="BR"/>
                   <RibbonCommandButton MenuMacroID="dimspace" ButtonStyle="SmallWithoutText" KeyTip="SP"/>
                   <RibbonCommandButton MenuMacroID="dimjogline" ButtonStyle="SmallWithoutText" KeyTip="DJ"/>
                 </RibbonRow>
                 <RibbonRow>
+                  <RibbonControl Id="DimLayerControl" KeyTip="DA"/>
                   <RibbonCommandButton MenuMacroID="diminspect" ButtonStyle="SmallWithoutText" KeyTip="DP"/>
                   <RibbonCommandButton MenuMacroID="dimstyle_apply_2" OcsId="DIMSTYLE_APPLY" ButtonStyle="SmallWithoutText" KeyTip="DU"/>
                   <RibbonCommandButton MenuMacroID="dimreassociate" ButtonStyle="SmallWithoutText" KeyTip="DR"/>
@@ -16814,7 +16825,10 @@
               <RibbonCommandButton MenuMacroID="mleader" Text="Multileader" ButtonStyle="LargeWithText" KeyTip="ML"/>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonControl Id="MLeaderStyleControl" KeyTip="MY" OcsPartKeyTip="MU"/>
+                  <RibbonControl Id="MLeaderStyleControl" KeyTip="MY"/>
+                </RibbonRow>
+                <RibbonRow>
+                  <RibbonControl Id="MLeaderLayerControl" KeyTip="MU"/>
                 </RibbonRow>
                 <RibbonRow>
                   <RibbonCommandButton MenuMacroID="mleaderalign" ButtonStyle="SmallWithoutText" KeyTip="MAL"/>
@@ -16827,7 +16841,7 @@
             <RibbonPanelBreak/>
             <RibbonRow/>
           </RibbonPanelSource>
-          <RibbonPanelSource UID="rpAnnotateTables" Text="Tables" OcsLauncher="TABLESTYLE" OcsLauncherText="Table Style" OcsLauncherAnchor="TABLE_LAUNCHER" OcsLauncherKeyTip="TT" OcsSlideId="tables_extension" KeyTip="TS">
+          <RibbonPanelSource UID="rpAnnotateTables" Text="Tables" OcsLauncher="TABLESTYLE" OcsLauncherText="Table Style" OcsLauncherAnchor="TABLE_LAUNCHER" OcsLauncherKeyTip="TT" OcsSlideId="tables_extension" KeyTip="TP">
             <Name>Annotate Tables</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="table" ButtonStyle="LargeWithText" KeyTip="TB"/>
@@ -16837,11 +16851,11 @@
                 </RibbonRow>
                 <RibbonRow>
                   <RibbonCommandButton MenuMacroID="datalinkupdate_u" OcsId="DATALINKUPDATE" ButtonStyle="SmallWithoutText" KeyTip="UD"/>
-                  <RibbonCommandButton MenuMacroID="dataextraction" ButtonStyle="SmallWithoutText" KeyTip="ED"/>
+                  <RibbonCommandButton MenuMacroID="dataextraction" ButtonStyle="SmallWithText" KeyTip="ED"/>
                 </RibbonRow>
                 <RibbonRow>
                   <RibbonCommandButton MenuMacroID="datalinkupdate_w" OcsId="DATALINKUPDATE_WRITE" ButtonStyle="SmallWithoutText" KeyTip="WD"/>
-                  <RibbonCommandButton MenuMacroID="datalink" Text="Link Data" ButtonStyle="SmallWithoutText" KeyTip="DL"/>
+                  <RibbonCommandButton MenuMacroID="datalink" Text="Link Data" ButtonStyle="SmallWithText" KeyTip="DL"/>
                 </RibbonRow>
               </RibbonRowPanel>
             </RibbonRow>
@@ -16852,7 +16866,7 @@
             <Name>Annotate Markup</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="wipeout" ButtonStyle="LargeWithText" KeyTip="WI"/>
-              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Revision Cloud" OcsId="REVCLOUD" OcsImage="revcloud" OcsDefault="REVCLOUD_RECTANGULAR" KeyTip="AC">
+              <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Revision Cloud" OcsId="REVCLOUD" OcsImage="revcloud" OcsDefault="REVCLOUD_RECTANGULAR" KeyTip="RV">
                 <RibbonCommandButton MenuMacroID="revcloud_rectangular" KeyTip="RC"/>
                 <RibbonCommandButton MenuMacroID="revcloud_polygonal" KeyTip="RC"/>
                 <RibbonCommandButton MenuMacroID="revcloud_freehand" KeyTip="RC"/>
@@ -17162,7 +17176,7 @@
               <RibbonRowPanel>
                 <RibbonRow>
                   <RibbonCommandButton MenuMacroID="gccoincident" ButtonStyle="SmallWithoutText" KeyTip="CI"/>
-                  <RibbonCommandButton MenuMacroID="gccollinear" ButtonStyle="SmallWithoutText" KeyTip="CO"/>
+                  <RibbonCommandButton MenuMacroID="gccollinear" ButtonStyle="SmallWithoutText" KeyTip="LI"/>
                   <RibbonCommandButton MenuMacroID="gcconcentric" ButtonStyle="SmallWithoutText" KeyTip="CO"/>
                   <RibbonCommandButton MenuMacroID="gcfix" ButtonStyle="SmallWithoutText" KeyTip="FI"/>
                 </RibbonRow>

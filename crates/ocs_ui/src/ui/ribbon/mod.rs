@@ -2846,38 +2846,18 @@ impl Ribbon {
         anchor: &str,
         win: (f32, f32),
     ) -> Option<Element<'_, Message>> {
-        // The tab's panels, and the floating ones, whose dropdowns open from
-        // any tab. A toolbar copy opens from any tab, even with its panel
-        // hidden: every tab's panels.
-        let floating = self.floating_groups();
-        let groups: Vec<&RibbonGroup> = if anchor == open_id {
-            self.groups_for(self.active)
-                .chain(floating.iter().map(|(_, group, _)| *group))
-                .collect()
-        } else {
-            (0..self.modules.len())
-                .flat_map(|index| self.ordered_groups(index))
-                .collect()
-        };
-
-        // Locate the open style combo; capture its style key + manager command.
-        let mut found: Option<(crate::modules::StyleKey, Option<&'static str>)> = None;
-        'outer: for group in groups {
-            for item in &group.tools {
-                if let RibbonItem::StyleComboGroup {
-                    style_key,
-                    combo_id,
-                    manager_cmd,
-                    ..
-                } = item
-                {
-                    if *combo_id == open_id {
-                        found = Some((*style_key, *manager_cmd));
-                        break 'outer;
-                    }
-                }
-            }
-        }
+        // The style list `open_id` names, wherever it is drawn: a panel's
+        // list, a toolbar's or the Quick Access Toolbar's copy.
+        let found = [
+            crate::ui::cui::ControlKind::TextStyle,
+            crate::ui::cui::ControlKind::DimStyle,
+            crate::ui::cui::ControlKind::MleaderStyle,
+            crate::ui::cui::ControlKind::TableStyle,
+        ]
+        .into_iter()
+        .filter_map(native::style_combo)
+        .find(|(_, combo_id, _)| *combo_id == open_id)
+        .map(|(style_key, _, manager)| (style_key, Some(manager)));
         let (style_key, manager_cmd) = found?;
 
         let ctx = StyleContext {

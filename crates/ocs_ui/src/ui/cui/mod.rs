@@ -652,10 +652,14 @@ pub enum ControlKind {
     XrefFade,
     /// The layer new text goes on (TEXTLAYER).
     TextLayer,
+    /// A box whose text opens Find and Replace.
+    TextFind,
+    /// The height new text takes (TEXTSIZE).
+    TextHeight,
 }
 
 impl ControlKind {
-    pub const ALL: [ControlKind; 27] = [
+    pub const ALL: [ControlKind; 29] = [
         ControlKind::Layer,
         ControlKind::Color,
         ControlKind::Linetype,
@@ -683,6 +687,8 @@ impl ControlKind {
         ControlKind::TextFormat,
         ControlKind::XrefFade,
         ControlKind::TextLayer,
+        ControlKind::TextFind,
+        ControlKind::TextHeight,
     ];
 
     pub fn key(self) -> &'static str {
@@ -714,6 +720,8 @@ impl ControlKind {
             ControlKind::TextFormat => "text-format",
             ControlKind::XrefFade => "xref-fade",
             ControlKind::TextLayer => "text-layer",
+            ControlKind::TextFind => "text-find",
+            ControlKind::TextHeight => "text-height",
         }
     }
 

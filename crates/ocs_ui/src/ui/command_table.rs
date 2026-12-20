@@ -206,15 +206,17 @@ fn build(file: &CuiFile) -> HashMap<String, Entry> {
     }
     let on_ribbon = ribbon_command_ids(file);
     for command in &file.commands {
-        if on_ribbon.contains(command.id.as_str()) {
-            continue;
-        }
         let Some(icon) = picture(command.small.as_ref()) else {
             continue;
         };
         let Some(line) = command_line_of(&command.macro_) else {
             continue;
         };
+        // A command a shipped panel's button already gave keeps that; one
+        // on a panel drawn from the CUI comes from the file.
+        if on_ribbon.contains(command.id.as_str()) && out.contains_key(&line) {
+            continue;
+        }
         // A button's name stays; the command's picture wins.
         let name = match out.get(&line) {
             Some(known) if from_tabs.contains(&line) => known.0,

@@ -33,6 +33,8 @@ pub fn control_name(kind: ControlKind) -> &'static str {
         ControlKind::TextFormat => "TextFormatControl",
         ControlKind::XrefFade => "XrefFadeControl",
         ControlKind::TextLayer => "TextLayerControl",
+        ControlKind::TextFind => "TextFindControl",
+        ControlKind::TextHeight => "TextHeightControl",
     }
 }
 

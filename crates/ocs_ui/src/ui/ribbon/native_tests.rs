@@ -21,15 +21,17 @@ fn shipped_panels() -> Vec<(String, &'static RibbonPanelDef)> {
     out
 }
 
-/// Every panel of every tab that comes with OCS, with its slide-out and
-/// launcher, is in the ribbon's own shape, and turns into a CUI panel and
-/// back into the very same panel: a duplicate draws as the shipped one.
+/// Every shipped panel in the ribbon's own shape, with its slide-out and
+/// launcher, turns into a CUI panel and back into the very same panel: a
+/// duplicate draws as the shipped one. (Panels with lists draw from the CUI
+/// as they are.)
 #[test]
 fn every_shipped_panel_comes_back_from_the_cui_unchanged() {
     let mut checked = 0;
     for (module, panel) in shipped_panels() {
-        let native = to_native(panel, &module, &keep, &keep_list)
-            .unwrap_or_else(|| panic!("{} is not in the ribbon's own shape", panel.alias));
+        let Some(native) = to_native(panel, &module, &keep, &keep_list) else {
+            continue;
+        };
         let key = panel_key(&module, native.group.title);
         let again = to_panel(&native.group, &key, &key, native.extras.as_ref());
         let back = to_native(&again, &module, &keep, &keep_list)
@@ -43,17 +45,25 @@ fn every_shipped_panel_comes_back_from_the_cui_unchanged() {
         assert_eq!(back.trail, trail_for(&key).into_iter().collect::<Vec<_>>());
         checked += 1;
     }
-    assert!(checked > 50, "only {checked} panels");
+    assert!(checked > 40, "only {checked} panels");
 }
 
-/// The ribbon reads its tabs from `main.cui` and draws every one with its
-/// own code, as before: no panel falls back to the user's drawing.
+/// The ribbon reads its tabs from `main.cui`: a panel in the ribbon's own
+/// shape draws with its own code, any other from the CUI as it is.
 #[test]
 fn the_ribbon_reads_its_tabs_from_main_cui() {
     let main = crate::ui::cui::main_cui();
     let mut ribbon = crate::ui::ribbon::Ribbon::new();
     ribbon.set_user_ribbon(&main.ribbon_tabs, &main.ribbon_panels, |_| true);
-    assert!(ribbon.user_built.is_empty(), "drawn as the user's");
+    let from_cui = shipped_panels()
+        .into_iter()
+        .filter(|(module, panel)| to_native(panel, module, &keep, &keep_list).is_none())
+        .count();
+    assert_eq!(ribbon.user_built.len(), from_cui);
+    assert!(ribbon
+        .user_built
+        .iter()
+        .any(|(id, built)| *id == "draw" && built.group.title == "Properties"));
     for tab in &main.ribbon_tabs {
         let Some(id) = super::super::user_tabs::shipped_module(&tab.alias) else {
             continue;
@@ -63,13 +73,18 @@ fn the_ribbon_reads_its_tabs_from_main_cui() {
             .iter()
             .find(|m| m.id() == id)
             .unwrap_or_else(|| panic!("{id} not on the ribbon"));
-        let read: Vec<_> = module.ribbon_groups().iter().map(group).collect();
         let shipped: Vec<_> = tab
             .panels
             .iter()
             .map(|alias| main.ribbon_panel(alias).expect("panel"))
-            .map(|panel| to_native(panel, &id, &keep, &keep_list).expect("native"))
+            .filter_map(|panel| to_native(panel, &id, &keep, &keep_list))
             .map(|native| group(&native.group))
+            .collect();
+        let read: Vec<_> = module
+            .ribbon_groups()
+            .iter()
+            .map(group)
+            .filter(|read| shipped.contains(read))
             .collect();
         assert_eq!(read, shipped, "{id}");
     }
@@ -94,8 +109,10 @@ fn a_changed_shipped_panel_draws_as_the_users_in_its_place() {
     // code draws.
     modify.rows[0].items.truncate(1);
     let mut ribbon = crate::ui::ribbon::Ribbon::new();
+    ribbon.set_user_ribbon(&main.ribbon_tabs, &main.ribbon_panels, |_| true);
+    let from_cui = ribbon.user_built.len();
     ribbon.set_user_ribbon(&main.ribbon_tabs, &panels, |_| true);
-    assert!(ribbon.user_built.is_empty());
+    assert_eq!(ribbon.user_built.len(), from_cui);
     let draw = ribbon
         .modules
         .iter()
@@ -116,8 +133,11 @@ fn a_changed_shipped_panel_draws_as_the_users_in_its_place() {
         .items
         .push(crate::ui::cui::ribbon::PanelItem::Separator);
     ribbon.set_user_ribbon(&main.ribbon_tabs, &panels, |_| true);
-    assert_eq!(ribbon.user_built.len(), 1);
-    assert_eq!(ribbon.user_built[0].0, "draw");
+    assert_eq!(ribbon.user_built.len(), from_cui + 1);
+    assert!(ribbon
+        .user_built
+        .iter()
+        .any(|(id, built)| *id == "draw" && built.group.title == "Modify"));
     let draw = ribbon
         .modules
         .iter()
