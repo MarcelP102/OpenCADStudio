@@ -606,7 +606,7 @@ impl Ribbon {
                 | QatBuiltin::Undo
                 | QatBuiltin::Redo,
             ) => metrics::QAT_MENU_BUTTON_W,
-            QatItem::Builtin(QatBuiltin::Workspace) => metrics::QAT_WORKSPACE_W,
+            QatItem::Builtin(QatBuiltin::Workspace) => combo(metrics::QAT_WORKSPACE_W),
             QatItem::Builtin(_) => combo(metrics::QAT_STYLE_COMBO_W),
             QatItem::Command(_) => metrics::QAT_BUTTON,
         }
@@ -1161,28 +1161,15 @@ impl Ribbon {
                 .into(),
             None => Space::new().width(0).into(),
         };
-        let btn = button(
-            row![
-                swatch,
-                container(
-                    text(label)
-                        .size(11)
-                        .wrapping(iced::advanced::text::Wrapping::None)
-                )
-                .width(Fill)
-                .clip(true),
-                icons::dropdown_arrow(),
-            ]
-            .spacing(4)
-            .align_y(iced::Center),
+        let btn = super::widgets::list_box(
+            vec![swatch],
+            super::widgets::list_label(label, false),
+            open,
+            width,
         )
         .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
             id.to_string(),
-        )))
-        .style(move |theme: &Theme, status| combo_btn_style(theme, open, status, 3.0))
-        .padding([0, 8])
-        .height(metrics::COMBO_H)
-        .width(Length::Fixed(width));
+        )));
         let btn = tipped(btn, list_name(control), open);
         PosReport::owned(id.to_string(), btn).into()
     }
@@ -1421,27 +1408,22 @@ impl Ribbon {
             .iter()
             .find(|ws| ws.name.eq_ignore_ascii_case(&self.current_workspace))
             .map_or_else(|| self.current_workspace.clone(), |ws| ws.title.clone());
-        let btn = button(
-            row![
-                iced::widget::text(title)
-                    .size(crate::ui::style::text::UI)
-                    .wrapping(iced::widget::text::Wrapping::None),
-                Space::new().width(Fill),
-                icons::dropdown_arrow()
-            ]
-            .spacing(metrics::QAT_ARROW_GAP)
-            .align_y(iced::Center),
+        // A list like the others.
+        let btn = super::widgets::list_box(
+            Vec::new(),
+            super::widgets::list_label(title, false),
+            open,
+            metrics::QAT_WORKSPACE_W,
         )
         .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
             id.to_string(),
-        )))
-        .style(move |theme: &Theme, status| top_hist_btn_style(theme, true, open, status))
-        .width(Length::Fixed(metrics::QAT_WORKSPACE_W))
-        .height(metrics::QAT_BUTTON)
-        .padding([0.0, metrics::SMALL_PAD]);
+        )));
         let btn = tipped(btn, crate::tr!("toolbar", "workspace-switch"), open);
         let anchor = super::keytips::quick_access_anchor(id);
-        super::keytips::anchor_with(move || anchor, PosReport::new(id, btn))
+        super::keytips::anchor_with(
+            move || anchor,
+            container(PosReport::new(id, btn)).padding([0.0, metrics::QAT_COMBO_MARGIN]),
+        )
     }
 
     /// A Quick Access menu of checkable `rows` under the button `id`.

@@ -136,14 +136,16 @@ pub fn list_control<'a>(
             btn
         };
         crate::ui::kit::tooltip(btn, list.tip.clone(), crate::ui::kit::TipPosition::Right)
-    } else if list.enabled {
-        let head = crate::ui::kit::dropdown_head(list.shown.clone(), false, open, toggle);
-        let head = container(head).width(Length::Fixed(width));
-        crate::ui::kit::tooltip(head, list.tip.clone(), crate::ui::kit::TipPosition::Bottom)
     } else {
-        // Greyed: the value, no list.
-        let head = crate::ui::kit::dropdown_head_greyed(list.shown.clone());
-        let head = container(head).width(Length::Fixed(width));
+        // The ribbon's list box; greyed, the value without a list.
+        use crate::ui::ribbon::widgets::{list_box, list_label};
+        let head = list_box(
+            Vec::new(),
+            list_label(list.shown.clone(), !list.enabled),
+            open,
+            width,
+        )
+        .on_press_maybe(list.enabled.then(|| toggle.clone()));
         crate::ui::kit::tooltip(head, list.tip.clone(), crate::ui::kit::TipPosition::Bottom)
     };
     if !list.enabled {

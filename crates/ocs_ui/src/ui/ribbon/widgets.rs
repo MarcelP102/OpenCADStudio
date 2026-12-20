@@ -693,8 +693,6 @@ pub(super) fn layer_combo_face<'a>(
     ))))
     .style(button::text);
 
-    const FIXED_COMBO_W: f32 = 14.0 * 3.0 + 12.0 + 9.0 + 4.0 * 4.0 + 8.0 * 2.0;
-    let name_w = (width - FIXED_COMBO_W).max(24.0);
     // The closed label is cut where the name box ends, in the middle so
     // names that differ only at the end still read apart; the dropdown
     // itself keeps the complete layer name available.
@@ -706,26 +704,51 @@ pub(super) fn layer_combo_face<'a>(
         name_label().into()
     };
 
-    let combo_btn = button(
-        row![
-            vis_icon,
-            freeze_icon,
-            lock_icon,
-            swatch,
-            container(label).width(name_w).clip(true),
-            icons::dropdown_arrow(),
-        ]
-        .spacing(4)
-        .align_y(iced::Center),
+    let combo_btn = list_box(
+        vec![vis_icon, freeze_icon, lock_icon, swatch.into()],
+        label,
+        is_open,
+        width,
     )
     .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
         id.to_string(),
-    )))
-    .style(move |theme: &Theme, status| combo_btn_style(theme, is_open, status, 3.0))
-    .padding([0, 8])
-    .height(metrics::COMBO_H)
-    .width(Length::Fixed(width));
+    )));
     PosReport::owned(id.to_string(), combo_btn).into()
+}
+
+/// A list's closed face, as every list on the ribbon, the Quick Access
+/// Toolbar and the toolbars draws it: `lead` (a swatch, the layer's
+/// switches), `label` cut at the box's end and the arrow, in a box
+/// `width` wide. Without a press it is greyed.
+pub fn list_box<'a>(
+    lead: Vec<Element<'a, Message>>,
+    label: impl Into<Element<'a, Message>>,
+    is_open: bool,
+    width: impl Into<Length>,
+) -> button::Button<'a, Message> {
+    let mut parts = lead;
+    parts.push(container(label).width(Length::Fill).clip(true).into());
+    parts.push(icons::dropdown_arrow());
+    button(row(parts).spacing(4).align_y(iced::Center))
+        .style(move |theme: &Theme, status| combo_btn_style(theme, is_open, status, 3.0))
+        .padding([0, 8])
+        .height(metrics::COMBO_H)
+        .width(width)
+}
+
+/// A list's value on one line, at the UI size; `greyed` when it cannot be
+/// changed.
+pub fn list_label<'a>(value: impl Into<String>, greyed: bool) -> iced::widget::Text<'a> {
+    let label = text(value.into())
+        .size(ui_text::UI)
+        .wrapping(iced::advanced::text::Wrapping::None);
+    if greyed {
+        label.style(|theme: &Theme| text::Style {
+            color: Some(chrome::muted(theme)),
+        })
+    } else {
+        label
+    }
 }
 
 #[cfg(test)]
@@ -1804,27 +1827,18 @@ fn large_item<'a>(
                 } else {
                     iced::widget::Space::new().width(0).into()
                 };
-                button(
-                    row![
-                        swatch_el,
-                        container(super::keytips::label_anchor(
-                            || super::keytips::label_id(dd_id),
-                            text(label).size(ui_text::UI),
-                        ))
-                        .width(Fill)
-                        .clip(true),
-                        icons::dropdown_arrow(),
-                    ]
-                    .spacing(4)
-                    .align_y(iced::Center),
+                list_box(
+                    vec![swatch_el],
+                    super::keytips::label_anchor(
+                        || super::keytips::label_id(dd_id),
+                        list_label(label, false),
+                    ),
+                    is_open,
+                    PROP_W,
                 )
                 .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
                     dd_id.to_string(),
                 )))
-                .style(move |theme: &Theme, status| combo_btn_style(theme, is_open, status, 2.0))
-                .padding([0, 8])
-                .height(metrics::COMBO_H)
-                .width(Length::Fixed(PROP_W))
             };
 
             // ByLayer shows the current layer's colour.
@@ -1910,26 +1924,18 @@ fn large_item<'a>(
             let is_open = open_dd.as_deref() == Some(*combo_id);
 
             // ── combo button ──
-            let combo_btn = button(
-                row![
-                    container(super::keytips::label_anchor(
-                        || super::keytips::label_id(combo_id),
-                        text(active.clone()).size(ui_text::UI),
-                    ))
-                    .width(Fill)
-                    .clip(true),
-                    icons::dropdown_arrow(),
-                ]
-                .spacing(4)
-                .align_y(iced::Center),
+            let combo_btn = list_box(
+                Vec::new(),
+                super::keytips::label_anchor(
+                    || super::keytips::label_id(combo_id),
+                    list_label(active.clone(), false),
+                ),
+                is_open,
+                Fill,
             )
             .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
                 combo_id.to_string(),
-            )))
-            .style(move |theme: &Theme, status| combo_btn_style(theme, is_open, status, 3.0))
-            .padding([0, 8])
-            .height(metrics::COMBO_H)
-            .width(Fill);
+            )));
 
             // The open style list renders as a floating overlay
             // (`Ribbon::style_combo_overlay`) so it isn't clipped by the fixed
@@ -2079,33 +2085,23 @@ pub(super) fn layer_combo<'a>(
     } else {
         layer.to_string()
     };
-    let combo = button(
-        row![
+    let combo = list_box(
+        vec![
             make_icon(
                 IconKind::Svg(include_bytes!(
                     "../../../../../assets/icons/underlay_layers.svg"
                 )),
-                12.0
+                12.0,
             ),
-            swatch,
-            container(crate::ui::kit::one_line_middle(text(label)).size(ui_text::UI))
-                .width(Fill)
-                .clip(true),
-            if open {
-                icons::themed_arrow_up(9.0)
-            } else {
-                icons::themed_arrow_down(9.0)
-            },
-        ]
-        .spacing(4)
-        .align_y(iced::Center),
+            swatch.into(),
+        ],
+        crate::ui::kit::one_line_middle(text(label)).size(ui_text::UI),
+        open,
+        Fill,
     )
     .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(
         id.to_string(),
-    )))
-    .style(move |theme: &Theme, status| combo_btn_style(theme, open, status, 3.0))
-    .padding([3, 8])
-    .width(Fill);
+    )));
     let combo = crate::ui::kit::tooltip(PosReport::new(id, combo), tip, TipPos::Bottom);
     super::keytips::anchor(id, super::qat::list_target(id, combo))
 }
