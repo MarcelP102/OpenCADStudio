@@ -253,6 +253,9 @@ impl OpenCADStudio {
                     RibbonMenuMsg::MyToolsToggle(command) => {
                         Some(Message::Ribbon(RibbonMsg::MyToolsToggle(command.clone())))
                     }
+                    RibbonMenuMsg::MyToolsControl(kind) => {
+                        Some(Message::Ribbon(RibbonMsg::MyToolsControl(*kind)))
+                    }
                     RibbonMenuMsg::Customize => Some(Message::Ribbon(RibbonMsg::CustomizeOpen)),
                     _ => None,
                 };

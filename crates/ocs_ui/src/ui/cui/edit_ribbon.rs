@@ -841,23 +841,56 @@ pub fn toggle_my_tools(
     panel_title: &str,
 ) -> Result<bool, EditError> {
     let command = command.trim();
-    let same = |tool: &Tool| {
-        super::xml::macro_as_line(&tool.command)
-            .is_some_and(|line| line.eq_ignore_ascii_case(command))
+    let same = |item: &PanelItem| match item {
+        PanelItem::Button { tool, .. } => super::xml::macro_as_line(&tool.command)
+            .is_some_and(|line| line.eq_ignore_ascii_case(command)),
+        _ => false,
     };
-    fn holds(rows: &[PanelRow], same: &dyn Fn(&Tool) -> bool) -> bool {
+    let make = |resolved: &CuiFile, alias: &str| {
+        let mut item = new_button(resolved, alias, "", command);
+        if let PanelItem::Button { style, .. } = &mut item {
+            *style = ButtonStyle::SmallWithText;
+        }
+        item
+    };
+    toggle_on_my_tools(user, resolved, panel_title, &same, &make)
+}
+
+/// Add list `kind` to the My Tools tab, or take it off every panel of the
+/// user's when one has it: whether it is there now.
+pub fn toggle_my_tools_control(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    kind: super::ControlKind,
+    panel_title: &str,
+) -> Result<bool, EditError> {
+    let same =
+        |item: &PanelItem| matches!(item, PanelItem::Control { kind: held, .. } if *held == kind);
+    let make = |_: &CuiFile, _: &str| PanelItem::control(kind);
+    toggle_on_my_tools(user, resolved, panel_title, &same, &make)
+}
+
+/// Take what `same` finds off the panels of My Tools, or when none holds
+/// it, put `make`'s item in the last row of the tab's last panel (made when
+/// there is none): whether it is there now.
+fn toggle_on_my_tools(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    panel_title: &str,
+    same: &dyn Fn(&PanelItem) -> bool,
+    make: &dyn Fn(&CuiFile, &str) -> PanelItem,
+) -> Result<bool, EditError> {
+    fn holds(rows: &[PanelRow], same: &dyn Fn(&PanelItem) -> bool) -> bool {
         rows.iter()
             .flat_map(|r| r.items.iter())
             .any(|item| match item {
-                PanelItem::Button { tool, .. } => same(tool),
                 PanelItem::SubPanel(rows) => holds(rows, same),
-                _ => false,
+                item => same(item),
             })
     }
-    fn strip(rows: &mut [PanelRow], same: &dyn Fn(&Tool) -> bool) {
+    fn strip(rows: &mut [PanelRow], same: &dyn Fn(&PanelItem) -> bool) {
         for row in rows.iter_mut() {
-            row.items
-                .retain(|item| !matches!(item, PanelItem::Button { tool, .. } if same(tool)));
+            row.items.retain(|item| !same(item));
             for item in row.items.iter_mut() {
                 if let PanelItem::SubPanel(rows) = item {
                     strip(rows, same);
@@ -874,12 +907,12 @@ pub fn toggle_my_tools(
         .ribbon_panels
         .iter()
         .filter(|p| mine.iter().any(|a| a.eq_ignore_ascii_case(&p.alias)))
-        .filter(|p| holds(&p.rows, &same))
+        .filter(|p| holds(&p.rows, same))
         .map(|p| p.alias.clone())
         .collect();
     if !holding.is_empty() {
         for alias in holding {
-            strip(&mut own_panel(user, resolved, &alias)?.rows, &same);
+            strip(&mut own_panel(user, resolved, &alias)?.rows, same);
         }
         return Ok(false);
     }
@@ -900,10 +933,7 @@ pub fn toggle_my_tools(
             alias
         }
     };
-    let mut item = new_button(resolved, &alias, "", command);
-    if let PanelItem::Button { style, .. } = &mut item {
-        *style = ButtonStyle::SmallWithText;
-    }
+    let item = make(resolved, &alias);
     // The user's file now has the panel: insert on the copy there.
     let resolved_now = {
         let mut merged = resolved.clone();
@@ -1260,6 +1290,29 @@ mod tests {
             &panel.tools()[0].command,
             "line"
         ));
+        // A list goes on and comes off the same way.
+        let kind = crate::ui::cui::ControlKind::DimStyle;
+        let added = edit(&mut cui, |user, resolved| {
+            toggle_my_tools_control(user, resolved, kind, "Panel 1").expect("toggled")
+        });
+        assert!(added);
+        let lists = |cui: &Cui| {
+            let panel = cui.resolved().ribbon_panel(&tab.panels[0]).expect("panel");
+            panel
+                .rows
+                .iter()
+                .flat_map(|row| &row.items)
+                .filter(
+                    |item| matches!(item, PanelItem::Control { kind: held, .. } if held == &kind),
+                )
+                .count()
+        };
+        assert_eq!(lists(&cui), 1);
+        let removed = edit(&mut cui, |user, resolved| {
+            toggle_my_tools_control(user, resolved, kind, "Panel 1").expect("toggled")
+        });
+        assert!(!removed);
+        assert_eq!(lists(&cui), 0);
     }
 
     #[test]

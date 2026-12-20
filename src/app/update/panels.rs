@@ -1565,6 +1565,15 @@ impl OpenCADStudio {
                 });
                 Task::none()
             }
+            RibbonMsg::MyToolsControl(kind) => {
+                let title = crate::tr!("cui", "new-panel-title", n = 1);
+                self.edit_cui(|user, resolved| {
+                    crate::ui::cui::edit_ribbon::toggle_my_tools_control(
+                        user, resolved, kind, &title,
+                    )
+                });
+                Task::none()
+            }
             RibbonMsg::VisibleChanged(shown) => {
                 self.prefs.ribbon_closed = !shown;
                 self.persist_settings_if_changed();

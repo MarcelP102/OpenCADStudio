@@ -35,6 +35,18 @@ pub fn shows(kind: ControlKind) -> bool {
     builtin(kind).is_some()
 }
 
+/// The control list `builtin` is, when it is a list a ribbon panel can
+/// hold (not the history buttons or the toolbar's own controls).
+pub fn list_kind(builtin: QatBuiltin) -> Option<ControlKind> {
+    match builtin {
+        QatBuiltin::Undo
+        | QatBuiltin::Redo
+        | QatBuiltin::SwitchWindows
+        | QatBuiltin::UserInterface => None,
+        builtin => Some(control(builtin)),
+    }
+}
+
 fn control(builtin: QatBuiltin) -> ControlKind {
     match builtin {
         QatBuiltin::Undo => ControlKind::UndoList,

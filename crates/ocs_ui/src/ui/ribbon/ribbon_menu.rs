@@ -90,6 +90,8 @@ pub enum RibbonMenuMsg {
     QatHide(bool),
     /// Put this command on the My Tools tab, or take it off.
     MyToolsToggle(String),
+    /// Put this list on the My Tools tab, or take it off.
+    MyToolsControl(crate::ui::cui::ControlKind),
     /// Open the Customize window on the ribbon's panels.
     Customize,
 }
@@ -185,7 +187,9 @@ impl Ribbon {
                 true
             }
             // Handled by the app: the customization file changes.
-            RibbonMenuMsg::MyToolsToggle(_) | RibbonMenuMsg::Customize => {
+            RibbonMenuMsg::MyToolsToggle(_)
+            | RibbonMenuMsg::MyToolsControl(_)
+            | RibbonMenuMsg::Customize => {
                 self.menu = None;
                 false
             }
@@ -502,6 +506,17 @@ impl Ribbon {
                         crate::tr!("ribbon-menu", "add-to-my-tools")
                     };
                     rows.push(plain(label, RibbonMenuMsg::MyToolsToggle(command)));
+                }
+                // A list goes on My Tools as the list.
+                if let QatItem::Builtin(builtin) = item {
+                    if let Some(kind) = crate::ui::cui::qat::list_kind(*builtin) {
+                        let label = if self.my_tools_has_control(kind) {
+                            crate::tr!("ribbon-menu", "remove-from-my-tools")
+                        } else {
+                            crate::tr!("ribbon-menu", "add-to-my-tools")
+                        };
+                        rows.push(plain(label, RibbonMenuMsg::MyToolsControl(kind)));
+                    }
                 }
                 rows.push(None);
                 rows.extend(ribbon_rows);

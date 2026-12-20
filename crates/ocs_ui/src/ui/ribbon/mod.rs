@@ -3541,6 +3541,8 @@ pub enum RibbonMsg {
     /// Put this command on the My Tools tab, or take it off the user's
     /// panels (handled by the app: the customization file changes).
     MyToolsToggle(String),
+    /// Put this list on the My Tools tab, or take it off the user's panels.
+    MyToolsControl(crate::ui::cui::ControlKind),
     /// Restore a saved layer state picked in the ribbon's layer dropdown.
     LayerStateRestore(String),
     // ── Ribbon ────────────────────────────────────────────────────────────

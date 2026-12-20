@@ -5,7 +5,7 @@
 use super::user_panel::tab_module_id;
 use super::Ribbon;
 use crate::modules::{CadModule, RibbonGroup, RibbonItem};
-use crate::ui::cui::ribbon::{PanelItem, RibbonPanelDef, RibbonTabDef};
+use crate::ui::cui::ribbon::{PanelItem, PanelRow, RibbonPanelDef, RibbonTabDef};
 use crate::ui::message::Message;
 
 /// The module of one of the user's tabs.
@@ -306,6 +306,20 @@ impl Ribbon {
             .or_insert_with(|| Box::leak(list.into_boxed_slice()))
     }
 
+    /// Whether a panel of the user's holds list `kind`.
+    pub fn my_tools_has_control(&self, kind: crate::ui::cui::ControlKind) -> bool {
+        fn holds(rows: &[PanelRow], kind: crate::ui::cui::ControlKind) -> bool {
+            rows.iter()
+                .flat_map(|row| &row.items)
+                .any(|item| match item {
+                    PanelItem::Control { kind: held, .. } => *held == kind,
+                    PanelItem::SubPanel(rows) => holds(rows, kind),
+                    _ => false,
+                })
+        }
+        self.own_panels().any(|panel| holds(&panel.rows, kind))
+    }
+
     /// Whether a panel of the user's has a button running `command`.
     pub fn my_tools_has(&self, command: &str) -> bool {
         let command = command.trim();
@@ -498,7 +512,7 @@ impl Ribbon {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::cui::ribbon::{ButtonStyle, PanelItem, PanelRow};
+    use crate::ui::cui::ribbon::{ButtonStyle, PanelItem};
     use crate::ui::cui::Tool;
     use crate::ui::ribbon::CollapseMode;
 
