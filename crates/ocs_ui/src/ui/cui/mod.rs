@@ -725,6 +725,18 @@ impl ControlKind {
         }
     }
 
+    /// Whether the control works only on its own contextual tab (the text
+    /// editor's and the block editor's), so only a ribbon panel takes it.
+    pub fn ribbon_only(self) -> bool {
+        matches!(
+            self,
+            ControlKind::TextStyleGallery
+                | ControlKind::TextFormatLists
+                | ControlKind::TextFormat
+                | ControlKind::VisibilityState
+        )
+    }
+
     pub fn from_key(key: &str) -> Option<ControlKind> {
         Self::ALL
             .into_iter()

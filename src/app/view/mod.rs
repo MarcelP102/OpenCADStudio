@@ -4028,6 +4028,7 @@ bg={bg_ms:.1}ms n={view_count}"
         // selection state.
         #[cfg(not(target_arch = "wasm32"))]
         crate::plugin::bindings::refresh_declared_command_tools(self);
+        self.ribbon.set_qat_lists(self.qat_app_lists());
         let main_ui = container({
             // Clean-screen mode drops the ribbon for a full-canvas view; the
             // menu bar and status bar stay so commands remain reachable and

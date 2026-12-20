@@ -346,7 +346,17 @@ fn controls(node: super::Node) -> Vec<crate::ui::cui::ControlKind> {
         Node::Qat => all
             .filter(|kind| crate::ui::cui::qat::shows(*kind))
             .collect(),
-        Node::Toolbars | Node::RibbonPanels | Node::RibbonTabs => all
+        // The text and block editor controls work on their own tab only.
+        Node::Toolbars => all
+            .filter(|kind| {
+                !kind.ribbon_only()
+                    && !matches!(
+                        kind,
+                        ControlKind::SwitchWindows | ControlKind::UserInterface
+                    )
+            })
+            .collect(),
+        Node::RibbonPanels | Node::RibbonTabs => all
             .filter(|kind| {
                 !matches!(
                     kind,

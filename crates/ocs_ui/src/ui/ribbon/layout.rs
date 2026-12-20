@@ -92,6 +92,17 @@ pub enum QatBuiltin {
     DimLayer,
     MleaderLayer,
     CenterLayer,
+    /// Lists the app fills from the drawing, drawn as on a toolbar.
+    PlotStyle,
+    VisualStyle,
+    NamedView,
+    Ucs,
+    ViewportScale,
+    /// The ribbon's own boxes and lists.
+    TextLayer,
+    TextFind,
+    TextHeight,
+    XrefFade,
 }
 
 fn lenient_qat<'de, D: serde::Deserializer<'de>>(

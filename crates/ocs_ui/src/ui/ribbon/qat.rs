@@ -189,6 +189,12 @@ pub fn list_source(id: &str) -> Option<&'static str> {
         .map(|list| list.source)
 }
 
+/// The id the Quick Access Toolbar's copy of app list `kind` opens by,
+/// as a toolbar's list does (`Msg::ListToggle`).
+pub fn qat_app_list_id(kind: crate::ui::cui::ControlKind) -> String {
+    crate::ui::toolbars::controls::control_id(kind, "qat")
+}
+
 /// The id of list `qat_id` on toolbar `toolbar`.
 pub fn toolbar_list_id(qat_id: &str, toolbar: &str) -> String {
     format!("{qat_id}#{toolbar}")
@@ -471,6 +477,27 @@ impl Ribbon {
                 crate::tr!("ribbon-menu", "user-interface"),
             ),
             QatItem::Builtin(QatBuiltin::Workspace) => self.qat_workspace_button(),
+            QatItem::Builtin(
+                control @ (QatBuiltin::TextLayer
+                | QatBuiltin::TextFind
+                | QatBuiltin::TextHeight
+                | QatBuiltin::XrefFade),
+            ) => {
+                let kind = crate::ui::cui::qat::control_of(*control);
+                let element = self
+                    .control_widget(kind, metrics::QAT_STYLE_COMBO_W)
+                    .unwrap_or_else(|| Space::new().into());
+                container(element)
+                    .padding([0.0, metrics::QAT_COMBO_MARGIN])
+                    .into()
+            }
+            QatItem::Builtin(
+                control @ (QatBuiltin::PlotStyle
+                | QatBuiltin::VisualStyle
+                | QatBuiltin::NamedView
+                | QatBuiltin::Ucs
+                | QatBuiltin::ViewportScale),
+            ) => self.qat_app_list(*control),
             QatItem::Builtin(control) => self.qat_list(*control),
             QatItem::Separator => separator(),
         });
@@ -479,6 +506,50 @@ impl Ribbon {
             .enumerate()
             .map(|(index, item)| RightPress::for_target(MenuTarget::Qat(index), item).into())
             .collect()
+    }
+
+    /// The lists on the Quick Access Toolbar the app fills from the drawing
+    /// (`set_qat_lists`), in order.
+    pub fn qat_app_kinds(&self) -> Vec<crate::ui::cui::ControlKind> {
+        self.layout
+            .qat
+            .iter()
+            .filter_map(|item| match item {
+                QatItem::Builtin(
+                    control @ (QatBuiltin::PlotStyle
+                    | QatBuiltin::VisualStyle
+                    | QatBuiltin::NamedView
+                    | QatBuiltin::Ucs
+                    | QatBuiltin::ViewportScale),
+                ) => Some(crate::ui::cui::qat::control_of(*control)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A list the app filled from the drawing (`set_qat_lists`), drawn as
+    /// on a toolbar.
+    fn qat_app_list(&self, control: QatBuiltin) -> Element<'_, Message> {
+        let kind = crate::ui::cui::qat::control_of(control);
+        let id = qat_app_list_id(kind);
+        let list = self
+            .qat_lists
+            .borrow()
+            .iter()
+            .find(|(list, _)| list.id == id)
+            .cloned();
+        let Some((list, open)) = list else {
+            return Space::new().into();
+        };
+        container(crate::ui::toolbars::controls::list_control(
+            list,
+            open,
+            metrics::QAT_STYLE_COMBO_W,
+            false,
+            crate::ui::cui::ButtonSize::Small,
+        ))
+        .padding([0.0, metrics::QAT_COMBO_MARGIN])
+        .into()
     }
 
     /// About how wide the toolbar's `item` is, until it is laid out.
@@ -1016,7 +1087,16 @@ impl Ribbon {
             | QatBuiltin::LayerCombo
             | QatBuiltin::SwitchWindows
             | QatBuiltin::UserInterface
-            | QatBuiltin::Workspace => return Space::new().into(),
+            | QatBuiltin::Workspace
+            | QatBuiltin::PlotStyle
+            | QatBuiltin::VisualStyle
+            | QatBuiltin::NamedView
+            | QatBuiltin::Ucs
+            | QatBuiltin::ViewportScale
+            | QatBuiltin::TextLayer
+            | QatBuiltin::TextFind
+            | QatBuiltin::TextHeight
+            | QatBuiltin::XrefFade => return Space::new().into(),
         };
         let open = self.open_dropdown.as_deref() == Some(id);
         // A layer list shows its layer's colour, or a blank for Use Current.

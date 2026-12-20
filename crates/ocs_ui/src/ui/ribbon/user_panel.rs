@@ -495,6 +495,30 @@ impl Ribbon {
         row(items).spacing(2).align_y(iced::Top).into()
     }
 
+    /// A control the ribbon's own widgets draw wherever it sits (a ribbon
+    /// panel, the Quick Access Toolbar, a toolbar): the text find and
+    /// height boxes, the text layer list and the xref fading row, `width`
+    /// px across.
+    pub fn control_widget(&self, kind: ControlKind, width: f32) -> Option<Element<'_, Message>> {
+        Some(match kind {
+            ControlKind::XrefFade => super::draw_panel::fade_row(self.xref_fade, "xref"),
+            ControlKind::TextLayer => super::draw_panel::text_layers(self),
+            ControlKind::TextFind => container(widgets::text_find_box(&self.text_find))
+                .width(width)
+                .into(),
+            ControlKind::TextHeight => container(widgets::text_height_box(&self.text_height))
+                .width(width)
+                .into(),
+            _ => return None,
+        })
+    }
+
+    /// Sets the Quick Access Toolbar's lists the app fills from the drawing,
+    /// each with whether it is open, before the ribbon is drawn.
+    pub fn set_qat_lists(&self, lists: Vec<(crate::ui::toolbars::controls::ListControl, bool)>) {
+        *self.qat_lists.borrow_mut() = lists;
+    }
+
     /// A list in a row: the ribbon's own list, or for a list that reads the
     /// drawing on its own (views, UCSs, workspaces, scales, history) a
     /// button running its command.
@@ -514,21 +538,9 @@ impl Ribbon {
                 super::text_editor::control(kind)
                     .unwrap_or_else(|| iced::widget::Space::new().into()),
             ),
-            ControlKind::XrefFade => Some(super::draw_panel::fade_row(self.xref_fade, "xref")),
-            ControlKind::TextLayer => Some(super::draw_panel::text_layers(self)),
-            ControlKind::TextFind => Some(
-                container(widgets::text_find_box(&self.text_find))
-                    .width(width.clamp(CONTROL_W))
-                    .center_y(Length::Fixed(ROW_H))
-                    .into(),
-            ),
-            ControlKind::TextHeight => Some(
-                container(widgets::text_height_box(&self.text_height))
-                    .width(width.clamp(CONTROL_W))
-                    .center_y(Length::Fixed(ROW_H))
-                    .into(),
-            ),
-            _ => None,
+            kind => self
+                .control_widget(kind, width.clamp(CONTROL_W))
+                .map(|element| container(element).center_y(Length::Fixed(ROW_H)).into()),
         };
         if let Some(element) = special {
             return element;

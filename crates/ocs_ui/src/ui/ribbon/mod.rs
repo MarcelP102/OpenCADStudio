@@ -514,6 +514,9 @@ pub struct Ribbon {
     /// it shows, and the undo and redo counts the rest are drawn with in
     /// the customize menu.
     title_qat_overflow: std::cell::RefCell<Option<(usize, usize, usize)>>,
+    /// The Quick Access Toolbar's lists the app fills from the drawing
+    /// (views, UCSs, scales, visual and plot styles), set before each view.
+    qat_lists: std::cell::RefCell<Vec<(crate::ui::toolbars::controls::ListControl, bool)>>,
     /// The app draws the main window's title bar, which holds the logo, the
     /// Quick Access Toolbar and the search box; the tab row holds the tabs.
     in_title_bar: bool,
@@ -770,6 +773,7 @@ impl Ribbon {
             title_qat_w: Arc::new(AtomicU32::new(f32::NAN.to_bits())),
             qat_item_w: Default::default(),
             title_qat_overflow: Default::default(),
+            qat_lists: Default::default(),
             narrow_shown: AtomicBool::new(false),
             tool_bar_h: Arc::new(AtomicU32::new(TOOL_BAR_H.to_bits())),
             collapse_mode: CollapseMode::default(),

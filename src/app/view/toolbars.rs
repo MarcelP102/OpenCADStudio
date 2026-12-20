@@ -277,6 +277,18 @@ impl OpenCADStudio {
                     ControlKind::SwitchWindows | ControlKind::UserInterface => {
                         iced::widget::Space::new().width(0).height(0).into()
                     }
+                    // The text find and height boxes, the text layer list and
+                    // the xref fading row: the ribbon's own widgets.
+                    ControlKind::TextFind
+                    | ControlKind::TextHeight
+                    | ControlKind::TextLayer
+                    | ControlKind::XrefFade
+                        if !vertical =>
+                    {
+                        self.ribbon
+                            .control_widget(kind, control_len(kind, size, false))
+                            .unwrap_or_else(|| iced::widget::Space::new().into())
+                    }
                     _ => {
                         let id = crate::ui::toolbars::controls::control_id(kind, alias);
                         let open = self.toolbars_ui.open_list.as_deref() == Some(id.as_str());
@@ -297,6 +309,22 @@ impl OpenCADStudio {
                     .into()
             }
         }
+    }
+
+    /// The Quick Access Toolbar's lists the app fills from the drawing, as
+    /// a toolbar's, each with whether it is open.
+    pub(in crate::app) fn qat_app_lists(
+        &self,
+    ) -> Vec<(crate::ui::toolbars::controls::ListControl, bool)> {
+        self.ribbon
+            .qat_app_kinds()
+            .into_iter()
+            .map(|kind| {
+                let id = crate::ui::ribbon::qat::qat_app_list_id(kind);
+                let open = self.toolbars_ui.open_list.as_deref() == Some(id.as_str());
+                (self.toolbar_list_control(kind, id, open), open)
+            })
+            .collect()
     }
 
     /// What a toolbar's own list control `kind` (id `id`) shows, and while

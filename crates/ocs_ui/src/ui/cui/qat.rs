@@ -26,6 +26,15 @@ fn builtin(kind: ControlKind) -> Option<QatBuiltin> {
         ControlKind::DimLayer => QatBuiltin::DimLayer,
         ControlKind::MleaderLayer => QatBuiltin::MleaderLayer,
         ControlKind::CenterLayer => QatBuiltin::CenterLayer,
+        ControlKind::PlotStyle => QatBuiltin::PlotStyle,
+        ControlKind::VisualStyle => QatBuiltin::VisualStyle,
+        ControlKind::NamedView => QatBuiltin::NamedView,
+        ControlKind::Ucs => QatBuiltin::Ucs,
+        ControlKind::ViewportScale => QatBuiltin::ViewportScale,
+        ControlKind::TextLayer => QatBuiltin::TextLayer,
+        ControlKind::TextFind => QatBuiltin::TextFind,
+        ControlKind::TextHeight => QatBuiltin::TextHeight,
+        ControlKind::XrefFade => QatBuiltin::XrefFade,
         _ => return None,
     })
 }
@@ -47,6 +56,11 @@ pub fn list_kind(builtin: QatBuiltin) -> Option<ControlKind> {
     }
 }
 
+/// The control `builtin` stands for.
+pub fn control_of(builtin: QatBuiltin) -> ControlKind {
+    control(builtin)
+}
+
 fn control(builtin: QatBuiltin) -> ControlKind {
     match builtin {
         QatBuiltin::Undo => ControlKind::UndoList,
@@ -65,6 +79,15 @@ fn control(builtin: QatBuiltin) -> ControlKind {
         QatBuiltin::DimLayer => ControlKind::DimLayer,
         QatBuiltin::MleaderLayer => ControlKind::MleaderLayer,
         QatBuiltin::CenterLayer => ControlKind::CenterLayer,
+        QatBuiltin::PlotStyle => ControlKind::PlotStyle,
+        QatBuiltin::VisualStyle => ControlKind::VisualStyle,
+        QatBuiltin::NamedView => ControlKind::NamedView,
+        QatBuiltin::Ucs => ControlKind::Ucs,
+        QatBuiltin::ViewportScale => ControlKind::ViewportScale,
+        QatBuiltin::TextLayer => ControlKind::TextLayer,
+        QatBuiltin::TextFind => ControlKind::TextFind,
+        QatBuiltin::TextHeight => ControlKind::TextHeight,
+        QatBuiltin::XrefFade => ControlKind::XrefFade,
     }
 }
 
@@ -145,6 +168,8 @@ mod tests {
             QatItem::Command("ZOOM E".into()),
         ];
         for kind in ControlKind::ALL {
+            // The text and block editor controls stay on their own tab.
+            assert!(!(kind.ribbon_only() && shows(kind)), "{kind:?}");
             if let Some(b) = builtin(kind) {
                 assert_eq!(control(b), kind);
                 items.push(QatItem::Builtin(b));

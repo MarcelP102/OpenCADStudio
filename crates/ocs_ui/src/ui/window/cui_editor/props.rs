@@ -317,7 +317,10 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Element<'a, Messa
         ToolbarItem::Control(kind) => {
             let kinds = ControlKind::ALL
                 .into_iter()
-                .filter(|k| !matches!(k, ControlKind::SwitchWindows | ControlKind::UserInterface))
+                .filter(|k| {
+                    !k.ribbon_only()
+                        && !matches!(k, ControlKind::SwitchWindows | ControlKind::UserInterface)
+                })
                 .map(|k| (k, super::tree::control_name(k)))
                 .collect();
             vec![
