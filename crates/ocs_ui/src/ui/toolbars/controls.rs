@@ -67,6 +67,23 @@ pub struct ListControl {
     pub enabled: bool,
 }
 
+/// The name the control at `at` on `toolbar` goes by: the toolbar's alias
+/// for the first copy of a control, `alias~n` for the n-th repeat, so each
+/// copy opens its own list.
+pub fn copy_alias(toolbar: &crate::ui::cui::Toolbar, at: usize) -> String {
+    let repeat = toolbar.items.get(at).map_or(0, |item| {
+        toolbar.items[..at]
+            .iter()
+            .filter(|held| *held == item)
+            .count()
+    });
+    if repeat == 0 {
+        toolbar.alias.clone()
+    } else {
+        format!("{}~{repeat}", toolbar.alias)
+    }
+}
+
 /// The id of control `kind` on toolbar `toolbar`.
 pub fn control_id(kind: ControlKind, toolbar: &str) -> String {
     format!("{}#{toolbar}", kind.key())

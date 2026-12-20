@@ -319,8 +319,7 @@ impl OpenCADStudio {
         self.ribbon
             .qat_app_kinds()
             .into_iter()
-            .map(|kind| {
-                let id = crate::ui::ribbon::qat::qat_app_list_id(kind);
+            .map(|(kind, id)| {
                 let open = self.toolbars_ui.open_list.as_deref() == Some(id.as_str());
                 (self.toolbar_list_control(kind, id, open), open)
             })

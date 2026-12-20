@@ -131,7 +131,8 @@ fn look<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, M
                 }
                 ToolbarItem::Separator => parts.push(vertical_rule(ctx.size)),
                 ToolbarItem::Control(kind) => {
-                    parts.push((ctx.controls)(*kind, &toolbar.alias, false))
+                    let alias = super::controls::copy_alias(toolbar, index[i]);
+                    parts.push((ctx.controls)(*kind, &alias, false))
                 }
                 ToolbarItem::Kept(_) => {}
             }

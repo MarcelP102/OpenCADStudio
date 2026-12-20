@@ -769,8 +769,16 @@ impl Ribbon {
         self.layout
             .qat
             .iter()
+            .enumerate()
             .zip(codes)
-            .filter_map(|(item, code)| {
+            .filter_map(|((at, item), code)| {
+                // A repeated control's copy opens its own list.
+                let copy = super::qat::copy_id("", &self.layout.qat, at);
+                let is_list =
+                    matches!(item, QatItem::Builtin(c) if super::qat::list_ids(*c).is_some());
+                if !copy.is_empty() && !is_list {
+                    return None;
+                }
                 let (target, action): (std::borrow::Cow<'static, str>, Action) = match item {
                     QatItem::Command(cmd) => match self.qat_look(cmd) {
                         // A split item runs its face, as a click on it does.
@@ -810,7 +818,9 @@ impl Ribbon {
                     // A list opens its dropdown.
                     QatItem::Builtin(control) => {
                         let (id, _) = super::qat::list_ids(*control)?;
-                        (id.into(), open(id))
+                        let id = super::qat::copy_id(id, &self.layout.qat, at);
+                        let action = open(&id);
+                        (id.into(), action)
                     }
                     QatItem::Separator => return None,
                 };
@@ -1691,7 +1701,7 @@ mod tests {
     }
 
     #[test]
-    fn a_repeated_item_in_a_saved_toolbar_is_dropped_so_anchors_stay_unique() {
+    fn a_repeated_command_is_dropped_and_a_repeated_list_keeps_its_own_anchor() {
         let layout = RibbonLayout {
             qat: vec![
                 QatItem::Command("HATCH".into()),
@@ -1712,10 +1722,15 @@ mod tests {
                 QatItem::Separator,
                 QatItem::Command("LINE".into()),
                 QatItem::Builtin(QatBuiltin::LayerCombo),
+                QatItem::Builtin(QatBuiltin::LayerCombo),
             ]
         );
         let tips = ribbon.qat_tips();
-        assert_eq!(tips.len(), 3);
+        assert_eq!(tips.len(), 4);
+        let mut anchors: Vec<_> = tips.iter().map(|tip| tip.anchor.clone()).collect();
+        anchors.sort();
+        anchors.dedup();
+        assert_eq!(anchors.len(), 4);
         // A hidden toolbar offers no key tips.
         ribbon.layout.qat_hidden = true;
         assert!(ribbon.qat_tips().is_empty());

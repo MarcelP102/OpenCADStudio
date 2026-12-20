@@ -125,7 +125,7 @@ pub fn docked_toolbar<'a>(
         side,
         ctx.size,
     )];
-    for item in &toolbar.items {
+    for (at, item) in toolbar.items.iter().enumerate() {
         match item {
             ToolbarItem::Tool(tool) => parts.push(tool_button(tool, None, ctx.size, tip)),
             ToolbarItem::Flyout(flyout) => {
@@ -144,7 +144,8 @@ pub fn docked_toolbar<'a>(
             }
             ToolbarItem::Separator => parts.push(separator(side)),
             ToolbarItem::Control(kind) => {
-                parts.push((ctx.controls)(*kind, &toolbar.alias, !side.horizontal()))
+                let alias = super::controls::copy_alias(toolbar, at);
+                parts.push((ctx.controls)(*kind, &alias, !side.horizontal()))
             }
             ToolbarItem::Kept(_) => {}
         }
