@@ -498,7 +498,17 @@ fn tool_icon(tool: &Tool, intern: Intern<'_>) -> Option<IconKind> {
 
 /// The command line `tool` runs, without the cancels in front.
 pub(super) fn run_line(tool: &Tool) -> &str {
-    crate::ui::cui::xml::plain_line(&tool.command)
+    let line = crate::ui::cui::xml::plain_line(&tool.command);
+    // The Text Editor's `_MTED` has its `_` in its name: kept. The line
+    // is the end of the macro, so the `_` is just before it.
+    if line.split_whitespace().next() == Some("MTED") {
+        let command = tool.command.trim_end();
+        let at = command.len() - line.len();
+        if command[..at].ends_with('_') {
+            return &command[at - 1..];
+        }
+    }
+    line
 }
 
 /// The text a tool shows: its own, else its command's name.
