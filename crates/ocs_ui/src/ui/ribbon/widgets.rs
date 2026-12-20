@@ -1739,7 +1739,7 @@ fn large_item<'a>(
                 + GROUP_PADDING;
             // Wide enough to read a typical layer name (about 25 characters)
             // in the closed combo.
-            let combo_w = (LARGE_W * 2.5).max(tools_w).max(250.0);
+            let combo_w = (LARGE_W * 2.5).max(tools_w).max(metrics::LAYER_LIST_W);
 
             let is_open = open_dd.as_deref() == Some(LAYER_COMBO_ID);
             let combo_btn = layer_combo_face(

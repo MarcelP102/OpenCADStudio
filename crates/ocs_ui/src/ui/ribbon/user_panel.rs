@@ -34,7 +34,7 @@ pub(super) const SLIDE: &str = "uslide:";
 /// Width of a list in a panel row.
 const CONTROL_W: f32 = 160.0;
 /// Width of the layer list in a panel row.
-const LAYER_CONTROL_W: f32 = 200.0;
+const LAYER_CONTROL_W: f32 = metrics::LAYER_LIST_W;
 
 /// The id of the module of the user's tab `alias`.
 pub fn tab_module_id(alias: &str) -> String {

@@ -28,7 +28,7 @@ pub const CONTROL_W: f32 = 150.0;
 /// The Undo and Redo split buttons with their lists.
 pub const HISTORY_CONTROL_W: f32 = 34.0;
 /// The Layer control, which shows the layer's state icons too.
-pub const LAYER_CONTROL_W: f32 = 220.0;
+pub const LAYER_CONTROL_W: f32 = super::ribbon_metrics::LAYER_LIST_W;
 
 /// The dotted grip of a docked toolbar, across its run.
 pub const GRIP: f32 = 8.0;

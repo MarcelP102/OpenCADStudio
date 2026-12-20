@@ -56,9 +56,13 @@ pub const QAT_GAP: f32 = 2.0;
 pub const QAT_TEXT_PAD: f32 = 5.0;
 /// Width of the arrow part of a Quick Access split button.
 pub const QAT_SPLIT_ARROW_W: f32 = 11.0;
+/// The layer list's width, on the ribbon, the Quick Access Toolbar and
+/// toolbars alike: wide enough for a typical layer name (about 25
+/// characters).
+pub const LAYER_LIST_W: f32 = 250.0;
 /// The Quick Access layer combo: as high as a Quick Access button, this
 /// wide, with this margin on each side.
-pub const QAT_COMBO_W: f32 = 210.0;
+pub const QAT_COMBO_W: f32 = LAYER_LIST_W;
 pub const QAT_COMBO_MARGIN: f32 = 3.0;
 /// The toolbar's copies of Home > Properties' lists (colour, linetype,
 /// lineweight), as wide as on the ribbon.
