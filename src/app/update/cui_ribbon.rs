@@ -607,7 +607,7 @@ impl OpenCADStudio {
                     return;
                 };
                 let item = match edit {
-                    RibbonEdit::NewSubPanel => PanelItem::SubPanel(vec![PanelRow::default()]),
+                    RibbonEdit::NewSubPanel => PanelItem::sub(vec![PanelRow::default()]),
                     RibbonEdit::AddFlyout => PanelItem::Split(SplitDef {
                         id: er::fresh_tool_id(self.cui.resolved(), &alias, "split"),
                         style: ButtonStyle::LargeVertical,
@@ -902,6 +902,7 @@ impl OpenCADStudio {
             | RibbonEdit::Collapse(_)
             | RibbonEdit::Style(_)
             | RibbonEdit::Behavior(_)
+            | RibbonEdit::TopJustify(_)
             | RibbonEdit::Control(_) => return self.ribbon_menu_edit(edit, picked),
             RibbonEdit::Draft(..) | RibbonEdit::Commit => {}
         }
@@ -1096,6 +1097,14 @@ impl OpenCADStudio {
                 self.edit_picked_panel_item(|item| {
                     if let PanelItem::Split(split) = item {
                         split.behavior = behavior;
+                    }
+                });
+                self.close_ribbon_menu();
+            }
+            RibbonEdit::TopJustify(top) => {
+                self.edit_picked_panel_item(|item| {
+                    if let PanelItem::SubPanel(sub) = item {
+                        sub.top_justify = top;
                     }
                 });
                 self.close_ribbon_menu();

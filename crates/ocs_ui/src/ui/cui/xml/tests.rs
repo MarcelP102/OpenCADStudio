@@ -185,7 +185,7 @@ const REFERENCE: &str = r#"<?xml version="1.0" encoding="utf-8"?>
                         <RibbonSeparator SeparatorStyle="Line"/>
                         <RibbonCommandButton MenuMacroID="acCircle" Text="Round"/>
                      </RibbonSplitButton>
-                     <RibbonRowPanel>
+                     <RibbonRowPanel TopJustify="false">
                         <RibbonRow><RibbonCommandButton MenuMacroID="acCircle" ButtonStyle="SmallWithText"/></RibbonRow>
                      </RibbonRowPanel>
                      <RibbonToggleButton MenuMacroID="acLisp" Text="Toggle"/>
@@ -359,7 +359,8 @@ fn a_reference_file_reads_into_the_model() {
     assert!(
         matches!(&row[0], PanelItem::Split(s) if s.tools.len() == 2 && s.breaks == [1] && s.tools[1].label == "Round")
     );
-    assert!(matches!(&row[1], PanelItem::SubPanel(rows) if rows.len() == 1));
+    assert!(matches!(&row[1], PanelItem::SubPanel(rows) if rows.len() == 1 && !rows.top_justify));
+    assert!(write(&file).contains(r#"<RibbonRowPanel TopJustify="false">"#));
     // A toggle button without a state: a toggle that is never on.
     assert!(
         matches!(&row[2], PanelItem::Button { tool, .. } if tool.toggle.as_deref() == Some(""))

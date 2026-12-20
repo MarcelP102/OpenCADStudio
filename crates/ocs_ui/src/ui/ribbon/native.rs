@@ -319,7 +319,7 @@ fn columns_of(tools: &[RibbonItem]) -> Vec<PanelItem> {
     let mut column: Vec<PanelRow> = Vec::new();
     let flush = |column: &mut Vec<PanelRow>, out: &mut Vec<PanelItem>| {
         if !column.is_empty() {
-            out.push(PanelItem::SubPanel(std::mem::take(column)));
+            out.push(PanelItem::sub(std::mem::take(column)));
         }
     };
     for item in tools {
@@ -420,14 +420,14 @@ fn item_to_cui(item: &RibbonItem) -> PanelItem {
                         .collect())
                 })
                 .collect();
-            PanelItem::SubPanel(rows)
+            PanelItem::sub(rows)
         }
-        RibbonItem::LayerComboGroup { row2, row3 } => PanelItem::SubPanel(vec![
+        RibbonItem::LayerComboGroup { row2, row3 } => PanelItem::sub(vec![
             row(vec![PanelItem::control(ControlKind::Layer)]),
             small_row(row2),
             small_row(row3),
         ]),
-        RibbonItem::PropertiesGroup { match_prop } => PanelItem::SubPanel(vec![
+        RibbonItem::PropertiesGroup { match_prop } => PanelItem::sub(vec![
             row(vec![button(match_prop, ButtonStyle::LargeVertical)]),
             row(vec![PanelItem::control(ControlKind::Color)]),
             row(vec![PanelItem::control(ControlKind::Linetype)]),
@@ -438,7 +438,7 @@ fn item_to_cui(item: &RibbonItem) -> PanelItem {
         } => {
             let mut sub = vec![row(vec![PanelItem::control(style_control(*style_key))])];
             sub.extend(rows.iter().map(|r| small_row(r)));
-            PanelItem::SubPanel(sub)
+            PanelItem::sub(sub)
         }
     }
 }
@@ -685,6 +685,8 @@ fn item_to_ribbon(item: &PanelItem, intern: Intern<'_>) -> Option<RibbonItem> {
             })
         }
         PanelItem::Split(split) => split_to_item(split, intern),
+        // A centred sub-panel is drawn as the user's panels draw it.
+        PanelItem::SubPanel(rows) if !rows.top_justify => None,
         PanelItem::SubPanel(rows) => sub_to_item(rows, intern),
         PanelItem::Control { .. } | PanelItem::Separator | PanelItem::Kept(_) => None,
     }
@@ -783,7 +785,9 @@ pub fn to_native(
     for item in &first.items {
         match item {
             PanelItem::Control { kind, .. } if Some(*kind) == trail_for(&key) => trail.push(*kind),
-            PanelItem::SubPanel(rows) if column_items(rows, intern).is_some() => {
+            PanelItem::SubPanel(rows)
+                if rows.top_justify && column_items(rows, intern).is_some() =>
+            {
                 tools.extend(column_items(rows, intern)?)
             }
             item => tools.push(item_to_ribbon(item, intern)?),

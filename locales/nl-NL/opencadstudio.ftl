@@ -12301,6 +12301,7 @@ cui =
     .style-large = Groot zonder tekst
     .flyout-tools-hint = Sleep gereedschappen van rechts op de splitsknop of tussen de gereedschappen eronder in de boom; sleep ze daar om de volgorde te wijzigen.
     .sub-panel-hint = De rijen van een subpaneel staan gestapeld naast de andere onderdelen van de rij. Klik er met rechts op om een rij toe te voegen.
+    .justify-top = Justify Top
     .keytip = Toetstip
     .keytip-text-height = Toetstip teksthoogte
     .keytip-layer-list = Toetstip laaglijst

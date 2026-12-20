@@ -80,6 +80,8 @@ pub enum RibbonEdit {
     SmallImage(String),
     LargeImage(String),
     Behavior(crate::ui::cui::ribbon::SplitBehavior),
+    /// Whether the picked sub-panel sits at the top of the panel's height.
+    TopJustify(bool),
     /// How the picked panel on a tab gives way when the ribbon narrows.
     Collapse(crate::ui::cui::ribbon::Collapse),
     AddSeparator,
@@ -299,7 +301,7 @@ fn panel_rows<'a>(
         out.push(super::tree::drop_target(
             ctx,
             row_line(ctx, crate::tr!("cui", "row"), depth, target.clone())
-                .fold(open, edit(RibbonEdit::Fold(key)))
+                .fold(open, edit(RibbonEdit::Fold(key.clone())))
                 .view(),
             target,
         ));
@@ -308,13 +310,22 @@ fn panel_rows<'a>(
         }
         for (index, item) in row.items.iter().enumerate() {
             let target = TreeTarget::PanelPart(alias.to_string(), Part::Item(path.clone(), index));
-            out.push(super::tree::drop_target(
-                ctx,
-                row_line(ctx, item_label(item), depth + 1, target.clone())
-                    .icon(item_icon(item))
-                    .view(),
-                target,
-            ));
+            let line =
+                row_line(ctx, item_label(item), depth + 1, target.clone()).icon(item_icon(item));
+            // A sub-panel and a split button fold their rows and tools
+            // away; open until folded shut, as rows are.
+            let item_key = format!("{key}/{index}");
+            let item_open = !ctx.state.open_ribbon.contains(&item_key);
+            let line = match item {
+                PanelItem::SubPanel(_) | PanelItem::Split(_) => {
+                    line.fold(item_open, edit(RibbonEdit::Fold(item_key)))
+                }
+                _ => line,
+            };
+            out.push(super::tree::drop_target(ctx, line.view(), target));
+            if !item_open {
+                continue;
+            }
             if let PanelItem::SubPanel(sub) = item {
                 let mut inner = path.clone();
                 inner.push(index);
@@ -881,7 +892,23 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
             }
             out
         }
-        PanelItem::SubPanel(_) => vec![kit::form::hint(crate::tr!("cui", "sub-panel-hint"), false)],
+        PanelItem::SubPanel(sub) => vec![
+            kit::form::section(crate::tr!("cui", "sub-panel")),
+            kit::form::row(
+                crate::tr!("cui", "justify-top"),
+                select(
+                    ctx,
+                    "ribbon-top-justify",
+                    sub.top_justify,
+                    vec![
+                        (true, crate::tr!("cui", "ws-yes")),
+                        (false, crate::tr!("cui", "ws-no")),
+                    ],
+                    RibbonEdit::TopJustify,
+                ),
+            ),
+            kit::form::hint(crate::tr!("cui", "sub-panel-hint"), false),
+        ],
         PanelItem::Separator => vec![kit::form::hint(crate::tr!("cui", "separator-hint"), false)],
         PanelItem::Kept(_) => vec![kit::form::hint(crate::tr!("cui", "kept-hint"), false)],
     }

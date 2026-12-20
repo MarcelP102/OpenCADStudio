@@ -99,7 +99,8 @@ pub(super) enum Part {
     /// large picture, the name to its right.
     Wide(ToolDef),
     Control(ControlKind),
-    SubPanel(Vec<Vec<Part>>),
+    /// Its rows, and whether they sit at the top (off: centred).
+    SubPanel(Vec<Vec<Part>>, bool),
     Separator,
 }
 
@@ -305,7 +306,9 @@ impl Ribbon {
                             Part::Item { item, large }
                         }
                         PanelItem::Control { kind, .. } => Part::Control(*kind),
-                        PanelItem::SubPanel(rows) => Part::SubPanel(self.parts(scope, alias, rows)),
+                        PanelItem::SubPanel(rows) => {
+                            Part::SubPanel(self.parts(scope, alias, rows), rows.top_justify)
+                        }
                         PanelItem::Separator | PanelItem::Kept(_) => Part::Separator,
                     })
                     .collect()
@@ -328,7 +331,7 @@ impl Ribbon {
                 match part {
                     Part::Item { item, .. } => out.push(item.clone()),
                     Part::Wide(tool) => out.push(RibbonItem::LabeledTool(tool.clone())),
-                    Part::SubPanel(rows) => collect(rows, out),
+                    Part::SubPanel(rows, _) => collect(rows, out),
                     Part::Control(_) | Part::Separator => {}
                 }
             }
@@ -433,7 +436,7 @@ impl Ribbon {
                 Part::Control(kind) => self.user_control(*kind, ctx),
                 // Rows of one icon button each stack as the shipped panels
                 // stack them: all as wide as the widest.
-                Part::SubPanel(rows)
+                Part::SubPanel(rows, true)
                     if rows.iter().all(|parts| {
                         matches!(
                             parts.as_slice(),
@@ -452,12 +455,22 @@ impl Ribbon {
                     )
                     .into()
                 }
-                Part::SubPanel(rows) => column(
-                    rows.iter()
-                        .map(|parts| self.user_row(parts, ctx, compact, depth + 1)),
-                )
-                .spacing(ROW_GAP)
-                .into(),
+                Part::SubPanel(rows, top) => {
+                    let stack = column(
+                        rows.iter()
+                            .map(|parts| self.user_row(parts, ctx, compact, depth + 1)),
+                    )
+                    .spacing(ROW_GAP);
+                    if *top || depth > 0 {
+                        stack.into()
+                    } else {
+                        // Centred in the height of the panel's rows.
+                        container(stack)
+                            .height(LARGE_H)
+                            .align_y(iced::Center)
+                            .into()
+                    }
+                }
                 Part::Separator => separator(if depth == 0 { LARGE_H } else { ROW_H }),
             }
         });
@@ -814,7 +827,7 @@ fn slide_holds(built: &Built, open: &str) -> bool {
                     | RibbonItem::LabeledDropdown { id, .. }
                     | RibbonItem::LargeDropdown { id, .. } if *id == open
             ),
-            Part::SubPanel(rows) => holds(rows, open),
+            Part::SubPanel(rows, _) => holds(rows, open),
             _ => false,
         })
     }
@@ -880,7 +893,7 @@ pub fn from_group(
     let mut stack: Vec<PanelRow> = Vec::new();
     let flush = |stack: &mut Vec<PanelRow>, items: &mut Vec<PanelItem>| {
         if !stack.is_empty() {
-            items.push(PanelItem::SubPanel(std::mem::take(stack)));
+            items.push(PanelItem::sub(std::mem::take(stack)));
         }
     };
     for item in &group.tools {
@@ -1064,7 +1077,7 @@ fn group_large_items(alias: &str, item: &RibbonItem) -> Vec<PanelItem> {
                     title: String::new(),
                 })
                 .collect();
-            vec![PanelItem::SubPanel(rows)]
+            vec![PanelItem::sub(rows)]
         }
         // The tool rows keep the lines the panel draws between its groups
         // of columns, as a row's separators.
@@ -1090,13 +1103,13 @@ fn group_large_items(alias: &str, item: &RibbonItem) -> Vec<PanelItem> {
                         }
                     }),
             );
-            vec![PanelItem::SubPanel(rows)]
+            vec![PanelItem::sub(rows)]
         }
         // Each list led by the small button of its property's command, a
         // row each, as the panel is drawn.
         RibbonItem::PropertiesGroup { match_prop } => vec![
             group_button(alias, match_prop, ButtonStyle::LargeVertical),
-            PanelItem::SubPanel(
+            PanelItem::sub(
                 [
                     ("COLOR", "Color...", ControlKind::Color),
                     ("LINETYPE", "Linetype...", ControlKind::Linetype),
@@ -1130,7 +1143,7 @@ fn group_large_items(alias: &str, item: &RibbonItem) -> Vec<PanelItem> {
                 title: String::new(),
             }];
             sub.extend(group_small_rows(alias, rows));
-            vec![PanelItem::SubPanel(sub)]
+            vec![PanelItem::sub(sub)]
         }
         _ => Vec::new(),
     }

@@ -1544,7 +1544,7 @@ fn item_changes(parent: &Part, before: &[PanelItem], now: &[PanelItem]) -> Vec<C
         };
         let rows = |list: &[PanelItem]| -> Vec<PanelRow> {
             match nth_item(list, entry) {
-                Some(PanelItem::SubPanel(rows)) => rows.clone(),
+                Some(PanelItem::SubPanel(sub)) => sub.rows.clone(),
                 _ => Vec::new(),
             }
         };
@@ -2294,7 +2294,7 @@ mod tests {
         for n in 0..12 {
             panel.rows.push(row(vec![button(&format!("B{n}"))]));
         }
-        panel.rows.push(row(vec![PanelItem::SubPanel(vec![
+        panel.rows.push(row(vec![PanelItem::sub(vec![
             row(vec![button("S1")]),
             row(vec![button("S2")]),
         ])]));

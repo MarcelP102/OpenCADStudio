@@ -1049,7 +1049,7 @@ mod tests {
                 resolved,
                 &alias,
                 Some(&first),
-                PanelItem::SubPanel(vec![PanelRow::default()]),
+                PanelItem::sub(vec![PanelRow::default()]),
             )
             .expect("in")
         });

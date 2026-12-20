@@ -898,7 +898,11 @@ fn write_panel_row(out: &mut String, row: &PanelRow, depth: usize) {
                 open(out, depth + 1, "RibbonControl", &attrs, true)
             }
             PanelItem::SubPanel(rows) => {
-                open(out, depth + 1, "RibbonRowPanel", &[], rows.is_empty());
+                let mut attrs = Vec::new();
+                if !rows.top_justify {
+                    attrs.push(("TopJustify", "false".to_string()));
+                }
+                open(out, depth + 1, "RibbonRowPanel", &attrs, rows.is_empty());
                 if !rows.is_empty() {
                     for sub in rows {
                         write_panel_row(out, sub, depth + 2);

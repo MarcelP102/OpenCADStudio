@@ -274,7 +274,7 @@ fn ribbon_sample() -> ribbon::RibbonPanelDef {
                 title: String::new(),
                 items: vec![
                     button(ButtonStyle::LargeVertical),
-                    PanelItem::SubPanel(vec![
+                    PanelItem::sub(vec![
                         PanelRow {
                             title: String::new(),
                             items: ButtonStyle::ALL.into_iter().map(button).collect(),

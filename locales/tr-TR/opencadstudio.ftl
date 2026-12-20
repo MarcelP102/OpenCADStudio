@@ -12222,6 +12222,7 @@ cui =
     .style-large = Large without text
     .flyout-tools-hint = Drag tools from the right onto the split button, or between its tools under it in the tree; drag them there to change their order.
     .sub-panel-hint = Rows of a sub-panel stack beside the other items of its row. Right-click it to add a row.
+    .justify-top = Justify Top
     .keytip = KeyTip
     .keytip-text-height = Text height KeyTip
     .keytip-layer-list = Layer list KeyTip

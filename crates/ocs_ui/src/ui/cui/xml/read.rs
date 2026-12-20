@@ -8,7 +8,7 @@ use crate::ui::cui::command::CommandDef;
 use crate::ui::cui::ids::shortcut_menu_id;
 use crate::ui::cui::ribbon::{
     ButtonStyle, Collapse, PanelItem, PanelRow, RibbonPanelDef, RibbonTabDef, SplitBehavior,
-    SplitDef,
+    SplitDef, SubRows,
 };
 use crate::ui::cui::{
     qat_position_from_key, workspace, Accelerator, ButtonSize, CuiFile, Flyout, Image, Menu,
@@ -420,7 +420,10 @@ impl<'a, 'input> Reader<'a, 'input> {
                     for sub in child.children().filter(|c| c.has_tag_name("RibbonRow")) {
                         rows.push(self.panel_row(sub)?);
                     }
-                    PanelItem::SubPanel(rows)
+                    PanelItem::SubPanel(SubRows {
+                        rows,
+                        top_justify: attr(child, "TopJustify") != "false",
+                    })
                 }
                 _ => PanelItem::Kept(self.raw(child)),
             };

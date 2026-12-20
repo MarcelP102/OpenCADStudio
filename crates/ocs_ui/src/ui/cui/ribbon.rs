@@ -277,7 +277,7 @@ pub enum PanelItem {
         part_keytip: String,
     },
     /// Rows stacked inside the row.
-    SubPanel(Vec<PanelRow>),
+    SubPanel(SubRows),
     /// A line between the items of a row.
     Separator,
     /// An element of the file OCS does not know, as its source text: shown
@@ -286,6 +286,11 @@ pub enum PanelItem {
 }
 
 impl PanelItem {
+    /// A sub-panel of `rows`, at the top of the panel's height.
+    pub fn sub(rows: Vec<PanelRow>) -> Self {
+        PanelItem::SubPanel(rows.into())
+    }
+
     /// Control `kind` with no key tip.
     pub fn control(kind: ControlKind) -> Self {
         PanelItem::Control {
@@ -293,6 +298,61 @@ impl PanelItem {
             keytip: String::new(),
             part_keytip: String::new(),
         }
+    }
+}
+
+/// The rows of a sub-panel, and whether they sit at the top of the
+/// panel's height (`TopJustify`; off centres them).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SubRows {
+    pub rows: Vec<PanelRow>,
+    pub top_justify: bool,
+}
+
+impl Default for SubRows {
+    fn default() -> Self {
+        Self {
+            rows: Vec::new(),
+            top_justify: true,
+        }
+    }
+}
+
+impl From<Vec<PanelRow>> for SubRows {
+    fn from(rows: Vec<PanelRow>) -> Self {
+        Self {
+            rows,
+            ..Self::default()
+        }
+    }
+}
+
+impl std::ops::Deref for SubRows {
+    type Target = Vec<PanelRow>;
+    fn deref(&self) -> &Vec<PanelRow> {
+        &self.rows
+    }
+}
+
+impl std::ops::DerefMut for SubRows {
+    fn deref_mut(&mut self) -> &mut Vec<PanelRow> {
+        &mut self.rows
+    }
+}
+
+impl<'a> IntoIterator for &'a SubRows {
+    type Item = &'a PanelRow;
+    type IntoIter = std::slice::Iter<'a, PanelRow>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.rows.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a mut SubRows {
+    type Item = &'a mut PanelRow;
+    type IntoIter = std::slice::IterMut<'a, PanelRow>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.rows.iter_mut()
     }
 }
 
