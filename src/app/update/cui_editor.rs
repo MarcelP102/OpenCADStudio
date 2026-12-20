@@ -290,15 +290,17 @@ impl OpenCADStudio {
 
     /// The window's working copy differs from what is in effect.
     pub(in crate::app) fn cui_draft_changed(&self) -> bool {
-        self.cui_editor
-            .as_ref()
-            .and_then(|state| state.draft.as_ref())
-            .is_some_and(|draft| {
-                draft.cui.user() != self.cui.user()
-                    || draft.cui.partials() != self.cui.partials()
-                    || draft.layouts != self.prefs.toolbar_layouts
-                    || draft.sizes != self.prefs.toolbar_button_sizes
-            })
+        self.cui_editor.as_ref().is_some_and(|state| {
+            // A typed value waiting for Enter: Apply takes it.
+            state.ws_draft.is_some()
+                || state.ribbon_draft.is_some()
+                || state.draft.as_ref().is_some_and(|draft| {
+                    draft.cui.user() != self.cui.user()
+                        || draft.cui.partials() != self.cui.partials()
+                        || draft.layouts != self.prefs.toolbar_layouts
+                        || draft.sizes != self.prefs.toolbar_button_sizes
+                })
+        })
     }
 
     /// Apply: the working copy goes in effect, and is written.
@@ -306,13 +308,16 @@ impl OpenCADStudio {
         if !self.cui_draft_changed() {
             return;
         }
-        let Some(draft) = self
+        let Some(mut draft) = self
             .cui_editor
             .as_ref()
             .and_then(|state| state.draft.clone())
         else {
             return;
         };
+        if self.prefs.ws_autosave {
+            self.keep_live_palettes(&mut draft.cui);
+        }
         let user_changed = draft.cui.user() != self.cui.user();
         let partials_changed = draft.cui.partials() != self.cui.partials();
         let current = |app: &Self| {
@@ -2326,6 +2331,8 @@ mod tests {
         let _ = crate::ui::cui::store::save_user(&Default::default());
         app.cui.set_user(Default::default());
         let _ = app.open_customize(None);
+        // WSAUTOSAVE keeps the workspace in use as it is on screen.
+        let opened = app.cui.user().clone();
         let _ = app.view_main();
 
         // Tabs pick their first node.
@@ -2466,7 +2473,7 @@ mod tests {
         );
         send(&mut app, Msg::CloseAnswer(Some(false)));
         assert!(app.cui_editor.is_none());
-        assert_eq!(*app.cui.user(), crate::ui::cui::CuiFile::default());
+        assert_eq!(*app.cui.user(), opened);
         assert!(!app
             .cui
             .resolved()

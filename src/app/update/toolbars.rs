@@ -429,6 +429,10 @@ impl OpenCADStudio {
         &mut self,
         toolbar: Option<String>,
     ) -> iced::Task<crate::ui::message::Message> {
+        // WSAUTOSAVE: the workspace in use shows as it is on screen.
+        if self.prefs.ws_autosave {
+            self.keep_workspace_state();
+        }
         let mut state = crate::ui::window::cui_editor::State {
             draft: Some(crate::ui::window::cui_editor::Draft {
                 cui: self.cui.clone(),

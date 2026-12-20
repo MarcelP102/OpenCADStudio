@@ -242,6 +242,36 @@ impl OpenCADStudio {
         }
     }
 
+    /// WSAUTOSAVE, on Apply in Customize: palettes moved while the window
+    /// was open stay where they are, unless the window changed the
+    /// palettes of the workspace in use; then its changes count.
+    pub(crate) fn keep_live_palettes(&self, draft: &mut crate::ui::cui::merge::Cui) {
+        let name = self.workspace_name();
+        let (Some(saved), Some(edited)) = (
+            self.cui.resolved().workspace(&name),
+            draft.resolved().workspace(&name),
+        ) else {
+            return;
+        };
+        if saved.panels != edited.panels || saved.stacks != edited.stacks {
+            return;
+        }
+        let panels = with_kept(self.workspace_panels_now(), &edited.panels);
+        let stacks = self.workspace_stacks_now(&edited.stacks);
+        if panels == edited.panels && stacks == edited.stacks {
+            return;
+        }
+        let mut user = draft.user().clone();
+        if crate::ui::cui::edit::edit_workspace(&mut user, draft.resolved(), &name, |w| {
+            w.panels = panels;
+            w.stacks = stacks;
+        })
+        .is_ok()
+        {
+            draft.set_user(user);
+        }
+    }
+
     /// The panels as they are now, as a workspace keeps them (WSSAVE):
     /// see `palette_layout` for how the groups are written.
     pub(crate) fn workspace_panels_now(&self) -> Vec<WsPanel> {
@@ -589,6 +619,46 @@ mod tests {
         assert_eq!(dock.shown(DockSide::Left), 1);
         assert!(dock.folded(DockSide::Left));
         assert!(dock.edge_auto_hide(DockSide::Right));
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
+
+    /// WSAUTOSAVE: Customize opens with the palettes as they are on
+    /// screen, so a palette changed there and applied keeps its group.
+    #[test]
+    fn customize_shows_and_applies_the_palette_groups_on_screen() {
+        use crate::ui::prefs::DockSide;
+        use crate::ui::window::cui_editor::Msg;
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+        let mut app = app();
+        app.prefs.ws_autosave = true;
+        let _ = app.switch_workspace("Ribbon");
+        let _ = app.dock_set_open(PanelId::Properties, true);
+        let _ = app.dock_set_open(PanelId::GraphicAttributes, true);
+        let dock = &mut app.dock_ui.dock;
+        dock.dock(PanelId::Properties, DockSide::Left, 0);
+        dock.join_group(PanelId::GraphicAttributes, DockSide::Left, 0, 1);
+        let _ = app.open_customize(None);
+        let Some(draft) = app.cui_editor.as_mut().and_then(|s| s.draft.as_mut()) else {
+            panic!("Customize is open");
+        };
+        let mut user = draft.cui.user().clone();
+        crate::ui::cui::edit::edit_workspace(&mut user, draft.cui.resolved(), "Ribbon", |w| {
+            for panel in &mut w.panels {
+                if panel.id.eq_ignore_ascii_case("PROPERTIES") {
+                    panel.dock_width = Some(500.0);
+                }
+            }
+        })
+        .expect("edits");
+        draft.cui.set_user(user);
+        let _ = app.update(crate::ui::message::Message::Cui(
+            crate::ui::cui::Msg::Editor(Msg::Apply),
+        ));
+        let groups = app.dock_ui.dock.groups(DockSide::Left);
+        assert!(groups.iter().any(|g| g.panels
+            == [PanelId::Properties, PanelId::GraphicAttributes]
+            && g.width.round() == 500.0));
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 }
