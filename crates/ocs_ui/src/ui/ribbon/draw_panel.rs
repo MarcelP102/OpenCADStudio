@@ -194,7 +194,7 @@ impl Ribbon {
     }
 
     /// The panel key of the open slide-out that is not pinned, if any.
-    fn open_slide_out(&self) -> Option<&'static str> {
+    pub(super) fn open_slide_out(&self) -> Option<&'static str> {
         self.open_slide_key()
             .filter(|key| !self.layout.pinned_slideouts.contains(*key))
     }
@@ -239,7 +239,8 @@ impl Ribbon {
             Some(key)
                 if self.slide.over_panel != Some(key)
                     && !self.slide.over_slide
-                    && !self.slide.over_submenu =>
+                    && !self.slide.over_submenu
+                    && self.slide_list.is_none() =>
             {
                 Some(now + CLOSE_DELAY)
             }
@@ -249,6 +250,10 @@ impl Ribbon {
     }
 
     pub(super) fn slide_out_tick(&mut self, now: Instant) {
+        // A list open over the slide-out keeps it.
+        if self.slide_list.is_some() {
+            self.slide.closing = None;
+        }
         if self.slide.closing.is_some_and(|at| now >= at) {
             self.slide.closing = None;
             if self.open_slide_out().is_some() {
@@ -653,7 +658,7 @@ pub(super) fn extra_special<'a>(
             super::widgets::TEXT_LAYER_COMBO,
             &ribbon.text_layer,
             ribbon.layer_color(&ribbon.text_layer),
-            false,
+            ribbon.dropdown_open(super::widgets::TEXT_LAYER_COMBO),
             super::widgets::tool_tip_text(&t!("Text Layer"), "TEXTLAYER"),
         )),
         Layout::TextEditorFormat => super::text_editor::format_more(),
@@ -661,7 +666,7 @@ pub(super) fn extra_special<'a>(
             super::widgets::CENTER_LAYER_COMBO,
             &ribbon.center_layer,
             ribbon.center_layer_color(),
-            false,
+            ribbon.dropdown_open(super::widgets::CENTER_LAYER_COMBO),
             super::widgets::tool_tip_text(
                 &crate::tr!("ribbon-menu", "center-layer"),
                 "CENTERLAYER",
@@ -1056,6 +1061,29 @@ pub(super) fn overlay<'a>(ribbon: &Ribbon, id: &str, win: (f32, f32)) -> Element
 mod tests {
     use super::extras::{DRAW_ID, MODIFY_ID};
     use super::parent_panel;
+
+    /// A list opened inside a slide-out shows over it: the slide-out stays
+    /// open, also with the pointer off it, and closing the list keeps it.
+    #[test]
+    fn a_list_in_a_slide_out_keeps_the_slide_out_open() {
+        use super::{Ribbon, SlideLook, SlideOutMsg};
+        use iced::time::{Duration, Instant};
+        let mut ribbon = Ribbon::default();
+        let now = Instant::now();
+        ribbon.toggle_dropdown(DRAW_ID);
+        let list = super::super::widgets::CENTER_LAYER_COMBO;
+        ribbon.toggle_dropdown(list);
+        assert!(ribbon.dropdown_open(list));
+        assert_eq!(ribbon.slide_look("draw/Draw"), SlideLook::Open);
+        ribbon.on_slide_out(SlideOutMsg::OverSlideOut(false), now);
+        ribbon.slide_out_tick(now + Duration::from_secs(5));
+        assert_eq!(ribbon.slide_look("draw/Draw"), SlideLook::Open);
+        ribbon.close_inner_dropdown();
+        assert!(!ribbon.dropdown_open(list));
+        assert_eq!(ribbon.slide_look("draw/Draw"), SlideLook::Open);
+        ribbon.close_inner_dropdown();
+        assert_eq!(ribbon.slide_look("draw/Draw"), SlideLook::Closed);
+    }
 
     #[test]
     fn a_pinned_slide_out_stays_and_collapsing_unpins_it() {

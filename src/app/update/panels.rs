@@ -169,7 +169,7 @@ impl OpenCADStudio {
                 Task::none()
             }
             PanelsMsg::CloseRibbonDropdown => {
-                self.ribbon.close_dropdown();
+                self.ribbon.close_inner_dropdown();
                 Task::none()
             }
             PanelsMsg::ShowViewCubeChanged(show) => {

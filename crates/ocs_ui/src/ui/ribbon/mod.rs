@@ -537,6 +537,9 @@ pub struct Ribbon {
     min: minimize::MinState,
     /// Where the pointer is, for closing a slide-out.
     slide: draw_panel::SlideState,
+    /// A list opened from inside the open slide-out (a layer or style
+    /// list): it shows over the slide-out, which stays open.
+    slide_list: Option<String>,
     /// The command search.
     search: search::SearchState,
     /// The window size, for the search box and its results.
@@ -781,6 +784,7 @@ impl Ribbon {
             menu: None,
             min: minimize::MinState::default(),
             slide: draw_panel::SlideState::default(),
+            slide_list: None,
             search: search::SearchState::default(),
             win_w: f32::INFINITY,
             win_h: f32::INFINITY,
@@ -1602,6 +1606,21 @@ impl Ribbon {
     pub fn toggle_dropdown(&mut self, id: &str) {
         // A slide-out tool's submenu that was open goes.
         self.slide.closed(false);
+        // A list inside the open slide-out opens over it; the slide-out
+        // stays.
+        if self.open_slide_out().is_some()
+            && self.open_dropdown.as_deref() != Some(id)
+            && draw_panel::panel_for_dropdown(id).is_none()
+            && self.user_slide_key(id).is_none()
+        {
+            self.slide_list = if self.slide_list.as_deref() == Some(id) {
+                None
+            } else {
+                Some(id.to_string())
+            };
+            return;
+        }
+        self.slide_list = None;
         // The extra tools of a peek's panel open inside the peek.
         if self.peek_extras().is_some_and(|panel| panel.id == id) {
             self.toggle_peek_extras();
@@ -1623,11 +1642,24 @@ impl Ribbon {
         if self.open_dropdown.is_none() {
             return false;
         }
-        self.close_dropdown();
+        self.close_inner_dropdown();
         true
     }
 
+    /// Close the list open over a slide-out, else the open dropdown.
+    pub fn close_inner_dropdown(&mut self) {
+        if self.slide_list.take().is_none() {
+            self.close_dropdown();
+        }
+    }
+
+    /// Whether dropdown `id` is open, on its own or over a slide-out.
+    pub(super) fn dropdown_open(&self, id: &str) -> bool {
+        self.open_dropdown.as_deref() == Some(id) || self.slide_list.as_deref() == Some(id)
+    }
+
     pub fn close_dropdown(&mut self) {
+        self.slide_list = None;
         self.open_dropdown = None;
         self.collapsed_open = None;
         self.layer_filter.clear();
@@ -2362,6 +2394,46 @@ impl Ribbon {
         drawings: &[(usize, String, bool)],
     ) -> Option<Element<'_, Message>> {
         let open_id = self.open_dropdown.as_deref()?;
+        let overlay = |id: &str| {
+            self.overlay_for(
+                id,
+                undo_labels,
+                redo_labels,
+                win,
+                is_start,
+                recent_colors,
+                recent_files,
+                recent_pinned,
+                drawings,
+            )
+        };
+        let base = overlay(open_id)?;
+        // A list opened inside the slide-out shows over it.
+        match self.slide_list.as_deref().and_then(overlay) {
+            Some(list) => Some(
+                iced::widget::stack([base, list])
+                    .width(iced::Fill)
+                    .height(iced::Fill)
+                    .into(),
+            ),
+            None => Some(base),
+        }
+    }
+
+    /// The overlay of dropdown `open_id`.
+    #[allow(clippy::too_many_arguments)]
+    fn overlay_for(
+        &self,
+        open_id: &str,
+        undo_labels: &[String],
+        redo_labels: &[String],
+        win: (f32, f32),
+        is_start: bool,
+        recent_colors: &[AcadColor],
+        recent_files: &[std::path::PathBuf],
+        recent_pinned: usize,
+        drawings: &[(usize, String, bool)],
+    ) -> Option<Element<'_, Message>> {
         if open_id == APP_MENU_ID {
             return Some(self.app_menu(recent_files, recent_pinned, win));
         }

@@ -493,7 +493,7 @@ impl Ribbon {
                             &id,
                             &self.layer_infos,
                             &self.active_layer,
-                            self.open_dropdown.as_deref() == Some(id.as_str()),
+                            self.dropdown_open(&id),
                             metrics::QAT_COMBO_W,
                             false,
                         ))
@@ -1139,7 +1139,7 @@ impl Ribbon {
             | QatBuiltin::TextHeight
             | QatBuiltin::XrefFade => return Space::new().into(),
         };
-        let open = self.open_dropdown.as_deref() == Some(id);
+        let open = self.dropdown_open(id);
         // A layer list shows its layer's colour, or a blank for Use Current.
         let swatch: Element<'_, Message> = match swatch {
             Some(Some(color)) => container(Space::new())
@@ -1218,7 +1218,7 @@ impl Ribbon {
         };
         let id = toolbar_list_id(qat_id, toolbar);
         if vertical {
-            let open = self.open_dropdown.as_deref() == Some(id.as_str());
+            let open = self.dropdown_open(&id);
             let side = crate::ui::style::toolbar_metrics::button(crate::ui::cui::ButtonSize::Small);
             let face: Element<'_, Message> = match list_icon(control) {
                 Some(bytes) => icons::tool(bytes, SMALL_ICON),
@@ -1240,7 +1240,7 @@ impl Ribbon {
                 &id,
                 &self.layer_infos,
                 &self.active_layer,
-                self.open_dropdown.as_deref() == Some(id.as_str()),
+                self.dropdown_open(&id),
                 width,
                 false,
             );
@@ -1255,7 +1255,7 @@ impl Ribbon {
         icon: &'static str,
         tip: String,
     ) -> Element<'_, Message> {
-        let open = self.open_dropdown.as_deref() == Some(id);
+        let open = self.dropdown_open(id);
         let btn = button(
             row![icons::line_icon(icon, SMALL_ICON), icons::dropdown_arrow()]
                 .spacing(metrics::QAT_ARROW_GAP)
@@ -1415,7 +1415,7 @@ impl Ribbon {
     /// The workspace list's button: the workspace in use, and ▾.
     fn qat_workspace_button(&self) -> Element<'_, Message> {
         let id = QAT_WORKSPACE_ID;
-        let open = self.open_dropdown.as_deref() == Some(id);
+        let open = self.dropdown_open(id);
         let title = self
             .workspaces
             .iter()

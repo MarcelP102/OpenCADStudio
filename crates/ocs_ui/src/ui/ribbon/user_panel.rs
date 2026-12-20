@@ -588,7 +588,7 @@ impl Ribbon {
                         id,
                         layer,
                         color,
-                        self.open_dropdown.as_deref() == Some(id),
+                        self.dropdown_open(id),
                         widgets::tool_tip_text(
                             &crate::ui::window::cui_editor::control_name(kind),
                             variable,
