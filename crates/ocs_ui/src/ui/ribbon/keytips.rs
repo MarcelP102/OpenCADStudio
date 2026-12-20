@@ -727,8 +727,8 @@ impl Ribbon {
                 action: Action::Tab(index),
             })
             .collect();
-        // The user's tabs without a KeyTip of their own get one made from
-        // their title.
+        // Tabs without a KeyTip of their own (the user's, a partial
+        // file's) get one made from their title.
         let mut taken: Vec<String> = tips.iter().filter_map(|t| t.code.clone()).collect();
         for (tip, (_, module)) in
             tips.iter_mut()
@@ -738,7 +738,7 @@ impl Ribbon {
                         && !self.tab_hidden(*index)
                 }))
         {
-            if tip.code.is_none() && super::user_tabs::is_user_tab(module.id()) {
+            if tip.code.is_none() {
                 let code = made_code(&crate::t!(module.title()), &taken);
                 taken.push(code.clone());
                 tip.code = Some(code);
@@ -930,7 +930,62 @@ impl Ribbon {
                 tips.extend([slide_out, flyout]);
             }
         }
+        self.fill_codes(index, &mut tips);
         tips
+    }
+
+    /// Codes for the buttons, lists and panels of tab `index` that have
+    /// none in the CUI (a user's panel, a partial file's): made from their
+    /// names when the tips show, clashing with no code of the tab.
+    fn fill_codes(&self, index: usize, tips: &mut [Tip]) {
+        if tips.iter().all(|tip| tip.code.is_some()) {
+            return;
+        }
+        let name = |target: &str| -> String {
+            for group in self.groups_for(index) {
+                if group.title == target {
+                    return crate::t!(group.title).into_owned();
+                }
+                for item in &group.tools {
+                    match item {
+                        RibbonItem::Tool(tool)
+                        | RibbonItem::LabeledTool(tool)
+                        | RibbonItem::LargeTool(tool)
+                            if tool.id == target =>
+                        {
+                            return crate::t!(tool.label).into_owned();
+                        }
+                        RibbonItem::Dropdown { id, items, .. }
+                        | RibbonItem::LabeledDropdown { id, items, .. }
+                        | RibbonItem::LargeDropdown { id, items, .. }
+                            if *id == target =>
+                        {
+                            return items
+                                .first()
+                                .map(|(_, label, _)| crate::t!(label).into_owned())
+                                .unwrap_or_default();
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            target.to_string()
+        };
+        let mut taken: Vec<String> = tips.iter().filter_map(|t| t.code.clone()).collect();
+        // A panel's flyout and slide-out share their code.
+        let mut made: Vec<(String, String)> = Vec::new();
+        for tip in tips.iter_mut().filter(|tip| tip.code.is_none()) {
+            let code = match made.iter().find(|(target, _)| *target == tip.target) {
+                Some((_, code)) => code.clone(),
+                None => {
+                    let code = made_code(&name(&tip.target), &taken);
+                    taken.push(code.clone());
+                    made.push((tip.target.to_string(), code.clone()));
+                    code
+                }
+            };
+            tip.code = Some(code);
+        }
     }
 
     /// The items of the open dropdown, slide-out or submenu `open` of tab
