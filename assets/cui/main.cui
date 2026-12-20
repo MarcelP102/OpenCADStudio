@@ -15861,17 +15861,17 @@
             </RibbonRow>
             <RibbonPanelBreak/>
             <RibbonRow OcsTitle="Draw">
-              <RibbonCommandButton MenuMacroID="spline" ButtonStyle="SmallWithText" KeyTip="SF"/>
-              <RibbonCommandButton MenuMacroID="splinecv" ButtonStyle="SmallWithText" KeyTip="SC"/>
-              <RibbonCommandButton MenuMacroID="xline" ButtonStyle="SmallWithText" KeyTip="XL"/>
-              <RibbonCommandButton MenuMacroID="ray" ButtonStyle="SmallWithText" KeyTip="RA"/>
-              <RibbonCommandButton MenuMacroID="divide_2" ButtonStyle="SmallWithText" KeyTip="DI"/>
-              <RibbonCommandButton MenuMacroID="measure_2" ButtonStyle="SmallWithText" KeyTip="ME"/>
-              <RibbonCommandButton MenuMacroID="region_2" ButtonStyle="SmallWithText" KeyTip="RG"/>
-              <RibbonCommandButton MenuMacroID="boundary_3" ButtonStyle="SmallWithText"/>
-              <RibbonCommandButton MenuMacroID="helix" ButtonStyle="SmallWithText" KeyTip="HE"/>
-              <RibbonCommandButton MenuMacroID="donut" ButtonStyle="SmallWithText" KeyTip="DO"/>
-              <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitNoFollow">
+              <RibbonCommandButton MenuMacroID="spline" ButtonStyle="SmallWithoutText" KeyTip="SF"/>
+              <RibbonCommandButton MenuMacroID="splinecv" ButtonStyle="SmallWithoutText" KeyTip="SC"/>
+              <RibbonCommandButton MenuMacroID="xline" ButtonStyle="SmallWithoutText" KeyTip="XL"/>
+              <RibbonCommandButton MenuMacroID="ray" ButtonStyle="SmallWithoutText" KeyTip="RA"/>
+              <RibbonCommandButton MenuMacroID="divide_2" ButtonStyle="SmallWithoutText" KeyTip="DI"/>
+              <RibbonCommandButton MenuMacroID="measure_2" ButtonStyle="SmallWithoutText" KeyTip="ME"/>
+              <RibbonCommandButton MenuMacroID="region_2" ButtonStyle="SmallWithoutText" KeyTip="RG"/>
+              <RibbonCommandButton MenuMacroID="boundary_3" ButtonStyle="SmallWithoutText"/>
+              <RibbonCommandButton MenuMacroID="helix" ButtonStyle="SmallWithoutText" KeyTip="HE"/>
+              <RibbonCommandButton MenuMacroID="donut" ButtonStyle="SmallWithoutText" KeyTip="DO"/>
+              <RibbonSplitButton ButtonStyle="SmallWithoutText" Behavior="SplitNoFollow">
                 <RibbonCommandButton MenuMacroID="multipoint" KeyTip="MP"/>
                 <RibbonCommandButton MenuMacroID="point"/>
                 <RibbonCommandButton MenuMacroID="multipoint"/>
@@ -15940,24 +15940,24 @@
             </RibbonRow>
             <RibbonPanelBreak/>
             <RibbonRow OcsTitle="Modify">
-              <RibbonCommandButton MenuMacroID="setbylayer_2" ButtonStyle="SmallWithText" KeyTip="SL"/>
-              <RibbonCommandButton MenuMacroID="lengthen_2" ButtonStyle="SmallWithText" KeyTip="LE"/>
-              <RibbonCommandButton MenuMacroID="pedit_2" ButtonStyle="SmallWithText" KeyTip="EP"/>
-              <RibbonCommandButton MenuMacroID="splinedit_2" ButtonStyle="SmallWithText" KeyTip="ES"/>
-              <RibbonCommandButton MenuMacroID="hatchedit_2" ButtonStyle="SmallWithText" KeyTip="EH"/>
-              <RibbonCommandButton MenuMacroID="align_2" ButtonStyle="SmallWithText" KeyTip="AL"/>
-              <RibbonCommandButton MenuMacroID="alignleft" ButtonStyle="SmallWithText"/>
-              <RibbonCommandButton MenuMacroID="alignhcenter" ButtonStyle="SmallWithText"/>
-              <RibbonCommandButton MenuMacroID="alignright" ButtonStyle="SmallWithText"/>
-              <RibbonCommandButton MenuMacroID="aligntop" ButtonStyle="SmallWithText"/>
-              <RibbonCommandButton MenuMacroID="alignvcenter" ButtonStyle="SmallWithText"/>
-              <RibbonCommandButton MenuMacroID="alignbottom" ButtonStyle="SmallWithText"/>
-              <RibbonCommandButton MenuMacroID="break_2" ButtonStyle="SmallWithText" KeyTip="BR"/>
-              <RibbonCommandButton MenuMacroID="breakatpoint_2" ButtonStyle="SmallWithText" KeyTip="BP"/>
-              <RibbonCommandButton MenuMacroID="join_2" ButtonStyle="SmallWithText" KeyTip="JO"/>
-              <RibbonCommandButton MenuMacroID="reverse" ButtonStyle="SmallWithText" KeyTip="RV"/>
-              <RibbonCommandButton MenuMacroID="ncopy" ButtonStyle="SmallWithText" KeyTip="CN"/>
-              <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitNoFollow">
+              <RibbonCommandButton MenuMacroID="setbylayer_2" ButtonStyle="SmallWithoutText" KeyTip="SL"/>
+              <RibbonCommandButton MenuMacroID="lengthen_2" ButtonStyle="SmallWithoutText" KeyTip="LE"/>
+              <RibbonCommandButton MenuMacroID="pedit_2" ButtonStyle="SmallWithoutText" KeyTip="EP"/>
+              <RibbonCommandButton MenuMacroID="splinedit_2" ButtonStyle="SmallWithoutText" KeyTip="ES"/>
+              <RibbonCommandButton MenuMacroID="hatchedit_2" ButtonStyle="SmallWithoutText" KeyTip="EH"/>
+              <RibbonCommandButton MenuMacroID="align_2" ButtonStyle="SmallWithoutText" KeyTip="AL"/>
+              <RibbonCommandButton MenuMacroID="alignleft" ButtonStyle="SmallWithoutText"/>
+              <RibbonCommandButton MenuMacroID="alignhcenter" ButtonStyle="SmallWithoutText"/>
+              <RibbonCommandButton MenuMacroID="alignright" ButtonStyle="SmallWithoutText"/>
+              <RibbonCommandButton MenuMacroID="aligntop" ButtonStyle="SmallWithoutText"/>
+              <RibbonCommandButton MenuMacroID="alignvcenter" ButtonStyle="SmallWithoutText"/>
+              <RibbonCommandButton MenuMacroID="alignbottom" ButtonStyle="SmallWithoutText"/>
+              <RibbonCommandButton MenuMacroID="break_2" ButtonStyle="SmallWithoutText" KeyTip="BR"/>
+              <RibbonCommandButton MenuMacroID="breakatpoint_2" ButtonStyle="SmallWithoutText" KeyTip="BP"/>
+              <RibbonCommandButton MenuMacroID="join_2" ButtonStyle="SmallWithoutText" KeyTip="JO"/>
+              <RibbonCommandButton MenuMacroID="reverse" ButtonStyle="SmallWithoutText" KeyTip="RV"/>
+              <RibbonCommandButton MenuMacroID="ncopy" ButtonStyle="SmallWithoutText" KeyTip="CN"/>
+              <RibbonSplitButton ButtonStyle="SmallWithoutText" Behavior="SplitNoFollow">
                 <RibbonCommandButton MenuMacroID="draworder_front_2" KeyTip="DR"/>
                 <RibbonCommandButton MenuMacroID="draworder_front_2"/>
                 <RibbonCommandButton MenuMacroID="draworder_back_2"/>
@@ -16038,10 +16038,10 @@
             </RibbonRow>
             <RibbonPanelBreak/>
             <RibbonRow OcsTitle="Block">
-              <RibbonCommandButton MenuMacroID="attdef" ButtonStyle="SmallWithText" KeyTip="AD"/>
-              <RibbonCommandButton MenuMacroID="attman" ButtonStyle="SmallWithText" KeyTip="AM"/>
-              <RibbonCommandButton MenuMacroID="attsync" ButtonStyle="SmallWithText" KeyTip="AS"/>
-              <RibbonCommandButton MenuMacroID="base_2" ButtonStyle="SmallWithText" KeyTip="BA"/>
+              <RibbonCommandButton MenuMacroID="attdef" ButtonStyle="SmallWithoutText" KeyTip="AD"/>
+              <RibbonCommandButton MenuMacroID="attman" ButtonStyle="SmallWithoutText" KeyTip="AM"/>
+              <RibbonCommandButton MenuMacroID="attsync" ButtonStyle="SmallWithoutText" KeyTip="AS"/>
+              <RibbonCommandButton MenuMacroID="base_2" ButtonStyle="SmallWithoutText" KeyTip="BA"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpDrawProperties" Text="Properties" KeyTip="PE">
@@ -16786,13 +16786,13 @@
             </RibbonRow>
             <RibbonPanelBreak/>
             <RibbonRow OcsTitle="Dimensions">
-              <RibbonCommandButton MenuMacroID="tolerance" ButtonStyle="SmallWithText" KeyTip="TO"/>
-              <RibbonCommandButton MenuMacroID="dimedit_o" ButtonStyle="SmallWithText" KeyTip="DE"/>
-              <RibbonCommandButton MenuMacroID="dimtedit_angle" ButtonStyle="SmallWithText" KeyTip="DTA"/>
-              <RibbonCommandButton MenuMacroID="dimtedit_left" ButtonStyle="SmallWithText" KeyTip="DTL"/>
-              <RibbonCommandButton MenuMacroID="dimtedit_center" ButtonStyle="SmallWithText" KeyTip="DTC"/>
-              <RibbonCommandButton MenuMacroID="dimtedit_right" ButtonStyle="SmallWithText" KeyTip="DTR"/>
-              <RibbonCommandButton MenuMacroID="dimoverride" ButtonStyle="SmallWithText" KeyTip="DO"/>
+              <RibbonCommandButton MenuMacroID="tolerance" ButtonStyle="SmallWithoutText" KeyTip="TO"/>
+              <RibbonCommandButton MenuMacroID="dimedit_o" ButtonStyle="SmallWithoutText" KeyTip="DE"/>
+              <RibbonCommandButton MenuMacroID="dimtedit_angle" ButtonStyle="SmallWithoutText" KeyTip="DTA"/>
+              <RibbonCommandButton MenuMacroID="dimtedit_left" ButtonStyle="SmallWithoutText" KeyTip="DTL"/>
+              <RibbonCommandButton MenuMacroID="dimtedit_center" ButtonStyle="SmallWithoutText" KeyTip="DTC"/>
+              <RibbonCommandButton MenuMacroID="dimtedit_right" ButtonStyle="SmallWithoutText" KeyTip="DTR"/>
+              <RibbonCommandButton MenuMacroID="dimoverride" ButtonStyle="SmallWithoutText" KeyTip="DO"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpAnnotateCenterlines" Text="Centerlines" OcsSlideId="centerlines_extension" KeyTip="CE">

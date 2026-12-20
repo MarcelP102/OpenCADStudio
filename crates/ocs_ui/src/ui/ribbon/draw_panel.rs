@@ -771,7 +771,18 @@ fn group_label<'a>(group: &MoreGroup) -> Element<'a, Message> {
     .into()
 }
 
-/// `tools` as icon buttons in rows that wrap at `inner` px.
+/// Width of the face of `tool` with its name after its picture.
+fn labelled_face_width(tool: &MoreTool) -> f32 {
+    let label = t!(tool.tool.label).replace('\n', " ");
+    metrics::SMALL_PAD
+        + CELL_ICON
+        + metrics::LABEL_GAP
+        + crate::ui::style::text_metrics::width(&label, super::widgets::LABEL_SIZE, false)
+        + metrics::LABEL_PAD_RIGHT
+}
+
+/// `tools` as buttons (a picture, or a picture and a name) in rows that
+/// wrap at `inner` px.
 fn tool_rows<'a>(
     tools: &[MoreTool],
     panel_id: &'static str,
@@ -782,10 +793,15 @@ fn tool_rows<'a>(
     let mut current: Vec<Element<'a, Message>> = Vec::new();
     let mut used = 0.0;
     for tool in tools {
-        let width = if tool.options.is_empty() {
-            CELL
+        let face = if tool.labelled {
+            labelled_face_width(tool)
         } else {
-            CELL + SPLIT_W
+            CELL
+        };
+        let width = if tool.options.is_empty() {
+            face
+        } else {
+            face + SPLIT_W
         };
         let mut needed = if current.is_empty() {
             width
@@ -832,15 +848,41 @@ fn slide_out_button(
     cell: f32,
 ) -> Element<'static, Message> {
     let command = tool.command();
-    let face = button(make_icon(tool.tool.icon, CELL_ICON))
-        .on_press(Message::DropdownSelectItem {
-            dropdown_id: panel_id,
-            cmd: command,
-        })
-        .style(move |theme: &Theme, status| tool_btn_style(theme, active, status))
-        .width(cell)
-        .height(cell)
-        .padding((cell - CELL_ICON) / 2.0);
+    let press = Message::DropdownSelectItem {
+        dropdown_id: panel_id,
+        cmd: command,
+    };
+    let face = if tool.labelled {
+        let label = t!(tool.tool.label).replace('\n', " ");
+        let content = row![
+            make_icon(tool.tool.icon, CELL_ICON),
+            keytips::label_anchor(
+                || keytips::label_id(&keytips::item_anchor(panel_id, command)),
+                text(label)
+                    .size(super::widgets::LABEL_SIZE)
+                    .wrapping(iced::widget::text::Wrapping::None),
+            ),
+        ]
+        .spacing(metrics::LABEL_GAP)
+        .align_y(iced::Center);
+        button(content)
+            .on_press(press)
+            .style(move |theme: &Theme, status| tool_btn_style(theme, active, status))
+            .height(cell)
+            .padding(iced::Padding {
+                top: 0.0,
+                right: metrics::LABEL_PAD_RIGHT,
+                bottom: 0.0,
+                left: metrics::SMALL_PAD,
+            })
+    } else {
+        button(make_icon(tool.tool.icon, CELL_ICON))
+            .on_press(press)
+            .style(move |theme: &Theme, status| tool_btn_style(theme, active, status))
+            .width(cell)
+            .height(cell)
+            .padding((cell - CELL_ICON) / 2.0)
+    };
     let tip = super::widgets::tool_tip_text(&t!(tool.tool.label), command);
     let face: Element<'static, Message> =
         crate::ui::kit::tooltip(face, tip, tooltip::Position::Bottom);

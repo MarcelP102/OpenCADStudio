@@ -33,6 +33,8 @@ pub enum Layout {
 pub struct MoreTool {
     pub tool: ToolDef,
     pub options: &'static [(&'static str, &'static str)],
+    /// Shows its name after its picture (a small button with text).
+    pub labelled: bool,
 }
 
 impl MoreTool {

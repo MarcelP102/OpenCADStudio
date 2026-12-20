@@ -453,8 +453,13 @@ fn follow(default: &str) -> SplitBehavior {
 }
 
 fn more_to_cui(more: &MoreTool) -> PanelItem {
+    let style = if more.labelled {
+        ButtonStyle::SmallWithText
+    } else {
+        ButtonStyle::SmallWithoutText
+    };
     if more.options.is_empty() {
-        return button(&more.tool, ButtonStyle::SmallWithText);
+        return button(&more.tool, style);
     }
     let mut tools = vec![def_tool(&more.tool)];
     tools.extend(
@@ -471,7 +476,7 @@ fn more_to_cui(more: &MoreTool) -> PanelItem {
         title: String::new(),
         tools,
         breaks: Vec::new(),
-        style: ButtonStyle::SmallWithText,
+        style,
         behavior: SplitBehavior::NoFollow,
         image: None,
         default: String::new(),
@@ -689,10 +694,11 @@ fn more_tool(item: &PanelItem, intern: Intern<'_>, lists: InternList<'_>) -> Opt
     match item {
         PanelItem::Button {
             tool,
-            style: ButtonStyle::SmallWithText,
+            style: style @ (ButtonStyle::SmallWithText | ButtonStyle::SmallWithoutText),
         } => Some(MoreTool {
             tool: tool_def(tool, intern)?,
             options: &[],
+            labelled: *style == ButtonStyle::SmallWithText,
         }),
         PanelItem::Split(split) => {
             let (first, rest) = split.tools.split_first()?;
@@ -703,6 +709,7 @@ fn more_tool(item: &PanelItem, intern: Intern<'_>, lists: InternList<'_>) -> Opt
             Some(MoreTool {
                 tool: tool_def(first, intern)?,
                 options: lists(options),
+                labelled: split.style != ButtonStyle::SmallWithoutText,
             })
         }
         _ => None,
