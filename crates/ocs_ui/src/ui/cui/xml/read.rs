@@ -267,7 +267,9 @@ impl<'a, 'input> Reader<'a, 'input> {
                     })
                 }
                 "ToolbarControl" => match control_from_name(attr(node, "Control")) {
-                    Some(kind) => ToolbarItem::Control(kind),
+                    Some(kind) => {
+                        ToolbarItem::Control(kind, attr(node, "Width").trim().parse().ok())
+                    }
                     None => ToolbarItem::Kept(self.raw(node)),
                 },
                 _ => ToolbarItem::Kept(self.raw(node)),

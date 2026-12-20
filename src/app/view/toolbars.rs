@@ -48,7 +48,8 @@ impl OpenCADStudio {
         if !self.toolbars_visible() || layout.shown.is_empty() {
             return framed([None, None, None, None], center);
         }
-        let controls = |kind, alias: &str, vertical| self.toolbar_control(kind, alias, vertical);
+        let controls =
+            |kind, width, alias: &str, vertical| self.toolbar_control(kind, width, alias, vertical);
         let ctx = Ctx {
             cui: self.cui.resolved(),
             layout: &layout,
@@ -123,7 +124,8 @@ impl OpenCADStudio {
             return empty();
         }
         let layout = self.toolbar_layout();
-        let controls = |kind, alias: &str, vertical| self.toolbar_control(kind, alias, vertical);
+        let controls =
+            |kind, width, alias: &str, vertical| self.toolbar_control(kind, width, alias, vertical);
         let ctx = Ctx {
             cui: self.cui.resolved(),
             layout: &layout,
@@ -248,11 +250,15 @@ impl OpenCADStudio {
     pub(super) fn toolbar_control(
         &self,
         kind: crate::ui::cui::ControlKind,
+        width: Option<u16>,
         alias: &str,
         vertical: bool,
     ) -> Element<'_, Message> {
-        use crate::ui::toolbars::controls::{control_len, ribbon_list};
+        use crate::ui::toolbars::controls::ribbon_list;
         let size = self.toolbar_button_size();
+        let control_len = |kind, size, vertical| {
+            crate::ui::toolbars::controls::control_len(kind, width, size, vertical)
+        };
         match ribbon_list(kind) {
             Some(list) => {
                 let width = control_len(kind, size, vertical);

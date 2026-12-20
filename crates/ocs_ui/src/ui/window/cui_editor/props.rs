@@ -314,7 +314,7 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Element<'a, Messa
                 ),
             ]
         }
-        ToolbarItem::Control(kind) => {
+        ToolbarItem::Control(kind, width) => {
             let kinds = ControlKind::ALL
                 .into_iter()
                 .filter(|k| {
@@ -328,6 +328,14 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Element<'a, Messa
                 kit::form::row(
                     crate::tr!("cui", "prop-control"),
                     select(ctx, "control", *kind, kinds, Msg::Control),
+                ),
+                // Empty: its own width.
+                kit::form::row(
+                    crate::tr!("cui", "width"),
+                    field(
+                        &width.map(|w| w.to_string()).unwrap_or_default(),
+                        Msg::ControlWidth,
+                    ),
                 ),
             ]
         }

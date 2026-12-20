@@ -22,7 +22,9 @@ pub fn item_label(cui: &CuiFile, item: &ToolbarItem) -> String {
             crate::tr!("cui", "item-flyout", target = target)
         }
         ToolbarItem::Separator => "———".to_string(),
-        ToolbarItem::Control(kind) => crate::tr!("cui", "item-control", kind = control_name(*kind)),
+        ToolbarItem::Control(kind, _) => {
+            crate::tr!("cui", "item-control", kind = control_name(*kind))
+        }
         ToolbarItem::Kept(text) => kept_label(text),
     }
 }

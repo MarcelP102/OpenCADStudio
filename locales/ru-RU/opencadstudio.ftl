@@ -12311,6 +12311,7 @@ cui =
     .keytip = KeyTip
     .min-width = Min width
     .max-width = Max width
+    .width = Width
     .part-keytip = KeyTip beside the list
     .launcher-keytip = Launcher KeyTip
     .prop-place = Place

@@ -42,7 +42,9 @@ pub fn item_len(item: &ToolbarItem, size: ButtonSize, vertical: bool) -> f32 {
     match item {
         ToolbarItem::Tool(_) | ToolbarItem::Flyout(_) => tm::button(size),
         ToolbarItem::Separator => tm::SEPARATOR,
-        ToolbarItem::Control(kind) => super::controls::control_len(*kind, size, vertical),
+        ToolbarItem::Control(kind, width) => {
+            super::controls::control_len(*kind, *width, size, vertical)
+        }
         ToolbarItem::Kept(_) => 0.0,
     }
 }
@@ -143,9 +145,9 @@ pub fn docked_toolbar<'a>(
                 }
             }
             ToolbarItem::Separator => parts.push(separator(side)),
-            ToolbarItem::Control(kind) => {
+            ToolbarItem::Control(kind, width) => {
                 let alias = super::controls::copy_alias(toolbar, at);
-                parts.push((ctx.controls)(*kind, &alias, !side.horizontal()))
+                parts.push((ctx.controls)(*kind, *width, &alias, !side.horizontal()))
             }
             ToolbarItem::Kept(_) => {}
         }

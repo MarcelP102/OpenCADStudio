@@ -715,6 +715,8 @@ pub enum Msg {
     FlyoutTarget(String),
     OwnIcon(bool),
     Control(ControlKind),
+    /// The picked toolbar control's width, as typed.
+    ControlWidth(String),
     /// Open one of the lists, or close the one open.
     List(Option<&'static str>),
     /// File ▸ Load partial customization file…

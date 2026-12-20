@@ -99,7 +99,7 @@ pub fn to_ribbon(def: &QatDef, file: &super::CuiFile) -> Vec<QatItem> {
             ToolbarItem::Tool(tool) => Some(QatItem::Command(ribbon_line(&tool.command))),
             ToolbarItem::Separator => Some(QatItem::Separator),
             ToolbarItem::Kept(_) => None,
-            ToolbarItem::Control(kind) => builtin(*kind).map(QatItem::Builtin),
+            ToolbarItem::Control(kind, _) => builtin(*kind).map(QatItem::Builtin),
             ToolbarItem::Flyout(flyout) => {
                 file.toolbar(&flyout.target)?
                     .items
@@ -143,7 +143,7 @@ pub fn from_ribbon(items: &[QatItem]) -> QatDef {
                     ..Tool::default()
                 })
             }
-            QatItem::Builtin(b) => ToolbarItem::Control(control(*b)),
+            QatItem::Builtin(b) => ToolbarItem::Control(control(*b), None),
             QatItem::Separator => ToolbarItem::Separator,
         })
         .collect();

@@ -165,7 +165,7 @@ const REFERENCE: &str = r#"<?xml version="1.0" encoding="utf-8"?>
                <ToolbarButton><Name>Line</Name><MenuItem><MacroRef MenuMacroID="acLine"/></MenuItem></ToolbarButton>
                <ToolbarFlyout UseOwnIcon="false" pTargetAlias="TB_Zoom"><FlyoutName>Zoom</FlyoutName><Image ID="zoom"/></ToolbarFlyout>
                <ToolbarButton IsSeparator="true"/>
-               <ToolbarControl Control="LayerControl"/>
+               <ToolbarControl Control="LayerControl" Width="180"/>
                <ToolbarControl Control="PerspectiveControl"/>
             </Toolbar>
             <Toolbar ToolbarOrient="top" ToolbarVisible="hide" rows="1" UID="tbZoom" xval="0" yval="0">
@@ -326,7 +326,12 @@ fn a_reference_file_reads_into_the_model() {
     assert!(
         matches!(&draw.items[1], ToolbarItem::Flyout(f) if f.target == "TB_Zoom" && f.own_icon.is_none())
     );
-    assert_eq!(draw.items[3], ToolbarItem::Control(ControlKind::Layer));
+    assert_eq!(
+        draw.items[3],
+        ToolbarItem::Control(ControlKind::Layer, Some(180))
+    );
+    // Its width is written back.
+    assert!(super::write(&file).contains(r#"<ToolbarControl Control="LayerControl" Width="180"/>"#));
     assert!(matches!(&draw.items[4], ToolbarItem::Kept(raw) if raw.contains("PerspectiveControl")));
     assert!(!file.toolbar("TB_Zoom").expect("zoom").display);
 

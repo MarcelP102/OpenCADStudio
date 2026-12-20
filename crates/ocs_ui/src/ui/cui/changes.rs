@@ -1846,7 +1846,7 @@ fn toolbar_item_key(item: &super::ToolbarItem) -> String {
         I::Tool(tool) => format!("tool:{}", tool_key(tool)),
         I::Flyout(flyout) => format!("flyout:{}", flyout.target.to_lowercase()),
         I::Separator => "separator".to_string(),
-        I::Control(kind) => format!("control:{kind:?}").to_lowercase(),
+        I::Control(kind, _) => format!("control:{kind:?}").to_lowercase(),
         I::Kept(text) => format!("kept:{text}"),
     }
 }
@@ -1857,7 +1857,7 @@ fn toolbar_item_title(item: &super::ToolbarItem) -> String {
         I::Tool(tool) => crate::ui::toolbars::button::title(&tool.title),
         I::Flyout(flyout) => flyout.target.clone(),
         I::Separator => "———".to_string(),
-        I::Control(kind) => format!("{kind:?}"),
+        I::Control(kind, _) => format!("{kind:?}"),
         I::Kept(text) => kept_name(text),
     }
 }

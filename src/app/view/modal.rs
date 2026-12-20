@@ -315,8 +315,8 @@ impl OpenCADStudio {
             toolbar_look: Some(crate::ui::window::cui_editor::ToolbarLook {
                 size: self.toolbar_button_size(),
                 flyout_last: &self.prefs.flyout_last,
-                controls: Box::new(move |kind, alias: &str, vertical| {
-                    self.toolbar_control(kind, alias, vertical)
+                controls: Box::new(move |kind, width, alias: &str, vertical| {
+                    self.toolbar_control(kind, width, alias, vertical)
                 }),
             }),
         })

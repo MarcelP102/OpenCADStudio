@@ -175,7 +175,7 @@ pub fn new_flyout(resolved: &CuiFile, alias: &str, target: &str) -> ToolbarItem 
 
 /// A control item.
 pub fn new_control(kind: ControlKind) -> ToolbarItem {
-    ToolbarItem::Control(kind)
+    ToolbarItem::Control(kind, None)
 }
 
 /// Take item `index` out of toolbar `alias`.
@@ -843,7 +843,7 @@ mod tests {
         assert!(matches!(toolbar.items[2], ToolbarItem::Separator));
         assert!(matches!(
             toolbar.items[3],
-            ToolbarItem::Control(ControlKind::Layer)
+            ToolbarItem::Control(ControlKind::Layer, None)
         ));
 
         // Move up and down, delete.

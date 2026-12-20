@@ -12305,6 +12305,7 @@ cui =
     .keytip = Toetstip
     .min-width = Min width
     .max-width = Max width
+    .width = Width
     .part-keytip = Toetstip naast de lijst
     .launcher-keytip = Toetstip van de starter
     .prop-place = Plaats

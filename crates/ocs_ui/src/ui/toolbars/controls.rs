@@ -12,7 +12,8 @@ use crate::ui::style::toolbar_metrics as tm;
 /// Draws control `kind` of toolbar `alias`, across (`false`) or as a
 /// button (`true`, docked at a side). The app supplies it: the lists read
 /// the drawing's state.
-pub type ControlView<'a> = dyn Fn(ControlKind, &str, bool) -> Element<'a, Message> + 'a;
+pub type ControlView<'a> =
+    dyn Fn(ControlKind, Option<u16>, &str, bool) -> Element<'a, Message> + 'a;
 
 /// The ribbon list a control shows, if it is one.
 pub fn ribbon_list(kind: ControlKind) -> Option<QatBuiltin> {
@@ -34,9 +35,19 @@ pub fn ribbon_list(kind: ControlKind) -> Option<QatBuiltin> {
 }
 
 /// How long a control is along its toolbar: a list across, a button down.
-pub fn control_len(kind: ControlKind, size: ButtonSize, vertical: bool) -> f32 {
+pub fn control_len(kind: ControlKind, width: Option<u16>, size: ButtonSize, vertical: bool) -> f32 {
     if vertical {
         return tm::button(size);
+    }
+    // The toolbar's own controls belong to the Quick Access Toolbar.
+    if matches!(
+        kind,
+        ControlKind::SwitchWindows | ControlKind::UserInterface
+    ) {
+        return 0.0;
+    }
+    if let Some(width) = width {
+        return f32::from(width);
     }
     match kind {
         ControlKind::Layer => tm::LAYER_CONTROL_W,

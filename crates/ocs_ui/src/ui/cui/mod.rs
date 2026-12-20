@@ -493,7 +493,7 @@ impl Toolbar {
     pub fn has_control(&self) -> bool {
         self.items
             .iter()
-            .any(|item| matches!(item, ToolbarItem::Control(_)))
+            .any(|item| matches!(item, ToolbarItem::Control(..)))
     }
 }
 
@@ -504,7 +504,9 @@ pub enum ToolbarItem {
     /// A button that opens another toolbar as a strip of tools.
     Flyout(Flyout),
     Separator,
-    Control(ControlKind),
+    /// A control, and its width in pixels on a toolbar (`Width`); `None`:
+    /// its own width.
+    Control(ControlKind, Option<u16>),
     /// An element of the file OCS does not know, as its source text: shown
     /// as nothing and written back where it was.
     Kept(String),

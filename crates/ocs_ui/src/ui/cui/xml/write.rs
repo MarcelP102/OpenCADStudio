@@ -669,13 +669,13 @@ fn write_toolbar_items(out: &mut String, items: &[ToolbarItem], depth: usize) {
                 &[("IsSeparator", "true".into())],
                 true,
             ),
-            ToolbarItem::Control(kind) => open(
-                out,
-                depth,
-                "ToolbarControl",
-                &[("Control", control_name(*kind).to_string())],
-                true,
-            ),
+            ToolbarItem::Control(kind, width) => {
+                let mut attrs = vec![("Control", control_name(*kind).to_string())];
+                if let Some(width) = width {
+                    attrs.push(("Width", width.to_string()));
+                }
+                open(out, depth, "ToolbarControl", &attrs, true)
+            }
             ToolbarItem::Kept(raw) => write_kept(out, std::slice::from_ref(raw), depth),
         }
     }

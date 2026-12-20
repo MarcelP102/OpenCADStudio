@@ -115,7 +115,7 @@ fn sample() -> CuiFile {
                         own_icon: None,
                     }),
                     ToolbarItem::Separator,
-                    ToolbarItem::Control(ControlKind::Layer),
+                    ToolbarItem::Control(ControlKind::Layer, None),
                     ToolbarItem::Tool(place("mine", "My own")),
                 ],
                 extra: Vec::new(),
@@ -162,7 +162,7 @@ fn sample() -> CuiFile {
         qat: Some(QatDef {
             items: vec![
                 ToolbarItem::Tool(place("qsave", "")),
-                ToolbarItem::Control(ControlKind::UndoList),
+                ToolbarItem::Control(ControlKind::UndoList, None),
                 ToolbarItem::Separator,
             ],
         }),

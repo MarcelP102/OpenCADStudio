@@ -796,7 +796,7 @@ impl OpenCADStudio {
                         user,
                         resolved,
                         Some(index),
-                        ToolbarItem::Control(kind),
+                        ToolbarItem::Control(kind, None),
                     ))
                 }) {
                     if let Some(state) = self.cui_state() {
@@ -1505,7 +1505,19 @@ impl OpenCADStudio {
             }),
             Msg::Control(kind) => {
                 state.list = None;
-                self.edit_picked_item(|item| *item = ToolbarItem::Control(kind));
+                self.edit_picked_item(|item| match item {
+                    ToolbarItem::Control(held, _) => *held = kind,
+                    _ => *item = ToolbarItem::Control(kind, None),
+                });
+            }
+            // Empty or not a number: its own width.
+            Msg::ControlWidth(text) => {
+                let value = text.trim().parse::<u16>().ok().filter(|w| *w > 0);
+                self.edit_picked_item(|item| {
+                    if let ToolbarItem::Control(_, width) = item {
+                        *width = value;
+                    }
+                });
             }
             other => return Err(other),
         }
@@ -1936,7 +1948,7 @@ impl OpenCADStudio {
                     self.edit_cui(|user, resolved| {
                         edit::delete_qat(user, resolved, index)?;
                         let after = index.checked_sub(1);
-                        edit::insert_qat(user, resolved, after, ToolbarItem::Control(kind));
+                        edit::insert_qat(user, resolved, after, ToolbarItem::Control(kind, None));
                         Ok(())
                     });
                 }
@@ -2234,7 +2246,7 @@ mod tests {
         );
         assert!(matches!(&toolbar.items[1], ToolbarItem::Flyout(f) if f.target == "TB_FlyZoom"));
         assert!(matches!(toolbar.items[2], ToolbarItem::Separator));
-        assert!(matches!(toolbar.items[3], ToolbarItem::Control(_)));
+        assert!(matches!(toolbar.items[3], ToolbarItem::Control(..)));
         // A control dragged from the Available tools goes after the row it
         // is let go on.
         editor(
@@ -2248,7 +2260,7 @@ mod tests {
         let toolbar = app.cui.resolved().toolbar("TB_MyToolbar").cloned().unwrap();
         assert_eq!(
             toolbar.items[1],
-            ToolbarItem::Control(crate::ui::cui::ControlKind::Color)
+            ToolbarItem::Control(crate::ui::cui::ControlKind::Color, None)
         );
 
         // A bad name is refused with a reason.
@@ -2288,7 +2300,7 @@ mod tests {
         let items =
             |app: &OpenCADStudio| app.cui.resolved().toolbar("TB_Mine").unwrap().items.clone();
         assert!(matches!(items(&app)[0], ToolbarItem::Separator));
-        assert!(matches!(items(&app)[1], ToolbarItem::Control(_)));
+        assert!(matches!(items(&app)[1], ToolbarItem::Control(..)));
         assert_eq!(app.cui_editor.as_ref().unwrap().item, Some(0));
 
         // An Insert dialog cancelled: the next Append goes after.
@@ -2302,7 +2314,7 @@ mod tests {
         send(&mut app, Msg::Dialog(None));
         editor(&mut app, Msg::AppendSeparator);
         assert!(matches!(items(&app)[1], ToolbarItem::Separator));
-        assert!(matches!(items(&app)[2], ToolbarItem::Control(_)));
+        assert!(matches!(items(&app)[2], ToolbarItem::Control(..)));
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
