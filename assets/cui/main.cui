@@ -16771,8 +16771,6 @@
                   <RibbonCommandButton MenuMacroID="dimstyle_apply_2" OcsId="DIMSTYLE_APPLY" ButtonStyle="SmallWithoutText" KeyTip="DU"/>
                   <RibbonCommandButton MenuMacroID="dimreassociate" ButtonStyle="SmallWithoutText" KeyTip="DR"/>
                 </RibbonRow>
-              </RibbonRowPanel>
-              <RibbonRowPanel>
                 <RibbonRow>
                   <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" OcsId="ANNOTATE_DIM" OcsImage="dim_linear" OcsDefault="DIMLINEAR" KeyTip="DN">
                     <RibbonCommandButton MenuMacroID="dimlinear"/>
@@ -16784,11 +16782,7 @@
                     <RibbonCommandButton MenuMacroID="dimjogged" Text="Jogged"/>
                     <RibbonCommandButton MenuMacroID="dimordinate"/>
                   </RibbonSplitButton>
-                </RibbonRow>
-                <RibbonRow>
                   <RibbonCommandButton MenuMacroID="qdim" Text="Quick" ButtonStyle="SmallWithText" KeyTip="QD"/>
-                </RibbonRow>
-                <RibbonRow>
                   <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" OcsId="ANNOTATE_DIM_CONTINUE" OcsImage="dim_continue" OcsDefault="DIMCONTINUE" KeyTip="CO">
                     <RibbonCommandButton MenuMacroID="dimcontinue"/>
                     <RibbonCommandButton MenuMacroID="dimbaseline"/>

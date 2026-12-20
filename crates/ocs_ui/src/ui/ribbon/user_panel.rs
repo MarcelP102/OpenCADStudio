@@ -535,7 +535,48 @@ impl Ribbon {
                 } else {
                     CONTROL_W
                 };
-                self.toolbar_list(list, "ribbon", width, false)
+                // The annotation layer lists show the layer icon and its
+                // colour, as on the shipped tabs.
+                let layer = match kind {
+                    ControlKind::DimLayer => Some((
+                        widgets::DIM_LAYER_COMBO,
+                        &self.dim_layer,
+                        self.dim_layer_color(),
+                        "DIMLAYER",
+                    )),
+                    ControlKind::MleaderLayer => Some((
+                        widgets::MLEADER_LAYER_COMBO,
+                        &self.mleader_layer,
+                        self.layer_color(&self.mleader_layer),
+                        "MLEADERLAYER",
+                    )),
+                    ControlKind::CenterLayer => Some((
+                        widgets::CENTER_LAYER_COMBO,
+                        &self.center_layer,
+                        self.center_layer_color(),
+                        "CENTERLAYER",
+                    )),
+                    _ => None,
+                };
+                match layer {
+                    Some((id, layer, color, variable)) => container(widgets::layer_combo(
+                        id,
+                        layer,
+                        color,
+                        self.open_dropdown.as_deref() == Some(id),
+                        widgets::tool_tip_text(
+                            &crate::ui::window::cui_editor::control_name(kind),
+                            variable,
+                        ),
+                    ))
+                    .width(width)
+                    .into(),
+                    // Right-clicked, a list offers to go on the toolbar.
+                    None => super::ribbon_menu::tool_target(
+                        Some(super::QatItem::Builtin(list)),
+                        self.toolbar_list(list, "ribbon", width, false),
+                    ),
+                }
             }
             None => {
                 let tool = Tool {
@@ -873,17 +914,17 @@ fn small_part<'a>(item: &RibbonItem, ctx: &RenderCtx<'_>) -> Element<'a, Message
 
 /// A line between the items of a row, `height` high.
 fn separator<'a>(height: f32) -> Element<'a, Message> {
-    container(
-        Space::new()
-            .width(crate::ui::icons::hairline())
-            .height(height),
-    )
-    .padding([0.0, 2.0])
-    .style(|theme: &Theme| container::Style {
-        background: Some(iced::Background::Color(chrome::page(theme))),
-        ..Default::default()
-    })
-    .into()
+    // A thin line, as between a toolbar's buttons.
+    let line = container(Space::new().width(1.0).height(Length::Fill)).style(|theme: &Theme| {
+        container::Style {
+            background: Some(iced::Background::Color(chrome::border(theme))),
+            ..Default::default()
+        }
+    });
+    container(line)
+        .padding([3.0, 2.0])
+        .height(height)
+        .into()
 }
 
 /// The command a control that is no ribbon list runs.
