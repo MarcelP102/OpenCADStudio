@@ -190,11 +190,54 @@ fn found(needle: &str, text: &str) -> bool {
     needle.is_empty() || text.to_lowercase().contains(needle)
 }
 
-/// The Command List's head: its title.
-pub fn head<'a>(_ctx: &Ctx<'a>) -> Element<'a, Message> {
-    iced::widget::text(crate::tr!("cui", "command-list"))
-        .size(crate::ui::style::text::UI)
-        .into()
+/// The Command List's head: its title, and + (Create new tool) for the
+/// picked toolbox, or the picked command's, or the first one.
+pub fn head<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
+    use crate::ui::style::panel_look as pl;
+    let new_tool = new_tool_box(ctx).map(|name| msg(Msg::NewToolIn(name, None)));
+    iced::widget::row![
+        iced::widget::text(crate::tr!("cui", "command-list"))
+            .size(13)
+            .color(pl::MUTED()),
+        iced::widget::Space::new().width(iced::Length::Fill),
+        pl::icon_button(pl::art::PLUS, crate::tr!("cui", "new-tool-tip"), new_tool),
+    ]
+    .align_y(iced::Center)
+    .height(iced::Length::Fixed(28.0))
+    .into()
+}
+
+/// The toolbox Create new tool puts a tool in: the one picked, else the
+/// picked command's, else the first toolbox.
+fn new_tool_box(ctx: &Ctx<'_>) -> Option<String> {
+    if let Some(TreeTarget::Toolbox(name)) = &ctx.state.tools_pick {
+        return Some(name.clone());
+    }
+    let picked = ctx
+        .state
+        .command_pick
+        .as_deref()
+        .and_then(|id| ctx.cui.command(id))
+        .map(|command| command.group.clone())
+        .filter(|group| ctx.cui.toolbox(group).is_some());
+    picked.or_else(|| {
+        ctx.cui
+            .toolboxes_with_tools()
+            .into_iter()
+            .next()
+            .map(|(name, _)| name)
+    })
+}
+
+/// The search at the top of the Command List's box: it filters the list;
+/// Enter goes to the next match.
+pub fn search<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
+    crate::ui::style::panel_look::search_row(
+        &crate::tr!("cui", "search"),
+        &ctx.state.search,
+        |s| msg(Msg::Search(s)),
+        Some(msg(Msg::FindNext(true))),
+    )
 }
 
 pub const LIST_ID: &str = "cui-command-list";

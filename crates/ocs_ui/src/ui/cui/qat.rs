@@ -93,26 +93,39 @@ fn control(builtin: QatBuiltin) -> ControlKind {
 
 /// The QAT's items as the ribbon draws them. `file` resolves flyouts.
 pub fn to_ribbon(def: &QatDef, file: &super::CuiFile) -> Vec<QatItem> {
+    to_ribbon_placed(def, file)
+        .into_iter()
+        .map(|(_, item)| item)
+        .collect()
+}
+
+/// [`to_ribbon`], each item with its place in `def` (an item the ribbon
+/// cannot draw is left out).
+pub fn to_ribbon_placed(def: &QatDef, file: &super::CuiFile) -> Vec<(usize, QatItem)> {
     def.items
         .iter()
-        .filter_map(|item| match item {
-            ToolbarItem::Tool(tool) => Some(QatItem::Command(ribbon_line(&tool.command))),
-            ToolbarItem::Separator => Some(QatItem::Separator),
-            ToolbarItem::Kept(_) => None,
-            ToolbarItem::Control(kind, _) => builtin(*kind).map(QatItem::Builtin),
-            ToolbarItem::Flyout(flyout) => {
-                file.toolbar(&flyout.target)?
-                    .items
-                    .iter()
-                    .find_map(|item| match item {
-                        ToolbarItem::Tool(tool) => {
-                            Some(QatItem::Command(ribbon_line(&tool.command)))
-                        }
-                        _ => None,
-                    })
-            }
-        })
+        .enumerate()
+        .filter_map(|(at, item)| ribbon_item(item, file).map(|item| (at, item)))
         .collect()
+}
+
+/// One item of the QAT as the ribbon draws it.
+fn ribbon_item(item: &ToolbarItem, file: &super::CuiFile) -> Option<QatItem> {
+    match item {
+        ToolbarItem::Tool(tool) => Some(QatItem::Command(ribbon_line(&tool.command))),
+        ToolbarItem::Separator => Some(QatItem::Separator),
+        ToolbarItem::Kept(_) => None,
+        ToolbarItem::Control(kind, _) => builtin(*kind).map(QatItem::Builtin),
+        ToolbarItem::Flyout(flyout) => {
+            file.toolbar(&flyout.target)?
+                .items
+                .iter()
+                .find_map(|item| match item {
+                    ToolbarItem::Tool(tool) => Some(QatItem::Command(ribbon_line(&tool.command))),
+                    _ => None,
+                })
+        }
+    }
 }
 
 /// The ribbon's QAT items as the customization file keeps them, each tool

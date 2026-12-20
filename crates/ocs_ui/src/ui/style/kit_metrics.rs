@@ -271,3 +271,15 @@ mod tests {
         }
     }
 }
+
+/// The Customize window's columns: the tree's and the Command List's
+/// widths (the properties take the rest).
+pub const CUI_TREE_W: f32 = 290.0;
+pub const CUI_LIST_W: f32 = 270.0;
+/// The Customize preview's height: one toolbar strip (the toolbars and the
+/// Quick Access Toolbar) or one ribbon panel with its slide-out open, each
+/// with room for the box's padding and its scroll bar.
+pub const CUI_PREVIEW_STRIP_H: f32 = 104.0;
+pub const CUI_PREVIEW_RIBBON_H: f32 = 250.0;
+/// The gap between the Customize window's columns.
+pub const CUI_COLUMN_GAP: f32 = 16.0;

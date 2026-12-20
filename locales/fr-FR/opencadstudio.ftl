@@ -11999,6 +11999,15 @@ named-selection-target =
     .selection-set = Selection set
 
 cui =
+    .group-interface = Interface
+    .group-input = Input
+    .files = Customization files
+    .manage-changes = Manage changes
+    .manage-tip = Manage your customizations
+    .preview-pick-toolbar = Pick a toolbar or one of its buttons to see it here.
+    .preview-pick-ribbon = Pick a tab, or a panel or one of its rows, to see it here.
+    .revert-tip = Revert to default
+    .new-tool-tip = Create new tool
     .current = courant
     .new-menu-title = Nom du nouveau menu
     .append-menu = Ajouter un menu

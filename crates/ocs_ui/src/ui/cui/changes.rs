@@ -117,6 +117,15 @@ impl Prop {
     }
 }
 
+/// How many changes Manage lists at first (changes of only a toolbar's
+/// place left out): the number beside "Manage changes".
+pub fn count(cui: &Cui) -> usize {
+    changes(cui)
+        .iter()
+        .filter(|change| !change.positional)
+        .count()
+}
+
 /// The changes, grouped by category, by name within each.
 pub fn changes(cui: &Cui) -> Vec<Change> {
     let (base, user) = (cui.below_user(), cui.user());

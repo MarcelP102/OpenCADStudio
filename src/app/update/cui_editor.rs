@@ -440,6 +440,38 @@ impl OpenCADStudio {
     }
 
     pub(in crate::app) fn update_cui_editor(&mut self, msg: Msg) -> Task<Message> {
+        // What only moves, scrolls or types a search changes nothing Manage
+        // lists: the rest is counted again for the badge in the rail.
+        let recount = !matches!(
+            msg,
+            Msg::DragMove(_)
+                | Msg::DialogMove(_)
+                | Msg::ListScroll(..)
+                | Msg::RightAt(..)
+                | Msg::Search(_)
+                | Msg::DialogSearch(_)
+                | Msg::MenuClose
+                | Msg::List(_)
+        );
+        let task = self.update_cui_editor_msg(msg);
+        if recount {
+            self.count_cui_changes();
+        }
+        task
+    }
+
+    /// Count the working copy's changes again, for "Manage changes".
+    pub(in crate::app) fn count_cui_changes(&mut self) {
+        let count = match self.cui_editor.as_ref().and_then(|s| s.draft.as_ref()) {
+            Some(draft) => crate::ui::cui::changes::count(&draft.cui),
+            None => crate::ui::cui::changes::count(&self.cui),
+        };
+        if let Some(state) = self.cui_editor.as_mut() {
+            state.change_count = count;
+        }
+    }
+
+    fn update_cui_editor_msg(&mut self, msg: Msg) -> Task<Message> {
         // Applying, closing and the partial files act on what is in effect;
         // every other message edits the working copy.
         // A Ribbon tab property typed and not entered counts as entered.

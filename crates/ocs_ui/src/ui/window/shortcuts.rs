@@ -517,8 +517,8 @@ pub fn page<'a>(
     let list: Element<'a, Message> = if shown.is_empty() && !view.rows.is_empty() {
         pl::empty(crate::tf!("No shortcut matches \"{}\"", view.filter).into_owned())
     } else {
-        let mut list = column![].spacing(2);
-        for idx in shown {
+        let mut list = column![];
+        for (nth, idx) in shown.into_iter().enumerate() {
             let (key, command) = &view.rows[idx];
             let armed = view.capture_row == Some(idx);
             let duplicate = !key.is_empty() && view.duplicate_keys.contains(key.as_str());
@@ -608,6 +608,9 @@ pub fn page<'a>(
                     ));
             }
             let picked = view.selected == Some(idx) || draft;
+            if nth > 0 {
+                list = list.push(pl::card_divider());
+            }
             list = list.push(
                 button(cells)
                     .width(Length::Fill)
@@ -640,7 +643,7 @@ pub fn page<'a>(
                 );
             }
         }
-        pl::list_well(list)
+        pl::card_list(list)
     };
 
     let mut problems = column![].spacing(2);
@@ -662,44 +665,37 @@ pub fn page<'a>(
     let picked = view
         .selected
         .filter(|idx| *idx < view.rows.len() && !view.pending_add);
-    let tools = row![
-        pl::tool_button(
+    let tools = vec![
+        pl::icon_button(
             pl::art::PLUS,
             crate::tr!("ribbon-customize", "new"),
             (!view.pending_add).then_some(sm(ShortcutMsg::EditorAdd)),
-            false,
         ),
-        pl::tool_button(
+        pl::icon_button_tinted(
             pl::art::TRASH,
             crate::tr!("ribbon-customize", "remove"),
             picked.map(|idx| sm(ShortcutMsg::EditorRemove(idx))),
-            true,
+            pl::DANGER(),
         ),
-        Space::new().width(Length::Fill),
-        pl::tool_button(
+        pl::icon_button(
             pl::art::ROTATE,
             t!("Reset to default").into_owned(),
             Some(sm(ShortcutMsg::EditorResetAsk)),
-            false,
         ),
-    ]
-    .spacing(4)
-    .align_y(iced::Center);
-
-    column![
-        pl::search(
+    ];
+    pl::page_card(
+        crate::tr!("ribbon-customize", "shortcuts"),
+        tools,
+        pl::search_row(
             &crate::tr!("ribbon-customize", "keys-search"),
             view.filter,
             move |typed| Message::Shortcut(ShortcutMsg::EditorFilter(typed)),
+            None,
         ),
-        head,
+        head.into(),
         list,
-        problems,
-        tools,
-    ]
-    .spacing(10)
-    .height(Length::Fill)
-    .into()
+        problems.into(),
+    )
 }
 
 /// The "Reset to default" question of the page, while it is asked.

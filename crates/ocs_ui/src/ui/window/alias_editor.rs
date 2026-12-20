@@ -556,7 +556,8 @@ pub fn page<'a>(view: &AliasView<'a>) -> Element<'a, Message> {
     let list: Element<'a, Message> = if shown.is_empty() {
         pl::empty(t!("No alias matches the search.").into_owned())
     } else {
-        let rows = shown.iter().copied().fold(column![].spacing(2), |col, idx| {
+        let rows = shown.iter().copied().enumerate().fold(column![], |col, (nth, idx)| {
+            let col = if nth > 0 { col.push(pl::card_divider()) } else { col };
             let (alias, command) = &view.rows[idx];
             let twice = !alias.trim().is_empty() && view.duplicate_aliases.contains(alias.trim());
             let unknown =
@@ -601,42 +602,31 @@ pub fn page<'a>(view: &AliasView<'a>) -> Element<'a, Message> {
                 .padding([3, 10]),
             )
         });
-        pl::list_well(rows)
+        pl::card_list(rows)
     };
-    let tools = row![
-        container(pl::search(
-            &crate::tr!("ribbon-customize", "aliases-search"),
-            view.filter,
-            |typed| Message::Alias(AliasMsg::EditorFilter(typed)),
-        ))
-        .width(Length::Fill),
-        pl::tool_button(
+    let tools = vec![
+        pl::icon_button(
             pl::art::PLUS,
             crate::tr!("ribbon-customize", "add-alias"),
             (!view.pending_add).then_some(am(AliasMsg::EditorAdd)),
-            false,
         ),
-        pl::tool_button(
+        pl::icon_button(
             pl::art::DOWNLOAD,
             t!("Import PGP…").into_owned(),
             Some(am(AliasMsg::EditorImport)),
-            false,
         ),
-        pl::tool_button(
+        pl::icon_button(
             pl::art::UPLOAD,
             t!("Export PGP…").into_owned(),
             Some(am(AliasMsg::EditorExport)),
-            false,
         ),
-        pl::tool_button(
-            pl::art::TRASH,
+        pl::icon_button_tinted(
+            pl::art::ROTATE,
             t!("Reset to defaults").into_owned(),
             Some(am(AliasMsg::EditorResetAsk)),
-            true,
+            pl::DANGER(),
         ),
-    ]
-    .spacing(8)
-    .align_y(iced::Center);
+    ];
     let head = row![
         container(pl::label(t!("Alias").into_owned())).width(Length::Fixed(164.0)),
         pl::label(t!("Command").into_owned()),
@@ -648,10 +638,19 @@ pub fn page<'a>(view: &AliasView<'a>) -> Element<'a, Message> {
     if !view.import_report.is_empty() {
         status = status.push(text(view.import_report).size(12).color(pl::MUTED()));
     }
-    column![tools, head, list, status]
-        .spacing(10)
-        .height(Length::Fill)
-        .into()
+    pl::page_card(
+        crate::tr!("ribbon-customize", "aliases"),
+        tools,
+        pl::search_row(
+            &crate::tr!("ribbon-customize", "aliases-search"),
+            view.filter,
+            |typed| Message::Alias(AliasMsg::EditorFilter(typed)),
+            None,
+        ),
+        head.into(),
+        list,
+        status.into(),
+    )
 }
 
 /// The "Reset to defaults" question of the page, while it is asked.

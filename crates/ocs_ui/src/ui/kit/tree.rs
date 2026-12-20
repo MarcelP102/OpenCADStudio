@@ -140,19 +140,12 @@ impl<'a> TreeRow<'a> {
 
     /// The row.
     pub fn view(self) -> Element<'a, Message> {
-        use super::guides::{row_lines, End, RowLines};
+        use super::guides::{row_lines, RowLines};
         let lines = self.guides.as_ref().map(|guides| {
             row_lines(RowLines {
-                index: guides.add(self.depth),
+                index: guides.add(self.depth, self.selected),
                 guides: guides.clone(),
                 depth: self.depth,
-                end: if self.fold.is_some() {
-                    End::Caret
-                } else if self.caret_room {
-                    End::CaretRoom
-                } else {
-                    End::Label
-                },
             })
         });
         let double_click = self

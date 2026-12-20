@@ -4,6 +4,7 @@
 
 use super::{msg, Ctx, Dialog, Msg, Node, TitleFor, ToolDraft, TreeTarget};
 use crate::ui::kit::menu::Item;
+use crate::ui::message::Message;
 
 fn add_tool() -> Msg {
     Msg::Dialog(Some(Dialog::Tool {
@@ -241,4 +242,121 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
         | TreeTarget::WsSide(..)
         | TreeTarget::WsItem(..) => Vec::new(),
     }
+}
+
+/// What the buttons above the tree do for the picked row: add (by the
+/// page), a separator, up, down and delete. Separator, up, down and delete
+/// are the right-click menu's own rows for that row, enabled as there, so
+/// the bar and the menu always agree.
+pub struct Actions {
+    /// What + adds on the page, as its tip and message.
+    pub add: Option<(String, Message)>,
+    pub separator: Option<Message>,
+    pub up: Option<Message>,
+    pub down: Option<Message>,
+    pub delete: Option<Message>,
+}
+
+/// The row picked in the page's tree, as its right-click menu knows it;
+/// the main file's row while nothing is picked.
+pub fn picked(ctx: &Ctx<'_>) -> TreeTarget {
+    let state = ctx.state;
+    let picked = match state.node {
+        Node::Toolbars => match (&state.toolbar, state.item) {
+            (Some(alias), Some(index)) => Some(TreeTarget::ToolbarItem(alias.clone(), index)),
+            (Some(alias), None) => Some(TreeTarget::Toolbar(alias.clone())),
+            _ => None,
+        },
+        Node::Menus | Node::ShortcutMenus => state.menu.clone().map(TreeTarget::Menu),
+        Node::Qat => state.qat_item.map(TreeTarget::QatItem),
+        Node::RibbonTabs | Node::RibbonPanels => state.ribbon_pick.clone(),
+        Node::Workspaces => return state.ws_pick.clone().unwrap_or(TreeTarget::WsRoot),
+        Node::Keyboard | Node::Aliases => None,
+    };
+    picked.unwrap_or(TreeTarget::Group)
+}
+
+/// The tree bar's actions for the picked row (see [`Actions`]).
+pub fn actions(ctx: &Ctx<'_>) -> Actions {
+    let target = picked(ctx);
+    let menu = items(ctx, &target);
+    // The menu row labelled by one of `keys`: its message, none when it is
+    // greyed or missing.
+    let find = |labels: Vec<String>| -> Option<Message> {
+        menu.iter().find_map(|item| match item {
+            Item::Action {
+                label, on_press, ..
+            } if labels.contains(label) => Some(on_press.as_deref().cloned()),
+            _ => None,
+        })?
+    };
+    Actions {
+        add: add_action(ctx, &target),
+        separator: find(vec![
+            crate::tr!("cui", "append-separator"),
+            crate::tr!("cui", "ws-insert-separator"),
+            crate::tr!("cui", "ws-append-separator"),
+        ]),
+        up: find(vec![crate::tr!("cui", "move-up")]),
+        down: find(vec![crate::tr!("cui", "move-down")]),
+        delete: find(vec![
+            crate::tr!("cui", "delete"),
+            crate::tr!("cui", "remove"),
+            crate::tr!("cui", "ws-delete"),
+            crate::tr!("cui", "ws-remove"),
+            crate::tr!("cui", "ws-delete-tool"),
+            crate::tr!("cui", "remove-from-state"),
+        ]),
+    }
+}
+
+/// What + adds on the page shown: a workspace, a ribbon tab or panel (by
+/// the folder the picked row is in), a toolbar, a Quick Access Toolbar
+/// tool, a menu or a right-click menu.
+fn add_action(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<(String, Message)> {
+    use super::ribbon::RibbonEdit;
+    Some(match ctx.state.node {
+        Node::Workspaces => (
+            crate::tr!("cui", "ws-append-workspace"),
+            msg(Msg::Dialog(Some(Dialog::Title(
+                TitleFor::Workspace(None),
+                String::new(),
+            )))),
+        ),
+        Node::RibbonTabs | Node::RibbonPanels => {
+            let panels = match target {
+                TreeTarget::RibbonNode(node, _) => *node == Node::RibbonPanels,
+                TreeTarget::RibbonPanel(_) | TreeTarget::PanelPart(..) => true,
+                TreeTarget::TabRule(_) | TreeTarget::TabRuleTab(..) => true,
+                _ => false,
+            };
+            let edit = match target {
+                TreeTarget::RibbonNode(node, Some(group)) => {
+                    RibbonEdit::NewIn(group.clone(), *node == Node::RibbonTabs)
+                }
+                _ if panels => RibbonEdit::NewPanel,
+                _ => RibbonEdit::NewTab,
+            };
+            let tip = if panels {
+                crate::tr!("cui", "new-panel")
+            } else {
+                crate::tr!("cui", "new-tab")
+            };
+            (tip, msg(Msg::Ribbon(edit)))
+        }
+        Node::Toolbars => (
+            crate::tr!("cui", "append-toolbar"),
+            msg(title_dialog(TitleFor::Toolbar(None))),
+        ),
+        Node::Qat => (crate::tr!("cui", "append-tool"), msg(add_tool())),
+        Node::Menus => (
+            crate::tr!("cui", "append-menu"),
+            msg(title_dialog(TitleFor::Menu(None))),
+        ),
+        Node::ShortcutMenus => (
+            crate::tr!("cui", "append-context-menu"),
+            msg(append_context_menu(None)),
+        ),
+        Node::Keyboard | Node::Aliases => return None,
+    })
 }

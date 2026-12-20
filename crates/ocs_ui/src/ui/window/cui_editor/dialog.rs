@@ -6,12 +6,14 @@
 use iced::widget::{column, container, mouse_area, scrollable, text_input, Space};
 use iced::{Element, Length};
 
+use super::look;
 use super::{msg, Ctx, Dialog, Msg, TitleFor, ToolDraft, ToolField};
 use crate::ui::cui::changes::{Category, Change, Kind, Part};
 use crate::ui::kit;
 use crate::ui::message::Message;
-use crate::ui::style::form::field_style;
 use crate::ui::style::kit_metrics as km;
+use crate::ui::style::panel_look as pl;
+use crate::ui::style::panel_look::input_style as field_style;
 use crate::ui::style::text as ui_text;
 
 /// "Manage your customizations…": its width, and its lists' height.
@@ -187,32 +189,32 @@ fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
         .picked
         .as_ref()
         .and_then(|part| find_change(&ctx.changes, part));
-    let mut props: Vec<Element<'a, Message>> = Vec::new();
+    // The picked change's properties as card rows: the name on the left,
+    // the value on the right, one that differs from the main file's
+    // marked and in blue.
+    let mut props: Vec<crate::ui::style::settings::Setting<'a>> = Vec::new();
     if let Some(change) = picked {
-        // A value that differs from the main file's shows in blue, its
-        // name too.
+        use crate::ui::style::settings::Setting;
         for prop in &change.props {
             let changed = change.kind == Kind::Modified && prop.changed();
             let style = move |theme: &iced::Theme| text::Style {
                 color: changed.then(|| kind_color(theme, Kind::Modified)),
             };
-            let name = text(crate::ui::cui::changes::prop_label(&prop.name))
-                .size(ui_text::UI)
-                .style(style);
+            let name = crate::ui::cui::changes::prop_label(&prop.name);
+            let value = text(prop.now.clone()).size(13).style(style);
             // A long value (the order of a list) wraps under its name: the
             // row would cut it.
             if prop.now.chars().count() > LONG_VALUE {
-                props.push(name.into());
-                props.push(
-                    container(text(prop.now.clone()).size(ui_text::UI).style(style))
-                        .padding(iced::Padding::ZERO.left(km::INDENT).bottom(km::TOOL_GAP))
-                        .into(),
-                );
-            } else {
-                props.push(kit::form::row_named(
-                    name.into(),
-                    text(prop.now.clone()).size(ui_text::UI).style(style).into(),
+                props.push(Setting::block(
+                    name.clone(),
+                    column![
+                        text(name).size(13).style(style),
+                        container(value).padding(iced::Padding::ZERO.left(km::INDENT)),
+                    ]
+                    .spacing(4),
                 ));
+            } else {
+                props.push(Setting::new(name, value).changed(changed));
             }
         }
         let hint = match change.kind {
@@ -220,20 +222,29 @@ fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             Kind::Modified => crate::tr!("cui", "manage-hint-modified"),
             Kind::Removed => crate::tr!("cui", "manage-hint-removed"),
         };
-        props.push(kit::form::hint(hint, false));
+        props.push(Setting::note(hint));
+    }
+    let count = props.len();
+    let mut details = column![];
+    for (index, setting) in props.into_iter().enumerate() {
+        details = details.push(crate::ui::style::settings::setting_row(setting));
+        if index + 1 < count {
+            details = details.push(pl::card_divider());
+        }
     }
     let frame = |content: Element<'a, Message>| {
-        container(scrollable(container(content).padding(km::FORM_TILE_PAD)))
-            .width(Length::FillPortion(1))
-            .height(Length::Fixed(MANAGE_H))
-            .style(|theme: &iced::Theme| container::Style {
-                border: iced::Border {
-                    color: crate::ui::style::chrome::border(theme),
-                    width: km::line(),
-                    radius: 0.0.into(),
-                },
-                ..Default::default()
-            })
+        container(
+            scrollable(container(content).padding(iced::Padding {
+                right: 10.0,
+                ..iced::Padding::ZERO
+            }))
+            .direction(iced::widget::scrollable::Direction::Vertical(pl::thin_bar()))
+            .style(pl::scroll_style),
+        )
+        .width(Length::FillPortion(1))
+        .height(Length::Fixed(MANAGE_H))
+        .padding(4)
+        .style(pl::well_style)
     };
     let legend = |kind: Kind, name: String| -> Element<'a, Message> {
         text(format!("● {name}"))
@@ -245,11 +256,7 @@ fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     };
     let body = column![
         kit::form::hint(crate::tr!("cui", "manage-intro"), false),
-        row![
-            frame(column(list).into()),
-            frame(kit::form::rows(props).into()),
-        ]
-        .spacing(km::FORM_BUTTON_GAP),
+        row![frame(column(list).into()), frame(details.into()),].spacing(10),
         row![
             kit::form::check(
                 crate::tr!("cui", "manage-positional"),
@@ -264,24 +271,24 @@ fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
         .align_y(iced::Center),
     ]
     .spacing(km::FORM_BUTTON_GAP);
-    kit::form::popover_w(
+    look::popover(
         crate::tr!("cui", "manage-title"),
         close.clone(),
         body,
-        Some(kit::form::footer_split(
+        Some(look::footer_split(
             vec![
-                kit::form::button(
+                look::button(
                     crate::tr!("cui", "manage-retain"),
                     msg(Msg::ManageAll(true)),
                 ),
-                kit::form::button(
+                look::button(
                     crate::tr!("cui", "manage-revert"),
                     msg(Msg::ManageAll(false)),
                 ),
             ],
             vec![
-                kit::form::button(crate::tr!("cui", "ok"), msg(Msg::ManageOk)),
-                kit::form::button(crate::tr!("cui", "cancel"), close),
+                look::btn(crate::tr!("cui", "ok"), msg(Msg::ManageOk)),
+                look::btn(crate::tr!("cui", "cancel"), close),
             ],
         )),
         MANAGE_W,
@@ -299,7 +306,7 @@ const TOOL_W: f32 = 520.0;
 fn tool_input<'a>(value: &str, field: Option<ToolField>) -> Element<'a, Message> {
     let input = text_input("", value)
         .size(ui_text::UI)
-        .padding([2, 6])
+        .padding([5, 8])
         .style(tool_field_style);
     match field {
         Some(field) => input
@@ -327,20 +334,15 @@ fn field<'a>(value: &str, on_input: impl Fn(String) -> Msg + 'a) -> Element<'a, 
         .on_input(move |s| msg(on_input(s)))
         .on_submit(msg(Msg::DialogOk))
         .size(ui_text::UI)
-        .padding([2, 6])
+        .padding([5, 8])
         .style(field_style)
         .into()
 }
 
 fn ok_cancel<'a>(ok: bool) -> Element<'a, Message> {
-    let ok_button = if ok {
-        kit::form::button(crate::tr!("cui", "ok"), msg(Msg::DialogOk))
-    } else {
-        kit::form::button(crate::tr!("cui", "ok"), Message::Noop)
-    };
-    kit::form::footer(vec![
-        ok_button,
-        kit::form::button(crate::tr!("cui", "cancel"), msg(Msg::Dialog(None))),
+    look::footer(vec![
+        look::btn_if(crate::tr!("cui", "ok"), msg(Msg::DialogOk), ok),
+        look::btn(crate::tr!("cui", "cancel"), msg(Msg::Dialog(None))),
     ])
 }
 
@@ -387,7 +389,7 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
             heading.clone(),
             close.clone(),
             kit::form::rows(vec![kit::form::hint(text.clone(), false)]),
-            Some(kit::form::footer(vec![kit::form::button(
+            Some(look::footer(vec![look::btn(
                 crate::tr!("cui", "ok"),
                 close.clone(),
             )])),
@@ -424,16 +426,16 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
                     crate::tr!("cui", "confirm-close-text"),
                     false,
                 )]),
-                Some(kit::form::footer(vec![
-                    kit::form::button(
+                Some(look::footer(vec![
+                    look::btn(
                         crate::tr!("cui", "apply"),
                         msg(Msg::CloseAnswer(Some(true))),
                     ),
-                    kit::form::button(
+                    look::btn(
                         crate::tr!("cui", "discard"),
                         msg(Msg::CloseAnswer(Some(false))),
                     ),
-                    kit::form::button(crate::tr!("cui", "cancel"), back),
+                    look::btn(crate::tr!("cui", "cancel"), back),
                 ])),
             )
         }
@@ -538,7 +540,7 @@ fn tool_dialog<'a>(
             name,
             iced::widget::row![
                 iced::widget::container(input).width(Length::Fill),
-                kit::form::button_enabled("…", msg(Msg::ToolImage), create),
+                look::button_if("…", msg(Msg::ToolImage), create),
             ]
             .spacing(km::FORM_BUTTON_GAP)
             .align_y(iced::Center)
@@ -588,7 +590,7 @@ fn tool_dialog<'a>(
     } else {
         picked.is_some()
     };
-    kit::form::popover_w(
+    look::popover(
         if ctx.state.node == super::Node::Workspaces {
             crate::tr!("cui", "ws-add-onswitch")
         } else {
@@ -609,9 +611,9 @@ fn confirm_dialog<'a>(heading: String, text: String) -> Element<'a, Message> {
         heading,
         back.clone(),
         kit::form::rows(vec![kit::form::hint(text, false)]),
-        Some(kit::form::footer(vec![
-            kit::form::button(crate::tr!("cui", "delete"), msg(Msg::DeleteAnswer(true))),
-            kit::form::button(crate::tr!("cui", "cancel"), back),
+        Some(look::footer(vec![
+            look::btn(crate::tr!("cui", "delete"), msg(Msg::DeleteAnswer(true))),
+            look::btn(crate::tr!("cui", "cancel"), back),
         ])),
     )
 }
@@ -702,12 +704,12 @@ fn confirm_workspace_dialog<'a>(ctx: &Ctx<'a>, index: usize) -> Element<'a, Mess
         crate::tr!("cui", "ws-delete"),
         back.clone(),
         kit::form::rows(rows),
-        Some(kit::form::footer(vec![
-            kit::form::button(
+        Some(look::footer(vec![
+            look::btn(
                 crate::tr!("cui", "delete"),
                 msg(Msg::Ws(WsEdit::DeleteAnswer(true))),
             ),
-            kit::form::button(crate::tr!("cui", "cancel"), back),
+            look::btn(crate::tr!("cui", "cancel"), back),
         ])),
     )
 }
@@ -771,7 +773,7 @@ fn popover<'a>(
     body: impl Into<Element<'a, Message>>,
     footer: Option<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    kit::form::popover_w(
+    look::popover(
         title,
         on_close,
         body,

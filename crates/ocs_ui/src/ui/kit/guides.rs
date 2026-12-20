@@ -1,9 +1,10 @@
-//! The dotted lines of a tree: from each row to its parent's caret, down
-//! past the siblings that follow (├), stopping at the last one (└).
+//! The indent guides of a tree: a thin vertical line per level, under
+//! each parent's caret and down past its children. The picked row's own
+//! level (the line its siblings share) is drawn brighter.
 //!
-//! A row can't tell on its own whether a sibling still follows, so the
-//! rows of one tree share a [`Guides`]: each row adds its depth as it is
-//! built, and reads the others' when it is drawn.
+//! A row can't tell on its own how far its siblings run, so the rows of
+//! one tree share a [`Guides`]: each row adds its depth as it is built,
+//! and reads the others' when it is drawn.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -21,56 +22,61 @@ pub struct Guides(Rc<RefCell<Lines>>);
 #[derive(Default)]
 struct Lines {
     depths: Vec<u16>,
-    /// Per row, bit `l` set when a row at depth `l` follows before one
-    /// above it: the line of level `l` goes on below the row.
-    below: Option<Vec<u64>>,
+    /// The picked row, if it was built.
+    picked: Option<usize>,
+    /// The rows whose line at the picked row's level is the picked row's
+    /// branch, and that level (worked out once, when first drawn).
+    bright: Option<Option<(usize, usize, u16)>>,
 }
 
 impl Guides {
-    /// Add a row at `depth`; its place in the tree.
-    pub(super) fn add(&self, depth: u16) -> usize {
+    /// Add a row at `depth`, `picked` or not; its place in the tree.
+    pub(super) fn add(&self, depth: u16, picked: bool) -> usize {
         let mut lines = self.0.borrow_mut();
-        lines.below = None;
+        lines.bright = None;
         lines.depths.push(depth);
-        lines.depths.len() - 1
+        let index = lines.depths.len() - 1;
+        if picked {
+            lines.picked = Some(index);
+        }
+        index
     }
 
     /// Count a row at `depth` that is not built (off screen in a list that
     /// builds only the rows in view), so the lines run past it.
     pub fn skip(&self, depth: u16) {
-        let _ = self.add(depth);
+        let _ = self.add(depth, false);
     }
 
-    /// Which lines go on below row `index`.
-    pub(crate) fn below(&self, index: usize) -> u64 {
+    /// The level of row `index`'s line drawn bright, if any: the picked
+    /// row's level, on the rows from its parent's first child to its last.
+    pub(crate) fn bright(&self, index: usize) -> Option<u16> {
         let mut lines = self.0.borrow_mut();
-        if lines.below.is_none() {
-            let mut out = vec![0_u64; lines.depths.len()];
-            let mut open = 0_u64;
-            for (i, &depth) in lines.depths.iter().enumerate().rev() {
-                let depth = u32::from(depth.min(62));
-                out[i] = open;
-                // Rows deeper than this one end at it.
-                open &= (1_u64 << (depth + 1)) - 1;
-                open |= 1 << depth;
-            }
-            lines.below = Some(out);
+        if lines.bright.is_none() {
+            let run = lines.picked.and_then(|picked| {
+                let depth = *lines.depths.get(picked)?;
+                if depth == 0 {
+                    return None;
+                }
+                let inside = |i: &usize| lines.depths[*i] >= depth;
+                let first = (0..picked)
+                    .rev()
+                    .take_while(inside)
+                    .last()
+                    .unwrap_or(picked);
+                let last = (picked + 1..lines.depths.len())
+                    .take_while(inside)
+                    .last()
+                    .unwrap_or(picked);
+                Some((first, last, depth))
+            });
+            lines.bright = Some(run);
         }
-        lines
-            .below
-            .as_ref()
-            .and_then(|b| b.get(index).copied())
-            .unwrap_or(0)
+        match lines.bright {
+            Some(Some((first, last, depth))) if (first..=last).contains(&index) => Some(depth),
+            _ => None,
+        }
     }
-}
-
-/// Where a row's line ends: at its caret, or at what stands in the
-/// caret's room (a check box), or at its label.
-#[derive(Clone, Copy)]
-pub(super) enum End {
-    Caret,
-    CaretRoom,
-    Label,
 }
 
 /// The lines of one row, drawn under it.
@@ -78,7 +84,6 @@ pub(super) struct RowLines {
     pub guides: Guides,
     pub index: usize,
     pub depth: u16,
-    pub end: End,
 }
 
 pub(super) fn row_lines<'a, M: 'a>(lines: RowLines) -> Element<'a, M> {
@@ -118,56 +123,32 @@ impl<M> Widget<M, Theme, Renderer> for RowLines {
             return;
         }
         let r = layout.bounds();
-        let color = chrome::muted(theme);
-        let mut dot = |x: f32, y: f32| {
+        let bright = self.guides.bright(self.index);
+        let line = |level: u16| {
+            let x = (r.x + km::CELL_PAD_X + (f32::from(level) - 0.5) * km::INDENT).floor();
+            let color = if bright == Some(level) {
+                chrome::hover_border(theme)
+            } else {
+                chrome::border(theme)
+            };
+            (x, color)
+        };
+        // One line per level the row sits in, the whole row high, so the
+        // rows' lines meet.
+        for level in 1..=self.depth {
+            let (x, color) = line(level);
             renderer.fill_quad(
                 renderer::Quad {
-                    bounds: Rectangle::new(Point::new(x, y), Size::new(1.0, 1.0)),
+                    bounds: Rectangle::new(
+                        Point::new(x, r.y.floor()),
+                        Size::new(1.0, r.height.ceil()),
+                    ),
                     border: Border::default(),
                     shadow: Shadow::default(),
                     snap: true,
                 },
                 Background::Color(color),
             );
-        };
-        // Dots on even pixels, so the rows' lines meet in step.
-        let top = r.y.round();
-        let mid = (r.y + r.height / 2.0).round();
-        let bottom = (r.y + r.height).round();
-        let even = |v: f32| v + (v.rem_euclid(2.0));
-        let x_of =
-            |level: u16| (r.x + km::CELL_PAD_X + (f32::from(level) - 0.5) * km::INDENT).floor();
-        let down = |dot: &mut dyn FnMut(f32, f32), x: f32, from: f32, to: f32| {
-            let mut y = even(from);
-            while y < to {
-                dot(x, y);
-                y += 2.0;
-            }
-        };
-        let below = self.guides.below(self.index);
-        for level in 1..self.depth {
-            if below & (1 << level.min(63)) != 0 {
-                down(&mut dot, x_of(level), top, bottom);
-            }
-        }
-        let x = x_of(self.depth);
-        let own = if below & (1 << self.depth.min(63)) != 0 {
-            bottom
-        } else {
-            mid + 1.0
-        };
-        down(&mut dot, x, top, own);
-        let end = x
-            + km::INDENT / 2.0
-            + match self.end {
-                End::Caret => 2.0,
-                End::CaretRoom => km::INDENT - 2.0,
-                End::Label => -2.0,
-            };
-        let mut along = even(x + 2.0);
-        while along < end {
-            dot(along, mid);
-            along += 2.0;
         }
     }
 }

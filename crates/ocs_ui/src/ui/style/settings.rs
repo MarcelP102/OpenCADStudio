@@ -73,6 +73,8 @@ pub struct Setting<'a> {
     pub sysvar: Option<&'static str>,
     pub desc: Option<String>,
     pub kind: Kind<'a>,
+    /// Differs from what is in effect: an accent dot after the name.
+    pub changed: bool,
 }
 
 pub enum Kind<'a> {
@@ -91,6 +93,7 @@ impl<'a> Setting<'a> {
             sysvar: None,
             desc: None,
             kind: Kind::Control(control.into()),
+            changed: false,
         }
     }
 
@@ -101,6 +104,7 @@ impl<'a> Setting<'a> {
             sysvar: None,
             desc: Some(desc.into()),
             kind: Kind::Note,
+            changed: false,
         }
     }
 
@@ -111,12 +115,20 @@ impl<'a> Setting<'a> {
             sysvar: None,
             desc: None,
             kind: Kind::Block(content.into()),
+            changed: false,
         }
     }
 
     /// The system variable behind the setting, shown as a small tag.
     pub fn var(mut self, sysvar: &'static str) -> Self {
         self.sysvar = Some(sysvar);
+        self
+    }
+
+    /// Marked as differing from what is in effect (an accent dot after the
+    /// name).
+    pub fn changed(mut self, changed: bool) -> Self {
+        self.changed = changed;
         self
     }
 
@@ -251,8 +263,14 @@ pub fn setting_row<'a>(setting: Setting<'a>) -> Element<'a, Message> {
         sysvar,
         desc,
         kind,
+        changed,
     } = setting;
     match kind {
+        Kind::Control(control) if changed => changed_setting(
+            strip_sysvar(&label, sysvar),
+            desc.map(|d| strip_sysvar(&d, sysvar)),
+            control,
+        ),
         Kind::Control(control) => pl::setting(
             strip_sysvar(&label, sysvar),
             sysvar.map(str::to_string),
@@ -274,11 +292,52 @@ pub fn setting_row<'a>(setting: Setting<'a>) -> Element<'a, Message> {
     }
 }
 
+/// A row whose value differs from what is in effect: the name with an
+/// accent dot after it, the control on the right.
+fn changed_setting<'a>(
+    label: String,
+    desc: Option<String>,
+    control: Element<'a, Message>,
+) -> Element<'a, Message> {
+    let dot = container(Space::new().width(6).height(6)).style(|_: &Theme| container::Style {
+        background: Some(iced::Background::Color(pl::ACCENT())),
+        border: iced::Border {
+            radius: 3.0.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    let title = row![text(label).size(13), dot]
+        .spacing(8)
+        .align_y(Alignment::Center);
+    let mut left = column![title].spacing(3).width(Length::Fill);
+    if let Some(d) = desc.filter(|d| !d.is_empty()) {
+        left = left.push(text(d).size(12).color(pl::MUTED()));
+    }
+    row![left, control]
+        .spacing(24)
+        .align_y(Alignment::Center)
+        .padding([10, 16])
+        .into()
+}
+
 /// A section as a card: muted heading (with its note and action) above a
 /// rounded box, thin inset lines between rows. `heading` replaces the
 /// section's title (search results name the page too).
 pub fn card<'a>(
     heading: String,
+    note: Option<String>,
+    action: Option<Element<'a, Message>>,
+    rows: Vec<Setting<'a>>,
+) -> Element<'a, Message> {
+    card_tagged(heading, None, note, action, rows)
+}
+
+/// [`card`] with a `tag` right after the heading (Customize's "edited"
+/// pill, see [`pl::tag_pill`]).
+pub fn card_tagged<'a>(
+    heading: String,
+    tag: Option<Element<'a, Message>>,
     note: Option<String>,
     action: Option<Element<'a, Message>>,
     rows: Vec<Setting<'a>>,
@@ -294,6 +353,9 @@ pub fn card<'a>(
     let mut head = row![text(heading).size(13).color(pl::MUTED())]
         .spacing(10)
         .align_y(Alignment::Center);
+    if let Some(tag) = tag {
+        head = head.push(tag);
+    }
     if let Some(note) = note {
         head = head.push(text(note).size(12).color(pl::FAINT()));
     }

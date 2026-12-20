@@ -1,10 +1,11 @@
-//! The Customize window (CUI): a File menu, the
-//! main customization file and a search box on top; tabs (Menus,
-//! Toolbars, Ribbon, Workspaces); under them the tab's tree on the left
-//! and the available tools on the right, grouped by toolbox, to drag from
-//! right to left; the picked element's properties below; "Manage your
-//! customizations…", OK, Apply and Cancel at the foot. A right-click in the
-//! tree offers what can be added or removed there. Changes are made on a
+//! The Customize window (CUI), laid out as the Options window: its pages
+//! in a rail on the left, grouped (Interface, Input), with "Customization
+//! files" and "Manage changes" at its foot; on the right the page's title,
+//! a preview of the picked toolbar, ribbon tab or panel or the Quick Access
+//! Toolbar as the app draws it, and under it three columns: the page's
+//! tree with its buttons, the picked element's properties in cards, and
+//! the Command List to drag tools from. Cancel, Apply and OK at the foot.
+//! A right-click in the tree offers what can be added or removed there. Changes are made on a
 //! working copy shown in the window: Apply (and OK) put them in effect and
 //! keep them in the user's customization file; Cancel, ✕ or Esc with
 //! changes not applied asks whether to apply them first.
@@ -12,6 +13,9 @@
 pub mod commands;
 pub mod context_menu;
 mod dialog;
+mod layout;
+pub use layout::view_window;
+mod look;
 pub mod picture;
 mod props;
 pub mod ribbon;
@@ -24,7 +28,7 @@ pub mod workspaces;
 
 use std::collections::BTreeSet;
 
-use iced::widget::{column, container, row, scrollable, text, Space};
+use iced::widget::{container, row, text};
 use iced::{Element, Length};
 
 use crate::ui::cui::{ControlKind, CuiFile, ToolbarPos};
@@ -568,6 +572,9 @@ pub struct State {
     /// The tree's groups (the main file and each partial file) and the
     /// Ribbon's Tabs and Panels folded shut (see `tree::fold_key`).
     pub folded: BTreeSet<String>,
+    /// How many changes "Manage changes" lists, counted when the working
+    /// copy changes (its badge in the rail).
+    pub change_count: usize,
 }
 
 /// What happens in the window.
@@ -769,18 +776,14 @@ fn msg(m: Msg) -> Message {
     Message::Cui(crate::ui::cui::Msg::Editor(m))
 }
 
-/// The window's width.
-pub const WIDTH: f32 = 1000.0;
+/// The window's size before it is resized: the three columns need the
+/// width.
+pub const WIDTH: f32 = 1280.0;
+pub const HEIGHT: f32 = 780.0;
 /// How far the pointer moves before a dragged tool's preview shows, and
 /// how far from the pointer it is drawn.
 const DRAG_SLOP: f32 = 4.0;
 const PREVIEW_OFFSET: f32 = 12.0;
-/// The trees' and the properties' heights before the window is resized.
-const TREES_H: f32 = 300.0;
-const PROPS_H: f32 = 190.0;
-/// The search box.
-const SEARCH_W: f32 = 200.0;
-const FILE_MENU_W: f32 = 260.0;
 
 impl Ctx<'_> {
     /// How much shallower the page's rows sit: a page of one kind of
@@ -866,250 +869,6 @@ pub struct ToolbarLook<'a> {
     pub controls: Box<crate::ui::toolbars::controls::ControlView<'a>>,
 }
 
-pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
-    use crate::ui::window::cui_look as t;
-    let fill = ctx.sizing.height == Length::Fill;
-    let state = ctx.state;
-    let (trees_h, props_h) = if fill {
-        (Length::FillPortion(3), Length::FillPortion(2))
-    } else {
-        (Length::Fixed(TREES_H), Length::Fixed(PROPS_H))
-    };
-    let tab = state.node.tab();
-    // The pages in a column on the left, the picked one lit.
-    let sidebar = t::rail(
-        &crate::tr!("ribbon-customize", "customize"),
-        None,
-        Tab::ALL
-            .iter()
-            .map(|page| {
-                t::nav_item(
-                    page.icon(),
-                    page.label(),
-                    *page == tab,
-                    msg(Msg::Tab(*page)),
-                )
-            })
-            .collect(),
-    );
-    let head = page_head(&ctx, tab);
-    let error: Element<'a, Message> = match (&state.error, &state.note) {
-        (Some(error), _) => kit::form::hint(error.clone(), true),
-        (None, Some(note)) => kit::form::hint(note.clone(), false),
-        (None, None) => Space::new().height(0).into(),
-    };
-    let footer = footer(&ctx);
-    let fill_h = if fill { Length::Fill } else { Length::Shrink };
-    let content = match page(&ctx, trees_h) {
-        // The keys and the aliases: a page of rows in place of the trees.
-        Some(page) => column![page, error],
-        None => {
-            let (trees, below) = lists(&ctx, trees_h, props_h);
-            column![trees, below, error]
-        }
-    }
-    .spacing(km::FORM_BUTTON_GAP)
-    .height(fill_h);
-    let pad = kit::form::body_padding();
-    let main = column![
-        container(column![head, content].spacing(km::FORM_SECTION_GAP))
-            .padding(pad)
-            .height(fill_h),
-        kit::form::hline(),
-        footer,
-    ]
-    .width(Length::Fill)
-    .height(fill_h);
-    let body = row![sidebar, main]
-        .width(if ctx.sizing.width == Length::Fill {
-            Length::Fill
-        } else {
-            Length::Fixed(WIDTH)
-        })
-        .height(fill_h);
-    // Always the same shape (a drag catcher round the body, then the menu
-    // and the dialog layers, empty when closed), so the trees keep their
-    // scroll and a double-click its first click while these come and go.
-    let mut catcher = iced::widget::mouse_area(body);
-    if state.drag.is_some() {
-        // Let go anywhere: the drag ends (over a tree row, after the drop).
-        catcher = catcher
-            .on_move(|at| msg(Msg::DragMove(at)))
-            .on_release(msg(Msg::DragEnd))
-            .interaction(iced::mouse::Interaction::Grabbing);
-    }
-    // The rows under a drag show the grabbing hand, not their own pointer.
-    // Always wrapped: a new layer round the body would lose the trees'
-    // scroll places.
-    let catcher = kit::pointer_look(
-        catcher,
-        state
-            .drag
-            .is_some()
-            .then_some(iced::mouse::Interaction::Grabbing),
-    );
-    let body = kit::right_press_at(catcher, |at, size| msg(Msg::RightAt(at, size)));
-    let none = || -> Element<'a, Message> { Space::new().width(0).height(0).into() };
-    // A row with nothing to offer (a palette of a workspace) opens no menu.
-    let items = match (&state.tree_menu, state.menu_at) {
-        (Some(target), Some(at)) => Some((tree_menu::items(&ctx, target), at)),
-        _ => None,
-    };
-    let menu = match items {
-        Some((items, at)) if !items.is_empty() => {
-            kit::menu::popup_at(items, at, state.area, msg(Msg::MenuClose))
-        }
-        _ => none(),
-    };
-    let preview = drag_preview(state).unwrap_or_else(none);
-    // Reset all keys or aliases? over the window.
-    let ask = ctx
-        .keys
-        .as_ref()
-        .and_then(super::shortcuts::reset_popup)
-        .or_else(|| {
-            ctx.aliases
-                .as_ref()
-                .and_then(super::alias_editor::reset_popup)
-        })
-        .unwrap_or_else(none);
-    iced::widget::stack![body, preview, menu, ask].into()
-}
-
-/// The trees side by side (the page's and the Available tools), and below
-/// them the picked element's properties beside its preview.
-fn lists<'a>(
-    ctx: &Ctx<'a>,
-    trees_h: Length,
-    props_h: Length,
-) -> (Element<'a, Message>, Element<'a, Message>) {
-    let tree = well(
-        scrollable(tree::view(ctx))
-            .id(iced::widget::Id::new(tree::TREE_ID))
-            .height(Length::Fill),
-        trees_h,
-    );
-    // The Command List's head stays put; its rows scroll, and only those in
-    // view are built (see `tools::list`).
-    let list = scrollable(tools::list(ctx))
-        .id(iced::widget::Id::new(tools::LIST_ID))
-        .on_scroll(|viewport| {
-            msg(Msg::ListScroll(
-                viewport.absolute_offset().y,
-                viewport.bounds().height,
-            ))
-        })
-        .height(Length::Fill);
-    let available = well(
-        column![tools::head(ctx), list].spacing(km::FORM_BUTTON_GAP),
-        trees_h,
-    );
-    let props = well(
-        scrollable(container(props::view(ctx)).padding(km::FORM_TILE_PAD)).height(Length::Fill),
-        props_h,
-    );
-    // The picked toolbar or panel as it shows, in a box of its own beside
-    // the properties.
-    let below: Element<'a, Message> = match preview(ctx) {
-        Some(preview) => row![
-            props,
-            well(
-                scrollable(container(preview).padding(km::FORM_TILE_PAD))
-                    .direction(scrollable::Direction::Both {
-                        vertical: scrollable::Scrollbar::default(),
-                        horizontal: scrollable::Scrollbar::default(),
-                    })
-                    .height(Length::Fill),
-                props_h,
-            ),
-        ]
-        .spacing(km::FORM_BUTTON_GAP)
-        .height(props_h)
-        .into(),
-        None => props,
-    };
-    let trees = row![tree, available]
-        .spacing(km::FORM_BUTTON_GAP)
-        .height(trees_h)
-        .into();
-    (trees, below)
-}
-
-/// The page's title and what it is for; the search and the File menu on
-/// its right, for the pages with a tree.
-fn page_head<'a>(ctx: &Ctx<'a>, tab: Tab) -> Element<'a, Message> {
-    use crate::ui::window::cui_look as t;
-    let state = ctx.state;
-    let mut head = row![
-        t::page_header(tab.label(), tab.hint()),
-        Space::new().width(Length::Fill)
-    ]
-    .spacing(km::FORM_BUTTON_GAP)
-    .align_y(iced::Center);
-    if !matches!(tab, Tab::Keyboard | Tab::Aliases) {
-        head = head.push(
-            kit::search_field(&crate::tr!("cui", "search"), &state.search, |s| {
-                msg(Msg::Search(s))
-            })
-            .on_submit(msg(Msg::FindNext(true)))
-            .width(Length::Fixed(SEARCH_W)),
-        );
-    }
-    head.push(file_menu(state, ctx.main_replaced)).into()
-}
-
-/// Manage your customizations on the left; OK, Apply and Cancel on the
-/// right.
-fn footer<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
-    kit::form::footer_split_active(
-        vec![kit::form::button(
-            crate::tr!("cui", "manage"),
-            msg(Msg::Dialog(Some(Dialog::Manage))),
-        )],
-        vec![
-            kit::form::button(crate::tr!("cui", "ok"), msg(Msg::Ok)),
-            kit::form::button_enabled(crate::tr!("cui", "apply"), msg(Msg::Apply), ctx.changed),
-            kit::form::button(crate::tr!("cui", "cancel"), msg(Msg::Cancel)),
-        ],
-        ctx.active,
-    )
-}
-
-/// The Keyboard Shortcuts or Command Aliases page, on those tabs, as high
-/// as the trees and the properties together.
-fn page<'a>(ctx: &Ctx<'a>, trees_h: Length) -> Option<Element<'a, Message>> {
-    let height = match trees_h {
-        Length::Fixed(h) => Length::Fixed(h + PROPS_H + km::FORM_BUTTON_GAP),
-        other => other,
-    };
-    let page: Element<'a, Message> = match ctx.state.node {
-        Node::Keyboard => {
-            let keys = ctx.keys.as_ref()?;
-            let none = |_: &str| String::new();
-            let does: &dyn Fn(&str) -> String = ctx.does.as_deref().unwrap_or(&none);
-            super::shortcuts::page(keys, does, |n| msg(Msg::SelectKey(n)))
-        }
-        Node::Aliases => super::alias_editor::page(ctx.aliases.as_ref()?),
-        _ => return None,
-    };
-    Some(container(page).height(height).into())
-}
-
-/// The preview of the picked toolbar or ribbon panel, if one is picked.
-fn preview<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
-    if ctx.state.command_pick.is_some() {
-        return None;
-    }
-    match ctx.state.node {
-        Node::Toolbars => {
-            let toolbar = ctx.cui.toolbar(ctx.state.toolbar.as_deref()?)?;
-            props::toolbar_preview(ctx, toolbar)
-        }
-        Node::RibbonTabs | Node::RibbonPanels => ribbon::preview(ctx),
-        _ => None,
-    }
-}
-
 /// The open dialog (Add tool, a title, Manage) over the whole main window,
 /// not only over this one: it can be moved past this window's edges.
 pub fn dialog_view<'a>(ctx: Ctx<'a>) -> Option<Element<'a, Message>> {
@@ -1180,68 +939,7 @@ fn preview_style(theme: &iced::Theme) -> container::Style {
     }
 }
 
-/// A framed, inset area `height` high.
-fn well<'a>(content: impl Into<Element<'a, Message>>, height: Length) -> Element<'a, Message> {
-    container(content)
-        .width(Length::Fill)
-        .height(height)
-        .padding(km::line())
-        .style(well_style)
-        .into()
-}
-
-/// The File menu: load a partial file, start a new one, save the main one
-/// as a copy.
-fn file_menu<'a>(state: &State, main_replaced: bool) -> Element<'a, Message> {
-    use crate::ui::dropdown_list::DropdownList;
-    const ID: &str = "file";
-    let open = state.list == Some(ID);
-    let option =
-        |label: String, key: &'static str, m: Msg| kit::dropdown_option(label, key, msg(m), false);
-    let mut rows = vec![
-        option(crate::tr!("cui", "load-main"), "main", Msg::LoadMain),
-        option(crate::tr!("cui", "save-main-as"), "save", Msg::SaveMainAs),
-    ];
-    if main_replaced {
-        rows.push(option(
-            crate::tr!("cui", "restore-main"),
-            "shipped",
-            Msg::RestoreMain,
-        ));
-    }
-    rows.extend([
-        option(crate::tr!("cui", "load-partial"), "load", Msg::LoadPartial),
-        option(crate::tr!("cui", "new-partial"), "new", Msg::NewPartial),
-        option(
-            crate::tr!("cui", "import-workspaces"),
-            "workspaces",
-            Msg::ImportWorkspaces,
-        ),
-        option(crate::tr!("cui", "show-file"), "folder", Msg::ShowFile),
-    ]);
-    let head = kit::form::button(
-        crate::tr!("cui", "file"),
-        msg(Msg::List((!open).then_some(ID))),
-    );
-    kit::dropdown(
-        head,
-        DropdownList::new(rows).on_escape(msg(Msg::List(None))),
-        FILE_MENU_W,
-        msg(Msg::List(None)),
-        open,
-    )
-}
-
-/// A framed, inset area: the tree.
+/// A framed, inset area (a tree, a list): the Options window's well.
 fn well_style(theme: &iced::Theme) -> container::Style {
-    use crate::ui::style::chrome;
-    container::Style {
-        background: Some(iced::Background::Color(chrome::surface(theme))),
-        border: iced::Border {
-            color: chrome::border(theme),
-            width: km::line(),
-            radius: 0.0.into(),
-        },
-        ..Default::default()
-    }
+    crate::ui::style::panel_look::well_style(theme)
 }

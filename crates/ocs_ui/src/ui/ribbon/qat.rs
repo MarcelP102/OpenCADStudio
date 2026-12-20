@@ -459,89 +459,136 @@ impl Ribbon {
         undo_count: usize,
         redo_count: usize,
     ) -> Vec<Element<'_, Message>> {
-        let items = self.layout.qat.iter().enumerate().map(|(at, item)| {
-            // A control added more than once: each copy opens its own list.
-            let copy = |id: &str| copy_id(id, &self.layout.qat, at);
-            match item {
-                QatItem::Command(cmd) => match self.qat_look(cmd) {
-                    QatLook::Split {
-                        id,
-                        label,
-                        items,
-                        default,
-                    } => self.qat_split(id, label, &items, default),
-                    QatLook::Plain { face, runs } => quick_access_btn(face, cmd.clone(), runs),
-                },
-                QatItem::Builtin(QatBuiltin::Undo) => render_history_control(
-                    "Undo",
-                    &copy(UNDO_HISTORY_ID),
-                    undo_count,
-                    &self.open_dropdown,
-                ),
-                QatItem::Builtin(QatBuiltin::Redo) => render_history_control(
-                    "Redo",
-                    &copy(REDO_HISTORY_ID),
-                    redo_count,
-                    &self.open_dropdown,
-                ),
-                QatItem::Builtin(QatBuiltin::LayerCombo) => {
-                    let id = copy(QAT_LAYER_COMBO_ID);
-                    let anchor = super::keytips::quick_access_anchor(&id);
-                    super::keytips::anchor_with(
-                        move || anchor,
-                        container(layer_combo_face(
-                            &id,
-                            &self.layer_infos,
-                            &self.active_layer,
-                            self.dropdown_open(&id),
-                            metrics::QAT_COMBO_W,
-                            false,
-                        ))
-                        .padding([0.0, metrics::QAT_COMBO_MARGIN]),
-                    )
-                }
-                QatItem::Builtin(QatBuiltin::SwitchWindows) => self.qat_menu_button(
-                    QAT_SWITCH_ID,
-                    SWITCH_WINDOWS_ICON,
-                    crate::tr!("ribbon-menu", "switch-windows"),
-                ),
-                QatItem::Builtin(QatBuiltin::UserInterface) => self.qat_menu_button(
-                    QAT_UI_ID,
-                    USER_INTERFACE_ICON,
-                    crate::tr!("ribbon-menu", "user-interface"),
-                ),
-                QatItem::Builtin(QatBuiltin::Workspace) => self.qat_workspace_button(),
-                QatItem::Builtin(
-                    control @ (QatBuiltin::TextLayer
-                    | QatBuiltin::TextFind
-                    | QatBuiltin::TextHeight
-                    | QatBuiltin::XrefFade),
-                ) => {
-                    let kind = crate::ui::cui::qat::control_of(*control);
-                    let element = self
-                        .control_widget(kind, metrics::QAT_STYLE_COMBO_W)
-                        .unwrap_or_else(|| Space::new().into());
-                    container(element)
-                        .padding([0.0, metrics::QAT_COMBO_MARGIN])
-                        .into()
-                }
-                QatItem::Builtin(
-                    control @ (QatBuiltin::PlotStyle
-                    | QatBuiltin::VisualStyle
-                    | QatBuiltin::NamedView
-                    | QatBuiltin::Ucs
-                    | QatBuiltin::ViewportScale),
-                ) => self.qat_app_list(&copy(&qat_app_list_id(crate::ui::cui::qat::control_of(
-                    *control,
-                )))),
-                QatItem::Builtin(control) => self.qat_list(*control, &copy),
-                QatItem::Separator => separator(),
-            }
-        });
         // Right-clicked, an item offers to leave the toolbar.
-        items
+        self.qat_item_views(&self.layout.qat, undo_count, redo_count)
+            .into_iter()
             .enumerate()
             .map(|(index, item)| RightPress::for_target(MenuTarget::Qat(index), item).into())
+            .collect()
+    }
+
+    /// The Quick Access Toolbar holding `items` (each with its place in
+    /// the customization) as the title bar draws it, for the Customize
+    /// window's preview: nothing in it runs, a press on an item sends
+    /// `on_pick` with its place.
+    pub fn qat_preview<'a>(
+        &'a self,
+        items: &[(usize, QatItem)],
+        on_pick: impl Fn(usize) -> Message,
+    ) -> Element<'a, Message> {
+        let list: Vec<QatItem> = items.iter().map(|(_, item)| item.clone()).collect();
+        let cells: Vec<Element<'a, Message>> = self
+            .qat_item_views(&list, 0, 0)
+            .into_iter()
+            .zip(items)
+            .map(|(view, (index, _))| {
+                iced::widget::mouse_area(crate::ui::kit::inert(view))
+                    .on_press(on_pick(*index))
+                    .interaction(iced::mouse::Interaction::Pointer)
+                    .into()
+            })
+            .collect();
+        container(
+            iced::widget::Row::with_children(cells)
+                .spacing(TOP_HIST_GAP)
+                .align_y(iced::Center),
+        )
+        .padding([4, 8])
+        .style(|theme: &Theme| container::Style {
+            background: Some(Background::Color(chrome::bar(theme))),
+            ..Default::default()
+        })
+        .into()
+    }
+
+    /// The views of `qat`'s items, left to right, without their right-click.
+    fn qat_item_views(
+        &self,
+        qat: &[QatItem],
+        undo_count: usize,
+        redo_count: usize,
+    ) -> Vec<Element<'_, Message>> {
+        qat.iter()
+            .enumerate()
+            .map(|(at, item)| {
+                // A control added more than once: each copy opens its own list.
+                let copy = |id: &str| copy_id(id, qat, at);
+                match item {
+                    QatItem::Command(cmd) => match self.qat_look(cmd) {
+                        QatLook::Split {
+                            id,
+                            label,
+                            items,
+                            default,
+                        } => self.qat_split(id, label, &items, default),
+                        QatLook::Plain { face, runs } => quick_access_btn(face, cmd.clone(), runs),
+                    },
+                    QatItem::Builtin(QatBuiltin::Undo) => render_history_control(
+                        "Undo",
+                        &copy(UNDO_HISTORY_ID),
+                        undo_count,
+                        &self.open_dropdown,
+                    ),
+                    QatItem::Builtin(QatBuiltin::Redo) => render_history_control(
+                        "Redo",
+                        &copy(REDO_HISTORY_ID),
+                        redo_count,
+                        &self.open_dropdown,
+                    ),
+                    QatItem::Builtin(QatBuiltin::LayerCombo) => {
+                        let id = copy(QAT_LAYER_COMBO_ID);
+                        let anchor = super::keytips::quick_access_anchor(&id);
+                        super::keytips::anchor_with(
+                            move || anchor,
+                            container(layer_combo_face(
+                                &id,
+                                &self.layer_infos,
+                                &self.active_layer,
+                                self.dropdown_open(&id),
+                                metrics::QAT_COMBO_W,
+                                false,
+                            ))
+                            .padding([0.0, metrics::QAT_COMBO_MARGIN]),
+                        )
+                    }
+                    QatItem::Builtin(QatBuiltin::SwitchWindows) => self.qat_menu_button(
+                        QAT_SWITCH_ID,
+                        SWITCH_WINDOWS_ICON,
+                        crate::tr!("ribbon-menu", "switch-windows"),
+                    ),
+                    QatItem::Builtin(QatBuiltin::UserInterface) => self.qat_menu_button(
+                        QAT_UI_ID,
+                        USER_INTERFACE_ICON,
+                        crate::tr!("ribbon-menu", "user-interface"),
+                    ),
+                    QatItem::Builtin(QatBuiltin::Workspace) => self.qat_workspace_button(),
+                    QatItem::Builtin(
+                        control @ (QatBuiltin::TextLayer
+                        | QatBuiltin::TextFind
+                        | QatBuiltin::TextHeight
+                        | QatBuiltin::XrefFade),
+                    ) => {
+                        let kind = crate::ui::cui::qat::control_of(*control);
+                        let element = self
+                            .control_widget(kind, metrics::QAT_STYLE_COMBO_W)
+                            .unwrap_or_else(|| Space::new().into());
+                        container(element)
+                            .padding([0.0, metrics::QAT_COMBO_MARGIN])
+                            .into()
+                    }
+                    QatItem::Builtin(
+                        control @ (QatBuiltin::PlotStyle
+                        | QatBuiltin::VisualStyle
+                        | QatBuiltin::NamedView
+                        | QatBuiltin::Ucs
+                        | QatBuiltin::ViewportScale),
+                    ) => self.qat_app_list(&copy(&qat_app_list_id(
+                        crate::ui::cui::qat::control_of(*control),
+                    ))),
+                    QatItem::Builtin(control) => self.qat_list(*control, &copy),
+                    QatItem::Separator => separator(),
+                }
+            })
             .collect()
     }
 

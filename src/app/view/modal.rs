@@ -686,7 +686,8 @@ impl OpenCADStudio {
             }
             super::super::ModalKind::Cui => {
                 self.cui_editor.as_ref()?;
-                sized_flow_min(ex, crate::ui::window::cui_editor::WIDTH, 620, |sizing| {
+                let height = crate::ui::window::cui_editor::HEIGHT as u16;
+                sized_flow_min(ex, crate::ui::window::cui_editor::WIDTH, height, |sizing| {
                     self.cui_ctx(sizing)
                         .map(crate::ui::window::cui_editor::view_window)
                         .unwrap_or_else(|| Space::new().into())

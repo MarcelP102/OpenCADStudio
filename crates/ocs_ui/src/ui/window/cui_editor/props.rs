@@ -2,7 +2,7 @@
 //! item's properties (Title, Tool ID, Help, Command,
 //! Image). What is added or removed is in the tree's right-click menus.
 
-use iced::widget::{text_input, Space};
+use iced::widget::{container, text, text_input};
 use iced::{Element, Length};
 
 use super::{msg, Ctx, Msg, Node, TreeTarget};
@@ -10,16 +10,130 @@ use crate::ui::cui::{ControlKind, Image, Toolbar, ToolbarItem, ToolbarPos};
 use crate::ui::dropdown_list::DropdownList;
 use crate::ui::kit;
 use crate::ui::message::Message;
-use crate::ui::style::form::field_style;
 use crate::ui::style::kit_metrics as km;
+use crate::ui::style::panel_look as pl;
+use crate::ui::style::settings::{self as ss, Setting};
 use crate::ui::style::text as ui_text;
 
 fn field<'a>(value: &str, on_input: impl Fn(String) -> Msg + 'a) -> Element<'a, Message> {
     text_input("", value)
         .on_input(move |s| msg(on_input(s)))
-        .size(12)
-        .padding([2, 6])
-        .style(field_style)
+        .size(13)
+        .padding(FIELD_PAD)
+        .style(pl::input_style)
+        .into()
+}
+
+/// A text field's padding in the property cards.
+pub(super) const FIELD_PAD: [u16; 2] = [5, 8];
+
+/// "…" beside a field, which opens a dialog to pick its value.
+pub(super) fn more_button<'a>(on_press: Message) -> Element<'a, Message> {
+    ss::row_button("…", Some(on_press)).padding([5, 10]).into()
+}
+
+// ── Property cards ─────────────────────────────────────────────────────────
+
+/// A part of the properties: a card's heading, or a row of the card under
+/// the last heading.
+pub(super) enum Prop<'a> {
+    /// A heading, and the "edited" tag beside it.
+    Head(String, Option<Element<'a, Message>>),
+    Row(Setting<'a>),
+}
+
+/// A card's heading.
+pub(super) fn prop_head<'a>(title: String) -> Prop<'a> {
+    Prop::Head(title, None)
+}
+
+/// A card's heading with the "edited" tag when there is something to put
+/// back (`revert`), its ↺ doing that.
+pub(super) fn prop_head_edited<'a>(title: String, revert: Option<Message>) -> Prop<'a> {
+    let tag = revert.map(|m| {
+        pl::tag_pill(
+            crate::tr!("cui", "edited"),
+            Some((crate::tr!("cui", "revert-tip"), m)),
+        )
+    });
+    Prop::Head(title, tag)
+}
+
+/// A property: its name on the left, its control on the right.
+pub(super) fn prop_row<'a>(label: String, control: Element<'a, Message>) -> Prop<'a> {
+    Prop::Row(Setting::new(
+        label,
+        container(control).width(Length::Fixed(ss::CONTROL_WIDTH)),
+    ))
+}
+
+/// [`prop_row`] marked when it differs from what is in effect.
+pub(super) fn prop_marked<'a>(
+    label: String,
+    control: Element<'a, Message>,
+    changed: bool,
+) -> Prop<'a> {
+    match prop_row(label, control) {
+        Prop::Row(setting) => Prop::Row(setting.changed(changed)),
+        head => head,
+    }
+}
+
+/// Muted words across the card (red when `error`).
+pub(super) fn prop_note<'a>(words: String, error: bool) -> Prop<'a> {
+    if error {
+        Prop::Row(Setting::block(
+            words.clone(),
+            text(words).size(12).color(pl::DANGER()),
+        ))
+    } else {
+        Prop::Row(Setting::note(words))
+    }
+}
+
+/// An on/off property: a switch, inert without `toggle`.
+pub(super) fn prop_check<'a>(label: String, on: bool, toggle: Option<Message>) -> Prop<'a> {
+    let mut switch = ss::switch(on);
+    if let Some(toggle) = toggle {
+        switch = switch.on_toggle(move |_| toggle.clone());
+    }
+    Prop::Row(Setting::new(label, switch))
+}
+
+/// The parts as cards, one per heading, 22 px apart as in Options; rows
+/// before any heading go in a card of their own without one, and a card of
+/// only notes without a heading shows them bare.
+fn cards<'a>(parts: Vec<Prop<'a>>) -> Element<'a, Message> {
+    let mut out: Vec<Element<'a, Message>> = Vec::new();
+    let mut title: Option<(String, Option<Element<'a, Message>>)> = None;
+    let mut rows: Vec<Setting<'a>> = Vec::new();
+    let flush = |title: Option<(String, Option<Element<'a, Message>>)>,
+                 rows: Vec<Setting<'a>>,
+                 out: &mut Vec<Element<'a, Message>>| {
+        match title {
+            Some((heading, tag)) => out.push(ss::card_tagged(heading, tag, None, None, rows)),
+            None if rows.is_empty() => {}
+            None if rows.iter().all(|r| matches!(r.kind, ss::Kind::Note)) => {
+                for row in rows {
+                    out.push(ss::setting_row(row));
+                }
+            }
+            None => out.push(ss::card_tagged(String::new(), None, None, None, rows)),
+        }
+    };
+    for part in parts {
+        match part {
+            Prop::Head(heading, tag) => {
+                flush(title.take(), std::mem::take(&mut rows), &mut out);
+                title = Some((heading, tag));
+            }
+            Prop::Row(row) => rows.push(row),
+        }
+    }
+    flush(title, rows, &mut out);
+    iced::widget::Column::with_children(out)
+        .spacing(22)
+        .width(Length::Fill)
         .into()
 }
 
@@ -68,37 +182,36 @@ pub(super) fn command_props<'a>(
     ctx: &Ctx<'a>,
     id: &str,
     field: &dyn Fn(CmdField, &str) -> Element<'a, Message>,
-) -> Vec<Element<'a, Message>> {
+) -> Vec<Prop<'a>> {
     use crate::ui::cui::edit_command::{is_edited, is_shipped};
     let Some(command) = ctx.cui.command(id) else {
-        return vec![kit::form::hint(
+        return vec![prop_note(
             crate::tr!("cui", "command-missing", id = id.to_string()),
             true,
         )];
     };
-    let mut title = crate::tr!("cui", "command-props");
     let edited = is_edited(ctx.user, ctx.base, id);
-    if edited {
-        title = format!("{title}  ({})", crate::tr!("cui", "edited"));
-    }
     let then = ctx.applied.command(id);
     let changed = |now: &str, was: fn(&crate::ui::cui::command::CommandDef) -> String| {
         then.is_none_or(|then| was(then) != now)
     };
     let mut out = vec![
-        kit::form::section(title),
-        kit::form::row_marked(
+        prop_head_edited(
+            crate::tr!("cui", "command-props"),
+            edited.then(|| msg(Msg::RevertCommand(id.to_string()))),
+        ),
+        prop_marked(
             crate::tr!("cui", "prop-name"),
             field(CmdField::Name, &command.name),
             changed(&command.name, |c| c.name.clone()),
         ),
         read_only(crate::tr!("cui", "prop-command-id"), &command.id),
-        kit::form::row_marked(
+        prop_marked(
             crate::tr!("cui", "prop-command"),
             field(CmdField::Macro, &command.macro_),
             changed(&command.macro_, |c| c.macro_.clone()),
         ),
-        kit::form::row_marked(
+        prop_marked(
             crate::tr!("cui", "prop-help"),
             field(CmdField::Help, &command.help),
             changed(&command.help, |c| c.help.clone()),
@@ -109,44 +222,34 @@ pub(super) fn command_props<'a>(
         // One picture for both sizes (or only one set): one field shows
         // it and sets both.
         let one = if small.is_empty() { &large } else { &small };
-        out.push(kit::form::row_marked(
+        out.push(prop_marked(
             crate::tr!("cui", "prop-image"),
             with_picker(field(CmdField::Image, one), command),
             then.is_none_or(|c| image_text(&c.small) != small || image_text(&c.large) != large),
         ));
     } else {
-        out.push(kit::form::row_marked(
+        out.push(prop_marked(
             crate::tr!("cui", "prop-image-small"),
             with_picker(field(CmdField::Small, &small), command),
             changed(&small, |c| image_text(&c.small)),
         ));
-        out.push(kit::form::row_marked(
+        out.push(prop_marked(
             crate::tr!("cui", "prop-image-large"),
             with_picker(field(CmdField::Large, &large), command),
             changed(&large, |c| image_text(&c.large)),
         ));
     }
     out.push(used_in(ctx, id));
-    let mut buttons: Vec<Element<'a, Message>> = Vec::new();
-    if edited {
-        buttons.push(kit::form::button(
-            crate::tr!("cui", "revert"),
-            msg(Msg::RevertCommand(id.to_string())),
-        ));
-    }
     // The user's own and a partial file's can be deleted, when unused.
     if !is_shipped(ctx.base, id) || super::tools::owner(&ctx.partials, id).is_some() {
-        buttons.push(kit::form::button(
-            crate::tr!("cui", "delete-tool"),
-            msg(Msg::DeleteTool(id.to_string())),
+        out.push(prop_row(
+            String::new(),
+            ss::row_button(
+                crate::tr!("cui", "delete-tool"),
+                Some(msg(Msg::DeleteTool(id.to_string()))),
+            )
+            .into(),
         ));
-    }
-    if !buttons.is_empty() {
-        out.push(
-            iced::widget::row(buttons)
-                .spacing(km::FORM_BUTTON_GAP)
-                .into(),
-        );
     }
     out
 }
@@ -171,10 +274,9 @@ fn with_picker<'a>(
     );
     iced::widget::row![
         iced::widget::container(field).width(iced::Length::Fill),
-        kit::form::button(
-            "…",
-            msg(Msg::Dialog(Some(super::Dialog::Picture(Box::new(open))))),
-        ),
+        more_button(msg(Msg::Dialog(Some(super::Dialog::Picture(Box::new(
+            open
+        )))))),
     ]
     .spacing(km::FORM_BUTTON_GAP)
     .align_y(iced::alignment::Vertical::Center)
@@ -222,7 +324,7 @@ pub(super) fn select<'a, T: Copy + PartialEq + 'a>(
     )
 }
 
-fn toolbar_props<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Vec<Element<'a, Message>> {
+fn toolbar_props<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Vec<Prop<'a>> {
     let alias = ctx
         .state
         .alias_draft
@@ -231,18 +333,24 @@ fn toolbar_props<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Vec<Element<'a, Mes
     let alias_field = text_input("", &alias)
         .on_input(|s| msg(Msg::AliasDraft(s)))
         .on_submit(msg(Msg::AliasCommit))
-        .size(12)
-        .padding([2, 6])
-        .style(field_style);
+        .size(13)
+        .padding(FIELD_PAD)
+        .style(pl::input_style);
     let then = ctx.applied.toolbar(&toolbar.alias);
     let changed = |was: &dyn Fn(&Toolbar) -> bool| then.is_none_or(|then| !was(then));
     let positions = ToolbarPos::ALL
         .into_iter()
         .map(|pos| (pos, position_name(pos)))
         .collect();
+    // A shipped toolbar the user changed can be put back.
+    let edited = ctx.below_user.toolbar(&toolbar.alias).is_some()
+        && ctx.user.toolbar(&toolbar.alias).is_some();
     vec![
-        kit::form::section(crate::tr!("cui", "toolbar-props")),
-        kit::form::row_marked(
+        prop_head_edited(
+            crate::tr!("cui", "toolbar-props"),
+            edited.then(|| msg(Msg::Revert)),
+        ),
+        prop_marked(
             crate::tr!("cui", "prop-title"),
             field(&toolbar.title, Msg::Title),
             changed(&|t| t.title == toolbar.title),
@@ -252,28 +360,28 @@ fn toolbar_props<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Vec<Element<'a, Mes
         } else {
             &toolbar.uid
         }),
-        kit::form::row(crate::tr!("cui", "prop-alias"), alias_field.into()),
-        kit::form::row_marked(
+        prop_row(crate::tr!("cui", "prop-alias"), alias_field.into()),
+        prop_marked(
             crate::tr!("cui", "prop-position"),
             select(ctx, "position", toolbar.pos, positions, Msg::Position),
             changed(&|t| t.pos == toolbar.pos),
         ),
-        kit::form::check(
+        prop_check(
             crate::tr!("cui", "prop-display"),
             toolbar.display,
             Some(msg(Msg::Display(!toolbar.display))),
         ),
-        kit::form::row_marked(
+        prop_marked(
             crate::tr!("cui", "prop-rows"),
             field(&toolbar.rows.to_string(), Msg::Rows),
             changed(&|t| t.rows == toolbar.rows),
         ),
-        kit::form::row_marked(
+        prop_marked(
             crate::tr!("cui", "prop-x"),
             field(&toolbar.x.to_string(), Msg::X),
             changed(&|t| t.x == toolbar.x),
         ),
-        kit::form::row_marked(
+        prop_marked(
             crate::tr!("cui", "prop-y"),
             field(&toolbar.y.to_string(), Msg::Y),
             changed(&|t| t.y == toolbar.y),
@@ -281,7 +389,7 @@ fn toolbar_props<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Vec<Element<'a, Mes
     ]
 }
 
-fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Element<'a, Message>> {
+fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Prop<'a>> {
     match item {
         ToolbarItem::Tool(tool) => command_props(ctx, &tool.cmd, &instant_field),
         ToolbarItem::Flyout(flyout) => {
@@ -300,14 +408,14 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Element<'a, Messa
                 .unwrap_or(usize::MAX);
             let aliases: Vec<String> = ctx.cui.toolbars.iter().map(|t| t.alias.clone()).collect();
             vec![
-                kit::form::section(crate::tr!("cui", "flyout-props")),
-                kit::form::row(
+                prop_head(crate::tr!("cui", "flyout-props")),
+                prop_row(
                     crate::tr!("cui", "prop-target"),
                     select(ctx, "target", current, targets, move |i| {
                         Msg::FlyoutTarget(aliases.get(i).cloned().unwrap_or_default())
                     }),
                 ),
-                kit::form::check(
+                prop_check(
                     crate::tr!("cui", "prop-own-icon"),
                     flyout.own_icon.is_some(),
                     Some(msg(Msg::OwnIcon(flyout.own_icon.is_none()))),
@@ -324,13 +432,13 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Element<'a, Messa
                 .map(|k| (k, super::tree::control_name(k)))
                 .collect();
             vec![
-                kit::form::section(crate::tr!("cui", "control-props")),
-                kit::form::row(
+                prop_head(crate::tr!("cui", "control-props")),
+                prop_row(
                     crate::tr!("cui", "prop-control"),
                     select(ctx, "control", *kind, kinds, Msg::Control),
                 ),
                 // Empty: its own width.
-                kit::form::row(
+                prop_row(
                     crate::tr!("cui", "width"),
                     field(
                         &width.map(|w| w.to_string()).unwrap_or_default(),
@@ -339,8 +447,8 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Element<'a, Messa
                 ),
             ]
         }
-        ToolbarItem::Separator => vec![kit::form::hint(crate::tr!("cui", "separator-hint"), false)],
-        ToolbarItem::Kept(_) => vec![kit::form::hint(crate::tr!("cui", "kept-hint"), false)],
+        ToolbarItem::Separator => vec![prop_note(crate::tr!("cui", "separator-hint"), false)],
+        ToolbarItem::Kept(_) => vec![prop_note(crate::tr!("cui", "kept-hint"), false)],
     }
 }
 
@@ -362,32 +470,22 @@ pub(super) fn toolbar_preview<'a>(
         held_rows: [0; 4],
         busy_flyout: None,
     };
-    Some(
-        iced::widget::column![
-            kit::form::section(crate::tr!("cui", "toolbar-preview")),
-            iced::widget::container(crate::ui::toolbars::floating::preview(&toolbars, toolbar))
-                .padding(km::FORM_TILE_PAD),
-        ]
-        .spacing(4)
-        .into(),
-    )
+    Some(crate::ui::toolbars::floating::preview(&toolbars, toolbar))
 }
 
 pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     let state = ctx.state;
-    let mut parts: Vec<Element<'a, Message>> = Vec::new();
+    let mut parts: Vec<Prop<'a>> = Vec::new();
     // A command picked in the Command List shows until a row of the tree
     // is picked.
     if let Some(id) = &state.command_pick {
         parts.extend(command_props(ctx, id, &instant_field));
-        parts.push(Space::new().height(km::FORM_SECTION_GAP).into());
-        return kit::form::rows(parts).width(Length::Fill).into();
+        return cards(parts);
     }
     // So does a file or toolbox picked there.
     if let Some(target) = &state.tools_pick {
         parts.extend(tools_props(ctx, target));
-        parts.push(Space::new().height(km::FORM_SECTION_GAP).into());
-        return kit::form::rows(parts).width(Length::Fill).into();
+        return cards(parts);
     }
     match state.node {
         // Pages of rows of their own, without a tree.
@@ -406,7 +504,7 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 (Some(toolbar), None) => parts.extend(toolbar_props(ctx, toolbar)),
                 _ => {
                     parts.extend(group_props(ctx));
-                    parts.push(kit::form::hint(crate::tr!("cui", "pick-toolbar"), false));
+                    parts.push(prop_note(crate::tr!("cui", "pick-toolbar"), false));
                 }
             }
         }
@@ -426,35 +524,28 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 .unwrap_or_default();
             match state.qat_item.and_then(|i| items.get(i)) {
                 Some(item) => parts.extend(item_props(ctx, item)),
-                None => parts.push(kit::form::hint(crate::tr!("cui", "pick-qat"), false)),
+                None => parts.push(prop_note(crate::tr!("cui", "pick-qat"), false)),
             }
         }
         Node::ShortcutMenus => match state.menu.as_ref() {
             Some((key, path)) if path.is_empty() => match ctx.cui.shortcut_menu(key) {
                 Some(menu) => parts.extend(shortcut_menu_props(ctx, menu)),
-                None => parts.push(kit::form::hint(
-                    crate::tr!("cui", "shortcut-menus-hint"),
-                    false,
-                )),
+                None => parts.push(prop_note(crate::tr!("cui", "shortcut-menus-hint"), false)),
             },
             Some(_) => parts.extend(menu_props(ctx)),
-            None => parts.push(kit::form::hint(
-                crate::tr!("cui", "shortcut-menus-hint"),
-                false,
-            )),
+            None => parts.push(prop_note(crate::tr!("cui", "shortcut-menus-hint"), false)),
         },
         Node::Workspaces => parts.extend(super::workspaces::props(ctx)),
     }
-    parts.push(Space::new().height(km::FORM_SECTION_GAP).into());
-    kit::form::rows(parts).width(Length::Fill).into()
+    cards(parts)
 }
 
 /// A file's or a toolbox's properties, picked in the Available tools.
-fn tools_props<'a>(ctx: &Ctx<'a>, target: &TreeTarget) -> Vec<Element<'a, Message>> {
+fn tools_props<'a>(ctx: &Ctx<'a>, target: &TreeTarget) -> Vec<Prop<'a>> {
     match target {
         TreeTarget::FileGroup(None) | TreeTarget::Group => group_props(ctx),
         TreeTarget::FileGroup(Some(group)) | TreeTarget::Partial(group) => vec![
-            kit::form::section(crate::tr!("cui", "menu-group")),
+            prop_head(crate::tr!("cui", "menu-group")),
             read_only(crate::tr!("cui", "prop-name"), group),
             read_only(
                 crate::tr!("cui", "prop-file"),
@@ -473,15 +564,15 @@ fn tools_props<'a>(ctx: &Ctx<'a>, target: &TreeTarget) -> Vec<Element<'a, Messag
             let old = name.clone();
             let submit = typed.clone();
             vec![
-                kit::form::section(crate::tr!("cui", "toolbox")),
-                kit::form::row(
+                prop_head(crate::tr!("cui", "toolbox")),
+                prop_row(
                     crate::tr!("cui", "prop-name"),
                     text_input("", &typed)
                         .on_input(|s| msg(Msg::ToolboxDraft(s)))
                         .on_submit(msg(Msg::RenameToolbox(old, submit)))
-                        .size(ui_text::UI)
-                        .padding([2, 6])
-                        .style(field_style)
+                        .size(13)
+                        .padding(FIELD_PAD)
+                        .style(pl::input_style)
                         .into(),
                 ),
             ]
@@ -491,9 +582,9 @@ fn tools_props<'a>(ctx: &Ctx<'a>, target: &TreeTarget) -> Vec<Element<'a, Messag
 }
 
 /// The group's properties: its name and file.
-fn group_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
+fn group_props<'a>(ctx: &Ctx<'a>) -> Vec<Prop<'a>> {
     vec![
-        kit::form::section(crate::tr!("cui", "menu-group")),
+        prop_head(crate::tr!("cui", "menu-group")),
         read_only(
             crate::tr!("cui", "prop-name"),
             &super::tree::group_name(ctx.main),
@@ -506,10 +597,7 @@ fn group_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
 /// The ID the file keeps an element by (`tbDraw`, `mnFile`), not edited.
 /// A whole right-click menu: its title, ID and the aliases it shows for,
 /// with "…" to change them.
-fn shortcut_menu_props<'a>(
-    ctx: &Ctx<'a>,
-    menu: &crate::ui::cui::Menu,
-) -> Vec<Element<'a, Message>> {
+fn shortcut_menu_props<'a>(ctx: &Ctx<'a>, menu: &crate::ui::cui::Menu) -> Vec<Prop<'a>> {
     let changed = ctx
         .applied
         .shortcut_menu(&menu.alias)
@@ -519,37 +607,47 @@ fn shortcut_menu_props<'a>(
         super::context_menu::CtxDraft::editing(&menu.alias, &menu.title, aliases.clone()),
     )))));
     vec![
-        kit::form::section(crate::tr!("cui", "menu-props")),
-        kit::form::row_marked(
+        prop_head_edited(
+            crate::tr!("cui", "menu-props"),
+            menu_edited(ctx, &menu.alias).then(|| msg(Msg::Revert)),
+        ),
+        prop_marked(
             crate::tr!("cui", "prop-title"),
             field(&menu.title, Msg::MenuTitle),
             changed,
         ),
         element_id(&menu.alias),
-        kit::form::row(
+        prop_row(
             crate::tr!("cui", "prop-aliases"),
             iced::widget::row![
                 text_input("", &aliases.join(", "))
-                    .size(ui_text::UI)
-                    .padding([2, 6])
-                    .style(field_style),
-                kit::form::button("…", edit),
+                    .size(13)
+                    .padding(FIELD_PAD)
+                    .style(pl::input_style),
+                more_button(edit),
             ]
             .spacing(4)
             .align_y(iced::Center)
             .into(),
         ),
-        kit::form::hint(crate::tr!("cui", "shortcut-menus-hint"), false),
+        prop_note(crate::tr!("cui", "shortcut-menus-hint"), false),
     ]
 }
 
-pub(super) fn element_id<'a>(id: &str) -> Element<'a, Message> {
+/// Whether the menu or right-click menu `alias` comes with OCS and the
+/// user changed it: Revert puts it back.
+fn menu_edited(ctx: &Ctx<'_>, alias: &str) -> bool {
+    let shipped = ctx.main.menu(alias).is_some() || ctx.main.shortcut_menu(alias).is_some();
+    shipped && (ctx.user.menu(alias).is_some() || ctx.user.shortcut_menu(alias).is_some())
+}
+
+pub(super) fn element_id<'a>(id: &str) -> Prop<'a> {
     read_only(crate::tr!("cui", "prop-element-id"), id)
 }
 
 /// Where a command is used: each place by its name and kind; a double
 /// click on one opens it on its page, its item picked.
-fn used_in<'a>(ctx: &Ctx<'a>, id: &str) -> Element<'a, Message> {
+fn used_in<'a>(ctx: &Ctx<'a>, id: &str) -> Prop<'a> {
     use crate::ui::cui::command::{uses_of, PlaceAt, PlaceKind};
     use crate::ui::cui::ribbon::Part;
     let places = uses_of(ctx.cui, id);
@@ -594,7 +692,7 @@ fn used_in<'a>(ctx: &Ctx<'a>, id: &str) -> Element<'a, Message> {
             place_chip(label, target)
         })
         .collect();
-    kit::form::row(
+    prop_row(
         crate::tr!("cui", "used-in"),
         iced::widget::container(
             iced::widget::Row::with_children(chips)
@@ -636,21 +734,22 @@ fn place_chip<'a>(label: String, target: TreeTarget) -> Element<'a, Message> {
         .into()
 }
 
-pub(super) fn read_only<'a>(name: String, value: &str) -> Element<'a, Message> {
-    kit::form::row(
+/// A property shown, not edited: its value in muted text.
+pub(super) fn read_only<'a>(name: String, value: &str) -> Prop<'a> {
+    prop_row(
         name,
-        text_input("", value)
-            .size(ui_text::UI)
-            .padding([2, 6])
-            .style(field_style)
+        text(value.to_string())
+            .size(13)
+            .color(pl::MUTED())
+            .wrapping(iced::widget::text::Wrapping::WordOrGlyph)
             .into(),
     )
 }
 
-fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
+fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Prop<'a>> {
     use crate::ui::cui::MenuItem;
     let Some(path) = ctx.state.menu.as_ref() else {
-        return vec![kit::form::hint(crate::tr!("cui", "pick-menu"), false)];
+        return vec![prop_note(crate::tr!("cui", "pick-menu"), false)];
     };
     if path.1.is_empty() {
         let Some(menu) = ctx.cui.menu(&path.0) else {
@@ -661,14 +760,17 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
             .menu(&path.0)
             .is_none_or(|m| m.title != menu.title);
         return vec![
-            kit::form::section(crate::tr!("cui", "menu-props")),
+            prop_head_edited(
+                crate::tr!("cui", "menu-props"),
+                menu_edited(ctx, &menu.alias).then(|| msg(Msg::Revert)),
+            ),
             element_id(&menu.alias),
-            kit::form::row_marked(
+            prop_marked(
                 crate::tr!("cui", "prop-title"),
                 field(&menu.title, Msg::MenuTitle),
                 changed,
             ),
-            kit::form::hint(crate::tr!("cui", "mnemonic-hint"), false),
+            prop_note(crate::tr!("cui", "mnemonic-hint"), false),
         ];
     }
     let then = crate::ui::cui::edit::menu_entry(ctx.applied, path);
@@ -679,30 +781,30 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
                 _ => None,
             };
             let mut out = vec![
-                kit::form::section(crate::tr!("cui", "menu-item-props")),
-                kit::form::row_marked(
+                prop_head(crate::tr!("cui", "menu-item-props")),
+                prop_marked(
                     crate::tr!("cui", "prop-label"),
                     field(&tool.label, Msg::Label),
                     was.is_none_or(|was| was.label != tool.label),
                 ),
-                kit::form::hint(crate::tr!("cui", "mnemonic-hint"), false),
+                prop_note(crate::tr!("cui", "mnemonic-hint"), false),
             ];
             out.extend(command_props(ctx, &tool.cmd, &instant_field));
             out
         }
         Some(MenuItem::Sub(sub)) => vec![
-            kit::form::section(crate::tr!("cui", "menu-props")),
+            prop_head(crate::tr!("cui", "menu-props")),
             element_id(&sub.alias),
-            kit::form::row_marked(
+            prop_marked(
                 crate::tr!("cui", "prop-title"),
                 field(&sub.title, Msg::MenuTitle),
                 !matches!(then, Some(MenuItem::Sub(was)) if was.title == sub.title),
             ),
         ],
         Some(MenuItem::Separator) => {
-            vec![kit::form::hint(crate::tr!("cui", "separator-hint"), false)]
+            vec![prop_note(crate::tr!("cui", "separator-hint"), false)]
         }
-        Some(MenuItem::Kept(_)) => vec![kit::form::hint(crate::tr!("cui", "kept-hint"), false)],
+        Some(MenuItem::Kept(_)) => vec![prop_note(crate::tr!("cui", "kept-hint"), false)],
         None => Vec::new(),
     }
 }

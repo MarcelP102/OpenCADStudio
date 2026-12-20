@@ -6,13 +6,14 @@
 use iced::widget::{button, column, container, row, scrollable, text, text_input, Space};
 use iced::{Background, Border, Element, Length, Theme};
 
+use super::look;
 use super::{msg, Msg};
 use crate::ui::cui::{abbrev, Image};
 use crate::ui::kit;
 use crate::ui::message::Message;
 use crate::ui::style::chrome;
-use crate::ui::style::form::field_style;
 use crate::ui::style::kit_metrics as km;
+use crate::ui::style::panel_look::input_style as field_style;
 use crate::ui::style::text as ui_text;
 
 /// The window's width, its body's height, and the grid's cells.
@@ -268,13 +269,13 @@ pub fn view<'a>(draft: &PicDraft) -> Element<'a, Message> {
     .spacing(km::FORM_ROW_GAP)
     .height(Length::Fixed(BODY_H));
     let ready = draft.images().is_some();
-    kit::form::popover_w(
+    look::popover(
         crate::tr!("cui", "pic-title"),
         edit(PicEdit::Cancel),
         kit::form::rows(vec![content.into()]),
-        Some(kit::form::footer(vec![
-            kit::form::button_enabled(crate::tr!("cui", "ok"), edit(PicEdit::Ok), ready),
-            kit::form::button(crate::tr!("cui", "cancel"), edit(PicEdit::Cancel)),
+        Some(look::footer(vec![
+            look::btn_if(crate::tr!("cui", "ok"), edit(PicEdit::Ok), ready),
+            look::btn(crate::tr!("cui", "cancel"), edit(PicEdit::Cancel)),
         ])),
         PICTURE_W,
         Some(msg(Msg::DialogGrab)),
@@ -411,14 +412,14 @@ fn file_row<'a>(file: &str, large: bool) -> Element<'a, Message> {
         preview,
         text_input("", file)
             .size(ui_text::UI)
-            .padding([2, 6])
+            .padding([5, 8])
             .style(field_style)
             .width(Length::Fill),
     ]
     .spacing(km::FORM_BUTTON_GAP)
     .align_y(iced::Center);
     if !cfg!(target_arch = "wasm32") {
-        line = line.push(kit::form::button("…", edit(PicEdit::Browse(large))));
+        line = line.push(look::button("…", edit(PicEdit::Browse(large))));
     }
     line.into()
 }
@@ -441,7 +442,7 @@ fn text_view<'a>(draft: &PicDraft) -> Element<'a, Message> {
             text_input("", &draft.text)
                 .on_input(|t| edit(PicEdit::Text(t)))
                 .size(ui_text::UI)
-                .padding([2, 6])
+                .padding([5, 8])
                 .style(field_style)
                 .into(),
         ),

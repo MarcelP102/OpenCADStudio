@@ -622,9 +622,19 @@ pub fn icon_button<'a, M: Clone + 'a>(
     tip: impl Into<String>,
     m: Option<M>,
 ) -> Element<'a, M> {
+    icon_button_tinted(icon, tip, m, TEXT())
+}
+
+/// [`icon_button`] whose icon is `color` while enabled (red for delete).
+pub fn icon_button_tinted<'a, M: Clone + 'a>(
+    icon: &'static [u8],
+    tip: impl Into<String>,
+    m: Option<M>,
+    color: Color,
+) -> Element<'a, M> {
     let on = m.is_some();
     let b = button(
-        container(ui_icon(icon, 16.0, if on { TEXT() } else { DISABLED() }))
+        container(ui_icon(icon, 16.0, if on { color } else { DISABLED() }))
             .center_x(26)
             .center_y(26),
     )
@@ -725,6 +735,236 @@ pub fn rail<'a, M: 'a>(
         .padding([18, 12])
         .style(sidebar)
         .into()
+}
+
+/// The column of pages on the left in groups: each group's caption in small
+/// capitals over its pages, then at the bottom, under a line, `bottom`
+/// (text items such as [`nav_text_item`]).
+pub fn rail_grouped<'a, M: 'a>(
+    groups: Vec<(String, Vec<Element<'a, M>>)>,
+    bottom: Vec<Element<'a, M>>,
+) -> Element<'a, M> {
+    let mut body = column![].spacing(4);
+    for (index, (caption, pages)) in groups.into_iter().enumerate() {
+        let top = if index == 0 { 0.0 } else { 14.0 };
+        body = body.push(
+            container(text(caption.to_uppercase()).size(11).color(FAINT())).padding(
+                iced::Padding {
+                    top,
+                    bottom: 4.0,
+                    left: 10.0,
+                    right: 10.0,
+                },
+            ),
+        );
+        body = body.push(
+            pages
+                .into_iter()
+                .fold(column![].spacing(2), |col, p| col.push(p)),
+        );
+    }
+    let mut foot = column![].spacing(2);
+    for item in bottom {
+        foot = foot.push(item);
+    }
+    container(
+        column![
+            body,
+            Space::new().height(Length::Fill),
+            container(Space::new().height(1))
+                .width(Length::Fill)
+                .style(|_: &Theme| fill(DIVIDER())),
+            foot,
+        ]
+        .spacing(8)
+        .height(Length::Fill),
+    )
+    .width(Length::Fixed(RAIL_W))
+    .height(Length::Fill)
+    .padding([18, 12])
+    .style(sidebar)
+    .into()
+}
+
+/// A muted text row at the foot of the rail (a link to another window),
+/// with an icon and, when there is one, a badge on the right.
+pub fn nav_text_item<'a, M: Clone + 'a>(
+    icon: &'static [u8],
+    label: impl IntoFragment<'a>,
+    badge: Option<String>,
+    m: M,
+) -> Element<'a, M> {
+    let mut line = row![
+        ui_icon(icon, 15.0, MUTED()),
+        text(label).size(13).color(MUTED()),
+        Space::new().width(Length::Fill),
+    ]
+    .spacing(10)
+    .align_y(Alignment::Center);
+    if let Some(badge) = badge {
+        line = line.push(
+            container(text(badge).size(11).color(ON_ACCENT()))
+                .padding([1, 7])
+                .style(|_: &Theme| container::Style {
+                    border: Border {
+                        radius: 9.0.into(),
+                        ..Default::default()
+                    },
+                    ..fill(ACCENT())
+                }),
+        );
+    }
+    button(line)
+        .width(Length::Fill)
+        .padding([7, 11])
+        .on_press(m)
+        .style(|_, st| row_style(false, st))
+        .into()
+}
+
+/// The small tag beside a card's heading that says it was changed
+/// ("edited"), with a revert button inside when it can be put back.
+pub fn tag_pill<'a, M: Clone + 'a>(
+    label: impl IntoFragment<'a>,
+    revert: Option<(String, M)>,
+) -> Element<'a, M> {
+    let mut line = row![text(label).size(11).color(ACCENT())]
+        .spacing(4)
+        .align_y(Alignment::Center);
+    if let Some((tip, m)) = revert {
+        let undo = button(ui_icon(art::ROTATE, 11.0, ACCENT()))
+            .padding(1)
+            .on_press(m)
+            .style(|_, st| button::Style {
+                background: matches!(st, button::Status::Hovered | button::Status::Pressed)
+                    .then_some(Background::Color(Color { a: 0.2, ..ACCENT() })),
+                border: Border {
+                    radius: 4.0.into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+        line = line.push(tooltip(undo, tip_box(tip), tooltip::Position::Top).gap(4));
+    }
+    container(line)
+        .padding([1, 7])
+        .style(|_: &Theme| container::Style {
+            background: Some(Background::Color(Color { a: 0.12, ..ACCENT() })),
+            border: Border {
+                color: Color { a: 0.4, ..ACCENT() },
+                width: 1.0,
+                radius: 10.0.into(),
+            },
+            ..Default::default()
+        })
+        .into()
+}
+
+/// A search without a frame as the first row of a well: the magnifier, the
+/// field and a thin line under them. `submit` is what Enter sends.
+pub fn search_row<'a, M: Clone + 'a>(
+    placeholder: &str,
+    value: &str,
+    on: impl Fn(String) -> M + 'a,
+    submit: Option<M>,
+) -> Element<'a, M> {
+    let mut field = text_input(placeholder, value)
+        .on_input(on)
+        .size(13)
+        .padding(SEARCH_PADDING)
+        .style(|theme: &Theme, status| text_input::Style {
+            background: Background::Color(Color::TRANSPARENT),
+            border: Border::default(),
+            ..input_style(theme, status)
+        });
+    if let Some(submit) = submit {
+        field = field.on_submit(submit);
+    }
+    column![
+        search_around(field.into()),
+        container(Space::new().height(1))
+            .width(Length::Fill)
+            .style(|_: &Theme| fill(DIVIDER())),
+    ]
+    .into()
+}
+
+/// A well of a fixed `height` that scrolls its content both ways inside
+/// it: the Customize preview, which never moves the page.
+pub fn preview_well<'a, M: 'a>(content: impl Into<Element<'a, M>>, height: f32) -> Element<'a, M> {
+    let bar = thin_bar();
+    container(
+        iced::widget::scrollable(container(content).padding(10))
+            .direction(iced::widget::scrollable::Direction::Both {
+                vertical: bar,
+                horizontal: bar,
+            })
+            .style(scroll_style)
+            .width(Length::Fill)
+            .height(Length::Fill),
+    )
+    .padding(4)
+    .width(Length::Fill)
+    .height(Length::Fixed(height))
+    .style(well_style)
+    .into()
+}
+
+/// Rows that scroll inside a [`page_card`], the bar in its own lane.
+pub fn card_list<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Element<'a, M> {
+    iced::widget::scrollable(container(content).padding(iced::Padding {
+        top: 4.0,
+        bottom: 4.0,
+        left: 6.0,
+        right: 12.0,
+    }))
+    .direction(iced::widget::scrollable::Direction::Vertical(thin_bar()))
+    .style(scroll_style)
+    .height(Length::Fill)
+    .into()
+}
+
+/// A page that is one card as high as there is room: its heading with the
+/// page's buttons on the right, then in the card the search row, the
+/// column captions, the rows (scrolling, see [`card_list`]) and a foot
+/// (problems, a count).
+pub fn page_card<'a, M: 'a>(
+    heading: impl IntoFragment<'a>,
+    buttons: Vec<Element<'a, M>>,
+    search: Element<'a, M>,
+    captions: Element<'a, M>,
+    rows: Element<'a, M>,
+    foot: Element<'a, M>,
+) -> Element<'a, M> {
+    let head = buttons.into_iter().fold(
+        row![
+            text(heading).size(13).color(MUTED()),
+            Space::new().width(Length::Fill)
+        ]
+        .spacing(2)
+        .align_y(Alignment::Center),
+        |line, button| line.push(button),
+    );
+    let body = column![
+        search,
+        container(captions).padding([8, 6]),
+        container(Space::new().height(1))
+            .width(Length::Fill)
+            .style(|_: &Theme| fill(DIVIDER())),
+        rows,
+        container(foot).padding([8, 16]),
+    ]
+    .height(Length::Fill);
+    column![
+        container(head).padding([0, 4]).height(Length::Fixed(28.0)),
+        container(body)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(card_style),
+    ]
+    .spacing(8)
+    .height(Length::Fill)
+    .into()
 }
 
 /// The page's title over its one-line hint.

@@ -3,9 +3,10 @@
 //! preview. The panels that come with OCS are listed greyed: they can be
 //! duplicated or copied, not changed.
 
-use iced::widget::{column, container, text_input, Space};
+use iced::widget::{text_input, Space};
 use iced::Element;
 
+use super::props::{prop_head, prop_head_edited, prop_note, prop_row, Prop};
 use super::{msg, Ctx, Msg, Node, TreeTarget};
 use crate::ui::cui::ribbon::{
     row_at, ButtonStyle, ContextRule, PanelItem, PanelRow, Part, RibbonPanelDef, SplitEntry,
@@ -16,7 +17,7 @@ use crate::ui::dropdown_list::DropdownList;
 use crate::ui::kit;
 use crate::ui::kit::menu::Item;
 use crate::ui::message::Message;
-use crate::ui::style::form::field_style;
+use crate::ui::style::panel_look as pl;
 
 /// An edit on the Ribbon tab.
 #[derive(Clone, Debug)]
@@ -640,9 +641,9 @@ fn field<'a>(ctx: &Ctx<'a>, which: Field, value: &str) -> Element<'a, Message> {
     text_input("", shown)
         .on_input(move |s| edit(RibbonEdit::Draft(which, s)))
         .on_submit(edit(RibbonEdit::Commit))
-        .size(12)
-        .padding([2, 6])
-        .style(field_style)
+        .size(13)
+        .padding(super::props::FIELD_PAD)
+        .style(pl::input_style)
         .into()
 }
 
@@ -683,17 +684,17 @@ fn tab_panel_props<'a>(
     ctx: &Ctx<'a>,
     tab: &crate::ui::cui::ribbon::RibbonTabDef,
     alias: &str,
-) -> Vec<Element<'a, Message>> {
+) -> Vec<Prop<'a>> {
     use crate::ui::cui::ribbon::Collapse;
     let mut out = vec![
-        kit::form::section(crate::tr!("cui", "panel-ref-props")),
+        prop_head(crate::tr!("cui", "panel-ref-props")),
         super::props::element_id(alias),
     ];
     let options = Collapse::ALL
         .into_iter()
         .map(|how| (how, collapse_name(how)))
         .collect();
-    out.push(kit::form::row(
+    out.push(prop_row(
         crate::tr!("cui", "prop-collapse"),
         select(
             ctx,
@@ -730,12 +731,12 @@ pub fn collapse_name(how: crate::ui::cui::ribbon::Collapse) -> String {
     }
 }
 
-fn style_select<'a>(ctx: &Ctx<'a>, current: ButtonStyle) -> Element<'a, Message> {
+fn style_select<'a>(ctx: &Ctx<'a>, current: ButtonStyle) -> Prop<'a> {
     let styles = ButtonStyle::ALL
         .into_iter()
         .map(|style| (style, style_name(style)))
         .collect();
-    kit::form::row(
+    prop_row(
         crate::tr!("cui", "button-style"),
         select(ctx, "button-style", current, styles, RibbonEdit::Style),
     )
@@ -744,16 +745,16 @@ fn style_select<'a>(ctx: &Ctx<'a>, current: ButtonStyle) -> Element<'a, Message>
 /// The properties of a tool of a split button's list.
 /// A button's own label, then its command's properties, each taking
 /// effect on Enter.
-fn tool_props<'a>(ctx: &Ctx<'a>, tool: &crate::ui::cui::Tool) -> Vec<Element<'a, Message>> {
+fn tool_props<'a>(ctx: &Ctx<'a>, tool: &crate::ui::cui::Tool) -> Vec<Prop<'a>> {
     use super::props::CmdField;
     let mut out = vec![
-        kit::form::section(crate::tr!("cui", "tool-props")),
-        kit::form::row(
+        prop_head(crate::tr!("cui", "tool-props")),
+        prop_row(
             crate::tr!("cui", "prop-label"),
             field(ctx, Field::ToolTitle, &tool.label),
         ),
-        kit::form::hint(crate::tr!("cui", "label-hint"), false),
-        kit::form::row(
+        prop_note(crate::tr!("cui", "label-hint"), false),
+        prop_row(
             crate::tr!("cui", "keytip"),
             field(ctx, Field::ItemKeyTip, &tool.keytip),
         ),
@@ -775,10 +776,7 @@ fn tool_props<'a>(ctx: &Ctx<'a>, tool: &crate::ui::cui::Tool) -> Vec<Element<'a,
 
 /// A split button's own picture, with "…" to pick it from the built-in
 /// icons or a file. Empty: its first tool's.
-fn split_picture<'a>(
-    ctx: &Ctx<'a>,
-    split: &crate::ui::cui::ribbon::SplitDef,
-) -> Element<'a, Message> {
+fn split_picture<'a>(ctx: &Ctx<'a>, split: &crate::ui::cui::ribbon::SplitDef) -> Prop<'a> {
     let shown = split
         .image
         .as_ref()
@@ -790,20 +788,19 @@ fn split_picture<'a>(
     };
     let mut open = super::picture::PicDraft::of(&split.id, split.image.as_ref(), None, None);
     open.split = Some((alias, path, index));
-    kit::form::row(
+    prop_row(
         crate::tr!("cui", "prop-image"),
         iced::widget::row![
             iced::widget::container(
                 text_input("", &shown)
-                    .size(12)
-                    .padding([2, 6])
-                    .style(field_style)
+                    .size(13)
+                    .padding(super::props::FIELD_PAD)
+                    .style(pl::input_style)
             )
             .width(iced::Length::Fill),
-            kit::form::button(
-                "…",
-                msg(Msg::Dialog(Some(super::Dialog::Picture(Box::new(open))))),
-            ),
+            super::props::more_button(msg(Msg::Dialog(Some(super::Dialog::Picture(Box::new(
+                open
+            )))))),
         ]
         .spacing(crate::ui::style::kit_metrics::FORM_BUTTON_GAP)
         .align_y(iced::alignment::Vertical::Center)
@@ -811,17 +808,17 @@ fn split_picture<'a>(
     )
 }
 
-fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message>> {
+fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Prop<'a>> {
     match item {
         PanelItem::Button { tool, style } => {
             let mut out = Vec::new();
             if let Some(state) = &tool.toggle {
-                out.push(kit::form::section(crate::tr!("cui", "toggle-props")));
-                out.push(kit::form::row(
+                out.push(prop_head(crate::tr!("cui", "toggle-props")));
+                out.push(prop_row(
                     crate::tr!("cui", "prop-diesel"),
                     field(ctx, Field::State, state),
                 ));
-                out.push(kit::form::hint(crate::tr!("cui", "toggle-hint"), false));
+                out.push(prop_note(crate::tr!("cui", "toggle-hint"), false));
             }
             out.push(style_select(ctx, *style));
             out.extend(tool_props(ctx, tool));
@@ -829,18 +826,18 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
         }
         PanelItem::Split(flyout) => {
             let mut out = vec![
-                kit::form::section(crate::tr!("cui", "flyout-props")),
+                prop_head(crate::tr!("cui", "flyout-props")),
                 style_select(ctx, flyout.style),
-                kit::form::row(
+                prop_row(
                     crate::tr!("cui", "prop-title"),
                     field(ctx, Field::ToolTitle, &flyout.title),
                 ),
-                kit::form::row(
+                prop_row(
                     crate::tr!("cui", "keytip"),
                     field(ctx, Field::ItemKeyTip, &flyout.keytip),
                 ),
                 split_picture(ctx, flyout),
-                kit::form::row(
+                prop_row(
                     crate::tr!("cui", "split-behavior"),
                     select(
                         ctx,
@@ -854,10 +851,7 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
                     ),
                 ),
             ];
-            out.push(kit::form::hint(
-                crate::tr!("cui", "flyout-tools-hint"),
-                false,
-            ));
+            out.push(prop_note(crate::tr!("cui", "flyout-tools-hint"), false));
             out
         }
         PanelItem::Control {
@@ -872,31 +866,31 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
                 .map(|k| (k, super::tree::control_name(k)))
                 .collect();
             let mut out = vec![
-                kit::form::section(crate::tr!("cui", "control-props")),
-                kit::form::row(
+                prop_head(crate::tr!("cui", "control-props")),
+                prop_row(
                     crate::tr!("cui", "prop-control"),
                     select(ctx, "ribbon-control", *kind, kinds, RibbonEdit::Control),
                 ),
-                kit::form::row(
+                prop_row(
                     crate::tr!("cui", "keytip"),
                     field(ctx, Field::ItemKeyTip, keytip),
                 ),
             ];
             // How wide the list may be; empty takes its own width.
             let number = |value: Option<u16>| value.map(|v| v.to_string()).unwrap_or_default();
-            out.push(kit::form::row(
+            out.push(prop_row(
                 crate::tr!("cui", "min-width"),
                 field(ctx, Field::MinWidth, &number(width.min)),
             ));
-            out.push(kit::form::row(
+            out.push(prop_row(
                 crate::tr!("cui", "max-width"),
                 field(ctx, Field::MaxWidth, &number(width.max)),
             ));
             out
         }
         PanelItem::SubPanel(sub) => vec![
-            kit::form::section(crate::tr!("cui", "sub-panel")),
-            kit::form::row(
+            prop_head(crate::tr!("cui", "sub-panel")),
+            prop_row(
                 crate::tr!("cui", "justify-top"),
                 select(
                     ctx,
@@ -909,10 +903,10 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Element<'a, Message
                     RibbonEdit::TopJustify,
                 ),
             ),
-            kit::form::hint(crate::tr!("cui", "sub-panel-hint"), false),
+            prop_note(crate::tr!("cui", "sub-panel-hint"), false),
         ],
-        PanelItem::Separator => vec![kit::form::hint(crate::tr!("cui", "separator-hint"), false)],
-        PanelItem::Kept(_) => vec![kit::form::hint(crate::tr!("cui", "kept-hint"), false)],
+        PanelItem::Separator => vec![prop_note(crate::tr!("cui", "separator-hint"), false)],
+        PanelItem::Kept(_) => vec![prop_note(crate::tr!("cui", "kept-hint"), false)],
     }
 }
 
@@ -931,45 +925,71 @@ fn picked_panel<'a>(ctx: &Ctx<'a>) -> Option<&'a RibbonPanelDef> {
     }
 }
 
-/// The preview of the picked panel, as the ribbon draws it.
+/// The preview of the picked row, as the ribbon draws it: a panel or a
+/// part of one shows that panel with its slide-out open; a tab, or a
+/// panel picked on a tab, shows the whole tab, its panels in a row.
 pub fn preview<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
-    let panel = picked_panel(ctx)?;
     let ribbon = ctx.ribbon?;
-    Some(
-        column![
-            kit::form::section(crate::tr!("cui", "panel-preview")),
-            container(ribbon.user_panel_preview(panel)).padding(4),
-        ]
-        .spacing(4)
-        .into(),
-    )
+    let tab = match ctx.state.ribbon_pick.as_ref()? {
+        TreeTarget::RibbonTab(alias) | TreeTarget::RibbonTabPanel(alias, _) => {
+            ctx.cui.ribbon_tab(alias)
+        }
+        _ => None,
+    };
+    if let Some(tab) = tab {
+        return Some(tab_preview(ctx, ribbon, tab));
+    }
+    Some(ribbon.user_panel_preview(picked_panel(ctx)?))
+}
+
+/// Tab `tab` as the ribbon draws it: each of its panels of the working
+/// copy, side by side.
+fn tab_preview<'a>(
+    ctx: &Ctx<'a>,
+    ribbon: &'a crate::ui::ribbon::Ribbon,
+    tab: &crate::ui::cui::ribbon::RibbonTabDef,
+) -> Element<'a, Message> {
+    let panels: Vec<Element<'a, Message>> = tab
+        .panels
+        .iter()
+        .filter_map(|alias| ctx.cui.ribbon_panel(alias))
+        .map(|panel| ribbon.user_panel_preview(panel))
+        .collect();
+    iced::widget::Row::with_children(panels)
+        .align_y(iced::Alignment::Start)
+        .into()
 }
 
 /// The properties of the picked row on the Ribbon tab.
-pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
+pub(super) fn props<'a>(ctx: &Ctx<'a>) -> Vec<Prop<'a>> {
     let mut out = Vec::new();
     let Some(picked) = ctx.state.ribbon_pick.as_ref() else {
-        out.push(kit::form::hint(crate::tr!("cui", "pick-ribbon"), false));
+        out.push(prop_note(crate::tr!("cui", "pick-ribbon"), false));
         return out;
     };
     match picked {
         TreeTarget::RibbonTab(alias) => {
             if let Some(tab) = ctx.cui.ribbon_tab(alias) {
-                out.push(kit::form::section(crate::tr!("cui", "tab-props")));
+                let edited = ctx.below_user.ribbon_tab(alias).is_some()
+                    && ctx.user.ribbon_tab(alias).is_some();
+                out.push(prop_head_edited(
+                    crate::tr!("cui", "tab-props"),
+                    edited.then(|| edit(RibbonEdit::Revert)),
+                ));
                 out.push(super::props::element_id(&tab.alias));
-                out.push(kit::form::row(
+                out.push(prop_row(
                     crate::tr!("cui", "prop-label"),
                     field(ctx, Field::Title, &tab.title),
                 ));
-                out.push(kit::form::row(
+                out.push(prop_row(
                     crate::tr!("cui", "prop-title"),
                     field(ctx, Field::TreeName, tab.tree_title()),
                 ));
-                out.push(kit::form::row(
+                out.push(prop_row(
                     crate::tr!("cui", "keytip"),
                     field(ctx, Field::KeyTip, &tab.keytip),
                 ));
-                out.push(kit::form::hint(crate::tr!("cui", "tab-hint"), false));
+                out.push(prop_note(crate::tr!("cui", "tab-hint"), false));
             }
         }
         TreeTarget::RibbonTabPanel(tab, index) => {
@@ -978,24 +998,29 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
                     out.extend(tab_panel_props(ctx, tab, alias));
                 }
             }
-            out.push(kit::form::hint(crate::tr!("cui", "tab-panel-hint"), false));
+            out.push(prop_note(crate::tr!("cui", "tab-panel-hint"), false));
         }
         TreeTarget::TabRule(_) | TreeTarget::TabRuleTab(..) => {
-            out.push(kit::form::hint(crate::tr!("cui", "states-hint"), false));
+            out.push(prop_note(crate::tr!("cui", "states-hint"), false));
         }
         TreeTarget::RibbonPanel(alias) => {
             if let Some(panel) = ctx.cui.ribbon_panel(alias) {
-                out.push(kit::form::section(crate::tr!("cui", "panel-props")));
+                let edited = ctx.below_user.ribbon_panel(alias).is_some()
+                    && ctx.user.ribbon_panel(alias).is_some();
+                out.push(prop_head_edited(
+                    crate::tr!("cui", "panel-props"),
+                    edited.then(|| edit(RibbonEdit::Revert)),
+                ));
                 out.push(super::props::element_id(&panel.alias));
-                out.push(kit::form::row(
+                out.push(prop_row(
                     crate::tr!("cui", "prop-label"),
                     field(ctx, Field::Title, &panel.title),
                 ));
-                out.push(kit::form::row(
+                out.push(prop_row(
                     crate::tr!("cui", "prop-title"),
                     field(ctx, Field::TreeName, panel.tree_title()),
                 ));
-                out.push(kit::form::row(
+                out.push(prop_row(
                     crate::tr!("cui", "keytip"),
                     field(ctx, Field::KeyTip, &panel.keytip),
                 ));
@@ -1007,8 +1032,8 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
             };
             match part {
                 Part::Launcher => {
-                    out.push(kit::form::section(crate::tr!("cui", "launcher")));
-                    out.push(kit::form::row(
+                    out.push(prop_head(crate::tr!("cui", "launcher")));
+                    out.push(prop_row(
                         crate::tr!("cui", "launcher-command"),
                         field(
                             ctx,
@@ -1016,15 +1041,13 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
                             panel.launcher.as_deref().unwrap_or(""),
                         ),
                     ));
-                    out.push(kit::form::row(
+                    out.push(prop_row(
                         crate::tr!("cui", "keytip"),
                         field(ctx, Field::LauncherKeyTip, &panel.launcher_keytip),
                     ));
                 }
-                Part::Slideout => {
-                    out.push(kit::form::hint(crate::tr!("cui", "slideout-hint"), false))
-                }
-                Part::Row(_) => out.push(kit::form::hint(crate::tr!("cui", "row-hint"), false)),
+                Part::Slideout => out.push(prop_note(crate::tr!("cui", "slideout-hint"), false)),
+                Part::Row(_) => out.push(prop_note(crate::tr!("cui", "row-hint"), false)),
                 Part::Item(path, index) => {
                     if let Some(item) =
                         row_at(&panel.rows, path).and_then(|row| row.items.get(*index))
@@ -1041,14 +1064,14 @@ pub fn props<'a>(ctx: &Ctx<'a>) -> Vec<Element<'a, Message>> {
                     match entry {
                         Some(SplitEntry::Tool(tool)) => out.extend(tool_props(ctx, &tool)),
                         Some(SplitEntry::Separator) => {
-                            out.push(kit::form::hint(crate::tr!("cui", "separator-hint"), false))
+                            out.push(prop_note(crate::tr!("cui", "separator-hint"), false))
                         }
                         None => {}
                     }
                 }
             }
         }
-        _ => out.push(kit::form::hint(crate::tr!("cui", "pick-ribbon"), false)),
+        _ => out.push(prop_note(crate::tr!("cui", "pick-ribbon"), false)),
     }
     out
 }

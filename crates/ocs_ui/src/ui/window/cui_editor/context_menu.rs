@@ -10,12 +10,13 @@ use std::collections::BTreeSet;
 use iced::widget::{column, scrollable, text_input};
 use iced::{Element, Length};
 
+use super::look;
 use super::{msg, Ctx, Msg};
 use crate::ui::cui::shortcut::{self, object_alias, OBJECT_KINDS};
 use crate::ui::kit;
 use crate::ui::message::Message;
-use crate::ui::style::form::field_style;
 use crate::ui::style::kit_metrics as km;
+use crate::ui::style::panel_look::input_style as field_style;
 use crate::ui::style::text as ui_text;
 
 /// The window's working copy.
@@ -266,22 +267,22 @@ fn main_view<'a>(draft: &CtxDraft) -> Element<'a, Message> {
         .collect();
     let mut buttons = if draft.entities {
         vec![
-            kit::form::button(
+            look::button(
                 crate::tr!("cui", "ctx-add-entities"),
                 edit(CtxEdit::AddEntities),
             ),
-            kit::form::button(
+            look::button(
                 crate::tr!("cui", "ctx-add-custom"),
                 edit(CtxEdit::AddCustom),
             ),
         ]
     } else {
-        vec![kit::form::button(
+        vec![look::button(
             crate::tr!("cui", "ctx-add-context"),
             edit(CtxEdit::AddFixed),
         )]
     };
-    buttons.push(kit::form::button_enabled(
+    buttons.push(look::button_if(
         crate::tr!("cui", "ctx-remove"),
         edit(CtxEdit::Remove),
         draft.picked.is_some(),
@@ -309,7 +310,7 @@ fn main_view<'a>(draft: &CtxDraft) -> Element<'a, Message> {
             text_input("", &draft.title)
                 .on_input(|t| edit(CtxEdit::Title(t)))
                 .size(ui_text::UI)
-                .padding([2, 6])
+                .padding([5, 8])
                 .style(field_style)
                 .into(),
         ));
@@ -324,13 +325,13 @@ fn main_view<'a>(draft: &CtxDraft) -> Element<'a, Message> {
     } else {
         Message::Noop
     };
-    kit::form::popover_w(
+    look::popover(
         heading,
         msg(Msg::Dialog(None)),
         kit::form::rows(parts),
-        Some(kit::form::footer(vec![
-            kit::form::button_enabled(crate::tr!("cui", "ok"), ok, draft.ready()),
-            kit::form::button(crate::tr!("cui", "cancel"), msg(Msg::Dialog(None))),
+        Some(look::footer(vec![
+            look::btn_if(crate::tr!("cui", "ok"), ok, draft.ready()),
+            look::btn(crate::tr!("cui", "cancel"), msg(Msg::Dialog(None))),
         ])),
         km::FORM_W,
         Some(msg(Msg::DialogGrab)),
@@ -397,7 +398,7 @@ fn add_view<'a>(add: &CtxAdd) -> Element<'a, Message> {
                         .on_input(|t| edit(CtxEdit::Custom(t)))
                         .on_submit(edit(CtxEdit::AddOk))
                         .size(ui_text::UI)
-                        .padding([2, 6])
+                        .padding([5, 8])
                         .style(field_style)
                         .into(),
                 ),
@@ -406,13 +407,13 @@ fn add_view<'a>(add: &CtxAdd) -> Element<'a, Message> {
         ),
     };
     let ready = !added(add).is_empty();
-    kit::form::popover_w(
+    look::popover(
         heading,
         edit(CtxEdit::AddBack),
         kit::form::rows(parts),
-        Some(kit::form::footer(vec![
-            kit::form::button_enabled(crate::tr!("cui", "ok"), edit(CtxEdit::AddOk), ready),
-            kit::form::button(crate::tr!("cui", "cancel"), edit(CtxEdit::AddBack)),
+        Some(look::footer(vec![
+            look::btn_if(crate::tr!("cui", "ok"), edit(CtxEdit::AddOk), ready),
+            look::btn(crate::tr!("cui", "cancel"), edit(CtxEdit::AddBack)),
         ])),
         km::FORM_W,
         Some(msg(Msg::DialogGrab)),
