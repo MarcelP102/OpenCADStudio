@@ -1555,6 +1555,11 @@ impl OpenCADStudio {
                             crate::ui::window::cui_editor::TreeTarget::RibbonPanel(alias),
                         ),
                     ));
+                    // Picked as a press on its row would, but no button is
+                    // down: no drag starts.
+                    if let Some(state) = self.cui_editor.as_mut() {
+                        state.drag = None;
+                    }
                 }
                 task
             }
