@@ -244,8 +244,24 @@ pub(super) fn drag_look(drag: Option<&Drag>, target: &TreeTarget) -> Option<bool
     })
 }
 
+/// A control's picture in the trees and the Available tools list.
+pub(super) fn control_icon<'a>() -> Element<'a, Message> {
+    crate::ui::icons::tool(
+        include_bytes!("../../../../../../assets/icons/ui/cui_control.svg"),
+        crate::ui::style::kit_metrics::ROW_ICON,
+    )
+}
+
+/// A ribbon panel's picture in the trees.
+pub(super) fn panel_icon<'a>() -> Element<'a, Message> {
+    crate::ui::icons::tool(
+        include_bytes!("../../../../../../assets/icons/ui/cui_panel.svg"),
+        crate::ui::style::kit_metrics::ROW_ICON,
+    )
+}
+
 /// An item's picture in the tree: a tool's icon, a flyout's face (its own
-/// picture, else its toolbar's first tool), else a blank.
+/// picture, else its toolbar's first tool), a control's, else a blank.
 fn item_icon<'a>(cui: &CuiFile, item: &ToolbarItem) -> Element<'a, Message> {
     use crate::ui::toolbars::button::{flyout_face, tool_picture};
     let km = crate::ui::style::kit_metrics::ROW_ICON;
@@ -253,6 +269,7 @@ fn item_icon<'a>(cui: &CuiFile, item: &ToolbarItem) -> Element<'a, Message> {
         ToolbarItem::Tool(tool) => Some(tool_picture(tool, None)),
         ToolbarItem::Flyout(flyout) => flyout_face(cui, flyout, &Default::default())
             .map(|tool| tool_picture(tool, flyout.own_icon.as_ref())),
+        ToolbarItem::Control(..) => return control_icon(),
         _ => None,
     };
     match picture {

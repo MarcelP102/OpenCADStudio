@@ -461,6 +461,7 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 .row(super::tree::control_name(*kind))
                 .depth(2)
                 .caret_room()
+                .icon(super::tree::control_icon())
                 .active(ctx.active)
                 .on_press(msg(Msg::DragControl(*kind)))
                 .view(),

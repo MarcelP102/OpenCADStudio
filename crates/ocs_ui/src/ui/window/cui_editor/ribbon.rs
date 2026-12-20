@@ -236,6 +236,7 @@ fn item_icon<'a>(item: &PanelItem) -> Element<'a, Message> {
     let tool = match item {
         PanelItem::Button { tool, .. } => Some(tool),
         PanelItem::Split(flyout) => flyout.tools.first(),
+        PanelItem::Control { .. } => return super::tree::control_icon(),
         _ => None,
     };
     match tool {
@@ -409,6 +410,7 @@ pub fn tree_rows<'a>(
                     out.push(super::tree::drop_target(
                         ctx,
                         row_line(ctx, label, 3, target.clone())
+                            .icon(super::tree::panel_icon())
                             .on_double_click(reveal)
                             .view(),
                         target,
@@ -429,6 +431,7 @@ pub fn tree_rows<'a>(
                         2,
                         target.clone(),
                     )
+                    .icon(super::tree::panel_icon())
                     .fold(open, edit(RibbonEdit::Fold(key)))
                     .view(),
                     target,
