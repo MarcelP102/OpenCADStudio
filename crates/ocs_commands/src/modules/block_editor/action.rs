@@ -26,6 +26,7 @@ pub struct ActionCommand {
     parameter: Option<Handle>,
     xy_key_point: Option<XyKeyPoint>,
     targets: Vec<Handle>,
+    stretch_members: std::collections::HashSet<Handle>,
     selecting: bool,
     choosing_rotation: bool,
     rotate_only: Vec<Handle>,
@@ -72,6 +73,15 @@ impl ActionCommand {
             parameter: None,
             xy_key_point: None,
             targets: vec![],
+            stretch_members: doc.block_records.iter()
+                .find(|record| record.handle == definition)
+                .filter(|_| matches!(kind, None | Some(Kind::Stretch)))
+                .into_iter()
+                .flat_map(|record| record.entity_handles.iter().copied())
+                .filter(|&h| doc.get_entity(h).is_some_and(|e| {
+                    e.common().owner_handle == definition && actions::supported_for(Kind::Stretch, e)
+                }))
+                .collect(),
             selecting: false,
             choosing_rotation: false,
             rotate_only: vec![],
@@ -109,7 +119,7 @@ impl ActionCommand {
     }
     fn target_source(&self) -> Option<(Kind, i32)> {
         let kind = self.kind?;
-        if !matches!(kind, Kind::Move | Kind::Flip) {
+        if !matches!(kind, Kind::Move | Kind::Flip | Kind::Stretch) {
             return None;
         }
         let source = self
@@ -295,11 +305,15 @@ impl CadCommand for ActionCommand {
     fn prompt(&self) -> String {
         if let Some(multiplier) = self.override_input {
             return if multiplier {
-                crate::tf!("BACTION  Enter distance multiplier <{}>:", self.multiplier).into_owned()
+                crate::tf!(
+                    "BACTION  Enter distance multiplier <{}>:",
+                    crate::entities::prompt_values::decimal(self.multiplier)
+                )
+                .into_owned()
             } else {
                 crate::tf!(
-                    "BACTION  Enter angle offset in degrees <{}>:",
-                    self.angle_offset.to_degrees()
+                    "BACTION  Enter angle offset <{}>:",
+                    crate::entities::prompt_values::angle(self.angle_offset)
                 )
                 .into_owned()
             };
@@ -844,7 +858,12 @@ impl crate::command::SelectionGathering for ActionCommand {
     fn is_selection_gathering(&self) -> bool {
         self.selecting
     }
-    fn on_selection_complete(&mut self, handles: Vec<Handle>) -> CmdResult {
+    fn on_selection_complete(&mut self, mut handles: Vec<Handle>) -> CmdResult {
+        // A crossing window can include unsupported objects or geometry outside
+        // the definition. Don't let those invalidate the entire set at placement.
+        if self.kind == Some(Kind::Stretch) {
+            handles.retain(|h| self.stretch_members.contains(h));
+        }
         // The host calls this after every pick/window/removal, not just Enter.
         // Retain the current set while the user gathers additional objects.
         if self.choosing_rotation {
@@ -1117,6 +1136,22 @@ impl crate::command::CursorConstraint for TestParameterCommand {
             actions::v(input.to_world.apply(actions::native(input.frame.base))),
         ))
     }
+    /// ORTHO and polar act from the grip, or from the center of a rotation.
+    fn drafting_base(&self) -> Option<DVec3> {
+        let input = self.grip_input.as_ref()?;
+        if let Some(center) = self.rotation_center() {
+            return Some(center);
+        }
+        let (base, end) = (input.frame.base, input.frame.end);
+        let key = match input.role {
+            _ if input.point => end,
+            0 => base,
+            2 => DVec3::new(end.x, base.y, base.z),
+            3 => DVec3::new(base.x, end.y, base.z),
+            _ => end,
+        };
+        Some(actions::v(input.to_world.apply(actions::native(key + input.offset))))
+    }
 }
 
 impl crate::command::BlockParameterTest for TestParameterCommand {
@@ -1223,6 +1258,44 @@ pub(super) fn polygon_preview(
 mod typed_unit_tests {
     use super::*;
 
+    #[test]
+    fn stretch_keeps_only_definition_geometry_before_marker_placement() {
+        use crate::command::SelectionGathering;
+        use document::{entities::Line, EntityType};
+        let mut doc = Document::new();
+        let mut record = document::tables::BlockRecord::new("PART");
+        record.handle = doc.allocate_handle();
+        let definition = record.handle;
+        doc.block_records.add(record).unwrap();
+        let mut line = Line::new();
+        line.common.owner_handle = definition;
+        let member = doc.add_entity(EntityType::Line(line)).unwrap();
+        let outside = doc.add_entity(EntityType::Line(Line::new())).unwrap();
+        let mut polyline = document::entities::Polyline3D::from_points(vec![
+            document::types::Vector3::ZERO,
+            document::types::Vector3::new(1., 1., 3.),
+        ]);
+        polyline.common.owner_handle = definition;
+        let elevated = doc.add_entity(EntityType::Polyline3D(polyline)).unwrap();
+        let mut cmd = ActionCommand::new(1, definition, Some(Kind::Stretch), &doc);
+        cmd.parameter = Some(doc.allocate_handle());
+        cmd.frame = vec![DVec3::ZERO, DVec3::new(2., 2., 0.)];
+        cmd.frame_done = true;
+        cmd.selecting = true;
+        cmd.on_selection_complete(vec![outside]);
+        assert!(matches!(cmd.on_enter(), CmdResult::ReportError(_)));
+        cmd.on_selection_complete(vec![outside, member, elevated]);
+        cmd.on_enter();
+        let marker = DVec3::new(4., 4., 0.);
+        let CmdResult::Edit(DocumentEdit::PlaceBlockAction { targets, location, .. }) =
+            cmd.on_point(marker)
+        else {
+            panic!("expected marker placement");
+        };
+        assert_eq!(targets, [member, elevated]);
+        assert_eq!(location, marker);
+    }
+
     /// An action's override reads the multiplier as a factor and the offset
     /// as an angle.
     #[test]
@@ -1288,3 +1361,7 @@ mod rotation_grip_tests {
         assert!(end.distance(center + DVec3::new(2.0, 0.0, 0.0)) < 1e-9, "{end}");
     }
 }
+
+#[cfg(test)]
+#[path = "action_prompt_units_tests.rs"]
+mod action_prompt_units_tests;

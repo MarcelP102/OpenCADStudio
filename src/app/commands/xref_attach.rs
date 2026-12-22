@@ -12,7 +12,6 @@ use crate::modules::insert::xattach::{
 use crate::modules::insert::xref_cmd::display_path;
 use crate::ui::window::xref_attach::{XrefAttachMsg, XrefAttachState};
 use crate::ui::window::xref_manager::XrefMsg;
-use crate::ui::messages::ImageMsg;
 use crate::ui::messages::AttachFileMsg;
 
 /// ATTACH's file types, in the reference order (the picker counts from 1).
@@ -272,6 +271,7 @@ impl OpenCADStudio {
     ) -> Task<Message> {
         let name = path_to_block_name(&request.path);
         let full = crate::modules::insert::xattach::resolve_xref_store_path(&request.path, None);
+        crate::servers::allow_chosen(std::path::Path::new(&full));
         let host = self.tabs[i].current_path.clone();
         if let Some(host) = host.as_deref() {
             if crate::modules::insert::xattach::is_self_attach(host, &full, host.parent()) {
@@ -522,6 +522,12 @@ impl OpenCADStudio {
         }
         let ifc_attach = crate::io::xref::ifc_slice::is_ifc(std::path::Path::new(&request.path));
         let tracked = matches!(&entity,document::EntityType::Insert(i) if i.common.extended_data.get_record("OPENAEC_IFC_XREF").is_some_and(|r| matches!(r.values.first(),Some(document::xdata::XDataValue::String(v)) if v=="tracked-v1")));
+        #[cfg(target_arch="wasm32")]
+        let (read, proof) = {
+            let mut read=read;
+            let proof=read.as_mut().and_then(crate::io::xref::ifc_slice::watch_attachment);
+            (read,proof)
+        };
         let before = ifc_attach.then(||self.tabs[i].scene.session.document.clone());
         let pending = if ifc_attach { self.push_undo_snapshot(i,"XATTACH"); None }
             else { self.begin_undo(i, "XATTACH", 1, false) };
@@ -541,21 +547,36 @@ impl OpenCADStudio {
             &stem,
             read,
         );
-        if tracked {
-            let doc=&self.tabs[i].scene.session.document;
-            let installed=doc.block_records.get(&name).ok_or_else(||"Missing IFC reference definition".to_owned())
-                .and_then(|b|crate::io::xref::ifc_slice::continuity::storage::read_snapshot(doc,b.handle))
-                .and_then(|p|p.ok_or_else(||"IFC reference projection could not be installed".to_owned()));
-            if let Err(error)=installed {
-                crate::io::xref::ifc_slice::continuity::transaction::commit_candidate(&mut self.tabs[i].scene.session.document,before.expect("IFC pre-placement state"));
-                self.discard_last_undo_entry(i);
-                self.command_line.push_error(&error);
-                self.tabs[i].active_cmd=None;
-                self.tabs[i].scene.clear_preview_wire();
-                self.restore_pre_cmd_tangent();
-                return;
+        let verified = if tracked {
+            let doc = &self.tabs[i].scene.session.document;
+            let installed = doc.block_records.get(&name).ok_or_else(||"Missing IFC reference definition".to_owned())
+                .and_then(|b| {
+                    use crate::io::xref::ifc_slice::continuity::storage;
+                    #[cfg(target_arch="wasm32")]
+                    {
+                        if let Some(receipt) = proof {
+                            return receipt.verify(doc,b.handle);
+                        }
+                        storage::verify_installation(doc,b.handle).map(drop)
+                    }
+                    #[cfg(not(target_arch="wasm32"))]
+                    storage::verify_installation(doc,b.handle)
+                });
+            match installed {
+                Ok(snapshot) => Some(snapshot),
+                Err(error) => {
+                    crate::io::xref::ifc_slice::continuity::transaction::commit_candidate(&mut self.tabs[i].scene.session.document,before.expect("IFC pre-placement state"));
+                    self.discard_last_undo_entry(i);
+                    self.command_line.push_error(&error);
+                    self.tabs[i].active_cmd=None;
+                    self.tabs[i].scene.clear_preview_wire();
+                    self.restore_pre_cmd_tangent();
+                    return;
+                }
             }
-        }
+        } else {
+            None
+        };
         if host.is_none() && request.path_type == Pathtype::Relative {
             self.tabs[i].xref_relative_on_save.insert(name.clone());
         }
@@ -605,6 +626,13 @@ impl OpenCADStudio {
         // them into the Layers panel and ribbon dropdowns now (#407).
         self.refresh_layer_panel();
         let _ = self.commit_entity_handle_with_units(entity, !ignore_units);
+        #[cfg(target_arch = "wasm32")]
+        let _ = verified;
+        #[cfg(not(target_arch = "wasm32"))]
+        if let (Some(verified), Some(base)) = (verified, host.as_deref().and_then(|p| p.parent())) {
+            let tab = &mut self.tabs[i];
+            tab.ifc_reload_cache.remember_attached(&tab.scene.session.document, base, verified);
+        }
         self.tabs[i].dirty = true;
         self.tabs[i].scene.clear_preview_wire();
         self.tabs[i].active_cmd = None;
@@ -620,6 +648,7 @@ impl OpenCADStudio {
         self.refresh_xref_report(i);
     }
 
+    #[cfg(test)]
     pub(super) fn place_ifc_slice(
         &mut self,
         i: usize,
@@ -627,7 +656,23 @@ impl OpenCADStudio {
         view: &crate::io::xref::ifc_slice::View,
         read: crate::io::xref::XrefRead,
     ) {
-        let mut insert = document::entities::Insert::new("", document::types::Vector3::ZERO);
+        self.place_ifc_at(i, path, view, read, [0., 0.], 0.);
+    }
+
+    pub(super) fn place_ifc_at(
+        &mut self,
+        i: usize,
+        path: &std::path::Path,
+        view: &crate::io::xref::ifc_slice::View,
+        read: crate::io::xref::XrefRead,
+        point: [f64; 2],
+        rotation: f64,
+    ) {
+        let mut insert = document::entities::Insert::new(
+            "",
+            document::types::Vector3::new(point[0], point[1], 0.),
+        );
+        insert.rotation = rotation;
         view.set_on_insert(&mut insert);
         let request = XrefAttachRequest {
             path: path.to_string_lossy().into_owned(),
@@ -663,6 +708,9 @@ impl OpenCADStudio {
             .map(|br| (br.name.clone(), br.xref_path.clone()))
             .collect();
         let mut state = XrefAttachState::new(existing);
+        if let Some(defaults) = &self.xref_ui.xref_attach_defaults {
+            state.apply_defaults(defaults);
+        }
         let task = self.load_xref_attach_file(&mut state, &path.to_string_lossy());
         self.xref_ui.xref_attach = Some(state);
         self.active_modal = Some(crate::app::ModalKind::XrefAttach);
@@ -852,12 +900,7 @@ impl OpenCADStudio {
                     // A point cloud is read off the UI thread, then goes on
                     // to the Attach Point Cloud dialog.
                     "rcp" | "rcs" => self.read_point_cloud_for_attach(path),
-                    e if IMAGE_EXTENSIONS.contains(&e) => {
-                        let result = image::image_dimensions(&path)
-                            .map(|(w, h)| (path.clone(), w, h))
-                            .map_err(|e| e.to_string());
-                        self.update(Message::Image(ImageMsg::PickResult(result)))
-                    }
+                    e if IMAGE_EXTENSIONS.contains(&e) => self.read_image_for_attach(path),
                     _ => self.open_xref_attach_dialog(path),
                 }
             }
@@ -1014,6 +1057,7 @@ impl OpenCADStudio {
                     path_type: state.path_type.0,
                     ignore_units: state.ignore_units,
                 };
+                self.xref_ui.xref_attach_defaults = Some(state.defaults());
                 self.active_modal = None;
                 let i = self.active_tab;
                 return self.start_xref_attach(i, request, placement, "XATTACH");
@@ -1238,7 +1282,8 @@ mod xref_attach_read_tests {
         assert!(state.error.is_none(), "{:?}", state.error);
         let choice = state.choices[storey].clone();
         let level = choice.label.clone();
-        let _ = app.update(Message::ImportDialog(ImportDialogMsg::IfcPlan(IfcPlanMsg::Storey(choice))));
+        let select = app.update(Message::ImportDialog(ImportDialogMsg::IfcPlan(IfcPlanMsg::Storey(choice))));
+        app.drive_headless_task(select).unwrap();
         let task = app.update(Message::ImportDialog(ImportDialogMsg::IfcPlan(IfcPlanMsg::Import)));
         app.drive_headless_task(task).unwrap();
         if let Some(state) = app.dialogs.import_dialogs.ifc_plan.as_ref() {

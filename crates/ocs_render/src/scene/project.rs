@@ -1,6 +1,14 @@
 // Auto-split from scene/mod.rs. Pure text-move; behaviour unchanged.
 use super::*;
 
+/// The sagitta a plotted curve may keep, as a fraction of its viewport's
+/// larger paper side: about 0.006 mm on a 600 mm viewport, below what a
+/// 1200 DPI printer resolves.
+const PLOT_SAGITTA_OF_VIEWPORT: f64 = 1e-5;
+
+/// Share of a body's colour its edges keep when a shaded viewport plots them.
+const PLOT_EDGE_SHADE: f32 = 0.3;
+
 impl Scene {
     /// Collect model-space wires projected into paper space for all (or one specific)
     /// user viewports.  `only_vp = Some(h)` restricts output to that viewport.
@@ -88,11 +96,11 @@ impl Scene {
             // Pass 0.0 for screen height — the CPU-projection / hit-test
             // path wants the full-fidelity (no-LOD-stub) wire list,
             // regardless of paper zoom.
-            // A plot has no later frame to catch up on a zoom that just ended.
-            if plot {
-                self.viewport_complex_lt_factor(vp_handle, true);
-            }
+            // A plot has no later frame to catch up on a zoom that just ended,
+            // and no pixel to leave a complex linetype's pattern under.
+            self.tessellation.complex_lt_plot.set(plot);
             let model_wires = self.model_wires_for_viewport_arc(vp_handle, 0.0);
+            self.tessellation.complex_lt_plot.set(false);
             let mut model_wires = crate::scene::model::instance_model::expand_stubs(&model_wires);
             if plot {
                 let frozen: HashSet<Handle> = vp.frozen_layers.iter().copied().collect();
@@ -100,8 +108,13 @@ impl Scene {
                 let view = (cam_frame.rotation * glam::Vec3::Z).as_dvec3().to_array();
                 let mesh_wires = self.mesh_plot_wires(&meshes, view, Some(vp_handle), shade);
                 model_wires.to_mut().extend(mesh_wires);
+                // Curves are resampled for what this viewport can show: a
+                // sagitta of PLOT_SAGITTA_OF_VIEWPORT of its paper size, in
+                // model units. Independent of the paper unit (mm or inch).
+                let max_sagitta = (scale > 0.0)
+                    .then(|| PLOT_SAGITTA_OF_VIEWPORT * vp.width.max(vp.height) / f64::from(scale));
                 for wire in model_wires.to_mut() {
-                    wire.resample_plot_curve();
+                    wire.resample_plot_curve(max_sagitta);
                 }
             }
 
@@ -263,12 +276,12 @@ impl Scene {
                         let p = proj_abs(x, y, z);
                         (p[0] as f64, p[1] as f64, p[2] as f64)
                     })
-                    .chunks_exact(6)
+                    .chunks_exact(4)
                     .filter(|quad| {
                         let (sx, sy) = quad.iter().fold((0.0f32, 0.0f32), |(ax, ay), v| {
                             (ax + v.pos[0] + v.pos_low[0], ay + v.pos[1] + v.pos_low[1])
                         });
-                        let (cx, cy) = (sx / 6.0, sy / 6.0);
+                        let (cx, cy) = (sx / 4.0, sy / 4.0);
                         cx.is_finite() && cy.is_finite() && in_vp(cx, cy)
                     })
                     .flatten()
@@ -401,12 +414,11 @@ impl Scene {
                 // midpoint / centre snaps land on the visible sheet geometry
                 // instead of the model's UTM coordinates.
                 let snap_pts: Vec<(glam::DVec3, model::wire_model::SnapHint)> = wire
-                    .snap_pts
-                    .iter()
+                    .iter_snap_points()
                     .filter_map(|(w, h)| {
                         let p = proj_abs(w.x, w.y, w.z);
                         (p[0].is_finite() && in_vp(p[0], p[1]))
-                            .then(|| (glam::DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64), *h))
+                            .then(|| (glam::DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64), h))
                     })
                     .collect();
                 let key_vertices: Vec<[f64; 3]> = wire
@@ -427,81 +439,100 @@ impl Scene {
                     v.color = super::viewport_color::projected_color([tr, tg, tb, ta], plot);
                 }
                 let mut out = wire.clone();
-                out.points = clipped;
-                out.plot_clip = plot_clip.clone();
+                out.points = clipped.into();
                 // A wide polyline's band width is a geometric width in model
                 // units; the points were just projected into paper units, so
                 // the band (and any per-point taper) must follow the same
                 // scale or the PDF / print exporter strokes a 15-unit bus bar
                 // as 15 mm of paper. Negative values are fixed pixel widths
                 // and zero means "use the lineweight" — both stay as they are.
-                if out.world_width > 0.0 {
+                let taper_widths = if out.world_width > 0.0 {
                     out.world_width = wire.world_width * scale;
                     if wire.taper_widths.len() == out.points.len() {
-                        out.taper_widths = wire.taper_widths.iter().map(|w| w * scale).collect();
+                        wire.taper_widths.iter().map(|w| w * scale).collect()
                     } else {
                         // Clipping changed the vertex count, so the per-point
                         // widths no longer line up; fall back to a constant band.
-                        out.taper_widths.clear();
+                        Vec::new()
                     }
-                }
+                } else {
+                    wire.taper_widths.clone()
+                };
                 if out.points.len() != wire.points.len() {
                     out.dash_closure = crate::scene::model::wire_model::DashClosure::Open;
                 }
-                if let Some(source_length) = source_length {
+                let pattern_stations = if let Some(source_length) = source_length {
                     for station in &mut clipped_stations {
                         *station *= scale;
                     }
                     clipped_stations.push(source_length * scale);
-                    out.pattern_stations = clipped_stations;
+                    clipped_stations
                 } else {
-                    out.pattern_stations.clear();
-                }
-                out.text_verts = projected_text;
-                out.fill_tris = projected_fill;
-                out.fill_tris_low = Vec::new();
+                    Vec::new()
+                };
                 // Searchable runs ride the same projection through the shared
                 // helper (origin map + height/advance scale), then cull by
                 // run-rect overlap — a run straddling the viewport edge is
                 // kept, where origin-only culling would drop visible text.
-                out.searchable_text = wire.searchable_text.clone();
-                out.map_searchable_runs(
-                    &|p| {
-                        let q = proj_abs(p[0], p[1], p[2]);
-                        [q[0] as f64, q[1] as f64, q[2] as f64]
-                    },
-                    scale as f64,
-                    0.0,
-                );
-                out.searchable_text.retain(|run| {
-                    run.origin.iter().all(|v| v.is_finite())
-                        && crate::scene::model::wire_model::run_rect_overlap(
-                            [run.origin[0], run.origin[1]],
-                            run.rotation,
-                            run.adv_width as f64,
-                            run.height as f64,
-                            [vp_x0 as f64, vp_y0 as f64, vp_x1 as f64, vp_y1 as f64],
-                        )
-                });
+                let mut searchable_text = wire.searchable_text.clone();
+                if !searchable_text.is_empty() {
+                    crate::scene::model::wire_model::map_searchable_runs(
+                        &mut searchable_text,
+                        &|p| {
+                            let q = proj_abs(p[0], p[1], p[2]);
+                            [q[0] as f64, q[1] as f64, q[2] as f64]
+                        },
+                        scale as f64,
+                        0.0,
+                    );
+                    searchable_text.retain(|run| {
+                        run.origin.iter().all(|v| v.is_finite())
+                            && crate::scene::model::wire_model::run_rect_overlap(
+                                [run.origin[0], run.origin[1]],
+                                run.rotation,
+                                run.adv_width as f64,
+                                run.height as f64,
+                                [vp_x0 as f64, vp_y0 as f64, vp_x1 as f64, vp_y1 as f64],
+                            )
+                    });
+                }
                 // Paper coordinates are small sheet units — no relative-to-eye
                 // residual is needed, and keeping the model wire's points_low
                 // here would add a model-scale offset to the paper points.
                 out.points_low = Default::default();
                 out.point_marker = None;
-                out.snap_pts = snap_pts;
+                out.node_snap_from_dot = false;
                 out.key_vertices = key_vertices;
                 // Tangent geometry is in model space and can't be trivially
                 // re-expressed in paper coords — drop it (no tangent snap on
                 // projected viewport content) rather than snap to UTM.
-                out.tangent_geoms = Vec::new();
+                out.tangent_from_points = false;
                 // Same for thickness walls: `points` above were projected and
                 // clipped into paper coords, and the clone's wall triangles are
                 // still model-space. Left in place they would hit-test at a
                 // model-scale offset — a stray catch somewhere out on the sheet.
                 // Drop them: an extruded entity inside a floating viewport stays
                 // selectable by its edges, which do get projected.
-                out.pick_tris = Vec::new();
-                out.pick_tris_low = Vec::new();
+                let prev_extras = wire.geom.extras.as_deref();
+                out.geom_mut().extras = crate::scene::model::wire_model::WireExtras {
+                    snap_pts,
+                    tangent_geoms: Vec::new(),
+                    plot_clip: plot_clip.clone(),
+                    fill_tris: projected_fill,
+                    fill_tris_low: Vec::new(),
+                    pick_tris: Vec::new(),
+                    pick_tris_low: Vec::new(),
+                    taper_widths,
+                    pattern_stations,
+                    text_verts: projected_text,
+                    text_by_layer: prev_extras.map_or_else(Vec::new, |e| e.text_by_layer.clone()),
+                    searchable_text,
+                    strokes_by_layer: prev_extras.is_some_and(|e| e.strokes_by_layer),
+                    element_linetype: prev_extras.and_then(|e| e.element_linetype.clone()),
+                    element_color: prev_extras.and_then(|e| e.element_color),
+                    solid_normal: prev_extras.and_then(|e| e.solid_normal),
+                }
+                .into_optional();
                 out.aabb = if pmnx.is_finite() {
                     [pmnx, pmny, pmxx, pmxy]
                 } else {
@@ -518,8 +549,10 @@ impl Scene {
                 } else {
                     scale
                 };
-                out.pattern_length = wire.pattern_length * dash_scale;
-                out.pattern = wire.pattern.map(|v| v * dash_scale);
+                out.set_dash_pattern(
+                    wire.pattern_length() * dash_scale,
+                    wire.pattern().map(|v| v * dash_scale),
+                );
                 projected.push(out);
             }
 
@@ -546,6 +579,20 @@ impl Scene {
         Vec<HatchModel>,
         Vec<PlotImage>,
     ) {
+        self.viewport_plot_fills_skipping(&[])
+    }
+
+    /// [`Self::viewport_plot_fills`] without the viewports in `skip`, which a
+    /// plot draws as rasters.
+    pub fn viewport_plot_fills_skipping(
+        &self,
+        skip: &[Handle],
+    ) -> (
+        Vec<(WireModel, f32)>,
+        Vec<HatchModel>,
+        Vec<HatchModel>,
+        Vec<PlotImage>,
+    ) {
         use document::entities::Viewport;
         use model::hatch_model::HatchPattern;
 
@@ -559,7 +606,9 @@ impl Scene {
             .iter()
             .filter_map(|handle| match self.session.document.get_entity(*handle) {
                 Some(EntityType::Viewport(viewport))
-                    if viewport.common.owner_handle == paper_block && viewport.is_on() =>
+                    if viewport.common.owner_handle == paper_block
+                        && viewport.is_on()
+                        && !skip.contains(handle) =>
                 {
                     Some(&**viewport)
                 }
@@ -739,7 +788,7 @@ impl Scene {
                             hatch.color,
                             false,
                         );
-                        wire.effective_layer = hatch.effective_layer.clone();
+                        wire.set_effective_layer(hatch.effective_layer.clone());
                         wire.aci = hatch.aci;
                         wire.line_weight_px = hatch.line_weight_px;
                         wire.aabb = aabb;
@@ -860,7 +909,6 @@ impl Scene {
         viewport: Option<Handle>,
         shade: Option<document::entities::ViewportRenderMode>,
     ) -> Vec<WireModel> {
-        use document::types::Vector3;
         let flags = shade.map(view::render::render_mode_flags);
         // Hidden and shaded modes hide the edges that faces cover; shaded
         // modes also fill the faces, and drop the edges unless the mode
@@ -881,64 +929,7 @@ impl Scene {
             let Some(handle) = set.entity_handle() else {
                 continue;
             };
-            let place = |p: [f64; 3]| -> [f64; 3] {
-                set.instance_transform.map_or(p, |xform| {
-                    let q = xform.apply(Vector3::new(p[0], p[1], p[2]));
-                    [q.x, q.y, q.z]
-                })
-            };
-            let ds = |high: [f32; 3], low: Option<&[f32; 3]>| -> [f64; 3] {
-                let low = low.copied().unwrap_or([0.0; 3]);
-                std::array::from_fn(|i| high[i] as f64 + low[i] as f64)
-            };
-            let mut points: Vec<[f64; 3]> = Vec::new();
-            let mut segment = |a: [f64; 3], b: [f64; 3]| {
-                points.extend([place(a), place(b), [f64::NAN; 3]]);
-            };
-            let (edges, edges_low) = set.geometry_edges();
-            if edges.len() >= 2 {
-                for (i, pair) in edges.chunks_exact(2).enumerate() {
-                    let a = ds(pair[0], edges_low.get(2 * i));
-                    let b = ds(pair[1], edges_low.get(2 * i + 1));
-                    segment(a, b);
-                }
-            } else if let Some(mesh) = set.geometry_lods().first() {
-                let vertex = |i: u32| {
-                    let i = i as usize;
-                    ds(mesh.verts[i], mesh.verts_low.get(i))
-                };
-                for tri in mesh.indices.chunks_exact(3) {
-                    for k in 0..3 {
-                        segment(vertex(tri[k]), vertex(tri[(k + 1) % 3]));
-                    }
-                }
-            }
-            // Silhouettes of curved faces depend on the view, so they are not
-            // in the edge list: a cylinder seen side-on needs its two outlines.
-            let generators = set
-                .instance_source
-                .as_ref()
-                .map_or(set.curved_gens.as_slice(), |source| {
-                    source.curved_gens.as_slice()
-                });
-            for generator in generators {
-                // A block instance's source is block-local: place it first, so
-                // the contour is taken against the world view direction.
-                let placed = set.instance_transform.and_then(|xform| {
-                    let origin = xform.apply(Vector3::ZERO);
-                    let axes = [Vector3::UNIT_X, Vector3::UNIT_Y, Vector3::UNIT_Z]
-                        .map(|axis| xform.apply_rotation(axis))
-                        .map(|v| [v.x, v.y, v.z]);
-                    generator.source.transformed(axes, [origin.x, origin.y, origin.z])
-                });
-                if set.instance_transform.is_some() && placed.is_none() {
-                    continue;
-                }
-                let source = placed.as_ref().unwrap_or(&generator.source);
-                for pair in source.outline(view).chunks_exact(2) {
-                    points.extend([pair[0], pair[1], [f64::NAN; 3]]);
-                }
-            }
+            let mut points = mesh_set_edge_points(set, view, EdgelessMesh::Triangles);
             if let Some(occluders) = &occluders {
                 points = points
                     .chunks_exact(3)
@@ -948,9 +939,17 @@ impl Scene {
             if points.is_empty() {
                 continue;
             }
-            let color = set.display_color().unwrap_or([0.0, 0.0, 0.0, 1.0]);
+            let body = set.display_color().unwrap_or([0.0, 0.0, 0.0, 1.0]);
+            // Over shaded faces an edge in the body's own colour vanishes (a white insulator on
+            // white paper): draw it in a dark shade of that colour, as the screen does.
+            let color = if shaded {
+                let [r, g, b, a] = body;
+                [r * PLOT_EDGE_SHADE, g * PLOT_EDGE_SHADE, b * PLOT_EDGE_SHADE, a]
+            } else {
+                body
+            };
             let mut wire = WireModel::solid_f64(handle.value().to_string(), points, color, false);
-            wire.effective_layer = set.effective_layer.clone();
+            wire.set_effective_layer(set.effective_layer.clone());
             if let Some(entity) = self.session.document.get_entity(handle) {
                 wire.line_weight_px =
                     view::render::render_style_for_viewport(&self.session.document, entity, viewport).3;
@@ -1045,10 +1044,12 @@ impl Scene {
                     high.push(split.map(|(h, _)| h));
                     low.push(split.map(|(_, l)| l));
                 }
-                wire.fill_tris = high;
-                wire.fill_tris_low = low;
+                if !high.is_empty() {
+                    wire.fill_tris = high;
+                    wire.fill_tris_low = low;
+                }
                 wire.fill_is_3d = true;
-                wire.effective_layer = layer.clone();
+                wire.set_effective_layer(layer.clone());
                 Some(wire)
             })
             .collect()
@@ -1226,6 +1227,386 @@ impl Occluders {
         }
         out
     }
+}
+
+/// What a plot draws of a mesh that carries no edges of its own.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum EdgelessMesh {
+    /// Every triangle edge, as the screen shows the mesh.
+    Triangles,
+    /// Its creases, open borders and outline seen from `eye` (the camera's
+    /// eye of a perspective view) or along the view direction.
+    Features { eye: Option<[f64; 3]> },
+}
+
+/// Angle between two faces past which their shared edge is a crease.
+const FEATURE_CREASE_DEG: f64 = 30.0;
+
+/// The edges a plot draws for one mesh set, in absolute WCS, as `a, b, NaN`
+/// triples: its feature edges (for a mesh with none, as `edgeless` says) and
+/// the silhouettes of its curved faces seen along `view`.
+pub(super) fn mesh_set_edge_points(
+    set: &MeshLodSet,
+    view: [f64; 3],
+    edgeless: EdgelessMesh,
+) -> Vec<[f64; 3]> {
+    use document::types::Vector3;
+    let place = |p: [f64; 3]| -> [f64; 3] {
+        set.instance_transform.map_or(p, |xform| {
+            let q = xform.apply(Vector3::new(p[0], p[1], p[2]));
+            [q.x, q.y, q.z]
+        })
+    };
+    let ds = |high: [f32; 3], low: Option<&[f32; 3]>| -> [f64; 3] {
+        let low = low.copied().unwrap_or([0.0; 3]);
+        std::array::from_fn(|i| high[i] as f64 + low[i] as f64)
+    };
+    let mut points: Vec<[f64; 3]> = Vec::new();
+    let mut segment = |a: [f64; 3], b: [f64; 3]| {
+        points.extend([place(a), place(b), [f64::NAN; 3]]);
+    };
+    let (edges, edges_low) = set.geometry_edges();
+    if edges.len() >= 2 {
+        for (i, pair) in edges.chunks_exact(2).enumerate() {
+            let a = ds(pair[0], edges_low.get(2 * i));
+            let b = ds(pair[1], edges_low.get(2 * i + 1));
+            segment(a, b);
+        }
+    } else if let Some(mesh) = set.geometry_lods().first() {
+        let vertex = |i: u32| {
+            let i = i as usize;
+            ds(mesh.verts[i], mesh.verts_low.get(i))
+        };
+        match edgeless {
+            EdgelessMesh::Triangles => {
+                for tri in mesh.indices.chunks_exact(3) {
+                    for k in 0..3 {
+                        segment(vertex(tri[k]), vertex(tri[(k + 1) % 3]));
+                    }
+                }
+            }
+            EdgelessMesh::Features { eye } => {
+                let placed: Vec<[f64; 3]> =
+                    (0..mesh.verts.len() as u32).map(|i| place(vertex(i))).collect();
+                let turn = |n: [f32; 3]| -> [f64; 3] {
+                    let n = Vector3::new(f64::from(n[0]), f64::from(n[1]), f64::from(n[2]));
+                    let n = set.instance_transform.map_or(n, |xform| xform.apply_rotation(n));
+                    [n.x, n.y, n.z]
+                };
+                let normals: Vec<[f64; 3]> = if mesh.normals.len() == mesh.verts.len() {
+                    mesh.normals.iter().map(|n| turn(*n)).collect()
+                } else {
+                    Vec::new()
+                };
+                for [a, b] in mesh_feature_edges(&placed, &normals, &mesh.indices, view, eye) {
+                    points.extend([placed[a], placed[b], [f64::NAN; 3]]);
+                }
+            }
+        }
+    }
+    // Silhouettes of curved faces depend on the view, so they are not
+    // in the edge list: a cylinder seen side-on needs its two outlines.
+    let generators = set
+        .instance_source
+        .as_ref()
+        .map_or(set.curved_gens.as_slice(), |source| {
+            source.curved_gens.as_slice()
+        });
+    // A mesh without edges takes its outline from its own faces (above):
+    // the contour through its smooth triangles would add the stubs where it
+    // turns behind a thin rim.
+    let own_outline = edges.len() < 2
+        && !set.geometry_lods().is_empty()
+        && matches!(edgeless, EdgelessMesh::Features { .. });
+    for generator in generators.iter().filter(|_| !own_outline) {
+        // A block instance's source is block-local: place it first, so
+        // the contour is taken against the world view direction.
+        let placed = set.instance_transform.and_then(|xform| {
+            let origin = xform.apply(Vector3::ZERO);
+            let axes = [Vector3::UNIT_X, Vector3::UNIT_Y, Vector3::UNIT_Z]
+                .map(|axis| xform.apply_rotation(axis))
+                .map(|v| [v.x, v.y, v.z]);
+            generator.source.transformed(axes, [origin.x, origin.y, origin.z])
+        });
+        if set.instance_transform.is_some() && placed.is_none() {
+            continue;
+        }
+        let source = placed.as_ref().unwrap_or(&generator.source);
+        for pair in source.outline(view).chunks_exact(2) {
+            points.extend([pair[0], pair[1], [f64::NAN; 3]]);
+        }
+    }
+    points
+}
+
+/// Share of a mesh's size within which two of its vertices are one.
+const FEATURE_WELD: f64 = 1e-6;
+/// Angle between the vertex normals two faces give a shared vertex past
+/// which their edge is a crease: a tessellator repeats a vertex with the
+/// normal of each surface where surfaces meet at an angle, and gives one
+/// normal where a surface runs on smoothly.
+const FEATURE_NORMAL_TURN_DEG: f64 = 15.0;
+/// Angle between two faces past which their edge is a crease in a mesh
+/// whose vertex normals turn nowhere: one that averages them across its
+/// sharp rims too.
+const FEATURE_FOLD_DEG: f64 = 40.0;
+/// Normals of two faces this close to opposite are taken for one surface
+/// whose faces were wound apart (a fold this sharp is no solid's edge).
+const FEATURE_FLIPPED_DOT: f64 = -0.94;
+
+/// One face along an edge: its own normal and the vertex normals it gives
+/// the edge's two ends.
+#[derive(Debug, Clone, Copy)]
+struct EdgeSide {
+    face: glam::DVec3,
+    ends: [glam::DVec3; 2],
+}
+
+/// The edges that draw the shape of a triangle mesh without edges of its own:
+/// its creases, those between a face turned towards the viewer and one
+/// turned away (its outline), the viewer being at `eye` or, without one,
+/// along `view`, and its open borders.
+///
+/// A crease is where the vertex `normals` turn from one face to the next by
+/// more than [`FEATURE_NORMAL_TURN_DEG`]: where the surfaces of a solid meet
+/// at an angle, not where a coarse or thin triangle tilts on a smooth one.
+/// In a mesh whose vertex normals turn nowhere (averaged across its rims),
+/// faces meeting at more than [`FEATURE_FOLD_DEG`] make one, and without
+/// vertex normals, faces meeting at more than [`FEATURE_CREASE_DEG`]. An
+/// outline needs the vertex normals around it to turn from the eye as well
+/// as its faces.
+///
+/// A mesh tessellated face by face repeats its vertices along the seams
+/// between its faces, not always to the bit, and two faces may split a seam
+/// at different points. Vertices within [`FEATURE_WELD`] of the mesh's size
+/// are one, and a border edge that runs along the border of another face is
+/// a seam, judged like any edge between two faces.
+/// Returns pairs of indices into `placed`.
+pub(super) fn mesh_feature_edges(
+    placed: &[[f64; 3]],
+    normals: &[[f64; 3]],
+    indices: &[u32],
+    view: [f64; 3],
+    eye: Option<[f64; 3]>,
+) -> Vec<[usize; 2]> {
+    use glam::DVec3;
+    let at = |i: usize| DVec3::from_array(placed[i]);
+    let (lo, hi) = placed.iter().fold(
+        (DVec3::splat(f64::INFINITY), DVec3::splat(f64::NEG_INFINITY)),
+        |(lo, hi), p| (lo.min(DVec3::from_array(*p)), hi.max(DVec3::from_array(*p))),
+    );
+    let size = if lo.x <= hi.x { (hi - lo).length() } else { 0.0 };
+    let tol = (size * FEATURE_WELD).max(1e-12);
+    // Weld: each vertex to the first one within `tol`, found through a grid
+    // of `tol` cells and their neighbours.
+    let cell = |p: DVec3| (p / tol).floor().as_i64vec3();
+    let mut grid: rustc_hash::FxHashMap<glam::I64Vec3, Vec<usize>> =
+        rustc_hash::FxHashMap::default();
+    let ids: Vec<usize> = (0..placed.len())
+        .map(|i| {
+            let p = at(i);
+            let c = cell(p);
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        if let Some(reps) = grid.get(&(c + glam::I64Vec3::new(dx, dy, dz))) {
+                            if let Some(&rep) = reps.iter().find(|&&r| at(r).distance(p) <= tol) {
+                                return rep;
+                            }
+                        }
+                    }
+                }
+            }
+            grid.entry(c).or_default().push(i);
+            i
+        })
+        .collect();
+    let smooth = normals.len() == placed.len();
+    let view = DVec3::from_array(view);
+    let toward = |p: DVec3| eye.map_or(view, |eye| DVec3::from_array(eye) - p);
+    // Which ways from the eye the vertex normals of the faces around each
+    // vertex point: bit 1 towards it, bit 2 away.
+    let mut facing = vec![0u8; placed.len()];
+    // Each edge's first two faces and how many faces share it.
+    let mut edges: rustc_hash::FxHashMap<(usize, usize), ([EdgeSide; 2], u32)> =
+        rustc_hash::FxHashMap::default();
+    for tri in indices.chunks_exact(3) {
+        let corners = [tri[0] as usize, tri[1] as usize, tri[2] as usize];
+        if corners.iter().any(|&i| i >= placed.len()) {
+            continue;
+        }
+        let v = corners.map(|i| ids[i]);
+        let face = (at(v[1]) - at(v[0])).cross(at(v[2]) - at(v[0]));
+        let Some(face) = face.try_normalize() else {
+            continue;
+        };
+        let normal = |k: usize| {
+            smooth
+                .then(|| DVec3::from_array(normals[corners[k]]).try_normalize())
+                .flatten()
+                .unwrap_or(face)
+        };
+        let ways = (0..3).fold(0u8, |ways, k| {
+            let d = normal(k).dot(toward(at(v[k])));
+            ways | if d > 0.0 { 1 } else if d < 0.0 { 2 } else { 3 }
+        });
+        for &i in &v {
+            facing[i] |= ways;
+        }
+        for k in 0..3 {
+            let (a, b) = (v[k], v[(k + 1) % 3]);
+            if a == b {
+                continue;
+            }
+            let (na, nb) = (normal(k), normal((k + 1) % 3));
+            let side = EdgeSide {
+                face,
+                ends: if a < b { [na, nb] } else { [nb, na] },
+            };
+            let entry = edges.entry((a.min(b), a.max(b))).or_insert(([side; 2], 0));
+            if entry.1 < 2 {
+                entry.0[entry.1 as usize] = side;
+            }
+            entry.1 += 1;
+        }
+    }
+    let crease = FEATURE_CREASE_DEG.to_radians().cos();
+    let turn = FEATURE_NORMAL_TURN_DEG.to_radians().cos();
+    let folded = FEATURE_FOLD_DEG.to_radians().cos();
+    // Whether the vertex normals two faces give their edge's ends turn.
+    // Orientation-free: two seams' ends may pair up either way.
+    let normals_turn = |s0: EdgeSide, s1: EdgeSide| {
+        let ends = |x: [DVec3; 2], y: [DVec3; 2]| x[0].dot(y[0]).min(x[1].dot(y[1]));
+        ends(s0.ends, s1.ends).max(ends(s0.ends, [s1.ends[1], s1.ends[0]])) < turn
+    };
+    let trusted = smooth
+        && edges
+            .values()
+            .any(|&([s0, s1], count)| count == 2 && normals_turn(s0, s1));
+    // Whether the edge `ia`–`ib` between faces `s0` and `s1` draws; `more`
+    // are the ends of the other side's edge, at a seam.
+    let feature = |ia: usize, ib: usize, more: [usize; 2], s0: EdgeSide, s1: EdgeSide| {
+        let f1 = if s0.face.dot(s1.face) < FEATURE_FLIPPED_DOT { -s1.face } else { s1.face };
+        let fold = s0.face.dot(f1);
+        let creased = if trusted {
+            normals_turn(s0, s1)
+        } else if smooth {
+            fold < folded
+        } else {
+            fold < crease
+        };
+        if creased {
+            return true;
+        }
+        let toward = toward((at(ia) + at(ib)) * 0.5);
+        if s0.face.dot(toward) * f1.dot(toward) > 0.0 {
+            return false;
+        }
+        // The faces turn from the eye here; the surface must too, near by:
+        // the vertex normals around the edge's ends face both ways. A flat
+        // or gently bent face seen edge-on has faces that flip on rounding
+        // and tilt alone, and no outline across it.
+        !smooth || facing[ia] | facing[ib] | facing[more[0]] | facing[more[1]] == 3
+    };
+    let mut out = Vec::new();
+    let mut borders: Vec<(usize, usize, EdgeSide)> = Vec::new();
+    for ((a, b), ([s0, s1], count)) in edges {
+        match count {
+            1 => borders.push((a, b, s0)),
+            2 if !feature(a, b, [a, b], s0, s1) => {}
+            _ => out.push([a, b]),
+        }
+    }
+    out.extend(border_features(&borders, &at, tol, &feature));
+    out.sort_unstable();
+    out
+}
+
+/// The border edges of [`mesh_feature_edges`] that draw: those along no
+/// other border (the mesh's open borders), and seams whose two sides meet
+/// as an edge that draws. A border's partner is another border lying along
+/// it, both ways within a quarter of the shorter's length (the sagitta of
+/// two chords of one curve), and overlapping it.
+fn border_features(
+    borders: &[(usize, usize, EdgeSide)],
+    at: &dyn Fn(usize) -> glam::DVec3,
+    tol: f64,
+    feature: &dyn Fn(usize, usize, [usize; 2], EdgeSide, EdgeSide) -> bool,
+) -> Vec<[usize; 2]> {
+    use glam::DVec3;
+    if borders.is_empty() {
+        return Vec::new();
+    }
+    let lengths: Vec<f64> = borders.iter().map(|&(a, b, _)| at(a).distance(at(b))).collect();
+    let step = {
+        let mut sorted = lengths.clone();
+        sorted.sort_by(f64::total_cmp);
+        sorted[sorted.len() / 2].max(tol)
+    };
+    let cell = |p: DVec3| (p / step).floor().as_i64vec3();
+    let mut grid: rustc_hash::FxHashMap<glam::I64Vec3, Vec<usize>> =
+        rustc_hash::FxHashMap::default();
+    for (i, &(a, b, _)) in borders.iter().enumerate() {
+        // Every cell the edge passes, at half-cell steps (at most 64).
+        let n = ((lengths[i] / step * 2.0).ceil() as usize).clamp(1, 64);
+        let mut last = None;
+        for k in 0..=n {
+            let c = cell(at(a).lerp(at(b), k as f64 / n as f64));
+            if last != Some(c) {
+                let list = grid.entry(c).or_default();
+                if list.last() != Some(&i) {
+                    list.push(i);
+                }
+                last = Some(c);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (i, &(a, b, n0)) in borders.iter().enumerate() {
+        let (pa, pb) = (at(a), at(b));
+        let len = lengths[i];
+        let dir = (pb - pa) / len.max(1e-300);
+        // Overlap of border `j` with this one and its partners' verdicts.
+        let mut partnered = false;
+        let mut draws = false;
+        let n = ((len / step * 2.0).ceil() as usize).clamp(1, 64);
+        let mut seen: Vec<usize> = Vec::new();
+        for k in 0..=n {
+            let c = cell(pa.lerp(pb, k as f64 / n as f64));
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for dz in -1..=1 {
+                        let Some(list) = grid.get(&(c + glam::I64Vec3::new(dx, dy, dz))) else {
+                            continue;
+                        };
+                        for &j in list {
+                            if j == i || seen.contains(&j) {
+                                continue;
+                            }
+                            seen.push(j);
+                            let (qa, qb, n1) = (at(borders[j].0), at(borders[j].1), borders[j].2);
+                            let reach = (0.25 * len.min(lengths[j])).max(tol);
+                            let off = |p: DVec3| (p - pa).reject_from_normalized(dir).length();
+                            if off(qa) > reach || off(qb) > reach {
+                                continue;
+                            }
+                            let (s, t) = ((qa - pa).dot(dir), (qb - pa).dot(dir));
+                            let overlap = s.max(t).min(len) - s.min(t).max(0.0);
+                            if overlap <= tol.max(1e-3 * len) {
+                                continue;
+                            }
+                            partnered = true;
+                            draws |= feature(a, b, [borders[j].0, borders[j].1], n0, n1);
+                        }
+                    }
+                }
+            }
+        }
+        if !partnered || draws {
+            out.push([a, b]);
+        }
+    }
+    out
 }
 
 pub fn clip_boundary_polygon_for_document(

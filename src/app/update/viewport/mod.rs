@@ -205,6 +205,7 @@ const ZOOM_DIR_FLIP_PX: f32 = 2.0;
 /// provenance (`ScrollSource::Wheel` for macOS scroll events with no gesture
 /// or momentum phase), mouse wheels keep zooming even with `touchpad_pan`
 /// enabled; trackpad gestures pan (or orbit with Shift) unless Ctrl is held.
+/// Without provenance, whole wheel lines count as a mouse wheel.
 fn scroll_intent(
     delta: mouse::ScrollDelta,
     touchpad_pan: bool,
@@ -218,8 +219,18 @@ fn scroll_intent(
     // smooth-scrolling mouse reports pixels with no gesture/momentum phase
     // (`ScrollSource::Wheel`). Both stay on the zoom path even when touchpad
     // panning is enabled (#2734).
+    // Elsewhere the platform does not say which device scrolled; a wheel
+    // notch arrives as whole lines on one axis, a touchpad as fractions or
+    // pixels, so the wheel keeps zooming with touchpad panning on (#4763).
+    // ponytail: a touchpad step of exactly one line zooms one notch; a
+    // high-resolution wheel in fractional lines pans.
     let wheel_scroll = source == crate::input::trackpad::ScrollSource::Wheel
-        || (cfg!(target_os = "macos") && matches!(delta, mouse::ScrollDelta::Lines { .. }));
+        || match delta {
+            mouse::ScrollDelta::Lines { x, y } => {
+                cfg!(target_os = "macos") || (x == 0.0 && y != 0.0 && y.fract() == 0.0)
+            }
+            mouse::ScrollDelta::Pixels { .. } => false,
+        };
     if touchpad_pan && !ctrl && !wheel_scroll {
         let (dx, dy) = match delta {
             mouse::ScrollDelta::Pixels { x, y } => (x, y),
@@ -457,6 +468,7 @@ mod pointer_move;
 mod preview;
 mod navigation;
 mod panes;
+mod selection_cycle;
 mod buttons;
 mod double_click;
 mod input;
@@ -497,6 +509,9 @@ mod rapid_drawing_tests;
 mod snap_cycle_tests;
 
 #[cfg(test)]
+mod cursor_list_tests;
+
+#[cfg(test)]
 mod zoom_dynamic_cursor_tests;
 
 #[cfg(test)]
@@ -504,6 +519,9 @@ mod snap_elevation_tests;
 
 #[cfg(test)]
 mod selection_preview_tests;
+
+#[cfg(test)]
+mod selection_cycle_hover_tests;
 
 #[cfg(test)]
 mod behind_eye_snap_tests;
@@ -533,6 +551,16 @@ impl OpenCADStudio {
             (origin + normal * elevation, normal)
         });
     }
+
+    /// ELEVATION: the height of the drafting plane above the current UCS
+    /// that unsnapped model-space picks land on. Paper space draws at 0.
+    pub(in crate::app) fn drafting_elevation(&self, i: usize) -> f64 {
+        if self.tabs[i].editing_model_space() {
+            self.tabs[i].scene.session.document.header.elevation
+        } else {
+            0.0
+        }
+    }
 }
 
 #[cfg(test)]
@@ -540,6 +568,9 @@ mod stretch_shift_click_tests;
 
 #[cfg(test)]
 mod grip_mtp_tests;
+
+#[cfg(test)]
+mod grip_perpendicular_tests;
 
 #[cfg(test)]
 mod grip_typed_point_tests;
@@ -552,3 +583,9 @@ mod selection_drag_tracking_tests;
 
 #[cfg(test)]
 mod box_preview_schedule_tests;
+
+#[cfg(test)]
+mod intersection_at_line_end_tests;
+
+#[cfg(test)]
+mod snap_marker_flicker_tests;

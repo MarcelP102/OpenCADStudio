@@ -77,7 +77,19 @@ impl OpenCADStudio {
             // See #35.
             if s == "," && self.prefs.dyn_input && !self.tabs[i].dyn_fields.is_empty() {
                 self.dyn_comma_advance();
-                self.command_line.autocomplete_cursor = None;
+                self.command_line.reset_autocomplete();
+                self.refresh_active_cmd_preview(i);
+                return self.focus_cmd_input();
+            }
+            // `<` after a typed distance moves on to the angle field, so
+            // `@100<45` Enter commits the point in one go. Typed before any
+            // value it stays an angle override.
+            if s == "<"
+                && self.prefs.dyn_input
+                && self.command_line.input.is_empty()
+                && self.dyn_angle_advance()
+            {
+                self.command_line.reset_autocomplete();
                 self.refresh_active_cmd_preview(i);
                 return self.focus_cmd_input();
             }
@@ -95,7 +107,7 @@ impl OpenCADStudio {
             {
                 self.dyn_set_coordinate_mode(s != "@");
                 self.dyn_ui.dyn_coord_wcs = s == "*";
-                self.command_line.autocomplete_cursor = None;
+                self.command_line.reset_autocomplete();
                 self.refresh_active_cmd_preview(i);
                 return self.focus_cmd_input();
             }
@@ -123,6 +135,7 @@ impl OpenCADStudio {
                     .buffer
                     .get_or_insert_with(String::new)
                     .push_str(&s);
+                self.release_other_length_field(i, a);
                 if self.tabs[i]
                     .active_grip
                     .as_ref()
@@ -135,6 +148,7 @@ impl OpenCADStudio {
                     .buffer
                     .get_or_insert_with(String::new)
                     .push_str(&s);
+                self.release_other_length_field(i, a);
                 if self.tabs[i]
                     .active_grip
                     .as_ref()
@@ -200,7 +214,7 @@ impl OpenCADStudio {
                 }
             }
         }
-        self.command_line.autocomplete_cursor = None;
+        self.command_line.reset_autocomplete();
         self.focus_cmd_input()
     }
 
@@ -331,7 +345,7 @@ impl OpenCADStudio {
             }
         }
         self.command_line.input.pop();
-        self.command_line.autocomplete_cursor = None;
+        self.command_line.reset_autocomplete();
         self.command_line.cancel_history_navigation();
         // Live incremental search for INSERT/MINSERT
         {
@@ -397,7 +411,10 @@ impl OpenCADStudio {
             return false;
         };
         // The direction runs from the last point, or from a hot grip.
-        if self.point_input.last_point.is_none() && !self.grip_point_prompt(self.active_tab) {
+        if self.point_input.last_point.is_none()
+            && self.pending_anchor(self.active_tab).is_none()
+            && !self.grip_point_prompt(self.active_tab)
+        {
             return false;
         }
         let Some(angle) = crate::entities::common::parse_typed_direction(angle) else {
@@ -462,7 +479,8 @@ impl OpenCADStudio {
                 .as_ref()
                 .and_then(|c| c.point_step_details().and_then(|cap| cap.resolved_anchor()))
                 .or(self.tabs[i].dyn_anchor)
-                .or(self.point_input.last_point)?;
+                .or(self.point_input.last_point)
+                .or_else(|| self.pending_anchor(i))?;
             let w = self.tabs[i].last_cursor_world;
             let xf = self.tabs[i].ucs_xform();
             let d_ucs = xf.vec_to_ucs(w - anchor);
@@ -521,9 +539,27 @@ impl OpenCADStudio {
                 .as_mut()
                 .map(|c| c.on_point(pt))
         })?;
+        self.sync_last_point_to_anchor(i);
         let task = self.apply_cmd_result(result);
         self.refresh_active_cmd_preview(i);
         Some(task)
+    }
+
+    /// The next point is drawn from the command's anchor when it keeps one
+    /// (COPY's base point, RAY's start): Ortho and Polar then constrain the
+    /// cursor about the same point a typed distance is measured from. With
+    /// the last copy as Ortho's base, a cursor beside it turned vertical
+    /// there, and a distance typed along it went off on a diagonal from the
+    /// base (#3519).
+    pub(in crate::app) fn sync_last_point_to_anchor(&mut self, i: usize) {
+        if let Some(anchor) = self.tabs[i]
+            .active_cmd
+            .as_ref()
+            .and_then(|c| c.point_step_details())
+            .and_then(|cap| cap.resolved_anchor())
+        {
+            self.point_input.last_point = Some(anchor);
+        }
     }
 
     /// Shared Enter commit for a hot custom grip. Typed Dynamic Input and the
@@ -872,7 +908,7 @@ impl OpenCADStudio {
         // (cancel command / exit viewport / deselect).
         if !self.command_line.input.is_empty() {
             self.command_line.input.clear();
-            self.command_line.autocomplete_cursor = None;
+            self.command_line.reset_autocomplete();
             self.command_line.close_history();
             return Task::none();
         }
@@ -1031,7 +1067,10 @@ fn letter_continues_unit(
     let starts_keyword = options
         .iter()
         .any(|o| o.keyword.to_uppercase().starts_with(&upper));
-    !starts_keyword && crate::entities::entry::ends_in_unit_start(typed, kind)
+    // A unit follows a number: `.y` is a point filter, not the start of `yd`.
+    !starts_keyword
+        && typed.chars().any(|c| c.is_ascii_digit())
+        && crate::entities::entry::ends_in_unit_start(typed, kind)
 }
 
 #[cfg(test)]
@@ -1048,6 +1087,8 @@ mod entry_reader_tests;
 mod grip_ctrl_cycle_tests;
 #[cfg(test)]
 mod grip_extend_vertex_tests;
+#[cfg(test)]
+mod grip_lengthen_start_tests;
 #[cfg(test)]
 mod layer_name_target_tests;
 #[cfg(test)]

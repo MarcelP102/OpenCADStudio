@@ -38,6 +38,12 @@ impl WireExtents {
         stub_bounds: &mut StubBounds,
     ) {
         for wire in wires {
+            // The geographic-location marker is a nonprint helper drawn at
+            // the design point, which can lie far from the drawing; it is
+            // not part of what ZOOM EXTENTS frames.
+            if wire.name.as_str().starts_with("geomarker-") {
+                continue;
+            }
             let named = Scene::handle_from_wire_name(&wire.name);
             let entity = named.and_then(|handle| document.get_entity(handle));
             // A block whose content draws no wire (3D solids only) leaves a
@@ -46,11 +52,7 @@ impl WireExtents {
             // georeferenced block's sits far from what it draws (#1829).
             // A stub is no such marker: it carries no points of its own but
             // stands for a copy of the block's wires (array items included).
-            if matches!(entity, Some(EntityType::Insert(_)))
-                && wire.stub.is_none()
-                && wire.points.is_empty()
-                && wire.text_verts.is_empty()
-            {
+            if is_insertion_marker(entity, wire) {
                 continue;
             }
             let key = owner.or(named);
@@ -87,6 +89,16 @@ impl WireExtents {
     }
 }
 
+/// A block reference's insertion marker: a wire that carries no drawn
+/// points, only the insertion snap. It bounds nothing, and a block drawn at
+/// survey coordinates is often inserted far from where its content lands.
+fn is_insertion_marker(entity: Option<&EntityType>, wire: &WireModel) -> bool {
+    matches!(entity, Some(EntityType::Insert(_)))
+        && wire.stub().is_none()
+        && wire.points.is_empty()
+        && wire.text_verts.is_empty()
+}
+
 fn rendered_wire_bounds_memo(
     wires: &[WireModel],
     fallback_z: f64,
@@ -109,7 +121,7 @@ fn rendered_wire_bounds_memo(
         // block drawn many times, the items of an array): bound the
         // prototype in f64 and move that box, rather than the stub's f32 XY
         // box, which loses a georeferenced drawing's precision and its Z.
-        if let Some(stub) = wire.stub.as_ref() {
+        if let Some(stub) = wire.stub() {
             let key = std::sync::Arc::as_ptr(&stub.prototype) as usize;
             let prototype = match stub_bounds.get(&key) {
                 Some(bounds) => *bounds,
@@ -165,9 +177,18 @@ fn rendered_wire_bounds_memo(
         }
         // Snap points are not drawn geometry: an arc's centre or a text's
         // alignment point can sit far outside what the entity draws (#3205).
-        // They only stand in for a wire that has no drawn points at all.
+        // They only stand in for a wire that has no drawn points at all, and
+        // then without the centres: a solid's nearly flat elliptical edge has
+        // its centre thousands of units away (#5192).
         if !has_precise_position {
-            for &(point, _) in &wire.snap_pts {
+            for (point, hint) in wire.iter_snap_points() {
+                if matches!(
+                    hint,
+                    crate::display::wire_model::SnapHint::Center
+                        | crate::display::wire_model::SnapHint::ArcCenter
+                ) {
+                    continue;
+                }
                 include_bound!(point);
                 has_precise_position = true;
             }
@@ -864,7 +885,12 @@ impl Scene {
     /// Returns false when the selection has no finite visible geometry.
     pub fn zoom_to_entities(&mut self, handles: &[Handle]) -> bool {
         let fallback_z = self.active_camera_target().z;
-        let wires = self.wire_models_for(handles);
+        let mut wires = self.wire_models_for(handles);
+        wires.retain(|wire| {
+            let entity = Self::handle_from_wire_name(&wire.name)
+                .and_then(|handle| self.session.document.get_entity(handle));
+            !is_insertion_marker(entity, wire)
+        });
         let mut bounds = rendered_wire_bounds(&wires, fallback_z);
 
         for handle in handles {
@@ -1102,6 +1128,7 @@ impl Scene {
     fn apply_active_vport_camera(&mut self) -> bool {
         // Restore the single tile's visual style + grid/snap from the *Active
         // entry, independent of where the camera itself comes from below.
+        let metric = self.drawing_is_metric();
         if let Some(vp) = self
             .session.document
             .vports
@@ -1110,6 +1137,7 @@ impl Scene {
         {
             let mode = vp.render_mode;
             let (grid_on, snap_on) = (vp.grid_on, vp.snap_on);
+            let spacing = ViewSpacing::of_vport(vp, metric);
             let mut tiles = self.view_state.model_tiles.borrow_mut();
             let active = self
                 .view_state.active_model_tile
@@ -1119,6 +1147,7 @@ impl Scene {
                 t.render_mode = mode;
                 t.grid_on = grid_on;
                 t.snap_on = snap_on;
+                t.spacing = spacing;
             }
         }
         // Restore from the standard *Active VPORT entry. (Earlier builds also
@@ -1140,6 +1169,22 @@ impl Scene {
         *self.view_state.camera.borrow_mut() = new_cam;
         self.epochs.camera_generation += 1;
         true
+    }
+
+    /// The rotation of a camera looking along `view_direction`, turned by
+    /// `twist`, in f64: the camera's own (`camera_from_view_mode`) is f32.
+    pub(super) fn view_rotation64(
+        view_direction: document::types::Vector3,
+        twist: f64,
+    ) -> glam::DQuat {
+        let vd64 = glam::DVec3::new(view_direction.x, view_direction.y, view_direction.z)
+            .normalize_or(glam::DVec3::Z);
+        let yaw64 = if vd64.x.abs() < 1e-6 && vd64.y.abs() < 1e-6 {
+            0.0
+        } else {
+            vd64.x.atan2(-vd64.y)
+        };
+        view::camera::yaw_pitch_to_dquat(yaw64, vd64.z.clamp(-1.0, 1.0).asin(), -twist)
     }
 
     /// Decode a saved view into a `Camera`. This is the single shared decoder
@@ -1197,15 +1242,7 @@ impl Scene {
         // target far from the drawing stores a view_center hundreds of
         // millions of units long, and f32 axes, true to ~1e-7, then misplace
         // the content by tens of units.
-        let vd64 = glam::DVec3::new(view_direction.x, view_direction.y, view_direction.z)
-            .normalize_or(glam::DVec3::Z);
-        let yaw64 = if vd64.x.abs() < 1e-6 && vd64.y.abs() < 1e-6 {
-            0.0
-        } else {
-            vd64.x.atan2(-vd64.y)
-        };
-        let rotation64 =
-            view::camera::yaw_pitch_to_dquat(yaw64, vd64.z.clamp(-1.0, 1.0).asin(), -twist);
+        let rotation64 = Self::view_rotation64(view_direction, twist);
         let target = base
             + rotation64 * glam::DVec3::X * view_center.x
             + rotation64 * glam::DVec3::Y * view_center.y;
@@ -1276,11 +1313,7 @@ impl Scene {
         entry.lower_left = lower_left;
         entry.upper_right = upper_right;
         entry.view_target = target_wcs;
-        entry.view_direction = document::types::Vector3 {
-            x: view_dir.x as f64,
-            y: view_dir.y as f64,
-            z: view_dir.z as f64,
-        };
+        entry.view_direction = stored_view_direction(view_dir);
         entry.view_height = view_height as f64;
         let (canvas_width, canvas_height) = self.selection.borrow().view.vp_size;
         let viewport_width = (upper_right.x - lower_left.x).abs() * canvas_width as f64;
@@ -1368,6 +1401,20 @@ impl Scene {
             return false;
         }
 
+        let metric = self.drawing_is_metric();
+        // The entries are in another order than the panes were (the active one
+        // is first), and they do not hold the 2D lock: find it by the rectangle.
+        let old_tiles = self.view_state.model_tiles.borrow().clone();
+        let plan_lock = |vp: &document::tables::VPort| {
+            old_tiles
+                .iter()
+                .find(|tile| {
+                    let (ll, ur) = Self::tile_rect_to_vport(tile.rect);
+                    Self::vport_rect_matches(vp, ll, ur)
+                })
+                .map(|tile| tile.plan_lock.clone())
+                .unwrap_or_default()
+        };
         let tiles: Vec<ModelTile> = active_vports
             .iter()
             .filter_map(|vp| {
@@ -1377,6 +1424,8 @@ impl Scene {
                     render_mode: vp.render_mode,
                     grid_on: vp.grid_on,
                     snap_on: vp.snap_on,
+                    spacing: ViewSpacing::of_vport(vp, metric),
+                    plan_lock: plan_lock(vp),
                 })
             })
             .collect();
@@ -1508,6 +1557,7 @@ impl Scene {
             }
         }
 
+        let metric = self.drawing_is_metric();
         let mut scene_objects_changed = false;
         for tile in ordered_tiles {
             let (ll, ur) = Self::tile_rect_to_vport(tile.rect);
@@ -1555,6 +1605,7 @@ impl Scene {
             // Each viewport persists its own grid display + grid-snap (#121).
             entry.grid_on = tile.grid_on;
             entry.snap_on = tile.snap_on;
+            tile.spacing.store_in_vport(&mut entry, metric);
             if !entry.handle.is_valid() {
                 entry.handle = self.session.document.allocate_handle();
             }
@@ -1650,6 +1701,63 @@ impl Scene {
         tiles.get(active).map(|t| (t.grid_on, t.snap_on))
     }
 
+    /// MEASUREMENT, which picks the default snap and grid spacing.
+    pub(super) fn drawing_is_metric(&self) -> bool {
+        self.session.document.header.measurement != 0
+    }
+
+    /// The layout viewport that keeps the live display settings in paper
+    /// space: the one the user works in, else the layout's sheet viewport.
+    fn paper_display_viewport_handle(&self) -> Handle {
+        self.session
+            .active_viewport
+            .filter(|h| h.is_valid())
+            .unwrap_or_else(|| self.current_layout_sheet_viewport_handle())
+    }
+
+    /// The active view's snap and grid spacing, from the same place as
+    /// [`Self::active_tile_grid_snap`].
+    pub fn active_view_spacing(&self) -> ViewSpacing {
+        let metric = self.drawing_is_metric();
+        if self.session.current_layout != "Model" {
+            let handle = self.paper_display_viewport_handle();
+            return match self.session.document.get_entity(handle) {
+                Some(EntityType::Viewport(vp)) => ViewSpacing::of_viewport(vp, metric),
+                _ => ViewSpacing::of_units(metric),
+            };
+        }
+        let tiles = self.view_state.model_tiles.borrow();
+        let active = self
+            .view_state
+            .active_model_tile
+            .get()
+            .min(tiles.len().saturating_sub(1));
+        tiles
+            .get(active)
+            .map_or_else(|| ViewSpacing::of_units(metric), |tile| tile.spacing)
+    }
+
+    /// Keeps `spacing` in the active view. A save writes it to the file.
+    pub fn set_active_view_spacing(&mut self, spacing: ViewSpacing) {
+        let metric = self.drawing_is_metric();
+        if self.session.current_layout != "Model" {
+            let handle = self.paper_display_viewport_handle();
+            if let Some(EntityType::Viewport(vp)) = self.session.document.get_entity_mut(handle) {
+                spacing.store_in_viewport(vp, metric);
+            }
+            return;
+        }
+        let mut tiles = self.view_state.model_tiles.borrow_mut();
+        let active = self
+            .view_state
+            .active_model_tile
+            .get()
+            .min(tiles.len().saturating_sub(1));
+        if let Some(tile) = tiles.get_mut(active) {
+            tile.spacing = spacing;
+        }
+    }
+
     /// Set the paper-space camera from the sheet viewport's stored view.
     /// Returns true if a valid sheet viewport was found and the camera was set.
     ///
@@ -1716,11 +1824,7 @@ impl Scene {
         // Stored twist is the negative of the camera roll (the decoder applies
         // roll = -twist), so the saved view round-trips square.
         let twist = -cam.roll() as f64;
-        let vd3 = document::types::Vector3 {
-            x: view_dir.x as f64,
-            y: view_dir.y as f64,
-            z: view_dir.z as f64,
-        };
+        let vd3 = stored_view_direction(view_dir);
 
         if self.session.current_layout == "Model" {
             self.save_model_tiles_to_vports();
@@ -1921,13 +2025,10 @@ impl Scene {
             // Hatches, wipeouts and raster images are GPU-only and may carry
             // no normal wire outline, so include their visible paper bounds.
             let (hatches, wipeouts, images) = self.paper_sheet_render_models();
+            // At the height each one is drawn at, as the model's extents.
             for hatch in hatches.iter().chain(wipeouts.iter()) {
-                for &[x, y] in hatch.boundary.iter() {
-                    include(
-                        hatch.world_origin[0] + x as f64,
-                        hatch.world_origin[1] + y as f64,
-                        0.0,
-                    );
+                for [x, y, z] in hatch.world_outline() {
+                    include(hatch.world_origin[0] + x, hatch.world_origin[1] + y, z);
                 }
             }
             for image in images.iter() {
@@ -2080,10 +2181,19 @@ impl Scene {
             }
         }
         let bounds_started = crate::perf::enabled().then(iced::time::Instant::now);
-        let scale = crate::scene::annotative::scale_handle_by_name(
-            &self.session.document,
-            &self.session.document.header.current_annotation_scale,
-        );
+        // The current layout's sheet draws its annotative objects at the scale
+        // it stores; they are measured as drawn.
+        let scale = if block != self.model_space_block_handle()
+            && block == self.current_layout_block_handle()
+            && self.session.current_layout != "Model"
+        {
+            self.session.paper_annotation_scale_handle()
+        } else {
+            crate::scene::annotative::scale_handle_by_name(
+                &self.session.document,
+                &self.session.document.header.current_annotation_scale,
+            )
+        };
         // The resident set is the full, un-culled, LOD-free tessellation the
         // block actually renders from. Culled input would fit only what is
         // already on screen, so each ZOOM EXTENTS would zoom out a little and
@@ -2210,15 +2320,15 @@ impl Scene {
             } else {
                 std::sync::Arc::new(self.synced_hatch_models(&self.view_spec(block, None, scale, None, None), false))
             };
+            // Each fill is measured where it is drawn: at its elevation, or
+            // in its own plane, not on Z = 0. The depth a viewport and ZOOM
+            // EXTENTS size from these extents left out a fill far below the
+            // rest of the model, and it was not drawn.
             for hatch in hatches.iter() {
-                for &[x, y] in hatch.boundary.iter() {
-                    // NaN-NaN separators between disconnected paths fall out on
+                for [x, y, z] in hatch.world_outline() {
+                    // NaN separators between disconnected paths fall out on
                     // the finite test — they must not be treated as vertices.
-                    let point = glam::DVec3::new(
-                        hatch.world_origin[0] + x as f64,
-                        hatch.world_origin[1] + y as f64,
-                        0.0,
-                    );
+                    let point = glam::DVec3::new(hatch.world_origin[0] + x, hatch.world_origin[1] + y, z);
                     if point.is_finite() {
                         fold!(Some((point, point)));
                     }
@@ -2291,6 +2401,7 @@ impl Scene {
                         extents.per_handle.remove(handle);
                         extents.infinite.remove(handle);
                         if let Some(&(start, len)) = layout.ranges.get(handle) {
+                            let (start, len) = (start as usize, len as usize);
                             extents.add_wires(
                                 &self.session.document,
                                 Some(*handle),
@@ -2322,15 +2433,20 @@ impl Scene {
                     // memo: the first measure of a 100k-entity model (on the
                     // first frame of a layout) took 200 ms on one thread.
                     use crate::par::prelude::*;
-                    let runs: Vec<(Handle, (usize, usize))> =
-                        layout.ranges.iter().map(|(&handle, &range)| (handle, range)).collect();
+                    let runs: Vec<(Handle, (u32, u32))> =
+                        layout.ranges.iter().map(|(handle, &range)| (handle, range)).collect();
                     let parts: Vec<WireExtents> = runs
                         .par_chunks(2048)
                         .map(|chunk| {
                             let mut part = WireExtents::default();
                             let mut stubs = StubBounds::new();
                             for &(handle, (start, len)) in chunk {
-                                part.add_wires(document, Some(handle), &wires[start..start + len], &mut stubs);
+                                part.add_wires(
+                                    document,
+                                    Some(handle),
+                                    &wires[start as usize..start as usize + len as usize],
+                                    &mut stubs,
+                                );
                             }
                             part
                         })
@@ -2645,6 +2761,10 @@ pub fn copy_background(document: &mut document::Document, handle: Handle) -> Han
 }
 
 #[cfg(test)]
+#[path = "zoom_object_tests.rs"]
+mod zoom_object_tests;
+
+#[cfg(test)]
 mod far_view_center_tests {
     use super::*;
 
@@ -2692,4 +2812,16 @@ pub enum FindZoom {
     TextHeight(f64),
     /// Zoom to an object that has no text height.
     Object,
+}
+
+/// The view direction as it is written to a VPORT or VIEWPORT. The camera
+/// rotation is f32, so a plan view read as `0,0,1` comes back as
+/// `0,-1.19e-7,1`; a reader then sees a tilted "custom" view instead of a
+/// plan one. Components the reader treats as zero (the `1e-6` used when the
+/// camera is built) are written as exact zeros.
+fn stored_view_direction(view_dir: glam::Vec3) -> document::types::Vector3 {
+    let snap = |c: f32| if c.abs() < 1e-6 { 0.0 } else { c as f64 };
+    let d = glam::DVec3::new(snap(view_dir.x), snap(view_dir.y), snap(view_dir.z))
+        .normalize_or(glam::DVec3::Z);
+    document::types::Vector3 { x: d.x, y: d.y, z: d.z }
 }

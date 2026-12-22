@@ -26,7 +26,7 @@ use crate::interactive::{InteractionMode, LispInteractiveBridge, RubberBandSpec}
 use crate::write_batch::{BatchLookup, HostWriteBatch};
 
 static REGISTERED_LISP_COMMANDS: OnceLock<Mutex<HashMap<u64, HashMap<String, String>>>> = OnceLock::new();
-static GLOBAL_LISP_BRIDGE: OnceLock<Arc<Mutex<OpenCadRustBridge>>> = OnceLock::new();
+static TAB_BRIDGES: OnceLock<Mutex<HashMap<u64, Arc<Mutex<OpenCadRustBridge>>>>> = OnceLock::new();
 static LISP_TASK_TX: OnceLock<std::sync::mpsc::Sender<LispTask>> = OnceLock::new();
 static LISP_OUTPUT_BUFFER: Mutex<String> = Mutex::new(String::new());
 
@@ -280,8 +280,31 @@ fn get_registered_commands() -> &'static Mutex<HashMap<u64, HashMap<String, Stri
     REGISTERED_LISP_COMMANDS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
+fn tab_bridges_map() -> &'static Mutex<HashMap<u64, Arc<Mutex<OpenCadRustBridge>>>> {
+    TAB_BRIDGES.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn bridge_for_tab(tab_id: u64) -> Arc<Mutex<OpenCadRustBridge>> {
+    let mut map = tab_bridges_map().lock().unwrap_or_else(|e| e.into_inner());
+    map.entry(tab_id)
+        .or_insert_with(|| Arc::new(Mutex::new(OpenCadRustBridge::new())))
+        .clone()
+}
+
+fn remove_tab_bridge(tab_id: u64) {
+    let removed = tab_bridges_map()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&tab_id);
+    if let Some(br) = removed {
+        let scope = Arc::as_ptr(&br) as *const _ as *const () as usize as u64;
+        lisp_cad::activex::drop_scope(scope);
+    }
+    lisp_cad::activex::drop_scope(tab_id);
+}
+
 fn get_global_bridge() -> Arc<Mutex<OpenCadRustBridge>> {
-    GLOBAL_LISP_BRIDGE.get_or_init(|| Arc::new(Mutex::new(OpenCadRustBridge::new()))).clone()
+    bridge_for_tab(crate::context::get_active_tab_id())
 }
 
 enum LispTask {
@@ -315,9 +338,10 @@ enum LispTask {
         event: &'static str,
         args: Vec<String>,
     },
-    /// Changed and erased objects from a host notification, for object reactors;
-    /// `all` when the host cannot say which objects changed.
+    /// Appended, changed and erased objects from a host notification, for object
+    /// and database reactors; `all` when the host cannot say which objects changed.
     FireObjectReactors {
+        added: Vec<u64>,
         modified: Vec<u64>,
         deleted: Vec<u64>,
         all: bool,
@@ -506,11 +530,17 @@ fn with_lisp_reactors(
 
 /// Runs the callbacks of the reactors waiting for `event`, with `args` as a list of strings.
 fn fire_reactor_event(env: &mut std::rc::Rc<std::cell::RefCell<Env>>, event: &str, args: &[String]) -> Vec<String> {
+    // A document manager callback gets (reactor (list document)).
+    if event.starts_with(":VLR-DOCUMENT") {
+        let doc = Value::from_slice(&[Value::VlaObject(lisp_cad::activex::VLA_DOC)]);
+        return lisp_cad::reactors::fire_editor(env, event, doc);
+    }
     let args: Vec<Value> = args.iter().map(|a| Value::Str(a.clone())).collect();
     lisp_cad::reactors::fire_editor(env, event, Value::from_slice(&args))
 }
 
 struct ObjectChanges<'a> {
+    added: &'a [u64],
     modified: &'a [u64],
     deleted: &'a [u64],
     all: bool,
@@ -528,6 +558,20 @@ fn fire_object_events(
 ) -> Vec<String> {
     use lisp_cad::reactors;
     let mut errors = Vec::new();
+    // Database reactors (vlr-acdb-reactor): a changed object fires only when its
+    // data differs from `prints`, so the echo of a callback's own edit does not
+    // fire it again. Read before the object reactors below update `prints`.
+    // ponytail: a callback that appends on :vlr-objectAppended loops, as it would elsewhere.
+    let db_modified: Vec<u64> = if reactors::wants(":VLR-OBJECTMODIFIED") {
+        changes
+            .modified
+            .iter()
+            .copied()
+            .filter(|h| fingerprint(*h).is_some_and(|now| prints.get(h) != Some(&now)))
+            .collect()
+    } else {
+        Vec::new()
+    };
     for h in reactors::watched_owners(":VLR-ERASED") {
         if changes.deleted.contains(&h) {
             errors.extend(reactors::fire_object(env, h, ":VLR-ERASED", Value::Nil));
@@ -556,12 +600,32 @@ fn fire_object_events(
             }
         }
     }
+    // (callback reactor (list database ename)), as other CAD programs call it.
+    let data = |h: u64| Value::from_slice(&[Value::VlaObject(lisp_cad::activex::VLA_DOC), Value::Ename(h)]);
+    if reactors::wants(":VLR-OBJECTAPPENDED") {
+        for &h in changes.added {
+            errors.extend(reactors::fire_editor(env, ":VLR-OBJECTAPPENDED", data(h)));
+        }
+    }
+    for &h in &db_modified {
+        errors.extend(reactors::fire_editor(env, ":VLR-OBJECTMODIFIED", data(h)));
+    }
+    for h in db_modified {
+        if let Some(now) = fingerprint(h) {
+            prints.insert(h, now);
+        }
+    }
+    if reactors::wants(":VLR-OBJECTERASED") {
+        for &h in changes.deleted {
+            errors.extend(reactors::fire_editor(env, ":VLR-OBJECTERASED", data(h)));
+        }
+    }
     errors
 }
 
 /// Queues object changes for `tab_id`'s object reactors on the LISP worker.
-pub(crate) fn queue_object_changes(tab_id: u64, modified: Vec<u64>, deleted: Vec<u64>, all: bool) {
-    let task = LispTask::FireObjectReactors { modified, deleted, all };
+pub(crate) fn queue_object_changes(tab_id: u64, added: Vec<u64>, modified: Vec<u64>, deleted: Vec<u64>, all: bool) {
+    let task = LispTask::FireObjectReactors { added, modified, deleted, all };
     let _ = get_task_tx().send(LispTask::WithTab { tab_id, task: Box::new(task) });
 }
 
@@ -780,6 +844,77 @@ fn finish_interactive_or_eval(
     }
 }
 
+static SESSION_LOAD_ALL: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+thread_local! {
+    static IN_LISP_WORKER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static REPLAYING_LOAD_ALL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static PENDING_LOAD_ALL: std::cell::RefCell<Vec<(u64, String)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+struct ReplayLoadAllGuard(bool);
+
+impl ReplayLoadAllGuard {
+    fn enter() -> Self {
+        let prev = REPLAYING_LOAD_ALL.with(|c| {
+            let p = c.get();
+            c.set(true);
+            p
+        });
+        Self(prev)
+    }
+}
+
+impl Drop for ReplayLoadAllGuard {
+    fn drop(&mut self) {
+        REPLAYING_LOAD_ALL.with(|c| c.set(self.0));
+    }
+}
+
+fn replay_load_all_file(
+    tab_id: u64,
+    key: &str,
+    env: &mut std::rc::Rc<std::cell::RefCell<Env>>,
+    bridge: &Arc<Mutex<OpenCadRustBridge>>,
+) {
+    let _guard = ReplayLoadAllGuard::enter();
+    let prev_tab = crate::context::get_active_tab_id();
+    crate::context::set_thread_tab_id(Some(tab_id));
+    lisp_cad::reactors::set_scope(tab_id);
+    lisp_cad::activex::set_scope(tab_id);
+
+    let direct = Path::new(key);
+    let code_opt = if direct.is_file() {
+        read_lsp_text(direct).ok()
+    } else {
+        resolve_lisp_script_path_for_env(key, bridge)
+            .and_then(|p| read_lsp_text(&p).ok())
+            .or_else(|| get_loaded_script(key))
+    };
+    if let Some(code) = code_opt {
+        let _ = eval_str(&code, env);
+    }
+
+    crate::context::set_thread_tab_id(Some(prev_tab));
+    lisp_cad::reactors::set_scope(prev_tab);
+    lisp_cad::activex::set_scope(prev_tab);
+}
+
+fn replay_session_load_all(
+    tab_id: u64,
+    env: &mut std::rc::Rc<std::cell::RefCell<Env>>,
+    bridge: &Arc<Mutex<OpenCadRustBridge>>,
+) {
+    let files = SESSION_LOAD_ALL
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    for key in files {
+        replay_load_all_file(tab_id, &key, env, bridge);
+    }
+}
+
 fn get_task_tx() -> &'static std::sync::mpsc::Sender<LispTask> {
     LISP_TASK_TX.get_or_init(|| {
         let (tx, rx) = std::sync::mpsc::channel::<LispTask>();
@@ -787,11 +922,11 @@ fn get_task_tx() -> &'static std::sync::mpsc::Sender<LispTask> {
             .name("opencad-lisp-worker".into())
             .stack_size(8 * 1024 * 1024)
             .spawn(move || {
-                let global_bridge = get_global_bridge();
+                IN_LISP_WORKER.with(|c| c.set(true));
                 let mut tab_envs: HashMap<u64, std::rc::Rc<std::cell::RefCell<Env>>> = HashMap::new();
 
                 lisp_core::set_output_sink(Some(Box::new(|text: &str| {
-                    if !text.is_empty() {
+                    if !text.is_empty() && !REPLAYING_LOAD_ALL.with(|c| c.get()) {
                         emit_interactive_output(text);
                     }
                 })));
@@ -862,20 +997,26 @@ fn get_task_tx() -> &'static std::sync::mpsc::Sender<LispTask> {
                         LispTask::CloseTab { tab_id } => {
                             tab_envs.remove(&tab_id);
                             owner_prints.remove(&tab_id);
+                            remove_tab_bridge(tab_id);
+                            let _ = take_deferred_edits(|e| e.tab_id == tab_id);
+                            crate::interactive::clear_selection_for_tab(tab_id);
                             lisp_cad::reactors::drop_scope(tab_id);
                             continue;
                         }
                         LispTask::WithTab { tab_id, task } => (tab_id, *task),
                         other => (0, other),
                     };
+                    let tab_bridge = bridge_for_tab(active_tab);
                     let task_outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         crate::context::set_thread_tab_id(Some(active_tab));
                         lisp_cad::reactors::set_scope(active_tab);
+                        lisp_cad::activex::set_scope(active_tab);
                         let mut env = tab_envs
                             .entry(active_tab)
                             .or_insert_with(|| {
-                                let new_env = create_cad_env(global_bridge.clone());
-                                register_cad_reflection_builtins(&mut new_env.borrow_mut(), global_bridge.clone());
+                                let mut new_env = create_cad_env(tab_bridge.clone());
+                                register_cad_reflection_builtins(&mut new_env.borrow_mut(), tab_bridge.clone());
+                                replay_session_load_all(active_tab, &mut new_env, &tab_bridge);
                                 new_env
                             })
                             .clone();
@@ -889,7 +1030,7 @@ fn get_task_tx() -> &'static std::sync::mpsc::Sender<LispTask> {
                                     worker_tx,
                                     None,
                                     &mut env,
-                                    &global_bridge,
+                                    &tab_bridge,
                                 );
                             }
                             LispTask::EvalTracked {
@@ -906,22 +1047,22 @@ fn get_task_tx() -> &'static std::sync::mpsc::Sender<LispTask> {
                                     worker_tx,
                                     Some(&finished_emitted),
                                     &mut env,
-                                    &global_bridge,
+                                    &tab_bridge,
                                 );
                             }
                             LispTask::Load { path, resp, worker_tx } => {
                                 DEBUG_PAUSED_DURING_TASK.store(false, std::sync::atomic::Ordering::SeqCst);
                                 crate::ide::server::clear_debug_command_queue();
-                                global_bridge.lock().unwrap_or_else(|e| e.into_inner()).reset_stream();
+                                tab_bridge.lock().unwrap_or_else(|e| e.into_inner()).reset_stream();
                                 LISP_OUTPUT_BUFFER.lock().unwrap_or_else(|e| e.into_inner()).clear();
                                 crate::context::set_worker_tx(Some(worker_tx));
-                                begin_command_batch(&global_bridge);
+                                begin_command_batch(&tab_bridge);
                                 let eval_res: Result<Value, LispError> = match read_lsp_text(&path) {
                                     Ok(content) => eval_str(&content, &mut env),
                                     Err(e) => Err(LispError::Io(e.to_string())),
                                 };
-                                finish_host_dirty_batch(&global_bridge);
-                                close_leaked_undo_marks(&global_bridge);
+                                finish_host_dirty_batch(&tab_bridge);
+                                close_leaked_undo_marks(&tab_bridge);
                                 crate::context::set_worker_tx(None);
                                 lisp_core::set_debug_step_mode(lisp_core::DebugStepMode::None);
                                 if DEBUG_PAUSED_DURING_TASK.swap(false, std::sync::atomic::Ordering::SeqCst) {
@@ -941,55 +1082,55 @@ fn get_task_tx() -> &'static std::sync::mpsc::Sender<LispTask> {
                                     Err(e) => Err(format_and_store_eval_error(e)),
                                 };
                                 if active_interactive().is_some() {
-                                    finish_interactive_or_eval(eval_res, buffered, None, None, &global_bridge);
+                                    finish_interactive_or_eval(eval_res, buffered, None, None, &tab_bridge);
                                 } else {
                                     if !buffered.is_empty() {
                                         let _ = with_host(|h| h.push_output(&buffered));
                                     }
-                                    global_bridge.lock().unwrap_or_else(|e| e.into_inner()).reset_stream();
+                                    tab_bridge.lock().unwrap_or_else(|e| e.into_inner()).reset_stream();
                                 }
                                 let _ = resp.send(resp_res);
                             }
                             LispTask::FireReactors { event, args } => {
                                 // No caller waits: host calls go through the plugin's request sender.
                                 crate::context::set_worker_tx(None);
-                                global_bridge.lock().unwrap_or_else(|e| e.into_inner()).reset_stream();
-                                begin_host_dirty_batch(&global_bridge);
+                                tab_bridge.lock().unwrap_or_else(|e| e.into_inner()).reset_stream();
+                                begin_host_dirty_batch(&tab_bridge);
                                 for e in fire_reactor_event(&mut env, event, &args) {
                                     emit_interactive_output(&e);
                                 }
-                                finish_host_dirty_batch(&global_bridge);
-                                close_leaked_undo_marks(&global_bridge);
+                                finish_host_dirty_batch(&tab_bridge);
+                                close_leaked_undo_marks(&tab_bridge);
                                 flush_lisp_output();
                             }
-                            LispTask::FireObjectReactors { modified, deleted, all } => {
+                            LispTask::FireObjectReactors { added, modified, deleted, all } => {
                                 crate::context::set_worker_tx(None);
-                                global_bridge.lock().unwrap_or_else(|e| e.into_inner()).reset_stream();
-                                begin_host_dirty_batch(&global_bridge);
+                                tab_bridge.lock().unwrap_or_else(|e| e.into_inner()).reset_stream();
+                                begin_host_dirty_batch(&tab_bridge);
                                 let fingerprint = |h: u64| {
-                                    global_bridge.lock().ok()?.ent_get(h, None).ok().map(|recs| format!("{recs:?}"))
+                                    tab_bridge.lock().ok()?.ent_get(h, None).ok().map(|recs| format!("{recs:?}"))
                                 };
                                 let prints = owner_prints.entry(active_tab).or_default();
-                                let changes = ObjectChanges { modified: &modified, deleted: &deleted, all };
+                                let changes = ObjectChanges { added: &added, modified: &modified, deleted: &deleted, all };
                                 for e in fire_object_events(&mut env, prints, &fingerprint, changes) {
                                     emit_interactive_output(&e);
                                 }
-                                finish_host_dirty_batch(&global_bridge);
-                                close_leaked_undo_marks(&global_bridge);
+                                finish_host_dirty_batch(&tab_bridge);
+                                close_leaked_undo_marks(&tab_bridge);
                                 flush_lisp_output();
                             }
                             LispTask::ExecuteCommand { lisp_call, worker_tx, done } => {
                                 DEBUG_PAUSED_DURING_TASK.store(false, std::sync::atomic::Ordering::SeqCst);
                                 crate::ide::server::clear_debug_command_queue();
-                                global_bridge.lock().unwrap_or_else(|e| e.into_inner()).reset_stream();
+                                tab_bridge.lock().unwrap_or_else(|e| e.into_inner()).reset_stream();
                                 LISP_OUTPUT_BUFFER.lock().unwrap_or_else(|e| e.into_inner()).clear();
                                 crate::context::set_worker_tx(Some(worker_tx.clone()));
-                                begin_command_batch(&global_bridge);
+                                begin_command_batch(&tab_bridge);
                                 let eval_res = with_lisp_reactors(&lisp_call, &mut env, |env| {
                                     lisp_core::eval_str_unspanned(&lisp_call, env)
                                 });
-                                finish_host_dirty_batch(&global_bridge);
-                                close_leaked_undo_marks(&global_bridge);
+                                finish_host_dirty_batch(&tab_bridge);
+                                close_leaked_undo_marks(&tab_bridge);
                                 crate::context::set_worker_tx(None);
                                 lisp_core::set_debug_step_mode(lisp_core::DebugStepMode::None);
                                 let was_paused = DEBUG_PAUSED_DURING_TASK.swap(false, std::sync::atomic::Ordering::SeqCst);
@@ -1006,11 +1147,12 @@ fn get_task_tx() -> &'static std::sync::mpsc::Sender<LispTask> {
                                     let mut buf = LISP_OUTPUT_BUFFER.lock().unwrap_or_else(|e| e.into_inner());
                                     std::mem::take(&mut *buf)
                                 };
-                                finish_interactive_or_eval(eval_res, buffered, None, Some(&worker_tx), &global_bridge);
+                                finish_interactive_or_eval(eval_res, buffered, None, Some(&worker_tx), &tab_bridge);
                                 let _ = done.send(());
                             }
                         }
                     }));
+                    let pending_loads = PENDING_LOAD_ALL.with(|q| std::mem::take(&mut *q.borrow_mut()));
                     if task_outcome.is_err() {
                         crate::context::set_worker_tx(None);
                         lisp_core::set_debug_step_mode(lisp_core::DebugStepMode::None);
@@ -1020,12 +1162,24 @@ fn get_task_tx() -> &'static std::sync::mpsc::Sender<LispTask> {
                             active.fail("Internal panic during LISP evaluation");
                             set_active_interactive(None);
                         }
-                        finish_host_dirty_batch(&global_bridge);
-                        close_leaked_undo_marks(&global_bridge);
-                        global_bridge
+                        finish_host_dirty_batch(&tab_bridge);
+                        close_leaked_undo_marks(&tab_bridge);
+                        tab_bridge
                             .lock()
                             .unwrap_or_else(|e| e.into_inner())
                             .reset_stream();
+                    } else if !pending_loads.is_empty() {
+                        for (origin_tab, key) in pending_loads {
+                            for (&other_tab, other_env_rc) in &tab_envs {
+                                if other_tab != origin_tab {
+                                    let other_bridge = bridge_for_tab(other_tab);
+                                    let mut other_env = other_env_rc.clone();
+                                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                        replay_load_all_file(other_tab, &key, &mut other_env, &other_bridge);
+                                    }));
+                                }
+                            }
+                        }
                     }
                 }
             })
@@ -1206,7 +1360,8 @@ fn register_cad_reflection_builtins(env: &mut Env, bridge: Arc<Mutex<OpenCadRust
     });
 
     // Host-aware LOAD resolving against scripts_dir() and decoding UTF-8/BOM or Windows-1252
-    env.def_subr("LOAD", |args, env_rc| {
+    let b_load = bridge.clone();
+    env.def_subr("LOAD", move |args, env_rc| {
         if args.is_empty() || args.len() > 2 {
             return Err(LispError::WrongArgCount { expected: "1 or 2 (filename [on-failure])", actual: args.len() });
         }
@@ -1215,7 +1370,7 @@ fn register_cad_reflection_builtins(env: &mut Env, bridge: Arc<Mutex<OpenCadRust
             Value::Sym(s) => s.to_string(),
             other => return Err(LispError::TypeError { expected: "filename string", actual: other.to_string() }),
         };
-        if let Some(resolved) = resolve_lisp_script_path(&filename) {
+        if let Some(resolved) = resolve_lisp_script_path_for_env(&filename, &b_load) {
             match read_lsp_text(&resolved) {
                 Ok(code) => {
                     if let Ok(mut map) = LOADED_LISP_SCRIPTS.lock() {
@@ -1239,6 +1394,56 @@ fn register_cad_reflection_builtins(env: &mut Env, bridge: Arc<Mutex<OpenCadRust
         } else {
             Err(LispError::Io(format!("Cannot load file '{}': No such file", filename)))
         }
+    });
+
+    // Host-aware VL-LOAD-ALL: loads the script into the active tab via LOAD, and propagates it to
+    // every other open tab and every future tab opened during this session.
+    let b_vl_load = bridge.clone();
+    env.def_subr("VL-LOAD-ALL", move |args, env_rc| {
+        if args.len() != 1 {
+            return Err(LispError::WrongArgCount {
+                expected: "1 (filename)",
+                actual: args.len(),
+            });
+        }
+        let filename = match &args[0] {
+            Value::Str(s) => s.clone(),
+            other => {
+                return Err(LispError::TypeError {
+                    expected: "filename string",
+                    actual: other.to_string(),
+                })
+            }
+        };
+        let resolved_key = resolve_lisp_script_path_for_env(&filename, &b_vl_load)
+            .map(|p| {
+                std::path::absolute(&p)
+                    .unwrap_or(p)
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .unwrap_or_else(|| filename.clone());
+
+        let load_fn = env_rc.borrow().get(&lisp_core::ast::Symbol::new("LOAD"));
+        if let Some(f) = load_fn {
+            lisp_core::eval::apply(&f, &[Value::Str(resolved_key.clone())], env_rc)?;
+        }
+
+        if IN_LISP_WORKER.with(|c| c.get()) && !REPLAYING_LOAD_ALL.with(|c| c.get()) {
+            let origin_tab = crate::context::get_active_tab_id();
+            if let Ok(mut list) = SESSION_LOAD_ALL.lock() {
+                list.retain(|x| x != &resolved_key);
+                list.push(resolved_key.clone());
+            }
+            PENDING_LOAD_ALL.with(|q| {
+                let mut q = q.borrow_mut();
+                let entry = (origin_tab, resolved_key);
+                if !q.contains(&entry) {
+                    q.push(entry);
+                }
+            });
+        }
+        Ok(Value::Nil)
     });
 }
 
@@ -1313,6 +1518,34 @@ pub struct OpenCadRustBridge {
     pub made_block_name: Option<String>,
     /// Stand-in handles for entities that exist only inside an unfinished BLOCK or INSERT sequence.
     pub next_pending_seq: u64,
+    /// XData `(-3 ...)` carried across `INSERT (66 . 1)` .. `SEQEND`.
+    pending_insert_xdata: Option<Vec<(String, Vec<(i16, DxfValue)>)>>,
+    /// XData `(-3 ...)` carried across `POLYLINE` .. `SEQEND`.
+    pending_polyline_xdata: Option<Vec<(String, Vec<(i16, DxfValue)>)>>,
+    /// Cached flattened `entnext` handle order and handle->index lookup for O(1) traversal.
+    ent_next_cache: Mutex<Option<EntNextCache>>,
+}
+
+static ENT_NEXT_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+pub(crate) fn invalidate_ent_next_cache() {
+    ENT_NEXT_EPOCH.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct EntNextKey {
+    doc_ptr: usize,
+    doc_blocks_len: usize,
+    pending_len: usize,
+    pending_last_handle: Option<u64>,
+    epoch: u64,
+}
+
+struct EntNextCache {
+    key: EntNextKey,
+    handles: Vec<u64>,
+    index: HashMap<u64, usize>,
+    last_main_handle: Option<u64>,
 }
 
 /// A block definition being built by `entmake`: BLOCK, its entities, then ENDBLK.
@@ -1566,6 +1799,23 @@ fn valid_number_var(key: &str, val: &DxfValue) -> Result<i64, String> {
     }
 }
 
+/// DIMTXSTY: the header's dimension text style (by handle, which survives
+/// a rename, then by name), else the current dimension style's, else
+/// Standard.
+fn dim_text_style_name(doc: &CadDocument) -> String {
+    let h = &doc.header;
+    let by_handle = |handle: Handle| {
+        (!handle.is_null()).then(|| doc.text_styles.iter().find(|s| s.handle == handle).map(|s| s.name.clone())).flatten()
+    };
+    by_handle(h.dim_text_style_handle)
+        .or_else(|| (!h.dim_text_style_name.is_empty()).then(|| h.dim_text_style_name.clone()))
+        .or_else(|| {
+            let ds = doc.dim_styles.get(&h.current_dimstyle_name)?;
+            by_handle(ds.dimtxsty_handle).or_else(|| (!ds.dimtxsty.is_empty()).then(|| ds.dimtxsty.clone()))
+        })
+        .unwrap_or_else(|| "Standard".to_string())
+}
+
 pub(crate) fn read_header_var(doc: &CadDocument, key: &str) -> Option<DxfValue> {
     let h = &doc.header;
     match key {
@@ -1575,6 +1825,7 @@ pub(crate) fn read_header_var(doc: &CadDocument, key: &str) -> Option<DxfValue> 
         "CELTYPE" => Some(DxfValue::Str(h.current_linetype_name.clone())),
         "TEXTSTYLE" => Some(DxfValue::Str(h.current_text_style_name.clone())),
         "DIMSTYLE" => Some(DxfValue::Str(h.current_dimstyle_name.clone())),
+        "DIMTXSTY" => Some(DxfValue::Str(dim_text_style_name(doc))),
         "CMLSTYLE" => Some(DxfValue::Str(h.multiline_style.clone())),
         "CTABLESTYLE" => Some(DxfValue::Str(h.current_table_style_name.clone())),
         "LTSCALE" => Some(DxfValue::Real(h.linetype_scale)),
@@ -2693,12 +2944,7 @@ impl DeferredEdits {
 static DEFERRED_EDITS: Mutex<Vec<DeferredEdits>> = Mutex::new(Vec::new());
 
 fn has_deferred_edits(bridge: &Arc<Mutex<OpenCadRustBridge>>) -> bool {
-    let br = bridge.lock().unwrap_or_else(|e| e.into_inner());
-    !(br.deferred_setvars.is_empty()
-        && br.deferred_entmods.is_empty()
-        && br.deferred_entdels.is_empty()
-        && !br.deferred_end_undo_group
-        && br.deferred_selection.is_none())
+    bridge.lock().unwrap_or_else(|e| e.into_inner()).has_edits()
 }
 
 /// Set the bridge's deferred edits, and the entities `made`, aside for `apply_deferred_edits`.
@@ -2706,10 +2952,58 @@ fn park_deferred_edits(
     bridge: &Arc<Mutex<OpenCadRustBridge>>,
     made: Vec<EntityType>,
 ) -> Option<u64> {
-    if made.is_empty() && !has_deferred_edits(bridge) {
+    park_edits_of(&mut bridge.lock().unwrap_or_else(|e| e.into_inner()), made)
+}
+
+impl OpenCadRustBridge {
+    fn has_edits(&self) -> bool {
+        !(self.deferred_setvars.is_empty()
+            && self.deferred_entmods.is_empty()
+            && self.deferred_entdels.is_empty()
+            && !self.deferred_end_undo_group
+            && self.deferred_selection.is_none())
+    }
+
+    /// Give the drawing back to the host in the middle of a routine that is
+    /// at an input of its own: what it made and edited goes in, the input
+    /// ends, and the routine waits until `LSPRESUME` drives it on with the
+    /// host, where commands run at once and see what it made (#5215).
+    /// False when it cannot: a dialog is open or handling an event, or no
+    /// dispatch drove the routine.
+    fn leave_input(&mut self) -> bool {
+        let Some(active) = active_interactive() else {
+            return false;
+        };
+        if active.coordinator.has_modal_dialog() || active.in_dialog_event() {
+            return false;
+        }
+        let Some(driver) = INPUT_DRIVER.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+            return false;
+        };
+        let made = active.coordinator.take_entities_for_dispatch(true);
+        let edits = park_edits_of(self, made);
+        let ticket = NEXT_OUTPUT_TICKET.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        active.queue_command(format!("{RESUME_COMMAND} {ticket}"));
+        let (wake, woken) = std::sync::mpsc::channel();
+        WAITING_ROUTINES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((ticket, driver, wake));
+        active.finish();
+        set_active_interactive(None);
+        if let Some(edits) = edits {
+            apply_deferred_edits_later(edits, true);
+        }
+        let _ = woken.recv();
+        self.invalidate_ent_next_cache();
+        true
+    }
+}
+
+fn park_edits_of(br: &mut OpenCadRustBridge, made: Vec<EntityType>) -> Option<u64> {
+    if made.is_empty() && !br.has_edits() {
         return None;
     }
-    let mut br = bridge.lock().unwrap_or_else(|e| e.into_inner());
     let edits = DeferredEdits {
         ticket: NEXT_OUTPUT_TICKET.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         tab_id: crate::context::get_active_tab_id(),
@@ -2752,8 +3046,25 @@ pub fn apply_deferred_edits(host: &mut dyn HostApi) {
 fn apply_deferred_edits_later(ticket: u64, dispatched: bool) {
     if let Some(sender) = crate::context::get_global_sender() {
         std::thread::spawn(move || {
+            use ocs_plugin_api::ipc::protocol::{PluginRequest, PluginResponse};
             // The host must be done with the interactive step.
             std::thread::sleep(Duration::from_millis(if dispatched { 3000 } else { 25 }));
+            let wanted_tab = {
+                let all = DEFERRED_EDITS.lock().unwrap_or_else(|e| e.into_inner());
+                all.iter().find(|e| e.ticket == ticket).map(|e| e.tab_id)
+            };
+            let Some(wanted_tab) = wanted_tab else {
+                return;
+            };
+            let current_tab = match sender.request(PluginRequest::GetTabId) {
+                Ok(PluginResponse::TabId(tid)) => tid,
+                _ => 0,
+            };
+            if wanted_tab != 0 && current_tab != 0 && current_tab != wanted_tab {
+                // Another drawing tab is active; keep edits parked until `apply_deferred_edits`
+                // runs on `wanted_tab`.
+                return;
+            }
             let mut host = crate::context::DebugHost::new(Some(sender));
             for edits in take_deferred_edits(|e| e.ticket == ticket) {
                 edits.apply(&mut host);
@@ -2808,6 +3119,9 @@ impl OpenCadRustBridge {
             made_block_name: None,
             block_target: None,
             next_pending_seq: 1,
+            pending_insert_xdata: None,
+            pending_polyline_xdata: None,
+            ent_next_cache: Mutex::new(None),
         }
     }
 
@@ -2913,6 +3227,121 @@ impl OpenCadRustBridge {
         self.stream_state = None;
         self.active_host_command = None;
         self.init_dia_flag = false;
+        self.invalidate_ent_next_cache();
+    }
+
+    fn invalidate_ent_next_cache(&self) {
+        invalidate_ent_next_cache();
+        if let Ok(mut guard) = self.ent_next_cache.lock() {
+            *guard = None;
+        }
+    }
+
+    fn current_ent_next_key() -> Option<EntNextKey> {
+        let (doc_ptr, doc_blocks_len) = with_host(|h| {
+            let doc = h.document();
+            (doc as *const CadDocument as usize, doc.block_records.len())
+        })
+        .ok()?;
+        let (pending_len, pending_last_handle) = active_interactive()
+            .and_then(|bridge| {
+                bridge
+                    .coordinator
+                    .pending_entities
+                    .lock()
+                    .ok()
+                    .map(|list| (list.len(), list.last().map(|e| e.common().handle.value())))
+            })
+            .unwrap_or((0, None));
+        Some(EntNextKey {
+            doc_ptr,
+            doc_blocks_len,
+            pending_len,
+            pending_last_handle,
+            epoch: ENT_NEXT_EPOCH.load(std::sync::atomic::Ordering::Acquire),
+        })
+    }
+
+    fn build_ent_next_cache(key: EntNextKey) -> EntNextCache {
+        let mut handles: Vec<u64> = Vec::new();
+        let mut index: HashMap<u64, usize> = HashMap::new();
+        let mut last_main_handle: Option<u64> = None;
+        // Each handle is listed once: a second listing would send ENTNEXT
+        // back to the first one's successor, and a walk to nil never ends
+        // (#5219).
+        let push = |hv: u64, handles: &mut Vec<u64>, index: &mut HashMap<u64, usize>| {
+            if let std::collections::hash_map::Entry::Vacant(slot) = index.entry(hv) {
+                slot.insert(handles.len());
+                handles.push(hv);
+            }
+        };
+        let _ = with_host(|h| {
+            let doc = h.document();
+            let chains = attrib_chains(doc);
+            let flat: std::collections::HashSet<u64> =
+                chains.iter().flat_map(|c| c.flat.iter().copied()).collect();
+            let chain_by_insert: HashMap<u64, usize> = chains
+                .iter()
+                .enumerate()
+                .map(|(i, c)| (c.insert.value(), i))
+                .collect();
+            let layouts: std::collections::HashSet<u64> = doc
+                .block_records
+                .iter()
+                .filter(|r| r.is_layout())
+                .map(|r| r.handle.value())
+                .collect();
+            for ent in doc.entities() {
+                let owner = ent.common().owner_handle.value();
+                if owner != 0 && !layouts.contains(&owner) {
+                    continue;
+                }
+                let hv = ent.common().handle.value();
+                last_main_handle = Some(hv);
+                if matches!(ent, EntityType::AttributeEntity(_)) && flat.contains(&hv) {
+                    continue; // listed with its INSERT
+                }
+                push(hv, &mut handles, &mut index);
+                if let EntityType::Insert(_) = ent {
+                    // An INSERT's ATTRIBs and closing SEQEND follow it, as in a drawing database.
+                    if let Some(&ci) = chain_by_insert.get(&hv) {
+                        let c = &chains[ci];
+                        for &ah in &c.attribs {
+                            push(ah, &mut handles, &mut index);
+                        }
+                        push(c.seqend, &mut handles, &mut index);
+                    }
+                } else if matches!(ent, EntityType::Polyline2D(_) | EntityType::Polyline3D(_)) {
+                    // A heavy POLYLINE's VERTEX entities and closing SEQEND follow it.
+                    let mut children = Vec::new();
+                    dxf_entities::push_polyline_children(ent, hv, &mut children);
+                    for child in children {
+                        push(child, &mut handles, &mut index);
+                    }
+                }
+            }
+        });
+        if let Some(bridge) = active_interactive() {
+            if let Ok(list) = bridge.coordinator.pending_entities.lock() {
+                for ent in list.iter() {
+                    let hv = ent.common().handle.value();
+                    if !index.contains_key(&hv) {
+                        push(hv, &mut handles, &mut index);
+                        let mut children = Vec::new();
+                        dxf_entities::push_polyline_children(ent, hv, &mut children);
+                        for child in children {
+                            push(child, &mut handles, &mut index);
+                        }
+                    }
+                }
+            }
+        }
+        EntNextCache {
+            key,
+            handles,
+            index,
+            last_main_handle,
+        }
     }
 
     pub fn current_layer(&self) -> String {
@@ -3225,14 +3654,201 @@ pub fn parse_ssget_mode(mode: &str) -> ParsedSsgetMode {
         parsed.primary = "L".to_string();
     } else if remaining == "I" {
         parsed.primary = "I".to_string();
-    } else if remaining == "X" || remaining == "A" {
-        // "A" (All) selects what "X" does in a drawing without frozen layers.
+    } else if remaining == "X" {
         parsed.primary = "X".to_string();
+    } else if remaining == "A" {
+        parsed.primary = "A".to_string();
     } else {
         parsed.primary = String::new(); // Interactive selection
     }
 
     parsed
+}
+
+fn extract_xdata_apps(elist: &[(i16, DxfValue)]) -> Option<Vec<(String, Vec<(i16, DxfValue)>)>> {
+    elist.iter().find(|(code, _)| *code == -3).and_then(|(_, val)| {
+        if let DxfValue::XData(apps) = val {
+            Some(apps.clone())
+        } else {
+            None
+        }
+    })
+}
+
+fn apply_xdata_apps(
+    common: &mut ocs_plugin_api::host::codec::entities::EntityCommon,
+    apps: &[(String, Vec<(i16, DxfValue)>)],
+) {
+    for (app_name, records) in apps {
+        if records.is_empty() {
+            common.extended_data.remove_record(app_name);
+        } else {
+            let rec = dxf_to_xdata_record(app_name, records);
+            common.extended_data.upsert_record(rec);
+        }
+    }
+}
+
+fn normalize_dxf_normal(elist: &[(i16, DxfValue)]) -> Option<Vector3> {
+    let n = elist.iter().rev().find_map(|(c, v)| match v {
+        DxfValue::Point(p) if *c == 210 => Some(*p),
+        _ => None,
+    })?;
+    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    if len > 1e-12 && len.is_finite() {
+        Some(Vector3::new(n[0] / len, n[1] / len, n[2] / len))
+    } else {
+        None
+    }
+}
+
+fn append_xdata_dxf(
+    dxf: &mut Vec<(i16, DxfValue)>,
+    common: &ocs_plugin_api::host::codec::entities::EntityCommon,
+    h: Handle,
+    app_list: Option<&[String]>,
+    host_opt: Option<&dyn HostApi>,
+) {
+    if let Some(apps) = app_list {
+        // Each name is a wildcard pattern ("*", "MY*", "A,B"); records keep their order.
+        let mut xdata_apps: Vec<(String, Vec<(i16, DxfValue)>)> = Vec::new();
+        for rec in common.extended_data.records() {
+            if apps.iter().any(|p| lisp_cad::dxf_wildcard_match(&rec.application_name, p))
+                && !xdata_apps
+                    .iter()
+                    .any(|(n, _)| n.eq_ignore_ascii_case(&rec.application_name))
+            {
+                xdata_apps.push((rec.application_name.clone(), xdata_record_to_dxf(rec)));
+            }
+        }
+        for app_name in apps {
+            if xdata_apps
+                .iter()
+                .any(|(n, _)| n.eq_ignore_ascii_case(app_name))
+            {
+                continue;
+            }
+            if let Some(rec) = host_opt.and_then(|host| host.read_record(h, app_name)) {
+                if !xdata_apps
+                    .iter()
+                    .any(|(n, _)| n.eq_ignore_ascii_case(&rec.application_name))
+                {
+                    xdata_apps.push((rec.application_name.clone(), xdata_record_to_dxf(rec)));
+                }
+            } else if let Some(rec) = common.extended_data.get_record(app_name) {
+                xdata_apps.push((rec.application_name.clone(), xdata_record_to_dxf(rec)));
+            }
+        }
+        if !xdata_apps.is_empty() {
+            dxf.push((-3, DxfValue::XData(xdata_apps)));
+        }
+    }
+}
+
+fn push_common_dxf_groups(
+    list: &mut Vec<(i16, DxfValue)>,
+    common: &ocs_plugin_api::host::codec::entities::EntityCommon,
+) {
+    if !common.linetype.is_empty() && !common.linetype.eq_ignore_ascii_case("BYLAYER") {
+        list.push((6, DxfValue::Str(common.linetype.clone())));
+    }
+    match common.color {
+        ocs_plugin_api::host::codec::types::Color::Index(idx) => {
+            list.push((62, DxfValue::Int(idx as i64)));
+        }
+        ocs_plugin_api::host::codec::types::Color::ByBlock => {
+            list.push((62, DxfValue::Int(0)));
+        }
+        _ => {}
+    }
+    if let Some(rgb) = common.color.to_true_color_value() {
+        list.push((420, DxfValue::Int(rgb as i64)));
+    }
+    if common.line_weight != ocs_plugin_api::host::codec::types::LineWeight::ByLayer {
+        list.push((370, DxfValue::Int(common.line_weight.value() as i64)));
+    }
+    if (common.linetype_scale - 1.0).abs() > 1e-12 {
+        list.push((48, DxfValue::Real(common.linetype_scale)));
+    }
+    if common.invisible {
+        list.push((60, DxfValue::Int(1)));
+    }
+    let alpha = common.transparency.to_dxf_value();
+    if alpha != 0 {
+        list.push((440, DxfValue::Int(alpha as i64)));
+    }
+}
+
+fn apply_common_dxf_groups(
+    common: &mut ocs_plugin_api::host::codec::entities::EntityCommon,
+    elist: &[(i16, DxfValue)],
+) {
+    for (code, val) in elist {
+        match *code {
+            8 => {
+                if let DxfValue::Str(layer) = val {
+                    if !layer.trim().is_empty() {
+                        common.layer = layer.clone();
+                    }
+                }
+            }
+            6 => {
+                if let DxfValue::Str(lt) = val {
+                    common.linetype = if lt.eq_ignore_ascii_case("BYLAYER") {
+                        String::new()
+                    } else {
+                        lt.clone()
+                    };
+                    common.linetype_handle = None;
+                }
+            }
+            48 => {
+                if let Some(x) = dxf_to_f64(val) {
+                    common.linetype_scale = x;
+                }
+            }
+            370 => {
+                if let Some(n) = dxf_to_i64(val) {
+                    common.line_weight =
+                        ocs_plugin_api::host::codec::types::LineWeight::from_value(n as i16);
+                }
+            }
+            60 => {
+                if let Some(n) = dxf_to_i64(val) {
+                    common.invisible = n != 0;
+                }
+            }
+            440 => {
+                if let Some(n) = dxf_to_i64(val) {
+                    common.transparency =
+                        ocs_plugin_api::host::codec::types::Transparency::from_alpha_value(n as u32);
+                }
+            }
+            62 => {
+                if let Some(color_idx) = dxf_to_i64(val) {
+                    common.color = if color_idx == 256 {
+                        ocs_plugin_api::host::codec::types::Color::ByLayer
+                    } else if color_idx == 0 {
+                        ocs_plugin_api::host::codec::types::Color::ByBlock
+                    } else {
+                        ocs_plugin_api::host::codec::types::Color::from_index(
+                            color_idx.abs() as i16,
+                        )
+                    };
+                }
+            }
+            _ => {}
+        }
+    }
+    // Apply TrueColor (420) after ACI (62) so TrueColor always wins when both are supplied.
+    for (code, val) in elist {
+        if *code == 420 {
+            if let Some(rgb) = dxf_to_i64(val) {
+                common.color =
+                    ocs_plugin_api::host::codec::types::Color::from_true_color_value(rgb as i32);
+            }
+        }
+    }
 }
 
 fn entity_to_dxf_with_xdata(
@@ -3242,27 +3858,7 @@ fn entity_to_dxf_with_xdata(
     host_opt: Option<&dyn HostApi>,
 ) -> Vec<(i16, DxfValue)> {
     let mut dxf = entity_to_dxf(ent);
-    if let Some(apps) = app_list {
-        // Each name is a wildcard pattern ("*", "MY*", "A,B"); records keep their order.
-        let mut xdata_apps = Vec::new();
-        for rec in ent.common().extended_data.records() {
-            if apps.iter().any(|p| lisp_cad::dxf_wildcard_match(&rec.application_name, p)) {
-                xdata_apps.push((rec.application_name.clone(), xdata_record_to_dxf(rec)));
-            }
-        }
-        if xdata_apps.is_empty() {
-            for app_name in apps {
-                if let Some(rec) = host_opt.and_then(|host| host.read_record(h, app_name)) {
-                    xdata_apps.push((app_name.clone(), xdata_record_to_dxf(rec)));
-                } else if let Some(rec) = ent.common().extended_data.get_record(app_name) {
-                    xdata_apps.push((app_name.clone(), xdata_record_to_dxf(rec)));
-                }
-            }
-        }
-        if !xdata_apps.is_empty() {
-            dxf.push((-3, DxfValue::XData(xdata_apps)));
-        }
-    }
+    append_xdata_dxf(&mut dxf, ent.common(), h, app_list, host_opt);
     dxf
 }
 
@@ -3433,18 +4029,46 @@ fn apply_elist_to_mtext(mt: &mut MText, elist: &[(i16, DxfValue)]) {
         mt.style.clone(),
         mt.height,
         mt.rectangle_width,
+        mt.line_spacing_factor,
+        mt.line_spacing_style,
     );
+    let old_rot_dxf = mt.rotation.rem_euclid(std::f64::consts::TAU);
+    let old_normal = mt.normal;
+    let mut text_chunks = String::new();
+    let mut saw_g3 = false;
+    let mut first_g1: Option<String> = None;
+    let mut saw_rotation = false;
+    let mut saw_dir = None;
     for (code, val) in elist {
         match (*code, val) {
-            (1, DxfValue::Str(s)) => mt.value = s.clone(),
+            (3, DxfValue::Str(s)) => {
+                text_chunks.push_str(s);
+                saw_g3 = true;
+            }
+            (1, DxfValue::Str(s)) => {
+                if first_g1.is_none() {
+                    first_g1 = Some(s.clone());
+                }
+            }
             (7, DxfValue::Str(s)) => mt.style = s.clone(),
             (10, DxfValue::Point(p)) => mt.insertion_point = Vector3::new(p[0], p[1], p[2]),
-            (40 | 41 | 50, v) => {
+            (11, DxfValue::Point(p)) => {
+                let v = Vector3::new(p[0], p[1], p[2]);
+                let len = v.length();
+                if len > 1e-12 && len.is_finite() {
+                    saw_dir = Some(Vector3::new(v.x / len, v.y / len, v.z / len));
+                }
+            }
+            (40 | 41 | 44 | 50, v) => {
                 if let Some(r) = dxf_to_f64(v) {
                     match *code {
                         40 => mt.height = r,
                         41 => mt.rectangle_width = r,
-                        _ => mt.rotation = r,
+                        44 => mt.line_spacing_factor = r,
+                        _ => {
+                            mt.rotation = r;
+                            saw_rotation = true;
+                        }
                     }
                 }
             }
@@ -3453,8 +4077,45 @@ fn apply_elist_to_mtext(mt: &mut MText, elist: &[(i16, DxfValue)]) {
                     mt.attachment_point = (n as i16).into();
                 }
             }
+            (72, v) => {
+                if let Some(n) = dxf_to_i64(v) {
+                    mt.drawing_direction = match n {
+                        3 => ocs_plugin_api::host::codec::entities::DrawingDirection::TopToBottom,
+                        5 => ocs_plugin_api::host::codec::entities::DrawingDirection::ByStyle,
+                        _ => ocs_plugin_api::host::codec::entities::DrawingDirection::LeftToRight,
+                    };
+                }
+            }
+            (73, v) => {
+                if let Some(n) = dxf_to_i64(v) {
+                    mt.line_spacing_style = (n as i16).into();
+                }
+            }
+            (210, DxfValue::Point(n)) => {
+                let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+                if len > 1e-12 && len.is_finite() {
+                    mt.normal = Vector3::new(n[0] / len, n[1] / len, n[2] / len);
+                }
+            }
             _ => {}
         }
+    }
+    if saw_g3 || first_g1.is_some() {
+        if let Some(tail) = first_g1 {
+            text_chunks.push_str(&tail);
+        }
+        mt.value = text_chunks;
+    }
+    let new_rot_dxf = mt.rotation.rem_euclid(std::f64::consts::TAU);
+    let rot_changed = saw_rotation && (new_rot_dxf - old_rot_dxf).abs() > 1e-12;
+    if let Some(dir) = saw_dir {
+        if !rot_changed {
+            mt.dwg_x_direction = Some(dir);
+        } else {
+            mt.dwg_x_direction = None;
+        }
+    } else if rot_changed || mt.normal != old_normal {
+        mt.dwg_x_direction = None;
     }
     // The measured size belongs to the old text.
     if before
@@ -3463,6 +4124,8 @@ fn apply_elist_to_mtext(mt: &mut MText, elist: &[(i16, DxfValue)]) {
             mt.style.clone(),
             mt.height,
             mt.rectangle_width,
+            mt.line_spacing_factor,
+            mt.line_spacing_style,
         )
     {
         mt.extents_width = 0.0;
@@ -3479,15 +4142,16 @@ fn apply_elist_to_attrib(
     use ocs_plugin_api::host::codec::entities::{HorizontalAlignment, VerticalAlignment};
     let was_justified = a.horizontal_alignment != HorizontalAlignment::Left
         || a.vertical_alignment != VerticalAlignment::Baseline;
+    apply_common_dxf_groups(&mut a.common, elist);
     for (code, val) in elist {
         match (*code, val) {
             (1, DxfValue::Str(s)) => a.value = s.clone(),
             (2, DxfValue::Str(s)) => a.tag = s.clone(),
             (7, DxfValue::Str(s)) => a.text_style = s.clone(),
-            (8, DxfValue::Str(s)) => a.common.layer = s.clone(),
-            (40 | 41 | 50 | 51, v) => {
+            (39 | 40 | 41 | 50 | 51, v) => {
                 if let Some(r) = dxf_to_f64(v) {
                     match *code {
+                        39 => a.thickness = r,
                         40 => a.height = r,
                         41 => a.width_factor = r,
                         50 => a.rotation = r,
@@ -3495,9 +4159,19 @@ fn apply_elist_to_attrib(
                     }
                 }
             }
+            (71, v) => {
+                if let Some(n) = dxf_to_i64(v) {
+                    a.text_generation_flags = n as i16;
+                }
+            }
             (72, v) => {
                 if let Some(n) = dxf_to_i64(v) {
                     a.horizontal_alignment = HorizontalAlignment::from_value(n as i16);
+                }
+            }
+            (73, v) => {
+                if let Some(n) = dxf_to_i64(v) {
+                    a.field_length = n as i16;
                 }
             }
             (74, v) => {
@@ -3515,6 +4189,9 @@ fn apply_elist_to_attrib(
             _ => {}
         }
     }
+    if let Some(norm) = normalize_dxf_normal(elist) {
+        a.normal = norm;
+    }
     let justified = a.horizontal_alignment != HorizontalAlignment::Left
         || a.vertical_alignment != VerticalAlignment::Baseline;
     let (insertion, alignment) = justified_points(
@@ -3531,19 +4208,23 @@ fn apply_elist_to_attrib(
 }
 
 /// The ATTRIB an entmod edits, as the host stores it: the INSERT's `idx`-th attribute with
-/// the edit applied (when `elist` is not empty), its own handle and the INSERT as owner.
+/// the edit applied (when `elist` or `xdata_apps` is non-empty), its own handle and the INSERT as owner.
 fn attrib_for_host(
     insert: Option<&EntityType>,
     attrib_idx: Option<usize>,
     insert_handle: Handle,
     attrib_handle: u64,
     elist: &[(i16, DxfValue)],
+    xdata_apps: Option<&[(String, Vec<(i16, DxfValue)>)]>,
 ) -> Option<EntityType> {
     let idx = attrib_idx?;
     let EntityType::Insert(ins) = insert? else {
         return None;
     };
     let mut a = ins.attributes.get(idx)?.clone();
+    if let Some(apps) = xdata_apps {
+        apply_xdata_apps(&mut a.common, apps);
+    }
     if !elist.is_empty() {
         apply_elist_to_attrib(&mut a, elist);
     }
@@ -3664,6 +4345,48 @@ fn apply_elist_to_dimension(dim: &mut CadDimension, elist: &[(i16, DxfValue)]) {
                 );
                 d.arc_start_parameter = s;
                 d.arc_end_parameter = e;
+            }
+            let arc_part = elist
+                .iter()
+                .position(|(c, _)| *c == 15)
+                .map_or(&elist[..0], |i| &elist[i + 1..]);
+            let arc_real = |code: i16| {
+                arc_part
+                    .iter()
+                    .find(|(c, _)| *c == code)
+                    .and_then(|(_, v)| dxf_to_f64(v))
+            };
+            let arc_int = |code: i16| {
+                arc_part
+                    .iter()
+                    .find(|(c, _)| *c == code)
+                    .and_then(|(_, v)| dxf_to_i64(v))
+            };
+            let arc_point = |code: i16| {
+                arc_part.iter().find_map(|(c, v)| match v {
+                    DxfValue::Point(p) if *c == code => Some(Vector3::new(p[0], p[1], p[2])),
+                    _ => None,
+                })
+            };
+            if new_pts == old_pts {
+                if let (Some(s), Some(e)) = (arc_real(40), arc_real(41)) {
+                    if (e - s).abs() > 1e-12 && s.is_finite() && e.is_finite() {
+                        d.arc_start_parameter = s;
+                        d.arc_end_parameter = e;
+                    }
+                }
+            }
+            if let Some(partial) = arc_int(70) {
+                d.is_partial = partial != 0;
+            }
+            if let Some(leader) = arc_int(71) {
+                d.has_leader = leader != 0;
+            }
+            if let Some(p16) = arc_point(16) {
+                d.first_leader_point = p16;
+            }
+            if let Some(p17) = arc_point(17) {
+                d.second_leader_point = p17;
             }
         }
         CadDimension::LargeRadial(d) => {
@@ -3787,6 +4510,12 @@ fn dimension_from_elist(elist: &[(i16, DxfValue)]) -> Result<CadDimension, Strin
     dim.base_mut().text_user_positioned = flags & 128 != 0;
     apply_elist_to_dimension(&mut dim, elist);
     match &dim {
+        CadDimension::Linear(d) if d.first_point == d.second_point => {
+            return Err("Linear DIMENSION needs distinct extension points (13 and 14)".into());
+        }
+        CadDimension::Aligned(d) if d.first_point == d.second_point => {
+            return Err("Aligned DIMENSION needs distinct extension points (13 and 14)".into());
+        }
         CadDimension::Radius(d) if d.definition_point == d.angle_vertex => {
             return Err("Radius DIMENSION needs distinct center (10) and chord point (15)".into());
         }
@@ -3818,6 +4547,9 @@ fn large_radial_dimension_from_elist(elist: &[(i16, DxfValue)]) -> Result<CadDim
     d.jog_angle = std::f64::consts::FRAC_PI_4;
     let mut dim = CadDimension::LargeRadial(d);
     apply_elist_to_dimension(&mut dim, elist);
+    if matches!(&dim, CadDimension::LargeRadial(lr) if lr.definition_point == lr.chord_point) {
+        return Err("LARGE_RADIAL_DIMENSION needs distinct center (10) and chord point (13)".into());
+    }
     if !dim.measurement().is_finite() {
         return Err("LARGE_RADIAL_DIMENSION geometry does not define a finite measurement".into());
     }
@@ -3833,45 +4565,18 @@ fn apply_elist_to_entity(
     // An entmod list naming one of this INSERT's ATTRIBs edits that attribute only.
     if let (EntityType::Insert(ins), Some(i)) = (&mut *ent, attrib_idx) {
         if let Some(a) = ins.attributes.get_mut(i) {
+            if let Some(apps) = xdata_apps {
+                apply_xdata_apps(&mut a.common, apps);
+            }
             apply_elist_to_attrib(a, elist);
             return;
         }
     }
     if let Some(apps) = xdata_apps {
-        for (app_name, records) in apps {
-            if records.is_empty() {
-                ent.common_mut().extended_data.remove_record(app_name);
-            } else {
-                let rec = dxf_to_xdata_record(app_name, records);
-                ent.common_mut().extended_data.upsert_record(rec);
-            }
-        }
+        apply_xdata_apps(ent.common_mut(), apps);
     }
 
     apply_header_groups(ent, elist);
-    for (code, val) in elist {
-        match *code {
-            8 => {
-                if let DxfValue::Str(layer) = val {
-                    ent.common_mut().layer = layer.clone();
-                }
-            }
-            62 => {
-                if let Some(color_idx) = dxf_to_i64(val) {
-                    ent.common_mut().color = if color_idx == 256 {
-                        ocs_plugin_api::host::codec::types::Color::ByLayer
-                    } else if color_idx == 0 {
-                        ocs_plugin_api::host::codec::types::Color::ByBlock
-                    } else {
-                        ocs_plugin_api::host::codec::types::Color::from_index(
-                            color_idx.abs() as i16,
-                        )
-                    };
-                }
-            }
-            _ => {}
-        }
-    }
 
     match ent {
         EntityType::Table(table) => {
@@ -3894,8 +4599,16 @@ fn apply_elist_to_entity(
                             line.end = Vector3::new(pt[0], pt[1], pt[2]);
                         }
                     }
+                    39 => {
+                        if let Some(t) = dxf_to_f64(val) {
+                            line.thickness = t;
+                        }
+                    }
                     _ => {}
                 }
+            }
+            if let Some(norm) = normalize_dxf_normal(elist) {
+                line.normal = norm;
             }
         }
         EntityType::Circle(circle) => {
@@ -3906,6 +4619,11 @@ fn apply_elist_to_entity(
                             circle.center = Vector3::new(pt[0], pt[1], pt[2]);
                         }
                     }
+                    39 => {
+                        if let Some(t) = dxf_to_f64(val) {
+                            circle.thickness = t;
+                        }
+                    }
                     40 => {
                         if let Some(r) = dxf_to_f64(val) {
                             circle.radius = r;
@@ -3914,6 +4632,9 @@ fn apply_elist_to_entity(
                     _ => {}
                 }
             }
+            if let Some(norm) = normalize_dxf_normal(elist) {
+                circle.normal = norm;
+            }
         }
         EntityType::Arc(arc) => {
             for (code, val) in elist {
@@ -3921,6 +4642,11 @@ fn apply_elist_to_entity(
                     10 => {
                         if let DxfValue::Point(pt) = val {
                             arc.center = Vector3::new(pt[0], pt[1], pt[2]);
+                        }
+                    }
+                    39 => {
+                        if let Some(t) = dxf_to_f64(val) {
+                            arc.thickness = t;
                         }
                     }
                     40 => {
@@ -3941,6 +4667,9 @@ fn apply_elist_to_entity(
                     _ => {}
                 }
             }
+            if let Some(norm) = normalize_dxf_normal(elist) {
+                arc.normal = norm;
+            }
         }
         EntityType::Point(pt_ent) => {
             for (code, val) in elist {
@@ -3948,6 +4677,11 @@ fn apply_elist_to_entity(
                     10 => {
                         if let DxfValue::Point(pt) = val {
                             pt_ent.location = Vector3::new(pt[0], pt[1], pt[2]);
+                        }
+                    }
+                    39 => {
+                        if let Some(t) = dxf_to_f64(val) {
+                            pt_ent.thickness = t;
                         }
                     }
                     50 => {
@@ -4008,6 +4742,9 @@ fn apply_elist_to_entity(
                     _ => {}
                 }
             }
+            if let Some(norm) = normalize_dxf_normal(elist) {
+                ins.normal = norm;
+            }
         }
         EntityType::LwPolyline(poly) => {
             let mut new_verts: Vec<LwVertex> = Vec::new();
@@ -4021,6 +4758,11 @@ fn apply_elist_to_entity(
                     38 => {
                         if let Some(elev) = dxf_to_f64(val) {
                             poly.elevation = elev;
+                        }
+                    }
+                    39 => {
+                        if let Some(t) = dxf_to_f64(val) {
+                            poly.thickness = t;
                         }
                     }
                     10 => {
@@ -4057,10 +4799,14 @@ fn apply_elist_to_entity(
                 poly.vertices = new_verts;
             }
             polyline_width::apply(poly, elist, had_vertices);
+            if let Some(norm) = normalize_dxf_normal(elist) {
+                poly.normal = norm;
+            }
         }
         EntityType::AttributeDefinition(a) => apply_elist_to_attdef(a, elist),
         EntityType::Solid(s) => dxf_entities::solid_apply(s, elist),
         EntityType::Ray(r) => dxf_entities::ray_apply(r, elist),
+        EntityType::Viewport(v) => dxf_entities::viewport_apply(v, elist),
         EntityType::XLine(x) => dxf_entities::xline_apply(x, elist),
         EntityType::Face3D(f) => dxf_entities::face3d_apply(f, elist),
         EntityType::Leader(l) => dxf_entities::leader_apply(l, elist),
@@ -4218,7 +4964,7 @@ fn dispatch_command_tokens_to_host(norm_args: &[String], mut send: impl FnMut(&s
 
     if verb == "-DIMSTYLE" && norm_args.len() > 1 && !norm_args[1].trim_start().starts_with('[') {
         send("-DIMSTYLE");
-        send(&norm_args[1..].join(" "));
+        send(&join_command_tokens(&norm_args[1..]));
     } else if verb == "-LINETYPE"
         && norm_args.len() > 1
         && !(norm_args.len() == 4
@@ -4226,21 +4972,38 @@ fn dispatch_command_tokens_to_host(norm_args: &[String], mut send: impl FnMut(&s
             && !norm_args[2..].iter().any(|a| a.eq_ignore_ascii_case("ENTER")))
     {
         send("-LINETYPE");
-        send(&norm_args[1..].join(" "));
+        send(&join_command_tokens(&norm_args[1..]));
     } else if verb == "-ATTEDIT"
         && norm_args.len() > 1
         && matches!(second_upper.as_str(), "Y" | "YES" | "N" | "NO" | "ENTER")
     {
         send("-ATTEDIT");
-        send(&norm_args[1..].join(" "));
+        send(&join_command_tokens(&norm_args[1..]));
     } else if verb == "-WBLOCK" && norm_args.len() > 1 {
         send(&format!("_-WBLOCKFILE {}", norm_args[1]));
         if norm_args.len() > 2 {
-            send(&norm_args[2..].join(" "));
+            send(&join_command_tokens(&norm_args[2..]));
         }
     } else {
-        send(&norm_args.join(" "));
+        send(&join_command_tokens(norm_args));
     }
+}
+
+/// The command line words of `tokens`: a token holding a space stays one
+/// answer, so it goes in double quotes (`(command "-DIMSTYLE" "_R" "RBCT DIM
+/// 20")`, #5220). A token already in quotes is left as it is.
+fn join_command_tokens(tokens: &[String]) -> String {
+    tokens
+        .iter()
+        .map(|token| {
+            if token.contains(char::is_whitespace) && !token.starts_with('"') {
+                format!("\"{token}\"")
+            } else {
+                token.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 impl OpenCadRustBridge {
@@ -4354,6 +5117,17 @@ impl OpenCadRustBridge {
         if updates.is_empty() && deletes.is_empty() {
             return;
         }
+        let structural = !deletes.is_empty()
+            || updates.iter().any(|e| {
+                matches!(
+                    e,
+                    EntityType::Insert(_)
+                        | EntityType::Polyline2D(_)
+                        | EntityType::Polyline3D(_)
+                        | EntityType::AttributeEntity(_)
+                        | EntityType::Seqend(_)
+                )
+            });
         let mut flushed_any = false;
         let _ = with_host(|h| {
             if !updates.is_empty() {
@@ -4368,6 +5142,9 @@ impl OpenCadRustBridge {
         if flushed_any {
             self.host_geometry_dirty
                 .store(true, std::sync::atomic::Ordering::Relaxed);
+            if structural {
+                self.invalidate_ent_next_cache();
+            }
         }
     }
 
@@ -4390,12 +5167,91 @@ impl OpenCadRustBridge {
         }
     }
 
+    fn get_or_start_interactive(
+        &self,
+        prompt: &str,
+        mode: InteractionMode,
+    ) -> Result<Arc<LispInteractiveBridge>, String> {
+        if let Some(b) = active_interactive() {
+            return Ok(b);
+        }
+        let Some(tx) = crate::context::get_worker_tx() else {
+            return Err("Interactive input is unavailable in headless/background context".to_string());
+        };
+        let base_h = with_host(|h| h.document().next_handle()).unwrap_or(100);
+        let doc = with_host(|h| Some(h.document().clone())).unwrap_or(None);
+        let (b, cmd_box) = LispInteractiveBridge::new(prompt.to_string(), mode, base_h, doc);
+        tx.send(WorkerMsg::InteractiveStarted(cmd_box))
+            .map_err(|_| "Interactive host channel closed".to_string())?;
+        set_active_interactive(Some(b.clone()));
+        Ok(b)
+    }
+
+    fn prompt_point_with_initget(
+        &mut self,
+        prompt: &str,
+        rb: Option<RubberBandSpec>,
+    ) -> Result<lisp_cad::bridge::GetInput<[f64; 3]>, String> {
+        use crate::interactive::PointOrTextResult;
+        use lisp_cad::bridge::GetInput;
+
+        self.flush_host_dirty_now();
+        let (bits, keywords) = self.init_get_state.take().unwrap_or((0, String::new()));
+        let kws = parse_initget_keywords(&keywords);
+        flush_lisp_output();
+        let bridge = self.get_or_start_interactive(prompt, InteractionMode::PointWithText)?;
+        let p = if prompt.is_empty() { None } else { Some(prompt) };
+        loop {
+            match bridge.get_point_or_text_with_rubber_band(p, rb.clone()) {
+                PointOrTextResult::Point(pt) => {
+                    self.sysvars.insert("LASTPOINT".into(), DxfValue::Point(pt));
+                    return Ok(GetInput::Value(pt));
+                }
+                PointOrTextResult::Enter => {
+                    if bits & 1 != 0 {
+                        emit_interactive_output("Point or option keyword required.");
+                        continue;
+                    }
+                    return Ok(GetInput::None);
+                }
+                PointOrTextResult::Text(s) => {
+                    let trimmed = s.trim();
+                    if trimmed.is_empty() {
+                        if bits & 1 != 0 {
+                            emit_interactive_output("Point or option keyword required.");
+                            continue;
+                        }
+                        return Ok(GetInput::None);
+                    }
+                    if let Some(kw) = match_initget_keyword(&kws, trimmed) {
+                        return Ok(GetInput::Keyword(kw));
+                    }
+                    if let Some(pt) = parse_coord_text(trimmed) {
+                        self.sysvars.insert("LASTPOINT".into(), DxfValue::Point(pt));
+                        return Ok(GetInput::Value(pt));
+                    }
+                    if bits & 128 != 0 {
+                        return Ok(GetInput::Keyword(s));
+                    }
+                    emit_interactive_output("Invalid point or option keyword.");
+                }
+                PointOrTextResult::Cancelled => {
+                    bridge.check_cancelled()?;
+                    return Ok(GetInput::None);
+                }
+            }
+        }
+    }
+
     /// Put a made entity into the drawing (or the interactive command's pending list).
     fn commit_entity(
         &mut self,
         mut entity: EntityType,
         xdata_apps: Option<Vec<(String, Vec<(i16, DxfValue)>)>>,
     ) -> Result<u64, String> {
+        if let Some(apps) = &xdata_apps {
+            apply_xdata_apps(entity.common_mut(), apps);
+        }
         if let Some(bridge) = active_interactive() {
             // The entity waits for the end of the command, so its xdata waits on it.
             for (app_name, records) in xdata_apps.iter().flatten() {
@@ -4547,12 +5403,21 @@ impl OpenCadRustBridge {
 
     /// An entity made while a BLOCK or an INSERT with attributes is open goes into that
     /// sequence instead of the drawing; the sequence is committed by ENDBLK / SEQEND.
-    fn place_made_entity(&mut self, entity: EntityType) -> Result<u64, String> {
-        if let Some(pb) = self.pending_block.as_mut() {
-            pb.entities.push(entity);
-            return Ok(self.pending_stand_in_handle());
+    fn place_made_entity(
+        &mut self,
+        mut entity: EntityType,
+        xdata_apps: Option<Vec<(String, Vec<(i16, DxfValue)>)>>,
+    ) -> Result<u64, String> {
+        if self.pending_block.is_some() {
+            if let Some(apps) = &xdata_apps {
+                apply_xdata_apps(entity.common_mut(), apps);
+            }
+            if let Some(pb) = self.pending_block.as_mut() {
+                pb.entities.push(entity);
+                return Ok(self.pending_stand_in_handle());
+            }
         }
-        self.commit_entity(entity, None)
+        self.commit_entity(entity, xdata_apps)
     }
 
     /// BLOCK, ENDBLK, INSERT(66 . 1), ATTRIB, SEQEND and the entities between BLOCK and ENDBLK.
@@ -4573,7 +5438,9 @@ impl OpenCadRustBridge {
                 if self.pending_block.is_some() {
                     self.pending_block = None;
                     self.pending_insert = None;
+                    self.pending_insert_xdata = None;
                     self.pending_polyline = None;
+                    self.pending_polyline_xdata = None;
                     return Err("entmake BLOCK: the previous BLOCK was not closed with ENDBLK".into());
                 }
                 let name = str_of(2)
@@ -4591,31 +5458,40 @@ impl OpenCadRustBridge {
             }
             Some("ENDBLK") => {
                 self.pending_insert = None;
+                self.pending_insert_xdata = None;
                 self.pending_polyline = None;
+                self.pending_polyline_xdata = None;
                 let pb = self.pending_block.take().ok_or("entmake ENDBLK without a BLOCK")?;
                 self.define_pending_block(pb)?;
                 Ok(Some(self.pending_stand_in_handle()))
             }
             Some("INSERT") => {
                 if self.pending_polyline.take().is_some() {
+                    self.pending_polyline_xdata = None;
                     return Err("entmake INSERT: the previous POLYLINE was not closed with SEQEND".into());
                 }
+                let xdata = extract_xdata_apps(elist);
                 let with_attribs = elist.iter().any(|(c, v)| *c == 66 && dxf_to_i64(v).unwrap_or(0) != 0);
                 if !with_attribs {
                     if self.pending_insert.take().is_some() {
+                        self.pending_insert_xdata = None;
                         return Err("entmake INSERT: the previous INSERT was not closed with SEQEND".into());
                     }
                     if self.pending_block.is_some() {
                         let layer = self.current_layer();
                         let e = dxf_to_entity(elist, &layer, self.current_color)?;
-                        return self.place_made_entity(e).map(Some);
+                        return self.place_made_entity(e, xdata).map(Some);
                     }
                     return Ok(None);
                 }
                 self.pending_insert = None;
+                self.pending_insert_xdata = None;
                 let layer = self.current_layer();
                 match dxf_to_entity(elist, &layer, self.current_color)? {
-                    EntityType::Insert(ins) => self.pending_insert = Some(ins),
+                    EntityType::Insert(ins) => {
+                        self.pending_insert = Some(ins);
+                        self.pending_insert_xdata = xdata;
+                    }
                     _ => return Err("entmake INSERT failed".into()),
                 }
                 Ok(Some(self.pending_stand_in_handle()))
@@ -4633,19 +5509,25 @@ impl OpenCadRustBridge {
                 a.common.layer = layer;
                 a.height = 2.5;
                 apply_elist_to_attrib(&mut a, elist);
+                if let Some(apps) = extract_xdata_apps(elist) {
+                    apply_xdata_apps(&mut a.common, &apps);
+                }
                 ins.attributes.push(a);
                 Ok(Some(self.pending_stand_in_handle()))
             }
             Some("POLYLINE") => {
                 if self.pending_insert.take().is_some() {
+                    self.pending_insert_xdata = None;
                     return Err("entmake POLYLINE: the previous INSERT was not closed with SEQEND".into());
                 }
                 if self.pending_polyline.take().is_some() {
+                    self.pending_polyline_xdata = None;
                     return Err("entmake POLYLINE: the previous POLYLINE was not closed with SEQEND".into());
                 }
                 let layer = self.current_layer();
                 let pending = dxf_entities::PendingPolyline::start(elist, &layer, self.current_color)?;
                 self.pending_polyline = Some(pending);
+                self.pending_polyline_xdata = extract_xdata_apps(elist);
                 Ok(Some(self.pending_stand_in_handle()))
             }
             Some("VERTEX") => {
@@ -4658,26 +5540,30 @@ impl OpenCadRustBridge {
             }
             Some("SEQEND") => {
                 if let Some(pl) = self.pending_polyline.take() {
+                    let xdata = self.pending_polyline_xdata.take();
                     let entity = pl.finish()?;
-                    return self.place_made_entity(entity).map(Some);
+                    return self.place_made_entity(entity, xdata).map(Some);
                 }
                 let ins = self
                     .pending_insert
                     .take()
                     .ok_or("entmake SEQEND without an open INSERT (66 . 1) or POLYLINE")?;
-                self.place_made_entity(EntityType::Insert(ins)).map(Some)
+                let xdata = self.pending_insert_xdata.take();
+                self.place_made_entity(EntityType::Insert(ins), xdata).map(Some)
             }
             _ => {
                 if self.pending_insert.take().is_some() {
+                    self.pending_insert_xdata = None;
                     return Err("entmake: an INSERT (66 . 1) must end with ATTRIB entities and SEQEND".into());
                 }
                 if self.pending_polyline.take().is_some() {
+                    self.pending_polyline_xdata = None;
                     return Err("entmake: a POLYLINE must end with VERTEX entities and SEQEND".into());
                 }
                 if self.pending_block.is_some() && !matches!(obj_type, Some("DICTIONARY") | Some("XRECORD") | Some("DICTIONARYVAR")) {
                     let layer = self.current_layer();
                     let e = dxf_to_entity(elist, &layer, self.current_color)?;
-                    return self.place_made_entity(e).map(Some);
+                    return self.place_made_entity(e, extract_xdata_apps(elist)).map(Some);
                 }
                 Ok(None)
             }
@@ -4710,6 +5596,27 @@ impl OpenCadRustBridge {
             return Ok(handle);
         }
 
+        if obj_type.as_deref() == Some("GROUP") {
+            // An unnamed group of the 340 members; `dictadd` on the group
+            // dictionary names it (#5221).
+            self.flush_host_writes_now();
+            let members: Vec<ocs_plugin_api::host::Handle> = elist
+                .iter()
+                .filter_map(|(code, value)| match (code, value) {
+                    (340, DxfValue::Handle(h)) => Some(ocs_plugin_api::host::Handle::new(*h)),
+                    _ => None,
+                })
+                .collect();
+            let made = with_host(|h| {
+                block_objects::table_op_synced(
+                    h,
+                    ocs_plugin_api::host::TableOperation::GroupCreate { name: "*".into(), members },
+                )
+            })
+            .map_err(|e| e.to_string())??;
+            self.invalidate_ent_next_cache();
+            return Ok(made.value());
+        }
         if obj_type.as_deref() == Some("LAYER") {
             self.flush_host_writes_now();
             return make_layer_record(elist);
@@ -4723,7 +5630,10 @@ impl OpenCadRustBridge {
         }
         if let Some(block) = self.block_target.clone() {
             let layer = self.current_layer();
-            let entity = dxf_to_entity(elist, &layer, self.current_color)?;
+            let mut entity = dxf_to_entity(elist, &layer, self.current_color)?;
+            if let Some(apps) = extract_xdata_apps(elist) {
+                apply_xdata_apps(entity.common_mut(), &apps);
+            }
             return block_objects::add_member(&block, entity);
         }
         if let Some(done) = self.make_sequence_member(elist, obj_type.as_deref())? {
@@ -4761,6 +5671,7 @@ impl OpenCadRustBridge {
             let mut handles = Vec::with_capacity(entities.len());
             let mut refused = false;
             for entity in entities {
+                let xdata_recs: Vec<_> = entity.common().extended_data.records().iter().cloned().collect();
                 let layer = entity.common().layer.clone();
                 if !layer.is_empty() && layer != "0" && !h.document().layers.contains(&layer) {
                     let _ = h.add_layer(LayerConfig { name: layer, ..Default::default() });
@@ -4769,6 +5680,9 @@ impl OpenCadRustBridge {
                 if handle.is_null() {
                     refused = true;
                     break;
+                }
+                for rec in xdata_recs {
+                    let _ = h.write_record(handle, rec);
                 }
                 handles.push(handle);
             }
@@ -4856,6 +5770,11 @@ impl OpenCadRustBridge {
                     to: to.clone(),
                 }
             })?;
+            if table == "LAYER" {
+                if let Ok(mut batch) = self.write_batch.lock() {
+                    batch.clear_known_layers();
+                }
+            }
             let key = (table.to_owned(), to.to_ascii_uppercase());
             self.table_obj_handles.remove(&(table.to_owned(), name.to_owned()));
             self.table_obj_handles.insert(key.clone(), handle);
@@ -5002,6 +5921,7 @@ impl CadBridge for OpenCadRustBridge {
 
     fn execute_command_args(&mut self, args: &[String]) -> Result<(), String> {
         self.flush_host_dirty_now();
+        self.invalidate_ent_next_cache();
         let Some((norm_args, prev_active)) = self.normalize_and_track_command(args) else {
             self.executed_commands.push(args.join(" "));
             return Ok(());
@@ -5029,10 +5949,16 @@ impl CadBridge for OpenCadRustBridge {
             if self.process_stream_tokens(&token_strs) {
                 return Ok(());
             }
-            dispatch_command_tokens_to_host(&norm_args, |cmd| bridge.queue_command(cmd.to_string()));
-            return Ok(());
+            // The command runs now, on the drawing as the routine left it,
+            // and the routine goes on after it (#5215). Inside a dialog it
+            // still waits for the routine to end.
+            if !self.leave_input() {
+                dispatch_command_tokens_to_host(&norm_args, |cmd| bridge.queue_command(cmd.to_string()));
+                return Ok(());
+            }
         }
 
+        let pauses = norm_args.iter().any(|t| is_pause_token(t));
         let res = with_host(|host| {
             if norm_args.len() > 1 {
                 let first_norm = norm_args[0]
@@ -5051,6 +5977,19 @@ impl CadBridge for OpenCadRustBridge {
             });
             Ok(())
         });
+        // A pause waits for the user: the routine goes on once it is
+        // answered, as `LSPRESUME` (#5218).
+        if pauses && crate::context::get_worker_tx().is_some() {
+            let ticket = NEXT_OUTPUT_TICKET.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let waits = with_host(|host| {
+                host.execute_command(&format!("_AFTERPAUSE {RESUME_COMMAND} {ticket}"))
+            })
+            .unwrap_or(false);
+            if waits {
+                wait_for_resume(ticket);
+                self.invalidate_ent_next_cache();
+            }
+        }
 
         match res {
             Ok(r) => r,
@@ -5095,7 +6034,7 @@ impl CadBridge for OpenCadRustBridge {
         if let Some(color) = self.current_color {
             table.common.color = color;
         }
-        self.place_made_entity(EntityType::Table(Box::new(table)))
+        self.place_made_entity(EntityType::Table(Box::new(table)), None)
     }
 
     fn table_edit(&mut self, handle: u64, edit: &lisp_cad::bridge::TableEdit) -> Result<(), String> {
@@ -5145,7 +6084,7 @@ impl CadBridge for OpenCadRustBridge {
         if let Some((p1, p2)) = mirror {
             hatch_loops::mirror(&mut hatch, p1, p2);
         }
-        self.place_made_entity(EntityType::Hatch(Box::new(hatch)))
+        self.place_made_entity(EntityType::Hatch(Box::new(hatch)), None)
     }
 
     fn hatch_area(&self, handle: u64) -> Result<f64, String> {
@@ -5370,6 +6309,10 @@ impl CadBridge for OpenCadRustBridge {
         Ok(())
     }
 
+    fn plot_media_names(&self, device: &str) -> Result<Vec<String>, String> {
+        with_host(|h| h.plot_media_names(device)).map_err(|e| e.to_string())?
+    }
+
     fn layout_object(&self, layout: &str) -> Option<Vec<(i16, DxfValue)>> {
         use ocs_plugin_api::host::document::objects::ObjectType;
         with_document(|doc| {
@@ -5466,10 +6409,13 @@ impl CadBridge for OpenCadRustBridge {
             return Ok(out);
         }
 
-        if let Some((tbl, sym)) = self.table_obj_lookup.get(&handle) {
-            let mut rec = table_record(tbl, sym)
+        if let Some((tbl, sym)) = self.table_obj_lookup.get(&handle).cloned() {
+            if tbl.eq_ignore_ascii_case("BLOCK") {
+                self.flush_host_writes_now();
+            }
+            let mut rec = table_record(&tbl, &sym)
                 .ok_or_else(|| format!("Table object handle {:X} not found", handle))?;
-            let record = with_document(|doc| table_record_handle(doc, tbl, sym)).ok().flatten();
+            let record = with_document(|doc| table_record_handle(doc, &tbl, &sym)).ok().flatten();
             if let (Some((real, class)), Some(kind)) = (record, rec.first().cloned()) {
                 let mut out = vec![
                     (-1, DxfValue::Handle(handle)),
@@ -5481,7 +6427,7 @@ impl CadBridge for OpenCadRustBridge {
                 out.extend(rec.into_iter().skip(1));
                 if tbl == "LAYER" {
                     let extra = with_document(|doc| {
-                        doc.layers.get(sym).map(|l| (l.is_plottable, l.line_weight.value()))
+                        doc.layers.get(&sym).map(|l| (l.is_plottable, l.line_weight.value()))
                     })
                     .ok()
                     .flatten();
@@ -5499,7 +6445,7 @@ impl CadBridge for OpenCadRustBridge {
                 rec.push((5, DxfValue::Handle(handle)));
             }
             if tbl == "BLOCK" {
-                let owner = with_document(|doc| block_objects::record_handle(doc, sym)).ok().flatten();
+                let owner = with_document(|doc| block_objects::record_handle(doc, &sym)).ok().flatten();
                 rec.extend(owner.map(|h| (330, DxfValue::Handle(h))));
                 rec.push((8, DxfValue::Str("0".into())));
             }
@@ -5525,7 +6471,10 @@ impl CadBridge for OpenCadRustBridge {
                 }
             }
             if let Ok(guard) = bridge.doc_snapshot.lock() {
-                if let Some(dxf) = guard.as_ref().and_then(|doc| insert_child_to_dxf(doc, handle)) {
+                if let Some(dxf) = guard
+                    .as_ref()
+                    .and_then(|doc| insert_child_to_dxf(doc, handle, app_list, None))
+                {
                     return Ok(dxf);
                 }
             }
@@ -5564,9 +6513,9 @@ impl CadBridge for OpenCadRustBridge {
             };
             if let Some(ent) = buffered_ent {
                 let mut dxf = entity_to_dxf(&ent);
-                let layouts = with_host(|host| entity_header::Layouts::of(host.document()))
-                    .unwrap_or_default();
-                entity_header::add(&mut dxf, &ent, &layouts);
+                let _ = with_host(|host| {
+                    entity_header::add_for_doc(&mut dxf, &ent, host.document());
+                });
                 return Ok(dxf);
             }
             if needs_flush {
@@ -5574,47 +6523,58 @@ impl CadBridge for OpenCadRustBridge {
             }
             let mut retry_after_flush = false;
             let _ = with_host(|host| {
+                let doc = host.document();
+                let direct_ent = doc.get_entity(h);
                 // If writes are buffered and `h` is not a plain top-level entity (e.g., a
                 // nested ATTRIB / SEQEND whose parent INSERT may be buffered), flush first
                 // so `insert_child_to_dxf` sees the latest INSERT state.
-                if has_pending
-                    && !host.document().get_entity(h).is_some_and(|e| {
-                        !matches!(e, EntityType::AttributeEntity(_) | EntityType::Seqend(_))
-                    })
-                {
+                let is_plain_direct = direct_ent.is_some_and(|e| {
+                    !matches!(e, EntityType::AttributeEntity(_) | EntityType::Seqend(_))
+                });
+                if has_pending && !is_plain_direct {
                     retry_after_flush = true;
                     return;
                 }
-                // An ATTRIB inside an INSERT (or a VERTEX/SEQEND of a heavy POLYLINE) is read from its owner.
-                if let Some(dxf) = insert_child_to_dxf(host.document(), handle)
-                    .or_else(|| dxf_entities::polyline_child_to_dxf(host.document(), handle))
+                if is_plain_direct {
+                    let ent = direct_ent.unwrap();
+                    let mut dxf = entity_to_dxf_with_xdata(ent, h, app_list, Some(host));
+                    entity_header::add_for_doc(&mut dxf, ent, doc);
+                    result = Some(dxf);
+                } else if let Some(dxf) = insert_child_to_dxf(doc, handle, app_list, Some(host))
+                    .or_else(|| dxf_entities::polyline_child_to_dxf(doc, handle))
                 {
                     result = Some(dxf);
-                } else if let Some(ent) = host.document().get_entity(h) {
+                } else if let Some(ent) = direct_ent {
                     let mut dxf = entity_to_dxf_with_xdata(ent, h, app_list, Some(host));
-                    entity_header::add(&mut dxf, ent, &entity_header::Layouts::of(host.document()));
+                    entity_header::add_for_doc(&mut dxf, ent, doc);
                     result = Some(dxf);
                 } else {
-                    result = dynamic_blocks::object_to_dxf(host.document(), handle);
+                    result = dynamic_blocks::object_to_dxf(doc, handle);
                 }
             });
             if retry_after_flush {
                 self.flush_host_writes_now();
                 let _ = with_host(|host| {
-                    if let Some(dxf) = insert_child_to_dxf(host.document(), handle)
-                        .or_else(|| dxf_entities::polyline_child_to_dxf(host.document(), handle))
+                    let doc = host.document();
+                    let direct_ent = doc.get_entity(h);
+                    let is_plain_direct = direct_ent.is_some_and(|e| {
+                        !matches!(e, EntityType::AttributeEntity(_) | EntityType::Seqend(_))
+                    });
+                    if is_plain_direct {
+                        let ent = direct_ent.unwrap();
+                        let mut dxf = entity_to_dxf_with_xdata(ent, h, app_list, Some(host));
+                        entity_header::add_for_doc(&mut dxf, ent, doc);
+                        result = Some(dxf);
+                    } else if let Some(dxf) = insert_child_to_dxf(doc, handle, app_list, Some(host))
+                        .or_else(|| dxf_entities::polyline_child_to_dxf(doc, handle))
                     {
                         result = Some(dxf);
-                    } else if let Some(ent) = host.document().get_entity(h) {
+                    } else if let Some(ent) = direct_ent {
                         let mut dxf = entity_to_dxf_with_xdata(ent, h, app_list, Some(host));
-                        entity_header::add(
-                            &mut dxf,
-                            ent,
-                            &entity_header::Layouts::of(host.document()),
-                        );
+                        entity_header::add_for_doc(&mut dxf, ent, doc);
                         result = Some(dxf);
                     } else {
-                        result = dynamic_blocks::object_to_dxf(host.document(), handle);
+                        result = dynamic_blocks::object_to_dxf(doc, handle);
                     }
                 });
             }
@@ -5624,9 +6584,27 @@ impl CadBridge for OpenCadRustBridge {
     }
 
     fn ent_mod(&mut self, elist: &[(i16, DxfValue)]) -> Result<(), String> {
+        let structural_type = elist
+            .iter()
+            .find(|(c, _)| *c == 0)
+            .and_then(|(_, v)| match v {
+                DxfValue::Str(s) => Some(s.as_str()),
+                _ => None,
+            })
+            .is_none_or(|t| {
+                t.eq_ignore_ascii_case("INSERT")
+                    || t.eq_ignore_ascii_case("POLYLINE")
+                    || t.eq_ignore_ascii_case("ATTRIB")
+                    || t.eq_ignore_ascii_case("VERTEX")
+                    || t.eq_ignore_ascii_case("SEQEND")
+            });
+        if structural_type {
+            self.invalidate_ent_next_cache();
+        }
         let handle_val = elist
             .iter()
-            .find(|(code, _)| *code == 5 || *code == -1)
+            .find(|(code, _)| *code == -1)
+            .or_else(|| elist.iter().find(|(code, _)| *code == 5))
             .and_then(|(_, val)| match val {
                 DxfValue::Handle(h) => Some(*h),
                 DxfValue::Str(s) => u64::from_str_radix(s.trim(), 16).ok(),
@@ -5639,15 +6617,25 @@ impl CadBridge for OpenCadRustBridge {
             self.flush_host_writes_now();
             return self.mod_table_record(handle_val, &table, &name, elist);
         }
-        if let Some(layout) = layout_named_by(handle_val) {
-            // A LAYOUT object: its page setup groups go to the host.
-            let groups = lisp_cad::plot_settings_part(elist).to_vec();
-            return self.set_layout_plot(&layout, &groups);
+        let elist_etype = elist.iter().find(|(c, _)| *c == 0).and_then(|(_, v)| match v {
+            DxfValue::Str(s) => Some(s.as_str()),
+            _ => None,
+        });
+        let maybe_layout = elist_etype.is_none_or(|s| s.eq_ignore_ascii_case("LAYOUT"));
+        if maybe_layout {
+            if let Some(layout) = layout_named_by(handle_val) {
+                // A LAYOUT object: its page setup groups go to the host.
+                let groups = lisp_cad::plot_settings_part(elist).to_vec();
+                return self.set_layout_plot(&layout, &groups);
+            }
         }
         let mut handle = Handle::new(handle_val);
         let mut attrib_idx: Option<usize> = None;
         let mut poly_vertex_idx: Option<usize> = None;
 
+        let maybe_insert_child = elist_etype.is_none_or(|s| {
+            s.eq_ignore_ascii_case("ATTRIB") || s.eq_ignore_ascii_case("SEQEND")
+        });
         if !self.dict_objects.contains_key(&handle_val) {
             // A VERTEX/SEQEND of a heavy POLYLINE is edited through its owner polyline.
             if let Some((owner, child)) = dxf_entities::decode_polyline_child(handle_val) {
@@ -5658,13 +6646,15 @@ impl CadBridge for OpenCadRustBridge {
                         poly_vertex_idx = Some(idx);
                     }
                 }
-            } else if let Some((owner, idx, is_seqend)) = insert_child_owner(handle_val) {
-                // An ATTRIB inside an INSERT is edited through its owner (see apply_elist_to_entity).
-                if is_seqend {
-                    return Ok(());
+            } else if maybe_insert_child {
+                if let Some((owner, idx, is_seqend)) = insert_child_owner(handle_val) {
+                    // An ATTRIB inside an INSERT is edited through its owner (see apply_elist_to_entity).
+                    if is_seqend {
+                        return Ok(());
+                    }
+                    handle = owner;
+                    attrib_idx = idx;
                 }
-                handle = owner;
-                attrib_idx = idx;
             }
         }
 
@@ -5702,13 +6692,7 @@ impl CadBridge for OpenCadRustBridge {
             return Ok(());
         }
 
-        let xdata_apps = elist.iter().find(|(code, _)| *code == -3).and_then(|(_, val)| {
-            if let DxfValue::XData(apps) = val {
-                Some(apps.clone())
-            } else {
-                None
-            }
-        });
+        let xdata_apps = extract_xdata_apps(elist);
 
         if let Some(active) = active_interactive() {
             let mut is_pending = false;
@@ -5724,6 +6708,9 @@ impl CadBridge for OpenCadRustBridge {
                 }
             }
             if let Some(mut ent) = target_ent {
+                if active.query_layer_locked(&ent.common().layer) {
+                    return Err(lisp_cad::bridge::ENTMOD_REFUSED.to_owned());
+                }
                 if let Some(i) = poly_vertex_idx {
                     dxf_entities::poly_vertex_apply(&mut ent, i, elist);
                 } else {
@@ -5741,7 +6728,7 @@ impl CadBridge for OpenCadRustBridge {
                 }
                 if !is_pending {
                     // An ATTRIB edit goes to the host as the attribute itself (see the direct path below).
-                    let (qh, qent) = match attrib_for_host(Some(&ent), attrib_idx, handle, handle_val, &[]) {
+                    let (qh, qent) = match attrib_for_host(Some(&ent), attrib_idx, handle, handle_val, &[], None) {
                         Some(attr) => (Handle::new(handle_val), attr),
                         None => (handle, ent),
                     };
@@ -5797,7 +6784,7 @@ impl CadBridge for OpenCadRustBridge {
                         .get(&ent.common().layer)
                         .is_some_and(|l| l.is_locked())
                     {
-                        return Ok(None);
+                        return Err(true);
                     }
                     // Moving onto a locked or not-yet-registered layer rides the direct path
                     // so subsequent lock checks and `tblsearch` see the host's truth.
@@ -5805,15 +6792,15 @@ impl CadBridge for OpenCadRustBridge {
                         if !new_layer.eq_ignore_ascii_case(&ent.common().layer) {
                             match h.document().layers.get(new_layer) {
                                 Some(l) if !l.is_locked() => {}
-                                _ => return Err(()),
+                                _ => return Err(false),
                             }
                         }
                     }
                     Ok(Some(ent.clone()))
                 })
                 .map_err(|e| e.to_string())?;
-                if let Ok(maybe_ent) = existing {
-                    if let Some(mut ent) = maybe_ent {
+                match existing {
+                    Ok(Some(mut ent)) => {
                         apply_elist_to_entity(&mut ent, elist, None, None);
                         let need_flush = self.write_batch.lock().unwrap_or_else(|e| e.into_inner()).queue_update(handle, ent);
                         self.host_geometry_dirty
@@ -5821,8 +6808,11 @@ impl CadBridge for OpenCadRustBridge {
                         if need_flush {
                             self.flush_host_writes_now();
                         }
+                        return Ok(());
                     }
-                    return Ok(());
+                    Ok(None) => return Ok(()),
+                    Err(true) => return Err(lisp_cad::bridge::ENTMOD_REFUSED.to_owned()),
+                    Err(false) => {}
                 }
             }
         }
@@ -5831,19 +6821,34 @@ impl CadBridge for OpenCadRustBridge {
             self.flush_host_writes_now();
         }
         let mut touched = false;
+        let mut refused = false;
         let res = with_host(|h| {
+            let existing = h.document().get_entity(handle).cloned();
+            if existing.as_ref().is_some_and(|ent| {
+                h.document()
+                    .layers
+                    .get(&ent.common().layer)
+                    .is_some_and(|l| l.is_locked())
+            }) {
+                refused = true;
+                return;
+            }
+            let xdata_handle = if attrib_idx.is_some() {
+                Handle::new(handle_val)
+            } else {
+                handle
+            };
             if let Some(apps) = &xdata_apps {
                 for (app_name, records) in apps {
                     if records.is_empty() {
-                        let _ = h.remove_record(handle, app_name);
+                        let _ = h.remove_record(xdata_handle, app_name);
                     } else {
                         let rec = dxf_to_xdata_record(app_name, records);
-                        let _ = h.write_record(handle, rec);
+                        let _ = h.write_record(xdata_handle, rec);
                     }
                 }
             }
 
-            let existing = h.document().get_entity(handle).cloned();
             if let Some(mut ent) = existing {
                 if let Some(i) = poly_vertex_idx {
                     dxf_entities::poly_vertex_apply(&mut ent, i, elist);
@@ -5860,7 +6865,14 @@ impl CadBridge for OpenCadRustBridge {
             }
             // The host stores an attribute edit through the attribute itself (its own handle, owned by
             // the INSERT): an INSERT whose nested copy changed is not enough, so send the attribute too.
-            if let Some(attr) = attrib_for_host(h.document().get_entity(handle), attrib_idx, handle, handle_val, elist) {
+            if let Some(attr) = attrib_for_host(
+                h.document().get_entity(handle),
+                attrib_idx,
+                handle,
+                handle_val,
+                elist,
+                xdata_apps.as_deref(),
+            ) {
                 if h.update_entity(attr) {
                     if defer {
                         touched = true;
@@ -5872,6 +6884,9 @@ impl CadBridge for OpenCadRustBridge {
             }
         })
         .map_err(|e| e.to_string());
+        if refused {
+            return Err(lisp_cad::bridge::ENTMOD_REFUSED.to_owned());
+        }
         if touched {
             self.host_geometry_dirty
                 .store(true, std::sync::atomic::Ordering::Relaxed);
@@ -5880,13 +6895,66 @@ impl CadBridge for OpenCadRustBridge {
     }
 
     fn ent_make(&mut self, elist: &[(i16, DxfValue)]) -> Result<u64, String> {
+        let is_simple_canvas_make = self.block_target.is_none()
+            && self.pending_block.is_none()
+            && self.pending_insert.is_none()
+            && self.pending_polyline.is_none()
+            && elist
+                .iter()
+                .find(|(c, _)| *c == 0)
+                .and_then(|(_, v)| match v {
+                    DxfValue::Str(s) => Some(s.as_str()),
+                    _ => None,
+                })
+                .is_some_and(|t| {
+                    !t.eq_ignore_ascii_case("BLOCK")
+                        && !t.eq_ignore_ascii_case("ENDBLK")
+                        && !t.eq_ignore_ascii_case("INSERT")
+                        && !t.eq_ignore_ascii_case("ATTRIB")
+                        && !t.eq_ignore_ascii_case("POLYLINE")
+                        && !t.eq_ignore_ascii_case("VERTEX")
+                        && !t.eq_ignore_ascii_case("SEQEND")
+                });
         let made = self.make_from_list(elist);
-        if made.is_err() {
-            // As in the reference, a list that fails inside a BLOCK, INSERT, or POLYLINE
-            // sequence drops that sequence: its ENDBLK / SEQEND then gives nil.
-            self.pending_block = None;
-            self.pending_insert = None;
-            self.pending_polyline = None;
+        match &made {
+            Ok(hv) if *hv != 0 && is_simple_canvas_make => {
+                let hv = *hv;
+                let mut updated = false;
+                if let Ok(mut guard) = self.ent_next_cache.lock() {
+                    if let Some(cache) = guard.as_mut() {
+                        if let Some(cur_key) = Self::current_ent_next_key() {
+                            if cache.key.doc_ptr == cur_key.doc_ptr
+                                && cache.key.doc_blocks_len == cur_key.doc_blocks_len
+                                && cache.key.epoch == cur_key.epoch
+                            {
+                                if !cache.index.contains_key(&hv) {
+                                    cache.index.insert(hv, cache.handles.len());
+                                    cache.handles.push(hv);
+                                }
+                                cache.last_main_handle = Some(hv);
+                                cache.key = cur_key;
+                                updated = true;
+                            }
+                        }
+                    }
+                }
+                if !updated {
+                    self.invalidate_ent_next_cache();
+                }
+            }
+            Ok(_) => {
+                self.invalidate_ent_next_cache();
+            }
+            Err(_) => {
+                // As in the reference, a list that fails inside a BLOCK, INSERT, or POLYLINE
+                // sequence drops that sequence: its ENDBLK / SEQEND then gives nil.
+                self.pending_block = None;
+                self.pending_insert = None;
+                self.pending_insert_xdata = None;
+                self.pending_polyline = None;
+                self.pending_polyline_xdata = None;
+                self.invalidate_ent_next_cache();
+            }
         }
         made
     }
@@ -5896,6 +6964,7 @@ impl CadBridge for OpenCadRustBridge {
     }
 
     fn ent_del(&mut self, handle: u64) -> Result<(), String> {
+        self.invalidate_ent_next_cache();
         if self.dict_objects.remove(&handle).is_some() {
             if let Some((parent_h, key)) = self.dict_parents.remove(&handle) {
                 let path = self.dict_path_for(parent_h);
@@ -5911,8 +6980,26 @@ impl CadBridge for OpenCadRustBridge {
             return Ok(());
         }
 
+        let is_pending_make = (handle & 0xFF00_0000_0000_0000) == PENDING_MAKE_PREFIX;
+        let is_seqend_child = (handle & 0xFF00_0000_0000_0000) == SEQEND_HANDLE_PREFIX;
+        let is_attrib_child = (handle & 0xFF00_0000_0000_0000) == ATTRIB_HANDLE_PREFIX;
+        if self.table_obj_lookup.contains_key(&handle)
+            || lisp_cad::activex::is_synthetic_vla_handle(handle)
+            || dxf_entities::decode_polyline_child(handle).is_some()
+            || insert_child_owner(handle).is_some()
+            || is_pending_make
+            || is_seqend_child
+            || is_attrib_child
+        {
+            return Err(format!("Cannot delete non-entity handle {:X}", handle));
+        }
+
         let h = Handle::new(handle);
         if let Some(active) = active_interactive() {
+            let layer = active.query_entity(handle, |ent| ent.common().layer.clone());
+            if layer.as_deref().is_some_and(|l| active.query_layer_locked(l)) {
+                return Ok(());
+            }
             let removed_pending = active.coordinator.remove_pending_entity(h);
             if let Ok(mut guard) = active.doc_snapshot.lock() {
                 if let Some(ref mut doc) = *guard {
@@ -5957,6 +7044,15 @@ impl CadBridge for OpenCadRustBridge {
             return Ok(());
         }
         let res = with_host(|host| {
+            let is_locked = host.document().get_entity(h).is_some_and(|ent| {
+                host.document()
+                    .layers
+                    .get(&ent.common().layer)
+                    .is_some_and(|l| l.is_locked())
+            });
+            if is_locked {
+                return;
+            }
             host.remove_entity(h);
             host.set_dirty();
             host.bump_geometry();
@@ -5974,72 +7070,68 @@ impl CadBridge for OpenCadRustBridge {
                 }
                 return with_document(|doc| block_objects::first_member(doc, name)).ok().flatten();
             }
+        }
+        let key = Self::current_ent_next_key();
+        if let Some(key) = key {
+            let mut guard = self.ent_next_cache.lock().unwrap_or_else(|e| e.into_inner());
+            let cache = match guard.as_ref() {
+                Some(c) if c.key == key => c,
+                _ => {
+                    *guard = Some(Self::build_ent_next_cache(key));
+                    guard.as_ref().unwrap()
+                }
+            };
+            match handle {
+                None => return cache.handles.first().copied(),
+                Some(prev) => {
+                    if let Some(&pos) = cache.index.get(&prev) {
+                        return cache.handles.get(pos + 1).copied();
+                    }
+                }
+            }
+        }
+        if let Some(prev) = handle {
             if let Ok(Some(next)) = with_document(|doc| block_objects::next_member(doc, prev)) {
                 return next;
             }
         }
-        let mut all_handles: Vec<u64> = Vec::new();
-        let _ = with_host(|h| {
-            let chains = attrib_chains(h.document());
-            let flat: std::collections::HashSet<u64> =
-                chains.iter().flat_map(|c| c.flat.iter().copied()).collect();
-            for ent in canvas_entities(h.document()) {
-                let hv = ent.common().handle.value();
-                if matches!(ent, EntityType::AttributeEntity(_)) && flat.contains(&hv) {
-                    continue; // listed with its INSERT
-                }
-                all_handles.push(hv);
-                if let EntityType::Insert(_) = ent {
-                    // An INSERT's ATTRIBs and closing SEQEND follow it, as in a drawing database.
-                    if let Some(c) = chains.iter().find(|c| c.insert.value() == hv) {
-                        all_handles.extend(c.attribs.iter().copied());
-                        all_handles.push(c.seqend);
-                    }
-                } else if matches!(ent, EntityType::Polyline2D(_) | EntityType::Polyline3D(_)) {
-                    // A heavy POLYLINE's VERTEX entities and closing SEQEND follow it.
-                    dxf_entities::push_polyline_children(ent, hv, &mut all_handles);
-                }
-            }
-        });
-        if let Some(bridge) = active_interactive() {
-            if let Ok(list) = bridge.coordinator.pending_entities.lock() {
-                for ent in list.iter() {
-                    let hv = ent.common().handle.value();
-                    if !all_handles.contains(&hv) {
-                        all_handles.push(hv);
-                        if matches!(ent, EntityType::Polyline2D(_) | EntityType::Polyline3D(_)) {
-                            dxf_entities::push_polyline_children(ent, hv, &mut all_handles);
-                        }
-                    }
-                }
-            }
-        }
-        match handle {
-            None => all_handles.first().copied(),
-            Some(prev) => {
-                let pos = all_handles.iter().position(|&hv| hv == prev)?;
-                all_handles.get(pos + 1).copied()
-            }
-        }
+        None
     }
 
     fn ent_last(&self) -> Option<u64> {
         self.flush_host_writes_now();
-        let mut last = None;
         if let Some(bridge) = active_interactive() {
             if let Ok(list) = bridge.coordinator.pending_entities.lock() {
                 if let Some(ent) = list.last() {
-                    last = Some(ent.common().handle.value());
+                    return Some(ent.common().handle.value());
                 }
             }
         }
-        if last.is_none() {
-            let _ = with_host(|h| {
-                if let Some(ent) = canvas_entities(h.document()).last().copied() {
+        if let Some(key) = Self::current_ent_next_key() {
+            if let Ok(guard) = self.ent_next_cache.lock() {
+                if let Some(cache) = guard.as_ref() {
+                    if cache.key == key {
+                        return cache.last_main_handle;
+                    }
+                }
+            }
+        }
+        let mut last = None;
+        let _ = with_host(|h| {
+            let doc = h.document();
+            let layouts: std::collections::HashSet<u64> = doc
+                .block_records
+                .iter()
+                .filter(|r| r.is_layout())
+                .map(|r| r.handle.value())
+                .collect();
+            for ent in doc.entities() {
+                let owner = ent.common().owner_handle.value();
+                if owner == 0 || layouts.contains(&owner) {
                     last = Some(ent.common().handle.value());
                 }
-            });
-        }
+            }
+        });
         last
     }
 
@@ -6059,7 +7151,11 @@ impl CadBridge for OpenCadRustBridge {
         let is_prev = parsed_mode.primary == "P";
         let is_last = parsed_mode.primary == "L";
         let is_implied = parsed_mode.primary == "I";
-        let is_all = parsed_mode.primary == "X";
+        let is_all_x = parsed_mode.primary == "X";
+        let is_all_a = parsed_mode.primary == "A";
+        let is_all = is_all_x || is_all_a;
+        let is_spatial = matches!(parsed_mode.primary.as_str(), "W" | "C" | "BOX" | "WP" | "CP" | "F")
+            || (parsed_mode.primary.is_empty() && points.is_some_and(|pts| !pts.is_empty()));
         let is_interactive = (points.is_none() || points.unwrap().is_empty())
             && !is_prev
             && !is_last
@@ -6116,7 +7212,11 @@ impl CadBridge for OpenCadRustBridge {
                 let layouts = entity_header::Layouts::of(host.document());
                 for h in host.selection() {
                     if let Some(ent) = host.document().get_entity(h) {
-                        candidates.push((h.value(), entity_list(ent, &layouts)));
+                        let mut elist = entity_list(ent, &layouts);
+                        if let Some(apps) = app_list {
+                            add_filter_xdata(&mut elist, host, ent, apps);
+                        }
+                        candidates.push((h.value(), elist));
                     }
                 }
             });
@@ -6127,7 +7227,11 @@ impl CadBridge for OpenCadRustBridge {
                 let layouts = entity_header::Layouts::of(host.document());
                 for h in host.selection() {
                     if let Some(ent) = host.document().get_entity(h) {
-                        preselected.push((h.value(), entity_list(ent, &layouts)));
+                        let mut elist = entity_list(ent, &layouts);
+                        if let Some(apps) = app_list {
+                            add_filter_xdata(&mut elist, host, ent, apps);
+                        }
+                        preselected.push((h.value(), elist));
                     }
                 }
             });
@@ -6193,7 +7297,9 @@ impl CadBridge for OpenCadRustBridge {
                     // Newest first, as in the reference (see below).
                     for ent in list.iter().rev() {
                         let mut elist = entity_list(ent, &layouts);
-                        add_entity_xdata(&mut elist, ent, app_list.unwrap_or_default());
+                        if let Some(apps) = app_list {
+                            add_filter_xdata_from_entity(&mut elist, ent, apps);
+                        }
                         candidates.push((ent.common().handle.value(), elist));
                     }
                 }
@@ -6208,6 +7314,8 @@ impl CadBridge for OpenCadRustBridge {
             let mut scanned = 0usize;
             let mut skipped_any = false;
             let mut seen: std::collections::HashSet<u64> = candidates.iter().map(|(h, _)| *h).collect();
+            let need_full_dxf =
+                early_filter.is_some() || points.is_some_and(|p| !p.is_empty());
             let _ = with_host(|host| {
                 let mut early_cache: std::collections::HashMap<(&str, &str, u64), bool> =
                     std::collections::HashMap::new();
@@ -6244,6 +7352,20 @@ impl CadBridge for OpenCadRustBridge {
                     if !seen.insert(ent.common().handle.value()) {
                         continue;
                     }
+                    if !need_full_dxf {
+                        let tab = layouts
+                            .place(ent.common().owner_handle.value())
+                            .map(|(_, name)| name)
+                            .unwrap_or("Model");
+                        candidates.push((
+                            ent.common().handle.value(),
+                            vec![
+                                (8, DxfValue::Str(ent.common().layer.clone())),
+                                (410, DxfValue::Str(tab.to_string())),
+                            ],
+                        ));
+                        continue;
+                    }
                     let mut elist = entity_list(ent, &layouts);
                     if let Some(apps) = app_list {
                         add_filter_xdata(&mut elist, host, ent, apps);
@@ -6259,19 +7381,68 @@ impl CadBridge for OpenCadRustBridge {
                 let _ = with_host(|host| {
                     for h in host.selection() {
                         if let Some(ent) = host.document().get_entity(h) {
-                            candidates.push((h.value(), entity_list(ent, &layouts)));
+                            let mut elist = entity_list(ent, &layouts);
+                            if let Some(apps) = app_list {
+                                add_filter_xdata(&mut elist, host, ent, apps);
+                            }
+                            candidates.push((h.value(), elist));
                         }
                     }
                 });
             }
         }
 
+        let active_tab = match self.get_var("CTAB") {
+            Ok(DxfValue::Str(s)) if !s.trim().is_empty() => s,
+            _ => "Model".to_string(),
+        };
+        let filter_layout = is_all_a || is_spatial || is_last || is_prev || is_implied;
+        let exclude_frozen = is_all_a || is_spatial || is_last || is_prev || is_implied;
+        let exclude_off = is_spatial || is_last || is_prev || is_implied;
+        let (hidden_layers, locked_layers): (
+            std::collections::HashSet<String>,
+            std::collections::HashSet<String>,
+        ) = if exclude_frozen || exclude_off || reject_locked {
+            with_document(|doc| {
+                let mut hidden = std::collections::HashSet::new();
+                let mut locked = std::collections::HashSet::new();
+                for l in doc.layers.iter() {
+                    if (exclude_frozen && l.is_frozen()) || (exclude_off && l.is_off()) {
+                        hidden.insert(l.name.to_ascii_uppercase());
+                    }
+                    if reject_locked && l.is_locked() {
+                        locked.insert(l.name.to_ascii_uppercase());
+                    }
+                }
+                (hidden, locked)
+            })
+            .unwrap_or_default()
+        } else {
+            (std::collections::HashSet::new(), std::collections::HashSet::new())
+        };
+
+        let filter_valid = filter.is_none_or(lisp_cad::is_dxf_filter_valid);
         let mut matches = Vec::new();
         // The handles already in `matches`: a list search per candidate is quadratic on a large selection.
         let mut matched: std::collections::HashSet<u64> = std::collections::HashSet::new();
         for (handle, elist) in candidates {
-            // 1. Locked layer check
-            if reject_locked {
+            if !filter_valid {
+                break;
+            }
+            if filter_layout {
+                let ent_tab = elist
+                    .iter()
+                    .find(|(c, _)| *c == 410)
+                    .and_then(|(_, v)| match v {
+                        DxfValue::Str(s) => Some(s.as_str()),
+                        _ => None,
+                    })
+                    .unwrap_or("Model");
+                if !ent_tab.eq_ignore_ascii_case(&active_tab) {
+                    continue;
+                }
+            }
+            if !hidden_layers.is_empty() || !locked_layers.is_empty() {
                 let layer_name = elist
                     .iter()
                     .find(|(c, _)| *c == 8)
@@ -6280,14 +7451,8 @@ impl CadBridge for OpenCadRustBridge {
                         _ => None,
                     })
                     .unwrap_or("0");
-                let is_locked = if let Some(b) = active_interactive() {
-                    b.query_layer_locked(layer_name)
-                } else {
-                    with_host(|h| {
-                        h.document().layers.get(layer_name).map(|l| l.is_locked()).unwrap_or(false)
-                    }).unwrap_or(false)
-                };
-                if is_locked {
+                let upper = layer_name.to_ascii_uppercase();
+                if hidden_layers.contains(&upper) || locked_layers.contains(&upper) {
                     continue;
                 }
             }
@@ -6304,9 +7469,9 @@ impl CadBridge for OpenCadRustBridge {
                 }
             }
 
-            // 3. DXF Filter check
+            // 3. DXF Filter check (pre-validated once above)
             if let Some(filt) = filter {
-                if !lisp_cad::eval_dxf_filter(&elist, filt) {
+                if !lisp_cad::eval_dxf_filter_unchecked(&elist, filt) {
                     continue;
                 }
             }
@@ -6369,6 +7534,439 @@ impl CadBridge for OpenCadRustBridge {
         self.selection_sets.get(&ss_handle).map(|s| s.contains(&ename)).unwrap_or(false)
     }
 
+    fn get_point_ex(
+        &mut self,
+        base_pt: Option<[f64; 3]>,
+        prompt: &str,
+    ) -> Result<lisp_cad::bridge::GetInput<[f64; 3]>, String> {
+        let rb = base_pt.map(|from| RubberBandSpec::Line { from, color: None });
+        self.prompt_point_with_initget(prompt, rb)
+    }
+
+    fn get_corner_ex(
+        &mut self,
+        base_pt: [f64; 3],
+        prompt: &str,
+    ) -> Result<lisp_cad::bridge::GetInput<[f64; 3]>, String> {
+        let rb = Some(RubberBandSpec::Rectangle {
+            corner: base_pt,
+            color: None,
+        });
+        self.prompt_point_with_initget(prompt, rb)
+    }
+
+    fn get_dist_ex(
+        &mut self,
+        base_pt: Option<[f64; 3]>,
+        prompt: &str,
+    ) -> Result<lisp_cad::bridge::GetInput<f64>, String> {
+        use crate::interactive::PointOrTextResult;
+        use lisp_cad::bridge::GetInput;
+
+        self.flush_host_dirty_now();
+        let (bits, keywords) = self.init_get_state.take().unwrap_or((0, String::new()));
+        let kws = parse_initget_keywords(&keywords);
+        flush_lisp_output();
+        let p_init = if prompt.is_empty() {
+            if base_pt.is_some() {
+                "Specify second point: "
+            } else {
+                "Specify first point: "
+            }
+        } else {
+            prompt
+        };
+        let bridge = self.get_or_start_interactive(p_init, InteractionMode::PointWithText)?;
+
+        let p1 = if let Some(pt) = base_pt {
+            pt
+        } else {
+            let p1_prompt = if prompt.is_empty() {
+                "Specify first point: "
+            } else {
+                prompt
+            };
+            loop {
+                match bridge.get_point_or_text_with_rubber_band(Some(p1_prompt), None) {
+                    PointOrTextResult::Point(pt) => {
+                        self.sysvars.insert("LASTPOINT".into(), DxfValue::Point(pt));
+                        break pt;
+                    }
+                    PointOrTextResult::Enter => {
+                        if bits & 1 != 0 {
+                            emit_interactive_output("Requires numeric distance, two points, or option keyword.");
+                            continue;
+                        }
+                        return Ok(GetInput::None);
+                    }
+                    PointOrTextResult::Text(s) => {
+                        let trimmed = s.trim();
+                        if trimmed.is_empty() {
+                            if bits & 1 != 0 {
+                                emit_interactive_output("Requires numeric distance, two points, or option keyword.");
+                                continue;
+                            }
+                            return Ok(GetInput::None);
+                        }
+                        if let Some(kw) = match_initget_keyword(&kws, trimmed) {
+                            return Ok(GetInput::Keyword(kw));
+                        }
+                        if let Some(pt) = parse_coord_text(trimmed) {
+                            self.sysvars.insert("LASTPOINT".into(), DxfValue::Point(pt));
+                            break pt;
+                        }
+                        if let Some(d) = parse_lisp_real(trimmed) {
+                            match validate_initget_f64(bits, d) {
+                                Ok(v) => return Ok(GetInput::Value(v)),
+                                Err(msg) => {
+                                    emit_interactive_output(msg);
+                                    continue;
+                                }
+                            }
+                        }
+                        if bits & 128 != 0 {
+                            return Ok(GetInput::Keyword(s));
+                        }
+                        emit_interactive_output("Requires numeric distance, two points, or option keyword.");
+                    }
+                    PointOrTextResult::Cancelled => {
+                        bridge.check_cancelled()?;
+                        return Ok(GetInput::None);
+                    }
+                }
+            }
+        };
+
+        let p2_prompt = if !prompt.is_empty() && base_pt.is_some() {
+            prompt
+        } else {
+            "Specify second point: "
+        };
+        let rb = RubberBandSpec::Line { from: p1, color: None };
+        loop {
+            match bridge.get_point_or_text_with_rubber_band(Some(p2_prompt), Some(rb.clone())) {
+                PointOrTextResult::Point(pt2) => {
+                    self.sysvars.insert("LASTPOINT".into(), DxfValue::Point(pt2));
+                    let dx = pt2[0] - p1[0];
+                    let dy = pt2[1] - p1[1];
+                    let dz = if bits & 64 != 0 { 0.0 } else { pt2[2] - p1[2] };
+                    let d = (dx * dx + dy * dy + dz * dz).sqrt();
+                    match validate_initget_f64(bits, d) {
+                        Ok(v) => return Ok(GetInput::Value(v)),
+                        Err(msg) => {
+                            emit_interactive_output(msg);
+                            continue;
+                        }
+                    }
+                }
+                PointOrTextResult::Enter => {
+                    if bits & 1 != 0 {
+                        emit_interactive_output("Requires numeric distance, second point, or option keyword.");
+                        continue;
+                    }
+                    return Ok(GetInput::None);
+                }
+                PointOrTextResult::Text(s) => {
+                    let trimmed = s.trim();
+                    if trimmed.is_empty() {
+                        if bits & 1 != 0 {
+                            emit_interactive_output("Requires numeric distance, second point, or option keyword.");
+                            continue;
+                        }
+                        return Ok(GetInput::None);
+                    }
+                    if let Some(kw) = match_initget_keyword(&kws, trimmed) {
+                        return Ok(GetInput::Keyword(kw));
+                    }
+                    if let Some(pt2) = parse_coord_text(trimmed) {
+                        self.sysvars.insert("LASTPOINT".into(), DxfValue::Point(pt2));
+                        let dx = pt2[0] - p1[0];
+                        let dy = pt2[1] - p1[1];
+                        let dz = if bits & 64 != 0 { 0.0 } else { pt2[2] - p1[2] };
+                        let d = (dx * dx + dy * dy + dz * dz).sqrt();
+                        match validate_initget_f64(bits, d) {
+                            Ok(v) => return Ok(GetInput::Value(v)),
+                            Err(msg) => {
+                                emit_interactive_output(msg);
+                                continue;
+                            }
+                        }
+                    }
+                    if let Some(d) = parse_lisp_real(trimmed) {
+                        match validate_initget_f64(bits, d) {
+                            Ok(v) => return Ok(GetInput::Value(v)),
+                            Err(msg) => {
+                                emit_interactive_output(msg);
+                                continue;
+                            }
+                        }
+                    }
+                    if bits & 128 != 0 {
+                        return Ok(GetInput::Keyword(s));
+                    }
+                    emit_interactive_output("Requires numeric distance, second point, or option keyword.");
+                }
+                PointOrTextResult::Cancelled => {
+                    bridge.check_cancelled()?;
+                    return Ok(GetInput::None);
+                }
+            }
+        }
+    }
+
+    fn get_angle_ex(
+        &mut self,
+        base_pt: Option<[f64; 3]>,
+        prompt: &str,
+        orient: bool,
+    ) -> Result<lisp_cad::bridge::GetInput<f64>, String> {
+        use crate::interactive::PointOrTextResult;
+        use lisp_cad::bridge::GetInput;
+
+        self.flush_host_dirty_now();
+        let (bits, keywords) = self.init_get_state.take().unwrap_or((0, String::new()));
+        let kws = parse_initget_keywords(&keywords);
+        flush_lisp_output();
+
+        let aunits = match self.get_var("AUNITS") {
+            Ok(DxfValue::Int(n)) => n,
+            Ok(DxfValue::Real(r)) => r as i64,
+            _ => 0,
+        };
+        let angbase = match self.get_var("ANGBASE") {
+            Ok(DxfValue::Real(r)) if r.is_finite() => r,
+            Ok(DxfValue::Int(n)) => n as f64,
+            _ => 0.0,
+        };
+        let angdir = match self.get_var("ANGDIR") {
+            Ok(DxfValue::Int(n)) => n,
+            Ok(DxfValue::Real(r)) => r as i64,
+            _ => 0,
+        };
+        let adjust_point_angle = |raw: f64| -> f64 {
+            if orient {
+                raw.rem_euclid(std::f64::consts::TAU)
+            } else if angdir != 0 {
+                (angbase - raw).rem_euclid(std::f64::consts::TAU)
+            } else {
+                (raw - angbase).rem_euclid(std::f64::consts::TAU)
+            }
+        };
+        let adjust_typed_angle = |rad: f64| -> f64 {
+            if orient {
+                let world = if angdir != 0 { angbase - rad } else { angbase + rad };
+                world.rem_euclid(std::f64::consts::TAU)
+            } else {
+                rad
+            }
+        };
+
+        let p_init = if prompt.is_empty() {
+            if base_pt.is_some() {
+                "Specify second point: "
+            } else {
+                "Specify angle or first point: "
+            }
+        } else {
+            prompt
+        };
+        let bridge = self.get_or_start_interactive(p_init, InteractionMode::PointWithText)?;
+
+        let p1 = if let Some(pt) = base_pt {
+            pt
+        } else {
+            loop {
+                match bridge.get_point_or_text_with_rubber_band(Some(p_init), None) {
+                    PointOrTextResult::Point(pt) => {
+                        self.sysvars.insert("LASTPOINT".into(), DxfValue::Point(pt));
+                        break pt;
+                    }
+                    PointOrTextResult::Enter => {
+                        if bits & 1 != 0 {
+                            emit_interactive_output("Requires valid numeric angle, two points, or option keyword.");
+                            continue;
+                        }
+                        return Ok(GetInput::None);
+                    }
+                    PointOrTextResult::Text(s) => {
+                        let trimmed = s.trim();
+                        if trimmed.is_empty() {
+                            if bits & 1 != 0 {
+                                emit_interactive_output("Requires valid numeric angle, two points, or option keyword.");
+                                continue;
+                            }
+                            return Ok(GetInput::None);
+                        }
+                        if let Some(kw) = match_initget_keyword(&kws, trimmed) {
+                            return Ok(GetInput::Keyword(kw));
+                        }
+                        if let Some(pt) = parse_coord_text(trimmed) {
+                            self.sysvars.insert("LASTPOINT".into(), DxfValue::Point(pt));
+                            break pt;
+                        }
+                        if let Some(rad) = parse_angle_input(trimmed, aunits) {
+                            let ang = adjust_typed_angle(rad);
+                            match validate_initget_f64(bits, ang) {
+                                Ok(v) => return Ok(GetInput::Value(v)),
+                                Err(msg) => {
+                                    emit_interactive_output(msg);
+                                    continue;
+                                }
+                            }
+                        }
+                        if bits & 128 != 0 {
+                            return Ok(GetInput::Keyword(s));
+                        }
+                        emit_interactive_output("Requires valid numeric angle, two points, or option keyword.");
+                    }
+                    PointOrTextResult::Cancelled => {
+                        bridge.check_cancelled()?;
+                        return Ok(GetInput::None);
+                    }
+                }
+            }
+        };
+
+        let p2_prompt = if !prompt.is_empty() && base_pt.is_some() {
+            prompt
+        } else {
+            "Specify second point: "
+        };
+        let rb = RubberBandSpec::Line { from: p1, color: None };
+        loop {
+            match bridge.get_point_or_text_with_rubber_band(Some(p2_prompt), Some(rb.clone())) {
+                PointOrTextResult::Point(pt2) => {
+                    self.sysvars.insert("LASTPOINT".into(), DxfValue::Point(pt2));
+                    let raw = (pt2[1] - p1[1]).atan2(pt2[0] - p1[0]);
+                    let ang = adjust_point_angle(raw);
+                    match validate_initget_f64(bits, ang) {
+                        Ok(v) => return Ok(GetInput::Value(v)),
+                        Err(msg) => {
+                            emit_interactive_output(msg);
+                            continue;
+                        }
+                    }
+                }
+                PointOrTextResult::Enter => {
+                    if bits & 1 != 0 {
+                        emit_interactive_output("Requires valid numeric angle, second point, or option keyword.");
+                        continue;
+                    }
+                    return Ok(GetInput::None);
+                }
+                PointOrTextResult::Text(s) => {
+                    let trimmed = s.trim();
+                    if trimmed.is_empty() {
+                        if bits & 1 != 0 {
+                            emit_interactive_output("Requires valid numeric angle, second point, or option keyword.");
+                            continue;
+                        }
+                        return Ok(GetInput::None);
+                    }
+                    if let Some(kw) = match_initget_keyword(&kws, trimmed) {
+                        return Ok(GetInput::Keyword(kw));
+                    }
+                    if let Some(pt2) = parse_coord_text(trimmed) {
+                        self.sysvars.insert("LASTPOINT".into(), DxfValue::Point(pt2));
+                        let raw = (pt2[1] - p1[1]).atan2(pt2[0] - p1[0]);
+                        let ang = adjust_point_angle(raw);
+                        match validate_initget_f64(bits, ang) {
+                            Ok(v) => return Ok(GetInput::Value(v)),
+                            Err(msg) => {
+                                emit_interactive_output(msg);
+                                continue;
+                            }
+                        }
+                    }
+                    if let Some(rad) = parse_angle_input(trimmed, aunits) {
+                        let ang = adjust_typed_angle(rad);
+                        match validate_initget_f64(bits, ang) {
+                            Ok(v) => return Ok(GetInput::Value(v)),
+                            Err(msg) => {
+                                emit_interactive_output(msg);
+                                continue;
+                            }
+                        }
+                    }
+                    if bits & 128 != 0 {
+                        return Ok(GetInput::Keyword(s));
+                    }
+                    emit_interactive_output("Requires valid numeric angle, second point, or option keyword.");
+                }
+                PointOrTextResult::Cancelled => {
+                    bridge.check_cancelled()?;
+                    return Ok(GetInput::None);
+                }
+            }
+        }
+    }
+
+    fn get_int_ex(&mut self, prompt: &str) -> Result<lisp_cad::bridge::GetInput<i64>, String> {
+        use lisp_cad::bridge::GetInput;
+        self.flush_host_dirty_now();
+        let (bits, keywords) = self.init_get_state.take().unwrap_or((0, String::new()));
+        let kws = parse_initget_keywords(&keywords);
+        let mode = if !kws.is_empty() || (bits & 128 != 0) {
+            crate::interactive::InteractionMode::Text { free_text: false }
+        } else {
+            crate::interactive::InteractionMode::Number(ocs_plugin_api::host::NumberKind::Integer)
+        };
+        loop {
+            let Some(text) = prompt_command_line_text(prompt, "Enter integer:", mode)? else {
+                return Ok(GetInput::None);
+            };
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                if let Some(kw) = match_initget_keyword(&kws, trimmed) {
+                    return Ok(GetInput::Keyword(kw));
+                }
+            }
+            match check_initget_int(bits, &text) {
+                Ok(Some(v)) => return Ok(GetInput::Value(v)),
+                Ok(None) => return Ok(GetInput::None),
+                Err(msg) => {
+                    if !trimmed.is_empty() && (bits & 128 != 0) {
+                        return Ok(GetInput::Keyword(text));
+                    }
+                    emit_interactive_output(msg);
+                }
+            }
+        }
+    }
+
+    fn get_real_ex(&mut self, prompt: &str) -> Result<lisp_cad::bridge::GetInput<f64>, String> {
+        use lisp_cad::bridge::GetInput;
+        self.flush_host_dirty_now();
+        let (bits, keywords) = self.init_get_state.take().unwrap_or((0, String::new()));
+        let kws = parse_initget_keywords(&keywords);
+        let mode = if !kws.is_empty() || (bits & 128 != 0) {
+            crate::interactive::InteractionMode::Text { free_text: false }
+        } else {
+            crate::interactive::InteractionMode::Number(ocs_plugin_api::host::NumberKind::Real)
+        };
+        loop {
+            let Some(text) = prompt_command_line_text(prompt, "Enter number:", mode)? else {
+                return Ok(GetInput::None);
+            };
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                if let Some(kw) = match_initget_keyword(&kws, trimmed) {
+                    return Ok(GetInput::Keyword(kw));
+                }
+            }
+            match check_initget_real(bits, &text) {
+                Ok(Some(v)) => return Ok(GetInput::Value(v)),
+                Ok(None) => return Ok(GetInput::None),
+                Err(msg) => {
+                    if !trimmed.is_empty() && (bits & 128 != 0) {
+                        return Ok(GetInput::Keyword(text));
+                    }
+                    emit_interactive_output(msg);
+                }
+            }
+        }
+    }
+
     fn get_point(&mut self, base_pt: Option<[f64; 3]>, prompt: &str) -> Result<Option<[f64; 3]>, String> {
         self.flush_host_dirty_now();
         self.init_get_state = None;
@@ -6403,7 +8001,7 @@ impl CadBridge for OpenCadRustBridge {
 
     fn get_dist(&mut self, base_pt: Option<[f64; 3]>, prompt: &str) -> Result<Option<f64>, String> {
         self.flush_host_dirty_now();
-        self.init_get_state = None;
+        let (bits, _) = self.init_get_state.take().unwrap_or((0, String::new()));
         flush_lisp_output();
         let bridge = if let Some(b) = active_interactive() {
             b
@@ -6425,46 +8023,50 @@ impl CadBridge for OpenCadRustBridge {
             b
         };
 
-        let p1 = if let Some(pt) = base_pt {
-            pt
-        } else {
-            let p1_prompt = if prompt.is_empty() {
-                "Specify first point: "
-            } else {
-                prompt
-            };
-            bridge.coordinator.set_prompt(p1_prompt.to_string());
-            match bridge.get_point_with_rubber_band(Some(p1_prompt), None) {
-                Some(pt) => pt,
-                None => {
-                    bridge.check_cancelled()?;
-                    return Ok(None);
+        // Each step takes a point, typed coordinates, or a typed distance,
+        // which is the answer; Enter answers nil unless `initget` bit 1.
+        let last = self.sysvars.get("LASTPOINT").and_then(|v| match v {
+            DxfValue::Point(p) => Some(*p),
+            _ => None,
+        });
+        let step = |step_prompt: &str, from: Option<[f64; 3]>| -> Result<Result<[f64; 3], Option<f64>>, String> {
+            loop {
+                let rb = from.map(|from| RubberBandSpec::Line { from, color: None });
+                let got = bridge.get_point_or_text(step_prompt, rb);
+                bridge.check_cancelled()?;
+                let text = match got {
+                    Some(crate::interactive::PointOrText::Point(pt)) => return Ok(Ok(pt)),
+                    Some(crate::interactive::PointOrText::Text(text)) => text,
+                    None => return Ok(Err(None)),
+                };
+                if let Some(pt) = parse_lisp_real(&text).is_none().then(|| parse_point_token(&text, from.or(last))).flatten() {
+                    return Ok(Ok(pt));
+                }
+                match check_initget_real(bits, &text) {
+                    Ok(d) => return Ok(Err(d)),
+                    Err(msg) => emit_interactive_output(msg),
                 }
             }
         };
 
-        let p2_prompt = if !prompt.is_empty() {
-            prompt
-        } else {
-            "Specify second point: "
-        };
-        bridge.coordinator.set_prompt(p2_prompt.to_string());
-        let rb = RubberBandSpec::Line { from: p1, color: None };
-        let res2 = bridge.get_point_with_rubber_band(Some(p2_prompt), Some(rb));
-        bridge.check_cancelled()?;
-
-        let dist_opt = match res2 {
-            Some(pt2) => {
-                self.sysvars.insert("LASTPOINT".into(), DxfValue::Point(pt2));
-                let dx = pt2[0] - p1[0];
-                let dy = pt2[1] - p1[1];
-                let dz = pt2[2] - p1[2];
-                Some((dx * dx + dy * dy + dz * dz).sqrt())
+        let p1 = match base_pt {
+            Some(pt) => pt,
+            None => {
+                let p1_prompt = if prompt.is_empty() { "Specify first point: " } else { prompt };
+                match step(p1_prompt, None)? {
+                    Ok(pt) => pt,
+                    Err(answer) => return Ok(answer),
+                }
             }
-            None => None,
         };
-
-        Ok(dist_opt)
+        let p2_prompt = if prompt.is_empty() { "Specify second point: " } else { prompt };
+        let pt2 = match step(p2_prompt, Some(p1))? {
+            Ok(pt) => pt,
+            Err(answer) => return Ok(answer),
+        };
+        self.sysvars.insert("LASTPOINT".into(), DxfValue::Point(pt2));
+        let (dx, dy, dz) = (pt2[0] - p1[0], pt2[1] - p1[1], pt2[2] - p1[2]);
+        Ok(Some((dx * dx + dy * dy + dz * dz).sqrt()))
     }
 
     fn get_string(&mut self, has_spaces: bool, prompt: &str) -> Result<Option<String>, String> {
@@ -6589,6 +8191,9 @@ impl CadBridge for OpenCadRustBridge {
                         return Ok(val);
                     }
                 }
+            }
+            if let Some((_, val)) = self.deferred_setvars.iter().rev().find(|(k, _)| k == &key) {
+                return Ok(val.clone());
             }
             // Not in the header: ask the host. A host that serves the step (hosted
             // interactive event) answers with the live value; an older host answers
@@ -6966,7 +8571,215 @@ impl CadBridge for OpenCadRustBridge {
         }
     }
 
+    fn nent_sel(
+        &mut self,
+        prompt: Option<&str>,
+        pt: Option<[f64; 3]>,
+    ) -> Result<Option<lisp_cad::bridge::NentSelResult>, String> {
+        use lisp_cad::bridge::NentSelResult;
+
+        if let Some(pick_pt) = pt {
+            self.flush_host_writes_now();
+            const PICK_TOL: f64 = 2.0;
+            let active_tab = match self.get_var("CTAB") {
+                Ok(DxfValue::Str(s)) if !s.trim().is_empty() => s,
+                _ => "Model".to_string(),
+            };
+            let best = with_document(|doc| {
+                let layouts = entity_header::Layouts::of(doc);
+                let hidden_layers: std::collections::HashSet<String> = doc
+                    .layers
+                    .iter()
+                    .filter(|l| l.is_frozen() || l.is_off())
+                    .map(|l| l.name.to_ascii_uppercase())
+                    .collect();
+                let mut best: Option<(f64, NentSelResult)> = None;
+                for ent in canvas_entities(doc) {
+                    if !hidden_layers.is_empty()
+                        && hidden_layers.contains(&ent.common().layer.to_ascii_uppercase())
+                    {
+                        continue;
+                    }
+                    let sg = entity_header::space_groups(ent, &layouts);
+                    let ent_tab = sg
+                        .iter()
+                        .find(|(c, _)| *c == 410)
+                        .and_then(|(_, v)| match v {
+                            DxfValue::Str(s) => Some(s.as_str()),
+                            _ => None,
+                        })
+                        .unwrap_or("Model");
+                    if !ent_tab.eq_ignore_ascii_case(&active_tab) {
+                        continue;
+                    }
+                    let h = ent.common().handle.value();
+                    if let EntityType::Insert(ins) = ent {
+                        if let Some((d, res)) = hit_test_insert(doc, h, ins, pick_pt, mat4_identity(), &[], 0) {
+                            if d <= PICK_TOL && d < best.as_ref().map_or(f64::INFINITY, |(bd, _)| *bd) {
+                                best = Some((d, res));
+                            }
+                        }
+                    } else {
+                        let d = crate::interactive::distance_to_entity(ent, pick_pt);
+                        if d <= PICK_TOL && d < best.as_ref().map_or(f64::INFINITY, |(bd, _)| *bd) {
+                            best = Some((
+                                d,
+                                NentSelResult {
+                                    handle: h,
+                                    pick_pt,
+                                    matrix: None,
+                                    containers: Vec::new(),
+                                },
+                            ));
+                        }
+                    }
+                }
+                best.map(|(_, res)| res)
+            })
+            .ok()
+            .flatten();
+            return Ok(best);
+        }
+
+        let Some((handle, pick_pt)) = self.ent_sel(prompt)? else {
+            return Ok(None);
+        };
+        let nested = with_document(|doc| {
+            let Some(EntityType::Insert(ins)) = doc.get_entity(Handle::new(handle)) else {
+                return None;
+            };
+            hit_test_insert(doc, handle, ins, pick_pt, mat4_identity(), &[], 0).map(|(_, res)| res)
+        })
+        .ok()
+        .flatten();
+        Ok(Some(nested.unwrap_or(NentSelResult {
+            handle,
+            pick_pt,
+            matrix: None,
+            containers: Vec::new(),
+        })))
+    }
+
+    fn osnap_fast(
+        &self,
+        query_pt: [f64; 3],
+        mode_str: &str,
+    ) -> Option<Result<Option<[f64; 3]>, String>> {
+        self.flush_host_writes_now();
+        let max_dist_sq: Option<f64> = {
+            let aperture = match self.get_var("APERTURE") {
+                Ok(DxfValue::Real(r)) if r > 0.0 => r,
+                Ok(DxfValue::Int(n)) if n > 0 => n as f64,
+                _ => 10.0,
+            };
+            let viewsize = match self.get_var("VIEWSIZE") {
+                Ok(DxfValue::Real(r)) if r > 0.0 => r,
+                Ok(DxfValue::Int(n)) if n > 0 => n as f64,
+                _ => 0.0,
+            };
+            let screen_h = match self.get_var("SCREENSIZE") {
+                Ok(DxfValue::Point(p)) if p[1] > 0.0 => p[1],
+                _ => 0.0,
+            };
+            if viewsize > 0.0 && screen_h > 0.0 {
+                let d = aperture * (viewsize / screen_h);
+                Some(d * d)
+            } else {
+                None
+            }
+        };
+
+        let mut scanner = match lisp_cad::OsnapScanner::new(query_pt, mode_str, max_dist_sq) {
+            Ok(s) => s,
+            Err(early) => return Some(Ok(early)),
+        };
+
+        let active_tab = match self.get_var("CTAB") {
+            Ok(DxfValue::Str(s)) if !s.trim().is_empty() => s,
+            _ => "Model".to_string(),
+        };
+        let cull_box = if scanner.can_box_cull() {
+            scanner.max_dist().map(|r| {
+                (
+                    [query_pt[0] - r, query_pt[1] - r],
+                    [query_pt[0] + r, query_pt[1] + r],
+                )
+            })
+        } else {
+            None
+        };
+
+        let _ = with_document(|doc| {
+            let layouts = entity_header::Layouts::of(doc);
+            let hidden_layers: std::collections::HashSet<String> = doc
+                .layers
+                .iter()
+                .filter(|l| l.is_frozen() || l.is_off())
+                .map(|l| l.name.to_ascii_uppercase())
+                .collect();
+            let mut seen_pending: std::collections::HashSet<u64> = std::collections::HashSet::new();
+            let mut visit_ent = |ent: &EntityType| {
+                if !hidden_layers.is_empty()
+                    && hidden_layers.contains(&ent.common().layer.to_ascii_uppercase())
+                {
+                    return;
+                }
+                let ent_tab = layouts
+                    .place(ent.common().owner_handle.value())
+                    .map(|(_, name)| name)
+                    .unwrap_or("Model");
+                if !ent_tab.eq_ignore_ascii_case(&active_tab) {
+                    return;
+                }
+                if let (Some(cull), Some(eb)) = (cull_box, exact_box(ent)) {
+                    if !boxes_meet(cull, eb) {
+                        return;
+                    }
+                }
+                let elist = entity_list(ent, &layouts);
+                scanner.visit_records(&elist);
+            };
+            if let Some(bridge) = active_interactive() {
+                if let Ok(list) = bridge.coordinator.pending_entities.lock() {
+                    for ent in list.iter() {
+                        seen_pending.insert(ent.common().handle.value());
+                        visit_ent(ent);
+                    }
+                }
+            }
+            for ent in canvas_entities(doc) {
+                if !seen_pending.is_empty() && seen_pending.contains(&ent.common().handle.value()) {
+                    continue;
+                }
+                visit_ent(ent);
+            }
+        });
+
+        Some(Ok(scanner.finish()))
+    }
+
+    fn active_vports(&self) -> Option<Vec<([f64; 2], [f64; 2])>> {
+        self.flush_host_writes_now();
+        with_document(|doc| {
+            doc.vports
+                .iter()
+                .filter(|vp| vp.name.eq_ignore_ascii_case("*ACTIVE"))
+                .map(|vp| {
+                    let ll = [vp.lower_left.x, vp.lower_left.y];
+                    let ur = [vp.upper_right.x, vp.upper_right.y];
+                    if (ur[0] - ll[0]).abs() < 1e-9 || (ur[1] - ll[1]).abs() < 1e-9 {
+                        ([0.0, 0.0], [1.0, 1.0])
+                    } else {
+                        (ll, ur)
+                    }
+                })
+                .collect()
+        })
+        .ok()
+    }
+
     fn tbl_search(&self, table: &str, symbol: &str) -> Option<Vec<(i16, DxfValue)>> {
+        self.flush_host_writes_now();
         if table.eq_ignore_ascii_case("BLOCK") && is_layout_block(symbol) {
             return None;
         }
@@ -6976,7 +8789,53 @@ impl CadBridge for OpenCadRustBridge {
         })
     }
 
+    fn tbl_search_setnext(&mut self, table: &str, symbol: &str, set_next: bool) -> Option<Vec<(i16, DxfValue)>> {
+        let found = self.tbl_search(table, symbol);
+        if set_next && found.is_some() {
+            let tbl_upper = table.to_ascii_uppercase();
+            let sym = symbol.to_string();
+            let registered = &self.registered_apps;
+            let pos = crate::context::with_host(|h| {
+                let doc = h.document();
+                match tbl_upper.as_str() {
+                    "LAYER" => doc.layers.iter().position(|x| x.name.eq_ignore_ascii_case(&sym)),
+                    "LTYPE" => doc
+                        .line_types
+                        .iter()
+                        .filter(|lt| !lt.name.eq_ignore_ascii_case("ByBlock") && !lt.name.eq_ignore_ascii_case("ByLayer"))
+                        .position(|x| x.name.eq_ignore_ascii_case(&sym)),
+                    "STYLE" => doc.text_styles.iter().position(|x| x.name.eq_ignore_ascii_case(&sym)),
+                    "BLOCK" => doc
+                        .block_records
+                        .iter()
+                        .filter(|b| !is_layout_block(&b.name))
+                        .position(|x| x.name.eq_ignore_ascii_case(&sym)),
+                    "DIMSTYLE" => doc.dim_styles.iter().position(|x| x.name.eq_ignore_ascii_case(&sym)),
+                    "APPID" => {
+                        let pending = registered.iter().filter(|n| !doc.app_ids.contains(n));
+                        doc.app_ids
+                            .iter()
+                            .map(|a| a.name.as_str())
+                            .chain(pending.map(|s| s.as_str()))
+                            .position(|n| n.eq_ignore_ascii_case(&sym))
+                    }
+                    "VIEW" => doc.views.iter().position(|x| x.name.eq_ignore_ascii_case(&sym)),
+                    "VPORT" => doc.vports.iter().position(|x| x.name.eq_ignore_ascii_case(&sym)),
+                    "UCS" => doc.ucss.iter().position(|x| x.name.eq_ignore_ascii_case(&sym)),
+                    _ => None,
+                }
+            })
+            .ok()
+            .flatten();
+            if let Some(idx) = pos {
+                self.table_cursors.insert(tbl_upper, idx + 1);
+            }
+        }
+        found
+    }
+
     fn tbl_next(&mut self, table: &str, rewind: bool) -> Option<Vec<(i16, DxfValue)>> {
+        self.flush_host_writes_now();
         let tbl_upper = table.to_ascii_uppercase();
         let cursor = self.table_cursors.entry(tbl_upper.clone()).or_insert(0);
         if rewind {
@@ -7211,6 +9070,7 @@ impl CadBridge for OpenCadRustBridge {
     }
 
     fn copy_entity_to_layout_block(&mut self, handle: u64, block: &str) -> Result<u64, String> {
+        self.invalidate_ent_next_cache();
         self.flush_host_writes_now();
         match with_document(|doc| layout_copy::copy(doc, handle, block))?? {
             layout_copy::Copy::Existing(h) => Ok(h),
@@ -7257,6 +9117,9 @@ impl CadBridge for OpenCadRustBridge {
     }
 
     fn append_to_group(&mut self, name: &str, handles: &[u64]) -> Result<(), String> {
+        // Objects made at an input are not in the drawing until the routine
+        // gives it back (#5215).
+        self.leave_input();
         self.flush_host_writes_now();
         let members = handles.iter().map(|h| ocs_plugin_api::host::Handle::new(*h)).collect();
         table_op(ocs_plugin_api::host::TableOperation::GroupAppend { name: name.to_owned(), members })
@@ -7343,7 +9206,10 @@ impl CadBridge for OpenCadRustBridge {
         ext: &str,
         flags: i32,
     ) -> Result<Option<String>, String> {
-        #[cfg(all(feature = "ide-gui", not(test)))]
+        // The plugin library is built without the IDE's GUI feature, so the
+        // dialog must not depend on it, or `getfiled` is nil in every routine
+        // (#5223).
+        #[cfg(not(test))]
         {
             if active_interactive().is_some() || crate::context::get_worker_tx().is_some() {
                 let mut dlg = rfd::FileDialog::new();
@@ -7467,6 +9333,35 @@ impl CadBridge for OpenCadRustBridge {
         key: &str,
         new_obj: u64,
     ) -> Result<Option<u64>, String> {
+        // A group (one `entmakex` made) put in the group dictionary takes
+        // the key as its name (#5221).
+        self.flush_host_writes_now();
+        let group = with_document(|doc| {
+            let name = match doc.objects.get(&ocs_plugin_api::host::Handle::new(new_obj)) {
+                Some(ocs_plugin_api::host::document::objects::ObjectType::Group(group)) => {
+                    Some(group.name.clone())
+                }
+                _ => None,
+            };
+            (doc.header.acad_group_dict_handle.value() == dict_handle)
+                .then_some(name)
+                .flatten()
+        })
+        .ok()
+        .flatten();
+        if let Some(current) = group {
+            if current.eq_ignore_ascii_case(key) {
+                return Ok(Some(new_obj));
+            }
+            if self.group_names().iter().any(|name| name.eq_ignore_ascii_case(key)) {
+                return Ok(None);
+            }
+            table_op(ocs_plugin_api::host::TableOperation::GroupRename {
+                name: current,
+                new_name: key.to_owned(),
+            })?;
+            return Ok(Some(new_obj));
+        }
         if dict_handle != lisp_cad::activex::DICT_ROOT_HANDLE
             && !self.dictionaries.contains_key(&dict_handle)
         {
@@ -8193,30 +10088,10 @@ fn dxf_to_entity(
 }
 
 /// The linetype (6), linetype scale (48) and lineweight (370) of an entity list,
-/// for entmake and entmod.
+/// All common DXF header properties (layer, linetype, color, true color,
+/// lineweight, linetype scale, visibility, transparency) for entmake and entmod.
 fn apply_header_groups(ent: &mut EntityType, elist: &[(i16, DxfValue)]) {
-    let common = ent.common_mut();
-    for (code, val) in elist {
-        match *code {
-            6 => {
-                if let DxfValue::Str(lt) = val {
-                    common.linetype = if lt.eq_ignore_ascii_case("BYLAYER") { String::new() } else { lt.clone() };
-                    common.linetype_handle = None;
-                }
-            }
-            48 => {
-                if let Some(x) = dxf_to_f64(val) {
-                    common.linetype_scale = x;
-                }
-            }
-            370 => {
-                if let Some(n) = dxf_to_i64(val) {
-                    common.line_weight = ocs_plugin_api::host::codec::types::LineWeight::from_value(n as i16);
-                }
-            }
-            _ => {}
-        }
-    }
+    apply_common_dxf_groups(ent.common_mut(), elist);
 }
 
 fn dxf_to_entity_shape(
@@ -8360,10 +10235,21 @@ fn dxf_to_entity_shape(
         })
         .or(default_color);
 
+    let thickness39 = elist
+        .iter()
+        .rev()
+        .find_map(|(c, v)| if *c == 39 { dxf_to_f64(v) } else { None });
+
     if etype.eq_ignore_ascii_case("LINE") {
         let start = p10.unwrap_or([0.0, 0.0, 0.0]);
         let end = p11.unwrap_or([0.0, 0.0, 0.0]);
         let mut line = Line::from_coords(start[0], start[1], start[2], end[0], end[1], end[2]);
+        if let Some(t) = thickness39 {
+            line.thickness = t;
+        }
+        if let Some(norm) = normalize_dxf_normal(elist) {
+            line.normal = norm;
+        }
         line.common.layer = layer;
         if let Some(col) = ent_color {
             line.common.color = col;
@@ -8372,6 +10258,12 @@ fn dxf_to_entity_shape(
     } else if etype.eq_ignore_ascii_case("CIRCLE") {
         let center = p10.unwrap_or([0.0, 0.0, 0.0]);
         let mut circle = Circle::from_coords(center[0], center[1], center[2], radius);
+        if let Some(t) = thickness39 {
+            circle.thickness = t;
+        }
+        if let Some(norm) = normalize_dxf_normal(elist) {
+            circle.normal = norm;
+        }
         circle.common.layer = layer;
         if let Some(col) = ent_color {
             circle.common.color = col;
@@ -8381,6 +10273,9 @@ fn dxf_to_entity_shape(
         let pt = p10.unwrap_or([0.0, 0.0, 0.0]);
         let mut point = Point::from_coords(pt[0], pt[1], pt[2]);
         point.x_axis_angle = rotation_rad;
+        if let Some(t) = thickness39 {
+            point.thickness = t;
+        }
         if let Some(n) = elist.iter().find_map(|(c, v)| match v {
             DxfValue::Point(p) if *c == 210 => Some(*p),
             _ => None,
@@ -8403,6 +10298,12 @@ fn dxf_to_entity_shape(
             start_ang,
             end_ang,
         );
+        if let Some(t) = thickness39 {
+            arc.thickness = t;
+        }
+        if let Some(norm) = normalize_dxf_normal(elist) {
+            arc.normal = norm;
+        }
         arc.common.layer = layer;
         if let Some(col) = ent_color {
             arc.common.color = col;
@@ -8412,6 +10313,9 @@ fn dxf_to_entity_shape(
         let mut poly = LwPolyline::new();
         poly.is_closed = (poly_flags & 1) != 0;
         poly.elevation = elevation;
+        if let Some(t) = thickness39 {
+            poly.thickness = t;
+        }
         for (i, pt) in lw_points.iter().enumerate() {
             let mut v = LwVertex::new(Vector2::new(pt[0], pt[1]));
             if let Some(&sw) = lw_start_widths.get(i) {
@@ -8426,6 +10330,9 @@ fn dxf_to_entity_shape(
             poly.vertices.push(v);
         }
         polyline_width::apply(&mut poly, elist, true);
+        if let Some(norm) = normalize_dxf_normal(elist) {
+            poly.normal = norm;
+        }
         poly.common.layer = layer;
         if let Some(col) = ent_color {
             poly.common.color = col;
@@ -8480,6 +10387,9 @@ fn dxf_to_entity_shape(
         insert.set_y_scale(scale_y);
         insert.set_z_scale(scale_z);
         insert.rotation = rotation_rad;
+        if let Some(norm) = normalize_dxf_normal(elist) {
+            insert.normal = norm;
+        }
         insert.common.layer = layer;
         if let Some(col) = ent_color {
             insert.common.color = col;
@@ -8644,9 +10554,15 @@ fn fill_attrib_dxf(
     list.push((51, DxfValue::Real(a.oblique_angle)));
     list.push((72, DxfValue::Int(a.horizontal_alignment.to_value() as i64)));
     list.push((11, DxfValue::Point([a.alignment_point.x, a.alignment_point.y, a.alignment_point.z])));
+    if a.thickness.abs() > 1e-12 {
+        list.push((39, DxfValue::Real(a.thickness)));
+    }
+    list.push((71, DxfValue::Int(a.text_generation_flags as i64)));
+    list.push((73, DxfValue::Int(a.field_length as i64)));
     list.push((74, DxfValue::Int(a.vertical_alignment.to_value() as i64)));
     list.push((70, DxfValue::Int(a.flags.to_bits() as i64)));
     list.push((280, DxfValue::Int(a.lock_position as i64)));
+    list.push((210, DxfValue::Point([a.normal.x, a.normal.y, a.normal.z])));
     if let Some(o) = owner {
         list.push((330, DxfValue::Handle(o)));
     }
@@ -8818,7 +10734,12 @@ fn find_insert_child(doc: &CadDocument, handle: u64) -> Option<(&Insert, InsertC
 }
 
 /// entget of an ATTRIB / SEQEND that lives inside an INSERT (not a document entity itself).
-fn insert_child_to_dxf(doc: &CadDocument, handle: u64) -> Option<Vec<(i16, DxfValue)>> {
+fn insert_child_to_dxf(
+    doc: &CadDocument,
+    handle: u64,
+    app_list: Option<&[String]>,
+    host_opt: Option<&dyn HostApi>,
+) -> Option<Vec<(i16, DxfValue)>> {
     let (ins, child) = find_insert_child(doc, handle)?;
     let owner = ins.common.handle.value();
     let mut list = vec![
@@ -8829,10 +10750,9 @@ fn insert_child_to_dxf(doc: &CadDocument, handle: u64) -> Option<Vec<(i16, DxfVa
         InsertChild::Attrib(i) => {
             let a = &ins.attributes[i];
             list[1] = (8, DxfValue::Str(a.common.layer.clone()));
-            if let ocs_plugin_api::host::codec::types::Color::Index(idx) = a.common.color {
-                list.push((62, DxfValue::Int(idx as i64)));
-            }
+            push_common_dxf_groups(&mut list, &a.common);
             fill_attrib_dxf(&mut list, a, Some(owner));
+            append_xdata_dxf(&mut list, &a.common, Handle::new(handle), app_list, host_opt);
         }
         InsertChild::Seqend => {
             list.insert(0, (0, DxfValue::Str("SEQEND".into())));
@@ -8878,38 +10798,11 @@ fn with_document<R: Send>(f: impl FnOnce(&CadDocument) -> R + Send) -> Result<R,
 /// The xdata an ssget filter asks about (`-3` names, wildcards allowed), added to
 /// an entity list so the filter can test it.
 fn add_filter_xdata(elist: &mut Vec<(i16, DxfValue)>, host: &dyn HostApi, ent: &EntityType, apps: &[String]) {
-    let mut found: Vec<(String, Vec<(i16, DxfValue)>)> = Vec::new();
-    for app_name in apps {
-        if let Some(rec) = host.read_record(ent.common().handle, app_name) {
-            found.push((rec.application_name.clone(), xdata_record_to_dxf(rec)));
-        }
-    }
-    push_entity_xdata(elist, ent, apps, found);
+    append_xdata_dxf(elist, ent.common(), ent.common().handle, Some(apps), Some(host));
 }
 
-/// `add_filter_xdata` for an entity the running command made: the xdata it holds itself.
-fn add_entity_xdata(elist: &mut Vec<(i16, DxfValue)>, ent: &EntityType, apps: &[String]) {
-    push_entity_xdata(elist, ent, apps, Vec::new());
-}
-
-fn push_entity_xdata(
-    elist: &mut Vec<(i16, DxfValue)>,
-    ent: &EntityType,
-    apps: &[String],
-    mut found: Vec<(String, Vec<(i16, DxfValue)>)>,
-) {
-    for app_name in apps {
-        for rec in ent.common().extended_data.records() {
-            if lisp_cad::dxf_wildcard_match(&rec.application_name, app_name)
-                && !found.iter().any(|(n, _)| n.eq_ignore_ascii_case(&rec.application_name))
-            {
-                found.push((rec.application_name.clone(), xdata_record_to_dxf(rec)));
-            }
-        }
-    }
-    if !found.is_empty() {
-        elist.push((-3, DxfValue::XData(found)));
-    }
+fn add_filter_xdata_from_entity(elist: &mut Vec<(i16, DxfValue)>, ent: &EntityType, apps: &[String]) {
+    append_xdata_dxf(elist, ent.common(), ent.common().handle, Some(apps), None);
 }
 
 /// How many entity lists `entity_list` built on this thread (tests only).
@@ -8948,6 +10841,7 @@ fn quick_type_name(ent: &EntityType) -> Option<&'static str> {
         EntityType::Polyline2D(_) | EntityType::Polyline3D(_) => "POLYLINE",
         EntityType::Wipeout(_) => "WIPEOUT",
         EntityType::MultiLeader(_) => "MULTILEADER",
+        EntityType::Viewport(_) => "VIEWPORT",
         _ => return None,
     })
 }
@@ -8989,39 +10883,34 @@ fn entity_to_dxf(ent: &EntityType) -> Vec<(i16, DxfValue)> {
     list.push((5, DxfValue::Handle(ent.common().handle.value())));
     list.push((8, DxfValue::Str(ent.common().layer.clone())));
     // As in the reference, header groups at their default value are left out.
-    let common = ent.common();
-    if !common.linetype.is_empty() && !common.linetype.eq_ignore_ascii_case("BYLAYER") {
-        list.push((6, DxfValue::Str(common.linetype.clone())));
-    }
-    match common.color {
-        ocs_plugin_api::host::codec::types::Color::Index(idx) => list.push((62, DxfValue::Int(idx as i64))),
-        ocs_plugin_api::host::codec::types::Color::ByBlock => list.push((62, DxfValue::Int(0))),
-        _ => {}
-    }
-    if common.line_weight != ocs_plugin_api::host::codec::types::LineWeight::ByLayer {
-        list.push((370, DxfValue::Int(common.line_weight.value() as i64)));
-    }
-    if (common.linetype_scale - 1.0).abs() > 1e-12 {
-        list.push((48, DxfValue::Real(common.linetype_scale)));
-    }
+    push_common_dxf_groups(&mut list, ent.common());
 
     match ent {
         EntityType::Line(l) => {
             list.insert(0, (0, DxfValue::Str("LINE".into())));
             list.push((10, DxfValue::Point([l.start.x, l.start.y, l.start.z])));
             list.push((11, DxfValue::Point([l.end.x, l.end.y, l.end.z])));
+            if l.thickness.abs() > 1e-12 {
+                list.push((39, DxfValue::Real(l.thickness)));
+            }
             list.push((210, DxfValue::Point([l.normal.x, l.normal.y, l.normal.z])));
         }
         EntityType::Circle(c) => {
             list.insert(0, (0, DxfValue::Str("CIRCLE".into())));
             list.push((10, DxfValue::Point([c.center.x, c.center.y, c.center.z])));
             list.push((40, DxfValue::Real(c.radius)));
+            if c.thickness.abs() > 1e-12 {
+                list.push((39, DxfValue::Real(c.thickness)));
+            }
             list.push((210, DxfValue::Point([c.normal.x, c.normal.y, c.normal.z])));
         }
         EntityType::Point(p) => {
             let tau = std::f64::consts::TAU;
             list.insert(0, (0, DxfValue::Str("POINT".into())));
             list.push((10, DxfValue::Point([p.location.x, p.location.y, p.location.z])));
+            if p.thickness.abs() > 1e-12 {
+                list.push((39, DxfValue::Real(p.thickness)));
+            }
             list.push((210, DxfValue::Point([p.normal.x, p.normal.y, p.normal.z])));
             list.push((50, DxfValue::Real(p.x_axis_angle.rem_euclid(tau))));
         }
@@ -9030,6 +10919,9 @@ fn entity_to_dxf(ent: &EntityType) -> Vec<(i16, DxfValue)> {
             list.insert(0, (0, DxfValue::Str("ARC".into())));
             list.push((10, DxfValue::Point([a.center.x, a.center.y, a.center.z])));
             list.push((40, DxfValue::Real(a.radius)));
+            if a.thickness.abs() > 1e-12 {
+                list.push((39, DxfValue::Real(a.thickness)));
+            }
             list.push((210, DxfValue::Point([a.normal.x, a.normal.y, a.normal.z])));
             list.push((50, DxfValue::Real(a.start_angle.rem_euclid(tau))));
             list.push((51, DxfValue::Real(a.end_angle.rem_euclid(tau))));
@@ -9041,6 +10933,9 @@ fn entity_to_dxf(ent: &EntityType) -> Vec<(i16, DxfValue)> {
                 list.push((43, DxfValue::Real(w)));
             }
             list.push((38, DxfValue::Real(p.elevation)));
+            if p.thickness.abs() > 1e-12 {
+                list.push((39, DxfValue::Real(p.thickness)));
+            }
             list.push((90, DxfValue::Int(p.vertices.len() as i64)));
             for (v, (start, end)) in p.vertices.iter().zip(polyline_width::widths(p)) {
                 list.push((10, DxfValue::Point([v.location.x, v.location.y, 0.0])));
@@ -9064,6 +10959,9 @@ fn entity_to_dxf(ent: &EntityType) -> Vec<(i16, DxfValue)> {
             list.push((72, DxfValue::Int(t.horizontal_alignment as i64)));
             let at = t.alignment_point.unwrap_or(Vector3::new(0.0, 0.0, 0.0));
             list.push((11, DxfValue::Point([at.x, at.y, at.z])));
+            if t.thickness.abs() > 1e-12 {
+                list.push((39, DxfValue::Real(t.thickness)));
+            }
             list.push((210, DxfValue::Point([t.normal.x, t.normal.y, t.normal.z])));
             list.push((73, DxfValue::Int(t.vertical_alignment as i64)));
         }
@@ -9076,7 +10974,11 @@ fn entity_to_dxf(ent: &EntityType) -> Vec<(i16, DxfValue)> {
             list.push((50, DxfValue::Real(mt.rotation.rem_euclid(tau))));
             list.push((41, DxfValue::Real(mt.rectangle_width)));
             list.push((71, DxfValue::Int(mt.attachment_point as i64)));
+            list.push((72, DxfValue::Int(mt.drawing_direction as i64)));
+            list.push((73, DxfValue::Int(mt.line_spacing_style as i64)));
+            list.push((44, DxfValue::Real(mt.line_spacing_factor)));
             list.push((7, DxfValue::Str(mt.style.clone())));
+            list.push((210, DxfValue::Point([mt.normal.x, mt.normal.y, mt.normal.z])));
             mtext_mask::push_groups(mt, &mut list);
         }
         EntityType::Solid(s) => {
@@ -9155,6 +11057,7 @@ fn entity_to_dxf(ent: &EntityType) -> Vec<(i16, DxfValue)> {
             list.push((42, DxfValue::Real(ins.y_scale())));
             list.push((43, DxfValue::Real(ins.z_scale())));
             list.push((50, DxfValue::Real(ins.rotation.rem_euclid(tau))));
+            list.push((210, DxfValue::Point([ins.normal.x, ins.normal.y, ins.normal.z])));
         }
         EntityType::Dimension(d) => {
             list.insert(0, (0, DxfValue::Str(dimension_dxf_name(d).into())));
@@ -9215,6 +11118,19 @@ fn entity_to_dxf(ent: &EntityType) -> Vec<(i16, DxfValue)> {
                     (6 + x_flag, dim.definition_point)
                 }
                 CadDimension::Arc(dim) => {
+                    let moved_text = if base.text_user_positioned { 128 } else { 0 };
+                    let resolved_def_pt =
+                        if dim.definition_point == Vector3::ZERO && base.definition_point != Vector3::ZERO {
+                            base.definition_point
+                        } else {
+                            dim.definition_point
+                        };
+                    // Emit common groups (10, 42, 53, 70) BEFORE (15) + arc_part so
+                    // `arc_dimension::from_elist` sees common (70) first and arc (40/41/70/71/16/17) after (15).
+                    list.push((10, DxfValue::Point([resolved_def_pt.x, resolved_def_pt.y, resolved_def_pt.z])));
+                    list.push((42, DxfValue::Real(dimension_dxf_measurement(d))));
+                    list.push((53, DxfValue::Real(base.text_rotation)));
+                    list.push((70, DxfValue::Int(8 + moved_text)));
                     list.push((13, DxfValue::Point([dim.first_extension_point.x, dim.first_extension_point.y, dim.first_extension_point.z])));
                     list.push((14, DxfValue::Point([dim.second_extension_point.x, dim.second_extension_point.y, dim.second_extension_point.z])));
                     list.push((15, DxfValue::Point([dim.center_point.x, dim.center_point.y, dim.center_point.z])));
@@ -9229,16 +11145,18 @@ fn entity_to_dxf(ent: &EntityType) -> Vec<(i16, DxfValue)> {
                     (9, dim.definition_point)
                 }
             };
-            let resolved_def_pt = if def_pt == Vector3::ZERO && base.definition_point != Vector3::ZERO {
-                base.definition_point
-            } else {
-                def_pt
-            };
-            list.push((10, DxfValue::Point([resolved_def_pt.x, resolved_def_pt.y, resolved_def_pt.z])));
-            list.push((42, DxfValue::Real(dimension_dxf_measurement(d))));
-            list.push((53, DxfValue::Real(base.text_rotation)));
-            let moved_text = if base.text_user_positioned { 128 } else { 0 };
-            list.push((70, DxfValue::Int(dim_type_code + moved_text)));
+            if !matches!(d.as_ref(), CadDimension::Arc(_)) {
+                let resolved_def_pt = if def_pt == Vector3::ZERO && base.definition_point != Vector3::ZERO {
+                    base.definition_point
+                } else {
+                    def_pt
+                };
+                list.push((10, DxfValue::Point([resolved_def_pt.x, resolved_def_pt.y, resolved_def_pt.z])));
+                list.push((42, DxfValue::Real(dimension_dxf_measurement(d))));
+                list.push((53, DxfValue::Real(base.text_rotation)));
+                let moved_text = if base.text_user_positioned { 128 } else { 0 };
+                list.push((70, DxfValue::Int(dim_type_code + moved_text)));
+            }
         }
         EntityType::AttributeEntity(a) => {
             let owner = a.common.owner_handle;
@@ -9304,6 +11222,10 @@ fn entity_to_dxf(ent: &EntityType) -> Vec<(i16, DxfValue)> {
             list.insert(0, (0, DxfValue::Str("POLYLINE".into())));
             dxf_entities::poly3d_push_groups(e, &mut list);
         }
+        EntityType::Viewport(e) => {
+            list.insert(0, (0, DxfValue::Str("VIEWPORT".into())));
+            dxf_entities::viewport_push_groups(e, &mut list);
+        }
         EntityType::BlockEnd(_) => {
             list.insert(0, (0, DxfValue::Str("ENDBLK".into())));
         }
@@ -9358,7 +11280,10 @@ pub fn ensure_tab_initialized_headless(tab_id: u64) -> usize {
     }
     let newly_inserted = get_initialized_tabs().lock().unwrap_or_else(|e| e.into_inner()).insert(tab_id);
     if newly_inserted {
-        auto_load_lisp_scripts_headless()
+        crate::context::set_thread_tab_id(Some(tab_id));
+        let loaded = auto_load_lisp_scripts_headless();
+        crate::context::set_thread_tab_id(None);
+        loaded
     } else {
         0
     }
@@ -9368,7 +11293,13 @@ pub fn ensure_tab_initialized_headless(tab_id: u64) -> usize {
 pub fn clean_tab_state(tab_id: u64) {
     get_initialized_tabs().lock().unwrap_or_else(|e| e.into_inner()).remove(&tab_id);
     get_registered_commands().lock().unwrap_or_else(|e| e.into_inner()).remove(&tab_id);
-    let _ = get_task_tx().send(LispTask::CloseTab { tab_id });
+    let _ = take_deferred_edits(|e| e.tab_id == tab_id);
+    crate::interactive::clear_selection_for_tab(tab_id);
+    // Defer bridge + ActiveX scope removal to the worker's `CloseTab` task so any
+    // previously queued tasks on `tab_id` run and drop before `drop_scope` executes.
+    if get_task_tx().send(LispTask::CloseTab { tab_id }).is_err() {
+        remove_tab_bridge(tab_id);
+    }
 }
 
 /// Evaluate an OpenCAD LISP expression directly in the pure Rust environment
@@ -9394,7 +11325,89 @@ pub fn eval_lisp_expr(expr: &str, host: &mut dyn HostApi) -> bool {
         }),
     };
     let _ = get_task_tx().send(task);
+    drive_eval(worker_rx, rx, host)
+}
 
+/// The channels a dispatch drives a routine through: `Command` for a `c:`
+/// command, `Eval` for an expression with its result.
+enum RoutineDriver {
+    Command(std::sync::mpsc::Receiver<WorkerMsg>),
+    Eval(
+        std::sync::mpsc::Receiver<WorkerMsg>,
+        std::sync::mpsc::Receiver<Result<Option<String>, String>>,
+    ),
+}
+
+/// The driver of the routine that went on to an input of its own: kept so the
+/// routine can come back to a dispatch when it runs a command (#5215).
+static INPUT_DRIVER: Mutex<Option<RoutineDriver>> = Mutex::new(None);
+
+/// Routines waiting for `LSPRESUME <ticket>`: the driver to go on with, and
+/// what wakes the routine.
+static WAITING_ROUTINES: Mutex<Vec<(u64, RoutineDriver, std::sync::mpsc::Sender<()>)>> =
+    Mutex::new(Vec::new());
+
+/// Internal command a routine waiting on the host is driven on with.
+pub const RESUME_COMMAND: &str = "LSPRESUME";
+
+/// Drive a routine through `driver` until it ends, starts an input, or waits.
+fn drive_routine(driver: RoutineDriver, host: &mut dyn HostApi) -> bool {
+    match driver {
+        RoutineDriver::Command(worker_rx) => drive_command(worker_rx, host),
+        RoutineDriver::Eval(worker_rx, rx) => drive_eval(worker_rx, rx, host),
+    }
+}
+
+/// A routine waits for `ticket`: keep `driver` for it.
+fn park_driver(ticket: u64, driver: RoutineDriver) {
+    let mut waiting = WAITING_ROUTINES.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(slot) = waiting.iter_mut().find(|(t, _, _)| *t == ticket) {
+        slot.1 = driver;
+    }
+}
+
+/// `LSPRESUME <ticket>`: wake the routine and drive it on with `host`.
+pub fn resume_routine(ticket: u64, host: &mut dyn HostApi) -> bool {
+    let entry = {
+        let mut waiting = WAITING_ROUTINES.lock().unwrap_or_else(|e| e.into_inner());
+        waiting
+            .iter()
+            .position(|(t, _, _)| *t == ticket)
+            .map(|i| waiting.remove(i))
+    };
+    let Some((_, driver, wake)) = entry else {
+        return true;
+    };
+    if let Some(sender) = host.plugin_request_sender().map(Arc::from) {
+        crate::context::set_global_sender(Some(sender));
+    }
+    let _ = wake.send(());
+    drive_routine(driver, host)
+}
+
+/// On the worker: wait until `LSPRESUME <ticket>` wakes the routine. The
+/// dispatch loop files the driver it goes on with when it reads
+/// `WorkerMsg::Suspended`.
+fn wait_for_resume(ticket: u64) {
+    let (wake, woken) = std::sync::mpsc::channel();
+    // A placeholder until the dispatch loop files its own channels.
+    let driver = RoutineDriver::Command(std::sync::mpsc::channel().1);
+    WAITING_ROUTINES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push((ticket, driver, wake));
+    if let Some(tx) = crate::context::get_worker_tx() {
+        let _ = tx.send(WorkerMsg::Suspended(ticket));
+    }
+    // ponytail: waits as long as the user does; a drawing closed meanwhile leaves the worker here.
+    let _ = woken.recv();
+}
+
+fn drive_eval(
+    worker_rx: std::sync::mpsc::Receiver<WorkerMsg>,
+    rx: std::sync::mpsc::Receiver<Result<Option<String>, String>>,
+    host: &mut dyn HostApi,
+) -> bool {
     let mut keepalive = KeepaliveThrottle::new();
     loop {
         // Block on the worker channel (wakes at once on a host call) instead of polling with sleeps:
@@ -9407,6 +11420,12 @@ pub fn eval_lisp_expr(expr: &str, host: &mut dyn HostApi) -> bool {
             }
             Ok(WorkerMsg::InteractiveStarted(cmd)) => {
                 host.start_interactive(cmd);
+                *INPUT_DRIVER.lock().unwrap_or_else(|e| e.into_inner()) =
+                    Some(RoutineDriver::Eval(worker_rx, rx));
+                return true;
+            }
+            Ok(WorkerMsg::Suspended(ticket)) => {
+                park_driver(ticket, RoutineDriver::Eval(worker_rx, rx));
                 return true;
             }
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
@@ -9810,6 +11829,266 @@ fn check_initget_number<T: Copy>(
     Ok(Some(v))
 }
 
+/// Validate a parsed `f64` against `initget` bits 2 (NoZero) and 4 (NoNegative).
+pub(crate) fn validate_initget_f64(bits: i32, v: f64) -> Result<f64, &'static str> {
+    let zero = v == 0.0;
+    let neg = v < 0.0;
+    if (bits & 2 != 0) && (bits & 4 != 0) && (zero || neg) {
+        return Err("Value must be positive and nonzero.");
+    }
+    if (bits & 2 != 0) && zero {
+        return Err("Value must be nonzero.");
+    }
+    if (bits & 4 != 0) && neg {
+        return Err("Value must be nonnegative.");
+    }
+    Ok(v)
+}
+
+/// Parse a coordinate tuple like `10,20` or `10,20,5` from typed text.
+pub(crate) fn parse_coord_text(text: &str) -> Option<[f64; 3]> {
+    let parts: Vec<&str> = text.trim().split(',').collect();
+    if parts.len() != 2 && parts.len() != 3 {
+        return None;
+    }
+    let x = parse_lisp_real(parts[0])?;
+    let y = parse_lisp_real(parts[1])?;
+    let z = if parts.len() == 3 {
+        parse_lisp_real(parts[2])?
+    } else {
+        0.0
+    };
+    Some([x, y, z])
+}
+
+/// Parse a typed angle string into radians according to `AUNITS`
+/// (0 = decimal degrees, 1 = DMS, 2 = grads, 3 = radians, 4 = surveyor).
+pub(crate) fn parse_angle_input(text: &str, aunits: i64) -> Option<f64> {
+    let t = text.trim();
+    if t.is_empty() {
+        return None;
+    }
+    // Explicit unit suffixes override AUNITS (e.g. `1.5r`, `100g`, `45d30'15"`)
+    if let Some(num) = t.strip_suffix(['r', 'R']) {
+        return parse_lisp_real(num);
+    }
+    if let Some(num) = t.strip_suffix(['g', 'G']) {
+        return parse_lisp_real(num).map(|g| g * std::f64::consts::PI / 200.0);
+    }
+    if t.contains(['d', 'D']) {
+        let lower = t.to_ascii_lowercase();
+        let (deg_s, rest) = lower.split_once('d')?;
+        let deg = parse_lisp_real(deg_s)?;
+        let sign = if deg < 0.0 { -1.0 } else { 1.0 };
+        let (min, sec) = if let Some((m_s, s_rest)) = rest.split_once('\'') {
+            let m = if m_s.is_empty() { 0.0 } else { parse_lisp_real(m_s)? };
+            let s_clean = s_rest.trim_end_matches('"');
+            let s = if s_clean.is_empty() { 0.0 } else { parse_lisp_real(s_clean)? };
+            (m, s)
+        } else {
+            (0.0, 0.0)
+        };
+        return Some((deg.abs() + min / 60.0 + sec / 3600.0) * sign * std::f64::consts::PI / 180.0);
+    }
+    let v = parse_lisp_real(t)?;
+    match aunits {
+        2 => Some(v * std::f64::consts::PI / 200.0), // grads
+        3 => Some(v),                                 // radians
+        _ => Some(v.to_radians()),                    // degrees (default)
+    }
+}
+
+fn mat4_identity() -> [[f64; 4]; 4] {
+    [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
+}
+
+fn mat4_mul(a: [[f64; 4]; 4], b: [[f64; 4]; 4]) -> [[f64; 4]; 4] {
+    let mut out = [[0.0; 4]; 4];
+    for i in 0..4 {
+        for j in 0..4 {
+            out[i][j] = a[i][0] * b[0][j]
+                + a[i][1] * b[1][j]
+                + a[i][2] * b[2][j]
+                + a[i][3] * b[3][j];
+        }
+    }
+    out
+}
+
+fn mat4_transform_pt(m: [[f64; 4]; 4], p: [f64; 3]) -> [f64; 3] {
+    [
+        m[0][0] * p[0] + m[0][1] * p[1] + m[0][2] * p[2] + m[0][3],
+        m[1][0] * p[0] + m[1][1] * p[1] + m[1][2] * p[2] + m[1][3],
+        m[2][0] * p[0] + m[2][1] * p[1] + m[2][2] * p[2] + m[2][3],
+    ]
+}
+
+/// Invert a 3D affine 4×4 matrix (`[R t; 0 1]`). Returns `None` if singular.
+fn mat4_invert_affine(m: [[f64; 4]; 4]) -> Option<[[f64; 4]; 4]> {
+    let a = m[0][0]; let b = m[0][1]; let c = m[0][2];
+    let d = m[1][0]; let e = m[1][1]; let f = m[1][2];
+    let g = m[2][0]; let h = m[2][1]; let i = m[2][2];
+
+    let c00 = e * i - f * h;
+    let c01 = -(d * i - f * g);
+    let c02 = d * h - e * g;
+    let c10 = -(b * i - c * h);
+    let c11 = a * i - c * g;
+    let c12 = -(a * h - b * g);
+    let c20 = b * f - c * e;
+    let c21 = -(a * f - c * d);
+    let c22 = a * e - b * d;
+
+    let det = a * c00 + b * c01 + c * c02;
+    if !det.is_finite() || det.abs() < 1e-12 {
+        return None;
+    }
+    let inv_det = 1.0 / det;
+    let r = [
+        [c00 * inv_det, c10 * inv_det, c20 * inv_det],
+        [c01 * inv_det, c11 * inv_det, c21 * inv_det],
+        [c02 * inv_det, c12 * inv_det, c22 * inv_det],
+    ];
+    let tx = m[0][3];
+    let ty = m[1][3];
+    let tz = m[2][3];
+    Some([
+        [r[0][0], r[0][1], r[0][2], -(r[0][0] * tx + r[0][1] * ty + r[0][2] * tz)],
+        [r[1][0], r[1][1], r[1][2], -(r[1][0] * tx + r[1][1] * ty + r[1][2] * tz)],
+        [r[2][0], r[2][1], r[2][2], -(r[2][0] * tx + r[2][1] * ty + r[2][2] * tz)],
+        [0.0, 0.0, 0.0, 1.0],
+    ])
+}
+
+fn insert_transform_matrix(
+    ins: &ocs_plugin_api::host::codec::entities::Insert,
+    base_pt: [f64; 3],
+) -> [[f64; 4]; 4] {
+    let c = ins.rotation.cos();
+    let s = ins.rotation.sin();
+    let sx = ins.x_scale();
+    let sy = ins.y_scale();
+    let sz = ins.z_scale();
+    let r00 = c * sx;
+    let r01 = -s * sy;
+    let r10 = s * sx;
+    let r11 = c * sy;
+    let tx = ins.insert_point.x - (r00 * base_pt[0] + r01 * base_pt[1]);
+    let ty = ins.insert_point.y - (r10 * base_pt[0] + r11 * base_pt[1]);
+    let tz = ins.insert_point.z - sz * base_pt[2];
+    [
+        [r00, r01, 0.0, tx],
+        [r10, r11, 0.0, ty],
+        [0.0, 0.0, sz, tz],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
+}
+
+fn hit_test_insert(
+    doc: &ocs_plugin_api::host::Document,
+    ins_handle: u64,
+    ins: &ocs_plugin_api::host::codec::entities::Insert,
+    pick_pt: [f64; 3],
+    parent_mat: [[f64; 4]; 4],
+    outer_containers: &[u64],
+    depth: usize,
+) -> Option<(f64, lisp_cad::bridge::NentSelResult)> {
+    use lisp_cad::bridge::NentSelResult;
+
+    if depth >= 16 {
+        return None;
+    }
+
+    let mut best: Option<(f64, NentSelResult)> = None;
+
+    // 1. Check ATTRIBs attached directly to this INSERT (at top level, return 2-element result).
+    if depth == 0 && !ins.attributes.is_empty() {
+        for attr in &ins.attributes {
+            let h = attr.common.handle.value();
+            if h == 0 {
+                continue;
+            }
+            let d = ((pick_pt[0] - attr.insertion_point.x).powi(2)
+                + (pick_pt[1] - attr.insertion_point.y).powi(2))
+            .sqrt();
+            if d < best.as_ref().map_or(f64::INFINITY, |(bd, _)| *bd) {
+                best = Some((
+                    d,
+                    NentSelResult {
+                        handle: h,
+                        pick_pt,
+                        matrix: None,
+                        containers: Vec::new(),
+                    },
+                ));
+            }
+        }
+    }
+
+    // 2. Inspect block-definition members transformed by this INSERT.
+    let Some(block_rec) = doc.block_records.get(&ins.block_name) else {
+        return best;
+    };
+    let bp = block_objects::base_point(doc, block_rec);
+    let base_pt = [bp.x, bp.y, bp.z];
+    let local_mat = insert_transform_matrix(ins, base_pt);
+    let world_mat = mat4_mul(parent_mat, local_mat);
+    let Some(inv_mat) = mat4_invert_affine(world_mat) else {
+        return best;
+    };
+    let local_pick = mat4_transform_pt(inv_mat, pick_pt);
+    let scale_x = (world_mat[0][0].hypot(world_mat[1][0])).max(1e-9);
+    let scale_y = (world_mat[0][1].hypot(world_mat[1][1])).max(1e-9);
+    let avg_scale = 0.5 * (scale_x + scale_y);
+
+    // Containers list is innermost-first per standard CAD LISP.
+    let mut containers = Vec::with_capacity(outer_containers.len() + 1);
+    containers.push(ins_handle);
+    containers.extend_from_slice(outer_containers);
+
+    for member_h in block_objects::members(doc, block_rec) {
+        let Some(member) = doc.get_entity(Handle::new(member_h)) else {
+            continue;
+        };
+        if let EntityType::Insert(nested_ins) = member {
+            if let Some((d, res)) = hit_test_insert(
+                doc,
+                member_h,
+                nested_ins,
+                pick_pt,
+                world_mat,
+                &containers,
+                depth + 1,
+            ) {
+                if d < best.as_ref().map_or(f64::INFINITY, |(bd, _)| *bd) {
+                    best = Some((d, res));
+                }
+            }
+        } else {
+            let local_d = crate::interactive::distance_to_entity(member, local_pick);
+            let world_d = local_d * avg_scale;
+            if world_d < best.as_ref().map_or(f64::INFINITY, |(bd, _)| *bd) {
+                best = Some((
+                    world_d,
+                    NentSelResult {
+                        handle: member_h,
+                        pick_pt,
+                        matrix: Some(world_mat),
+                        containers: containers.clone(),
+                    },
+                ));
+            }
+        }
+    }
+
+    best
+}
+
 /// Validate `getint` text against `initget` bits (1 = NoNull, 2 = NoZero, 4 = NoNegative).
 pub(crate) fn check_initget_int(bits: i32, text: &str) -> Result<Option<i64>, &'static str> {
     check_initget_number(bits, text, parse_lisp_int, |v| v == 0, |v| v < 0, "Requires an integer value.")
@@ -10048,33 +12327,35 @@ pub fn load_lisp_file_headless(path: &Path) -> Result<(), String> {
     }
 }
 
-/// Decode `.lsp` bytes: UTF-8 (stripping an optional UTF-8 BOM) when valid, otherwise Windows-1252 (ANSI files from Notepad and similar editors).
+/// Decode `.lsp` bytes: UTF-8 (stripping an optional UTF-8 BOM) when valid, otherwise the system's ANSI code page (files saved as "ANSI" by Notepad and similar editors).
 pub(crate) fn decode_lsp_bytes(bytes: &[u8]) -> String {
-    if let Ok(s) = std::str::from_utf8(bytes) {
-        return s.strip_prefix('\u{FEFF}').unwrap_or(s).to_string();
-    }
-    // 0x80..=0x9F in Windows-1252; the five undefined slots map to the C1 control of the same value.
-    const CP1252_HIGH: [char; 32] = [
-        '\u{20AC}', '\u{81}', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}',
-        '\u{02C6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\u{8D}', '\u{017D}', '\u{8F}',
-        '\u{90}', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}',
-        '\u{02DC}', '\u{2122}', '\u{0161}', '\u{203A}', '\u{0153}', '\u{9D}', '\u{017E}', '\u{0178}',
-    ];
-    bytes
-        .iter()
-        .map(|&b| match b {
-            0x80..=0x9F => CP1252_HIGH[(b - 0x80) as usize],
-            _ => b as char,
-        })
-        .collect()
+    lisp_core::builtins::io::decode_lsp_bytes(bytes)
 }
 
-/// Read a `.lsp` file as text, falling back to Windows-1252 when it is not valid UTF-8.
+/// Read a `.lsp` file as text, falling back to the system's ANSI code page when it is not valid UTF-8.
 pub(crate) fn read_lsp_text(path: &Path) -> std::io::Result<String> {
     std::fs::read(path).map(|b| decode_lsp_bytes(&b))
 }
 
-fn resolve_lisp_script_path(filename: &str) -> Option<PathBuf> {
+fn find_script_in_dir(dir: &Path, filename: &str, has_lsp_ext: bool) -> Option<PathBuf> {
+    let direct = dir.join(filename);
+    if direct.is_file() {
+        return Some(direct);
+    }
+    if !has_lsp_ext {
+        let with_lsp = dir.join(format!("{filename}.lsp"));
+        if with_lsp.is_file() {
+            return Some(with_lsp);
+        }
+        let with_lisp = dir.join(format!("{filename}.lisp"));
+        if with_lisp.is_file() {
+            return Some(with_lisp);
+        }
+    }
+    None
+}
+
+fn resolve_lisp_script_path_with_drawing(filename: &str, drawing_dir: Option<&Path>) -> Option<PathBuf> {
     // A leading `~` is the home folder (Startup Scripts, APPLOAD and `(load "~/x.lsp")`).
     let expanded;
     let filename = if filename.starts_with('~') {
@@ -10101,19 +12382,17 @@ fn resolve_lisp_script_path(filename: &str) -> Option<PathBuf> {
             return Some(with_lisp);
         }
     }
-    let dir = scripts_dir();
-    let in_dir = dir.join(filename);
-    if in_dir.is_file() {
-        return Some(in_dir);
+    if direct.is_absolute() {
+        return None;
     }
-    if !has_lsp_ext {
-        let with_lsp = dir.join(format!("{filename}.lsp"));
-        if with_lsp.is_file() {
-            return Some(with_lsp);
+    if let Some(dir) = drawing_dir {
+        if let Some(found) = find_script_in_dir(dir, filename, has_lsp_ext) {
+            return Some(found);
         }
-        let with_lisp = dir.join(format!("{filename}.lisp"));
-        if with_lisp.is_file() {
-            return Some(with_lisp);
+    }
+    for dir in search_folders() {
+        if let Some(found) = find_script_in_dir(&dir, filename, has_lsp_ext) {
+            return Some(found);
         }
     }
     None
@@ -10121,7 +12400,22 @@ fn resolve_lisp_script_path(filename: &str) -> Option<PathBuf> {
 
 #[cfg(test)]
 pub(crate) fn resolve_lisp_script_path_for_test(filename: &str) -> Option<PathBuf> {
-    resolve_lisp_script_path(filename)
+    resolve_lisp_script_path_with_drawing(filename, None)
+}
+
+fn resolve_lisp_script_path_for_env(
+    filename: &str,
+    bridge: &Arc<Mutex<OpenCadRustBridge>>,
+) -> Option<PathBuf> {
+    let drawing_dir = bridge
+        .lock()
+        .ok()
+        .and_then(|br| br.get_var("DWGPREFIX").ok())
+        .and_then(|v| match v {
+            DxfValue::Str(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
+            _ => None,
+        });
+    resolve_lisp_script_path_with_drawing(filename, drawing_dir.as_deref())
 }
 
 /// Load an OpenCAD LISP `.lsp` file into the pure Rust environment
@@ -10131,7 +12425,14 @@ pub fn load_lisp_file(path_str: &str, host: &mut dyn HostApi) -> bool {
     if tab_id != 0 {
         crate::context::set_active_tab_id(tab_id);
     }
-    let resolved = resolve_lisp_script_path(path_str).unwrap_or_else(|| scripts_dir().join(path_str));
+    let drawing_dir = host
+        .system_variable("DWGPREFIX")
+        .and_then(|sv| match sv {
+            HostSettingValue::Text(s) if !s.is_empty() => Some(PathBuf::from(s)),
+            _ => None,
+        });
+    let resolved = resolve_lisp_script_path_with_drawing(path_str, drawing_dir.as_deref())
+        .unwrap_or_else(|| scripts_dir().join(path_str));
 
     // If the file is not in `scripts/` on disk, check if it was loaded in memory from OCIDE or APPLOAD
     if !resolved.is_file() {
@@ -10242,7 +12543,11 @@ pub fn execute_lisp_command(cmd_name: &str, _args: &[String], host: &mut dyn Hos
         }),
     };
     let _ = get_task_tx().send(task);
+    drop(done_rx);
+    drive_command(worker_rx, host)
+}
 
+fn drive_command(worker_rx: std::sync::mpsc::Receiver<WorkerMsg>, host: &mut dyn HostApi) -> bool {
     while let Ok(msg) = worker_rx.recv() {
         match msg {
             WorkerMsg::HostCall(mut task) => {
@@ -10251,6 +12556,12 @@ pub fn execute_lisp_command(cmd_name: &str, _args: &[String], host: &mut dyn Hos
             }
             WorkerMsg::InteractiveStarted(cmd) => {
                 host.start_interactive(cmd);
+                *INPUT_DRIVER.lock().unwrap_or_else(|e| e.into_inner()) =
+                    Some(RoutineDriver::Command(worker_rx));
+                return true;
+            }
+            WorkerMsg::Suspended(ticket) => {
+                park_driver(ticket, RoutineDriver::Command(worker_rx));
                 return true;
             }
             WorkerMsg::Finished(res) => {
@@ -10261,8 +12572,6 @@ pub fn execute_lisp_command(cmd_name: &str, _args: &[String], host: &mut dyn Hos
             }
         }
     }
-
-    let _ = done_rx.recv();
     true
 }
 
@@ -10329,7 +12638,7 @@ mod tests {
         let fingerprint = |h: u64| mock.lock().ok()?.ent_get(h, None).ok().map(|recs| format!("{recs:?}"));
         let mut prints = HashMap::new();
         let mut fire = |env: &mut std::rc::Rc<std::cell::RefCell<Env>>, modified: &[u64], deleted: &[u64], all: bool| {
-            let changes = ObjectChanges { modified, deleted, all };
+            let changes = ObjectChanges { added: &[], modified, deleted, all };
             assert!(fire_object_events(env, &mut prints, &fingerprint, changes).is_empty());
         };
         fire(&mut env, &[p], &[], false);
@@ -10807,12 +13116,13 @@ mod tests {
                 WorkerMsg::HostCall(mut task) => {
                     task(&mut host);
                 }
+                WorkerMsg::Suspended(_) => break,
                 WorkerMsg::Finished(_) => break,
                 WorkerMsg::InteractiveStarted(_) => break,
             }
         }
 
-        let executed = get_global_bridge().lock().unwrap().executed_commands.clone();
+        let executed = bridge_for_tab(0).lock().unwrap().executed_commands.clone();
         let pauseline_cmd = executed.iter().find(|cmd| cmd.contains("testpauseline") || cmd.contains("_.LINE 10.0000,10.0000,0.0000"));
         assert!(pauseline_cmd.is_some(), "Should have recorded executed command: {:?}", executed);
         let cmd_str = pauseline_cmd.unwrap();
@@ -10862,6 +13172,7 @@ mod tests {
                 WorkerMsg::HostCall(mut task) => {
                     task(&mut mock_host);
                 }
+                WorkerMsg::Suspended(t) => panic!("unexpected suspend {t}"),
                 WorkerMsg::InteractiveStarted(c) => break c,
                 WorkerMsg::Finished(res) => panic!("Expected InteractiveStarted, got Finished({:?})", res),
             }
@@ -11088,6 +13399,7 @@ mod tests {
                 WorkerMsg::HostCall(mut task) => {
                     task(&mut mock_host);
                 }
+                WorkerMsg::Suspended(t) => panic!("unexpected suspend {t}"),
                 WorkerMsg::InteractiveStarted(c) => break c,
                 WorkerMsg::Finished(res) => panic!("Expected InteractiveStarted, got Finished({:?})", res),
             }
@@ -11203,6 +13515,7 @@ mod tests {
                 WorkerMsg::HostCall(mut task) => {
                     task(&mut mock_host);
                 }
+                WorkerMsg::Suspended(t) => panic!("unexpected suspend {t}"),
                 WorkerMsg::InteractiveStarted(c) => break c,
                 WorkerMsg::Finished(res) => panic!("Expected InteractiveStarted, got Finished({:?})", res),
             }
@@ -11439,13 +13752,14 @@ mod tests {
         loop {
             match worker_rx.recv().unwrap() {
                 WorkerMsg::HostCall(mut task) => task(host),
+                WorkerMsg::Suspended(t) => panic!("unexpected suspend {t}"),
                 WorkerMsg::InteractiveStarted(c) => return (c, done_rx),
                 WorkerMsg::Finished(r) => panic!("no prompt: {r:?}"),
             }
         }
     }
 
-    fn eval_on_tab(tab_id: u64, code: &str) -> Option<String> {
+    pub(super) fn eval_on_tab(tab_id: u64, code: &str) -> Option<String> {
         let (resp, rx) = std::sync::mpsc::channel();
         let (worker_tx, _) = std::sync::mpsc::channel();
         let _ = get_task_tx().send(LispTask::WithTab {
@@ -12860,6 +15174,7 @@ mod tests {
         let mut cmd = loop {
             match worker_rx.recv().unwrap() {
                 WorkerMsg::HostCall(mut task) => task(&mut mock_host),
+                WorkerMsg::Suspended(t) => panic!("unexpected suspend {t}"),
                 WorkerMsg::InteractiveStarted(c) => break c,
                 WorkerMsg::Finished(r) => panic!("Expected InteractiveStarted, got Finished({:?})", r),
             }
@@ -12919,6 +15234,7 @@ mod tests {
         let mut cmd_del = loop {
             match worker_rx_del.recv().unwrap() {
                 WorkerMsg::HostCall(mut task) => task(&mut mock_host),
+                WorkerMsg::Suspended(t) => panic!("unexpected suspend {t}"),
                 WorkerMsg::InteractiveStarted(c) => break c,
                 WorkerMsg::Finished(r) => panic!("Expected InteractiveStarted, got Finished({:?})", r),
             }
@@ -12955,6 +15271,7 @@ mod tests {
         let mut cmd2 = loop {
             match worker_rx2.recv().unwrap() {
                 WorkerMsg::HostCall(mut task) => task(&mut mock_host),
+                WorkerMsg::Suspended(t) => panic!("unexpected suspend {t}"),
                 WorkerMsg::InteractiveStarted(c) => break c,
                 WorkerMsg::Finished(r) => panic!("Expected InteractiveStarted, got Finished({:?})", r),
             }
@@ -13116,6 +15433,7 @@ mod tests {
         let mut cmd = loop {
             match worker_rx.recv().unwrap() {
                 WorkerMsg::HostCall(mut task) => task(&mut mock_host),
+                WorkerMsg::Suspended(t) => panic!("unexpected suspend {t}"),
                 WorkerMsg::InteractiveStarted(c) => break c,
                 WorkerMsg::Finished(r) => panic!("Unexpected early finish: {:?}", r),
             }
@@ -13231,6 +15549,7 @@ mod tests {
         let mut cmd2 = loop {
             match worker_rx2.recv().unwrap() {
                 WorkerMsg::HostCall(mut task) => task(&mut mock_host2),
+                WorkerMsg::Suspended(t) => panic!("unexpected suspend {t}"),
                 WorkerMsg::InteractiveStarted(c) => break c,
                 WorkerMsg::Finished(r) => panic!("Unexpected early finish: {:?}", r),
             }
@@ -13294,6 +15613,7 @@ TSP=" (rtos r 2 2) "|" (if ss "ss" "nil") "|" (if b "pt" "nil")))
         let mut cmd = loop {
             match worker_rx.recv().unwrap() {
                 WorkerMsg::HostCall(mut task) => task(&mut mock_host),
+                WorkerMsg::Suspended(t) => panic!("unexpected suspend {t}"),
                 WorkerMsg::InteractiveStarted(c) => break c,
                 WorkerMsg::Finished(r) => panic!("Unexpected early finish: {:?}", r),
             }
@@ -13382,6 +15702,7 @@ NEGF=empty"))
         let mut cmd = loop {
             match worker_rx.recv().unwrap() {
                 WorkerMsg::HostCall(mut task) => task(&mut mock_host),
+                WorkerMsg::Suspended(t) => panic!("unexpected suspend {t}"),
                 WorkerMsg::InteractiveStarted(c) => break c,
                 WorkerMsg::Finished(r) => panic!("Unexpected early finish: {:?}", r),
             }
@@ -14339,6 +16660,269 @@ NEGF=empty"))
         let unique: std::collections::HashSet<u64> = prefixes.into_iter().collect();
         assert_eq!(unique.len(), prefixes.len());
     }
+
+    #[test]
+    fn test_two_tabs_keep_isolated_bridge_and_selection_state() {
+        let b1 = bridge_for_tab(1001);
+        let b2 = bridge_for_tab(1002);
+        assert!(!Arc::ptr_eq(&b1, &b2));
+
+        b1.lock().unwrap().sysvars.insert("USERS1".into(), DxfValue::Str("tab1".into()));
+        b2.lock().unwrap().sysvars.insert("USERS1".into(), DxfValue::Str("tab2".into()));
+        assert_eq!(
+            b1.lock().unwrap().sysvars.get("USERS1"),
+            Some(&DxfValue::Str("tab1".into()))
+        );
+        assert_eq!(
+            b2.lock().unwrap().sysvars.get("USERS1"),
+            Some(&DxfValue::Str("tab2".into()))
+        );
+
+        crate::interactive::update_selection_for_tab(1001, vec![10, 20]);
+        crate::interactive::update_selection_for_tab(1002, vec![30]);
+        assert_eq!(crate::interactive::get_cached_selection_for_tab(1001), vec![10, 20]);
+        assert_eq!(crate::interactive::get_cached_selection_for_tab(1002), vec![30]);
+
+        remove_tab_bridge(1001);
+        crate::interactive::clear_selection_for_tab(1001);
+        assert!(crate::interactive::get_cached_selection_for_tab(1001).is_empty());
+        assert_eq!(crate::interactive::get_cached_selection_for_tab(1002), vec![30]);
+        remove_tab_bridge(1002);
+        crate::interactive::clear_selection_for_tab(1002);
+    }
+
+    #[test]
+    fn test_load_resolves_dwgprefix_script_path() {
+        let dir = std::env::temp_dir().join(format!(
+            "ocs_lisp_load_dwgprefix_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::create_dir_all(&dir);
+        let script = dir.join("helper_by_dwgprefix.lsp");
+        std::fs::write(&script, "(setq _dwg_loaded 1)").unwrap();
+        let resolved = resolve_lisp_script_path_with_drawing(
+            "helper_by_dwgprefix.lsp",
+            Some(dir.as_path()),
+        );
+        assert_eq!(
+            resolved.and_then(|p| p.canonicalize().ok()),
+            script.canonicalize().ok(),
+            "LOAD path resolver should find bare filename in DWGPREFIX"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_arc_dimension_roundtrip_and_degenerate_dim_rejection() {
+        // Degenerate linear/aligned/large-radial dimensions must be rejected at entmake.
+        let deg_lin = vec![
+            (0, DxfValue::Str("DIMENSION".into())),
+            (70, DxfValue::Int(0)),
+            (10, DxfValue::Point([0.0, 5.0, 0.0])),
+            (13, DxfValue::Point([2.0, 2.0, 0.0])),
+            (14, DxfValue::Point([2.0, 2.0, 0.0])),
+        ];
+        assert!(dimension_from_elist(&deg_lin).is_err());
+
+        let deg_lr = vec![
+            (0, DxfValue::Str("LARGE_RADIAL_DIMENSION".into())),
+            (10, DxfValue::Point([1.0, 1.0, 0.0])),
+            (13, DxfValue::Point([1.0, 1.0, 0.0])),
+            (14, DxfValue::Point([3.0, 3.0, 0.0])),
+            (15, DxfValue::Point([2.0, 2.0, 0.0])),
+        ];
+        assert!(large_radial_dimension_from_elist(&deg_lr).is_err());
+
+        // ARC_DIMENSION preserves common group 70 (8 + moved) AND arc-part 70/71/40/41/16/17 across entget -> entmake -> entmod.
+        let mut host = crate::context::DebugHost::new(None);
+        let code = r#"
+          (setq e1 (entmakex '((0 . "ARC_DIMENSION") (100 . "AcDbEntity") (8 . "0")
+                               (10 0.0 12.0 0.0) (70 . 136)
+                               (13 10.0 0.0 0.0) (14 0.0 10.0 0.0)
+                               (15 0.0 0.0 0.0)
+                               (70 . 1) (40 . 0.25) (41 . 1.25) (71 . 1)
+                               (16 11.0 1.0 0.0) (17 14.0 2.0 0.0))))
+          (setq d1 (entget e1))
+          (setq e2 (entmakex (vl-remove-if '(lambda (p) (member (car p) '(-1 5 330))) d1)))
+          (setq d2 (entget e2))
+          (princ (strcat "T=" (cdr (assoc 0 d2)) " F=" (itoa (cdr (assoc 70 d2))))) (terpri)
+          (setq after15 (cdr (member (assoc 15 d2) d2)))
+          (princ (strcat "ARC70=" (itoa (cdr (assoc 70 after15))) " ARC71=" (itoa (cdr (assoc 71 after15))))) (terpri)
+        "#;
+        assert!(eval_lisp_expr(code, &mut host));
+        let out = host.captured_output.lock().unwrap().join("|");
+        assert!(out.contains("T=ARC_DIMENSION F=136"), "lost common flags: {out}");
+        assert!(out.contains("ARC70=1 ARC71=1"), "lost arc part flags: {out}");
+    }
+
+    #[test]
+    fn test_mtext_common_groups_attrib_and_xdata_roundtrip() {
+        let mut host = crate::context::DebugHost::new(None);
+        {
+            let mut froz = ocs_plugin_api::host::codec::tables::Layer::new("FROZ");
+            froz.flags.frozen = true;
+            let _ = host.document_mut().layers.add(froz);
+            let mut offl = ocs_plugin_api::host::codec::tables::Layer::new("OFFL");
+            offl.turn_off();
+            let _ = host.document_mut().layers.add(offl);
+        }
+        let code = r#"
+          (regapp "XAPP")
+          (setq mt (entmakex '((0 . "MTEXT") (8 . "0") (10 1.0 2.0 0.0)
+                               (40 . 3.0) (41 . 20.0) (72 . 3) (73 . 2) (44 . 1.25)
+                               (60 . 1) (420 . 16711680) (440 . 33554432)
+                               (3 . "HELLO ") (1 . "WORLD")
+                               (210 0.0 0.0 1.0))))
+          (setq md (entget mt))
+          (princ (strcat "MT=" (cdr (assoc 1 md))
+                         "|72=" (itoa (cdr (assoc 72 md)))
+                         "|73=" (itoa (cdr (assoc 73 md)))
+                         "|44=" (rtos (cdr (assoc 44 md)) 2 2)
+                         "|60=" (itoa (cdr (assoc 60 md)))
+                         "|420=" (itoa (cdr (assoc 420 md)))
+                         "|440=" (itoa (cdr (assoc 440 md))))) (terpri)
+
+          ;; INSERT + ATTRIB + SEQEND with XData and ATTTRIB metadata 39/71/73
+          (entmake '((0 . "BLOCK") (2 . "BLK") (10 0.0 0.0 0.0)))
+          (entmake '((0 . "LINE") (10 0.0 0.0 0.0) (11 1.0 0.0 0.0)))
+          (entmake '((0 . "ENDBLK")))
+          (entmake '((0 . "INSERT") (2 . "BLK") (10 0.0 0.0 0.0) (66 . 1)
+                     (-3 ("XAPP" (1000 . "INS_XD")))))
+          (entmake '((0 . "ATTRIB") (2 . "TAG") (1 . "VAL") (10 0.0 0.0 0.0)
+                     (40 . 2.0) (39 . 1.5) (71 . 2) (73 . 12)
+                     (-3 ("XAPP" (1000 . "ATT_XD")))))
+          (setq inh (entmakex '((0 . "SEQEND"))))
+          (setq ah (entnext (entlast)))
+          (setq gd (entget ah '("XAPP")))
+          (princ (strcat "ATT=" (itoa (cdr (assoc 71 gd))) "/" (itoa (cdr (assoc 73 gd)))
+                         "/" (rtos (cdr (assoc 39 gd)) 2 1)
+                         "|XD=" (cdr (assoc 1000 (cdadr (assoc -3 gd)))))) (terpri)
+          (setq insd (entget (entlast) '("XAPP")))
+          (princ (strcat "INSXD=" (cdr (assoc 1000 (cdadr (assoc -3 insd)))))) (terpri)
+
+          ;; ssget "A" excludes frozen layers; "W" excludes frozen & off layers; "X" includes all
+          (entmakex '((0 . "LINE") (8 . "FROZ") (10 1.0 1.0 0.0) (11 2.0 1.0 0.0)))
+          (entmakex '((0 . "LINE") (8 . "OFFL") (10 1.0 1.0 0.0) (11 2.0 1.0 0.0)))
+          (entmakex '((0 . "LINE") (8 . "0") (10 1.0 1.0 0.0) (11 2.0 1.0 0.0)))
+          (princ (strcat "SSA=" (itoa (sslength (ssget "A" '((0 . "LINE")))))
+                         "|SSW=" (itoa (sslength (ssget "W" '(0.0 0.0) '(3.0 3.0) '((0 . "LINE")))))
+                         "|SSX=" (itoa (sslength (ssget "X" '((0 . "LINE"))))))) (terpri)
+        "#;
+        assert!(eval_lisp_expr(code, &mut host));
+        let out = host.captured_output.lock().unwrap().join("|");
+        assert!(out.contains("MT=HELLO WORLD|72=3|73=2|44=1.25|60=1|420=16711680|440=33554432"), "{out}");
+        assert!(out.contains("ATT=2/12/1.5|XD=ATT_XD"), "{out}");
+        assert!(out.contains("INSXD=INS_XD"), "{out}");
+        assert!(out.contains("SSA=2|SSW=1|SSX=3"), "ssget A vs W vs X layer filters: {out}");
+    }
+
+    #[test]
+    fn test_entdel_rejects_synthetic_handles() {
+        let mut bridge = OpenCadRustBridge::new();
+        assert!(bridge.ent_del(PENDING_MAKE_PREFIX | 1).is_err());
+        assert!(bridge.ent_del(SEQEND_HANDLE_PREFIX | 1).is_err());
+        assert!(bridge.ent_del(lisp_cad::activex::VLA_DOC).is_err());
+    }
+
+    #[test]
+    fn test_audit_fixes_xdata_mixed_mtext_and_locked_entmod() {
+        use ocs_plugin_api::host::{CadDocumentReader, DocumentReader, InteractiveCommand};
+        use std::any::Any;
+
+        struct XDataHost {
+            inner: crate::context::DebugHost,
+            target: Handle,
+            record: ocs_plugin_api::host::codec::xdata::ExtendedDataRecord,
+        }
+        impl HostApi for XDataHost {
+            fn tab_index(&self) -> usize { self.inner.tab_index() }
+            fn document(&self) -> &CadDocument { self.inner.document() }
+            fn document_mut(&mut self) -> &mut CadDocument { self.inner.document_mut() }
+            fn add_entity(&mut self, entity: EntityType) -> Handle { self.inner.add_entity(entity) }
+            fn bump_geometry(&mut self) { self.inner.bump_geometry(); }
+            fn read_record(&self, handle: Handle, app_name: &str) -> Option<&ocs_plugin_api::host::codec::xdata::ExtendedDataRecord> {
+                (handle == self.target && app_name.eq_ignore_ascii_case(&self.record.application_name)).then_some(&self.record)
+            }
+            fn write_record(&mut self, handle: Handle, record: ocs_plugin_api::host::codec::xdata::ExtendedDataRecord) -> bool {
+                self.inner.write_record(handle, record)
+            }
+            fn remove_record(&mut self, handle: Handle, app_name: &str) -> bool {
+                self.inner.remove_record(handle, app_name)
+            }
+            fn push_undo(&mut self, label: &str) { self.inner.push_undo(label); }
+            fn set_dirty(&mut self) { self.inner.set_dirty(); }
+            fn push_info(&mut self, msg: &str) { self.inner.push_info(msg); }
+            fn push_output(&mut self, msg: &str) { self.inner.push_output(msg); }
+            fn push_error(&mut self, msg: &str) { self.inner.push_error(msg); }
+            fn start_interactive(&mut self, command: Box<dyn InteractiveCommand>) { self.inner.start_interactive(command); }
+            fn plugin_state_any(&self, _: &str) -> Option<&(dyn Any + Send + Sync)> { None }
+            fn plugin_state_any_mut(&mut self, _: &str) -> Option<&mut (dyn Any + Send + Sync)> { None }
+            fn ensure_plugin_state_any(&mut self, _: &'static str, _: &mut dyn FnMut() -> Box<dyn Any + Send + Sync>) -> Option<&mut (dyn Any + Send + Sync)> { None }
+            fn document_reader(&self) -> Box<dyn DocumentReader + '_> { Box::new(CadDocumentReader(self.document())) }
+        }
+
+        let mut host = crate::context::DebugHost::new(None);
+        {
+            let mut locked = ocs_plugin_api::host::codec::tables::Layer::new("LOCKED");
+            locked.lock();
+            let _ = host.document_mut().layers.add(locked);
+        }
+
+        // 1. append_xdata_dxf reads host XData for APP2 even when APP1 already matched common.extended_data.
+        let mut common = ocs_plugin_api::host::codec::entities::EntityCommon::default();
+        common.handle = Handle::new(77);
+        common.extended_data.upsert_record(dxf_to_xdata_record(
+            "APP1",
+            &[(1000, DxfValue::Str("MEM".into()))],
+        ));
+        let xhost = XDataHost {
+            inner: crate::context::DebugHost::new(None),
+            target: Handle::new(77),
+            record: dxf_to_xdata_record("APP2", &[(1000, DxfValue::Str("HOST".into()))]),
+        };
+        let mut dxf_out = Vec::new();
+        append_xdata_dxf(
+            &mut dxf_out,
+            &common,
+            Handle::new(77),
+            Some(&["APP1".into(), "APP2".into()]),
+            Some(&xhost),
+        );
+        let apps = extract_xdata_apps(&dxf_out).expect("both apps");
+        assert!(apps.iter().any(|(n, _)| n == "APP1"), "{apps:?}");
+        assert!(apps.iter().any(|(n, _)| n == "APP2"), "{apps:?}");
+
+        // 2. apply_elist_to_mtext accepts group 11 even when unchanged 50 is present and takes cons'(1) override.
+        let mut mt = MText::default();
+        mt.value = "OLD".into();
+        mt.rotation = -std::f64::consts::FRAC_PI_4;
+        let rot_dxf = mt.rotation.rem_euclid(std::f64::consts::TAU);
+        apply_elist_to_mtext(
+            &mut mt,
+            &[
+                (1, DxfValue::Str("NEW".into())),
+                (1, DxfValue::Str("OLD".into())),
+                (50, DxfValue::Real(rot_dxf)),
+                (11, DxfValue::Point([0.0, 2.0, 0.0])),
+            ],
+        );
+        assert_eq!(mt.value, "NEW");
+        assert_eq!(mt.dwg_x_direction, Some(Vector3::new(0.0, 1.0, 0.0)));
+
+        // 3. ent_del on locked layer is blocked even in non-deferred mode; entmod moving onto locked succeeds,
+        //    and subsequent entmod returns nil (ENTMOD_REFUSED).
+        let code = r#"
+          (setq e (entmakex '((0 . "LINE") (8 . "0") (10 0.0 0.0 0.0) (11 1.0 0.0 0.0))))
+          (setq mv (entmod (subst '(8 . "LOCKED") (assoc 8 (entget e)) (entget e))))
+          (setq blocked (entmod (append (entget e) '((62 . 1)))))
+          (entdel e)
+          (princ (strcat "MV=" (if mv "T" "NIL") "|BLK=" (if blocked "T" "NIL")
+                         "|HAS=" (if (entget e) "T" "NIL")))
+        "#;
+        assert!(eval_lisp_expr(code, &mut host));
+        let out = host.captured_output.lock().unwrap().join("|");
+        assert!(out.contains("MV=T|BLK=NIL|HAS=T"), "{out}");
+    }
 }
 
 #[cfg(test)]
@@ -14601,5 +17185,145 @@ mod ssget_early_filter_tests {
         println!("second runs: early={early2:?} exact={exact2:?}");
         println!("entities={total} selected={a} early={early:?} (lists {lists_a}) exact={exact:?} (lists {lists_b})");
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn test_entnext_cache_coherency_and_1000_entity_walk() {
+        let mut host = crate::context::DebugHost::new(None);
+        let ok = eval_lisp_expr(
+            r#"
+            (progn
+              ;; 1. Make 1000 lines and probe (entnext (entlast)) each iteration
+              (setq i 0 after_last_hits 0)
+              (while (< i 1000)
+                (entmake (list '(0 . "LINE") (list 10 (float i) 0.0 0.0) (list 11 (float i) 1.0 0.0)))
+                (if (entnext (entlast)) (setq after_last_hits (1+ after_last_hits)))
+                (setq i (1+ i)))
+              ;; 2. Walk all 1000 entities and entmod each one (non-structural update)
+              (setq e (entnext) walked 0 first_e e)
+              (while e
+                (setq d (entget e))
+                (entmod (subst '(62 . 3) (assoc 62 d) (append d '((62 . 3)))))
+                (setq walked (1+ walked))
+                (setq e (entnext e)))
+              ;; 3. Delete the first entity and verify entnext invalidates and skips it
+              (entdel first_e)
+              (setq e (entnext) after_del 0)
+              (while e
+                (setq after_del (1+ after_del))
+                (setq e (entnext e)))
+              ;; 4. Make a heavy POLYLINE with 2 vertices and walk its sub-entities from (entnext (entlast))
+              (entmake '((0 . "POLYLINE") (66 . 1) (10 0.0 0.0 0.0)))
+              (entmake '((0 . "VERTEX") (10 0.0 0.0 0.0)))
+              (entmake '((0 . "VERTEX") (10 5.0 0.0 0.0)))
+              (entmake '((0 . "SEQEND")))
+              (setq pl (entlast) sub (entnext pl) sub_types nil)
+              (while sub
+                (setq sub_types (cons (cdr (assoc 0 (entget sub))) sub_types))
+                (setq sub (entnext sub)))
+              (princ (strcat
+                "HITS=" (itoa after_last_hits)
+                " WALKED=" (itoa walked)
+                " AFTER_DEL=" (itoa after_del)
+                " SUBS=" (vl-prin1-to-string (reverse sub_types)))))
+            "#,
+            &mut host,
+        );
+        let out = host.captured_output.lock().unwrap().join("");
+        assert!(ok, "eval failed: {out}");
+        assert!(
+            out.contains("HITS=0 WALKED=1000 AFTER_DEL=999 SUBS=(\"VERTEX\" \"VERTEX\" \"SEQEND\")"),
+            "unexpected output: {out}"
+        );
+    }
+
+    #[test]
+    fn test_vl_load_all_propagates_to_open_and_future_tabs() {
+        let tab_a = 9411;
+        let tab_b = 9412;
+        let tab_c = 9413;
+        use super::tests::eval_on_tab;
+        clean_tab_state(tab_a);
+        clean_tab_state(tab_b);
+        clean_tab_state(tab_c);
+
+        // Open tab A and tab B before calling vl-load-all; leave tab C unopened until afterwards.
+        assert_eq!(eval_on_tab(tab_a, "(setq _only_tab_a 10)").as_deref(), Some("10"));
+        assert_eq!(eval_on_tab(tab_b, "(setq _only_tab_b 20)").as_deref(), Some("20"));
+
+        let path = std::env::temp_dir().join(format!(
+            "ocs_multi_tab_vl_load_all_{}.lsp",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            "(setq *multi_tab_shared* 4242)\n(defun _multi_tab_add1 (n) (1+ n))\n",
+        )
+        .unwrap();
+        let abs_key = std::path::absolute(&path)
+            .unwrap_or_else(|_| path.clone())
+            .to_string_lossy()
+            .into_owned();
+        let escaped = path.to_string_lossy().replace('\\', "\\\\");
+
+        // vl-load-all returns nil (none output when quiet/nil -> "nil") and loads into tab A + already-open tab B.
+        assert_eq!(
+            eval_on_tab(tab_a, &format!(r#"(vl-load-all "{escaped}")"#)).as_deref(),
+            Some("nil")
+        );
+        assert_eq!(
+            eval_on_tab(tab_a, "(_multi_tab_add1 *multi_tab_shared*)").as_deref(),
+            Some("4243")
+        );
+        assert_eq!(
+            eval_on_tab(tab_b, "(_multi_tab_add1 *multi_tab_shared*)").as_deref(),
+            Some("4243")
+        );
+        // Tab-local variables remain isolated across tabs.
+        assert_eq!(eval_on_tab(tab_b, "_only_tab_a").as_deref(), Some("nil"));
+
+        // Opening tab C AFTER vl-load-all automatically replays the session load-all list!
+        assert_eq!(
+            eval_on_tab(tab_c, "(_multi_tab_add1 *multi_tab_shared*)").as_deref(),
+            Some("4243")
+        );
+
+        // Clean up session state and temporary file so other tests on the worker thread stay pristine.
+        if let Ok(mut list) = SESSION_LOAD_ALL.lock() {
+            list.retain(|x| x != &abs_key);
+        }
+        let _ = std::fs::remove_file(&path);
+        clean_tab_state(tab_a);
+        clean_tab_state(tab_b);
+        clean_tab_state(tab_c);
+    }
+
+    #[test]
+    fn test_common_entity_properties_roundtrip_on_real_host_line() {
+        let mut host = crate::context::DebugHost::new(None);
+        let ok = eval_lisp_expr(
+            r#"
+            (progn
+              (setq ln (entmakex '((0 . "LINE") (8 . "0") (10 0.0 0.0 0.0) (11 10.0 0.0 0.0))))
+              (setpropertyvalue ln "LinetypeScale" 2.5)
+              (setpropertyvalue ln "Lineweight" 35)
+              (setpropertyvalue ln "Thickness" 4.0)
+              (setq nrm (getpropertyvalue ln "Normal"))
+              (princ (strcat
+                "LTS=" (rtos (getpropertyvalue ln "LinetypeScale") 2 2)
+                " LW=" (itoa (getpropertyvalue ln "Lineweight"))
+                " THK=" (rtos (getpropertyvalue ln "Thickness") 2 2)
+                " VIS=" (itoa (getpropertyvalue ln "Visible"))
+                " NRM=" (itoa (length nrm)))))
+            "#,
+            &mut host,
+        );
+        let out = host.captured_output.lock().unwrap().join("");
+        assert!(ok, "eval failed: {out}");
+        assert!(
+            out.contains("LTS=2.5 LW=35 THK=4 VIS=1 NRM=3")
+                || out.contains("LTS=2.50 LW=35 THK=4.00 VIS=1 NRM=3"),
+            "unexpected output: {out}"
+        );
     }
 }

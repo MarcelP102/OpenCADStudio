@@ -105,7 +105,7 @@ impl OpenCADStudio {
         }
         let movement = self.dock_ui.dock_drag.and_then(|d| d.movement());
         for f in &self.dock_ui.dock.floating {
-            if !self.dock_panel_visible(f.id) {
+            if !self.dock_panel_visible(f.id) || self.grading_editor_behind(f.id) {
                 continue;
             }
             // A floating pallet being dragged moves itself: it draws where it
@@ -131,17 +131,17 @@ impl OpenCADStudio {
                 let checked = self.pallet_menu_entries(side, tab);
                 let (_, plus_top) = self.dock_strip_layout(side);
                 let items = dock_edge_menu_items(side, &checked, self.dock_ui.dock.strip_names);
-                let menu_w = crate::ui::kit::menu::width(&items);
+                let (ww, wh) = self.dock_workspace_size();
+                let menu_w = crate::ui::kit::menu::popup_width(&items, wh);
                 let strip = crate::ui::dock::DOCK_STRIP_W;
                 let gap = crate::ui::style::kit_metrics::TOOL_GAP;
                 let x = match side {
                     crate::app::config::DockSide::Left => strip + gap,
                     crate::app::config::DockSide::Right => {
-                        self.dock_workspace_size().0 - strip - menu_w - gap
+                        ww - strip - menu_w - gap
                     }
                 };
                 let menu_h = crate::ui::kit::menu::height(&items);
-                let (ww, wh) = self.dock_workspace_size();
                 let y = crate::ui::dock::strip_menu_top(
                     self.dock_ui.dock_edge_menu_y.unwrap_or(plus_top),
                     menu_h,
@@ -590,10 +590,17 @@ impl OpenCADStudio {
         .width(Length::Fixed(DOCK_STRIP_W - km::line()))
         .height(Length::Fixed(STRIP_PLUS_H))
         .padding(0);
-        // The tabs clip above the +, so overflowing ones never push it away.
-        let tabs = container(column(items))
-            .height(Length::Fixed(plus_top - STRIP_PLUS_GAP))
-            .clip(true);
+        // The tabs end above the +, so overflowing ones never push it away;
+        // they scroll instead, with a thin bar (#4737).
+        let tabs = iced::widget::scrollable(column(items))
+            .direction(iced::widget::scrollable::Direction::Vertical(
+                iced::widget::scrollable::Scrollbar::new()
+                    .width(STRIP_SCROLLBAR_W)
+                    .scroller_width(STRIP_SCROLLBAR_W),
+            ))
+            .on_scroll(move |v| Message::Dock(DockMsg::StripScroll(side, v.absolute_offset().y)))
+            .width(Length::Fixed(DOCK_STRIP_W))
+            .height(Length::Fixed(plus_top - STRIP_PLUS_GAP));
         let strip = column![
             tabs,
             Space::new().height(STRIP_PLUS_GAP),
@@ -629,6 +636,16 @@ impl OpenCADStudio {
     /// The content of panel `id` at `width`. A `floating` panel leaves its
     /// title to the floating frame's vertical title bar.
     pub(in crate::app) fn panel_body<'a>(
+        &'a self,
+        id: crate::ui::dock::PanelId,
+        width: f32,
+        floating: bool,
+        tab: &'a DocumentTab,
+    ) -> Element<'a, Message> {
+        crate::ui::panel_focus::panel_scope(id, self.panel_content(id, width, floating, tab))
+    }
+
+    fn panel_content<'a>(
         &'a self,
         id: crate::ui::dock::PanelId,
         width: f32,
@@ -747,6 +764,9 @@ impl OpenCADStudio {
                 width,
                 chrome,
             ),
+            crate::ui::dock::PanelId::QuickProfile => {
+                crate::ui::window::quick_profile::view(&self.palettes.quick_profile, tab.id, width, chrome)
+            }
             crate::ui::dock::PanelId::NamedSelections => {
                 crate::ui::window::named_selections::view(&self.palettes.named_selections, width, chrome)
             }
@@ -768,16 +788,24 @@ impl OpenCADStudio {
                     .scene
                     .session.active_viewport
                     .filter(|_| tab.scene.session.current_layout != "Model");
+                let document = &tab.scene.session.document;
+                let plot_styles = (!document.header.plotstyle_mode)
+                    .then(|| crate::app::properties::plot_style_entries(document).unwrap_or(&[]));
                 tab.layers.view_panel(
                     self.layer_manager.layer_name_col_w,
                     &self.layer_manager.layer_col_w,
                     width,
                     chrome,
                     active_vp,
+                    plot_styles,
                 )
             }
             crate::ui::dock::PanelId::Laywalk => self.layer_walk_view(tab, width, chrome),
             crate::ui::dock::PanelId::QuickCalc => self.quick_calc_view(tab, width, chrome),
+            crate::ui::dock::PanelId::DesignCenter => match self.dialogs.design_center.as_ref() {
+                Some(state) => crate::ui::window::design_center::view(state, width, chrome),
+                None => iced::widget::Space::new().into(),
+            },
             crate::ui::dock::PanelId::Assistant => self.assistant_view(width, chrome),
             crate::ui::dock::PanelId::CreatePoints => {
                 let groups: Vec<(String, usize)> = crate::app::commands::point_tools::point_groups(&tab.scene.session.document)
@@ -789,6 +817,10 @@ impl OpenCADStudio {
             crate::ui::dock::PanelId::TraverseEditor => crate::ui::traverse_editor::view(&self.palettes.traverse, width, chrome),
             crate::ui::dock::PanelId::ParcelLayoutTools => crate::ui::window::parcel_dialogs::view_layout_panel(&self.palettes.parcel_layout, width, chrome),
             crate::ui::dock::PanelId::ParcelLayoutParameters => crate::ui::window::parcel_dialogs::view_layout_parameters(&self.palettes.parcel_layout, width, chrome),
+            crate::ui::dock::PanelId::GradingTools => self.grading_tools_view(tab, width, chrome),
+            crate::ui::dock::PanelId::GradingVolumeTools => self.grading_volume_view(tab, width, chrome),
+            crate::ui::dock::PanelId::GradingEditor => self.grading_editor_view(tab, width, chrome),
+            crate::ui::dock::PanelId::GradingElevationEditor => self.grading_elevations_view(tab, width, chrome),
             crate::ui::dock::PanelId::CommandHistory => {
                 self.command_line
                     .history_panel(&self.command_line_ui.history_content, width, chrome)
@@ -1030,10 +1062,10 @@ impl OpenCADStudio {
                 Message::Dock(DockMsg::DockTo(id, DockSide::Right)),
             ),
         ];
-        // Where no drag can take it out of the main window (native
-        // Wayland), the menu does.
+        // Where no drag can take it out of the main window (native Wayland
+        // without `xdg-toplevel-drag-v1`), the menu does.
         #[cfg(not(target_arch = "wasm32"))]
-        if !crate::app::tool_windows::can_drag_dock() {
+        if !crate::app::tool_windows::can_drag_dock() && !self.windows.wayland_toplevel_drag {
             items.push(
                 Item::new(
                     t!("Open in its own window"),
@@ -1608,6 +1640,9 @@ fn dock_divider(
 
 /// Opacity of the accent on a lit group grip.
 const GRIP_LIT: f32 = 0.55;
+/// Width of the bar an overflowing icon strip scrolls by: thin beside the
+/// icons, yet wide enough to grab (3 px was hard to hit, #5396).
+const STRIP_SCROLLBAR_W: f32 = 6.0;
 
 /// The pallet menu of an edge's + button and of a right-click on the strip:
 /// one item per pallet with its icon, its name and a check mark when it is

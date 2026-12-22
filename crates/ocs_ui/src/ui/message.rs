@@ -35,6 +35,26 @@ pub enum Message {
     Find(crate::ui::window::find_replace::FindMsg),
     /// The OVERKILL dialog.
     Overkill(crate::ui::window::overkill::OverkillMsg),
+    /// The ARRAYCLASSIC dialog.
+    ArrayClassic(crate::ui::window::array_classic::ArrayClassicMsg),
+    /// The CONFORMSURFACE dialog.
+    ConformSurface(crate::ui::window::conform_surface::ConformSurfaceMsg),
+    /// The SHRINKWRAP panel.
+    ShrinkWrap(crate::ui::window::shrink_wrap::ShrinkWrapMsg),
+    /// The CREATECOMPOSITESURFACE palette.
+    CompositeSurface(crate::ui::window::composite_surface::CompositeSurfaceMsg),
+    /// The SURFACEELEVATIONS panel.
+    SurfaceElevations(crate::ui::window::surface_elevations::SurfaceElevationsMsg),
+    /// The SURFACEOFFSET panel.
+    SurfaceOffset(crate::ui::window::surface_offset::SurfaceOffsetMsg),
+    /// The CONFORMSTRING dialog.
+    ConformString(crate::ui::window::conform_string::ConformStringMsg),
+    /// The CONFORMDRAINAGE dialog.
+    ConformDrainage(crate::ui::window::conform_drainage::ConformDrainageMsg),
+    /// The MCEXPORT dialog.
+    McExport(crate::ui::window::mc_export::McExportMsg),
+    /// The CONFORMPOINT dialog.
+    ConformPoint(crate::ui::window::conform_point::ConformPointMsg),
     /// The in-place MText editor.
     MText(crate::ui::messages::MTextMsg),
     /// The single-line TEXT editor.
@@ -122,6 +142,7 @@ pub enum Message {
     Purge(crate::ui::window::purge::PurgeMsg),
     DwgProps(crate::ui::window::drawing_properties::DwgPropsMsg),
     GeographicLocation(crate::ui::window::geographic_location::GeographicLocationMsg),
+    ReviewNote(crate::ui::window::review_note::ReviewNoteMsg),
     /// The Select Similar settings (SELECTSIMILARMODE).
     SelectSimilarSettings(crate::ui::messages::SelectSimilarSettingsMsg),
     /// The warnings a save can stop at: objects the target format drops, conversion losses.
@@ -158,6 +179,11 @@ pub enum Message {
     LayerImport(crate::ui::messages::LayerImportMsg),
     /// Renaming a style in a style manager.
     StyleRename(crate::ui::messages::StyleRenameMsg),
+    /// The list of a style manager or of the Scale List scrolled.
+    StyleListScrolled(
+        crate::ui::messages::ModalKind,
+        crate::ui::list_keys::ListView,
+    ),
     /// The Layer States Manager.
     LayerState(crate::ui::window::layer_state_manager::LayerStateMsg),
     /// The drawing viewport's pointer events and highlight options.
@@ -265,6 +291,15 @@ pub enum Message {
     FilterDialog(crate::ui::messages::FilterMsg),
     /// The app's own title bar over the ribbon (see `ui::title_bar`).
     TitleBar(crate::ui::title_bar::TitleBarMsg),
+    /// User pressed on a detached document window's minimal header to drag it.
+    #[cfg(not(target_arch = "wasm32"))]
+    DocWindowBarPress(u64),
+    /// Title-bar actions (move, maximize, minimize, close, resize) for a detached document window.
+    #[cfg(not(target_arch = "wasm32"))]
+    DocWindowTitleBar(u64, crate::ui::title_bar::TitleBarMsg),
+    /// A message originating from a detached document window (identified by stable `DocumentTab.id`).
+    #[cfg(not(target_arch = "wasm32"))]
+    DocWindow(u64, Box<Message>),
     /// The operating-system windows tool dialogs open in.
     OsWindow(crate::ui::messages::OsWindowMsg),
     /// No-op — used as a fallback when a TabEvent has no host mapping.
@@ -323,6 +358,8 @@ pub enum Message {
     ColorPicker(crate::ui::color_select::ColorPickerMsg),
     /// Picking a raster image to attach or embed.
     Image(crate::ui::messages::ImageMsg),
+    /// The question about the servers of a drawing's references.
+    Server(crate::ui::window::server_prompt::ServerMsg),
     /// The missing fonts dialog.
     MissingFonts(crate::ui::window::missing_fonts::MissingFontsMsg),
     /// Picking a PDF to attach or import.
@@ -363,6 +400,10 @@ pub enum Message {
     SurfaceDialog(crate::ui::window::surface_dialogs::SurfaceDialogMsg),
     /// An edit in a window of the Parcel menu or the Parcel Layout Tools.
     ParcelDialog(crate::ui::window::parcel_dialogs::ParcelDialogMsg),
+    /// An edit in a window of the Feature Line menu.
+    FeatureLineDialog(crate::ui::window::feature_line_dialogs::FeatureLineDialogMsg),
+    /// An edit in a window of the Grading menu or a press in its pallets.
+    GradingDialog(crate::ui::window::grading_dialogs::GradingDialogMsg),
     MTextDialog(crate::ui::window::mtext_dialogs::MTextDialogMsg),
     HyperlinkDialog(crate::ui::window::hyperlink_dialog::HyperlinkMsg),
     /// Check Spelling window.
@@ -373,6 +414,7 @@ pub enum Message {
     Count(crate::ui::window::count_palette::CountMsg),
     /// The Geometry Cleanup palette.
     GeometryCleanup(crate::ui::window::geometry_cleanup::GeometryCleanupMsg),
+    QuickProfile(crate::ui::window::quick_profile::QuickProfileMsg),
     /// The Selection Sets palette (NAMEDSELOPEN).
     NamedSelections(crate::ui::window::named_selections::NamedSelectionsMsg),
     /// The Visibility States palette of a BricsCAD parametric block.

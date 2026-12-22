@@ -99,6 +99,7 @@ mod tests;
 mod text_edit;
 mod transform;
 mod utilities;
+pub(in crate::app) use utilities::{quoted_words, unquote};
 mod viewport;
 
 pub(crate) use clipboard::{
@@ -250,6 +251,13 @@ impl OpenCADStudio {
         #[cfg(not(target_arch = "wasm32"))]
         if matches!(result, CmdResult::PluginStep) {
             result = self.run_plugin_step(i);
+            // A dialog the step opened (a routine's `start_dialog` after its
+            // `getpoint`) shows now, not after the next input (#5214).
+            if self.result_depth == 0 && self.open_dialog_after_prompt(&result) {
+                if let CmdResult::NeedPoint = result {
+                    result = CmdResult::NeedPointQuiet;
+                }
+            }
         }
         // Text a plugin command printed while the host served its step comes
         // before whatever the step's result adds to the command line.
@@ -406,6 +414,8 @@ impl OpenCADStudio {
         // counter left high.
         if outermost {
             self.report_pending_network_moves(i);
+            #[cfg(not(target_arch = "wasm32"))]
+            self.sync_plugin_drafting_base(self.active_tab);
         }
         let i = self.active_tab;
         // A typed `<angle` does not outlive the command it was typed in.
@@ -484,6 +494,18 @@ impl OpenCADStudio {
         } else {
             task
         };
+        // A routine waiting on a pause goes on once the user answered it (no
+        // pause left waiting) or the command ended (#5218).
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.tabs[i].after_pause.is_some()
+            && self.tabs[i].pending_pause_tokens.is_none()
+            && (pause_was_waiting || self.tabs[i].active_cmd.is_none())
+            && crate::plugin::external::manager_free()
+        {
+            if let Some(line) = self.tabs[i].after_pause.take() {
+                crate::plugin::try_dispatch(self, i, &line);
+            }
+        }
         // A macro waiting at a pause goes on after the user's input.
         if std::mem::take(&mut self.scripts.waits_for_user) {
             task.chain(Task::done(Message::Script(
@@ -723,6 +745,16 @@ impl OpenCADStudio {
             .filter(|c| matches!(c.name(), "FROM" | "TRACKING"))
             .and_then(|c| c.point_step_details().and_then(|cap| cap.resolved_anchor()))
             .or(self.point_input.last_point)
+            .or_else(|| self.pending_anchor(i))
+    }
+
+    /// The provisional click of a deferred pick the active command holds,
+    /// which typed input measures from while there is no last point (#4808).
+    pub(in crate::app) fn pending_anchor(&self, i: usize) -> Option<glam::DVec3> {
+        self.tabs[i]
+            .active_cmd
+            .as_ref()
+            .and_then(|c| c.point_step_details().and_then(|cap| cap.pending_anchor()))
     }
 
     /// Apply a command replacement without deleting a one-to-one entity edit.
@@ -887,7 +919,14 @@ impl OpenCADStudio {
                 viewport,
                 preserve_view,
             }) => {
-                self.handle_mview_create(viewport, preserve_view);
+                self.handle_mview_create(viewport, preserve_view, None, false);
+            }
+            CmdResult::Edit(DocumentEdit::MviewPlace {
+                viewport,
+                scale,
+                lock,
+            }) => {
+                self.handle_mview_create(viewport, true, scale, lock);
             }
             CmdResult::Edit(DocumentEdit::MviewCreateClipped {
                 boundary,
@@ -914,8 +953,24 @@ impl OpenCADStudio {
             CmdResult::Request(HostRequest::MviewCancelToLayout(layout)) => {
                 return self.handle_mview_cancel_to_layout(layout)
             }
+            CmdResult::Request(HostRequest::MviewPlaceOnLayout { layout, view }) => {
+                return self.handle_mview_place_on_layout(layout, *view)
+            }
+            CmdResult::Request(HostRequest::MviewBackToModel { first_open }) => {
+                if first_open {
+                    let scene = &mut self.tabs[i].scene;
+                    let layout = scene.session.current_layout.clone();
+                    scene.add_layout_default_viewport(&layout);
+                }
+                return self.handle_mview_cancel_to_layout("Model".to_string());
+            }
             CmdResult::Edit(DocumentEdit::TransformSelected(handles, transform)) => {
-                if let Some(task) = self.handle_transform_selected(handles, transform) {
+                if let Some(task) = self.handle_transform_selected(handles, transform, false) {
+                    return task;
+                }
+            }
+            CmdResult::Edit(DocumentEdit::TransformSelectedContinue(handles, transform)) => {
+                if let Some(task) = self.handle_transform_selected(handles, transform, true) {
                     return task;
                 }
             }
@@ -1116,6 +1171,7 @@ impl OpenCADStudio {
                 self.hatch_reprompt();
             }
             CmdResult::Request(HostRequest::HatchBoundaryMissed(lead)) => self.hatch_boundary_missed(lead),
+            CmdResult::Request(HostRequest::HatchInherit(handle)) => self.hatch_inherit(handle),
             CmdResult::Edit(DocumentEdit::CommitHatchContinue {
                 hatch,
                 entity_style,
@@ -2295,6 +2351,10 @@ impl OpenCADStudio {
 
     fn handle_dispatch(&mut self, cmd: String) -> Task<Message> {
         let i = self.active_tab;
+        // The feature line commands' lists and offsets: the command goes on.
+        if let Some(task) = self.feature_line_dispatch(&cmd) {
+            return task;
+        }
         // End this interactive front-end, then run the assembled command
         // through the normal dispatcher. Selection is left untouched.
         // The option picked in DIMCONSTRAINT becomes its next default;
@@ -2372,6 +2432,10 @@ impl OpenCADStudio {
         };
         if lines.next().is_some() {
             return false;
+        }
+        // A LISP routine driven on after a command it ran (#5215).
+        if let Some(ticket) = line.strip_prefix("LSPRESUME ") {
+            return ticket.trim().parse::<u64>().is_ok();
         }
         let Some(rest) = line.strip_prefix("PY_RESUME ") else {
             return false;
@@ -2605,6 +2669,9 @@ impl OpenCADStudio {
                     point: self.quick_properties_anchor,
                     handles: candidates,
                     modifiers: None,
+                    entity_pick: None,
+                    before: None,
+                    live: None,
                 });
                 return Some(Task::none());
             }

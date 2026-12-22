@@ -182,11 +182,21 @@ impl OpenCADStudio {
         let replacements = if keep_attributes {
             plan_burst(&selected, &self.tabs[i].scene.session.document)
         } else {
-            plan_explode_in_context(
-                &selected,
-                &self.tabs[i].scene.session.document,
-                self.tabs[i].scene.displayed_annotation_scale_handle(),
-            )
+            // Each object explodes as it is drawn: one on the sheet as the
+            // scale the sheet stores shows it, whatever viewport is picked
+            // with it.
+            let scene = &self.tabs[i].scene;
+            let drawn_scale = scene.drawn_annotation_scales();
+            selected
+                .iter()
+                .flat_map(|entry| {
+                    plan_explode_in_context(
+                        std::slice::from_ref(entry),
+                        &scene.session.document,
+                        drawn_scale(entry.0),
+                    )
+                })
+                .collect::<Vec<_>>()
         };
         let exploded = replacements.len();
         if exploded > 0 {
@@ -248,11 +258,21 @@ impl OpenCADStudio {
         }
 
         use crate::modules::draw::modify::explode::plan_explode_in_context;
-        let mut replacements = plan_explode_in_context(
-            &selected,
-            &self.tabs[i].scene.session.document,
-            self.tabs[i].scene.displayed_annotation_scale_handle(),
-        );
+        // Each object explodes as it is drawn, as in `explode_selection`.
+        let mut replacements: Vec<_> = {
+            let scene = &self.tabs[i].scene;
+            let drawn_scale = scene.drawn_annotation_scales();
+            selected
+                .iter()
+                .flat_map(|entry| {
+                    plan_explode_in_context(
+                        std::slice::from_ref(entry),
+                        &scene.session.document,
+                        drawn_scale(entry.0),
+                    )
+                })
+                .collect()
+        };
         for (_, pieces) in &mut replacements {
             for piece in pieces {
                 apply_xplode_overrides(piece, &overrides);
@@ -701,10 +721,10 @@ fn start_dimjogged(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opt
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DIMJOGGED", "DIMJOG"],
-    start: start_dimjogged,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["DIMJOGGED", "DIMJOG"],
+    start_dimjogged
+));
 
 /// LEADER draws a leader line with an annotation; QLEADER is the same
 /// quick leader-plus-annotation operation.
@@ -720,10 +740,10 @@ fn start_leader(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["LEADER", "QLEADER"],
-    start: start_leader,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["LEADER", "QLEADER"],
+    start_leader
+));
 
 fn start_mleader(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     use crate::modules::annotate::mleader_cmd::MLeaderCommand;
@@ -783,30 +803,30 @@ fn start_mleader(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["MLEADER"],
-    start: start_mleader,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["MLEADER"],
+    start_mleader
+));
 
 fn start_tolerance(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
     app.open_tolerance_dialog(None);
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["TOLERANCE"],
-    start: start_tolerance,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["TOLERANCE"],
+    start_tolerance
+));
 
 fn start_table(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
     app.start_command_line_table();
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["-TABLE"],
-    start: start_table,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["-TABLE"],
+    start_table
+));
 
 fn start_tabledit(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
@@ -818,10 +838,10 @@ fn start_tabledit(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opti
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["TABLEDIT", "-TABLEDIT"],
-    start: start_tabledit,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["TABLEDIT", "-TABLEDIT"],
+    start_tabledit
+));
 
 fn start_dimcontinue(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = app.dim_continue_command(i, false);
@@ -830,10 +850,10 @@ fn start_dimcontinue(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DIMCONTINUE"],
-    start: start_dimcontinue,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["DIMCONTINUE"],
+    start_dimcontinue
+));
 
 fn start_dimbaseline(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = app.dim_baseline_command(i, false);
@@ -842,10 +862,10 @@ fn start_dimbaseline(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DIMBASELINE"],
-    start: start_dimbaseline,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["DIMBASELINE"],
+    start_dimbaseline
+));
 
 fn start_qdim(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     use crate::modules::annotate::qdim::QdimCommand;
@@ -874,10 +894,10 @@ fn start_qdim(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<T
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["QDIM"],
-    start: start_qdim,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["QDIM"],
+    start_qdim
+));
 
 fn start_plotwindow(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     use crate::modules::view::plot_window::PlotWindowCommand;
@@ -888,10 +908,10 @@ fn start_plotwindow(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["PLOTWINDOW"],
-    start: start_plotwindow,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["PLOTWINDOW"],
+    start_plotwindow
+));
 
 fn start_dview(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     use crate::modules::view::dview::DviewCommand;
@@ -909,10 +929,10 @@ fn start_dview(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DVIEW"],
-    start: start_dview,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["DVIEW"],
+    start_dview
+));
 
 fn start_stretch(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     // With a prior selection the command goes directly to the base point
@@ -1004,10 +1024,10 @@ fn start_stretch(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["STRETCH"],
-    start: start_stretch,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["STRETCH"],
+    start_stretch
+));
 
 fn start_filletedge(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     use crate::modules::model::edge_cmd::{EdgeOperation, SolidEdgeCommand};
@@ -1024,10 +1044,10 @@ fn start_filletedge(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["FILLETEDGE", "SOLIDFILLET"],
-    start: start_filletedge,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["FILLETEDGE", "SOLIDFILLET"],
+    start_filletedge
+));
 
 fn start_blend(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     use crate::modules::draw::modify::blend::BlendCommand;
@@ -1043,10 +1063,10 @@ fn start_blend(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["BLEND", "BLE"],
-    start: start_blend,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["BLEND", "BLE"],
+    start_blend
+));
 
 fn start_array(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let handles: Vec<_> = app.tabs[i]
@@ -1070,10 +1090,54 @@ fn start_array(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ARRAY", "ARRAYRECT"],
-    start: start_array,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ARRAY", "ARRAYRECT"],
+    start_array
+));
+
+/// ARRAYCLASSIC: the Array window for the selected objects (#4937).
+fn start_arrayclassic(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
+    let handles: Vec<_> = app.tabs[i]
+        .scene
+        .selected_entities()
+        .into_iter()
+        .map(|(h, _)| h)
+        .collect();
+    if handles.is_empty() {
+        use crate::modules::draw::select::SelectObjectsCommand;
+        let cmd = SelectObjectsCommand::new("ARRAYCLASSIC");
+        app.command_line.push_info(&cmd.prompt());
+        app.tabs[i].active_cmd = Some(Box::new(cmd));
+        return Some(app.finish_dispatch(command_text));
+    }
+    let (mut min, mut max) = (glam::DVec2::splat(f64::INFINITY), glam::DVec2::splat(f64::NEG_INFINITY));
+    for wire in app.tabs[i].scene.wire_models_for(&handles) {
+        let [x0, y0, x1, y1] = wire.aabb.map(f64::from);
+        if [x0, y0, x1, y1].iter().all(|v| v.is_finite() && v.abs() < 1e15) {
+            min = min.min(glam::DVec2::new(x0, y0));
+            max = max.max(glam::DVec2::new(x1, y1));
+        }
+    }
+    let (size, middle) = if min.x <= max.x {
+        (max - min, (min + max) * 0.5)
+    } else {
+        (glam::DVec2::ZERO, glam::DVec2::ZERO)
+    };
+    let (row, column) = crate::modules::draw::modify::array::default_rect_spacing(size.x, size.y);
+    app.dialogs.array_classic = Some(crate::ui::window::array_classic::State::new(
+        handles,
+        [middle.x, middle.y],
+        row,
+        column,
+    ));
+    app.active_modal = Some(crate::app::ModalKind::ArrayClassic);
+    Some(app.finish_dispatch(command_text))
+}
+
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ARRAYCLASSIC"],
+    start_arrayclassic
+));
 
 fn start_arraypolar(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let handles: Vec<_> = app.tabs[i]
@@ -1097,10 +1161,10 @@ fn start_arraypolar(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ARRAYPOLAR"],
-    start: start_arraypolar,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ARRAYPOLAR"],
+    start_arraypolar
+));
 
 fn start_arraypath(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let handles: Vec<_> = app.tabs[i]
@@ -1130,10 +1194,10 @@ fn start_arraypath(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opt
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ARRAYPATH"],
-    start: start_arraypath,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ARRAYPATH"],
+    start_arraypath
+));
 
 fn start_array3d(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let handles: Vec<_> = app.tabs[i]
@@ -1156,10 +1220,10 @@ fn start_array3d(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ARRAY3D", "3DARRAY"],
-    start: start_array3d,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ARRAY3D", "3DARRAY"],
+    start_array3d
+));
 
 fn start_chamferedge(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     use crate::modules::model::edge_cmd::SolidEdgeCommand;
@@ -1187,10 +1251,10 @@ fn start_chamferedge(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CHAMFEREDGE", "SOLIDCHAMFER"],
-    start: start_chamferedge,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["CHAMFEREDGE", "SOLIDCHAMFER"],
+    start_chamferedge
+));
 
 fn start_explode(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
@@ -1198,10 +1262,10 @@ fn start_explode(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["EXPLODE", "BURST"],
-    start: start_explode,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["EXPLODE", "BURST"],
+    start_explode
+));
 
 /// TXTEXP — text becomes the polylines of its character outlines.
 fn start_txtexp(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
@@ -1239,10 +1303,10 @@ fn start_txtexp(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["TXTEXP"],
-    start: start_txtexp,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["TXTEXP"],
+    start_txtexp
+));
 
 /// TXT2MTXT — TEXT / MTEXT combined into MTEXT. A preselection is
 /// used at once; otherwise the selection prompt with SEttings.
@@ -1265,20 +1329,20 @@ fn start_txt2mtxt(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opti
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["TXT2MTXT"],
-    start: start_txt2mtxt,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["TXT2MTXT"],
+    start_txt2mtxt
+));
 
 fn start_txt2mtxtsel(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
     app.apply_txt2mtxt(i);
     Some(app.finish_dispatch("TXT2MTXT"))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["_TXT2MTXTSEL"],
-    start: start_txt2mtxtsel,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::internal(
+    &["_TXT2MTXTSEL"],
+    start_txt2mtxtsel
+));
 
 fn start_offset(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     use crate::modules::draw::modify::offset::{is_offsettable, OffsetCommand};
@@ -1310,10 +1374,10 @@ fn start_offset(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["OFFSET"],
-    start: start_offset,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["OFFSET"],
+    start_offset
+));
 
 fn start_extrim(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     use crate::modules::draw::modify::trim::{is_trim_boundary_entity, ExtrimCommand};
@@ -1326,10 +1390,10 @@ fn start_extrim(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["EXTRIM"],
-    start: start_extrim,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["EXTRIM"],
+    start_extrim
+));
 
 fn start_extend(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     use crate::modules::draw::modify::trim::{is_trim_boundary_entity, ExtendCommand};
@@ -1341,20 +1405,30 @@ fn start_extend(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
         .scene
         .selected_entities()
         .into_iter()
-        .filter(|(_, entity)| is_trim_boundary_entity(entity))
+        .filter(|(_, entity)| {
+            is_trim_boundary_entity(entity)
+                || matches!(entity, document::EntityType::Insert(_))
+        })
         .map(|(handle, _)| handle)
         .collect();
-    let all_entities: Vec<_> = entities.into_iter().map(|(_, e)| e).collect();
-    let new_cmd = ExtendCommand::with_boundary_edges(all_entities, initial_edges);
+    let frame = trim_projection_frame(app, i);
+    let all_entities = frame.entities_in(entities.into_iter().map(|(_, e)| e).collect());
+    let block_boundaries = trim_block_boundaries(app, i)
+        .into_iter()
+        .map(|(handle, entities)| (handle, frame.entities_in(entities)))
+        .collect();
+    let mut new_cmd =
+        ExtendCommand::with_block_boundaries(all_entities, block_boundaries, initial_edges);
+    new_cmd.frame = frame;
     app.command_line.push_info(&new_cmd.prompt());
     app.tabs[i].active_cmd = Some(Box::new(new_cmd));
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["EXTEND"],
-    start: start_extend,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["EXTEND"],
+    start_extend
+));
 
 fn start_dimoverride(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     use crate::modules::annotate::dimoverride::DimOverrideCommand;
@@ -1399,6 +1473,7 @@ fn start_dimoverride(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
         text_styles: document
             .text_styles
             .iter()
+            .filter(|style| !style.is_shape_file && !style.name.is_empty())
             .map(|style| style.name.clone())
             .collect(),
     };
@@ -1409,10 +1484,10 @@ fn start_dimoverride(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DIMOVERRIDE"],
-    start: start_dimoverride,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["DIMOVERRIDE"],
+    start_dimoverride
+));
 
 /// DIMREASSOCIATE's Disassociated: every dimension of the space
 /// without associations.
@@ -1445,10 +1520,10 @@ fn start_dimreassociate_disassociated(app: &mut OpenCADStudio, command_text: &st
     Some(app.dispatch_command("DIMREASSOCIATE"))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["_DIMREASSOCIATE_DISASSOCIATED"],
-    start: start_dimreassociate_disassociated,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::internal(
+    &["_DIMREASSOCIATE_DISASSOCIATED"],
+    start_dimreassociate_disassociated
+));
 
 /// DIMREGEN: solve every association against the current geometry,
 /// drop each generated picture, and report what could not be solved.
@@ -1540,10 +1615,10 @@ fn start_dimregen(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opti
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DIMREGEN"],
-    start: start_dimregen,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["DIMREGEN"],
+    start_dimregen
+));
 
 fn start_tcase_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
@@ -2229,10 +2304,10 @@ fn start_dimupdate_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DIMUPDATE"],
-    start: start_dimupdate_args,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["DIMUPDATE"],
+    start_dimupdate_args
+));
 
 inventory::submit!(crate::app::commands::AppCommandPrefix {
     prefix: "DIMUPDATE ",
@@ -2335,10 +2410,10 @@ fn start_tcase(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["TCASE"],
-    start: start_tcase,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["TCASE"],
+    start_tcase
+));
 
 /// TEXTMASK — place a wipeout mask sized to each selected text object's
 /// extent and bring the text in front, so the mask hides whatever is
@@ -2360,10 +2435,10 @@ fn start_textmask(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opti
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["TEXTMASK", "-TEXTMASK"],
-    start: start_textmask,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["TEXTMASK", "-TEXTMASK"],
+    start_textmask
+));
 
 /// TCIRCLE — enclose the selected text with circles, slots or
 /// rectangles. Options in any order on one line:
@@ -2382,10 +2457,10 @@ fn start_tcircle(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["TCIRCLE"],
-    start: start_tcircle,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["TCIRCLE"],
+    start_tcircle
+));
 
 /// (text width fit)
 /// TEXTFIT <width> — adjust the width factor of selected single-line
@@ -2399,10 +2474,10 @@ fn start_textfit(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["TEXTFIT"],
-    start: start_textfit,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["TEXTFIT"],
+    start_textfit
+));
 
 /// (text sequential numbering)
 /// TCOUNT [start] — prefix selected single-line text with sequential
@@ -2418,20 +2493,20 @@ fn start_tcount(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["TCOUNT"],
-    start: start_tcount,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["TCOUNT"],
+    start_tcount
+));
 
 fn start_table_2(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
     app.open_table_insert();
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["TABLE"],
-    start: start_table_2,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["TABLE"],
+    start_table_2
+));
 
 fn start_zoom_extents_all(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     app.tabs[i].scene.remember_current_view();
@@ -2441,10 +2516,15 @@ fn start_zoom_extents_all(app: &mut OpenCADStudio, command_text: &str, i: usize)
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ZOOM EXTENTS ALL", "ZOOM EXTENTS ALL VIEWPORTS", "ZOOM EA", "ZEA"],
-    start: start_zoom_extents_all,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &[
+        "ZOOM EXTENTS ALL",
+        "ZOOM EXTENTS ALL VIEWPORTS",
+        "ZOOM EA",
+        "ZEA"
+    ],
+    start_zoom_extents_all
+));
 
 fn start_zoom_extents(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     app.tabs[i].scene.remember_current_view();
@@ -2458,10 +2538,10 @@ fn start_zoom_extents(app: &mut OpenCADStudio, command_text: &str, i: usize) -> 
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ZOOM EXTENTS", "ZOOM E", "ZOOMEXTENTS", "ZE"],
-    start: start_zoom_extents,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ZOOM EXTENTS", "ZOOM E", "ZOOMEXTENTS", "ZE"],
+    start_zoom_extents
+));
 
 fn start_zoom_in(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     app.tabs[i].scene.remember_current_view();
@@ -2470,10 +2550,10 @@ fn start_zoom_in(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ZOOM IN", "ZOOM I", "ZI"],
-    start: start_zoom_in,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ZOOM IN", "ZOOM I", "ZI"],
+    start_zoom_in
+));
 
 fn start_zoom_out(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     app.tabs[i].scene.remember_current_view();
@@ -2483,10 +2563,10 @@ fn start_zoom_out(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opti
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ZOOM OUT", "ZO"],
-    start: start_zoom_out,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ZOOM OUT", "ZO"],
+    start_zoom_out
+));
 
 /// ZOOM ALL — fit the configured drawing limits.
 fn start_zoom_all(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
@@ -2499,10 +2579,10 @@ fn start_zoom_all(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opti
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ZOOM ALL", "ZOOM A", "ZA"],
-    start: start_zoom_all,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ZOOM ALL", "ZOOM A", "ZA"],
+    start_zoom_all
+));
 
 fn start_zoom_previous(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     if app.tabs[i].scene.restore_previous_view() {
@@ -2515,10 +2595,10 @@ fn start_zoom_previous(app: &mut OpenCADStudio, command_text: &str, i: usize) ->
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ZOOM PREVIOUS", "ZOOM P", "ZP"],
-    start: start_zoom_previous,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ZOOM PREVIOUS", "ZOOM P", "ZP"],
+    start_zoom_previous
+));
 
 fn start_zoom_object(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let handles: Vec<_> = app.tabs[i]
@@ -2546,10 +2626,10 @@ fn start_zoom_object(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ZOOM OBJECT", "ZOOM O", "ZOBJ"],
-    start: start_zoom_object,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ZOOM OBJECT", "ZOOM O", "ZOBJ"],
+    start_zoom_object
+));
 
 fn start_zoom_dynamic(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     app.tabs[i].zoom_dynamic_mode = true;
@@ -2563,10 +2643,10 @@ fn start_zoom_dynamic(app: &mut OpenCADStudio, command_text: &str, i: usize) -> 
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ZOOM DYNAMIC", "ZOOM D", "ZD"],
-    start: start_zoom_dynamic,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ZOOM DYNAMIC", "ZOOM D", "ZD"],
+    start_zoom_dynamic
+));
 
 fn start_fillet(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     if selected_edge_body(app, i).is_some() {
@@ -2595,10 +2675,10 @@ fn start_fillet(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["FILLET"],
-    start: start_fillet,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["FILLET"],
+    start_fillet
+));
 
 fn start_chamfer(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     if selected_edge_body(app, i).is_some() {
@@ -2638,10 +2718,10 @@ fn start_chamfer(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CHAMFER"],
-    start: start_chamfer,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["CHAMFER"],
+    start_chamfer
+));
 
 /// XPLODE — explode, then give every resulting object the
 /// properties named on the command line.
@@ -2650,10 +2730,129 @@ fn start_xplode(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["XPLODE"],
-    start: start_xplode,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["XPLODE"],
+    start_xplode
+));
+
+/// The contents of every visible block reference, in world space, as
+/// TRIM/EXTEND boundaries tagged with the reference's handle. An external
+/// reference counts too (#5127): its objects only bound, never change, so
+/// the EXPLODE refusal of xrefs does not apply here.
+fn trim_block_boundaries(
+    app: &OpenCADStudio,
+    i: usize,
+) -> Vec<(document::Handle, Vec<document::EntityType>)> {
+    use crate::modules::draw::modify::trim::is_trim_boundary_entity;
+    let visible_inserts = app.tabs[i].scene.visible_entities_for_edit(|entity| {
+        matches!(entity, document::EntityType::Insert(_))
+    });
+    let document = &app.tabs[i].scene.session.document;
+    visible_inserts
+        .into_iter()
+        .filter_map(|entity| {
+            let (handle, entity) = entity;
+            let document::EntityType::Insert(insert) = entity else {
+                return None;
+            };
+            let mut pieces = Vec::new();
+            let mut open = vec![(insert, 0)];
+            while let Some((insert, depth)) = open.pop() {
+                let Some(children) = insert
+                    .block_entities_from_document(document)
+                    .or_else(|| xref_block_entities(document, &insert.block_name))
+                else {
+                    continue;
+                };
+                for child in insert.explode(&children) {
+                    if crate::scene::block_construction::is_construction(child.common()) {
+                        continue;
+                    }
+                    match child {
+                        // A block inside the block cuts through its own
+                        // contents; the limit stops one that holds itself.
+                        document::EntityType::Insert(nested) => {
+                            if depth < 16 {
+                                open.push((nested, depth + 1));
+                            }
+                        }
+                        // Only what can cut: text, fills and dimensions
+                        // would only cost memory.
+                        child if is_trim_boundary_entity(&child) => pieces.push(child),
+                        _ => {}
+                    }
+                }
+            }
+            Some((handle, pieces))
+        })
+        .collect()
+}
+
+/// A resolved external reference's objects, moved so its base point is at
+/// the origin, as `block_entities_from_document` gives an ordinary block's.
+fn xref_block_entities(
+    document: &document::Document,
+    block_name: &str,
+) -> Option<Vec<document::EntityType>> {
+    let record = document.block_records.get(block_name)?;
+    if !(record.flags.is_xref || record.flags.is_xref_overlay) {
+        return None;
+    }
+    let base = match document.get_entity(record.block_entity_handle) {
+        Some(document::EntityType::Block(block)) => block.base_point,
+        _ => record.base_point,
+    };
+    let to_base = document::types::Transform::from_translation(base * -1.0);
+    Some(
+        record
+            .entity_handles
+            .iter()
+            .filter_map(|handle| document.get_entity(*handle))
+            .map(|entity| {
+                let mut entity = entity.clone();
+                entity.as_entity_mut().apply_transform(&to_base);
+                entity
+            })
+            .collect(),
+    )
+}
+
+/// The plane TRIM and EXTEND work in (PROJMODE): the current UCS, or with 2
+/// the view, so that curves at different depths meet where they cross on
+/// screen (#5407). A UCS seen edge-on flattens everything to a line there, so
+/// the view is used then too.
+fn trim_projection_frame(
+    app: &OpenCADStudio,
+    i: usize,
+) -> crate::modules::draw::modify::trim::ProjectionFrame {
+    use crate::entities::ucs_xform::UcsXform;
+    let rotation = app.tabs[i].scene.active_camera_rotation();
+    let ucs = app.tabs[i].ucs_xform();
+    let view_z = (rotation * glam::Vec3::Z).as_dvec3();
+    let edge_on = ucs.axes().3.dot(view_z).abs() < 1e-6;
+    let frame = if app.prefs.proj_mode == 2 || edge_on {
+        // The camera turns in f32: clear its rounding noise, so a front view's
+        // axes are exactly world X and Z and curves keep exact normals.
+        let axis = |v: glam::Vec3| {
+            let [x, y, z] = v
+                .as_dvec3()
+                .to_array()
+                .map(|c| if c.abs() < 1e-6 { 0.0 } else { c });
+            document::types::Vector3::new(x, y, z)
+        };
+        let mut view = document::tables::Ucs::new("*VIEW*");
+        view.x_axis = axis(rotation * glam::Vec3::X);
+        view.y_axis = axis(rotation * glam::Vec3::Y);
+        view.origin = app.tabs[i]
+            .active_ucs
+            .as_ref()
+            .map_or(document::types::Vector3::ZERO, |ucs| ucs.origin);
+        UcsXform::from_ucs(&view)
+    } else {
+        ucs
+    };
+    crate::modules::draw::modify::trim::ProjectionFrame::new(frame)
+}
 
 fn start_trim(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     use crate::modules::draw::modify::trim::{is_trim_boundary_entity, TrimCommand};
@@ -2691,49 +2890,27 @@ fn start_trim(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<T
         })
         .map(|(handle, _)| handle)
         .collect();
-    let all_entities: Vec<_> = entities.into_iter().map(|(_, e)| e).collect();
-    let visible_inserts = app.tabs[i].scene.visible_entities_for_edit(|entity| {
-        matches!(entity, document::EntityType::Insert(_))
-    });
-    let document = &app.tabs[i].scene.session.document;
-    let block_boundaries = visible_inserts
+    let frame = trim_projection_frame(app, i);
+    let all_entities = frame.entities_in(entities.into_iter().map(|(_, e)| e).collect());
+    let block_boundaries = trim_block_boundaries(app, i)
         .into_iter()
-        .filter_map(|entity| {
-            let (handle, entity) = entity;
-            let document::EntityType::Insert(insert) = entity else {
-                return None;
-            };
-            let children = insert.block_entities_from_document(document)?;
-            let pieces = insert
-                .explode(&children)
-                .into_iter()
-                // Only what can cut (and nested blocks): text,
-                // fills and dimensions would only cost memory.
-                .filter(|child| {
-                    (is_trim_boundary_entity(child)
-                        || matches!(child, document::EntityType::Insert(_)))
-                        && !crate::scene::block_construction::is_construction(
-                            child.common(),
-                        )
-                })
-                .collect();
-            Some((handle, pieces))
-        })
+        .map(|(handle, entities)| (handle, frame.entities_in(entities)))
         .collect();
-    let new_cmd = TrimCommand::with_block_boundaries(
+    let mut new_cmd = TrimCommand::with_block_boundaries(
         all_entities,
         block_boundaries,
         initial_edges,
     );
+    new_cmd.frame = frame;
     app.command_line.push_info(&new_cmd.prompt());
     app.tabs[i].active_cmd = Some(Box::new(new_cmd));
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["TRIM"],
-    start: start_trim,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["TRIM"],
+    start_trim
+));
 
 /// ARCTEXT <text> — lay the text out as one Text entity per character
 /// along the selected arc, each rotated to follow the tangent.
@@ -2750,10 +2927,10 @@ fn start_arctext(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ARCTEXT"],
-    start: start_arctext,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ARCTEXT"],
+    start_arctext
+));
 
 /// DIMOVERRIDELIST: print every dimension variable that the
 /// selected dimensions override, one `DIMTXT = 4.0000` line per
@@ -2785,7 +2962,7 @@ fn start_dimoverridelist(app: &mut OpenCADStudio, command_text: &str, i: usize) 
     let format_value = |code: i16, value: &document::xdata::XDataValue| {
         use document::xdata::XDataValue as V;
         match value {
-            V::Real(v) => format!("{v:.4}"),
+            V::Real(v) => dov::real_text(code, *v),
             V::Integer16(v) => v.to_string(),
             V::Integer32(v) => v.to_string(),
             V::String(s) => s.clone(),
@@ -2833,10 +3010,10 @@ fn start_dimoverridelist(app: &mut OpenCADStudio, command_text: &str, i: usize) 
     Some(app.finish_dispatch(cmd))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DIMOVERRIDELIST"],
-    start: start_dimoverridelist,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["DIMOVERRIDELIST"],
+    start_dimoverridelist
+));
 
 fn start_dimdisassociate(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
@@ -2939,10 +3116,10 @@ fn start_dimdisassociate(app: &mut OpenCADStudio, command_text: &str, i: usize) 
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DIMDISASSOCIATE", "DIMREASSOCIATE"],
-    start: start_dimdisassociate,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["DIMDISASSOCIATE", "DIMREASSOCIATE"],
+    start_dimdisassociate
+));
 
 /// The Dimensions panel's text buttons: pick, then the option.
 fn start_dimtedit_angle(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
@@ -2960,10 +3137,15 @@ fn start_dimtedit_angle(app: &mut OpenCADStudio, command_text: &str, i: usize) -
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DIMTEDIT_ANGLE", "DIMTEDIT_LEFT", "DIMTEDIT_CENTER", "DIMTEDIT_RIGHT"],
-    start: start_dimtedit_angle,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::internal(
+    &[
+        "DIMTEDIT_ANGLE",
+        "DIMTEDIT_LEFT",
+        "DIMTEDIT_CENTER",
+        "DIMTEDIT_RIGHT"
+    ],
+    start_dimtedit_angle
+));
 
 fn start_mleaderedit(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
@@ -2985,10 +3167,10 @@ fn start_mleaderedit(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["MLEADEREDIT", "AIMLEADEREDITADD", "AIMLEADEREDITREMOVE"],
-    start: start_mleaderedit,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["MLEADEREDIT", "AIMLEADEREDITADD", "AIMLEADEREDITREMOVE"],
+    start_mleaderedit
+));
 
 fn start_zoom(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     use crate::modules::view::zoom_window::ZoomWindowCommand;
@@ -2998,10 +3180,10 @@ fn start_zoom(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<T
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ZOOM", "ZOOM WINDOW", "ZOOM W", "ZW"],
-    start: start_zoom,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ZOOM", "ZOOM WINDOW", "ZOOM W", "ZW"],
+    start_zoom
+));
 
 /// ZOOM SCALE — set zoom factor (e.g. "ZOOM SCALE 2" or "ZS 0.5")
 fn start_zoom_scale_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {

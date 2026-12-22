@@ -94,8 +94,10 @@ impl Scene {
         true
     }
 
+    /// Copy `handle`'s own geometry into the representation it is drawn at:
+    /// the sheet's scale for an object on the sheet, else the displayed one.
     pub fn sync_displayed_annotation_context(&mut self, handle: Handle) -> bool {
-        let scale = self.displayed_annotation_scale_handle();
+        let scale = self.drawn_annotation_scale_handle(handle);
         crate::scene::annotative::sync_annotation_context_from_entity(
             &mut self.session.document,
             handle,
@@ -335,6 +337,11 @@ impl Scene {
                     }
                 }
             }
+            let scaled = scaled_table.is_some();
+            let had_picture = matches!(
+                self.session.document.get_entity(h),
+                Some(EntityType::Table(table)) if table.block_record_handle.is_some()
+            );
             if let Some(entity) = self.session.document.get_entity_mut(h) {
                 if let (EntityType::Table(table), Some(prepared)) = (&mut *entity, scaled_table) {
                     **table = prepared;
@@ -343,6 +350,28 @@ impl Scene {
                 render_graph::clear_dim_picture_placement(entity);
                 if mirror_true {
                     mirror_true_text_flags(entity);
+                }
+            }
+            // A turned table lets go of its picture, which is written anew
+            // along the new direction: its members change as when scaled.
+            let detached = match self.session.document.get_entity(h) {
+                Some(EntityType::Table(table))
+                    if !scaled && had_picture && table.block_record_handle.is_none() =>
+                {
+                    Some(crate::entities::table::scaling::picture_members(
+                        table,
+                        &self.session.document,
+                    ))
+                }
+                _ => None,
+            };
+            if let Some(members) = detached {
+                scaled_table_handles.push(h);
+                if self.session.is_recording_undo() {
+                    for member in members {
+                        let before = self.session.document.get_entity_arc(member);
+                        self.record_undo_before(member, before);
+                    }
                 }
             }
             if let Some(attributes) = insert_attributes_before {
@@ -867,6 +896,10 @@ impl Scene {
     fn publish_copied_entities(&mut self, handles: &[Handle]) {
         if handles.is_empty() {
             return;
+        }
+        // Copies made during REFEDIT join the working set, as drawn objects do.
+        if let Some(keep) = self.session.visibility.refedit_keep.as_mut() {
+            keep.extend(handles.iter().copied());
         }
         let changes: Vec<_> = handles.iter().map(|&handle| (handle, ChangeKind::Added)).collect();
         self.bump_entities(&changes);
@@ -2191,15 +2224,44 @@ impl Scene {
         if style.as_ref().map(|style| style.dimtmove).unwrap_or(0) != 0 {
             return None;
         }
-        let anno_scale = self
-            .displayed_annotation_scale_handle()
-            .and_then(|handle| match document.objects.get(&handle) {
-                Some(document::objects::ObjectType::Scale(scale)) => Some(scale.inverse_factor()),
-                _ => None,
-            })
-            .unwrap_or(self.display_settings.annotation_scale as f64);
+        // The multiplier the dimension is drawn with: 1 on the sheet,
+        // whatever scale the sheet stores.
+        let anno_scale = self.drawn_annotation_multiplier(handle);
         let p = crate::entities::dimension::dimension_text_grip_position(dim, document, anno_scale)?;
         Some(glam::DVec3::new(p.x, p.y, p.z))
+    }
+
+    /// Automatic dimension text stores no point (zero). Before its grip
+    /// drags it, it gets the point it shows at, where its grip is drawn, so
+    /// the drag moves it from there and not from the origin.
+    fn give_automatic_dimension_text_its_point(
+        &mut self,
+        handle: Handle,
+        grip_id: usize,
+        apply: &GripApply,
+    ) {
+        if !matches!(apply, GripApply::Translate(_)) {
+            return;
+        }
+        let anno_scale = self.drawn_annotation_multiplier(handle);
+        let document = &self.session.document;
+        let Some(EntityType::Dimension(dim)) = document.get_entity(handle) else {
+            return;
+        };
+        let p = dim.base().text_middle_point;
+        if grip_id != crate::entities::dimension::dimension_text_grip_id(dim)
+            || p.x * p.x + p.y * p.y + p.z * p.z > 1e-16
+        {
+            return;
+        }
+        let Some(shown) =
+            crate::entities::dimension::dimension_text_grip_position(dim, document, anno_scale)
+        else {
+            return;
+        };
+        if let Some(EntityType::Dimension(dim)) = self.session.document.get_entity_mut(handle) {
+            dim.base_mut().text_middle_point = shown;
+        }
     }
 
     pub fn apply_grip(&mut self, handle: Handle, grip_id: usize, apply: GripApply) {
@@ -2225,7 +2287,9 @@ impl Scene {
             }
             return;
         }
-        let displayed_scale = self.displayed_annotation_scale_handle();
+        // The representation the grips were taken from: the sheet's for an
+        // object on the sheet, whatever viewport is picked with it.
+        let displayed_scale = self.drawn_annotation_scale_handle(handle);
         let whole_insert_before = (grip_id == 0)
             .then(|| self.session.document.get_entity(handle))
             .flatten()
@@ -2351,7 +2415,25 @@ impl Scene {
         let dim_line_follow = (grip_id == 3)
             .then(|| self.dimension_text_drag_origin(handle))
             .flatten();
-        if let Some(entity) = self.session.document.get_entity_mut(handle) {
+        self.give_automatic_dimension_text_its_point(handle, grip_id, &apply);
+        let table_before = match self.session.document.get_entity(handle) {
+            Some(EntityType::Table(table)) => Some(table.clone()),
+            _ => None,
+        };
+        // An underlay's page-corner grip scales it by its page frame.
+        let underlay_page = (grip_id >= crate::entities::underlay::CORNER_GRIP_BASE)
+            .then(|| match self.session.document.get_entity(handle) {
+                Some(EntityType::Underlay(underlay)) => {
+                    crate::entities::underlay::page_quad(underlay, &self.session.document)
+                }
+                _ => None,
+            })
+            .flatten();
+        if let (Some(quad), Some(EntityType::Underlay(underlay))) =
+            (underlay_page, self.session.document.get_entity_mut(handle))
+        {
+            crate::entities::underlay::apply_corner_grip(underlay, quad, grip_id, apply);
+        } else if let Some(entity) = self.session.document.get_entity_mut(handle) {
             crate::entities::dispatch::apply_grip(entity, grip_id, apply);
             if let (Some(old_text), EntityType::Dimension(dim)) = (dim_line_follow, entity) {
                 let new_text = dim.base().text_middle_point;
@@ -2360,6 +2442,23 @@ impl Scene {
                     old_text,
                     glam::DVec3::new(new_text.x, new_text.y, new_text.z),
                 );
+            }
+        }
+        // A table's grips stop at its text.
+        if let Some(before) = table_before {
+            if let Some(EntityType::Table(dragged)) = self.session.document.get_entity(handle) {
+                let mut held = dragged.clone();
+                crate::entities::table::keep_grip_off_text(
+                    &before,
+                    &mut held,
+                    grip_id,
+                    crate::entities::table::prop_cell_range(),
+                    &self.session.document,
+                );
+                if let Some(EntityType::Table(table)) = self.session.document.get_entity_mut(handle)
+                {
+                    *table = held;
+                }
             }
         }
         if let Some((attribute, delta)) = context_move {
@@ -2483,7 +2582,22 @@ impl Scene {
             )
         });
 
-        if image_bearing {
+        // A vertex of an image's clip boundary changes only what is cut out
+        // of the picture shown: its pixels stay, so no move reads the file
+        // again, and the lists in view take the new cut as they are.
+        let reclipped = match self.session.document.get_entity(handle) {
+            Some(EntityType::RasterImage(img))
+                if grip_id >= crate::entities::raster_image::CLIP_GRIP_BASE =>
+            {
+                self.models.images.get(&handle).map(|shown| shown.reclipped(img))
+            }
+            _ => None,
+        };
+        if let Some(model) = reclipped {
+            self.models.images.insert(handle, model);
+            self.patch_image_caches(self.epochs.geometry_epoch, &[handle]);
+            self.note_clip_edit(handle, grip_id);
+        } else if image_bearing {
             let model = self
                 .session.document
                 .get_entity(handle)

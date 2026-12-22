@@ -60,27 +60,6 @@ pub fn forget_place_of(document: u64) {
     session().forget_place_of(document);
 }
 
-/// A value the way the prompts show a default (no trailing zeros).
-pub fn number_text(value: f64) -> String {
-    angle_text(value)
-}
-
-/// An angle in degrees the way the prompts show it (no trailing zeros).
-fn angle_text(degrees: f64) -> String {
-    let text = format!("{degrees:.6}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text.is_empty() || text == "-0" {
-        "0".to_string()
-    } else {
-        text.to_string()
-    }
-}
-
-/// A height the way TEXT shows it (four decimals).
-fn length4(value: f64) -> String {
-    format!("{value:.4}")
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
     Start,
@@ -210,10 +189,10 @@ impl TextCommand {
             };
             out.push(format!("Style name: {name:<width$}  {font}"));
             out.push(format!(
-                "   Height: {:.4}  Width factor: {:.4}  Obliquing angle: {}",
-                style.height,
-                style.width_factor,
-                angle_text(style.oblique_angle.to_degrees())
+                "   Height: {}  Width factor: {}  Obliquing angle: {}",
+                crate::entities::prompt_values::length(style.height),
+                crate::entities::prompt_values::decimal(style.width_factor),
+                crate::entities::prompt_values::angle(style.oblique_angle)
             ));
             out.push("   Generation: Normal".to_string());
         }
@@ -397,7 +376,7 @@ impl CadCommand for TextCommand {
                     "text-cmd",
                     "header",
                     style = self.style_name.clone(),
-                    height = length4(self.height),
+                    height = crate::entities::prompt_values::length(self.height),
                     annotative = if self.annotative { t!("Yes") } else { t!("No") }.into_owned(),
                     justify = self.justify_label()
                 );
@@ -406,14 +385,20 @@ impl CadCommand for TextCommand {
             Step::Justification => crate::tr!("text-cmd", "justify"),
             Step::Style => crate::tr!("text-cmd", "style", default = self.style_name.clone()),
             Step::StyleList => crate::tr!("text-cmd", "style-list"),
-            Step::Height if self.annotative => {
-                crate::tf!("Specify paper text height <{}>:", length4(self.height)).into_owned()
-            }
-            Step::Height => crate::tr!("text-cmd", "height", default = length4(self.height)),
+            Step::Height if self.annotative => crate::tf!(
+                "Specify paper text height <{}>:",
+                crate::entities::prompt_values::length(self.height)
+            )
+            .into_owned(),
+            Step::Height => crate::tr!(
+                "text-cmd",
+                "height",
+                default = crate::entities::prompt_values::length(self.height)
+            ),
             Step::Rotation => crate::tr!(
                 "text-cmd",
                 "rotation",
-                default = angle_text(self.rotation.to_degrees())
+                default = crate::entities::prompt_values::direction(self.rotation)
             ),
             Step::SecondPoint => crate::tr!("text-cmd", "second-endpoint"),
         };
@@ -805,3 +790,7 @@ mod typed_unit_tests {
         session().rotation = saved_rotation;
     }
 }
+
+#[cfg(test)]
+#[path = "text_prompt_units_tests.rs"]
+mod text_prompt_units_tests;

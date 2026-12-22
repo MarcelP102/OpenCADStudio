@@ -166,6 +166,10 @@ impl OpenCADStudio {
         {
             let i = self.active_tab;
 
+            // A grip mode's keyword typed while a grip is hot.
+            if let Some(task) = self.grip_mode_keyword() {
+                return task;
+            }
             // MTP / M2P while a grip is hot (no command runs a grip edit):
             // pick the two points, and their midpoint places the grip.
             if self.grip_point_prompt(i) {
@@ -173,6 +177,14 @@ impl OpenCADStudio {
                 if raw.eq_ignore_ascii_case("MTP") || raw.eq_ignore_ascii_case("M2P") {
                     self.command_line.input.clear();
                     self.start_mtp_modifier(i);
+                    return self.focus_cmd_input();
+                }
+                // `END`, `MID`, `NON`, ... while a grip is hot: a one-shot
+                // object snap for its placement, as at a command's point
+                // prompt.
+                if let Some(kind) = crate::snap::parse_snap_override(raw) {
+                    self.command_line.input.clear();
+                    self.apply_snap_override(kind);
                     return self.focus_cmd_input();
                 }
             }
@@ -440,6 +452,15 @@ impl OpenCADStudio {
         }
         let i_tab = self.active_tab;
         if self.tabs[i_tab].active_cmd.is_none() {
+            if let Some(group) = self.command_line.selected_group_header() {
+                self.command_line.toggle_suggestion_group(group, true);
+                return Task::batch([
+                    self.focus_cmd_input(),
+                    iced::widget::operation::move_cursor_to_end(iced::widget::Id::new(
+                        crate::ui::command_line::CMD_INPUT_ID,
+                    )),
+                ]);
+            }
             // A name typed in full runs as typed when a command answers to
             // it — a loaded LISP `c:XD` before the first suggestion
             // (`XDATA`); the suggestion is the fallback (#4320). A row the
@@ -454,7 +475,7 @@ impl OpenCADStudio {
                 .filter(|command| !typed_word || command.eq_ignore_ascii_case(&typed))
             {
                 self.command_line.input.clear();
-                self.command_line.autocomplete_cursor = None;
+                self.command_line.reset_autocomplete();
                 self.command_line.push_command(&command);
                 return self.dispatch_command(&command);
             }
@@ -503,6 +524,9 @@ impl OpenCADStudio {
                     // Echo the line like a single word; a variable answered on
                     // it is restated to its name when its prompt takes the value.
                     self.command_line.push_command(raw.trim());
+                    if self.refuse_typed_internal_step(&raw) {
+                        return Task::none();
+                    }
                     return self.run_command_line(&raw);
                 }
             }

@@ -656,9 +656,19 @@ fn context_actions<'a>(actions: Vec<(String, Option<Message>)>) -> Element<'a, M
     container(row(buttons).spacing(4).wrap()).padding([4, 20]).into()
 }
 
-/// The style list: family members under their parent, the current style's
-/// overrides first among them, and the list filters below.
-fn style_list_pane<'a>(v: &View<'a>) -> Element<'a, Message> {
+/// An entry of the style list.
+enum ListEntry<'v> {
+    Style(&'v StyleRow),
+    /// The current style's overrides.
+    Overrides,
+    /// A family member, under its parent.
+    Member(&'v StyleRow),
+}
+
+/// The entries that the list shows, in its order: each style with the
+/// current style's overrides and then its family members under it, and only
+/// what the list filters let through.
+fn list_entries<'v>(v: &'v View<'_>) -> Vec<ListEntry<'v>> {
     let d = v.dialog;
     let listed = |s: &&StyleRow| {
         (d.list_xrefs || !s.xref) && (!d.in_use_only || s.in_use || s.name == v.current)
@@ -669,90 +679,148 @@ fn style_list_pane<'a>(v: &View<'a>) -> Element<'a, Message> {
             .filter(|(parent, _)| v.styles.iter().any(|p| p.name.eq_ignore_ascii_case(parent)))
             .map(|(parent, _)| parent.to_lowercase())
     };
-    let mut rows: Vec<Element<'a, Message>> = Vec::new();
+    let mut entries = Vec::new();
     for style in v.styles.iter().filter(listed).filter(|s| parent_of(&s.name).is_none()) {
-        let selected = style.name == v.selected && !d.overrides_selected;
-        let line = row![
-            if style.annotative {
-                annotative_icon(selected)
-            } else {
-                Space::new().width(12).into()
-            },
-            entry_caption(d, &style.name, style.name.clone()),
-        ]
-        .spacing(6)
-        .align_y(iced::Center);
-        let name = style.name.clone();
-        rows.push(
-            mouse_area(list_cell(line.into(), selected, 0.0))
-                .on_press(msg(DsMsg::Select(name.clone())))
-                .on_right_press(msg(DsMsg::Context(Some(name.clone()))))
-                .on_double_click(msg(DsMsg::RenameStart(name.clone())))
-                .into(),
-        );
-        if d.context.as_deref() == Some(style.name.as_str()) {
-            rows.push(context_actions(vec![
-                (tr!("dim-style", "set-current"), Some(msg(DsMsg::SetCurrent))),
-                (tr!("dim-style", "rename"), Some(msg(DsMsg::RenameStart(name.clone())))),
-                (tr!("dim-style", "delete"), Some(msg(DsMsg::Delete(name.clone())))),
-            ]));
-        }
-        // The current style's overrides come first under it, then its
-        // family members.
+        entries.push(ListEntry::Style(style));
         if style.name.eq_ignore_ascii_case(v.current) && !v.overrides.is_empty() {
-            let on = d.overrides_selected;
-            rows.push(
-                mouse_area(list_cell(
-                    entry_caption(d, OVERRIDES, tr!("dim-style", "style-overrides")),
-                    on,
-                    18.0,
-                ))
-                .on_press(msg(DsMsg::SelectOverrides))
-                .on_right_press(msg(DsMsg::Context(Some(OVERRIDES.to_string()))))
-                .on_double_click(msg(DsMsg::RenameStart(OVERRIDES.to_string())))
-                .into(),
-            );
-            if d.context.as_deref() == Some(OVERRIDES) {
-                rows.push(context_actions(vec![
-                    (tr!("dim-style", "set-current"), None),
-                    (
-                        tr!("dim-style", "rename"),
-                        Some(msg(DsMsg::RenameStart(OVERRIDES.to_string()))),
-                    ),
-                    (
-                        tr!("dim-style", "delete"),
-                        Some(msg(DsMsg::Delete(OVERRIDES.to_string()))),
-                    ),
-                    (tr!("dim-style", "save-to-current"), Some(msg(DsMsg::SaveOverrides))),
-                ]));
-            }
+            entries.push(ListEntry::Overrides);
         }
         let key = style.name.to_lowercase();
-        for child in v
-            .styles
-            .iter()
-            .filter(listed)
-            .filter(|c| parent_of(&c.name).as_deref() == Some(key.as_str()))
-        {
-            let selected = child.name == v.selected && !d.overrides_selected;
-            let label = family_member(&child.name).map(|(_, l)| l).unwrap_or_default();
-            let child_name = child.name.clone();
-            rows.push(
-                mouse_area(list_cell(text(label).size(11).into(), selected, 18.0))
-                    .on_press(msg(DsMsg::Select(child_name.clone())))
-                    .on_right_press(msg(DsMsg::Context(Some(child_name.clone()))))
+        entries.extend(
+            v.styles
+                .iter()
+                .filter(listed)
+                .filter(|c| parent_of(&c.name).as_deref() == Some(key.as_str()))
+                .map(ListEntry::Member),
+        );
+    }
+    entries
+}
+
+/// The names of the entries that the list shows, in its order, the overrides
+/// entry as [`OVERRIDES`], and the place of the selected one.
+pub fn list_names(v: &View<'_>) -> (Vec<String>, Option<usize>) {
+    let names: Vec<String> = list_entries(v)
+        .into_iter()
+        .map(|entry| match entry {
+            ListEntry::Style(style) | ListEntry::Member(style) => style.name.clone(),
+            ListEntry::Overrides => OVERRIDES.to_string(),
+        })
+        .collect();
+    let selected = if v.dialog.overrides_selected {
+        OVERRIDES
+    } else {
+        v.selected
+    };
+    let at = names.iter().position(|name| name == selected);
+    (names, at)
+}
+
+/// The style list: family members under their parent, the current style's
+/// overrides first among them, and the list filters below.
+fn style_list_pane<'a>(v: &View<'a>) -> Element<'a, Message> {
+    let d = v.dialog;
+    let mut rows: Vec<Element<'a, Message>> = Vec::new();
+    for entry in list_entries(v) {
+        match entry {
+            ListEntry::Style(style) => {
+                let selected = style.name == v.selected && !d.overrides_selected;
+                let line = row![
+                    if style.annotative {
+                        annotative_icon(selected)
+                    } else {
+                        Space::new().width(12).into()
+                    },
+                    entry_caption(d, &style.name, style.name.clone()),
+                ]
+                .spacing(6)
+                .align_y(iced::Center);
+                let name = style.name.clone();
+                rows.push(
+                    mouse_area(list_cell(line.into(), selected, 0.0))
+                        .on_press(msg(DsMsg::Select(name.clone())))
+                        .on_right_press(msg(DsMsg::Context(Some(name.clone()))))
+                        .on_double_click(msg(DsMsg::RenameStart(name.clone())))
+                        .into(),
+                );
+                if d.context.as_deref() == Some(style.name.as_str()) {
+                    rows.push(context_actions(vec![
+                        (
+                            tr!("dim-style", "set-current"),
+                            Some(msg(DsMsg::SetCurrent)),
+                        ),
+                        (
+                            tr!("dim-style", "rename"),
+                            Some(msg(DsMsg::RenameStart(name.clone()))),
+                        ),
+                        (
+                            tr!("dim-style", "delete"),
+                            Some(msg(DsMsg::Delete(name.clone()))),
+                        ),
+                    ]));
+                }
+            }
+            ListEntry::Overrides => {
+                let on = d.overrides_selected;
+                rows.push(
+                    mouse_area(list_cell(
+                        entry_caption(d, OVERRIDES, tr!("dim-style", "style-overrides")),
+                        on,
+                        18.0,
+                    ))
+                    .on_press(msg(DsMsg::SelectOverrides))
+                    .on_right_press(msg(DsMsg::Context(Some(OVERRIDES.to_string()))))
+                    .on_double_click(msg(DsMsg::RenameStart(OVERRIDES.to_string())))
                     .into(),
-            );
-            if d.context.as_deref() == Some(child.name.as_str()) {
-                rows.push(context_actions(vec![
-                    (tr!("dim-style", "set-current"), None),
-                    (tr!("dim-style", "rename"), None),
-                    (tr!("dim-style", "delete"), Some(msg(DsMsg::Delete(child_name)))),
-                ]));
+                );
+                if d.context.as_deref() == Some(OVERRIDES) {
+                    rows.push(context_actions(vec![
+                        (tr!("dim-style", "set-current"), None),
+                        (
+                            tr!("dim-style", "rename"),
+                            Some(msg(DsMsg::RenameStart(OVERRIDES.to_string()))),
+                        ),
+                        (
+                            tr!("dim-style", "delete"),
+                            Some(msg(DsMsg::Delete(OVERRIDES.to_string()))),
+                        ),
+                        (
+                            tr!("dim-style", "save-to-current"),
+                            Some(msg(DsMsg::SaveOverrides)),
+                        ),
+                    ]));
+                }
+            }
+            ListEntry::Member(child) => {
+                let selected = child.name == v.selected && !d.overrides_selected;
+                let label = family_member(&child.name)
+                    .map(|(_, l)| l)
+                    .unwrap_or_default();
+                let child_name = child.name.clone();
+                rows.push(
+                    mouse_area(list_cell(text(label).size(11).into(), selected, 18.0))
+                        .on_press(msg(DsMsg::Select(child_name.clone())))
+                        .on_right_press(msg(DsMsg::Context(Some(child_name.clone()))))
+                        .into(),
+                );
+                if d.context.as_deref() == Some(child.name.as_str()) {
+                    rows.push(context_actions(vec![
+                        (tr!("dim-style", "set-current"), None),
+                        (tr!("dim-style", "rename"), None),
+                        (
+                            tr!("dim-style", "delete"),
+                            Some(msg(DsMsg::Delete(child_name))),
+                        ),
+                    ]));
+                }
             }
         }
     }
-    let list = container(scrollable(column(rows).spacing(1)).height(Fill))
+    let list = crate::ui::style::style_manager::keyed_list(
+        scrollable(column(rows).spacing(1)).height(Fill),
+        crate::ui::messages::ModalKind::DimStyle,
+    );
+    let list = container(list)
         .style(|theme: &Theme| {
             let palette = theme.palette();
             container::Style {
@@ -927,6 +995,7 @@ fn editor_window<'a>(v: &View<'a>, sizing: crate::ui::modal::ModalSizing) -> Ele
             (tr!("dim-style", "compare").into(), Some(msg(DsMsg::Compare))),
         ],
         list_title: None,
+        count_label: None,
         editor,
     })
 }
@@ -940,15 +1009,7 @@ fn create_card<'a>(draft: &'a CreateDraft, v: &View<'a>) -> Element<'a, Message>
         .filter(|s| !s.xref && family_member(&s.name).is_none())
         .map(|s| s.name.clone())
         .collect();
-    // A style for one kind of dimension takes its start style's name.
-    let name = text_input("", &draft.name)
-        .id(iced::widget::Id::new("ds-new-name"))
-        .on_input_maybe((draft.use_for == 0).then_some(|value| msg(DsMsg::CreateName(value))))
-        .on_submit(msg(DsMsg::CreateContinue))
-        .size(12)
-        .padding([5, 8])
-        .style(input_style)
-        .width(Fill);
+    let name = new_name_field(draft);
     let start = crate::ui::dropdown_list::pick_list(
         Some(draft.start_with.clone()),
         starts,
@@ -1011,6 +1072,20 @@ fn create_card<'a>(draft: &'a CreateDraft, v: &View<'a>) -> Element<'a, Message>
     ]
     .spacing(10);
     panel(body.into(), 440.0)
+}
+
+/// The New Style name field. A style for one kind of dimension takes its
+/// start style's name, so the field cannot be edited and Tab passes it.
+fn new_name_field(draft: &CreateDraft) -> Element<'_, Message> {
+    text_input("", &draft.name)
+        .id(iced::widget::Id::new("ds-new-name"))
+        .on_input_maybe((draft.use_for == 0).then_some(|value| msg(DsMsg::CreateName(value))))
+        .on_submit(msg(DsMsg::CreateContinue))
+        .size(12)
+        .padding([5, 8])
+        .style(input_style)
+        .width(Fill)
+        .into()
 }
 
 /// The short label a family member made by Use for goes by.
@@ -2405,7 +2480,9 @@ impl canvas::Program<Message> for DimPreview {
         let mut frame = canvas::Frame::new(renderer, bounds.size());
         let s = &self.style;
         let ink = theme.palette().background.base.text;
-        let object = Color::from_rgb8(0xC8, 0x9B, 0x3C);
+        // The sample parts take the theme's accent, so they read apart from
+        // the dimension, extension and text colours the style sets.
+        let object = theme.palette().primary.base.color.scale_alpha(0.75);
         let dim_color = aci_rgb(s.dimclrd, s.dimclrd_true_color, ink);
         let ext_color = aci_rgb(s.dimclre, s.dimclre_true_color, ink);
         let text_color = aci_rgb(s.dimclrt, s.dimclrt_true_color, ink);
@@ -2629,28 +2706,30 @@ impl canvas::Program<Message> for DimPreview {
         for (cell_index, sample) in samples.iter().enumerate() {
             let at = |x: f32, y: f32| at(cell_index, x, y);
             match sample {
-                // Linear: a block, its top edge dimensioned.
+                // Linear: a plate with a hole, its lower edge dimensioned
+                // underneath.
                 0 => {
-                    let (a, b, c, d) = (at(7.0, 6.0), at(27.0, 6.0), at(27.0, 16.0), at(7.0, 16.0));
+                    let (a, b, c, d) = (at(6.0, 9.0), at(28.0, 9.0), at(28.0, 19.0), at(6.0, 19.0));
                     for (from, to) in [(a, b), (b, c), (c, d), (d, a)] {
                         line(&mut frame, from, to);
                     }
-                    linear(&mut frame, d, c, (0.0, 1.0), 5.0, &t.horizontal);
+                    frame.stroke(&canvas::Path::circle(at(17.0, 14.0), 2.5 * k * px), thin(object));
+                    linear(&mut frame, a, b, (0.0, -1.0), 5.0, &t.horizontal);
                 }
-                // Aligned: a slanted edge, dimensioned on its upper side.
+                // Aligned: a falling edge, dimensioned on its upper side.
                 1 => {
-                    let (a, b) = (at(8.0, 6.0), at(26.0, 18.0));
+                    let (a, b) = (at(8.0, 22.0), at(26.0, 8.0));
                     line(&mut frame, a, b);
-                    let len = (18.0_f32 * 18.0 + 12.0 * 12.0).sqrt();
-                    linear(&mut frame, a, b, (-12.0 / len, 18.0 / len), 5.0, &t.aligned);
+                    let len = (18.0_f32 * 18.0 + 14.0 * 14.0).sqrt();
+                    linear(&mut frame, a, b, (14.0 / len, 18.0 / len), 5.0, &t.aligned);
                 }
-                // Radius: a circle, the leader from its centre through the
-                // edge, the text at the leader's end.
+                // Radius: a circle, the leader from its centre rising through
+                // the edge, the text at the leader's end.
                 2 => {
-                    let c = at(13.0, 12.0);
-                    let r = 7.5 * k * px;
+                    let c = at(12.0, 12.0);
+                    let r = 8.0 * k * px;
                     frame.stroke(&canvas::Path::circle(c, r), thin(object));
-                    let dir = (std::f32::consts::FRAC_1_SQRT_2, -std::f32::consts::FRAC_1_SQRT_2);
+                    let dir = (30.0_f32.to_radians().cos(), -30.0_f32.to_radians().sin());
                     let edge = Point::new(c.x + dir.0 * r, c.y + dir.1 * r);
                     let reach = r + 6.0 * k * px;
                     let out = Point::new(c.x + dir.0 * reach, c.y + dir.1 * reach);
@@ -2667,13 +2746,13 @@ impl canvas::Program<Message> for DimPreview {
                 }
                 // Angular: two edges from a corner, the arc between them.
                 _ => {
-                    let v0 = at(7.0, 6.0);
-                    let (a1, a2) = (0.0_f32, 60.0_f32.to_radians());
-                    let arm = 21.0 * k * px;
+                    let v0 = at(6.0, 7.0);
+                    let (a1, a2) = (0.0_f32, 45.0_f32.to_radians());
+                    let arm = 22.0 * k * px;
                     for angle in [a1, a2] {
                         line(&mut frame, v0, Point::new(v0.x + arm * angle.cos(), v0.y - arm * angle.sin()));
                     }
-                    let ar = 14.0 * k * px;
+                    let ar = 15.0 * k * px;
                     frame.stroke(
                         &canvas::Path::new(|p| {
                             p.arc(canvas::path::Arc {
@@ -2865,3 +2944,7 @@ pub fn ds_toggle(e: &mut Edit, field: &str, on: bool) {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "dimstyle_tab_tests.rs"]
+mod dimstyle_tab_tests;

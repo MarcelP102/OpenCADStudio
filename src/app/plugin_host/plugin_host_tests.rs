@@ -75,6 +75,136 @@ fn linetype_operations_follow_the_shared_rules() {
     assert_eq!(insert.attributes[0].common.linetype, "Rails");
 }
 
+/// Saves the drawing as DXF, opens the file in a new app and returns the
+/// stored size of the paper of layout `name`.
+fn reopened_paper(app: &mut OpenCADStudio, name: &str) -> (f64, f64) {
+    use document::objects::ObjectType;
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let path = dir.path().join("page.dxf").to_string_lossy().to_string();
+    let saved = app.automation_op(&serde_json::json!({"op":"save","path":path}).to_string());
+    assert_eq!(saved["ok"], true, "the save reported success: {saved}");
+    let mut reopened = OpenCADStudio::new_for_test();
+    let opened = reopened.automation_op(&serde_json::json!({"op":"open","path":path}).to_string());
+    assert_eq!(opened["ok"], true, "the open reported success: {opened}");
+    let i = reopened.active_tab;
+    reopened.tabs[i]
+        .scene
+        .session
+        .document
+        .objects
+        .values()
+        .find_map(|object| match object {
+            ObjectType::Layout(layout) if layout.name == name => {
+                Some((layout.paper_width, layout.paper_height))
+            }
+            _ => None,
+        })
+        .expect("the layout is in the file")
+}
+
+/// A page set by a plugin on a layout that was never opened is the layout's
+/// page from then on: the save does not write the layout back as unopened.
+#[test]
+fn plugin_page_setup_of_an_unopened_layout_survives_a_save() {
+    use ocs_plugin_api::host::TableOperation as Op;
+    let mut app = OpenCADStudio::new_for_test();
+    let _ = app.automation_op(r#"{"op":"new"}"#);
+    let tab = app.active_tab;
+    assert!(app.tabs[tab].scene.layout_setup.unopened_layouts.contains("Layout1"));
+    let mut host = HostSession::new(&mut app, tab);
+    host.layout_operation(Op::LayoutSetPage {
+        name: "Layout1".to_owned(),
+        paper_size: Some([123.0, 77.0]),
+        rotation: None,
+        scale: None,
+    })
+    .unwrap();
+    drop(host);
+    assert_eq!(reopened_paper(&mut app, "Layout1"), (123.0, 77.0), "LayoutSetPage");
+
+    let mut app = OpenCADStudio::new_for_test();
+    let _ = app.automation_op(r#"{"op":"new"}"#);
+    let tab = app.active_tab;
+    let mut host = HostSession::new(&mut app, tab);
+    host.layout_operation(Op::LayoutSetPlotSettings {
+        name: "Layout1".to_owned(),
+        texts: Vec::new(),
+        reals: vec![(44, 123.0), (45, 77.0)],
+        ints: Vec::new(),
+    })
+    .unwrap();
+    drop(host);
+    assert_eq!(reopened_paper(&mut app, "Layout1"), (123.0, 77.0), "LayoutSetPlotSettings");
+}
+
+/// A layout read from a DXF file keeps the plot settings groups it was read
+/// with, and the writer repeats them for as long as the layout holds them.
+#[test]
+fn plugin_page_setup_of_a_layout_read_from_dxf_survives_a_dxf_save() {
+    use document::objects::ObjectType;
+    use ocs_plugin_api::host::TableOperation as Op;
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    let file = |name: &str| dir.path().join(name).to_string_lossy().to_string();
+    let save = |app: &mut OpenCADStudio, path: &str| {
+        let saved = app.automation_op(&serde_json::json!({"op":"save","path":path}).to_string());
+        assert_eq!(saved["ok"], true, "the save reported success: {saved}");
+    };
+    let open = |path: &str| {
+        let mut app = OpenCADStudio::new_for_test();
+        let opened = app.automation_op(&serde_json::json!({"op":"open","path":path}).to_string());
+        assert_eq!(opened["ok"], true, "the open reported success: {opened}");
+        app
+    };
+    let sheet = |app: &OpenCADStudio| {
+        app.tabs[app.active_tab]
+            .scene
+            .session
+            .document
+            .objects
+            .values()
+            .find_map(|object| match object {
+                ObjectType::Layout(layout) if !layout.name.eq_ignore_ascii_case("Model") => {
+                    Some(layout.clone())
+                }
+                _ => None,
+            })
+            .expect("a paper-space layout")
+    };
+    let mut app = OpenCADStudio::new_for_test();
+    let _ = app.automation_op(r#"{"op":"new"}"#);
+    let name = sheet(&app).name.clone();
+    // Opening the layout gives it a page setup, so the file has one to repeat.
+    let tab = app.active_tab;
+    HostSession::new(&mut app, tab)
+        .layout_operation(Op::LayoutSetCurrent { name: name.clone() })
+        .unwrap();
+    save(&mut app, &file("first.dxf"));
+
+    let mut app = open(&file("first.dxf"));
+    let tab = app.active_tab;
+    let mut host = HostSession::new(&mut app, tab);
+    host.layout_operation(Op::LayoutSetPage {
+        name: name.clone(),
+        paper_size: Some([123.0, 77.0]),
+        rotation: None,
+        scale: None,
+    })
+    .unwrap();
+    host.layout_operation(Op::LayoutSetPlotSettings {
+        name,
+        texts: vec![(7, "shop.ctb".to_owned())],
+        reals: Vec::new(),
+        ints: Vec::new(),
+    })
+    .unwrap();
+    drop(host);
+    save(&mut app, &file("second.dxf"));
+
+    let reopened = sheet(&open(&file("second.dxf")));
+    assert_eq!((reopened.paper_width, reopened.paper_height), (123.0, 77.0));
+    assert_eq!(reopened.plot_style_sheet, "shop.ctb");
+}
+
 /// A layout a plugin creates, renames or deletes shows in the layout tab
 /// bar at once, as one made from the tab bar does.
 #[test]
@@ -702,6 +832,21 @@ mod host_tables;
 
 mod staged_entity_lifecycle;
 
+/// Whether a digest matches the expected one, field by field (separated by
+/// spaces). An expected field `name*` matches any field that starts with
+/// `name`: a value the reader measures with the fonts the machine has.
+fn digest_matches(actual: &str, expected: &str) -> bool {
+    let (actual, expected): (Vec<&str>, Vec<&str>) =
+        (actual.split(' ').collect(), expected.split(' ').collect());
+    actual.len() == expected.len()
+        && actual.iter().zip(&expected).all(|(actual, expected)| {
+            actual == expected
+                || expected
+                    .strip_suffix('*')
+                    .is_some_and(|name| actual.starts_with(name))
+        })
+}
+
 /// One scripted lifecycle shared by the mesh kinds: create, edit,
 /// reject, save/reopen both formats, re-edit, delete, undo/redo.
 struct MeshCase {
@@ -716,6 +861,7 @@ struct MeshCase {
     expect_reedited: &'static str,
     /// Digest a DXF reopen yields when the engine loses a field (empty:
     /// same as DWG). A canary that fails once the engine round-trips it.
+    /// A field written `name*` matches any value (see [`digest_matches`]).
     expect_edited_dxf: &'static str,
     expect_reedited_dxf: &'static str,
     /// Same idea for DWG (empty: same as the in-session digest).
@@ -879,6 +1025,11 @@ fn run_mesh_lifecycle(case: &MeshCase) {
         create_script = create_script.replace("DEFHANDLE", &handle.value().to_string());
     }
     run_script(&mut host, "create", &create_script);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let task = host.app.take_plugin_embed_picture_tasks();
+        let _ = host.app.drive_headless_task(task);
+    }
     let handle = host
         .document()
         .entities()
@@ -983,7 +1134,7 @@ fn run_mesh_lifecycle(case: &MeshCase) {
             case.expect_edited
         };
         match document.get_entity(handle) {
-            Some(entity) if (case.digest)(entity) == expected_digest => {}
+            Some(entity) if digest_matches(&(case.digest)(entity), expected_digest) => {}
             Some(entity) => gaps.push(format!("{format}: {}", (case.digest)(entity))),
             None => gaps.push(format!("{format}: entity missing")),
         }
@@ -1015,10 +1166,10 @@ fn run_mesh_lifecycle(case: &MeshCase) {
         } else {
             case.expect_reedited
         };
-        assert_eq!(
-            (case.digest)(reopened.get_entity(handle).unwrap()),
-            expected_digest,
-            "{name}"
+        let digest = (case.digest)(reopened.get_entity(handle).unwrap());
+        assert!(
+            digest_matches(&digest, expected_digest),
+            "{name}: {digest} != {expected_digest}"
         );
     }
 
@@ -1664,6 +1815,9 @@ fn staged_python_light_lifecycle_over_real_ipc() {
 
 mod audit_entity_lifecycle;
 
+#[cfg(not(target_arch = "wasm32"))]
+mod embed_picture;
+
 mod kernel_boolean_audits;
 
 #[test]
@@ -1734,6 +1888,10 @@ fn audit_python_ole2frame_creation_rules_over_real_ipc() {
     dispatch(&mut host, &embed(&png, ", layer='PICTURES'"));
     dispatch(&mut host, &embed(&jpeg, ""));
     dispatch(&mut host, &embed(&tiff, ""));
+    {
+        let task = host.app.take_plugin_embed_picture_tasks();
+        host.app.drive_headless_task(task).unwrap();
+    }
     assert_eq!(frames(&host), 3, "{}", last(&host));
     assert_eq!(
         picture_len(&host, 0),
@@ -1778,12 +1936,11 @@ fn audit_python_ole2frame_creation_rules_over_real_ipc() {
         "origin is the bottom-left corner"
     );
 
-    // V: refusals change nothing and record no undo step.
+    // V: synchronous argument/creation refusals change nothing and record no undo step;
+    // unreadable picture files fail asynchronously on the worker, reporting on the command line.
     let undo = host.app.tabs[0].history.undo_stack.len();
     let missing = dir.join("ocs_ole_rules_missing.png");
     for (command, message) in [
-            (embed(&missing, ""), "cannot read the picture"),
-            (embed(&text, ""), "cannot read the picture"),
             (embed(&png, ", layer=''").replace("width=16", "width=16"), "layer name is empty"),
             (embed(&png, "").replace("width=16", "width=0"), "must be finite and greater than zero"),
             (embed(&png, "").replace("origin=(1, 2, 3)", "origin=(float('nan'), 0, 0)"), "must be finite"),
@@ -1799,6 +1956,16 @@ fn audit_python_ole2frame_creation_rules_over_real_ipc() {
         undo,
         "refusals record no undo step"
     );
+    for (command, message) in [
+        (embed(&missing, ""), "cannot read the picture"),
+        (embed(&text, ""), "cannot read the picture"),
+    ] {
+        dispatch(&mut host, &format!("PY_EVAL {}", command.trim_start_matches("PY_EVAL ")));
+        let task = host.app.take_plugin_embed_picture_tasks();
+        host.app.drive_headless_task(task).unwrap();
+        assert!(last(&host).contains(message), "{command}: {}", last(&host));
+    }
+    assert_eq!(frames(&host), 5);
     for file in [&png, &jpeg, &tiff, &text] {
         let _ = std::fs::remove_file(file);
     }
@@ -4126,6 +4293,7 @@ fn shared_document_view_read_then_write_xdata_roundtrip() {
     assert!(matches!(got.values[0], XDataValue::Integer32(123)));
 }
 
+mod civil_create;
 mod layer_management;
 
 #[test]
@@ -5437,43 +5605,6 @@ fn script_command_bypasses_are_blocked() {
         app.command_line.error_revision > before_errors,
         "handle_script from PLUGIN must respect SCRIPTCOMMANDS = 0"
     );
-}
-
-#[test]
-fn embed_picture_rejects_paths_outside_allowed_roots_and_escaping_symlinks() {
-    use ocs_plugin_api::host::SolidOperation;
-
-    let mut app = OpenCADStudio::new_for_test();
-    app.tabs[0].is_start = false;
-
-    // 1x1 PNG bytes inside temp_dir should still be allowed by EmbedPicture checks
-    // (or fail in decoder cleanly inside temp_dir).
-    let mut host = HostSession::new(&mut app, 0);
-    let outside_res = host.solid_operation(SolidOperation::EmbedPicture {
-        path: "/etc/passwd".to_owned(),
-        origin: [0.0, 0.0, 0.0],
-        width: 10.0,
-        layer: None,
-    });
-    assert!(outside_res.is_err());
-
-    #[cfg(unix)]
-    {
-        let link_path = std::env::temp_dir().join(format!(
-            "ocs_embed_escape_{}.png",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_file(&link_path);
-        std::os::unix::fs::symlink("/etc/passwd", &link_path).unwrap();
-        let sym_res = host.solid_operation(SolidOperation::EmbedPicture {
-            path: link_path.to_string_lossy().into_owned(),
-            origin: [0.0, 0.0, 0.0],
-            width: 10.0,
-            layer: None,
-        });
-        let _ = std::fs::remove_file(&link_path);
-        assert!(sym_res.is_err());
-    }
 }
 
 #[test]
@@ -7633,8 +7764,8 @@ fn op_invoke_entity_create_refuses_bad_field_keys_and_an_all_refused_request() {
                         r#""/civil/glyph":"x"}}"#,
                     ),
                 ),
-                item(2, r#"{"kind":"cogo_point","params":{"/common/layer":"Walls"}}"#),
-                item(3, r#"{"kind":"cogo_point","params":{"/civil/name":"P1"}}"#),
+                item(2, r#"{"kind":"cogo_point","params":{"/civil/position":[0,0,null],"/common/layer":"Walls"}}"#),
+                item(3, r#"{"kind":"cogo_point","params":{"/civil/position":[0,0,null],"/civil/name":"   "}}"#),
                 item(4, r#"{"kind":"cogo_point","params":{"/common/handle":"1F"}}"#),
                 item(5, r#"{"kind":"alignment","params":{}}"#),
                 item(6, r#"{"kind":"tin_surface","params":{"/civil/name":""}}"#),
@@ -7677,9 +7808,9 @@ fn op_invoke_entity_create_refuses_bad_field_keys_and_an_all_refused_request() {
     assert_eq!(errors(0)[0].path, "/from_entity");
     assert_eq!(errors(1)[0].code, "UnknownField");
     assert_eq!(errors(1)[0].path, "/civil/glyph");
-    assert_eq!(errors(2)[0].code, "NotServedByCreate");
+    assert_eq!(errors(2)[0].code, "UnknownLayer");
     assert_eq!(errors(2)[0].path, "/common/layer");
-    assert_eq!(errors(3)[0].code, "NotServedByCreate");
+    assert_eq!(errors(3)[0].code, "InvalidValue");
     assert_eq!(errors(3)[0].path, "/civil/name");
     // A given handle carries the boundary's own code.
     assert_eq!(errors(4)[0].code, "HostAssignedField");
@@ -12656,4 +12787,93 @@ fn plugin_stage_teardown_on_the_deadline_and_at_plugin_death() {
         before,
         "teardown changes nothing persisted"
     );
+}
+
+/// LISP `(command ...)` lines as the plugin sends them: a quoted word is one
+/// answer, spaces and all, and -HATCH and -GROUP take their answers in the
+/// order routines write them (#5220, #5221, #5222).
+#[test]
+fn command_lines_keep_quoted_words_and_drive_dash_hatch_and_dash_group() {
+    use document::objects::ObjectType;
+    let mut app = OpenCADStudio::new_for_test();
+    app.tabs[0].is_start = false;
+    let mut host = HostSession::new(&mut app, 0);
+    assert!(host.execute_command("PLINE 0,0 10,0 10,10 0,10 C\n"));
+    let square = host
+        .document()
+        .entities()
+        .last()
+        .map(|entity| entity.common().handle.value())
+        .expect("the square");
+
+    assert!(host.execute_command(&format!(
+        "-HATCH _P ANSI38 1 0 _S 0x{square:X} ENTER ENTER"
+    )));
+    let hatches = host
+        .document()
+        .entities()
+        .filter(|entity| matches!(entity, document::EntityType::Hatch(_)))
+        .count();
+    assert_eq!(hatches, 1, "-HATCH made no hatch: {:?}", host.app.command_line.last_error);
+    assert!(host.app.tabs[0].active_cmd.is_none());
+
+    // The whole line at once, and the answers after the command started.
+    assert!(host.execute_command(&format!(
+        "-GROUP _C \"Beam 1\" \"Top bars\" 0x{square:X} ENTER"
+    )));
+    assert!(host.execute_command("-GROUP"));
+    assert!(host.execute_command(&format!("_C * \"\" 0x{square:X} ENTER")));
+    let groups: Vec<(String, String, bool, usize)> = host
+        .document()
+        .objects
+        .values()
+        .filter_map(|object| match object {
+            ObjectType::Group(group) => Some((
+                group.name.clone(),
+                group.description.clone(),
+                group.unnamed,
+                group.entities.len(),
+            )),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        groups.contains(&("Beam 1".to_string(), "Top bars".to_string(), false, 1)),
+        "{groups:?}"
+    );
+    assert!(
+        groups.iter().any(|(name, _, unnamed, count)| name.starts_with("*A") && *unnamed && *count == 1),
+        "{groups:?}"
+    );
+
+    assert!(host.execute_command("-GROUP _REN \"Beam 1\" \"Beam A\"\n"));
+    assert!(host.document().objects.values().any(
+        |object| matches!(object, ObjectType::Group(group) if group.name == "Beam A")
+    ));
+}
+
+/// The drawing's file variables, a drawing never saved being in the
+/// Documents folder (#5223).
+#[test]
+fn drawing_file_variables_of_an_unsaved_drawing() {
+    use ocs_plugin_api::host::HostSettingValue;
+    let mut app = OpenCADStudio::new_for_test();
+    app.tabs[0].is_start = false;
+    let host = HostSession::new(&mut app, 0);
+    assert!(matches!(
+        host.system_variable("DWGPREFIX"),
+        Some(HostSettingValue::Text(prefix)) if prefix.ends_with(std::path::MAIN_SEPARATOR)
+    ));
+    assert!(matches!(
+        host.system_variable("DWGNAME"),
+        Some(HostSettingValue::Text(name)) if name == "Drawing1.dwg"
+    ));
+    assert!(matches!(
+        host.system_variable("DWGTITLED"),
+        Some(HostSettingValue::Number(n)) if n == 0.0
+    ));
+    assert!(matches!(
+        host.system_variable("PRODUCT"),
+        Some(HostSettingValue::Text(name)) if name == "OpenCAD Studio"
+    ));
 }

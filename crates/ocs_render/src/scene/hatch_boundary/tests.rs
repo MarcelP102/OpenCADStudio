@@ -428,6 +428,177 @@ fn island_style_keeps_loops_by_their_flags() {
     }
 }
 
+// A text box (path flag bit 3, stored as four lines) inside the hatch leaves
+// its text clear, as an island does. One across the boundary, outside it,
+// around an island or over an earlier box cuts nothing and never fills on
+// its own; the Ignore style hatches over text too. Outer 100 x 20 = 2000.
+#[test]
+fn a_text_box_inside_the_area_is_a_hole() {
+    use document::entities::HatchStyleType::{Ignore, Outer};
+    let text = |a: [f64; 2], b: [f64; 2]| {
+        let corners = [a, [b[0], a[1]], b, [a[0], b[1]]];
+        let mut path = BoundaryPath::new();
+        for i in 0..4 {
+            let (p, q) = (corners[i], corners[(i + 1) % 4]);
+            path.add_edge(BoundaryEdge::Line(LineEdge {
+                start: Vector2::new(p[0], p[1]),
+                end: Vector2::new(q[0], q[1]),
+            }));
+        }
+        path.flags = BoundaryPathFlags::from_bits(8 | 16);
+        path
+    };
+    let outer = || {
+        let mut path = rectangle([0.0, 0.0], [100.0, 20.0], [0.0; 2]);
+        path.flags = BoundaryPathFlags::from_bits(7);
+        path
+    };
+    let island = || {
+        let mut path = rectangle([15.0, 8.0], [20.0, 12.0], [0.0; 2]);
+        path.flags = BoundaryPathFlags::from_bits(16);
+        path
+    };
+    let area = |style, solid: bool, paths: Vec<BoundaryPath>| {
+        let mut hatch = Hatch::new();
+        hatch.is_solid = solid;
+        hatch.style = style;
+        hatch.paths = paths;
+        Scene::hatch_model_from_dxf(&hatch, [1.0; 4]).map_or(0.0, |model| filled_area(&model))
+    };
+    let box_a = || text([10.0, 5.0], [30.0, 15.0]);
+    let cases = [
+        ("inside", area(Outer, true, vec![outer(), box_a()]), 1800.0),
+        (
+            "two inside",
+            area(Outer, true, vec![outer(), box_a(), text([50.0, 5.0], [60.0, 15.0])]),
+            1700.0,
+        ),
+        ("pattern hatch", area(Outer, false, vec![outer(), box_a()]), 1800.0),
+        ("across the edge", area(Outer, true, vec![outer(), text([90.0, 5.0], [110.0, 15.0])]), 2000.0),
+        ("outside", area(Outer, true, vec![outer(), text([200.0, 5.0], [220.0, 15.0])]), 2000.0),
+        ("around an island", area(Outer, true, vec![outer(), island(), box_a()]), 1980.0),
+        (
+            "over an earlier box",
+            area(Outer, true, vec![outer(), box_a(), text([20.0, 5.0], [40.0, 15.0])]),
+            1800.0,
+        ),
+        ("ignore style", area(Ignore, true, vec![outer(), box_a()]), 2000.0),
+    ];
+    for (name, area, expected) in cases {
+        assert!(
+            (area - expected).abs() < 1e-3,
+            "{name}: {area}, expected {expected}"
+        );
+    }
+}
+
+// A loop flagged not closed whose edges do not run end to end (a jump back,
+// a zero-length edge) is left out of a pattern hatch, as of a fill: closing
+// it by force cut a sliver out of the fill. A loop with the flag whose edges
+// do close still counts (#2549). Outer 100 x 20 = 2000.
+#[test]
+fn a_pattern_hatch_leaves_out_a_loop_flagged_not_closed_that_is_open() {
+    use document::entities::HatchStyleType::Outer;
+    let lines = |segments: &[([f64; 2], [f64; 2])], bits: u32| {
+        let mut path = BoundaryPath::new();
+        for &(p, q) in segments {
+            path.add_edge(BoundaryEdge::Line(LineEdge {
+                start: Vector2::new(p[0], p[1]),
+                end: Vector2::new(q[0], q[1]),
+            }));
+        }
+        path.flags = BoundaryPathFlags::from_bits(bits);
+        path
+    };
+    let outer = || {
+        let mut path = rectangle([0.0, 0.0], [100.0, 20.0], [0.0; 2]);
+        path.flags = BoundaryPathFlags::from_bits(1);
+        path
+    };
+    let area = |paths: Vec<BoundaryPath>| {
+        let mut hatch = Hatch::new();
+        hatch.is_solid = false;
+        hatch.pattern.name = "ANSI31".into();
+        hatch.style = Outer;
+        hatch.paths = paths;
+        Scene::hatch_model_from_dxf(&hatch, [1.0; 4]).map_or(0.0, |model| filled_area(&model))
+    };
+    // Out along the top and back, then down the left side: closed by force
+    // it is the triangle (40, 21), (-1, 21), (-1, 5) over the top-left corner.
+    let (p, q, r) = ([-1.0, 21.0], [40.0, 21.0], [-1.0, 5.0]);
+    let remnant = lines(&[(p, q), (q, q), (q, p), (p, r)], 33);
+    let square = lines(
+        &[
+            ([10.0, 5.0], [20.0, 5.0]),
+            ([20.0, 5.0], [20.0, 15.0]),
+            ([20.0, 15.0], [10.0, 15.0]),
+            ([10.0, 15.0], [10.0, 5.0]),
+        ],
+        33,
+    );
+    let cases = [
+        ("open remnant", area(vec![outer(), remnant]), 2000.0),
+        ("closed lines", area(vec![outer(), square]), 1900.0),
+    ];
+    for (name, area, expected) in cases {
+        assert!(
+            (area - expected).abs() < 1e-3,
+            "{name}: {area}, expected {expected}"
+        );
+    }
+}
+
+// A stored pattern far from its base point keeps its lines where the base
+// point and the offset put them, at any angle: ANSI31 at scale 1500 (45°,
+// 4762.5 apart) and a dashed family at 30°, on a fill near (-800000, 640000).
+#[test]
+fn a_far_pattern_keeps_its_lines_in_place() {
+    use crate::scene::model::hatch_model::HatchPattern;
+    use document::entities::hatch::HatchPatternLine;
+    let check = |angle_deg: f64, along: f64, across: f64, dashes: Vec<f64>| {
+        let angle = angle_deg.to_radians();
+        let (dir, normal) = ([angle.cos(), angle.sin()], [-angle.sin(), angle.cos()]);
+        let offset = [
+            along * dir[0] + across * normal[0],
+            along * dir[1] + across * normal[1],
+        ];
+        let period: f64 = dashes.iter().map(|d| d.abs()).sum();
+        let mut hatch = Hatch::new();
+        hatch.is_solid = false;
+        hatch.pattern.name = "STORED".into();
+        hatch.pattern.lines = vec![HatchPatternLine {
+            angle,
+            base_point: Vector2::new(0.0, 0.0),
+            offset: Vector2::new(offset[0], offset[1]),
+            dash_lengths: dashes,
+        }];
+        let mut path = rectangle([-800000.0, 640000.0], [-760000.0, 642000.0], [0.0; 2]);
+        path.flags = BoundaryPathFlags::from_bits(1);
+        hatch.paths = vec![path];
+        let model = Scene::hatch_model_from_dxf(&hatch, [1.0; 4]).unwrap();
+        let anchor = model.pattern_anchor();
+        let HatchPattern::Pattern(families) = &model.pattern else {
+            panic!("a pattern");
+        };
+        let q = [
+            anchor[0] + families[0].x0 as f64,
+            anchor[1] + families[0].y0 as f64,
+        ];
+        // Whole lines across from the base point.
+        let n = (q[0] * normal[0] + q[1] * normal[1]) / across;
+        assert!((n - n.round()).abs() < 1e-3, "{angle_deg}°: {n} lines across");
+        if period > 0.0 {
+            // And whole dash periods along that line.
+            let on_line = [q[0] - n.round() * offset[0], q[1] - n.round() * offset[1]];
+            let t = (on_line[0] * dir[0] + on_line[1] * dir[1]) / period;
+            assert!((t - t.round()).abs() < 1e-3, "{angle_deg}°: {t} periods along");
+        }
+    };
+    check(45.0, 0.0, 4762.5, vec![]);
+    check(30.0, 10.0, 40.0, vec![30.0, -20.0]);
+    check(0.0, 0.0, 3.175, vec![]);
+}
+
 // With no loop flagged the way the style needs, nesting depth picks the loops
 // as before: Ignore the outermost, Outer the outermost and the next.
 #[test]
@@ -597,4 +768,50 @@ fn associative_refresh_keeps_the_format_flag_with_the_rederived_contents() {
         assert!(polyline.vertices.len() >= 3, "the loop must keep its shape");
         assert!(polyline.is_closed, "re-derived rectangles close their loops");
     }
+}
+
+/// A disc of radius 10 whose outline is `count` small arcs, each bulging out
+/// over a sixth of a turn, as traced outlines such as signatures store them.
+fn scalloped_disc(center: [f64; 2], count: usize) -> BoundaryPath {
+    use document::entities::hatch::CircularArcEdge;
+    let sweep = std::f64::consts::FRAC_PI_3;
+    let mut path = BoundaryPath::new();
+    path.flags = BoundaryPathFlags::from_bits(1);
+    for k in 0..count {
+        let turn = |k: usize| std::f64::consts::TAU * k as f64 / count as f64;
+        let [a, b] = [turn(k), turn(k + 1)].map(|t| [10.0 * t.cos(), 10.0 * t.sin()]);
+        let chord = (b[0] - a[0]).hypot(b[1] - a[1]);
+        let radius = chord / (2.0 * (sweep / 2.0).sin());
+        let inward = radius * (sweep / 2.0).cos() / 10.0 / (turn(1) / 2.0).cos();
+        let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+        let arc_center = [mid[0] * (1.0 - inward), mid[1] * (1.0 - inward)];
+        let start = (a[1] - arc_center[1]).atan2(a[0] - arc_center[0]);
+        path.add_edge(BoundaryEdge::CircularArc(CircularArcEdge {
+            center: Vector2::new(center[0] + arc_center[0], center[1] + arc_center[1]),
+            radius,
+            start_angle: start,
+            end_angle: start + sweep,
+            counter_clockwise: true,
+        }));
+    }
+    path
+}
+
+// Two discs of 1 500 arcs each tessellate past the hatch vertex cap: the
+// second disc's outline began past the cap and was dropped, so only the
+// first filled.
+#[test]
+fn a_hatch_past_the_vertex_cap_keeps_every_loop() {
+    let mut hatch = Hatch::new();
+    hatch.is_solid = true;
+    hatch.paths.push(scalloped_disc([0.0, 0.0], 1_500));
+    hatch.paths.push(scalloped_disc([25.0, 0.0], 1_500));
+    let model = Scene::hatch_model_from_dxf(&hatch, [1.0; 4]).unwrap();
+    assert!(model.boundary.len() <= 16_384, "{}", model.boundary.len());
+    let breaks = model.boundary.iter().filter(|p| p[0].is_nan()).count();
+    assert_eq!(breaks, 1);
+    assert_eq!(model.fill_plane_boundary.as_ref().unwrap().len(), model.boundary.len());
+    let disc = std::f64::consts::PI * 100.0;
+    let area = filled_area(&model);
+    assert!((area - 2.0 * disc).abs() < 0.02 * disc, "filled {area}, two discs {}", 2.0 * disc);
 }

@@ -1,6 +1,10 @@
 // Check for a newer published native release.
 
 #[cfg(not(target_arch = "wasm32"))]
+use std::sync::atomic::Ordering;
+use std::sync::{atomic::AtomicU16, Arc};
+
+#[cfg(not(target_arch = "wasm32"))]
 const RELEASES_API: &str =
     "https://api.github.com/repos/HakanSeven12/OpenCADStudio/releases/latest";
 /// Where the update notice sends the user: the site's download page, whose
@@ -9,7 +13,7 @@ pub const DOWNLOAD_PAGE: &str = "https://www.opencadstudio.com/download/";
 
 /// Give release assets time to propagate before offering an update.
 #[cfg(not(target_arch = "wasm32"))]
-const MIN_RELEASE_AGE_SECS: u64 = 60 * 60;
+const MIN_RELEASE_AGE_SECS: u64 = 2 * 60 * 60;
 
 /// What `check_for_update` reports when a newer release exists.
 #[derive(Debug, Clone)]
@@ -22,6 +26,9 @@ pub struct UpdateInfo {
     /// The release file this install can put in place of itself, when it
     /// can (an AppImage, the Windows portable program or the installer).
     pub asset_url: Option<String>,
+    /// The plugin wire schema the release's host writes, from its
+    /// `-plugin-compat.json` asset; none when the release has none.
+    pub plugin_wire_schema: Option<String>,
 }
 
 /// How this install takes a newer release in.
@@ -62,24 +69,37 @@ fn self_update_target() -> Option<(SelfUpdate, &'static str)> {
     }
 }
 
+/// Run blocking network work on a thread of its own and await it: joining
+/// the thread would hold the executor, which has one thread, and freeze the
+/// window until the work ends. `None` when the worker panicked.
+#[cfg(not(target_arch = "wasm32"))]
+async fn off_executor<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let (tx, rx) = iced_runtime::futures::futures::channel::oneshot::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(work());
+    });
+    rx.await.ok()
+}
+
 /// Download `url` and put it in place: over this program, or as the
 /// installer it starts. `Ok(true)` when the installer was started,
-/// `Ok(false)` when the new program waits for the next start.
+/// `Ok(false)` when the new program waits for the next start. `progress`
+/// is the percent downloaded so far.
 #[cfg(not(target_arch = "wasm32"))]
-pub async fn install_update(url: String) -> Result<bool, String> {
-    std::thread::spawn(move || install_update_blocking(&url))
-        .join()
-        .unwrap_or_else(|_| Err("the download stopped".into()))
+pub async fn install_update(url: String, progress: Arc<AtomicU16>) -> Result<bool, String> {
+    off_executor(move || install_update_blocking(&url, &progress))
+        .await
+        .unwrap_or_else(|| Err("the download stopped".into()))
 }
 
 #[cfg(target_arch = "wasm32")]
 #[allow(dead_code)]
-pub async fn install_update(_url: String) -> Result<bool, String> {
+pub async fn install_update(_url: String, _progress: Arc<AtomicU16>) -> Result<bool, String> {
     Err("the web app always runs the latest release".into())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn install_update_blocking(url: &str) -> Result<bool, String> {
+fn install_update_blocking(url: &str, progress: &AtomicU16) -> Result<bool, String> {
     let (how, _) = self_update_target().ok_or("this install is updated by its package")?;
     let download = match &how {
         // Next to the program, so the final rename stays on one disk.
@@ -93,7 +113,8 @@ fn install_update_blocking(url: &str) -> Result<bool, String> {
         .call()
         .map_err(|e| e.to_string())?;
     let mut file = std::fs::File::create(&download).map_err(|e| e.to_string())?;
-    let copied = std::io::copy(&mut response.body_mut().as_reader(), &mut file);
+    let total = response.body().content_length();
+    let copied = copy_with_progress(&mut response.body_mut().as_reader(), &mut file, total, progress);
     drop(file);
     if let Err(e) = copied {
         let _ = std::fs::remove_file(&download);
@@ -133,12 +154,34 @@ fn install_update_blocking(url: &str) -> Result<bool, String> {
     }
 }
 
+/// `std::io::copy` that keeps `progress` at the percent of `total` written.
+#[cfg(not(target_arch = "wasm32"))]
+fn copy_with_progress(
+    from: &mut impl std::io::Read,
+    to: &mut impl std::io::Write,
+    total: Option<u64>,
+    progress: &AtomicU16,
+) -> std::io::Result<()> {
+    let mut buffer = vec![0; 64 * 1024];
+    let mut written = 0u64;
+    loop {
+        let read = match from.read(&mut buffer) {
+            Ok(0) => return Ok(()),
+            Ok(read) => read,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        to.write_all(&buffer[..read])?;
+        written += read as u64;
+        if let Some(total) = total.filter(|total| *total > 0) {
+            progress.store((written * 100 / total).min(100) as u16, Ordering::Relaxed);
+        }
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 pub async fn check_for_update() -> Option<UpdateInfo> {
-    std::thread::spawn(fetch_latest_if_outdated)
-        .join()
-        .ok()
-        .flatten()
+    off_executor(fetch_latest_if_outdated).await.flatten()
 }
 
 /// On wasm there is no background thread or blocking HTTP client; the web build
@@ -221,10 +264,35 @@ fn fetch_latest_if_outdated() -> Option<UpdateInfo> {
             })?
         })
     });
+    // The plugin compatibility asset says which wire schema the new host
+    // writes, so the notice can name the add-ons it will not load (#3898).
+    let plugin_wire_schema = metadata
+        .get("assets")
+        .and_then(|assets| assets.as_array())
+        .and_then(|assets| {
+            assets.iter().find_map(|asset| {
+                asset.get("name")?.as_str()?.ends_with("-plugin-compat.json").then(|| {
+                    asset.get("browser_download_url")?.as_str().map(str::to_string)
+                })?
+            })
+        })
+        .and_then(|url| {
+            let text = agent
+                .get(&url)
+                .header("User-Agent", crate::network::USER_AGENT)
+                .call()
+                .ok()?
+                .body_mut()
+                .read_to_string()
+                .ok()?;
+            let info: serde_json::Value = serde_json::from_str(&text).ok()?;
+            info.get("wire_schema")?.as_str().map(str::to_string)
+        });
     Some(UpdateInfo {
         version: latest,
         body: notes,
         asset_url,
+        plugin_wire_schema,
     })
 }
 

@@ -57,7 +57,9 @@ fn extension(path: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Whether a file that the user names for an import can be read.
 fn exists(path: &str) -> bool {
+    crate::servers::allow_chosen(std::path::Path::new(path));
     crate::scene::model::pdf_raster::source_bytes(path).is_some()
 }
 
@@ -1168,7 +1170,11 @@ impl OpenCADStudio {
         self.tabs[i].scene.session.document = document;
         self.note_entities_added(i, added);
         // A new drawing opens on Model: no sheet is prepared to run after.
-        let _ = self.install_derived_caches(i, caches);
+        let deferred_meshes = self.install_derived_caches(i, caches);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.start_deferred_meshes(i, &deferred_meshes);
+        #[cfg(target_arch = "wasm32")]
+        let _ = deferred_meshes;
         self.attach_dgn_references(i, request, &import, &layers, references);
         // Measured from the wires prepared with the drawing, not a new
         // tessellation of the whole model.

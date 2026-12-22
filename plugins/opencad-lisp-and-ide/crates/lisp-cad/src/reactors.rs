@@ -40,7 +40,15 @@ const KINDS: [&str; 19] = [
 ];
 
 /// The events this host sends, per reactor type (`vlr-reaction-names`).
-const EVENTS: [(&str, &[&str]); 4] = [
+const EVENTS: [(&str, &[&str]); 5] = [
+    (
+        "DOCMANAGER",
+        &[
+            ":VLR-DOCUMENTCREATED",
+            ":VLR-DOCUMENTBECAMECURRENT",
+            ":VLR-DOCUMENTTOBEDESTROYED",
+        ],
+    ),
     (
         "COMMAND",
         &[
@@ -63,14 +71,13 @@ const EVENTS: [(&str, &[&str]); 4] = [
 
 /// Common events this host does not send yet. Their names still evaluate to
 /// themselves, so routines that register them load and run.
-const QUIET_EVENTS: [&str; 16] = [
+const QUIET_EVENTS: [&str; 15] = [
     ":VLR-UNKNOWNCOMMAND",
     ":VLR-SYSVARWILLCHANGE",
     ":VLR-SYSVARCHANGED",
     ":VLR-BEGINSAVE",
     ":VLR-SAVECOMPLETE",
     ":VLR-BEGINCLOSE",
-    ":VLR-DOCUMENTBECAMECURRENT",
     ":VLR-DOCUMENTTOBEACTIVATED",
     ":VLR-OBJECTAPPENDED",
     ":VLR-OBJECTMODIFIED",
@@ -90,6 +97,7 @@ struct Reactor {
     reactions: Vec<(String, Value)>,
     owners: Vec<Value>,
     added: bool,
+    notification: &'static str,
 }
 
 /// Set once any reactor was made: until then the host need not send events at all.
@@ -130,7 +138,12 @@ pub fn wants(event: &str) -> bool {
     REACTORS.with(|r| {
         r.borrow()
             .values()
-            .any(|x| x.added && x.scope == scope && x.reactions.iter().any(|(e, _)| *e == event))
+            .any(|x| {
+                x.added
+                    && (x.scope == scope
+                        || (x.kind != "OBJECT" && x.notification == "ALL-DOCUMENTS"))
+                    && x.reactions.iter().any(|(e, _)| *e == event)
+            })
     })
 }
 
@@ -220,7 +233,12 @@ fn matching(event: &str, keep: impl Fn(&Reactor) -> bool) -> Vec<(u64, Value)> {
     REACTORS.with(|r| {
         r.borrow()
             .iter()
-            .filter(|(_, x)| x.added && x.scope == scope && keep(x))
+            .filter(|(_, x)| {
+                x.added
+                    && (x.scope == scope
+                        || (x.kind != "OBJECT" && x.notification == "ALL-DOCUMENTS"))
+                    && keep(x)
+            })
             .flat_map(|(id, x)| {
                 x.reactions
                     .iter()
@@ -231,6 +249,14 @@ fn matching(event: &str, keep: impl Fn(&Reactor) -> bool) -> Vec<(u64, Value)> {
     })
 }
 
+struct CurrentEventGuard;
+
+impl Drop for CurrentEventGuard {
+    fn drop(&mut self) {
+        CURRENT.with(|c| *c.borrow_mut() = None);
+    }
+}
+
 fn run(
     env: &mut Rc<RefCell<Env>>,
     event: &str,
@@ -239,10 +265,19 @@ fn run(
     let mut errors = Vec::new();
     for (callback, args) in calls {
         CURRENT.with(|c| *c.borrow_mut() = Some(event.to_string()));
-        let result = call(env, &callback, &args);
-        CURRENT.with(|c| *c.borrow_mut() = None);
-        if let Err(e) = result {
-            errors.push(format!("reactor callback for {event}: {e}"));
+        let result = {
+            let _guard = CurrentEventGuard;
+            call(env, &callback, &args)
+        };
+        match result {
+            Ok(_) => {}
+            Err(LispError::ExitWithValue) => {
+                let _ = lisp_core::error::take_exit_value();
+                lisp_core::error::clear_unwind_state();
+            }
+            Err(e) => {
+                errors.push(format!("reactor callback for {event}: {e}"));
+            }
         }
     }
     errors
@@ -337,6 +372,7 @@ fn make(
                 reactions,
                 owners,
                 added: true,
+                notification: "ACTIVE-DOCUMENT-ONLY",
             },
         )
     });
@@ -350,12 +386,37 @@ pub fn register(env: &mut Env) {
         .iter()
         .flat_map(|(_, e)| e.iter())
         .chain(QUIET_EVENTS.iter());
-    for name in types.iter().map(String::as_str).chain(events.copied()) {
+    for name in types
+        .iter()
+        .map(String::as_str)
+        .chain(events.copied())
+        .chain([":ACTIVE-DOCUMENT-ONLY", ":ALL-DOCUMENTS"])
+    {
         let sym = Symbol::new(name);
         env.set_local(sym, Value::Sym(sym));
     }
-    for kind in KINDS {
-        let name: &'static str = Box::leak(format!("VLR-{kind}-REACTOR").into_boxed_str());
+    const KIND_SUBRS: [(&str, &str); 19] = [
+        ("ACDB", "VLR-ACDB-REACTOR"),
+        ("COMMAND", "VLR-COMMAND-REACTOR"),
+        ("DEEPCLONE", "VLR-DEEPCLONE-REACTOR"),
+        ("DOCMANAGER", "VLR-DOCMANAGER-REACTOR"),
+        ("DWG", "VLR-DWG-REACTOR"),
+        ("DXF", "VLR-DXF-REACTOR"),
+        ("EDITOR", "VLR-EDITOR-REACTOR"),
+        ("INSERT", "VLR-INSERT-REACTOR"),
+        ("LINKER", "VLR-LINKER-REACTOR"),
+        ("LISP", "VLR-LISP-REACTOR"),
+        ("MISCELLANEOUS", "VLR-MISCELLANEOUS-REACTOR"),
+        ("MOUSE", "VLR-MOUSE-REACTOR"),
+        ("OBJECT", "VLR-OBJECT-REACTOR"),
+        ("SYSVAR", "VLR-SYSVAR-REACTOR"),
+        ("TOOLBAR", "VLR-TOOLBAR-REACTOR"),
+        ("UNDO", "VLR-UNDO-REACTOR"),
+        ("WBLOCK", "VLR-WBLOCK-REACTOR"),
+        ("WINDOW", "VLR-WINDOW-REACTOR"),
+        ("XREF", "VLR-XREF-REACTOR"),
+    ];
+    for &(kind, name) in &KIND_SUBRS {
         if kind == "OBJECT" {
             // (vlr-object-reactor owners data callbacks)
             env.def_subr(name, move |args, _| {
@@ -453,6 +514,42 @@ pub fn register(env: &mut Env) {
         count(args, 2, 2, "2 (reactor data)")?;
         with_reactor(&args[0], |r| r.data = args[1].clone())?;
         Ok(args[1].clone())
+    });
+    env.def_subr("VLR-BEEP-REACTION", |_args, _| {
+        lisp_core::write_output("\x07");
+        Ok(Value::Nil)
+    });
+    env.def_subr("VLR-TRACE-REACTION", |args, _| {
+        let joined: Vec<String> = args.iter().map(|v| v.to_string()).collect();
+        lisp_core::write_output(&format!("; vlr-trace-reaction: {}\n", joined.join(" ")));
+        Ok(Value::Nil)
+    });
+    env.def_subr("VLR-NOTIFICATION", |args, _| {
+        count(args, 1, 1, "1 (reactor)")?;
+        with_reactor(&args[0], |r| Value::Sym(Symbol::new(r.notification)))
+    });
+    env.def_subr("VLR-SET-NOTIFICATION", |args, _| {
+        count(args, 2, 2, "2 (reactor range)")?;
+        let range: &'static str = match &args[1] {
+            Value::Sym(s) => match s.as_str().trim_start_matches(':').to_ascii_uppercase().as_str() {
+                "ACTIVE-DOCUMENT-ONLY" => "ACTIVE-DOCUMENT-ONLY",
+                "ALL-DOCUMENTS" => "ALL-DOCUMENTS",
+                _ => {
+                    return Err(LispError::TypeError {
+                        expected: "'active-document-only or 'all-documents",
+                        actual: args[1].to_string(),
+                    })
+                }
+            },
+            other => {
+                return Err(LispError::TypeError {
+                    expected: "'active-document-only or 'all-documents",
+                    actual: other.to_string(),
+                })
+            }
+        };
+        with_reactor(&args[0], |r| r.notification = range)?;
+        Ok(args[0].clone())
     });
     env.def_subr("VLR-TYPE", |args, _| {
         count(args, 1, 1, "1 (reactor)")?;

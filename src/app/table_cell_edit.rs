@@ -24,6 +24,8 @@ pub(in crate::app) struct CellCanvas {
     pub y: iced::Vector,
     pub corners: [iced::Point; 4],
     pub height: f32,
+    /// Opaque fill of a table cell's box; the text editor picks its own.
+    pub fill: Option<iced::Color>,
 }
 
 impl CellCanvas {
@@ -38,6 +40,37 @@ impl CellCanvas {
             (p.x * self.y.y - p.y * self.y.x) / det,
             (self.x.x * p.y - self.x.y * p.x) / det,
         )
+    }
+
+    /// Make room for a text (laid out between `bottom` and `top`, turned by
+    /// `rotation`) taller than the cell: it starts at the cell's top edge and
+    /// the box grows downwards with it, over what is drawn below. The table
+    /// itself changes only when the edit ends. A text that fits stays where
+    /// the cell's alignment puts it; one turned against the cell does too.
+    pub fn grow_down(&mut self, (bottom, top): (f32, f32), margin: f32, rotation: f32) {
+        let (sin, cos) = rotation.sin_cos();
+        let local = self.corners.map(|corner| {
+            let (x, y) = self.unproject(corner);
+            (x * cos + y * sin, y * cos - x * sin)
+        });
+        let width = (local[1].0 - local[0].0).abs();
+        let height = (local[3].1 - local[0].1).abs();
+        let needed = top - bottom + 2.0 * margin;
+        let level = (local[1].1 - local[0].1).abs() <= 1e-3 * width;
+        if !level || !needed.is_finite() || needed <= height {
+            return;
+        }
+        let down = self.x * sin - self.y * cos;
+        // The edge the text reads from: the first one, unless the rows run up.
+        let (upper, lower) = if local[0].1 >= local[3].1 {
+            ([0, 1], [3, 2])
+        } else {
+            ([3, 2], [0, 1])
+        };
+        for (from, to) in upper.into_iter().zip(lower) {
+            self.corners[to] = self.corners[from] + down * needed;
+        }
+        self.origin = self.origin + down * (top - (local[upper[0]].1 - margin));
     }
 
     pub fn contains(&self, p: iced::Point) -> bool {
@@ -55,6 +88,14 @@ impl CellCanvas {
         }
         true
     }
+}
+
+/// The typing box's fill: the drawing's background moved a little towards
+/// slate, so the box stands out on a dark model and on a white sheet, and the
+/// text keeps the colours it was given for that background.
+fn box_fill(bg: [f32; 4]) -> iced::Color {
+    let mix = |bg: f32, slate: f32| bg + (slate - bg) * 0.2;
+    iced::Color::from_rgb(mix(bg[0], 0.5), mix(bg[1], 0.6), mix(bg[2], 0.75))
 }
 
 impl OpenCADStudio {
@@ -156,6 +197,8 @@ impl OpenCADStudio {
         });
         self.tabs[i].snap_result = None;
         self.snap_ui.snap_dwell = None;
+        // The editor opened as an ordinary MTEXT; now it wraps as its cell.
+        self.rebuild_mtext_preview();
         self.refresh_table_cell_picture();
         true
     }
@@ -196,6 +239,7 @@ impl OpenCADStudio {
                 None,
                 None,
                 &Default::default(),
+                scene.display_settings.display_options,
             )
         } else if let EntityType::Table(table) = entity {
             let mut table = (**table).clone();
@@ -369,26 +413,30 @@ impl OpenCADStudio {
 
     /// Ctrl+V over selected cells: one value goes into every selected cell;
     /// a tab- and line-separated block fills from the top-left one.
+    ///
+    /// Cells copied in the program come back as they were copied, as long
+    /// as the clipboard still holds their text.
     pub(in crate::app) fn paste_into_table_cells(&mut self, text: &str) {
         let i = self.active_tab;
         let Some(sel) = self.tabs[i].scene.session.selection_set.table_cells else {
             return;
         };
+        let hash = Self::clipboard_text_hash(text);
+        if self.copied.table_cells.as_ref().is_some_and(|copied| copied.hash == hash) {
+            self.paste_copied_table_cells();
+            return;
+        }
         let handle = sel.table;
         if self.tabs[i].scene.is_layer_locked(handle) {
             return;
         }
-        let rows: Vec<Vec<&str>> = text
-            .trim_end_matches(['\r', '\n'])
-            .lines()
-            .map(|line| line.trim_end_matches('\r').split('\t').collect())
-            .collect();
+        let rows = crate::modules::draw::clipboard::pastespec::text_cells(text);
         let (top, left) = (sel.anchor.0.min(sel.end.0), sel.anchor.1.min(sel.end.1));
         let (bottom, right) = (sel.anchor.0.max(sel.end.0), sel.anchor.1.max(sel.end.1));
         let targets: Vec<(usize, usize, &str)> = match rows.as_slice() {
             [] => return,
             [only] if only.len() == 1 => (top..=bottom)
-                .flat_map(|row| (left..=right).map(move |column| (row, column, only[0])))
+                .flat_map(|row| (left..=right).map(move |column| (row, column, only[0].as_str())))
                 .collect(),
             _ => rows
                 .iter()
@@ -397,7 +445,7 @@ impl OpenCADStudio {
                     values
                         .iter()
                         .enumerate()
-                        .map(move |(c, value)| (top + r, left + c, *value))
+                        .map(move |(c, value)| (top + r, left + c, value.as_str()))
                 })
                 .collect(),
         };
@@ -574,13 +622,27 @@ impl OpenCADStudio {
             return None;
         }
         let corners = cell.picture.corners.map(project);
-        Some(CellCanvas {
+        let mut canvas = CellCanvas {
             origin,
             x,
             y,
             height: ed.height_value() as f32,
             corners: [corners[0]?, corners[1]?, corners[2]?, corners[3]?],
-        })
+            fill: Some(box_fill(tab.scene.current_bg())),
+        };
+        // The caret's place on an empty last line has a box too.
+        let text = ed
+            .glyph_boxes
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(lo, hi), b| (lo.min(b.ymin), hi.max(b.ymax)));
+        if text.0 <= text.1 {
+            canvas.grow_down(
+                text,
+                cell.picture.margin as f32,
+                ed.rotation_input_value().unwrap_or(0.0) as f32,
+            );
+        }
+        Some(canvas)
     }
 
     pub(in crate::app) fn table_editor_click(&mut self, point: iced::Point) -> Task<Message> {

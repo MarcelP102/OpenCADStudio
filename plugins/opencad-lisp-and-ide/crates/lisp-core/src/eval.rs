@@ -28,6 +28,16 @@ const MAX_QUASIQUOTE_DEPTH: usize = 512;
 thread_local! {
     static CURRENT_CALL_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static CURRENT_EVAL_NESTING: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Whether a program has bound `T` (a parameter or local named `T`, or a
+    /// `setq` of it). Until then `T` evaluates to itself without a lookup.
+    static T_REBOUND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `T` read as a symbol: the reader gives `Value::T`, but a program may still
+/// name a parameter or local `T` and set it, as in `(defun c:b0 (/ t j) ...)`.
+fn t_symbol() -> Symbol {
+    T_REBOUND.with(|c| c.set(true));
+    crate::ast::SYM_T
 }
 
 struct CellDepthGuard {
@@ -256,7 +266,15 @@ pub fn eval_with_depth(
     }
 
     let cons_rc = match expr {
-        Value::Nil | Value::T | Value::Int(_) | Value::Real(_) | Value::Str(_) => {
+        Value::T => {
+            if T_REBOUND.with(|c| c.get()) {
+                if let Some(value) = env.borrow().get(&crate::ast::SYM_T) {
+                    return Ok(value);
+                }
+            }
+            return Ok(Value::T);
+        }
+        Value::Nil | Value::Int(_) | Value::Real(_) | Value::Str(_) => {
             return Ok(expr.clone());
         }
         Value::Subr(_)
@@ -309,7 +327,7 @@ pub fn eval_with_depth(
                 SYM_SETQ => {
                     let res = eval_setq(cdr, env, call_depth);
                     if let Err(ref e) = res {
-                        if !matches!(e, LispError::UserExit) {
+                        if !matches!(e, LispError::UserExit | LispError::ExitWithValue) {
                             record_error_primitive("SETQ");
                             record_failing_expr(expr);
                         }
@@ -319,7 +337,7 @@ pub fn eval_with_depth(
                 SYM_DEFUN => {
                     let res = eval_defun(cdr, env);
                     if let Err(ref e) = res {
-                        if !matches!(e, LispError::UserExit) {
+                        if !matches!(e, LispError::UserExit | LispError::ExitWithValue) {
                             record_error_primitive("DEFUN");
                             record_failing_expr(expr);
                         }
@@ -329,7 +347,7 @@ pub fn eval_with_depth(
                 SYM_LAMBDA => {
                     let res = eval_lambda(cdr);
                     if let Err(ref e) = res {
-                        if !matches!(e, LispError::UserExit) {
+                        if !matches!(e, LispError::UserExit | LispError::ExitWithValue) {
                             record_error_primitive("LAMBDA");
                             record_failing_expr(expr);
                         }
@@ -413,7 +431,7 @@ pub fn eval_with_depth(
 
         let res = apply_with_depth(&func, evaluated_args.as_slice(), env, call_depth);
         if let Err(ref e) = res {
-            if !matches!(e, LispError::UserExit) {
+            if !matches!(e, LispError::UserExit | LispError::ExitWithValue) {
                 record_failing_expr(expr);
             }
         }
@@ -445,7 +463,15 @@ fn eval_quote(op_name: &str, expr: &Value, cdr: &Value) -> Result<Value, LispErr
         }
         return Err(LispError::Syntax("Invalid quote syntax".into()));
     };
-    if !is_proper_list(&c.cdr) {
+    if !c.cdr.is_nil() {
+        if let Some(extra) = proper_list_len(&c.cdr) {
+            record_error_primitive(op_name);
+            record_failing_expr(expr);
+            return Err(LispError::WrongArgCount {
+                expected: "1",
+                actual: 1 + extra,
+            });
+        }
         return Err(LispError::Syntax("Invalid quote syntax".into()));
     }
     Ok(c.car.clone())
@@ -702,12 +728,14 @@ fn eval_boundp_form(
     let target = eval_with_depth(&c.car, env, call_depth)?;
     let sym = match target {
         Value::Sym(s) => s,
+        // The symbol T, whose value is T.
+        Value::T => return Ok(Value::T),
         _ => return Ok(Value::Nil),
     };
-    if env.borrow().get(&sym).is_some() {
-        Ok(Value::T)
-    } else {
-        Ok(Value::Nil)
+    // A symbol set to nil is unbound, as in the reference.
+    match env.borrow().get(&sym) {
+        Some(value) if !value.is_nil() => Ok(Value::T),
+        _ => Ok(Value::Nil),
     }
 }
 
@@ -792,6 +820,7 @@ fn eval_setq(cdr: &Value, env: &mut Rc<RefCell<Env>>, call_depth: usize) -> Resu
     while let Value::Cons(sym_cell) = curr {
         let sym = match sym_cell.car {
             Value::Sym(s) => s,
+            Value::T => t_symbol(),
             ref other => {
                 return Err(LispError::TypeError {
                     expected: "symbol to set",
@@ -865,6 +894,9 @@ fn eval_defun_q(cdr: &Value, env: &mut Rc<RefCell<Env>>) -> Result<Value, LispEr
     let Value::Cons(rest) = &c.cdr else {
         return Err(LispError::WrongArgCount { expected: "at least 2 (name args body...)", actual: 1 });
     };
+    if !is_proper_list(&rest.cdr) {
+        return Err(LispError::Syntax("Invalid defun-q body".into()));
+    }
     parse_param_list(&rest.car)?;
     Env::setq(env, name, c.cdr.clone());
     Ok(Value::Sym(name))
@@ -992,12 +1024,14 @@ fn eval_repeat(cdr: &Value, env: &mut Rc<RefCell<Env>>, call_depth: usize) -> Re
         return Err(LispError::Syntax("Invalid repeat syntax".into()));
     }
     let count = match eval_with_depth(&c.car, env, call_depth)? {
+        // Verified in real CAD: despite docs saying "positive integer", a count
+        // below one (0 or negative) does NOT error—it runs the body no times and
+        // returns nil. Do not change negative counts to an error.
         Value::Int(n) => n.max(0) as usize,
-        Value::Real(r) => r.max(0.0) as usize,
         other => {
             record_error_primitive("REPEAT");
             return Err(LispError::TypeError {
-                expected: "count number",
+                expected: "integer count",
                 actual: other.to_string(),
             });
         }
@@ -1045,6 +1079,7 @@ fn eval_let(cdr: &Value, env: &mut Rc<RefCell<Env>>, call_depth: usize) -> Resul
                 }
                 let sym = match &pair[0] {
                     Value::Sym(s) => s.clone(),
+                    Value::T => t_symbol(),
                     other => return Err(LispError::TypeError { expected: "symbol", actual: other.to_string() }),
                 };
                 let val = if pair.len() == 2 {
@@ -1156,7 +1191,7 @@ fn try_apply_dynamic_vla(
                 actual: evaluated.len(),
             });
         }
-        let sym = crate::ast::Symbol::new("VLAX-GET-PROPERTY");
+        let sym = crate::ast::SYM_VLAX_GET_PROP;
         let maybe_func = env.borrow().get(&sym);
         if let Some(func) = maybe_func {
             return Ok(Some(apply_with_depth(
@@ -1173,7 +1208,7 @@ fn try_apply_dynamic_vla(
                 actual: evaluated.len(),
             });
         }
-        let sym = crate::ast::Symbol::new("VLAX-PUT-PROPERTY");
+        let sym = crate::ast::SYM_VLAX_PUT_PROP;
         let maybe_func = env.borrow().get(&sym);
         if let Some(func) = maybe_func {
             return Ok(Some(apply_with_depth(
@@ -1194,7 +1229,7 @@ fn try_apply_dynamic_vla(
                 actual: 0,
             });
         }
-        let sym = crate::ast::Symbol::new("VLAX-INVOKE-METHOD");
+        let sym = crate::ast::SYM_VLAX_INVOKE;
         let maybe_func = env.borrow().get(&sym);
         if let Some(func) = maybe_func {
             let mut invoke_args = Vec::with_capacity(evaluated.len() + 1);
@@ -1236,6 +1271,7 @@ fn eval_foreach(cdr: &Value, env: &mut Rc<RefCell<Env>>, call_depth: usize) -> R
     }
     let var_sym = match c1.car {
         Value::Sym(s) => s,
+        Value::T => t_symbol(),
         ref other => {
             record_error_primitive("FOREACH");
             return Err(LispError::TypeError {
@@ -1532,7 +1568,7 @@ pub fn apply_with_depth(
                 trace_exit_subr(name, &res);
             }
             if let Err(ref e) = res {
-                if !matches!(e, LispError::UserExit) {
+                if !matches!(e, LispError::UserExit | LispError::ExitWithValue) {
                     record_error_primitive(name);
                 }
             }
@@ -1591,11 +1627,13 @@ pub fn apply_with_depth(
                             let err_res: Result<Value, LispError> = Err(e.clone());
                             trace_exit_usubr(user_fn, &err_res, call_depth);
                         }
-                        if !matches!(e, LispError::UserExit) && call_depth < MAX_ACTIVE_BT_DEPTH {
+                        if !matches!(e, LispError::UserExit | LispError::ExitWithValue)
+                            && call_depth < MAX_ACTIVE_BT_DEPTH
+                        {
                             record_error_frame(user_fn, args);
                         }
                         // An `*error*` that is local to this function is gone once it returns.
-                        if has_bindings {
+                        if has_bindings && !matches!(e, LispError::ExitWithValue) {
                             crate::handle_error(
                                 &e,
                                 &mut call_env_ref,
@@ -1686,6 +1724,8 @@ fn parse_param_list(val: &Value) -> Result<(Vec<Symbol>, Vec<Symbol>), LispError
                     params.push(s);
                 }
             }
+            Value::T if in_locals => locals.push(t_symbol()),
+            Value::T => params.push(t_symbol()),
             other => {
                 return Err(LispError::TypeError {
                     expected: "symbol in parameter list",

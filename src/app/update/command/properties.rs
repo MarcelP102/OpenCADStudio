@@ -344,7 +344,7 @@ impl OpenCADStudio {
                         dxf.gradient_color.enabled = false;
                     }
                     if let Some(model) = self.tabs[i].scene.models.hatches.get_mut(&handle) {
-                        model.pattern = entry.gpu.clone();
+                        model.pattern = crate::scene::model::hatch_patterns::drawing_pattern(entry);
                         model.name = name.clone();
                     }
                 }
@@ -361,6 +361,21 @@ impl OpenCADStudio {
         field: &'static str,
         value: String,
     ) -> Task<Message> {
+        if matches!(field, crate::entities::civil::PARCEL_STYLE | crate::entities::civil::PARCEL_AREA_LABEL_STYLE | crate::entities::civil::PARCEL_PINNED | crate::entities::civil::PARCEL_SHOW_TOOLTIPS) {
+            return self.write_parcel_property(field, value);
+        }
+        if field == crate::entities::civil::SURFACE_STYLE {
+            return self.write_surface_style(value);
+        }
+        if field == crate::entities::civil::PIPE_PART_SIZE {
+            return self.write_pipe_part_size(value);
+        }
+        if crate::entities::civil::STRUCTURE_SIZE_FIELDS.iter().any(|f| f.1 == field) {
+            return self.write_structure_part_size(field, value);
+        }
+        if !crate::entities::civil::surface_style_parts(field).is_empty() {
+            return self.write_surface_style_part(field, value == "Yes" || value == crate::t!("Yes"));
+        }
         let value = if field == "transparency" {
             let Some(transparency) =
                 crate::scene::creation_style::parse_current_transparency(&value)
@@ -684,16 +699,40 @@ impl OpenCADStudio {
                 return Task::none();
             }
             if field == "vscale_std" {
-                self.apply_property_op(i, "CHPROP", &handles, |app, handle| {
-                    if matches!(
-                        app.tabs[i].scene.session.document.get_entity(handle),
-                        Some(document::EntityType::Viewport(_))
-                    ) {
+                // A standard scale is for the viewports onto the model: the
+                // layout's own sheet viewport keeps the scale it stores. With
+                // nothing left to scale the drawing stays as it is, with no
+                // undo step, and the command line says why.
+                let scene = &self.tabs[i].scene;
+                let viewports: Vec<_> = scene
+                    .without_sheet_viewports(&handles)
+                    .into_iter()
+                    .filter(|handle| {
+                        matches!(
+                            scene.session.document.get_entity(*handle),
+                            Some(document::EntityType::Viewport(_))
+                        )
+                    })
+                    .collect();
+                let unlocked: Vec<_> = viewports
+                    .iter()
+                    .copied()
+                    .filter(|handle| !scene.session.viewport_display_locked(*handle))
+                    .collect();
+                if unlocked.is_empty() {
+                    let reason = if viewports.is_empty() {
+                        crate::t!("Select a viewport or double-click into one to set its scale.")
+                    } else {
+                        crate::t!("The viewport's display is locked; unlock it to change its scale.")
+                    };
+                    self.command_line.push_error(reason.as_ref());
+                } else {
+                    self.apply_property_op(i, "CHPROP", &unlocked, |app, handle| {
                         let _ = app.tabs[i]
                             .scene
                             .set_viewport_scale_named_for(handle, &value);
-                    }
-                });
+                    });
+                }
                 self.tabs[i].properties.edit_choice_open = None;
                 return Task::none();
             }
@@ -734,8 +773,14 @@ impl OpenCADStudio {
                     .iter()
                     .find(|v| v.name == value)
                     .cloned();
-                if let Some(view) = view_data {
-                    self.apply_property_op(i, "CHPROP", &handles, |app, handle| {
+                // The layout's own sheet viewport shows the sheet, never a
+                // named view of the model.
+                let targets = self.tabs[i].scene.without_sheet_viewports(&handles);
+                if targets.is_empty() {
+                    self.command_line
+                        .push_error(crate::t!("No editable objects selected.").as_ref());
+                } else if let Some(view) = view_data {
+                    self.apply_property_op(i, "CHPROP", &targets, |app, handle| {
                         if let Some(document::EntityType::Viewport(vp)) =
                             app.tabs[i].scene.session.document.get_entity_mut(handle)
                         {
@@ -1574,6 +1619,7 @@ impl OpenCADStudio {
                                     layout.plot_style_sheet = next.clone();
                                     layout.plot_flags.plot_plot_styles = !next.is_empty();
                                     layout.plot_flags.show_plot_styles = !next.is_empty();
+                                    layout.raw_plot_settings_codes = None;
                                 }
                             }
                         }
@@ -1856,14 +1902,34 @@ impl OpenCADStudio {
             }
             return Task::none();
         }
+        if field == crate::entities::civil::SURFACE_MINOR_INTERVAL || field == crate::entities::civil::SURFACE_MAJOR_INTERVAL {
+            return self.commit_surface_interval(field);
+        }
         if field == crate::entities::civil::COGO_POINT_NAME {
             return self.commit_cogo_point_name();
         }
         if field == crate::entities::civil::NETWORK_PART_NAME {
             return self.commit_network_part_name();
         }
+        if [crate::entities::civil::STRUCTURE_EASTING, crate::entities::civil::STRUCTURE_NORTHING, crate::entities::civil::STRUCTURE_ELEVATION].contains(&field) {
+            return self.commit_structure_position(field);
+        }
+        if field == crate::entities::civil::PIPE_SLOPE {
+            return self.commit_pipe_slope();
+        }
+        if field == crate::entities::civil::PARCEL_NUMBER_FIELD {
+            return self.commit_parcel_number();
+        }
         if field == crate::entities::civil::PARCEL_ADDRESS || field == crate::entities::civil::PARCEL_TAX_ID {
             return self.commit_parcel_info(field);
+        }
+        if field == crate::entities::civil::PARCEL_NAME_FIELD || field == crate::entities::civil::PARCEL_DESCRIPTION {
+            let typed = self.tabs[self.active_tab].properties.edit_buf.remove(&crate::ui::properties::FieldKey::Geom(field));
+            self.tabs[self.active_tab].properties.active_field = None;
+            return match typed {
+                Some(v) => self.write_parcel_property(field, v),
+                None => Task::none(),
+            };
         }
         if field == "authoring_grip_count" {
             return self.commit_block_grip_count();
@@ -1902,6 +1968,20 @@ impl OpenCADStudio {
         let i = self.active_tab;
         self.tabs[i].properties.active_field = None;
         let handles = self.property_target_handles(i);
+        // A custom scale is for the viewports onto the model: the layout's own
+        // sheet viewport keeps the scale it stores and its view.
+        let handles = if field == "vscale" {
+            let viewports = self.tabs[i].scene.without_sheet_viewports(&handles);
+            if viewports.is_empty() && !handles.is_empty() {
+                self.command_line.push_error(
+                    crate::t!("Select a viewport or double-click into one to set its scale.")
+                        .as_ref(),
+                );
+            }
+            viewports
+        } else {
+            handles
+        };
         if crate::app::properties::field_moves_geometry(field)
             && self.any_entity_is_fixed(i, &handles)
         {
@@ -2297,7 +2377,8 @@ impl OpenCADStudio {
                                     .annotative_text_height_factor(handle)
                                     .is_some() =>
                             {
-                                let shown = self.tabs[i].scene.displayed_annotation_scale_handle();
+                                let shown =
+                                    self.tabs[i].scene.drawn_annotation_scale_handle(handle);
                                 let ratio = crate::scene::annotative::text_context_ratio(
                                     &self.tabs[i].scene.session.document,
                                     handle,
@@ -2375,7 +2456,7 @@ impl OpenCADStudio {
                                 // scale's model-per-paper.
                                 if matches!(field, "rect_w" | "rect_h") {
                                     let shown =
-                                        self.tabs[i].scene.displayed_annotation_scale_handle();
+                                        self.tabs[i].scene.drawn_annotation_scale_handle(handle);
                                     factor *= crate::scene::annotative::text_context_ratio(
                                         &self.tabs[i].scene.session.document,
                                         handle,
@@ -2759,12 +2840,32 @@ impl OpenCADStudio {
         };
         self.push_undo_snapshot(i, "ATTEDIT");
         for &handle in &handles {
-            if let Some(document::EntityType::Insert(ins)) =
-                self.tabs[i].scene.session.document.get_entity_mut(handle)
-            {
-                if let Some(attr) = ins.attributes.iter_mut().filter(|a| a.tag == tag).nth(nth) {
-                    attr.set_value(val.clone());
+            let doc = &mut self.tabs[i].scene.session.document;
+            // A block-content leader stores the value per definition of its
+            // block (#4926).
+            let leader_target = match doc.get_entity(handle) {
+                Some(document::EntityType::MultiLeader(ml)) => {
+                    crate::entities::multileader::block_content_definitions(doc, ml)
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, d)| d.tag == tag)
+                        .nth(nth)
+                        .map(|(index, d)| (d.common.handle, index))
                 }
+                _ => None,
+            };
+            match doc.get_entity_mut(handle) {
+                Some(document::EntityType::Insert(ins)) => {
+                    if let Some(attr) = ins.attributes.iter_mut().filter(|a| a.tag == tag).nth(nth) {
+                        attr.set_value(val.clone());
+                    }
+                }
+                Some(document::EntityType::MultiLeader(ml)) => {
+                    if let Some((definition, index)) = leader_target {
+                        crate::entities::multileader::set_block_attribute_value(ml, definition, index, &val);
+                    }
+                }
+                _ => {}
             }
         }
         self.invalidate_property_targets(i, &handles);

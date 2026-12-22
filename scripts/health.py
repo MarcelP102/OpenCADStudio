@@ -7,7 +7,8 @@ to read the results.
 
   python3 scripts/health.py measure [--cargo] [--coverage] [--out FILE]
       Measure this checkout and write JSON (to stdout, or FILE). The source
-      measures and the crate readiness (scripts/arch_check.py) take seconds. --cargo adds clippy, rustfmt, compiler warnings,
+      measures, the crate readiness (scripts/arch_check.py) and how often
+      each long function changed in the last 28 days take seconds. --cargo adds clippy, rustfmt, compiler warnings,
       the test count, dependencies and RustSec advisories (minutes);
       --coverage adds line coverage of the core layers with cargo-llvm-cov
       (production lines only; as long as the tests) and how often each file
@@ -73,6 +74,19 @@ LONG_FUNCTION = 150       # lines, signature to closing brace
 LARGE_FILE = 3000         # lines
 PANIC = re.compile(r"\.unwrap\(\)|\.expect\(|\bpanic!\s*\(")
 UNSAFE = re.compile(r"\bunsafe\s*(\{|fn\b|impl\b)")
+# Direct file reads (HEALTH.md#direct-file-reads), matched by their last path
+# segments: `std::fs::read(` and `fs::read(` both count, a `use`d bare `read(`
+# does not. The count cannot see the thread, so it is watched, not enforced.
+FILE_READ = re.compile(r"\b(?:fs\s*::\s*read(?:_to_string)?|File\s*::\s*open|image\s*::\s*open"
+                       r"|ImageReader\s*::\s*open|Mmap\s*::\s*map)\s*\(")
+# File lookups (HEALTH.md#file-lookups): each call that makes the system look
+# at a path and that FILE_READ does not count. A method counts only with empty
+# brackets, so `map.exists(key)` does not. A file type is already read.
+FILE_LOOKUP = re.compile(r"(?<!file_type\(\))\.(?:is_file|is_dir|is_symlink|exists|try_exists|metadata|symlink_metadata|canonicalize"
+                         r"|read_dir)\(\s*\)"
+                         r"|\b(?:fs\s*::\s*(?:metadata|symlink_metadata|canonicalize|read_dir|exists|copy)"
+                         r"|image\s*::\s*image_dimensions)\s*\(")
+SERVER_CHECK = re.compile(r"\bservers\s*::\s*allow")
 FN = re.compile(r"\bfn\s+([A-Za-z_]\w*)")
 GENERATED = re.compile(r"^\s*//[!/]?\s*(?:@generated\b|Generated\b)", re.M)
 TEST_FN = re.compile(r"#\[test\]")
@@ -87,12 +101,19 @@ FILE_LOAD = {"io"}
 STATIC_ITEM = re.compile(r"^[ \t]*(?:pub(?:\([^)]*\))?[ \t]+)?static[ \t]+(mut[ \t]+)?([A-Za-z_]\w*)[ \t]*:([^=;]*)", re.M)
 MUTABLE_TYPE = re.compile(r"\b(?:Atomic\w+|Mutex|RwLock|OnceLock|OnceCell|Cell|RefCell|UnsafeCell|Condvar)\b")
 THREAD_LOCAL = re.compile(r"\bthread_local!\s*[{(]")
+# A match arm on a string (HEALTH.md#string-arms): a line of blanked code
+# that starts with a string pattern, or `|` and one, before `=>`, `|` or
+# `if`. Strings are `""` after blanking. Counted in the command dispatch
+# (STRING_ARMS_IN), where each verb should move to a registration.
+STRING_ARM = re.compile(r'^[ \t]*(?:\|[ \t]*)?""(?:[ \t]*\|[ \t]*"")*[ \t]*(?:=>|\||if\b)', re.M)
+STRING_ARMS_IN = "src/app/commands/"
 
 # Source measures: fast, per pull request, credited to the pull request.
 SOURCE_MEASURES = [
     "upward_pairs", "upward_files", "mutual_pairs", "large_files", "long_functions",
     "message_variants", "panic_sites", "panic_sites_file_load", "unsafe_undocumented",
-    "process_statics", "thread_local_blocks", "test_functions",
+    "process_statics", "thread_local_blocks", "direct_file_reads", "file_lookups", "string_arms",
+    "test_functions",
 ]
 # Measures where a higher number is better; every other measure should fall.
 UP_MEASURES = {"test_functions", "tests", "coverage_core", "coverage_all"}
@@ -278,6 +299,29 @@ def line_findings(code: str, raw: str):
     return tuple(panics), tuple(unsafe_undoc)
 
 
+@cached
+def read_findings(code: str, raw: str):
+    """One file's direct file reads (FILE_READ), each as (line, text)."""
+    raw_lines = raw.split("\n")
+    lines = (line_of(code, m.start()) for m in FILE_READ.finditer(code))
+    return tuple((line, raw_lines[line - 1].strip()[:160]) for line in lines)
+
+
+@cached
+def lookup_findings(code: str, raw: str):
+    """One file's file lookups (FILE_LOOKUP), each as (line, text). A function
+    that calls the server check (SERVER_CHECK) is left out."""
+    found = [line_of(code, m.start()) for m in FILE_LOOKUP.finditer(code)]
+    if not found:
+        return ()
+    raw_lines, code_lines = raw.split("\n"), code.split("\n")
+    checked = set()
+    for _, start, n in functions(code):
+        if SERVER_CHECK.search("\n".join(code_lines[start - 1:start - 1 + n])):
+            checked.update(range(start, start + n))
+    return tuple((line, raw_lines[line - 1].strip()[:160]) for line in found if line not in checked)
+
+
 def group_end(code: str, start: int) -> int:
     """The index after the bracket that closes the one at code[start]
     (`{` or `(`), counting only that kind of bracket."""
@@ -287,6 +331,14 @@ def group_end(code: str, start: int) -> int:
         depth += (code[j] == open_) - (code[j] == close)
         j += 1
     return j
+
+
+@cached
+def arm_findings(code: str, raw: str):
+    """One file's string match arms (STRING_ARM), each as (line, text)."""
+    raw_lines = raw.split("\n")
+    lines = (line_of(code, m.start()) for m in STRING_ARM.finditer(code))
+    return tuple((line, raw_lines[line - 1].strip()[:160]) for line in lines)
 
 
 @cached
@@ -319,6 +371,8 @@ def measure_source(root: Path):
 
     large, long_fns, panics, unsafe_undoc, skipped = {}, [], [], [], []
     statics, thread_locals, state = [], [], defaultdict(lambda: {"statics": 0, "thread_local_blocks": 0})
+    reads, lookups = [], []
+    arms = []
     for p in sorted(p for base in source_roots(root) for p in (root / base).rglob("*.rs")):
         text = p.read_text(encoding="utf-8", errors="replace")
         key = p.relative_to(root).as_posix()
@@ -341,6 +395,10 @@ def measure_source(root: Path):
         if mod in FILE_LOAD:
             file_load += found
         unsafe_undoc += [{"file": key, "line": line, "text": text} for line, text in file_unsafe]
+        reads += [{"file": key, "line": line, "text": text} for line, text in read_findings(code, raw)]
+        lookups += [{"file": key, "line": line, "text": text} for line, text in lookup_findings(code, raw)]
+        if key.startswith(STRING_ARMS_IN):
+            arms += [{"file": key, "line": line, "text": text} for line, text in arm_findings(code, raw)]
         file_statics, file_blocks = state_findings(code, raw)
         owner = mod or key
         statics += [{"file": key, "line": line, "name": name, "text": text, "module": owner}
@@ -363,6 +421,9 @@ def measure_source(root: Path):
         "unsafe_undocumented": len(unsafe_undoc),
         "process_statics": len(statics),
         "thread_local_blocks": len(thread_locals),
+        "direct_file_reads": len(reads),
+        "file_lookups": len(lookups),
+        "string_arms": len(arms),
         "test_functions": sum(test_fns.values()),
     }
     details = {
@@ -380,6 +441,9 @@ def measure_source(root: Path):
         "thread_local_blocks": thread_locals,
         # {top module: {"statics": n, "thread_local_blocks": n}}, most first.
         "process_state": dict(sorted(state.items(), key=lambda kv: (-sum(kv[1].values()), kv[0]))),
+        "direct_file_reads": reads,
+        "file_lookups": lookups,
+        "string_arms": arms,
         "test_functions": test_fns,
     }
     return values, details
@@ -628,18 +692,26 @@ def coverage_from_lcov(root: Path, text: str, cfg):
     return values, details
 
 
-def churn(root: Path, days: int = 28):
-    """{source file (coverage_roots): landings on main's first-parent line}
-    in the `days` days before HEAD's commit date (a merged pull request counts
-    once). It weights the coverage files, so it reads the same roots."""
+def since(root: Path, days: int):
+    """The time `days` days before HEAD's commit, for `git log --since`, or
+    None when the checkout has no commit."""
     # The commit time in seconds: `%cI` gives `Z` for a UTC commit (the
     # release bot's), which `fromisoformat` rejects before Python 3.11.
     head = run(["git", "log", "-1", "--format=%ct", "HEAD"], root).stdout.strip()
     if not head:
-        return {}
+        return None
     from datetime import datetime, timedelta, timezone
-    since = (datetime.fromtimestamp(int(head), timezone.utc) - timedelta(days=days)).isoformat()
-    log = run(["git", "log", "--first-parent", "--diff-merges=first-parent", "--no-renames", f"--since={since}",
+    return (datetime.fromtimestamp(int(head), timezone.utc) - timedelta(days=days)).isoformat()
+
+
+def churn(root: Path, days: int = 28):
+    """{source file (coverage_roots): landings on main's first-parent line}
+    in the `days` days before HEAD's commit date (a merged pull request counts
+    once). It weights the coverage files, so it reads the same roots."""
+    since_time = since(root, days)
+    if since_time is None:
+        return {}
+    log = run(["git", "log", "--first-parent", "--diff-merges=first-parent", "--no-renames", f"--since={since_time}",
                "--numstat", "--format=@%H", "HEAD", "--", *(b.as_posix() for b in coverage_roots(root))], root).stdout
     out = Counter()
     for line in log.splitlines():
@@ -649,12 +721,92 @@ def churn(root: Path, days: int = 28):
     return dict(out)
 
 
-def measure(root: Path, cargo=False, coverage=False, crates=False):
-    """crates adds what blocks each planned crate (arch_check.readiness), for
-    the wiki page; pull requests do not need it."""
+# A hunk header of `git log -U0`: `@@ -old,count +new,count @@`. A count of 0
+# means the lines were added (or removed) after the line named.
+HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+
+def hunk_touches(hunk, first, last):
+    """Whether a hunk changes a line in first..last (its new side's numbers)
+    or removes a line between two of them."""
+    _, _, new, count = hunk
+    return new <= last and new + count - 1 >= first if count else first <= new < last
+
+
+def line_before(line, hunks, last):
+    """Where a line of a landing's version of a file was before the landing,
+    from the landing's hunks in file order. A line the landing changed goes
+    to the first (last=False) or the last (last=True) line the hunk replaced;
+    when the hunk only added lines, the result is past the range (a range
+    whose last line comes before its first did not exist yet)."""
+    shift = 0
+    for old, old_count, new, count in hunks:
+        if count and new <= line <= new + count - 1:
+            if old_count:
+                return old + old_count - 1 if last else old
+            return old if last else old + 1
+        if (new + count - 1 if count else new) >= line:
+            break
+        shift += old_count - count
+    return line + shift
+
+
+def function_landings(root: Path, long_fns, days: int = 28):
+    """{(file, line): landings} for each long function (measure_source's
+    details, read as HEAD has the files): the landings on main's
+    first-parent line in the `days` days before HEAD's commit that changed a
+    line inside it. Its lines are followed back from HEAD one landing at a
+    time, as `git blame -L` does, so a rename of the function is followed and
+    no old version of a file is read; a rename of the file is not. It counts
+    once per landing; a change inside a nested function counts for the outer
+    one too."""
+    files = sorted({f["file"] for f in long_fns})
+    since_time = since(root, days) if files else None
+    if since_time is None:
+        return {}
+    # Fixed prefixes and unquoted paths, whatever the user's git config says.
+    log = run(["git", "-c", "core.quotePath=false", "log", "--first-parent", "--diff-merges=first-parent",
+               "--no-renames", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "-U0",
+               f"--since={since_time}", "--format=@%H", "HEAD", "--", *files], root).stdout
+    # [{file: [(old, old count, new, new count)]}], newest landing first.
+    landings, path = [], None
+    for line in log.splitlines():
+        if line.startswith("@") and not line.startswith("@@"):
+            landings.append(defaultdict(list))
+        elif line.startswith("+++ "):
+            path = line[6:] if line.startswith("+++ b/") else None
+        elif (m := HUNK.match(line)) and landings and path:
+            landings[-1][path].append(tuple(int(m.group(i)) if m.group(i) else 1 for i in range(1, 5)))
+    ranges = defaultdict(dict)       # {file: {(file, line): [first, last]}}, as each landing left the file
+    for f in long_fns:
+        ranges[f["file"]][(f["file"], f["line"])] = [f["line"], f["line"] + f["lines"] - 1]
+    out = {key: 0 for r in ranges.values() for key in r}
+    for landing in landings:
+        for path, hunks in landing.items():
+            tracked = ranges.get(path, {})
+            for key, (first, last) in list(tracked.items()):
+                if any(hunk_touches(h, first, last) for h in hunks):
+                    out[key] += 1
+                first, last = line_before(first, hunks, False), line_before(last, hunks, True)
+                if last < first:
+                    del tracked[key]          # the function came in with this landing
+                else:
+                    tracked[key] = [first, last]
+    return out
+
+
+def measure(root: Path, cargo=False, coverage=False, crates=False, landings=False):
+    """crates adds what blocks each planned crate (arch_check.readiness), and
+    landings adds to each long function how often it changed in the last 28
+    days (function_landings), for the wiki page; pull requests do not need
+    them."""
     values, details = measure_source(root)
     if crates:
         details["crate_readiness"] = arch_check.readiness(root)
+    if landings:
+        found = function_landings(root, details["long_functions"])
+        for f in details["long_functions"]:
+            f["landings_28d"] = found.get((f["file"], f["line"]))
     if cargo:
         v, d = measure_cargo(root, coverage)
         values.update(v)
@@ -673,6 +825,9 @@ LABELS = {
     "panic_sites_file_load": "unwrap/expect/panic! in file import and export (io module)",
     "unsafe_undocumented": "unsafe without a SAFETY comment",
     "process_statics": "process-wide mutable statics", "thread_local_blocks": "thread_local! blocks",
+    "direct_file_reads": "direct file reads (fs::read, File::open, ...)",
+    "file_lookups": "file lookups with no server check (is_file, exists, ...)",
+    "string_arms": "string match arms in src/app/commands",
     "test_functions": "test functions (#[test])",
 }
 
@@ -691,6 +846,23 @@ def new_lines(base, head, key=lambda x: (x["file"], x["text"])):
     return out
 
 
+def grown_long_functions(base, head):
+    """Functions over the limit in base and in head that are longer in head:
+    (head's entry, lines in base). Matched by file and name, in line order;
+    a name that is long a different number of times on the two sides is
+    left out, because its pairs are not certain."""
+    sides = defaultdict(lambda: ([], []))
+    for side, fns in ((0, base), (1, head)):
+        for f in fns:
+            sides[(f["file"], f["name"])][side].append(f)
+    out = []
+    for b, h in sides.values():
+        if len(b) == len(h):
+            out += [(y, x["lines"]) for x, y in zip(sorted(b, key=lambda f: f["line"]), sorted(h, key=lambda f: f["line"]))
+                    if y["lines"] > x["lines"]]
+    return sorted(out, key=lambda t: (t[1] - t[0]["lines"], t[0]["file"], t[0]["line"]))
+
+
 def compare(base, head):
     """What changed: measure deltas plus the findings behind the worse ones."""
     deltas = {k: (base["values"][k], head["values"][k]) for k in SOURCE_MEASURES
@@ -703,6 +875,9 @@ def compare(base, head):
         "unsafe_undocumented": new_lines(bd["unsafe_undocumented"], hd["unsafe_undocumented"]),
         "process_statics": new_lines(bd["process_statics"], hd["process_statics"], key=lambda x: (x["file"], x["name"])),
         "thread_local_blocks": new_lines(bd["thread_local_blocks"], hd["thread_local_blocks"]),
+        "direct_file_reads": new_lines(bd["direct_file_reads"], hd["direct_file_reads"]),
+        "file_lookups": new_lines(bd["file_lookups"], hd["file_lookups"]),
+        "string_arms": new_lines(bd["string_arms"], hd["string_arms"]),
         # Only functions that crossed the limit: one that was already long and
         # grew is the existing debt, not this change's.
         "long_functions": new_lines(bd["long_functions"], hd["long_functions"],
@@ -710,6 +885,7 @@ def compare(base, head):
         "large_files": [f for f in hd["large_files"] if f not in bd["large_files"]],
         "mutual_pairs": [p for p in hd["mutual_pairs"] if p not in bd["mutual_pairs"]],
     }
+    added["grown_long_functions"] = grown_long_functions(bd["long_functions"], hd["long_functions"])
     bt, ht = bd.get("test_functions", {}), hd.get("test_functions", {})
     added["fewer_tests"] = sorted((f, bt[f], ht.get(f, 0)) for f in bt if ht.get(f, 0) < bt[f])
     removed_upward = sorted((p, f) for p, fs in bd["upward"].items() for f in fs if f not in hd["upward"].get(p, {}))
@@ -765,6 +941,9 @@ def diff(base_dir: str, markdown: bool, untested_file=None) -> int:
             ("New unsafe without a SAFETY comment", [f"`{x['file']}:{x['line']}`" for x in added["unsafe_undocumented"]]),
             ("New process-wide mutable statics", [f"`{x['file']}:{x['line']}` `{x['name']}`" for x in added["process_statics"]]),
             ("New thread_local! blocks", [f"`{x['file']}:{x['line']}`" for x in added["thread_local_blocks"]]),
+            ("New direct file reads", [f"`{x['file']}:{x['line']}`" for x in added["direct_file_reads"]]),
+            ("New file lookups with no server check", [f"`{x['file']}:{x['line']}`" for x in added["file_lookups"]]),
+            ("New string match arms in src/app/commands", [f"`{x['file']}:{x['line']}`" for x in added["string_arms"]]),
             ("Functions now over 150 lines", [f"`{x['file']}:{x['line']}` `{x['name']}` ({x['lines']} lines)" for x in added["long_functions"]]),
             ("Files now over 3,000 lines", [f"`{f}` ({head['details']['large_files'][f]:,} lines)" for f in added["large_files"]]),
             ("Modules that now use each other", [f"`{a}` and `{b}`" for a, b in added["mutual_pairs"]]),
@@ -777,6 +956,16 @@ def diff(base_dir: str, markdown: bool, untested_file=None) -> int:
                 for i in items:
                     print(f"- {i}")
                 print("\n</details>\n")
+        grown = added["grown_long_functions"]
+        if grown:
+            # Neutral, not under "Made worse": the function was long before
+            # this change. The line shows where long functions keep growing.
+            print(f"<details><summary>Long functions that grew ({len(grown)}), "
+                  "not counted against this pull request</summary>\n")
+            for x, before in grown:
+                print(f"- grows `{x['name']}` (`{x['file']}:{x['line']}`) by {x['lines'] - before:,} "
+                      f"line{'s' if x['lines'] - before != 1 else ''}, to {x['lines']:,}")
+            print("\nNew behaviour in a function of its own, called from here, keeps them from growing.\n\n</details>\n")
         if untested:
             print("**No tests yet** in these files you edited, as of the last release. A test here counts "
                   "toward the coverage goal on the Code Health wiki page:\n")
@@ -794,6 +983,14 @@ def diff(base_dir: str, markdown: bool, untested_file=None) -> int:
                         for x in added["panic_sites"]]
                      + [(x["file"], x["line"], "Undocumented unsafe", "add a // SAFETY: comment explaining why this is sound")
                         for x in added["unsafe_undocumented"]]
+                     + [(x["file"], x["line"], "Direct file read",
+                         "on the UI thread this stops the window and a panic closes the app; "
+                         "read user files on a worker (background_task)")
+                        for x in added["direct_file_reads"]]
+                     + [(x["file"], x["line"], "File lookup with no server check",
+                         "when the path comes from a drawing or another file, call servers::allowed first: "
+                         "a lookup on a server sends the user's sign-in to it")
+                        for x in added["file_lookups"]]
                      + [(x["file"], x["line"], "Long function", f"{x['name']} is {x['lines']} lines (guide: {LONG_FUNCTION})")
                         for x in added["long_functions"]])
             for f, l, title, msg in notes:
@@ -954,7 +1151,8 @@ def main(argv) -> int:
         i += 1
     if args[:1] == ["measure"]:
         out_file = options.get("--out")
-        data = measure(Path.cwd(), cargo="--cargo" in flags, coverage="--coverage" in flags, crates=True)
+        data = measure(Path.cwd(), cargo="--cargo" in flags, coverage="--coverage" in flags, crates=True,
+                       landings=True)
         text = json.dumps(data, indent=1) + "\n"
         if out_file:
             Path(out_file).write_text(text)

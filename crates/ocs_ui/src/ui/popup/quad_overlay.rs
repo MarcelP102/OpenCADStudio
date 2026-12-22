@@ -57,21 +57,39 @@ pub fn quad_expanded_card(
     }
     .or_else(|| panels.first());
 
+    // The grid area is sized for the largest panel, so switching tabs never
+    // resizes or moves the card and the tab strip stays under the pointer.
+    let (grid_cols, grid_rows) = panels
+        .iter()
+        .map(|panel| panel.items.len())
+        .filter(|&count| count > 0)
+        .fold((0, 0), |(c, r), count| {
+            (c.max(count.min(cols)), r.max(count.div_ceil(cols)))
+        });
+    let span = |n: usize| n as f32 * QUAD_TILE + n.saturating_sub(1) as f32 * QUAD_TILE_GAP;
+
     let mut card = column![].spacing(QUAD_TILE_GAP);
     if let Some(panel) = active {
-        card = card.push(quad_grid(panel, cols));
+        card = card.push(
+            container(quad_grid(panel, cols))
+                .width(Length::Fixed(span(grid_cols)))
+                .height(Length::Fixed(span(grid_rows))),
+        );
     }
 
     // Tabs keep their real panel index: the tabs pick through the same
     // `QuadMsg::Tab` index the state stores (`panels` position, primary = 0).
+    // A named primary panel (Recent, with nothing picked) has a tab of its
+    // own, so it shows lit while open and can be gone back to (#5403).
     let mut tabs = row![].spacing(2);
     let mut tab_count = 0usize;
-    for (idx, panel) in panels.iter().enumerate().skip(1) {
-        if panel.items.is_empty() {
+    for (idx, panel) in panels.iter().enumerate() {
+        if panel.items.is_empty() || (idx == 0 && panel.label.is_empty()) {
             continue;
         }
-        tab_count += 1;
-        tabs = tabs.push(quad_tab(idx, panel, quad.active_tab == idx));
+        tab_count += usize::from(idx > 0);
+        let lit = active.is_some_and(|shown| std::ptr::eq(shown, panel));
+        tabs = tabs.push(quad_tab(idx, panel, lit));
     }
     if tab_count > 0 {
         card = card.push(container(iced::widget::rule::horizontal(1)));

@@ -303,9 +303,11 @@ The web build is driven through two JavaScript functions instead of a process; s
 `OpenCADStudio --mcp --http [HOST:]PORT` serves the same MCP server over
 streamable HTTP instead of stdio, for a client in another process or container
 (such as the OpenAEC SuperCloud). Each `POST /mcp` carries one JSON-RPC message
-as `application/json` and gets one JSON answer. There are no server-sent events
-and no `Mcp-Session-Id`: one process is one MCP session, so run one server per
-client. A notification, a client's response, or a request withdrawn by
+as `application/json` and gets one JSON answer. Server-initiated notifications
+(task progress, log lines) stream over a `GET /mcp` connection with
+`Accept: text/event-stream`, as SSE frames with per-session event ids; a
+reconnect with `Last-Event-ID` replays the retained history it missed
+(bounded at 256 events per session). A notification, a client's response, or a request withdrawn by
 `notifications/cancelled` is answered `202 Accepted` with no body. Messages are
 handled one at a time in arrival order, the same loop as stdio, so a cancel
 posted while a request waits still cancels it.
@@ -319,6 +321,7 @@ OpenCADStudio --mcp --http 0.0.0.0:8765         # off loopback: token required
 | Variable | Meaning |
 |---|---|
 | `OCS_MCP_TOKEN` | Shared secret. Clients send `Authorization: Bearer <token>`. Required, at least 32 characters, to listen off loopback; when set it is required on every address. |
+| `OCS_MCP_TOKEN_FILE` | Path to a file holding the token instead (takes precedence); re-read when its mtime changes, so the secret rotates without a restart — handy with a secrets manager. A file that becomes unreadable keeps the last good token. |
 | `OCS_MCP_HOSTS` | Comma-separated host names a request's `Host` header may carry besides the defaults (`cad.example` or `cad.example:443`). |
 | `OCS_MCP_ORIGINS` | Comma-separated browser origins that may call (`https://app.example`). |
 
@@ -334,7 +337,8 @@ The rules are those of Open Infra Studio's MCP server:
   `OCS_MCP_ORIGINS`. MCP clients that are not browsers send none.
 - With a token, a missing or wrong `Authorization` gets 401 with
   `WWW-Authenticate: Bearer`. The token is compared in constant time.
-- After those checks: 405 for a method other than POST, 404 for a path other
+- After those checks: 405 for a method other than POST (GET opens the SSE
+  stream above when it carries `Accept: text/event-stream`), 404 for a path other
   than `/mcp` or `/`, 415 when `Content-Type` is not `application/json`, 411 for a
   chunked body or without one `Content-Length`, 413 above 16 MiB, and 400 with
   a JSON-RPC parse error for a body that is not JSON.
@@ -386,7 +390,7 @@ cannot carry a file. Its `client_id` is set to the adapter's own.
 | `save` | With `path`: confined. Without: the drawing's own file is looked up, confined and named in the request. A drawing that has no file yet needs a `path`. |
 | `plot`, `page_setup_set` | `path` is confined. A `plot_style` that is a bare name (`monochrome.ctb`) stays a name; one with a folder is confined. |
 | `xref_reload`, `xref_bind` | Only for the active drawing, and only when the reference was found on disk inside the work folder. |
-| `property`, `set_properties`, `entities_create`, `records_create` | Refused when a field name names a file (`path`, `file`, `filename`, `font`, `sheet`, `stylesheet`, `folder`, ...). `entities_file` and `records_file` are refused: send the definitions inline, where they can be checked. |
+| `property`, `set_properties`, `entities_create`, `records_create` | Refused when a field name names a file (`path`, `file`, `filename`, `font`, `sheet`, `stylesheet`, `folder`, ...). `entities_file` and `records_file` must be in the work folder, like `steps_file`; the adapter reads them and checks their definitions as inline ones. |
 | `run`, `start`, `command`, `input` | See [typed commands](#typed-commands-in-managed-mode). |
 | `script_run`, `plugin_reload` | Refused: a script is many commands, or a file of them, that the adapter cannot check one by one (type them with `run`), and a reload loads plugin code again from disk. |
 | `action` | Only the listed UI actions: toggles, layer switches, dialog answers, text and MText editing, undo, redo, zoom extents. The refusal lists them. |
@@ -463,7 +467,7 @@ The result reports `{"path":…, "entities":<count>}`. Referenced layer definiti
 
 ### `plot` — render to PDF or SVG
 
-Plots the active document without any dialog. The `path` extension selects PDF or SVG. `layout` selects `"Model"` (default), one layout name, or `"all"`. `area` is `"extents"` (default), `"display"`, `"limits"`, `"window"` (needs `window:[x0,y0,x1,y1]`), or `"layout"` (the laid-out sheet, layouts only). `paper` names a catalog sheet, `orientation` is `"Portrait"`/`"Landscape"`, and `shade` selects the shaded-viewport plot mode. Sizing is `"fit":true` (default) or `"scale":"1:100"`, plus `center`, `offset_x/offset_y`, `upside_down`. `plot_style` accepts a CTB path or discovered name; `apply_plot_styles` can enable/disable the selected stored table. Output controls are `transparency`, `lineweights`, `scale_lineweights`, `paperspace_last`, `merge_lines`, and `stamp`. SVG additionally offers `non_scaling_stroke` — constant stroke widths under downstream SVG transforms, useful for web-map layers; it defaults `false` and does not change the CAD plot scale. For SVG, `"text_as_outlines":true` replaces font-dependent text elements with glyph paths; the default retains searchable text. PDF ignores all SVG-only options. `layer_attributes` additionally tags every drawn item with a `data-layer` attribute so web-map consumers can toggle drawing layers dynamically:
+Plots the active document without any dialog. The `path` extension selects PDF or SVG. `layout` selects `"Model"` (default), one layout name, or `"all"`. `area` is `"extents"` (default), `"display"`, `"limits"`, `"window"` (needs `window:[x0,y0,x1,y1]`), or `"layout"` (the laid-out sheet, layouts only). `paper` names a catalog sheet, `orientation` is `"Portrait"`/`"Landscape"`, and `shade` selects the shaded-viewport plot mode. Sizing is `"fit":true` (default) or `"scale":"1:100"`, plus `center`, `offset_x/offset_y`, `upside_down`. `plot_style` accepts a CTB path or discovered name; `apply_plot_styles` can enable/disable the selected stored table. Output controls are `transparency`, `lineweights`, `scale_lineweights`, `paperspace_last`, `merge_lines`, and `stamp`. A layout's shaded viewports plot as a raster at the shade-plot resolution; `vector_edges` (default `false`) also plots the visible edges of their solids as vectors over that raster, hidden by the depth of the same render. SVG additionally offers `non_scaling_stroke` — constant stroke widths under downstream SVG transforms, useful for web-map layers; it defaults `false` and does not change the CAD plot scale. For SVG, `"text_as_outlines":true` replaces font-dependent text elements with glyph paths; the default retains searchable text. PDF ignores all SVG-only options. `layer_attributes` additionally tags every drawn item with a `data-layer` attribute so web-map consumers can toggle drawing layers dynamically:
 
 ```json
 {"protocol":1,"op":"plot","request_id":"plot-1","document_id":1,"path":"C:/out/pages.pdf","layout":"all","paper":"ISO_A4_(210.00_x_297.00_MM)","fit":true,"center":true}

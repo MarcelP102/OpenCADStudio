@@ -246,6 +246,173 @@ impl ModalOptions {
     };
 }
 
+/// The widget id of dialog `kind`'s content, where Tab steps through the
+/// controls (see [`dialog_focus_step`]). Each dialog has its own id, so
+/// Tab in one dialog never reaches another open dialog or its window.
+pub fn dialog_focus_id(kind: crate::ui::messages::ModalKind) -> iced::widget::Id {
+    iced::widget::Id::from(format!("dialog-focus-{kind:?}"))
+}
+
+/// Move the keyboard focus to the next (or previous) control of dialog
+/// `kind`, in the order of its layout: a text field, check box, radio button,
+/// toggler, button or drop-down that can be used. The step wraps at the ends.
+/// A disabled control is no stop: it reports itself as focusable only while
+/// it still has the focus (a click can give it to a disabled text field).
+pub fn dialog_focus_step<T: Send + 'static>(
+    kind: crate::ui::messages::ModalKind,
+    forward: bool,
+) -> iced::Task<T> {
+    focus_step(dialog_focus_id(kind), forward)
+}
+
+/// The step of [`dialog_focus_step`] in the container with widget id `within`.
+pub fn focus_step<T: Send + 'static>(within: iced::widget::Id, forward: bool) -> iced::Task<T> {
+    use iced::advanced::widget::operation::scope;
+    let step = TabStep {
+        forward,
+        counting: true,
+        current: 0,
+        total: 0,
+        focused: None,
+    };
+    iced_runtime::task::effect(iced_runtime::Action::widget(scope(within, step)))
+}
+
+/// What dialog `kind` shows, for automation: its texts (labels, button and
+/// checkbox captions) and its text fields with their visible text, in layout
+/// order, each with its bounds in its window. The task gives one JSON array;
+/// it is empty when the dialog is not on screen. iced reports no state for
+/// check boxes, pick lists or sliders, so those show only their captions.
+pub fn dialog_inspect(kind: crate::ui::messages::ModalKind) -> iced::Task<serde_json::Value> {
+    use iced::advanced::widget::operation::scope;
+    iced_runtime::task::widget(scope(dialog_focus_id(kind), Inspect::default()))
+}
+
+/// The walk behind [`dialog_inspect`].
+#[derive(Default)]
+struct Inspect {
+    items: Vec<serde_json::Value>,
+}
+
+fn bounds_json(b: iced::Rectangle) -> serde_json::Value {
+    serde_json::json!([b.x, b.y, b.width, b.height])
+}
+
+impl iced::advanced::widget::Operation<serde_json::Value> for Inspect {
+    fn traverse(
+        &mut self,
+        operate: &mut dyn FnMut(&mut dyn iced::advanced::widget::Operation<serde_json::Value>),
+    ) {
+        operate(self);
+    }
+
+    fn text(&mut self, _id: Option<&iced::widget::Id>, bounds: iced::Rectangle, text: &str) {
+        if !text.trim().is_empty() {
+            self.items
+                .push(serde_json::json!({"kind":"text","text":text,"bounds":bounds_json(bounds)}));
+        }
+    }
+
+    fn text_input(
+        &mut self,
+        _id: Option<&iced::widget::Id>,
+        bounds: iced::Rectangle,
+        state: &mut dyn iced::advanced::widget::operation::TextInput,
+    ) {
+        // A disabled field does not report its focus (see `focusable`).
+        self.items.push(serde_json::json!({
+            "kind": "text_input",
+            "text": state.text(),
+            "bounds": bounds_json(bounds),
+            "focused": false,
+        }));
+    }
+
+    fn focusable(
+        &mut self,
+        _id: Option<&iced::widget::Id>,
+        bounds: iced::Rectangle,
+        state: &mut dyn iced::advanced::widget::operation::Focusable,
+    ) {
+        // A text field that can be edited reports its focus right after
+        // itself, with the same bounds. Other bounds are another widget.
+        if let Some(last) = self
+            .items
+            .last_mut()
+            .filter(|i| i["kind"] == "text_input" && i["bounds"] == bounds_json(bounds))
+        {
+            last["focused"] = serde_json::json!(state.is_focused());
+        }
+    }
+
+    fn finish(&self) -> iced::advanced::widget::operation::Outcome<serde_json::Value> {
+        iced::advanced::widget::operation::Outcome::Some(serde_json::Value::Array(
+            self.items.clone(),
+        ))
+    }
+}
+
+/// A focus step in two passes: the first counts the fields and finds the
+/// focused one, the second moves the focus. iced's own `focus_next` does not
+/// wrap (after the last field no field has the focus).
+#[derive(Clone, Copy)]
+struct TabStep {
+    forward: bool,
+    /// The first pass (count) or the second (move).
+    counting: bool,
+    current: usize,
+    total: usize,
+    focused: Option<usize>,
+}
+
+impl<T: Send + 'static> iced::advanced::widget::Operation<T> for TabStep {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn iced::advanced::widget::Operation<T>)) {
+        operate(self);
+    }
+
+    fn focusable(
+        &mut self,
+        _id: Option<&iced::widget::Id>,
+        _bounds: iced::Rectangle,
+        state: &mut dyn iced::advanced::widget::operation::Focusable,
+    ) {
+        if self.counting {
+            if state.is_focused() {
+                self.focused = Some(self.total);
+            }
+            self.total += 1;
+            return;
+        }
+        let total = self.total;
+        let target = match (self.focused, self.forward) {
+            (None, true) => 0,
+            (None, false) => total - 1,
+            (Some(at), true) => (at + 1) % total,
+            (Some(at), false) => (at + total - 1) % total,
+        };
+        if self.current == target {
+            state.focus();
+        } else if state.is_focused() {
+            state.unfocus();
+        }
+        self.current += 1;
+    }
+
+    fn finish(&self) -> iced::advanced::widget::operation::Outcome<T> {
+        use iced::advanced::widget::operation::Outcome;
+        if self.counting {
+            // The first pass leaves `current` at 0. With no field to count,
+            // the second pass meets none, so it never works out a target.
+            Outcome::Chain(Box::new(TabStep {
+                counting: false,
+                ..*self
+            }))
+        } else {
+            Outcome::None
+        }
+    }
+}
+
 /// Dim and block the application beneath an overlay-owned dialog.
 ///
 /// Some third-party overlays ignore pointer movement outside their interactive
@@ -717,3 +884,11 @@ fn neutral_close_style(theme: &Theme, status: button::Status) -> button::Style {
         ..Default::default()
     }
 }
+
+#[cfg(test)]
+#[path = "modal_tab_tests.rs"]
+mod modal_tab_tests;
+
+#[cfg(test)]
+#[path = "modal_tab_controls_tests.rs"]
+mod modal_tab_controls_tests;

@@ -96,7 +96,7 @@ impl CadCommand for OrdinateDimCommand {
             return t!("DIMORDINATE  Enter dimension text (blank = measured value):").into_owned();
         }
         if self.awaiting_angle {
-            return t!("DIMORDINATE  Specify text angle (degrees):").into_owned();
+            return t!("DIMORDINATE  Specify text angle:").into_owned();
         }
         match self.step {
             Step::FeaturePoint => t!("DIMORDINATE  Specify feature location:").into_owned(),
@@ -236,7 +236,7 @@ impl CadCommand for OrdinateDimCommand {
             DatumMode::Y => false,
         };
         let dim = DimensionOrdinate::new(v3(feature), v3(pt), is_x);
-        let points = dim.leader_polyline(0.44, 0.0, None);
+        let points = crate::entities::dimension::ordinate_leader_points(&dim, 0.44, 0.0, None);
         Some(preview_wire(
             points
                 .into_iter()
@@ -262,10 +262,9 @@ impl CadCommand for OrdinateDimCommand {
     }
 }
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["DIMORDINATE"],
-    start: || Box::new(OrdinateDimCommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(&["DIMORDINATE"], || {
+    Box::new(OrdinateDimCommand::new())
+}));
 
 impl crate::command::TextEditing for OrdinateDimCommand {
     fn on_editor_text(&mut self, value: String) {

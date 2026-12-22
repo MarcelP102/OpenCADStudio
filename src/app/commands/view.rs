@@ -31,7 +31,7 @@ fn help_url(topic: Option<&str>) -> String {
     if crate::modules::registry::is_system_variable(topic) {
         return format!("{WIKI_URL}/{}-System-Variable", topic.to_ascii_uppercase());
     }
-    let names = crate::command::all_registered_command_names();
+    let names = crate::app::commands::command_names();
     let registered = |name: &str| names.iter().any(|known| known.eq_ignore_ascii_case(name));
     let bare = topic.trim_start_matches(['-', '\'', '_']);
     let base = [bare.split('_').next().unwrap_or(bare), bare]
@@ -969,13 +969,13 @@ fn assign_back_group_keys(
     out
 }
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["CUIEXPORT"],
-    start: || {
-        use crate::command::FreeTextValuePromptCommand;
-        Box::new(FreeTextValuePromptCommand::new("CUIEXPORT", "CUIEXPORT  file to save shortcuts to:"))
-    },
-});
+inventory::submit!(crate::command::CommandStart::new(&["CUIEXPORT"], || {
+    use crate::command::FreeTextValuePromptCommand;
+    Box::new(FreeTextValuePromptCommand::new(
+        "CUIEXPORT",
+        "CUIEXPORT  file to save shortcuts to:",
+    ))
+}));
 
 fn start_donate(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     app.command_line
@@ -986,10 +986,10 @@ fn start_donate(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Opti
     ))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DONATE"],
-    start: start_donate,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["DONATE"],
+    start_donate
+));
 
 fn start_webversion(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     app.command_line
@@ -1000,10 +1000,10 @@ fn start_webversion(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> 
     ))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["WEBVERSION"],
-    start: start_webversion,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["WEBVERSION"],
+    start_webversion
+));
 
 /// ── DWGPROPS — Drawing Properties dialog ─────────────────────
 fn start_dwgprops(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
@@ -1011,20 +1011,20 @@ fn start_dwgprops(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Opt
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DWGPROPS", "DWGPROP"],
-    start: start_dwgprops,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["DWGPROPS", "DWGPROP"],
+    start_dwgprops
+));
 
 fn start_geographiclocation(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
     app.open_geographic_location();
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["GEOGRAPHICLOCATION"],
-    start: start_geographiclocation,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["GEOGRAPHICLOCATION"],
+    start_geographiclocation
+));
 
 fn start_report(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     // Pre-fill the GitHub issue body with version + platform so
@@ -1049,19 +1049,19 @@ fn start_report(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Opti
     Some(crate::sys::open_url(&url, app.windows.main_window))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["REPORT"],
-    start: start_report,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["REPORT"],
+    start_report
+));
 
 fn start_about(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     Some(Task::done(Message::About(AboutMsg::Open)))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ABOUT"],
-    start: start_about,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ABOUT"],
+    start_about
+));
 
 /// The right-click menu at the cursor: bound to a key, a menu without
 /// leaving the drawing.
@@ -1075,13 +1075,14 @@ fn start_popmenu(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Opt
     };
     app.tabs[i].scene.selection.borrow_mut().menu.open(at);
     app.note_object_menus();
+    app.command_line.collapse_overlay_lines();
     Some(app.unfocus_widgets())
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["POPMENU"],
-    start: start_popmenu,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["POPMENU"],
+    start_popmenu
+));
 
 /// The check the program makes at start, on request: the notice
 /// when a newer release is out, a line saying so when not.
@@ -1099,19 +1100,19 @@ fn start_checkforupdates(app: &mut OpenCADStudio, _command_text: &str, _i: usize
     ))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CHECKFORUPDATES"],
-    start: start_checkforupdates,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["CHECKFORUPDATES"],
+    start_checkforupdates
+));
 
 fn start_plugins(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     Some(Task::done(Message::Plugin(PluginMsg::ManagerOpen)))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["PLUGINS", "PLUGINMANAGER", "APPLOAD"],
-    start: start_plugins,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["PLUGINS", "PLUGINMANAGER", "APPLOAD"],
+    start_plugins
+));
 
 fn start_changelog(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     app.command_line
@@ -1122,10 +1123,10 @@ fn start_changelog(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> O
     ))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CHANGELOG"],
-    start: start_changelog,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["CHANGELOG"],
+    start_changelog
+));
 
 /// ── ALIASEDIT — command-alias editor ───────────────────────────
 /// Opens the command-alias table editor (ocad.pgp). Keyboard
@@ -1134,20 +1135,20 @@ fn start_aliasedit(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> 
     Some(Task::done(Message::Alias(AliasMsg::EditorOpen)))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ALIASEDIT"],
-    start: start_aliasedit,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ALIASEDIT"],
+    start_aliasedit
+));
 
 /// ── CUI — keyboard shortcut / key-binding editor ───────────────
 fn start_cui(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     Some(app.open_customize(None))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CUI"],
-    start: start_cui,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["CUI"],
+    start_cui
+));
 
 /// ── OPTIONS / OP — the preferences dialog ──────────────────────
 /// Both names were registered for autocomplete but never dispatched,
@@ -1157,10 +1158,10 @@ fn start_options(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Op
     Some(Task::done(Message::Options(OptionsMsg::Open)))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["OPTIONS", "OP"],
-    start: start_options,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["OPTIONS", "OP"],
+    start_options
+));
 
 fn start_parametersclose(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     if app.tabs[app.active_tab]
@@ -1180,47 +1181,65 @@ fn start_parametersclose(app: &mut OpenCADStudio, _command_text: &str, _i: usize
     Some(Task::none())
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["PARAMETERSCLOSE"],
-    start: start_parametersclose,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["PARAMETERSCLOSE"],
+    start_parametersclose
+));
 
 /// ── Layout Manager GUI ─────────────────────────────────────────
 fn start_layoutmanager(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     Some(Task::done(Message::LayoutManager(LayoutManagerMsg::Open)))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["LAYOUTMANAGER", "LAYOUTPANEL"],
-    start: start_layoutmanager,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["LAYOUTMANAGER", "LAYOUTPANEL"],
+    start_layoutmanager
+));
+
+/// How far the model's plan view is turned, in radians as VIEWTWIST counts
+/// them; 0 for a view that is not a plan view.
+fn plan_twist(scene: &crate::scene::Scene) -> f64 {
+    let camera = scene.view_state.camera.borrow();
+    let plan = (camera.rotation * glam::Vec3::Z).z > 1.0 - 1e-6;
+    let twist = -f64::from(camera.roll());
+    // The camera keeps the turn in single precision: no turn reads as none.
+    if plan && twist.abs() > 1e-6 {
+        twist
+    } else {
+        0.0
+    }
+}
 
 /// ── Layout / viewport ──────────────────────────────────────────
 fn start_mview(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
+    use crate::modules::layout::mview::MviewCommand;
     if app.tabs[i].scene.session.current_layout == "Model" {
-        app.command_line.push_error(
-            crate::t!("MVIEW: switch to a paper space layout first.").as_ref(),
-        );
+        let mut layouts = app.tabs[i].scene.layout_names();
+        layouts.retain(|name| name != "Model");
+        if layouts.is_empty() {
+            app.command_line
+                .push_error(crate::t!("MVIEW: switch to a paper space layout first.").as_ref());
+        } else {
+            let new_cmd = MviewCommand::from_model(layouts, plan_twist(&app.tabs[i].scene));
+            app.command_line.push_info(&new_cmd.prompt());
+            app.tabs[i].active_cmd = Some(Box::new(new_cmd));
+        }
     } else {
-        use crate::modules::layout::mview::MviewCommand;
         let scene = &app.tabs[i].scene;
         let layout = scene.session.current_layout.clone();
-        let paper_bounds = scene
-            .printable_area_limits()
-            .or_else(|| scene.paper_limits())
-            .unwrap_or(((0.0, 0.0), (297.0, 210.0)));
         let views = scene.session.document.views.iter().cloned().collect();
-        let new_cmd = MviewCommand::new(layout, paper_bounds, views);
+        let new_cmd = MviewCommand::new(layout, scene.mview_paper_bounds(), views)
+            .with_scales(scene.mview_scales(), scene.default_scale_unit_factor());
         app.command_line.push_info(&new_cmd.prompt());
         app.tabs[i].active_cmd = Some(Box::new(new_cmd));
     }
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["MVIEW"],
-    start: start_mview,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["MVIEW"],
+    start_mview
+));
 
 /// MVSETUP — sheet border in model space, viewports on a layout.
 fn start_mvsetup(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
@@ -1251,10 +1270,10 @@ fn start_mvsetup(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["MVSETUP"],
-    start: start_mvsetup,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["MVSETUP"],
+    start_mvsetup
+));
 
 /// ── ALIGNSPACE — line a viewport's view up with the sheet: model
 /// points picked inside the viewport land on paper points
@@ -1271,10 +1290,12 @@ fn start_alignspace(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
         .session.active_viewport
         .or_else(|| {
             scene.session.selection_set.selected.iter().copied().find(|handle| {
+                // The sheet viewport is told by the layout's stored order, not
+                // by its number: some drawings number it 2.
                 matches!(
                     scene.session.document.get_entity(*handle),
-                    Some(document::EntityType::Viewport(vp)) if vp.id > 1
-                )
+                    Some(document::EntityType::Viewport(_))
+                ) && !scene.is_sheet_viewport_handle(*handle)
             })
         })
         .or_else(|| scene.first_user_viewport());
@@ -1299,50 +1320,69 @@ fn start_alignspace(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ALIGNSPACE"],
-    start: start_alignspace,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ALIGNSPACE"],
+    start_alignspace
+));
 
 /// ── MSPACE / PSPACE ───────────────────────────────────────────
 fn start_mspace(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     Some(Task::done(Message::Space(SpaceMsg::MspaceCommand)))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["MSPACE"],
-    start: start_mspace,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["MSPACE"],
+    start_mspace
+));
 
 fn start_pspace(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     Some(Task::done(Message::Space(SpaceMsg::PspaceCommand)))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["PSPACE"],
-    start: start_pspace,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["PSPACE"],
+    start_pspace
+));
 
 /// ── VPMAX / VPMIN — enlarge the active viewport and put it back ──
-/// The viewport grows to the printable area at its current scale;
-/// VPMIN restores the saved rectangle, view height and active
-/// viewport, so scale, lock state and model centre are unchanged.
+/// The viewport grows to the printable area at its scale, with the model
+/// where it was on the sheet (in a perspective view, the target's plane),
+/// and VPMAX works inside it; a viewport clipped by a polygon shows the
+/// whole area meanwhile. VPMIN puts back its rectangle, its clipping, its
+/// whole view and its annotation scale and returns to the sheet. Both drop
+/// the selection, as a change of space does. Each drawing keeps its own.
 fn start_vpmax(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
-    let scene = &app.tabs[i].scene;
-    if scene.session.current_layout == "Model" {
+    if app.tabs[i].scene.session.current_layout == "Model" {
         app.command_line
             .push_error(crate::t!("VPMAX: switch to a paper layout first.").as_ref());
         return Some(Task::none());
     }
-    if app.layout_ui.vpmax_state.is_some() {
+    // A viewport maximized in a layout since deleted, or taken away by an
+    // undo, no longer holds VPMAX back.
+    let tab = &mut app.tabs[i];
+    if tab
+        .vpmax_state
+        .as_ref()
+        .is_some_and(|saved| !saved.is_live(&tab.scene.session.document))
+    {
+        tab.vpmax_state = None;
+    }
+    if app.tabs[i].vpmax_state.is_some() {
         app.command_line
             .push_error(crate::t!("VPMAX: a viewport is already maximized.").as_ref());
         return Some(Task::none());
     }
-    let Some(handle) = scene
-        .session.active_viewport
-        .or_else(|| scene.first_user_viewport())
+    let scene = &app.tabs[i].scene;
+    let Some((layout, _)) = scene
+        .session
+        .find_layout(|name| name == scene.session.current_layout)
     else {
+        app.command_line
+            .push_error(crate::t!("VPMAX: switch to a paper layout first.").as_ref());
+        return Some(Task::none());
+    };
+    let active = scene.session.active_viewport;
+    let Some(handle) = active.or_else(|| scene.first_user_viewport()) else {
         app.command_line.push_error(
             crate::t!("VPMAX: this layout has no viewport to maximize.").as_ref(),
         );
@@ -1354,37 +1394,54 @@ fn start_vpmax(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option
             .push_error(crate::t!("VPMAX: the active viewport is gone.").as_ref());
         return Some(Task::none());
     };
+    // VPMIN puts back the viewport as it is now.
+    let before = vp.clone();
+    let annotation_scale = scene.session.document.viewport_annotation_scale(handle);
+    // Work inside the viewport, entered as a double click enters it, which
+    // first pins a view that frames itself, so its scale is the one shown.
+    // From inside, what the cursor marked over the old rectangle goes, and
+    // the view is pinned again: an undo inside the viewport may have put
+    // back one that the sheet frames by itself.
+    let task = if active == Some(handle) {
+        app.reset_space_interaction_state();
+        app.tabs[i].scene.normalize_active_viewport_view();
+        Task::none()
+    } else {
+        app.update_space(SpaceMsg::EnterViewport(handle))
+    };
+    // Entering keeps the selection for a command that goes on in the
+    // viewport; VPMAX has none, so nothing stays selected.
+    app.tabs[i].scene.session.deselect_all();
+    app.refresh_properties();
+    let scene = &app.tabs[i].scene;
+    let Some(document::EntityType::Viewport(vp)) = scene.session.document.get_entity(handle) else {
+        return Some(task);
+    };
     let scale =
         crate::scene::vp_effective_scale(vp.custom_scale, vp.view_height, vp.height);
-    let saved = crate::app::VpMaxState {
-        layout: scene.session.current_layout.clone(),
-        handle,
-        center: vp.center,
-        width: vp.width,
-        height: vp.height,
-        view_height: vp.view_height,
-        scale,
-        active_viewport: scene.session.active_viewport,
-    };
     let ((x0, y0), (x1, y1)) = scene
         .printable_area_limits()
         .unwrap_or(((0.0, 0.0), (297.0, 210.0)));
     let (uw, uh) = ((x1 - x0).max(1.0), (y1 - y0).max(1.0));
-    let (cx, cz) = (x0 + uw / 2.0, y0 + uh / 2.0);
+    let center = document::types::Vector3::new(x0 + uw / 2.0, y0 + uh / 2.0, 0.0);
+    // A viewport clipped by a polygon shows the whole printable area while
+    // maximized; VPMIN clips it again.
     if let Some(document::EntityType::Viewport(vp)) =
         app.tabs[i].scene.session.document.get_entity_mut(handle)
     {
-        vp.center = document::types::Vector3::new(cx, 0.0, cz);
-        vp.width = uw;
-        vp.height = uh;
-        // Keep the paper-per-model scale: height / view_height.
-        if vp.view_height.abs() > 1e-9 && scale.abs() > 1e-12 {
-            vp.view_height = uh / scale;
-        }
+        vp.status.non_rectangular_clipping = false;
     }
-    app.tabs[i].scene.session.active_viewport = Some(handle);
+    app.tabs[i]
+        .scene
+        .resize_viewport_keeping_model(handle, center, uw, uh);
     app.tabs[i].scene.epochs.camera_generation += 1;
-    app.layout_ui.vpmax_state = Some(saved);
+    app.tabs[i].vpmax_state = Some(crate::app::VpMaxState {
+        layout,
+        handle,
+        viewport: before,
+        annotation_scale,
+        scale,
+    });
     app.command_line.push_output(
         crate::tf!(
             "VPMAX: viewport maximized to {uw:.1}×{uh:.1} at scale {}.",
@@ -1392,62 +1449,182 @@ fn start_vpmax(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option
         )
         .as_ref(),
     );
-    Some(Task::none())
+    Some(task)
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["VPMAX", "-VPMAX"],
-    start: start_vpmax,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["VPMAX", "-VPMAX"],
+    start_vpmax
+));
+
+/// Back on the sheet, as PSPACE returns to it. Leaving the viewport drops
+/// what the cursor marked; already on the sheet, that goes here.
+fn return_to_the_sheet(app: &mut OpenCADStudio, i: usize) -> Task<Message> {
+    if app.tabs[i].scene.session.active_viewport.is_none() {
+        app.reset_space_interaction_state();
+    }
+    app.update_space(SpaceMsg::ExitViewport)
+}
 
 fn start_vpmin(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
-    let Some(saved) = app.layout_ui.vpmax_state.clone() else {
+    let tab = &app.tabs[i];
+    let Some(saved) = tab.vpmax_state.as_ref() else {
         app.command_line
             .push_error(crate::t!("VPMIN: no viewport is maximized.").as_ref());
         return Some(Task::none());
     };
-    if app.tabs[i].scene.session.current_layout != saved.layout {
+    let session = &tab.scene.session;
+    let live = saved.is_live(&session.document);
+    let in_its_layout = session
+        .find_layout(|name| name == session.current_layout)
+        .is_some_and(|(layout, _)| layout == saved.layout);
+    if live && !in_its_layout {
+        let name = match session.document.objects.get(&saved.layout) {
+            Some(document::objects::ObjectType::Layout(layout)) => layout.name.clone(),
+            _ => String::new(),
+        };
         app.command_line.push_error(
             crate::tf!(
                 "VPMIN: return to layout '{}' before restoring the viewport.",
-                saved.layout
+                name
             )
             .as_ref(),
         );
         return Some(Task::none());
     }
-    let Some(document::EntityType::Viewport(vp)) =
-        app.tabs[i].scene.session.document.get_entity_mut(saved.handle)
-    else {
-        app.layout_ui.vpmax_state = None;
-        app.command_line
-            .push_error(crate::t!("VPMIN: the maximized viewport is gone.").as_ref());
+    let Some(saved) = app.tabs[i].vpmax_state.take() else {
         return Some(Task::none());
     };
-    vp.center = saved.center;
-    vp.width = saved.width;
-    vp.height = saved.height;
-    vp.view_height = saved.view_height;
-    app.tabs[i].scene.session.active_viewport = saved.active_viewport;
+    let viewport = if live {
+        app.tabs[i]
+            .scene
+            .session
+            .document
+            .get_entity_mut(saved.handle)
+    } else {
+        None
+    };
+    let Some(document::EntityType::Viewport(vp)) = viewport else {
+        // An undo took the viewport away, or its layout went. In its layout
+        // VPMIN still ends on the sheet.
+        app.command_line
+            .push_error(crate::t!("VPMIN: the maximized viewport is gone.").as_ref());
+        let task = if in_its_layout {
+            return_to_the_sheet(app, i)
+        } else {
+            Task::none()
+        };
+        return Some(task);
+    };
+    // The rectangle and the whole view as they were before VPMAX: what was
+    // zoomed, panned, turned or clipped while maximized goes, and the rest
+    // (lock, frozen layers) stays as it is now.
+    let before = &saved.viewport;
+    vp.center = before.center;
+    vp.width = before.width;
+    vp.height = before.height;
+    vp.view_target = before.view_target;
+    vp.view_center = before.view_center;
+    vp.view_height = before.view_height;
+    vp.custom_scale = before.custom_scale;
+    vp.view_direction = before.view_direction;
+    vp.twist_angle = before.twist_angle;
+    vp.lens_length = before.lens_length;
+    vp.front_clip_z = before.front_clip_z;
+    vp.back_clip_z = before.back_clip_z;
+    vp.status.perspective = before.status.perspective;
+    vp.status.non_rectangular_clipping = before.status.non_rectangular_clipping;
+    vp.status.front_clipping = before.status.front_clipping;
+    vp.status.back_clipping = before.status.back_clipping;
+    vp.status.front_clip_not_at_eye = before.status.front_clip_not_at_eye;
+    // A scale picked while maximized also named the annotation scale, which
+    // goes back with the scale. A scale deleted meanwhile is not named again.
+    let doc = &mut app.tabs[i].scene.session.document;
+    if doc.viewport_annotation_scale(saved.handle) != saved.annotation_scale {
+        let scale = saved.annotation_scale.filter(|scale| {
+            matches!(
+                doc.objects.get(scale),
+                Some(document::objects::ObjectType::Scale(_))
+            )
+        });
+        match scale {
+            Some(scale) => doc.set_viewport_annotation_scale(saved.handle, scale),
+            None => {
+                if let Some(record) =
+                    doc.xrecord_mut(saved.handle, "ASDK_XREC_ANNOTATION_SCALE_INFO")
+                {
+                    // Also drops the record's DWG reference to the scale.
+                    record.remove_by_code(340);
+                }
+            }
+        }
+    }
+    app.tabs[i].scene.notify_viewport_changed(saved.handle);
     app.tabs[i].scene.epochs.camera_generation += 1;
-    app.layout_ui.vpmax_state = None;
     app.tabs[i].dirty = true;
+    let task = return_to_the_sheet(app, i);
     app.command_line.push_output(
         crate::tf!(
             "VPMIN: viewport restored to {:.1}×{:.1} at scale {}.",
-            saved.width,
-            saved.height,
+            before.width,
+            before.height,
             viewport_scale_text(saved.scale)
         )
         .as_ref(),
     );
-    Some(Task::none())
+    Some(task)
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["VPMIN", "-VPMIN"],
-    start: start_vpmin,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["VPMIN", "-VPMIN"],
+    start_vpmin
+));
+
+impl OpenCADStudio {
+    /// Put back, as VPMIN does, the viewport VPMAX maximized in drawing `i`
+    /// when it is maximized in the layout on screen; `None` when there is no
+    /// such viewport. For work on the sheet that the maximized viewport would
+    /// get wrong: what it changes stays when VPMIN later puts back the
+    /// viewport, and an undo would give back the maximized one.
+    pub(in crate::app) fn put_back_maximized_viewport(
+        &mut self,
+        i: usize,
+    ) -> Option<Task<Message>> {
+        let tab = &self.tabs[i];
+        let saved = tab.vpmax_state.as_ref()?;
+        let session = &tab.scene.session;
+        let here = saved.is_live(&session.document)
+            && session
+                .find_layout(|name| name == session.current_layout)
+                .is_some_and(|(layout, _)| layout == saved.layout);
+        if !here {
+            return None;
+        }
+        start_vpmin(self, "VPMIN", i)
+    }
+}
+
+/// ── VPCLIP — clip a viewport by a boundary, or delete its clip ──
+/// A viewport maximized in the layout goes back first, as VPMIN puts it
+/// back: the boundary is drawn over the viewport as it stays on the sheet,
+/// Delete is offered for the clip it had, and an undo takes back only the
+/// clip.
+fn start_vpclip(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
+    let restored = app.put_back_maximized_viewport(i);
+    let command = crate::modules::layout::mview::MviewCommand::vpclip_select();
+    app.command_line.push_info(&command.prompt());
+    app.tabs[i].active_cmd = Some(Box::new(command));
+    let task = app.finish_dispatch(command_text);
+    Some(match restored {
+        Some(restored) => Task::batch([restored, task]),
+        None => task,
+    })
+}
+
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["VPCLIP"],
+    start_vpclip
+));
 
 /// ── VPLAYER — per-viewport layer freeze/thaw ──────────────────
 fn start_vplayer(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
@@ -1500,10 +1677,10 @@ fn start_vplayer(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["VPLAYER"],
-    start: start_vplayer,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["VPLAYER"],
+    start_vplayer
+));
 
 /// ── Draw Order ────────────────────────────────────────────────
 /// TEXTTOFRONT / TEXTTOBACK — move every text and dimension object to
@@ -1544,10 +1721,10 @@ fn start_texttofront(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
     )
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["TEXTTOFRONT", "TEXTTOBACK"],
-    start: start_texttofront,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["TEXTTOFRONT", "TEXTTOBACK"],
+    start_texttofront
+));
 
 fn start_draworder_front(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
@@ -1581,10 +1758,15 @@ fn start_draworder_front(app: &mut OpenCADStudio, command_text: &str, i: usize) 
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DRAWORDER_FRONT", "DRAWORDER_BACK", "DRAWORDER_ABOVE", "DRAWORDER_UNDER"],
-    start: start_draworder_front,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &[
+        "DRAWORDER_FRONT",
+        "DRAWORDER_BACK",
+        "DRAWORDER_ABOVE",
+        "DRAWORDER_UNDER"
+    ],
+    start_draworder_front
+));
 
 /// CUIEXPORT <path> — write the keyboard-shortcut customizations
 /// (the drawing-independent CUI data) to a plain "KEY COMMAND" file.
@@ -1636,10 +1818,12 @@ fn start_vpscale_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> 
             .iter()
             .copied()
             .find(|handle| {
+                // The sheet viewport is told by the layout's stored order, not
+                // by its number: some drawings number it 2.
                 matches!(
                     scene.session.document.get_entity(*handle),
-                    Some(document::EntityType::Viewport(vp)) if vp.id > 1
-                )
+                    Some(document::EntityType::Viewport(_))
+                ) && !scene.is_sheet_viewport_handle(*handle)
             })
             .or_else(|| scene.layout_viewport_handles().into_iter().next());
         let Some(target) = target else {
@@ -1711,10 +1895,12 @@ fn start_vplock_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
             .iter()
             .copied()
             .find(|handle| {
+                // The sheet viewport is told by the layout's stored order, not
+                // by its number: some drawings number it 2.
                 matches!(
                     scene.session.document.get_entity(*handle),
-                    Some(document::EntityType::Viewport(vp)) if vp.id > 1
-                )
+                    Some(document::EntityType::Viewport(_))
+                ) && !scene.is_sheet_viewport_handle(*handle)
             })
             .or_else(|| scene.layout_viewport_handles().into_iter().next());
         let Some(target) = target else {
@@ -1907,13 +2093,23 @@ fn dialog_help_topic(kind: ModalKind) -> Option<&'static str> {
         ModalKind::DimStyle => "DIMSTYLE",
         ModalKind::LinetypeManager => "LINETYPE",
         ModalKind::Rename => "RENAME",
-        ModalKind::DesignCenter => "ADCENTER",
         ModalKind::Purge => "PURGE",
         ModalKind::DrawingProperties => "DWGPROPS",
         ModalKind::GeographicLocation => "GEOGRAPHICLOCATION",
+        ModalKind::ReviewNote => "REVIEWNOTE",
         ModalKind::SelectSimilarSettings => "SELECTSIMILAR",
         ModalKind::FindReplace => "FIND",
         ModalKind::Overkill => "OVERKILL",
+        ModalKind::ArrayClassic => "ARRAYCLASSIC",
+        ModalKind::ConformSurface => "CONFORMSURFACE",
+        ModalKind::CompositeSurface => "CREATECOMPOSITESURFACE",
+        ModalKind::SurfaceElevations => "SURFACEELEVATIONS",
+        ModalKind::ShrinkWrap => "SHRINKWRAP",
+        ModalKind::SurfaceOffset => "SURFACEOFFSET",
+        ModalKind::ConformString => "CONFORMSTRING",
+        ModalKind::ConformDrainage => "CONFORMDRAINAGE",
+        ModalKind::McExport => "MCEXPORT",
+        ModalKind::ConformPoint => "CONFORMPOINT",
         ModalKind::PointStyle => "PTYPE",
         ModalKind::AttributeEditor => "EATTEDIT",
         ModalKind::VisualStyles => "VISUALSTYLES",
@@ -1974,10 +2170,10 @@ fn start_help_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Op
     Some(app.open_help(topic.as_deref()))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["HELP"],
-    start: start_help_args,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["HELP"],
+    start_help_args
+));
 
 inventory::submit!(crate::app::commands::AppCommandPrefix {
     prefix: "HELP ",
@@ -2133,10 +2329,10 @@ fn start_shortcuts_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) 
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["SHORTCUTS"],
-    start: start_shortcuts_args,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["SHORTCUTS"],
+    start_shortcuts_args
+));
 
 inventory::submit!(crate::app::commands::AppCommandPrefix {
     prefix: "SHORTCUTS ",
@@ -2210,10 +2406,10 @@ fn start_chspace_target_args(app: &mut OpenCADStudio, command_text: &str, i: usi
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CHSPACE_TARGET"],
-    start: start_chspace_target_args,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::internal(
+    &["CHSPACE_TARGET"],
+    start_chspace_target_args
+));
 
 inventory::submit!(crate::app::commands::AppCommandPrefix {
     prefix: "CHSPACE_TARGET ",
@@ -2235,10 +2431,10 @@ fn start_useri(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["USERI", "USERR"],
-    start: start_useri,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["USERI", "USERR"],
+    start_useri
+));
 
 fn start_parameters(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     // Inside a block edit session the command names the definition's
@@ -2255,10 +2451,10 @@ fn start_parameters(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> 
     Some(Task::done(Message::NamedParameters(NamedParametersMsg::Open)))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["PARAMETERS"],
-    start: start_parameters,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["PARAMETERS"],
+    start_parameters
+));
 
 /// ── VPSCALE / VPLOCK — per-viewport plot scale and lock ──────
 /// A layout viewport is the only place a repeatable plot scale can
@@ -2279,10 +2475,10 @@ fn start_vpscale(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["VPSCALE", "-VPSCALE"],
-    start: start_vpscale,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["VPSCALE", "-VPSCALE"],
+    start_vpscale
+));
 
 fn start_vplock(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     if app.tabs[i].scene.session.current_layout == "Model" {
@@ -2298,10 +2494,10 @@ fn start_vplock(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["VPLOCK", "-VPLOCK"],
-    start: start_vplock,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["VPLOCK", "-VPLOCK"],
+    start_vplock
+));
 
 /// ── CHSPACE — move objects between model and paper space through
 /// a viewport, keeping their apparent size and place (#1428).
@@ -2373,10 +2569,10 @@ fn start_chspace(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CHSPACE"],
-    start: start_chspace,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["CHSPACE"],
+    start_chspace
+));
 
 /// HATCHTOBACK ÔÇö move every hatch object in the active space to the back of the draw order.
 fn start_hatchtoback(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
@@ -2492,10 +2688,10 @@ fn start_hatchtoback(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
     Some(Task::none())
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["HATCHTOBACK"],
-    start: start_hatchtoback,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["HATCHTOBACK"],
+    start_hatchtoback
+));
 
 fn start_draworder(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let selected: Vec<document::Handle> = app.tabs[i]
@@ -2510,10 +2706,10 @@ fn start_draworder(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opt
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DRAWORDER"],
-    start: start_draworder,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["DRAWORDER"],
+    start_draworder
+));
 
 /// HIDE — hidden-line view of the active viewport.
 fn start_hide(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
@@ -2522,10 +2718,10 @@ fn start_hide(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Optio
     ))))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["HIDE"],
-    start: start_hide,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["HIDE"],
+    start_hide
+));
 
 /// SYNCPVIEWPORTS — copy the first selected viewport's display settings
 /// (view direction/target, scale, snap/grid, frozen layers) to the rest.
@@ -2538,6 +2734,9 @@ fn start_syncpviewports(app: &mut OpenCADStudio, command_text: &str, i: usize) -
         .map(|(h, _)| *h)
         .filter(|handle| !app.tabs[i].scene.is_layer_locked(*handle))
         .collect();
+    // The layout's own sheet viewport is neither a master nor a viewport to
+    // sync: its view is the sheet's own.
+    let vps = app.tabs[i].scene.without_sheet_viewports(&vps);
     if vps.len() < 2 {
         app.command_line.push_error(
             crate::t!("SYNCPVIEWPORTS: select two or more viewports (the first is the master).").as_ref(),
@@ -2578,10 +2777,10 @@ fn start_syncpviewports(app: &mut OpenCADStudio, command_text: &str, i: usize) -
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["SYNCPVIEWPORTS", "VPSYNC"],
-    start: start_syncpviewports,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["SYNCPVIEWPORTS", "VPSYNC"],
+    start_syncpviewports
+));
 
 /// ── Viewport arrangement shortcuts ────────────────────────────
 /// Tile the model viewports into preset splits. Each delegates to the
@@ -2591,37 +2790,37 @@ fn start_horizontal(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> O
     app.dispatch_families("VPORTS 2H", i)
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["HORIZONTAL"],
-    start: start_horizontal,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["HORIZONTAL"],
+    start_horizontal
+));
 
 fn start_vertical(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
     app.dispatch_families("VPORTS 2V", i)
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["VERTICAL"],
-    start: start_vertical,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["VERTICAL"],
+    start_vertical
+));
 
 fn start_vpjoin(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
     app.dispatch_families("VPORTS SINGLE", i)
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["VPJOIN"],
-    start: start_vpjoin,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["VPJOIN"],
+    start_vpjoin
+));
 
 fn start_cascade(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
     app.dispatch_families("VPORTS 4", i)
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CASCADE"],
-    start: start_cascade,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["CASCADE"],
+    start_cascade
+));
 
 /// ── VPORTS — list or create preset viewport configurations ────
 /// VPORTS                    list the viewports in this layout
@@ -2954,10 +3153,10 @@ fn start_vports_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["VPORTS", "-VPORTS"],
-    start: start_vports_args,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["VPORTS", "-VPORTS"],
+    start_vports_args
+));
 
 inventory::submit!(crate::app::commands::AppCommandPrefix {
     prefix: "VPORTS ",
@@ -4756,10 +4955,13 @@ mod viewport_highlight_tests {
     }
 }
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["CUIIMPORT"],
-    start: || Box::new(crate::command::FreeTextValuePromptCommand::new("CUIIMPORT", "CUIIMPORT  shortcuts file to load:")),
-});
+inventory::submit!(crate::command::CommandStart::new(
+    &["CUIIMPORT"],
+    || Box::new(crate::command::FreeTextValuePromptCommand::new(
+        "CUIIMPORT",
+        "CUIIMPORT  shortcuts file to load:"
+    ))
+));
 
 #[cfg(test)]
 mod typed_unit_tests {

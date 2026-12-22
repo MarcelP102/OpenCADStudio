@@ -188,7 +188,7 @@ fn serve(
 /// [`serve`] for the object-data reads: the closure also carries the
 /// caller's read budget, which each item checks before it runs and
 /// charges after it answered.
-fn serve_budgeted(
+pub(super) fn serve_budgeted(
     document: &document::Document,
     revision: u64,
     budget: &mut ReadBudget<'_>,
@@ -219,7 +219,7 @@ fn serve_budgeted(
 
 /// One rejected item with a reason and field errors (texts are clipped to
 /// the frame cap).
-fn refused(code: &str, message: &str, field_errors: Vec<OpFieldError>) -> OpItemOutcome {
+pub(super) fn refused(code: &str, message: &str, field_errors: Vec<OpFieldError>) -> OpItemOutcome {
     OpItemOutcome::Rejected {
         code: ops::clip_text(code),
         message: ops::clip_text(message),
@@ -228,7 +228,7 @@ fn refused(code: &str, message: &str, field_errors: Vec<OpFieldError>) -> OpItem
 }
 
 /// One field error naming `path`.
-fn field_error(path: &str, code: &str, message: &str) -> OpFieldError {
+pub(super) fn field_error(path: &str, code: &str, message: &str) -> OpFieldError {
     OpFieldError {
         path: ops::clip_text(path),
         code: ops::clip_text(code),
@@ -238,7 +238,7 @@ fn field_error(path: &str, code: &str, message: &str) -> OpFieldError {
 
 /// The item's arguments as a JSON object; anything else is refused as a
 /// malformed request.
-fn parsed_args(args_json: &str) -> Result<serde_json::Map<String, Value>, OpItemOutcome> {
+pub(super) fn parsed_args(args_json: &str) -> Result<serde_json::Map<String, Value>, OpItemOutcome> {
     let parsed: Value = serde_json::from_str(args_json).map_err(|_| {
         refused(
             "InvalidRequest",
@@ -258,7 +258,7 @@ fn parsed_args(args_json: &str) -> Result<serde_json::Map<String, Value>, OpItem
 /// Field errors for every argument key the op does not take (at most
 /// [`MAX_OP_FIELD_ERRORS`] of them), the way `entity.describe@1` refuses
 /// unknown keys.
-fn unknown_key_errors(map: &serde_json::Map<String, Value>, allowed: &[&str]) -> Vec<OpFieldError> {
+pub(super) fn unknown_key_errors(map: &serde_json::Map<String, Value>, allowed: &[&str]) -> Vec<OpFieldError> {
     map.keys()
         .filter(|key| !allowed.contains(&key.as_str()))
         .take(MAX_OP_FIELD_ERRORS)
@@ -391,7 +391,7 @@ fn applied(summary: Value) -> OpItemOutcome {
 /// cap is charged — the rows the read examined and the answer bytes it
 /// sends — and refused whole when the grant cannot cover it, nothing
 /// partial answered (P18). A refused answer spends nothing.
-fn applied_charged(
+pub(super) fn applied_charged(
     budget: &mut ReadBudget<'_>,
     grant_id: &str,
     rows_examined: u64,
@@ -418,7 +418,7 @@ fn applied_charged(
 /// The grant check every object-data read item runs before it touches
 /// document data: the item names the caller's grant, the host holds it for
 /// this caller on this document. `Err` refuses the item, nothing read.
-fn named_grant(
+pub(super) fn named_grant(
     budget: &mut ReadBudget<'_>,
     map: &serde_json::Map<String, Value>,
 ) -> Result<String, OpItemOutcome> {
@@ -654,7 +654,7 @@ fn read_path(value: &Value) -> Result<String, String> {
 
 /// The per-item refusal when the item expects a drawing revision that is
 /// not the current one; `None` lets the read run.
-fn expected_revision(map: &serde_json::Map<String, Value>, revision: u64) -> Option<OpItemOutcome> {
+pub(super) fn expected_revision(map: &serde_json::Map<String, Value>, revision: u64) -> Option<OpItemOutcome> {
     let expected = map.get("expected_rev")?;
     let Some(expected) = expected.as_u64() else {
         return Some(refused(
@@ -1701,7 +1701,7 @@ fn list_item(
             }
         }
     };
-    let (found, examined) = match scan_kind(document, kind, u64::from(ops::MAX_ROWS_EXAMINED)) {
+    let (found, _) = match scan_kind(document, kind, u64::from(ops::MAX_ROWS_EXAMINED)) {
         Ok(found) => found,
         Err(examined) => return list_cap_refusal(examined),
     };
@@ -1725,10 +1725,18 @@ fn list_item(
             "o": end,
         }))
     });
+    // The page is charged the rows it serves, not the rows the walk that
+    // counts the list visited. The walk finds the true total of the kind: it
+    // is one pass over the drawing's entities or objects, bounded by the
+    // scan cap above, and costs the same whether the page serves one row or
+    // two hundred. Charging it made every page of a list cost the size of the
+    // drawing, so a grant was spent after some tens of pages in a drawing of
+    // a few thousand objects, and a table served again after each change of
+    // the drawing ran dry within minutes.
     applied_charged(
         budget,
         &grant_id,
-        examined,
+        objects.len() as u64,
         serde_json::json!({
             "rev": revision,
             "objects": objects,
@@ -1770,10 +1778,10 @@ fn list_resume_from(cursor: &Value, kind_id: &str, revision: u64) -> Result<usiz
 
 /// Every handle of one kind, in the document's natural order — the
 /// entities in their order, the objects in their map's order, the order
-/// the host's own scans answer — with the rows the walk examined (what the
-/// read grant is charged). The walk counts every entity or object it
-/// visits against `cap` and stops with `Err(rows)` and no partial list
-/// past it (P18). Pure read.
+/// the host's own scans answer — with the rows the walk examined, which
+/// bound the work of one list. The walk counts every entity or object it
+/// visits against `cap` and stops with `Err(rows)` and no partial list past
+/// it (P18). Pure read.
 fn scan_kind(
     document: &document::Document,
     kind: &crate::plugin::kinds::CivilKind,
@@ -3200,6 +3208,64 @@ mod tests {
         // The responses stay within the frame caps.
         assert_eq!(response.check_shape(), Ok(()));
         assert_eq!(response.undo_step, None);
+    }
+
+    /// A list page is charged the rows it serves: the walk that counts the
+    /// drawing for the list is not charged, so a drawing with many objects
+    /// of other kinds costs a list no more than a drawing with few. A page
+    /// the grant cannot cover is refused whole, and a refused list spends
+    /// nothing.
+    #[test]
+    fn a_list_page_is_charged_the_rows_it_serves() {
+        let mut document = drawing();
+        let _first = alignment(&mut document, "AL-PAY-1");
+        // Objects of other kinds make the walk longer, not the page.
+        profile(&mut document, _first, "PROF-PAY");
+        alignment(&mut document, "AL-PAY-2");
+        alignment(&mut document, "AL-PAY-3");
+        let entities = document.entities().count();
+        assert!(entities > 3, "the drawing holds more than the listed kind");
+        let mut grant = Granted::sized(3, u64::MAX);
+        let list = |grant: &mut Granted, range: &str| {
+            let item = grant.args(&format!(r#"{{"kind":"alignment","range":{{{range}}}}}"#));
+            entity_list(
+                &document,
+                0,
+                &mut grant.budget(),
+                &request(OP_LIST, &item),
+            )
+            .unwrap()
+            .results[0]
+            .outcome
+            .clone()
+        };
+        let OpItemOutcome::Applied { summary_json } = list(&mut grant, r#""limit":2"#) else {
+            panic!("the page of two is within the grant of three rows");
+        };
+        let summary: Value = serde_json::from_str(&summary_json).unwrap();
+        assert_eq!(summary["total"], 3);
+        assert_eq!(summary["objects"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            grant.used().0,
+            2,
+            "the page is charged its two rows, not the {entities} the walk examined"
+        );
+        let cursor = summary["cursor"].as_str().expect("a cursor").to_owned();
+        let outcome = list(&mut grant, &format!(r#""cursor":"{cursor}""#));
+        assert!(matches!(outcome, OpItemOutcome::Applied { .. }));
+        assert_eq!(grant.used().0, 3, "the last row spends the last row of the grant");
+        let (code, message, _) = rejection_of(&list(&mut grant, ""));
+        assert_eq!(code, "ReadBudgetExhausted", "{message}");
+        assert_eq!(grant.used().0, 3, "the refused list spent nothing");
+        // A page the grant cannot cover from the start is refused whole.
+        let mut small = Granted::sized(2, u64::MAX);
+        let (code, _, _) = rejection_of(&list(&mut small, ""));
+        assert_eq!(code, "ReadBudgetExhausted");
+        assert_eq!(small.used(), (0, 0));
+        assert!(matches!(
+            list(&mut small, r#""limit":2"#),
+            OpItemOutcome::Applied { .. }
+        ));
     }
 
     /// The kind scan counts every entity it visits against the scan cap

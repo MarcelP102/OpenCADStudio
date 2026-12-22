@@ -645,6 +645,24 @@ pub fn lwpoly_self_cut_params(poly: &LwPolyline, geos: &[Geo]) -> Vec<f64> {
     cuts
 }
 
+/// The vertices of the segments a polyline crosses itself on. A trimmed piece
+/// of a self-crossing polyline stops at those corners rather than running on
+/// around them to the next crossing (#3505).
+///
+/// ponytail: every vertex of a self-crossed segment is a cut, read off side by
+/// side screenshots of the other program; narrow it if a case shows a piece
+/// that should still turn a corner.
+pub fn lwpoly_self_cut_vertices(poly: &LwPolyline, self_cuts: &[f64]) -> Vec<f64> {
+    let n = poly.vertices.len();
+    let closed = poly.is_closed;
+    let total = if closed { n } else { n.saturating_sub(1) } as f64;
+    self_cuts
+        .iter()
+        .flat_map(|t| [t.floor(), t.floor() + 1.0])
+        .map(|v| if closed { v.rem_euclid(total) } else { v })
+        .collect()
+}
+
 /// Trim a clicked LwPolyline: remove the portion containing the click, bounded
 /// by the nearest boundary intersections on each side. A closed polyline needs
 /// ≥2 cuts and becomes an open polyline (the surviving arc); an open one yields
@@ -715,10 +733,12 @@ pub fn lwpoly_cut_params(poly: &LwPolyline, geos: &[Geo]) -> Vec<f64> {
     let external_ms = crate::perf::elapsed_ms(started);
 
     // A polyline can also cut itself. These are intersections between
-    // non-adjacent segments belonging to this same LwPolyline. Its vertices
+    // non-adjacent segments belonging to this same LwPolyline. Other vertices
     // are not cuts: the trimmed piece runs on past corners to the next
     // cutting edge, and a polyline no edge crosses is left alone.
-    cuts.extend(lwpoly_self_cut_params(poly, geos));
+    let self_cuts = lwpoly_self_cut_params(poly, geos);
+    cuts.extend(lwpoly_self_cut_vertices(poly, &self_cuts));
+    cuts.extend(self_cuts);
 
     cuts.sort_by(f64::total_cmp);
     cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
@@ -1261,21 +1281,22 @@ fn shifted_dimension(
             shift(&mut d.second_point, end);
             // The dimension line point sits on the second extension line.
             shift(&mut d.definition_point, end);
+            d.base.definition_point = d.definition_point;
         }
         Dimension::Aligned(d) => {
             shift(&mut d.first_point, start);
             shift(&mut d.second_point, end);
             shift(&mut d.definition_point, end);
+            d.base.definition_point = d.definition_point;
         }
         _ => return None,
     }
     let measurement = dimension.stored_measurement();
     let base = dimension.base_mut();
     base.common.handle = Handle::NULL;
-    // Text at its default place stays centred on the dimension line.
-    if !base.text_user_positioned {
-        shift(&mut base.text_middle_point, (start + end) * 0.5);
-    }
+    // Text at its default place is placed again by the style (#3434):
+    // shifting the zero "automatic" point left it off the dimension.
+    crate::entities::dimension::reset_automatic_text_position(base);
     base.actual_measurement = measurement;
     Some(EntityType::Dimension(Box::new(dimension)))
 }

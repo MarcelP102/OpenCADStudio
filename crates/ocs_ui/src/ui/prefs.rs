@@ -549,6 +549,12 @@ pub struct ModelSpaceThemeConfig {
     pub selection_crossing_color: u8,
     /// SELECTIONEFFECTCOLOR: ACI index for selected entities highlight (0 = Theme Primary, 1..=255 = ACI).
     pub selection_highlight_color: u8,
+    /// ACI index of the rollover (hover) highlight (0 = the default orange,
+    /// 1..=255 = ACI).
+    pub hover_highlight_color: u8,
+    /// ACI index of what TRIM, EXTEND and EXTRIM are about to remove (0 = the
+    /// default red, 1..=255 = ACI).
+    pub trim_highlight_color: u8,
     /// VSEDGECOLOR: the edge colour of the shaded-with-edges modes
     /// (`None`: black).
     pub edge_color: Option<[u8; 3]>,
@@ -579,6 +585,10 @@ pub struct ModelSpaceThemeConfig {
     pub selection_preview: u8,
     /// Maximum number of entities highlighted while a selection box is open.
     pub selection_preview_limit: u32,
+    /// PREVIEWFILTER bitcode: kinds the rollover does not light (2
+    /// references, 4 tables, 8 multiline text, 16 hatches, 32 group members;
+    /// 1, locked layers, is PICKLOCKED's to decide).
+    pub preview_filter: u8,
     /// GRIPSIZE: grip marker half-size in pixels (1–25, default 5).
     pub grip_size: u8,
     /// GRIPCOLOR: unselected grip ACI color (0 = Theme Primary outline, 1..=255 = ACI).
@@ -587,6 +597,15 @@ pub struct ModelSpaceThemeConfig {
     pub grip_hot: u8,
     /// GRIPHOVER: hovered/warm grip ACI color (0 = Theme Primary Strong, 1..=255 = ACI).
     pub grip_hover: u8,
+    /// True colours chosen in Options for the highlights and grips. Each one,
+    /// when set, wins over its ACI index above; setting the index (from the
+    /// list or its system variable) clears it.
+    pub selection_highlight_rgb: Option<[u8; 3]>,
+    pub hover_highlight_rgb: Option<[u8; 3]>,
+    pub trim_highlight_rgb: Option<[u8; 3]>,
+    pub grip_rgb: Option<[u8; 3]>,
+    pub grip_hot_rgb: Option<[u8; 3]>,
+    pub grip_hover_rgb: Option<[u8; 3]>,
     /// SNAPMARKERSIZE: object-snap marker half-size in pixels (1–20, default 5).
     pub snap_marker_size: u8,
     /// VPHIGHLIGHT: outline the Model viewport under the cursor when the
@@ -702,6 +721,8 @@ impl Default for ModelSpaceThemeConfig {
             selection_window_color: 0,
             selection_crossing_color: 0,
             selection_highlight_color: 0,
+            hover_highlight_color: 0,
+            trim_highlight_color: 0,
             edge_color: None,
             edge_smooth: 1.0,
             occluded_edges: false,
@@ -716,10 +737,17 @@ impl Default for ModelSpaceThemeConfig {
             selection_effect: true,
             selection_preview: 3,
             selection_preview_limit: 20_000,
+            preview_filter: 7,
             grip_size: 5,
             grip_color: 0,
             grip_hot: 0,
             grip_hover: 0,
+            selection_highlight_rgb: None,
+            hover_highlight_rgb: None,
+            trim_highlight_rgb: None,
+            grip_rgb: None,
+            grip_hot_rgb: None,
+            grip_hover_rgb: None,
             snap_marker_size: 5,
             viewport_hover_highlight: true,
             viewport_hover_opacity: DEFAULT_VIEWPORT_HOVER_OPACITY,
@@ -765,13 +793,22 @@ impl ModelSpaceThemeConfig {
         ]
     }
 
+    /// The rollover (hover) highlight colour: `None` for the default orange.
+    pub fn resolve_hover_rgb(&self) -> Option<(u8, u8, u8)> {
+        display_rgb(self.hover_highlight_rgb, self.hover_highlight_color).map(|[r, g, b]| (r, g, b))
+    }
+
+    /// The removal (TRIM) highlight colour: `None` for the default red.
+    pub fn resolve_trim_rgb(&self) -> Option<(u8, u8, u8)> {
+        display_rgb(self.trim_highlight_rgb, self.trim_highlight_color).map(|[r, g, b]| (r, g, b))
+    }
+
     /// Resolve active selection highlight overlay color as [f32; 4].
     pub fn resolve_selection_color(&self) -> [f32; 4] {
-        let mut color = document::types::aci_table::aci_to_rgb(self.selection_highlight_color)
-            .filter(|_| self.selection_highlight_color != 0)
+        let mut color = display_rgb(self.selection_highlight_rgb, self.selection_highlight_color)
             .map_or(
                 crate::scene::model::wire_model::WireModel::SELECTED,
-                |(r, g, b)| [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0],
+                |[r, g, b]| [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0],
             );
         color[3] = f32::from(self.selection_highlight_opacity.clamp(10, 100)) / 100.0;
         color
@@ -794,6 +831,17 @@ pub struct NavButtons {
     pub left: bool,
     pub middle: bool,
     pub right: bool,
+}
+
+/// A display colour set as a true colour `rgb` or an ACI index `aci`: the
+/// true colour when there is one, else the index's colour; `None` for index 0
+/// (the theme's own colour).
+pub fn display_rgb(rgb: Option<[u8; 3]>, aci: u8) -> Option<[u8; 3]> {
+    rgb.or_else(|| {
+        document::types::aci_table::aci_to_rgb(aci)
+            .filter(|_| aci != 0)
+            .map(|(r, g, b)| [r, g, b])
+    })
 }
 
 pub fn color_to_rgb(color: iced::Color) -> [u8; 3] {
@@ -954,4 +1002,50 @@ pub enum StackPosition {
     #[default]
     Center,
     Bottom,
+}
+
+#[cfg(test)]
+mod hover_colour_tests {
+    use super::ModelSpaceThemeConfig;
+
+    #[test]
+    fn hover_colour_zero_is_the_default_and_an_aci_index_is_its_rgb() {
+        let mut config = ModelSpaceThemeConfig::default();
+        assert_eq!(config.resolve_hover_rgb(), None);
+        config.hover_highlight_color = 1;
+        assert_eq!(config.resolve_hover_rgb(), Some((255, 0, 0)));
+    }
+
+    #[test]
+    fn settings_saved_without_a_hover_colour_load_with_the_default() {
+        let config: ModelSpaceThemeConfig = serde_json::from_str("{}").unwrap();
+        assert_eq!(config.hover_highlight_color, 0);
+    }
+
+    #[test]
+    fn a_true_colour_wins_over_the_aci_index() {
+        let mut config = ModelSpaceThemeConfig::default();
+        config.hover_highlight_color = 1;
+        config.hover_highlight_rgb = Some([12, 200, 99]);
+        assert_eq!(config.resolve_hover_rgb(), Some((12, 200, 99)));
+        config.selection_highlight_rgb = Some([1, 2, 3]);
+        let c = config.resolve_selection_color();
+        assert_eq!(
+            [c[0], c[1], c[2]].map(|v| (v * 255.0).round() as u8),
+            [1, 2, 3]
+        );
+        assert_eq!(super::display_rgb(None, 0), None);
+        assert_eq!(super::display_rgb(Some([4, 5, 6]), 0), Some([4, 5, 6]));
+    }
+
+    #[test]
+    fn true_colours_survive_a_save_and_old_settings_load_without_them() {
+        let mut config = ModelSpaceThemeConfig::default();
+        config.grip_hot_rgb = Some([10, 20, 30]);
+        let json = serde_json::to_string(&config).unwrap();
+        let back: ModelSpaceThemeConfig = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.grip_hot_rgb, Some([10, 20, 30]));
+        let old: ModelSpaceThemeConfig = serde_json::from_str(r#"{"grip_hot": 3}"#).unwrap();
+        assert_eq!((old.grip_hot, old.grip_hot_rgb), (3, None));
+    }
 }

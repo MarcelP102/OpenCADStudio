@@ -46,22 +46,22 @@ impl OpenCADStudio {
         self.tabs[i].scene.remember_current_view();
         let now = Instant::now();
         let is_double = {
-            let sel = self.tabs[i].scene.selection.borrow();
-            sel.input
-                .middle_last_press_time
-                .map(|t| now.duration_since(t).as_millis() < 300)
-                .unwrap_or(false)
-        };
-        {
             let mut sel = self.tabs[i].scene.selection.borrow_mut();
             let Some(p) = sel.input.last_move_pos else {
                 return Task::none();
             };
+            // Two presses in quick succession at one spot (#4877): a press
+            // just after a pan stroke ended elsewhere is the next pan, and the
+            // press after a double click starts afresh.
+            let is_double = sel.input.middle_last_press_time.is_some_and(|t| now.duration_since(t).as_millis() < 300)
+                && sel.input.middle_last_press_pos.is_some_and(|q| (q.x - p.x).hypot(q.y - p.y) <= 4.0);
             sel.input.middle_down = true;
             sel.input.middle_last_pos = Some(p);
-            sel.input.middle_last_press_time = Some(now);
+            sel.input.middle_last_press_time = (!is_double).then_some(now);
+            sel.input.middle_last_press_pos = Some(p);
             sel.input.middle_pan_from = None;
-        }
+            is_double
+        };
         if is_double {
             self.tabs[i].scene.fit_all();
             self.tabs[i]
@@ -119,7 +119,7 @@ impl OpenCADStudio {
             }
             ScrollIntent::Orbit { dx, dy } => {
                 let i = self.active_tab;
-                if !self.tabs[i].is_start {
+                if !self.tabs[i].is_start && !self.plan_locked(i) {
                     self.clear_navigation_hover(i);
                     self.orbit_active_view(i, dx, dy);
                 }
@@ -184,7 +184,11 @@ impl OpenCADStudio {
                     }
                     tasks.push(self.zoom_view_at_cursor(pinch_zoom_steps(factor - 1.0)));
                 }
-                TouchAction::Orbit(delta) => self.orbit_active_view(i, delta.x, delta.y),
+                TouchAction::Orbit(delta) => {
+                    if !self.plan_locked(i) {
+                        self.orbit_active_view(i, delta.x, delta.y);
+                    }
+                }
                 TouchAction::Tap(2) => {
                     tasks.push(self.update(Message::Viewport(ViewportMsg::RightPress)));
                     tasks.push(self.update(Message::Viewport(ViewportMsg::RightRelease)));
@@ -328,7 +332,7 @@ impl OpenCADStudio {
     /// the guide and value boxes stay on the geometry instead of waiting for
     /// the next cursor move.
     pub(in crate::app) fn reproject_dyn_guide(&mut self, i: usize) {
-        if self.tabs[i].active_cmd.is_none() {
+        if self.tabs[i].active_cmd.is_none() && self.tabs[i].active_grip.is_none() {
             return;
         }
         let vp_size = self.tabs[i].scene.selection.borrow().view.vp_size;
@@ -389,28 +393,26 @@ impl OpenCADStudio {
     /// drawing instead of staying frozen at its original pixel. No-op when no
     /// box is in progress. (#234)
     pub(in crate::app) fn reproject_box_anchor(&mut self, i: usize, vw: f32, vh: f32) {
-        let world = self.tabs[i]
-            .scene
-            .selection
-            .borrow()
-            .gesture
-            .box_anchor_world;
-        let Some(world) = world else { return };
         let tile_b = self.tabs[i].scene.active_model_tile_bounds(vw, vh);
-        let tile_local = iced::Rectangle {
-            x: 0.0,
-            y: 0.0,
-            width: tile_b.width,
-            height: tile_b.height,
+        let tile_local = iced::Rectangle::new(iced::Point::ORIGIN, tile_b.size());
+        let camera = self.tabs[i].scene.view_state.camera.borrow();
+        let to_screen = |world| {
+            camera
+                .project(world, tile_local)
+                .map(|sp| iced::Point::new(sp.x + tile_b.x, sp.y + tile_b.y))
         };
-        if let Some(sp) = self.tabs[i]
-            .scene
-            .view_state.camera
-            .borrow()
-            .project(world, tile_local)
-        {
-            self.tabs[i].scene.selection.borrow_mut().gesture.box_anchor =
-                Some(iced::Point::new(sp.x + tile_b.x, sp.y + tile_b.y));
+        let mut selection = self.tabs[i].scene.selection.borrow_mut();
+        let gesture = &mut selection.gesture;
+        if let Some(sp) = gesture.box_anchor_world.and_then(to_screen) {
+            gesture.box_anchor = Some(sp);
+        }
+        // A lasso drawn with the button held follows the drawing too (#4860).
+        if gesture.poly_active && gesture.poly_points_world.len() == gesture.poly_points.len() {
+            for (point, &world) in gesture.poly_points.iter_mut().zip(&gesture.poly_points_world) {
+                if let Some(sp) = to_screen(world) {
+                    *point = sp;
+                }
+            }
         }
     }
 
@@ -715,32 +717,36 @@ impl OpenCADStudio {
         // skip the wire test rather than stall the UI thread (#3339). Click
         // picks keep their full sweep — a deliberate user action earns it.
         let over_candidate_cap = candidate_count > crate::app::HOVER_CANDIDATE_CAP;
-        self.status_ui.cycle_badge = if self.selection_ui.selection_cycling > 0
+        let can_cycle = self.selection_ui.selection_cycling > 0
             && !over_candidate_cap
-            && (is_gathering || (self.tabs[i].active_cmd.is_none() && self.prefs.pick_first))
-        {
-            let scene = &self.tabs[i].scene;
-            let mut hits = scene::pick::hit_test::click_hits_all(
-                p,
-                &hover_candidates,
-                view_rot,
-                eye,
-                bounds,
-                scene.session.document.header.lineweight_display,
-                crate::ui::overlay::pick_box_aperture_px(self.prefs.pick_box),
-            )
-            .into_iter()
-            .filter_map(Scene::handle_from_wire_name)
-            .filter(|&handle| {
-                scene.passes_selection_filter(handle) && !scene.session.is_reference_only(handle)
-            });
-            hits.next()
-                .filter(|first| hits.any(|other| other != *first))
-                .and(cursor.map(|point| (self.tabs[i].id, point)))
-        } else {
-            None
-        };
-        let mut hovered = if over_candidate_cap {
+            && (is_gathering || (self.tabs[i].active_cmd.is_none() && self.prefs.pick_first));
+        // The object the cycle lit stays lit over a small move: the list under
+        // the cursor is the one the next step goes on with.
+        let held = cursor
+            .filter(|&cursor| can_cycle && self.selection_cycle_holds(i, cursor))
+            .and(self.selection_ui.lit_cycle)
+            .map(|lit| lit.handle);
+        if held.is_none() {
+            let hits = if can_cycle {
+                let context = crate::command::PointPickContext {
+                    view: view_rot,
+                    eye,
+                    bounds,
+                    aperture_px: crate::ui::overlay::pick_box_aperture_px(self.prefs.pick_box),
+                };
+                self.overlapping_objects(i, p, context, &hover_candidates, candidate_handles.as_ref())
+            } else {
+                Vec::new()
+            };
+            self.status_ui.cycle_badge = cursor
+                .filter(|_| hits.len() >= 2)
+                .map(|point| (self.tabs[i].id, point));
+            self.status_ui.cycle_hits = hits;
+            self.selection_ui.lit_cycle = None;
+        }
+        let mut hovered = if held.is_some() {
+            held
+        } else if over_candidate_cap {
             None
         } else {
             scene::pick::hit_test::click_hit(
@@ -749,7 +755,7 @@ impl OpenCADStudio {
                 view_rot,
                 eye,
                 bounds,
-                self.tabs[i].scene.session.document.header.lineweight_display,
+                self.tabs[i].scene.lineweights_shown(),
                 crate::ui::overlay::pick_box_aperture_px(self.prefs.pick_box),
                 &self.tabs[i].scene.draw_depth_map(),
             )
@@ -903,8 +909,13 @@ impl OpenCADStudio {
         if part.is_some() {
             hovered = None;
         }
-        if preview_enabled {
+        if held.is_some() {
+            // What the user stepped to shows with the rollover off too.
             self.tabs[i].scene.set_hover_highlight(hovered);
+        } else if preview_enabled {
+            let filter = self.theme.model_space.preview_filter;
+            let lit = hovered.filter(|&h| !preview_filtered(&self.tabs[i].scene, h, filter));
+            self.tabs[i].scene.set_hover_highlight(lit);
         } else {
             self.tabs[i].scene.set_hover_highlight(None);
         }
@@ -965,6 +976,9 @@ impl OpenCADStudio {
     /// pointer position runs the full snap pipeline. Preview work is limited
     /// to one rebuild per frame while the pointer is still moving.
     pub(in crate::app) fn on_snap_dwell_tick(&mut self) -> Task<Message> {
+        if self.pointer_pulses.move_owed.is_some() && self.coalesced_point_preview_allowed() {
+            return self.on_move_coalesce_tick();
+        }
         let Some(dwell) = self.snap_ui.snap_dwell.clone() else {
             return Task::none();
         };
@@ -1068,4 +1082,30 @@ impl OpenCADStudio {
         ))
     }
 
+}
+
+/// Whether PREVIEWFILTER `filter` keeps the rollover off object `handle`: a
+/// reference (2), a table (4), multiline text (8), a hatch (16) or a group
+/// member (32) (#5346). Locked layers (1) follow PICKLOCKED, as picking does.
+fn preview_filtered(scene: &crate::scene::Scene, handle: document::Handle, filter: u8) -> bool {
+    use document::EntityType;
+    if filter == 0 {
+        return false;
+    }
+    let document = &scene.session.document;
+    let Some(entity) = document.get_entity(handle) else {
+        return false;
+    };
+    let reference = || match entity {
+        EntityType::Insert(insert) => document
+            .block_records
+            .get(&insert.block_name)
+            .is_some_and(|record| record.flags.is_xref || record.flags.is_xref_overlay),
+        _ => false,
+    };
+    (filter & 2 != 0 && reference())
+        || (filter & 4 != 0 && matches!(entity, EntityType::Table(_)))
+        || (filter & 8 != 0 && matches!(entity, EntityType::MText(_)))
+        || (filter & 16 != 0 && matches!(entity, EntityType::Hatch(_)))
+        || (filter & 32 != 0 && scene.handles_expanded_for_selectable_groups(&[handle]).len() > 1)
 }

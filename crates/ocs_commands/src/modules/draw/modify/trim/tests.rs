@@ -2957,7 +2957,8 @@ fn arc_tangent_line_precision_sweep() {
 
 /// A fence that crosses one self-crossing polyline twice removes only the two
 /// pieces it touches: the crossing of the polyline with itself stays a cut
-/// after the first piece is gone (#3505).
+/// after the first piece is gone, and a piece stops at the corners of the
+/// segments the polyline crosses itself on (#3505).
 #[test]
 fn fence_keeps_the_self_crossing_cut_of_a_polyline() {
     let mut poly = LwPolyline::new();
@@ -2981,13 +2982,19 @@ fn fence_keeps_the_self_crossing_cut_of_a_polyline() {
         .iter()
         .find(|(handle, _)| *handle == Handle::new(1))
         .expect("the polyline is trimmed");
-    assert_eq!(pieces.len(), 1, "{pieces:?}");
-    let EntityType::LwPolyline(kept) = &pieces[0] else {
-        panic!("expected a polyline piece, got {:?}", pieces[0]);
-    };
-    let ends = [kept.vertices[0].location, kept.vertices[kept.vertices.len() - 1].location];
-    let near = |p: document::types::Vector2, x: f64, y: f64| (p.x - x).abs() < 1e-6 && (p.y - y).abs() < 1e-6;
-    assert!(near(ends[0], 5.0, 5.0) && near(ends[1], 0.0, 10.0), "{ends:?}");
+    let ends: Vec<_> = pieces
+        .iter()
+        .map(|piece| {
+            let EntityType::LwPolyline(kept) = piece else {
+                panic!("expected a polyline piece, got {piece:?}");
+            };
+            let (a, b) = (kept.vertices[0].location, kept.vertices[kept.vertices.len() - 1].location);
+            [(a.x, a.y), (b.x, b.y)]
+        })
+        .collect();
+    // (5,5) -> (10,10) -> (10,0) stays: the piece crossed at (8,2) stops at
+    // the corner (10,0).
+    assert_eq!(ends, vec![[(5.0, 5.0), (10.0, 0.0)], [(5.0, 5.0), (0.0, 10.0)]]);
 }
 
 /// #3504: a TRIM preview marks only the removed part. On an arc sampled
@@ -3015,6 +3022,22 @@ fn trim_preview_marks_only_the_removed_part() {
     // Everything covered: nothing to mark; no cover: all of it.
     assert!(uncovered_runs(&whole, &[&whole]).is_empty());
     assert_eq!(uncovered_runs(&whole, &[]), vec![whole.clone()]);
+    // #5217: long kept pieces do not stretch over the removed part: on a
+    // rectangle's three sides the mark runs from one cut to the other.
+    let sides = [[0.0, 0.0, 0.0], [0.0, 10.0, 0.0], [10.0, 10.0, 0.0], [10.0, 0.0, 0.0]];
+    let runs = uncovered_runs(
+        &sides,
+        &[&[[0.0, 0.0, 0.0], [0.0, 4.0, 0.0]], &[[10.0, 6.0, 0.0], [10.0, 0.0, 0.0]]],
+    );
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert!(runs[0][0][1] <= 4.0 + 0.8, "{:?}", runs[0]);
+    assert!((runs[0].last().unwrap()[1] - 6.0).abs() < 0.8, "{:?}", runs[0]);
+    // #4725: a line trimmed in the middle has no sample there of its own.
+    let line = [[0.0, 0.0, 0.0], [9.0, 0.0, 0.0]];
+    let runs = uncovered_runs(&line, &[&[[0.0, 0.0, 0.0], [3.0, 0.0, 0.0]], &[[6.0, 0.0, 0.0], [9.0, 0.0, 0.0]]]);
+    assert_eq!(runs.len(), 1);
+    assert!((runs[0][0][0] - 3.0).abs() < 0.1, "{:?}", runs[0]);
+    assert!((runs[0].last().unwrap()[0] - 6.0).abs() < 0.1, "{:?}", runs[0]);
 
     let wires = vec![
         WireModel::solid("trim_rm".into(), whole.clone(), TRIM_REMOVE_GRAY, false),
@@ -3024,7 +3047,39 @@ fn trim_preview_marks_only_the_removed_part() {
     let marked = trim_removed_only(wires);
     assert_eq!(marked.len(), 1);
     assert_eq!(&*marked[0].name, "halo:trim_rm_0");
-    assert_eq!(marked[0].color, WireModel::REMOVE);
+    assert_eq!(marked[0].color, WireModel::remove());
+}
+
+/// #5359: the mark ends at the cuts, not at the last sample before them,
+/// which lies up to a quarter of the longest kept segment away.
+#[test]
+fn trim_preview_mark_ends_at_the_cuts() {
+    // A rectangle's three sides cut at (0, 4) and (10, 6).
+    let sides = [[0.0, 0.0, 0.0], [0.0, 10.0, 0.0], [10.0, 10.0, 0.0], [10.0, 0.0, 0.0]];
+    let runs = uncovered_runs(
+        &sides,
+        &[&[[0.0, 0.0, 0.0], [0.0, 4.0, 0.0]], &[[10.0, 6.0, 0.0], [10.0, 0.0, 0.0]]],
+    );
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    let (first, last) = (runs[0][0], *runs[0].last().unwrap());
+    assert!(first[0].abs() < 1e-4 && (first[1] - 4.0).abs() < 0.05, "{first:?}");
+    assert!((last[0] - 10.0).abs() < 1e-4 && (last[1] - 6.0).abs() < 0.05, "{last:?}");
+
+    // An arc cut at 1 and 2 radians, its kept pieces sampled apart.
+    let arc = |from: f32, to: f32, n: usize| -> Vec<[f32; 3]> {
+        (0..=n)
+            .map(|i| {
+                let a = from + (to - from) * i as f32 / n as f32;
+                [10.0 * a.cos(), 10.0 * a.sin(), 0.0]
+            })
+            .collect()
+    };
+    let runs = uncovered_runs(&arc(0.0, 3.0, 60), &[&arc(0.0, 1.0, 17), &arc(2.0, 3.0, 23)]);
+    assert_eq!(runs.len(), 1);
+    let angle = |p: [f32; 3]| p[1].atan2(p[0]);
+    assert!((angle(runs[0][0]) - 1.0).abs() < 0.01, "{}", angle(runs[0][0]));
+    let end = angle(*runs[0].last().unwrap());
+    assert!((end - 2.0).abs() < 0.01, "{end}");
 }
 
 /// TRIM and EXTEND move a linear dimension's extension line on the picked
@@ -3062,6 +3117,10 @@ fn trim_and_extend_move_a_linear_dimensions_extension_line() {
     assert!((d.second_point.x - 7.0).abs() < 1e-9, "{:?}", d.second_point);
     assert!((d.definition_point.x - 7.0).abs() < 1e-9);
     assert!((d.base.actual_measurement - 7.0).abs() < 1e-9);
+    // The base point follows and default text is placed again, not dragged
+    // off the dimension line.
+    assert_eq!(d.base.definition_point, d.definition_point);
+    assert_eq!(d.base.text_middle_point, Vector3::ZERO);
 }
 
 #[test]

@@ -3,11 +3,14 @@
 pub mod attman;
 pub mod base_point;
 pub mod block_cmdline;
+pub mod bscale;
 pub mod create_block;
 pub mod dgn_import;
 pub mod hyperlink_cmd;
 pub mod image_transparency;
 pub mod insert_block;
+#[cfg(test)]
+mod insunits_default_tests;
 pub mod minsert;
 pub mod pc_attach;
 pub mod pc_crop;

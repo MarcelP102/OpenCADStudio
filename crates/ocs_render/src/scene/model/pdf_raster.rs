@@ -7,9 +7,19 @@ use hayro::hayro_interpret::InterpreterSettings;
 use hayro::hayro_syntax::Pdf;
 use hayro::vello_cpu::color::palette::css::{TRANSPARENT, WHITE};
 use hayro::{PixmapSettings, RenderCache, RenderSettings};
-pub use crate::media::pdf_source::{page_size_inches, register_source, PageAdjust, PdfPage};
+pub use crate::media::pdf_source::{page_size_inches, PageAdjust, PdfPage};
+
+/// Register PDF bytes for `path`, forgetting the converted page vectors
+/// cached from the previous bytes at that path. (Delegates storage to
+/// `pdf_source::register_source`, which itself clears the raster caches;
+/// the vector cache lives here in the render crate, so the forget must
+/// happen at this layer - pdf_source cannot reach it.)
+pub fn register_source(path: &str, bytes: Arc<Vec<u8>>) {
+    crate::media::pdf_source::register_source(path, bytes);
+    crate::scene::model::pdf_vector::forget(path);
+}
 pub use crate::media::pdf_source::{
-    adjusted_cache, page_cache, source_bytes, source_cache, AdjustKey, BudgetedRasterCache, PageKey,
+    adjusted_cache, page_cache, source_bytes, AdjustKey, BudgetedRasterCache, PageKey,
 };
 pub use crate::media::pdf_source::registered_source_bytes;
 
@@ -27,6 +37,7 @@ const MAX_PRINT_RASTER_PIXELS: f64 = 268_435_456.0;
 /// registry insert so derived bytes count against the source budget too.
 pub fn register_derived_source(key: &str, bytes: Arc<Vec<u8>>) {
     crate::media::pdf_source::insert_source(key, bytes);
+    crate::scene::model::pdf_vector::forget(key);
 }
 
 /// Rasterise a 1-based PDF page, memoised by source path and page name.
@@ -473,18 +484,39 @@ fn adjust_in_place(pixels: &mut [u8], adjust: &PageAdjust) {
         if px[3] == 0 {
             continue;
         }
-        let rgb = adjust_rgb(
-            [
-                px[0] as f32 / 255.0,
-                px[1] as f32 / 255.0,
-                px[2] as f32 / 255.0,
-            ],
-            adjust,
-        );
+        let mut rgb = [
+            px[0] as f32 / 255.0,
+            px[1] as f32 / 255.0,
+            px[2] as f32 / 255.0,
+        ];
+        if adjust.adjust_for_background {
+            // The page's white is the paper, not ink: it lets what lies under
+            // the underlay show, also where the PDF paints it (a printed or
+            // scanned page is one opaque picture). Ink blended with the white
+            // keeps its colour at the coverage it had.
+            let (ink, coverage) = white_to_alpha(rgb);
+            rgb = ink;
+            px[3] = (px[3] as f32 * coverage).round() as u8;
+            if px[3] == 0 {
+                continue;
+            }
+        }
+        let rgb = adjust_rgb(rgb, adjust);
         for (dst, c) in px[..3].iter_mut().zip(rgb) {
             *dst = (c.clamp(0.0, 1.0) * 255.0).round() as u8;
         }
     }
+}
+
+/// `rgb` (0..=1) split into the colour that, laid over white at the returned
+/// coverage, gives it back: white is coverage 0, any fully saturated or dark
+/// colour coverage 1.
+fn white_to_alpha(rgb: [f32; 3]) -> ([f32; 3], f32) {
+    let coverage = 1.0 - rgb[0].min(rgb[1]).min(rgb[2]);
+    if coverage <= 0.0 {
+        return ([1.0; 3], 0.0);
+    }
+    (rgb.map(|c| 1.0 - (1.0 - c) / coverage), coverage)
 }
 
 /// Upper bound on one previewed page's pixel edge. Rasteriser dimensions
@@ -656,6 +688,31 @@ mod tests {
     }
 
     const SWEEP_BANDS: [f32; 6] = [106.066, 75.0, 53.033, 37.5, 26.517, 18.75];
+
+    #[test]
+    fn adjusting_for_the_background_leaves_the_page_white_see_through() {
+        let adjust = PageAdjust {
+            contrast: 100,
+            contrast_pivot: 500,
+            monochrome: true,
+            adjust_for_background: true,
+            dark_background: true,
+            fade_before_contrast: None,
+        };
+        // Paper, black ink, ink half blended with the paper, red ink.
+        let mut pixels = vec![
+            255, 255, 255, 255, 0, 0, 0, 255, 128, 128, 128, 255, 255, 0, 0, 255,
+        ];
+        adjust_in_place(&mut pixels, &adjust);
+        assert_eq!(pixels[3], 0, "white paper is see-through");
+        assert_eq!(&pixels[4..8], &[255, 255, 255, 255], "black ink turns white");
+        assert_eq!(&pixels[8..12], &[255, 255, 255, 127], "grey keeps half coverage");
+        assert_eq!(pixels[15], 255, "a saturated colour stays opaque");
+        // Without the background adjustment the page is drawn as it is.
+        let mut plain = vec![255, 255, 255, 255];
+        adjust_in_place(&mut plain, &PageAdjust { adjust_for_background: false, ..adjust });
+        assert_eq!(plain[3], 255);
+    }
 
     #[test]
     fn zoom_sweep_past_budget_evicts_the_oldest_page_raster() {

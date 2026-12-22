@@ -1,6 +1,7 @@
 use super::*;
 use super::super::util::*;
 use crate::ui::messages::ViewportMsg;
+use crate::ui::popup::context_menu::GripMenuCmd;
 
 /// Return `(new vertex grip id, old vertex count)` for Extend Vertex on the
 /// start or the end grip of an LWPOLYLINE: the new vertex is the first or the
@@ -50,6 +51,11 @@ fn polyline_add_vertex_target(entity: &AcadEntityType, grip_id: usize) -> Option
         AcadEntityType::Polyline3D(polyline) if grip_id < polyline.vertices.len() => {
             Some((grip_id + 1, polyline.vertices.len()))
         }
+        // A clipped image's boundary vertex: the new vertex is the next grip.
+        AcadEntityType::RasterImage(image) => {
+            crate::entities::raster_image::image_clip_vertex(image, grip_id)
+                .map(|(_, count)| (grip_id + 1, count))
+        }
         // A hatch boundary vertex: the new vertex is the next grip.
         AcadEntityType::Hatch(hatch) => {
             use crate::entities::traits::Grippable;
@@ -92,6 +98,9 @@ fn polyline_vertex_count(entity: &AcadEntityType) -> Option<usize> {
         AcadEntityType::Hatch(hatch) => {
             Some(crate::entities::traits::Grippable::grips(hatch).len())
         }
+        AcadEntityType::RasterImage(image) => {
+            Some(crate::entities::traits::Grippable::grips(image).len())
+        }
         _ => None,
     }
 }
@@ -115,14 +124,19 @@ impl OpenCADStudio {
         use crate::entities::traits::EntityTypeOps;
         use crate::scene::model::object::GripMenuAction as Action;
         let i = self.active_tab;
-        if self.tabs[i].grip_copy || self.grip_edit.grip_pending.is_some() {
+        if self.grip_edit.grip_pending.is_some() {
             return Task::none();
+        }
+        // Ctrl turns Copy on and off where it has no modes of its own to
+        // step through.
+        if self.tabs[i].grip_copy {
+            return self.toggle_grip_copy();
         }
         let Some(active) = self.tabs[i].active_grip.as_ref() else {
             return Task::none();
         };
         let [target] = active.targets.as_slice() else {
-            return Task::none();
+            return self.toggle_grip_copy();
         };
         if active.gizmo {
             return Task::none();
@@ -155,7 +169,7 @@ impl OpenCADStudio {
         if cycle.grip_id == crate::scene::GROUP_GRIP_ID
             || polyline_add_vertex_target(&original, cycle.grip_id).is_none()
         {
-            return Task::none();
+            return self.toggle_grip_copy();
         }
         let items = original.grip_menu(cycle.grip_id);
         let stages = grip_ctrl_stages(&items);
@@ -249,6 +263,185 @@ impl OpenCADStudio {
         // Show the new mode at the cursor without waiting for the next move.
         let at = self.tabs[i].last_cursor_screen;
         Task::batch([task, Task::done(Message::Viewport(ViewportMsg::Move(at)))])
+    }
+
+    /// Copy on or off for a hot Stretch grip, said on the command line.
+    fn toggle_grip_copy(&mut self) -> Task<Message> {
+        let i = self.active_tab;
+        let stretch = self.tabs[i]
+            .active_grip
+            .as_ref()
+            .is_some_and(|grip| grip.mode == GripEditMode::Stretch && !grip.gizmo);
+        if !stretch {
+            return Task::none();
+        }
+        self.tabs[i].grip_copy = !self.tabs[i].grip_copy;
+        self.push_grip_mode_line(GripMenuCmd::Stretch, self.tabs[i].grip_copy);
+        Task::none()
+    }
+
+    /// `** STRETCH **`, `** MOVE (COPY) **`: the mode a grip is in now.
+    fn push_grip_mode_line(&mut self, mode: GripMenuCmd, copy: bool) {
+        let name = match mode {
+            GripMenuCmd::Move => crate::t!("Move"),
+            GripMenuCmd::Rotate => crate::t!("Rotate"),
+            GripMenuCmd::Scale => crate::t!("Scale"),
+            GripMenuCmd::Mirror => crate::t!("Mirror"),
+            _ => crate::t!("Stretch"),
+        };
+        let line = if copy {
+            format!("** {} ({}) **", name, crate::t!("Copy"))
+        } else {
+            format!("** {name} **")
+        };
+        self.command_line.push_info(&line.to_uppercase());
+    }
+
+    /// Space with nothing typed, at a hot grip or at the command a grip
+    /// mode started: the next grip mode.
+    pub(in crate::app) fn grip_mode_space(&mut self) -> Option<Task<Message>> {
+        let i = self.active_tab;
+        if !self.command_line.input.trim().is_empty()
+            || self.tabs[i].dyn_fields.iter().any(|field| field.buffer.is_some())
+        {
+            return None;
+        }
+        let hot = self.tabs[i].active_cmd.is_none()
+            && self.grip_edit.grip_pending.is_none()
+            && self.grip_edit.grip_ctrl_cycle.is_none()
+            && self.tabs[i]
+                .active_grip
+                .as_ref()
+                .is_some_and(|grip| grip.mode == GripEditMode::Stretch && !grip.gizmo);
+        let running = self.grip_edit.grip_mode_cycle.as_ref().is_some_and(|cycle| {
+            self.tabs[i]
+                .active_cmd
+                .as_ref()
+                .is_some_and(|cmd| cmd.name() == cycle.command)
+        });
+        (hot || running).then(|| self.set_grip_mode(None))
+    }
+
+    /// A grip mode's keyword typed at a hot grip: Base point, Copy, Undo,
+    /// eXit, or a mode by name.
+    pub(in crate::app) fn grip_mode_keyword(&mut self) -> Option<Task<Message>> {
+        let i = self.active_tab;
+        if self.tabs[i].active_cmd.is_some()
+            || self.grip_edit.grip_pending.is_some()
+            || !self.tabs[i]
+                .active_grip
+                .as_ref()
+                .is_some_and(|grip| grip.mode == GripEditMode::Stretch && !grip.gizmo)
+        {
+            return None;
+        }
+        let word = self
+            .command_line
+            .input
+            .trim()
+            .trim_start_matches('_')
+            .to_ascii_uppercase();
+        let cmd = match word.as_str() {
+            "B" | "BASE" => GripMenuCmd::BasePoint,
+            "C" | "COPY" => GripMenuCmd::CopyToggle,
+            "U" | "UNDO" => GripMenuCmd::Undo,
+            "X" | "EXIT" => GripMenuCmd::Exit,
+            "ST" | "STRETCH" => GripMenuCmd::Stretch,
+            "MO" | "MOVE" => GripMenuCmd::Move,
+            "RO" | "ROTATE" => GripMenuCmd::Rotate,
+            "SC" | "SCALE" => GripMenuCmd::Scale,
+            "MI" | "MIRROR" => GripMenuCmd::Mirror,
+            _ => return None,
+        };
+        self.command_line.input.clear();
+        Some(match cmd {
+            GripMenuCmd::Move | GripMenuCmd::Rotate | GripMenuCmd::Scale | GripMenuCmd::Mirror => {
+                self.set_grip_mode(Some(cmd))
+            }
+            GripMenuCmd::CopyToggle => self.toggle_grip_copy(),
+            _ => self.on_grip_context_pick(cmd),
+        })
+    }
+
+    /// Switch the hot grip (or the grip a mode's command started from) to
+    /// `to`, or to the mode after the current one: Stretch, Move, Rotate,
+    /// Scale, Mirror and round again. Move, Rotate, Scale and Mirror hand
+    /// the gripped objects to their command with the grip as the base point,
+    /// as the grip menu does; Stretch makes the grip hot again.
+    fn set_grip_mode(&mut self, to: Option<GripMenuCmd>) -> Task<Message> {
+        const MODES: [GripMenuCmd; 5] = [
+            GripMenuCmd::Stretch,
+            GripMenuCmd::Move,
+            GripMenuCmd::Rotate,
+            GripMenuCmd::Scale,
+            GripMenuCmd::Mirror,
+        ];
+        let i = self.active_tab;
+        let hot = self.tabs[i]
+            .active_grip
+            .clone()
+            .filter(|_| self.tabs[i].active_cmd.is_none());
+        let (grip, current, copy) = if let Some(grip) = hot {
+            let copy = self.tabs[i].grip_copy;
+            self.cancel_active_grip_edit();
+            (grip, GripMenuCmd::Stretch, copy)
+        } else if let Some(cycle) = self.grip_edit.grip_mode_cycle.take() {
+            // The mode's command ends without doing anything.
+            self.tabs[i].active_cmd = None;
+            self.tabs[i].snap_result = None;
+            self.tabs[i].scene.clear_preview_wire();
+            (cycle.grip, cycle.mode, cycle.copy)
+        } else {
+            return Task::none();
+        };
+        let next = to.unwrap_or_else(|| {
+            let k = MODES.iter().position(|mode| *mode == current).unwrap_or(0);
+            MODES[(k + 1) % MODES.len()]
+        });
+        self.push_grip_mode_line(next, copy);
+        let handles: Vec<Handle> = grip.targets.iter().map(|target| target.handle).collect();
+        if self.tabs[i].scene.session.selection_set.selected.is_empty() {
+            self.tabs[i].scene.select_entities(&handles);
+        }
+        if next == GripMenuCmd::Stretch {
+            self.refresh_selected_grips();
+            let mut again = grip;
+            let delta = again.last_world - again.origin_world;
+            again.last_world = again.origin_world;
+            for target in &mut again.targets {
+                target.last_world -= delta;
+            }
+            self.tabs[i].active_grip = Some(again);
+            self.tabs[i].grip_copy = copy;
+            self.sync_dyn_fields();
+            return Task::none();
+        }
+        let command = match next {
+            GripMenuCmd::Move if copy => "COPY",
+            GripMenuCmd::Move => "MOVE",
+            GripMenuCmd::Rotate => "ROTATE",
+            GripMenuCmd::Scale => "SCALE",
+            _ => "MIRROR",
+        };
+        let base = grip.origin_world;
+        let start = self.dispatch_command(command);
+        if self.tabs[i].active_cmd.is_none() {
+            return start;
+        }
+        // The grip is the base point, so the command opens at its second
+        // prompt.
+        self.point_input.last_point = Some(base);
+        let mut tasks = vec![start, self.feed_command(crate::command::StepInput::Point(base))];
+        if copy && matches!(next, GripMenuCmd::Rotate | GripMenuCmd::Scale) {
+            tasks.push(self.feed_active_cmd("C"));
+        }
+        self.grip_edit.grip_mode_cycle = Some(crate::app::GripModeCycle {
+            grip,
+            mode: next,
+            copy,
+            command,
+        });
+        Task::batch(tasks)
     }
 
     /// The click that confirms Remove Vertex or Convert to Line: the menu's
@@ -444,6 +637,7 @@ impl OpenCADStudio {
                             .map(|entity| vec![(popup.handle, entity)])
                             .unwrap_or_default();
                     }
+                    let grip_world = grip.world;
                     self.tabs[i].active_grip = Some(match item.action {
                         GripMenuAction::Radius => {
                             GripEdit::radius(popup.handle, popup.grip_id, grip.world)
@@ -462,6 +656,11 @@ impl OpenCADStudio {
                         }
                         _ => GripEdit::lengthen(popup.handle, popup.grip_id, grip.world),
                     });
+                    // The value is measured from the grip: start it there, so
+                    // the field reads 0 and the end stays put until the
+                    // mouse moves. The last cursor point is the raw spot the
+                    // menu was opened from, a few pixels off the grip (#337).
+                    self.tabs[i].last_cursor_world = grip_world;
                 }
                 // Popup actions do not pass through the normal grip
                 // press handler, which is where dynamic fields are
@@ -548,6 +747,7 @@ impl OpenCADStudio {
                 if let Some(entity) = self.tabs[i].scene.session.document.get_entity_mut(popup.handle) {
                     entity.apply_grip_menu(popup.grip_id, item.action);
                 }
+                self.tabs[i].scene.note_clip_edit(popup.handle, popup.grip_id);
                 let inserted = self.tabs[i]
                     .scene
                     .session.document
@@ -654,6 +854,7 @@ impl OpenCADStudio {
         if let Some(entity) = self.tabs[i].scene.session.document.get_entity_mut(popup.handle) {
             entity.apply_grip_menu(popup.grip_id, item.action);
         }
+        self.tabs[i].scene.note_clip_edit(popup.handle, popup.grip_id);
         // Menu actions reshape dimensions too — drop a stale baked *D
         // block so the edit is visible (no-op for non-dims). (#398)
         self.tabs[i]

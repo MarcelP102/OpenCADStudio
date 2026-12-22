@@ -58,19 +58,14 @@ pub fn live_decodes() -> &'static LiveDecodes {
     LIVE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// Insertion order of the source cache's keys, so by-name resolution has a
-/// deterministic winner (the MOST RECENT registration) instead of HashMap's
-/// unspecified iteration order. Oldest first: registrations past the source
-/// byte budget (see `pdf_source::source_cache_budget_bytes`) leave from the
-/// front, which also keeps this list itself bounded.
-pub fn source_order() -> &'static Mutex<VecDeque<String>> {
-    static ORDER: OnceLock<Mutex<VecDeque<String>>> = OnceLock::new();
-    ORDER.get_or_init(|| Mutex::new(VecDeque::new()))
-}
-
-pub fn source_cache() -> &'static Mutex<HashMap<String, Arc<Vec<u8>>>> {
-    static SOURCES: OnceLock<Mutex<HashMap<String, Arc<Vec<u8>>>>> = OnceLock::new();
-    SOURCES.get_or_init(|| Mutex::new(HashMap::new()))
+/// The image source registry: map, insertion order, and running byte total
+/// in one struct under one lock (`pdf_source::SourceRegistry`), so the total
+/// can never desync from the map. Insertion order gives by-name resolution a
+/// deterministic winner (the MOST RECENT registration); registrations past
+/// the source byte budget leave from the front.
+fn image_registry() -> &'static Mutex<super::pdf_source::SourceRegistry> {
+    static REGISTRY: OnceLock<Mutex<super::pdf_source::SourceRegistry>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(super::pdf_source::SourceRegistry::new()))
 }
 
 /// Lower-cased trailing component of a path-style reference. Drawings store
@@ -84,12 +79,26 @@ pub fn file_name_key(path: &str) -> String {
         .to_ascii_lowercase()
 }
 
+/// Trailing component of a path-style reference, borrowed (see
+/// [`file_name_key`] for the owned, lower-cased form).
+fn trailing_component(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or_default()
+}
+
+/// Is this reference an `http://`/`https://` URL? ASCII-case-insensitive
+/// prefix test without lower-casing (allocating) the whole reference.
+pub(crate) fn is_http_reference(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    (bytes.len() >= 7 && bytes[..7].eq_ignore_ascii_case(b"http://"))
+        || (bytes.len() >= 8 && bytes[..8].eq_ignore_ascii_case(b"https://"))
+}
+
 /// Do two image references name the same file? Compares trailing components
 /// case-insensitively (the web has no path beyond the name at all, and Windows
 /// paths are case-insensitive where the drawing was authored).
 pub fn same_file_name(a: &str, b: &str) -> bool {
-    let (a, b) = (file_name_key(a), file_name_key(b));
-    !a.is_empty() && a == b
+    let a = trailing_component(a);
+    !a.is_empty() && a.eq_ignore_ascii_case(trailing_component(b))
 }
 
 /// Keep bytes selected through a file dialog or dropped onto the page, keyed
@@ -100,27 +109,14 @@ pub fn same_file_name(a: &str, b: &str) -> bool {
 /// finally supplies a missing reference) re-decodes instead of replaying a
 /// stale success or a cached failure.
 pub fn register_source(path: &str, bytes: Arc<Vec<u8>>) {
-    {
-        let mut sources = source_cache()
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        let mut order = source_order()
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        if !sources.contains_key(path) {
-            order.push_back(path.to_string());
-        }
-        sources.insert(path.to_string(), bytes);
-        // Bound the registry by bytes like the PDF one: without it every
-        // dropped/picked image's compressed bytes stayed resident for the
-        // process lifetime. Native resolves re-read from disk after an
-        // eviction; the newest registration always survives.
-        super::pdf_source::evict_oldest_sources(
-            &mut sources,
-            &mut order,
-            super::pdf_source::source_cache_budget_bytes(),
-        );
-    }
+    // Bound the registry by bytes like the PDF one: without it every
+    // dropped/picked image's compressed bytes stayed resident for the
+    // process lifetime. Native resolves re-read from disk after an
+    // eviction; the newest registration always survives.
+    image_registry()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .insert(path, bytes, super::pdf_source::source_cache_budget_bytes());
     if let Ok(mut cache) = image_cache().lock() {
         cache.retain(|cached| !same_file_name(cached, path));
     }
@@ -137,17 +133,17 @@ pub fn register_source(path: &str, bytes: Arc<Vec<u8>>) {
 /// entity at the newest pixels. Exact key match — generated names embed their
 /// own extension and are all lower-case digits.
 pub fn has_source(path: &str) -> bool {
-    source_cache()
+    image_registry()
         .lock()
         .unwrap_or_else(|error| error.into_inner())
-        .contains_key(path)
+        .contains(path)
 }
 
 /// Every reference with bytes currently registered (picked or dropped).
 /// Used after a web open settles to catch images registered while the load —
 /// which builds the raster models — was already running.
 pub fn registered_image_names() -> Vec<String> {
-    source_cache()
+    image_registry()
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .keys()
@@ -157,11 +153,10 @@ pub fn registered_image_names() -> Vec<String> {
 
 /// Bytes registered for exactly this reference.
 pub fn registered_bytes(path: &str) -> Option<Arc<Vec<u8>>> {
-    source_cache()
+    image_registry()
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .get(path)
-        .cloned()
 }
 
 /// Bytes registered under a different path that names the same file — the
@@ -169,20 +164,11 @@ pub fn registered_bytes(path: &str) -> Option<Arc<Vec<u8>>> {
 /// original author's (a foreign absolute path no browser can open) while the
 /// user dropped or picked only the bare file.
 pub fn registered_bytes_by_name(path: &str) -> Option<Arc<Vec<u8>>> {
-    let cache = source_cache()
+    // Deterministic winner: newest registration first (see SourceRegistry::by_name).
+    image_registry()
         .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    // Deterministic winner: walk the insertion order newest-first so the
-    // most recent drop/pick wins, instead of HashMap iteration order.
-    let order = source_order()
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    order
-        .iter()
-        .rev()
-        .filter(|key| cache.contains_key(*key))
-        .find(|key| same_file_name(key, path))
-        .and_then(|key| cache.get(key).cloned())
+        .unwrap_or_else(|error| error.into_inner())
+        .by_name(|key| same_file_name(key, path))
 }
 
 /// Original image file bytes registered for a reference, resolved the way
@@ -397,9 +383,10 @@ pub fn live_decode(path: &str) -> Option<DecodedImage> {
 /// `http`/`https` references are a network fetch — synchronous on native, a
 /// one-shot background fetch on the web whose bytes register under the URL
 /// (so the exact URL and any same-name path both resolve afterwards).
+/// A server that the user has not allowed is not contacted.
 pub fn decode_reference(path: &str) -> Option<DecodedImage> {
-    let lower = path.to_ascii_lowercase();
-    if lower.starts_with("http://") || lower.starts_with("https://") {
+    let allowed = crate::servers::allowed(path);
+    if is_http_reference(path) {
         // The web fetch registers its bytes under the URL itself; a
         // re-resolve (after the poll re-populates) must read them instead of
         // spawning another fetch.
@@ -407,7 +394,7 @@ pub fn decode_reference(path: &str) -> Option<DecodedImage> {
         if let Some(bytes) = registered_bytes(path) {
             return decode_or_note(decode_from_memory(&bytes), path);
         }
-        let bytes = fetch_remote(path)?;
+        let bytes = allowed.then(|| fetch_remote(path)).flatten()?;
         return decode_or_note(decode_from_memory(&bytes), path);
     }
     // A reference a region decoder reads is drawn whole through it: a raster
@@ -419,7 +406,10 @@ pub fn decode_reference(path: &str) -> Option<DecodedImage> {
         return decode_or_note(decode_from_memory(&bytes), path);
     }
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(decoded) = decode_or_note(decode_from_file(path), path) {
+    if let Some(decoded) = allowed
+        .then(|| decode_or_note(decode_from_file(path), path))
+        .flatten()
+    {
         return Some(decoded);
     }
     registered_bytes_by_name(path)
@@ -487,6 +477,11 @@ pub struct NativeFootprint {
     /// Extra codec scratch allowance the decoder stacks on the reserve
     /// (image's TIFF codec needs ~3x in the worst strip/tile layout).
     pub codec_factor: u64,
+    /// Peak bytes per pixel of the decode alone, before any RGBA
+    /// conversion: what an image over the display cap holds, since it is
+    /// area-averaged in its native layout and only the small result is
+    /// turned into RGBA.
+    pub decode_bpp: u64,
 }
 
 pub fn native_footprint(
@@ -524,11 +519,12 @@ pub fn native_footprint(
         native_bpp + 4
     };
     let peak_bpp = jpeg2000_peak.unwrap_or(peak_bpp);
+    let decode_bpp = jpeg2000_peak.unwrap_or(native_bpp);
     // GIF decodes the frame into its own buffer while the screen-sized
     // output buffer is live — two RGBA-sized allocations coexist.
-    let peak_bpp = match format {
-        Some(image::ImageFormat::Gif) => peak_bpp.max(8),
-        _ => peak_bpp,
+    let (peak_bpp, decode_bpp) = match format {
+        Some(image::ImageFormat::Gif) => (peak_bpp.max(8), decode_bpp.max(8)),
+        _ => (peak_bpp, decode_bpp),
     };
     // tiff 0.11 splits the given budget between the frame buffer and the
     // chunk scratch (a TOTAL cap), so no multiplier is needed: the honest
@@ -537,6 +533,7 @@ pub fn native_footprint(
     NativeFootprint {
         peak_bpp,
         codec_factor,
+        decode_bpp,
     }
 }
 
@@ -545,7 +542,7 @@ pub fn native_footprint(
 /// budgets; the decode path always passes this target's constants.
 #[cfg_attr(not(test), allow(dead_code))]
 pub fn tier_for(width: u32, height: u32, max_decode_bytes: u64, max_display_pixels: u64) -> DecodeTier {
-    tier_for_native(width, height, 4, 1, max_decode_bytes, max_display_pixels)
+    tier_for_native(width, height, 4, 4, 1, max_decode_bytes, max_display_pixels)
 }
 
 /// [`tier_for`] with the probed format's native footprint: the caller
@@ -555,12 +552,20 @@ pub fn tier_for_native(
     width: u32,
     height: u32,
     peak_bpp: u64,
+    decode_bpp: u64,
     codec_factor: u64,
     max_decode_bytes: u64,
     max_display_pixels: u64,
 ) -> DecodeTier {
     let pixels = width as u64 * height as u64;
-    if decode_peak_bytes(width, height, peak_bpp, codec_factor, max_display_pixels)
+    if decode_peak_bytes(
+        width,
+        height,
+        peak_bpp,
+        decode_bpp,
+        codec_factor,
+        max_display_pixels,
+    )
         > max_decode_bytes
     {
         DecodeTier::OverBudget
@@ -573,25 +578,26 @@ pub fn tier_for_native(
 
 /// The most memory decoding an image of this size holds at once: the
 /// decoder's native buffer next to its RGBA output, or, when it is over the
-/// display cap, the decoded RGBA next to the downsampled output (the area
-/// average needs no scratch of its own).
+/// display cap, the native buffer next to the downsampled output in native
+/// layout and its RGBA copy (the area average needs no scratch of its own,
+/// and the full-size image is never turned into RGBA).
 pub fn decode_peak_bytes(
     width: u32,
     height: u32,
     peak_bpp: u64,
+    decode_bpp: u64,
     codec_factor: u64,
     max_display_pixels: u64,
 ) -> u64 {
     let pixels = width as u64 * height as u64;
-    let decode = pixels.saturating_mul(peak_bpp).saturating_mul(codec_factor);
     if pixels <= max_display_pixels {
-        return decode;
+        return pixels.saturating_mul(peak_bpp).saturating_mul(codec_factor);
     }
     let (target_w, target_h) = downsample_to_cap(width, height, max_display_pixels);
-    let resize = pixels
-        .saturating_mul(4)
-        .saturating_add(target_w as u64 * target_h as u64 * 4);
-    decode.max(resize)
+    pixels
+        .saturating_mul(decode_bpp)
+        .saturating_mul(codec_factor)
+        .saturating_add(target_w as u64 * target_h as u64 * (decode_bpp + 4))
 }
 
 /// Largest dimensions that keep `width × height` within `cap` while
@@ -670,6 +676,7 @@ pub fn decode_with_budgets<R: std::io::BufRead + std::io::Seek>(
             width,
             height,
             footprint.peak_bpp,
+            footprint.decode_bpp,
             footprint.codec_factor,
             max_decode_bytes,
             max_display_pixels,
@@ -683,6 +690,7 @@ pub fn decode_with_budgets<R: std::io::BufRead + std::io::Seek>(
             width,
             height,
             footprint.peak_bpp,
+            footprint.decode_bpp,
             footprint.codec_factor,
             max_display_pixels,
         )
@@ -745,8 +753,7 @@ pub fn decode_with_budgets<R: std::io::BufRead + std::io::Seek>(
         Err(_) => return DecodeAttempt::Failed,
     };
 
-    let rgba = img.into_rgba8();
-    let (width, height) = rgba.dimensions();
+    let (width, height) = (img.width(), img.height());
     // Display cap: an OverBudget decode that succeeded (native headroom) is
     // necessarily over the cap too — the budgets' invariant guarantees it —
     // so both capping tiers downsample before storing.
@@ -756,13 +763,15 @@ pub fn decode_with_budgets<R: std::io::BufRead + std::io::Seek>(
             downsample_to_cap(width, height, max_display_pixels)
         }
     };
-    // An area average: right for the large reductions the cap makes, and it
-    // allocates only the output, so a raster of a few hundred megapixels
-    // still fits the budget (#2726).
+    // An area average in the decoder's own layout: right for the large
+    // reductions the cap makes, and it allocates only the output, so only
+    // the reduced image is turned into RGBA. A 3 B/px RGB orthophoto of a
+    // few hundred megapixels then needs no full-size RGBA copy (#2726,
+    // #4999).
     let rgba = if target_w != width || target_h != height {
-        image::imageops::thumbnail(&rgba, target_w, target_h)
+        img.thumbnail_exact(target_w, target_h).into_rgba8()
     } else {
-        rgba
+        img.into_rgba8()
     };
     let (stored_w, stored_h) = rgba.dimensions();
     // Sizing truth: the file's probed dimensions, not the (possibly reduced)

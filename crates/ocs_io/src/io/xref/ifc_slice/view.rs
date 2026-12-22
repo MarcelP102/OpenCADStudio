@@ -7,18 +7,35 @@ use ocs_ifc::PlanModel;
 const VIEW_APP: &str = "OPENAEC_IFC_XREF";
 #[derive(Clone, Debug, PartialEq)]
 pub struct View {
+    pub layers: ocs_ifc::layers::LayerMode,
     pub(super) project: String,
     pub(super) storey: String,
     pub(super) cut: f64,
     pub(super) depth: f64,
     pub(super) profile: ProjectionProfile,
     pub(super) token: Option<String>,
+    /// Generation of the saved baseline, independent of the current engine.
+    pub(super) accepted_generation: Option<u32>,
 }
 
 impl View {
     /// Whether this persisted view participates in tracked line correspondence.
     pub fn is_tracked(&self) -> bool {
         self.token.is_some()
+    }
+
+    /// The storey the plan is cut from, its cut height and its projection
+    /// depth, as the reference was attached.
+    pub fn storey(&self) -> &str {
+        &self.storey
+    }
+
+    pub fn cut(&self) -> f64 {
+        self.cut
+    }
+
+    pub fn depth(&self) -> f64 {
+        self.depth
     }
 
     pub fn new(
@@ -41,12 +58,14 @@ impl View {
                 .ok_or("IFC storey GlobalId is missing.")?
         };
         Ok(Self {
+            layers: ocs_ifc::layers::LayerMode::LegacyStandard,
             project,
             storey,
             cut,
             depth,
             profile: ProjectionProfile::SharedV2,
             token: None,
+            accepted_generation: None,
         })
     }
 
@@ -58,7 +77,7 @@ impl View {
             match self.profile {
                 ProjectionProfile::OcsLegacyV1 => "v1",
                 ProjectionProfile::SharedV2 => "v2",
-                ProjectionProfile::ObjectScopedV3 => "v3",
+                ProjectionProfile::Current => "v4",
             }
         };
         for value in [
@@ -71,43 +90,72 @@ impl View {
             record.add_value(XDataValue::String(value));
         }
         if self.profile != ProjectionProfile::OcsLegacyV1 {
-            let revision = if self.profile == ProjectionProfile::SharedV2 {
-                2
-            } else {
-                3
-            };
+            let revision = self.accepted_generation.unwrap_or(
+                if self.profile == ProjectionProfile::SharedV2 {
+                    2
+                } else {
+                    4
+                },
+            );
             record.add_value(XDataValue::String(format!(
                 "bim-drawing.downward-plan/{revision}"
             )));
         }
         if let Some(token) = &self.token {
             record.add_value(XDataValue::String(token.clone()));
+            match self.layers {
+                ocs_ifc::layers::LayerMode::LegacyStandard => (),
+                ocs_ifc::layers::LayerMode::Standard => record.add_value(XDataValue::String("layers/roles-1".into())),
+                ocs_ifc::layers::LayerMode::LegacyObject => record.add_value(XDataValue::String("layers/object-1".into())),
+                ocs_ifc::layers::LayerMode::Object => record.add_value(XDataValue::String("layers/object-2".into())),
+                ocs_ifc::layers::LayerMode::Current => record.add_value(XDataValue::String("layers/inherit-1".into())),
+            }
         }
         insert.common.extended_data.upsert_record(record);
     }
 
     pub(super) fn from_insert(insert: &document::entities::Insert) -> Option<Self> {
         let record = insert.common.extended_data.get_record(VIEW_APP)?;
-        let (values, profile, token) = match record.values.as_slice() {
+        let (fields, layers) = match record.values.as_slice() {
+            [XDataValue::String(v), _, _, _, _, _, _, XDataValue::String(mode)] if v == "tracked-v1" => {
+                let mode = match mode.as_str() {
+                    "layers/roles-1" => ocs_ifc::layers::LayerMode::Standard,
+                    "layers/object-1" => ocs_ifc::layers::LayerMode::LegacyObject,
+                    "layers/object-2" => ocs_ifc::layers::LayerMode::Object,
+                    "layers/inherit-1" => ocs_ifc::layers::LayerMode::Current,
+                    _ => return None,
+                };
+                (&record.values[..7],mode)
+            }
+            values => (values, ocs_ifc::layers::LayerMode::LegacyStandard),
+        };
+        let (values, profile, token, accepted_generation) = match fields {
             [XDataValue::String(version), ..] if version == "v1" && record.values.len() == 5 => (
                 record.values.as_slice(),
                 ProjectionProfile::OcsLegacyV1,
+                None,
                 None,
             ),
             [XDataValue::String(version), _, _, _, _, XDataValue::String(profile)]
                 if version == "v2" && profile == "bim-drawing.downward-plan/2" =>
             {
-                (&record.values[..5], ProjectionProfile::SharedV2, None)
+                (&record.values[..5], ProjectionProfile::SharedV2, None, None)
             }
             [XDataValue::String(version), _, _, _, _, XDataValue::String(profile), XDataValue::String(token)]
                 if version == "tracked-v1" && valid_token(token) =>
             {
-                let profile = match profile.as_str() {
-                    "bim-drawing.downward-plan/2" => ProjectionProfile::SharedV2,
-                    "bim-drawing.downward-plan/3" => ProjectionProfile::ObjectScopedV3,
+                let (profile, generation) = match profile.as_str() {
+                    "bim-drawing.downward-plan/2" => (ProjectionProfile::SharedV2, 2),
+                    "bim-drawing.downward-plan/3" => (ProjectionProfile::Current, 3),
+                    "bim-drawing.downward-plan/4" => (ProjectionProfile::Current, 4),
                     _ => return None,
                 };
-                (&record.values[..5], profile, Some(token.clone()))
+                (
+                    &record.values[..5],
+                    profile,
+                    Some(token.clone()),
+                    Some(generation),
+                )
             }
             _ => return None,
         };
@@ -117,12 +165,14 @@ impl View {
             return None;
         };
         Some(Self {
+            layers,
             project: project.clone(),
             storey: storey.clone(),
             cut: cut.parse().ok()?,
             depth: depth.parse().ok()?,
             profile,
             token,
+            accepted_generation,
         })
     }
 
@@ -156,6 +206,11 @@ impl View {
         let mut view = self.clone();
         view.profile = profile;
         view.token = Some(token.into());
+        view.accepted_generation = Some(if profile == ProjectionProfile::SharedV2 {
+            2
+        } else {
+            4
+        });
         Ok(view)
     }
 }

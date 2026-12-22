@@ -208,7 +208,7 @@ impl OpenCADStudio {
             handle,
             entity,
             &text_style_names,
-            tab.scene.displayed_annotation_scale_handle(),
+            tab.scene.drawn_annotation_scale_handle(handle),
             0,
         )
         .0
@@ -1059,6 +1059,9 @@ impl OpenCADStudio {
                 typed_value(row, &raw).filter(|value| !unchanged(row, &raw, value))
             });
             if let Some(value) = value {
+                if let Value::String(typed) = &value {
+                    crate::servers::allow_chosen(std::path::Path::new(typed));
+                }
                 if graph.engine.node(port.node).is_some() {
                     updates.push((port, value));
                 }

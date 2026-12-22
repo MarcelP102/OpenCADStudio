@@ -100,15 +100,21 @@ pub enum ContextRule {
     TableCell,
     /// A block is open in the block editor.
     BlockEdit,
+    /// A hatch is made or edited.
+    HatchEdit,
+    /// Only raster images are selected.
+    ImageSelect,
     /// A rule OCS does not know, as the file names it: kept, never shown.
     Other(String),
 }
 
 impl ContextRule {
-    pub const KNOWN: [ContextRule; 3] = [
+    pub const KNOWN: [ContextRule; 5] = [
         ContextRule::TextEdit,
         ContextRule::TableCell,
         ContextRule::BlockEdit,
+        ContextRule::HatchEdit,
+        ContextRule::ImageSelect,
     ];
 
     /// The name the customization files give the rule.
@@ -117,6 +123,8 @@ impl ContextRule {
             ContextRule::TextEdit => "OnTextEdit",
             ContextRule::TableCell => "OnTableCell",
             ContextRule::BlockEdit => "OnBlockEdit",
+            ContextRule::HatchEdit => "OnHatchEdit",
+            ContextRule::ImageSelect => "OnImageSelect",
             ContextRule::Other(name) => name,
         }
     }
@@ -127,6 +135,8 @@ impl ContextRule {
             ContextRule::TextEdit => crate::tr!("cui", "state-text-edit"),
             ContextRule::TableCell => crate::tr!("cui", "state-table-cell"),
             ContextRule::BlockEdit => crate::tr!("cui", "state-block-edit"),
+            ContextRule::HatchEdit => crate::tr!("cui", "state-hatch-edit"),
+            ContextRule::ImageSelect => crate::tr!("cui", "state-image-select"),
             ContextRule::Other(name) => name.clone(),
         }
     }

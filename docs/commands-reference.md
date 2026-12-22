@@ -244,6 +244,7 @@ Generated from the command registry of OpenCADStudio `main` (commit f664c42, 202
 | `BOUNDARY` | `BO` | Creates a region or closed polyline automatically from an enclosed area by clicking an internal point. *Tip:* Far faster than tracing complex overlapping geometry. Similar to the pick-point behavior in HATCH. |
 | `BSAVE` | `BS` | Ribbon: Save Block. |
 | `BSAVEAS` | — | Ribbon: Save Block As. |
+| `BSAVEFILE` | — | Ribbon: Save Block to File. |
 | `BYLAYER` | — | Ribbon: ByLayer. |
 | `CHANGELOG` | — | Displays commit history and recent feature release notes. |
 | `CIRCLE` | `C` | Creates a circle using center-radius, center-diameter, 2-point, 3-point, or Tangent-Tangent-Radius (TTR). *Tip:* Default prompt asks for center and radius; enter D to specify diameter instead. Use 2P for fitting between two parallel lines. |
@@ -604,10 +605,10 @@ Generated from the command registry of OpenCADStudio `main` (commit f664c42, 202
 | Command | Aliases | Description |
 |---|---|---|
 | `SPACEMOUSE` | — | Opens the 3Dconnexion SpaceMouse settings. † |
-| `SPACEMOUSE3D` | — | SpaceMouse: 3D navigation mode. † |
-| `SPACEMOUSEAUTO` | — | SpaceMouse: automatic mode. † |
-| `SPACEMOUSEPAN` | — | SpaceMouse: pan only. † |
-| `SPACEMOUSEPANZOOM` | — | SpaceMouse: pan and zoom. † |
+| `SPACEMOUSE3D` | — | SpaceMouse: 3D. † |
+| `SPACEMOUSEAUTO` | — | SpaceMouse: 3D, as `SPACEMOUSE3D`. † |
+| `SPACEMOUSEPAN` | — | SpaceMouse: 2D, pan only. † |
+| `SPACEMOUSEPANZOOM` | — | SpaceMouse: 2D, pan and zoom. † |
 | `SPACEMOUSEPAUSE` | — | SpaceMouse: pauses input. † |
 
 ### System & Utilities (65)
@@ -923,6 +924,7 @@ Type a name to read it and be prompted for a new value (`OSMODE <4133>`). A dash
 | `LWDEFAULT` | 25 (0.25mm) | Integer Read/Write | Sets the default lineweight value in hundredths of a millimeter for objects on Default lineweight. Tip: Standard default is 25 (0.25mm). |
 | `LWDISPLAY` | 0 (Off) | Boolean Read/Write | Controls whether real lineweights (thicknesses) are visually displayed in Model and Paper space. Tip: Toggle on to verify pen weights before plotting, toggle off for crisp pixel-perfect vertex snapping. |
 | `MAXACTVP` | 64 | Integer Read/Write | Sets maximum number of layout viewports that can be simultaneously active and regenerated. Tip: If some viewports on a multi-detail sheet appear blank, increase MAXACTVP (up to 64). |
+| `MBUTTONPAN` | 1 | Boolean Read/Write | What the middle mouse button does: 1=press and drag pans; 0=a middle click opens the snap override menu at the cursor (object snaps, From, Temporary track point, Tracking). |
 | `MENUBAR` | — | — | — |
 | `MIRRTEXT` | 0 (Off) | Boolean Read/Write | Controls how the MIRROR command reflects text: 0=retains text reading direction (left-to- right), 1=mirrors text backwards like a mirror image. Tip: Always keep MIRRTEXT=0 so mirrored floor plans or symmetrical parts do not produce backwards unreadable notes. |
 | `MSLTSCALE` | 1 (On) | Boolean Read/Write | Scales linetypes displayed on the model tab by the current annotation scale (CANNOSCALE). Tip: Set to 1 so dashed lines preview accurately in Model Space as you change annotation scale. |
@@ -930,6 +932,7 @@ Type a name to read it and be prompted for a new value (`OSMODE <4133>`). A dash
 | `ORTHOMODE` | 0 (Off) | Boolean Read/Write | Constrains cursor movement strictly to horizontal and vertical axes (F8 toggle). Tip: Hold Shift temporarily while drawing to invert Ortho mode on the fly. |
 | `OSMODE` | 4133 | Bitmask Read/Write | Sets running Object Snap (Osnap) modes using bitcode sum (1=Endpoint, 2=Midpoint, 4=Center, 8=Node, 16=Quadrant, 32=Intersection, 64=Insertion, 128=Perpendicular, 256=Tangent, 512=Nearest, 1024=Apparent, 2048=Extension, 4096=Parallel). Tip: Add 16384 to suppress running osnaps without losing your configured bitmask. 0 turns all osnaps off. |
 | `OSNAPZ` | — | — | — |
+| `PROJMODE` | 1 | Integer Read/Write | The plane TRIM and EXTEND cut and extend in: 0 or 1=the current UCS, 2=the current view. With 2, or with a UCS aligned to the view (UCS View), objects at different depths are trimmed where they cross on screen. A UCS seen edge-on uses the view as with 2. |
 | `PDFFRAME` | 1 | Integer Read/Write | Controls underlay boundary frame display for attached PDF documents (0=hidden, 1=plotted, 2=visible but not plotted). Tip: Set to 2 to work with attached PDF underlays without visible rectangular plot borders. |
 | `PDFIMPORTFILTER` | — | — | — |
 | `PDFIMPORTIMAGEPATH` | — | — | — |

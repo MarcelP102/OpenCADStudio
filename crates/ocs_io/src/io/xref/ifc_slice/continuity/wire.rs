@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use bim_drawing::{compare::*, input::*, output::*};
 use document::Handle;
+#[path = "wire/lines.rs"]
+mod lines;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
@@ -239,6 +241,7 @@ fn jkind(k: DerivationKind) -> &'static str {
         DerivationKind::CutIntersection => "cut",
         DerivationKind::BoundaryEdge => "boundary",
         DerivationKind::CreaseEdge => "crease",
+        DerivationKind::SilhouetteEdge => "silhouette",
         DerivationKind::LegacyFeatureEdge => "legacy",
     }
 }
@@ -247,10 +250,12 @@ fn kind(v: &Value) -> Result<DerivationKind, String> {
         Some("cut") => Ok(DerivationKind::CutIntersection),
         Some("boundary") => Ok(DerivationKind::BoundaryEdge),
         Some("crease") => Ok(DerivationKind::CreaseEdge),
+        Some("silhouette") => Ok(DerivationKind::SilhouetteEdge),
         Some("legacy") => Ok(DerivationKind::LegacyFeatureEdge),
         _ => Err("Unknown snapshot derivation kind".into()),
     }
 }
+#[cfg(test)]
 fn jpresentation(p: &Presentation) -> Value {
     json!({"tone":match p.tone{Tone::Normal=>"normal",Tone::Faint=>"faint"},"style":p.style})
 }
@@ -265,6 +270,7 @@ fn presentation(v: &Value) -> Result<Presentation, String> {
         style: option(get(v, "style")?, string)?,
     })
 }
+#[cfg(test)]
 fn jcontributor(c: &ComparisonContributor) -> Value {
     json!({"object":jkey(&c.object),"part":c.part.as_ref().map(jidentity),"material":c.material.as_ref().map(|m|json!({"source":jid(&m.source),"identity":jidentity(&m.identity)})),"kind":jkind(c.kind),"presentation":jpresentation(&c.presentation)})
 }
@@ -284,8 +290,11 @@ fn contributor(v: &Value) -> Result<ComparisonContributor, String> {
         presentation: presentation(get(v, "presentation")?)?,
     })
 }
+#[cfg(test)]
 fn jline(l: &ComparisonLine) -> Value {
-    json!({"ends":l.ends_metres,"role":match l.role{ProjectionRole::Cut=>"cut",ProjectionRole::Projected=>"projected"},"contributors":l.contributors.iter().map(jcontributor).collect::<Vec<_>>(),"presentation":jpresentation(&l.presentation),"eligibility":jeligibility(&l.eligibility)})
+    let mut value = json!({"ends":l.ends_metres,"role":match l.role{ProjectionRole::Cut=>"cut",ProjectionRole::Projected=>"projected"},"contributors":null,"presentation":jpresentation(&l.presentation),"eligibility":jeligibility(&l.eligibility)});
+    value["contributors"] = Value::Array(l.contributors.iter().map(jcontributor).collect());
+    value
 }
 fn line(v: &Value) -> Result<ComparisonLine, String> {
     fields(
@@ -380,7 +389,7 @@ fn context(v: &Value) -> Result<ComparisonContext, String> {
     })
 }
 fn jview(v: &ComparisonView) -> Value {
-    json!({"snapshot_contract_version":v.snapshot_contract_version,"result_id":jid(&v.result_id),"context":jcontext(&v.context),"sources":v.sources.iter().map(|s|json!({"identity":jid(&s.identity),"revision":s.revision})).collect::<Vec<_>>(),"objects":v.objects.iter().map(|o|json!({"key":jkey(&o.key),"eligibility":jeligibility(&o.eligibility),"cut":jwork(o.cut),"projection":jwork(o.projection),"occlusion":jwork(o.occlusion)})).collect::<Vec<_>>(),"lines":v.lines.iter().map(jline).collect::<Vec<_>>(),"completion":match v.completion{Completion::Complete=>"complete",Completion::Partial=>"partial"},"preparation":match v.preparation{PreparationQualification::Qualified=>"qualified",PreparationQualification::UnlocalizedFailure=>"unlocalized-failure"}})
+    json!({"snapshot_contract_version":v.snapshot_contract_version,"result_id":jid(&v.result_id),"context":jcontext(&v.context),"sources":v.sources.iter().map(|s|json!({"identity":jid(&s.identity),"revision":s.revision})).collect::<Vec<_>>(),"objects":v.objects.iter().map(|o|json!({"key":jkey(&o.key),"eligibility":jeligibility(&o.eligibility),"cut":jwork(o.cut),"projection":jwork(o.projection),"occlusion":jwork(o.occlusion)})).collect::<Vec<_>>(),"lines":null,"completion":match v.completion{Completion::Complete=>"complete",Completion::Partial=>"partial"},"preparation":match v.preparation{PreparationQualification::Qualified=>"qualified",PreparationQualification::UnlocalizedFailure=>"unlocalized-failure"}})
 }
 fn view(v: &Value) -> Result<ComparisonView, String> {
     fields(
@@ -495,8 +504,8 @@ fn features(v: &Value) -> Result<FeatureEvidenceSet, String> {
     })
 }
 
-fn validate(p: &SavedIfcXrefSnapshotV1) -> Result<(), String> {
-    if ![1, 2, 3].contains(&p.schema)
+pub(super) fn validate(p: &SavedIfcXrefSnapshotV1) -> Result<(), String> {
+    if ![1, 2, 3, 4].contains(&p.schema)
         || (p.schema == 1 && p.features.is_some())
         || (p.schema < 3 && p.diagnostics.is_some())
     {
@@ -539,7 +548,15 @@ fn validate(p: &SavedIfcXrefSnapshotV1) -> Result<(), String> {
     let semantic = &p.view.context.generation.semantics;
     if semantic.identity.scheme != "bim-drawing"
         || semantic.identity.value != "downward-plan"
-        || !["2", "3"].contains(&semantic.revision.as_str())
+        || !matches!(
+            (
+                p.schema,
+                semantic.revision.as_str(),
+                p.view.snapshot_contract_version,
+                p.view.context.generation.output_contract_version
+            ),
+            (1..=3, "2" | "3", 1, 1) | (4, "4", 2, 2)
+        )
     {
         return Err("Unsupported saved IFC generation semantics".into());
     }
@@ -571,18 +588,24 @@ fn validate(p: &SavedIfcXrefSnapshotV1) -> Result<(), String> {
 }
 pub fn encode_packet(p: &SavedIfcXrefSnapshotV1) -> Result<Vec<u8>, String> {
     validate(p)?;
-    let mut payload = json!({"schema":p.schema,"token":p.token,"view":jview(&p.view),"source_handles":p.source_handles.iter().map(|h|format!("{:X}",h.value())).collect::<Vec<_>>(),"issued_handles":p.issued_handles.iter().map(|h|format!("{h:X}")).collect::<Vec<_>>(),"source_digest":p.source_digest,"policy":jrevision(&p.policy)});
+    let mut payload = json!({"schema":p.schema,"token":p.token,"view":null,"source_handles":p.source_handles.iter().map(|h|format!("{:X}",h.value())).collect::<Vec<_>>(),"issued_handles":p.issued_handles.iter().map(|h|format!("{h:X}")).collect::<Vec<_>>(),"source_digest":p.source_digest,"policy":jrevision(&p.policy)});
+    payload["view"] = jview(&p.view);
     if p.schema >= 2 {
         payload["features"] = p.features.as_ref().map(jfeatures).unwrap_or(Value::Null);
     }
-    if p.schema == 3 {
+    if p.schema >= 3 {
         payload["diagnostics"] = p
             .diagnostics
             .as_ref()
             .map(jdiagnostics)
             .unwrap_or(Value::Null);
     }
-    let bytes = serde_json::to_vec(&payload).map_err(|e| e.to_string())?;
+    let bytes = lines::encode(&payload, &p.view.lines)?;
+    #[cfg(test)]
+    {
+        payload["view"]["lines"] = Value::Array(p.view.lines.iter().map(jline).collect());
+        assert_eq!(bytes, serde_json::to_vec(&payload).unwrap());
+    }
     if bytes.len() > MAX_PACKET_BYTES {
         return Err("IFC snapshot exceeds 64 MiB".into());
     }
@@ -603,9 +626,9 @@ pub fn decode_packet(bytes: &[u8]) -> Result<SavedIfcXrefSnapshotV1, String> {
         "source_digest",
         "policy",
     ];
-    if schema == 2 || schema == 3 {
+    if (2..=4).contains(&schema) {
         names.push("features");
-        if schema == 3 {
+        if schema >= 3 {
             names.push("diagnostics");
         }
     } else if schema != 1 {
@@ -625,7 +648,7 @@ pub fn decode_packet(bytes: &[u8]) -> Result<SavedIfcXrefSnapshotV1, String> {
         return Err("Duplicate reserved IFC handle".into());
     }
     let p = SavedIfcXrefSnapshotV1 {
-        diagnostics: if schema == 3 {
+        diagnostics: if schema >= 3 {
             option(get(&v, "diagnostics")?, diagnostics)?
         } else {
             None

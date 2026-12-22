@@ -115,32 +115,32 @@ fn lift_wire_to_world(w: &mut crate::display::wire_model::WireModel, origin: [f6
         *tris = hi;
         *low = lo;
     };
-    let geom = w.geom_mut();
-    if let Some(surfaces) = geom.surfaces.as_deref_mut() {
-        lift(&mut surfaces.fill_tris, &mut surfaces.fill_tris_low);
-        lift(&mut surfaces.pick_tris, &mut surfaces.pick_tris_low);
-    }
     let offset = DVec3::from_array(origin);
-    for (p, _) in &mut w.snap_pts {
-        *p += offset;
+    let geom = w.geom_mut();
+    if let Some(extras) = geom.extras.as_deref_mut() {
+        lift(&mut extras.fill_tris, &mut extras.fill_tris_low);
+        lift(&mut extras.pick_tris, &mut extras.pick_tris_low);
+        for (p, _) in &mut extras.snap_pts {
+            *p += offset;
+        }
+        for tangent in &mut extras.tangent_geoms {
+            if let TangentGeom::Line { p1, p2 } = tangent {
+                for p in [p1, p2] {
+                    for k in 0..3 {
+                        p[k] = (p[k] as f64 + origin[k]) as f32;
+                    }
+                }
+            }
+        }
+        for run in &mut extras.searchable_text {
+            for k in 0..3 {
+                run.origin[k] += origin[k];
+            }
+        }
     }
     for v in &mut w.key_vertices {
         for k in 0..3 {
             v[k] += origin[k];
-        }
-    }
-    for run in &mut w.searchable_text {
-        for k in 0..3 {
-            run.origin[k] += origin[k];
-        }
-    }
-    for tangent in &mut w.tangent_geoms {
-        if let TangentGeom::Line { p1, p2 } = tangent {
-            for p in [p1, p2] {
-                for k in 0..3 {
-                    p[k] = (p[k] as f64 + origin[k]) as f32;
-                }
-            }
         }
     }
 }
@@ -295,6 +295,7 @@ impl MultiLeaderFrameTess for MultiLeader {
         let mut snap_pts: Vec<(glam::DVec3, SnapHint)> = Vec::new();
         let mut tangents: Vec<TangentGeom> = Vec::new();
         let mut arrow_fill: Vec<[f32; 3]> = Vec::new();
+        let mut arrow_bases: Vec<(Vec3, Vec3)> = Vec::new();
         let mut first = true;
 
         // Which side the text grip sits on, recomputed every frame so the text
@@ -393,7 +394,14 @@ impl MultiLeaderFrameTess for MultiLeader {
 
                 // A leader of type None draws neither its arrowhead nor its
                 // landing: only the content shows.
-                if draw_arrow && !invisible {
+                // As a leader's, the arrowhead is left off when it is longer
+                // than the first segment it would sit on (#5213).
+                let first_segment = {
+                    let tip = &line.points[0];
+                    let next = line.points.get(1).unwrap_or(cp);
+                    ((next.x - tip.x).powi(2) + (next.y - tip.y).powi(2)).sqrt() as f32
+                };
+                if draw_arrow && !invisible && arrow_size <= first_segment {
                     let tip = &line.points[0];
                     let tip_f = p3(tip);
                     // A curve leaves the tip along its own first step.
@@ -416,6 +424,7 @@ impl MultiLeaderFrameTess for MultiLeader {
                         points.extend(arrow_geom.dim_lines);
                     }
                     arrow_fill.extend(arrow_geom.arrow_fill);
+                    arrow_bases.extend(arrow_geom.arrow_bases);
                 }
             }
 
@@ -479,52 +488,39 @@ impl MultiLeaderFrameTess for MultiLeader {
             }
         }
 
+        // A leader ends at a closed arrowhead's base, not under it.
+        crate::display::dim_geom::trim_lines_at_arrow_bases(&mut points, &arrow_bases);
         // The leader/arrow/dogleg wire goes out as a single WireModel. Text, frame,
         // and background fill (each with their own color) are appended as separate
         // WireModels so the renderer respects per-piece coloring.
         let mut wires: Vec<WireModel> = Vec::new();
         wires.push(WireModel {
-            bg_adapt: None,
-            point_marker: None,
-            world_width: 0.0,
-            depth_override: None,
-            display_visible: true,
-            snap_only: false,
-            plot_visible: true,
-            fill_is_3d: false,
-            fill_is_2d_solid: false,
-            solid_normal: None,
-            render_instance: None,
-            dash_from_start: false,
             name: name.clone().into(),
             color: line_color,
             selected,
-            aci: 0,
-            pattern_length: leader_pat_len,
-            pattern: leader_pat,
             line_weight_px: leader_lw_px,
-            aabb: WireModel::UNBOUNDED_AABB,
-            plinegen: true,
+            style: crate::display::wire_model::WireStyle {
+                pattern_length: leader_pat_len,
+                pattern: leader_pat,
+                ..Default::default()
+            }
+            .into_optional(),
             geom: std::sync::Arc::new(crate::display::wire_model::WireGeom {
-                taper_widths: Vec::new(),
-                pattern_stations: Vec::new(),
-                text_verts: Vec::new(),
-                points,
-                points_low: Default::default(),
-                snap_pts,
-                tangent_geoms: tangents,
+                points: points.into(),
                 key_vertices: key_verts,
                 // fill_tris_low intentionally empty: this fill renders on the
                 // top-level path, where consumers (face3d_gpu, xclip) treat a short
                 // low half as all-zero, so it draws at f32 precision (sub-metre
                 // error at UTM scale) — not a crash. Follow-up: double-single-split
                 // via points_to_ds to match emit_wire's paired fill path.
-                surfaces: crate::display::wire_model::WireSurfaces {
+                extras: crate::display::wire_model::WireExtras {
+                    snap_pts,
+                    tangent_geoms: tangents,
                     fill_tris: arrow_fill,
                     ..Default::default()
                 }
                 .into_optional(),
-                ..crate::display::wire_model::WireGeom::default()
+                ..Default::default()
             }),
             ..Default::default()
         });
@@ -711,8 +707,12 @@ impl MultiLeaderFrameTess for MultiLeader {
             // spacing and exact line spacing; a nominal line-index calculation
             // leaves the rule off the leader on those labels.
             let attachment_up = underlined_line(vertical_attach, metrics.line_count)
-                .and_then(|li| metrics.line_baselines.get(li).copied())
-                .map(|baseline| baseline - height * MLEADER_UNDERLINE_GAP)
+                .and_then(|li| {
+                    let baseline = metrics.line_baselines.get(li).copied()?;
+                    // The gap follows the underlined line's own height.
+                    let cap = metrics.line_caps.get(li).copied().unwrap_or(height);
+                    Some(baseline - cap * MLEADER_UNDERLINE_GAP)
+                })
                 .unwrap_or(0.0);
 
             // Horizontal leaders attach at the connection point: the dogleg runs
@@ -1003,56 +1003,28 @@ impl MultiLeaderFrameTess for MultiLeader {
                         xy = xy.max(p[1] as f64);
                     }
                     wires.push(WireModel {
-                        bg_adapt: None,
-                        point_marker: None,
-                        world_width: 0.0,
-                        depth_override: None,
-                        display_visible: true,
-                        snap_only: false,
-                        region_boundary_click: false,
-                        reference_only: false,
-                        plot_visible: true,
-                        fill_is_3d: false,
-                        fill_is_2d_solid: false,
-                        solid_normal: None,
-                        render_instance: None,
-                        stub: None,
-                        dash_from_start: false,
-                        element_linetype: None,
-                        element_color: None,
-                        dash_closure: Default::default(),
                         name: name.clone().into(),
-                        effective_layer: None,
-                        block_member: None,
                         color: neutral,
                         selected,
-                        aci: 0,
-                        pattern_length: 0.0,
-                        pattern: [0.0; 8],
                         line_weight_px,
                         aabb: [nx as f32, ny as f32, xx as f32, xy as f32],
-                        plinegen: true,
                         geom: std::sync::Arc::new(crate::display::wire_model::WireGeom {
-                            taper_widths: Vec::new(),
-                            pattern_stations: Vec::new(),
-                            text_verts: sdf_verts,
-                            text_by_layer: sdf_by_layer,
-                            searchable_text: searchable,
-                            points: deco_pts,
-                            points_low: Default::default(),
-                            snap_pts: vec![(
-                                glam::DVec3::new(local_ins_x as f64, local_ins_y as f64, z as f64),
-                                SnapHint::Node,
-                            )],
-                            tangent_geoms: vec![],
-                            key_vertices: vec![],
-                            surfaces: crate::display::wire_model::WireSurfaces {
+                            points: deco_pts.into(),
+                            extras: crate::display::wire_model::WireExtras {
+                                snap_pts: vec![(
+                                    glam::DVec3::new(local_ins_x as f64, local_ins_y as f64, z as f64),
+                                    SnapHint::Node,
+                                )],
+                                text_verts: sdf_verts,
+                                text_by_layer: sdf_by_layer,
+                                searchable_text: searchable,
                                 fill_tris: deco_fill,
                                 ..Default::default()
                             }
                             .into_optional(),
-                            ..crate::display::wire_model::WireGeom::default()
+                            ..Default::default()
                         }),
+                        ..Default::default()
                     });
                 }
                 for (color, by_layer, points, fill_tris) in coloured_deco {
@@ -1072,14 +1044,14 @@ impl MultiLeaderFrameTess for MultiLeader {
                         line_weight_px,
                         aabb,
                         geom: std::sync::Arc::new(crate::display::wire_model::WireGeom {
-                            points,
-                            strokes_by_layer: by_layer,
-                            surfaces: crate::display::wire_model::WireSurfaces {
+                            points: points.into(),
+                            extras: crate::display::wire_model::WireExtras {
+                                strokes_by_layer: by_layer,
                                 fill_tris,
                                 ..Default::default()
                             }
                             .into_optional(),
-                            ..crate::display::wire_model::WireGeom::default()
+                            ..Default::default()
                         }),
                         ..WireModel::default()
                     });
@@ -1123,7 +1095,7 @@ impl MultiLeaderFrameTess for MultiLeader {
                     .get(li)
                     .copied()
                     .unwrap_or(v_offset - li as f32 * line_h)
-                    - height * MLEADER_UNDERLINE_GAP;
+                    - layout.line_caps.get(li).copied().unwrap_or(height) * MLEADER_UNDERLINE_GAP;
                 // Build the joined rule around the leader endpoint itself.
                 // Reconstructing that endpoint from a large f32 insertion plus
                 // several local offsets leaves a visible gap at survey coords.
@@ -1152,37 +1124,13 @@ impl MultiLeaderFrameTess for MultiLeader {
                     ]
                 };
                 wires.push(WireModel {
-                    bg_adapt: None,
-                    point_marker: None,
-                    world_width: 0.0,
-                    depth_override: None,
-                    display_visible: true,
-                    snap_only: false,
-                    plot_visible: true,
-                    fill_is_3d: false,
-                    fill_is_2d_solid: false,
-                    solid_normal: None,
-                    render_instance: None,
-                    dash_from_start: false,
                     name: name.clone().into(),
                     color: line_color,
                     selected,
-                    aci: 0,
-                    pattern_length: 0.0,
-                    pattern: [0.0; 8],
                     line_weight_px,
-                    aabb: WireModel::UNBOUNDED_AABB,
-                    plinegen: true,
                     geom: std::sync::Arc::new(crate::display::wire_model::WireGeom {
-                        taper_widths: Vec::new(),
-                        pattern_stations: Vec::new(),
-                        text_verts: Vec::new(),
-                        points: pts,
-                        points_low: Default::default(),
-                        snap_pts: vec![],
-                        tangent_geoms: vec![],
-                        key_vertices: vec![],
-                        ..crate::display::wire_model::WireGeom::default()
+                        points: pts.into(),
+                        ..Default::default()
                     }),
                     ..Default::default()
                 });
@@ -1190,35 +1138,46 @@ impl MultiLeaderFrameTess for MultiLeader {
 
             // Text frame / background-fill rectangle in local frame, then rotated to WCS.
             if ml.text_frame || ctx.background_mask_fill_on {
-                // Border offset is a scale factor around the laid-out text box.
-                let pad = height * ((ctx.background_scale_factor.max(1.0) as f32 - 1.0) * 0.5);
                 // Box the glyphs that were actually laid out (valid for
                 // vertical flow too); the metric-derived box is only the
                 // no-glyph fallback.
                 let lb = layout.local_bounds;
-                let (block_left, block_bottom, block_right, block_top) = if lb[0] <= lb[2] {
-                    (lb[0] - pad, lb[1] - pad, lb[2] + pad, lb[3] + pad)
+                let text_box = if lb[0] <= lb[2] {
+                    lb
                 } else {
-                    (
-                        -max_line_w * h_anchor - pad,
-                        v_offset - (n_lines - 1.0) * line_h - pad,
-                        max_line_w * (1.0 - h_anchor) + pad,
-                        v_offset + height + pad,
-                    )
+                    [
+                        -max_line_w * h_anchor,
+                        v_offset - (n_lines - 1.0) * line_h,
+                        max_line_w * (1.0 - h_anchor),
+                        v_offset + height,
+                    ]
                 };
-                let local_corners: [[f32; 2]; 4] = [
-                    [block_left, block_bottom],
-                    [block_right, block_bottom],
-                    [block_right, block_top],
-                    [block_left, block_top],
-                ];
-                let wcs_corners: [[f32; 3]; 4] = std::array::from_fn(|i| {
-                    let lx = local_corners[i][0];
-                    let ly = local_corners[i][1];
-                    let wx = local_ins_x + lx * cos_r - ly * sin_r;
-                    let wy = local_ins_y + lx * sin_r + ly * cos_r;
-                    [wx, wy, z]
-                });
+                // The text box grown by `pad` on every side, in WCS.
+                let corners_at = |pad: f32| -> [[f32; 3]; 4] {
+                    let [x0, y0, x1, y1] = text_box;
+                    let local = [
+                        [x0 - pad, y0 - pad],
+                        [x1 + pad, y0 - pad],
+                        [x1 + pad, y1 + pad],
+                        [x0 - pad, y1 + pad],
+                    ];
+                    std::array::from_fn(|i| {
+                        let [lx, ly] = local[i];
+                        let wx = local_ins_x + lx * cos_r - ly * sin_r;
+                        let wy = local_ins_y + lx * sin_r + ly * cos_r;
+                        [wx, wy, z]
+                    })
+                };
+                // The background mask grows by its border offset factor
+                // (code 141), as an MTEXT background mask does.
+                let wcs_corners = corners_at(
+                    height * ((ctx.background_scale_factor.max(1.0) as f32 - 1.0) * 0.5),
+                );
+                // The frame stands the landing gap off the text, as AutoCAD
+                // draws it and as EXPLODE already leaves it.
+                let frame_corners = corners_at(
+                    (ctx.landing_gap.max(0.0) * context_scale_correction as f64) as f32,
+                );
 
                 // Background fill — emit two triangles; renders under the text strokes.
                 // Code 292 (`background_mask_fill_on`) switches the fill on;
@@ -1252,41 +1211,16 @@ impl MultiLeaderFrameTess for MultiLeader {
                                 ..Default::default()
                             })
                         }),
-                        point_marker: None,
-                        world_width: 0.0,
-                        depth_override: None,
-                        display_visible: true,
-                        snap_only: false,
-                        plot_visible: true,
-                        fill_is_3d: false,
-                        fill_is_2d_solid: false,
-                        solid_normal: None,
-                        render_instance: None,
-                        dash_from_start: false,
                         name: name.clone().into(),
                         color: fill_color,
                         selected,
-                        aci: 0,
-                        pattern_length: 0.0,
-                        pattern: [0.0; 8],
-                        line_weight_px: 1.0,
-                        aabb: WireModel::UNBOUNDED_AABB,
-                        plinegen: true,
                         geom: std::sync::Arc::new(crate::display::wire_model::WireGeom {
-                            taper_widths: Vec::new(),
-                            pattern_stations: Vec::new(),
-                            text_verts: Vec::new(),
-                            points: vec![],
-                            points_low: Default::default(),
-                            snap_pts: vec![],
-                            tangent_geoms: vec![],
-                            key_vertices: vec![],
-                            surfaces: crate::display::wire_model::WireSurfaces {
+                            extras: crate::display::wire_model::WireExtras {
                                 fill_tris,
                                 ..Default::default()
                             }
                             .into_optional(),
-                            ..crate::display::wire_model::WireGeom::default()
+                            ..Default::default()
                         }),
                         ..Default::default()
                     });
@@ -1295,44 +1229,20 @@ impl MultiLeaderFrameTess for MultiLeader {
                 // Text frame — closed rectangle, matches text color.
                 if ml.text_frame {
                     let frame_points: Vec<[f32; 3]> = vec![
-                        wcs_corners[0],
-                        wcs_corners[1],
-                        wcs_corners[2],
-                        wcs_corners[3],
-                        wcs_corners[0],
+                        frame_corners[0],
+                        frame_corners[1],
+                        frame_corners[2],
+                        frame_corners[3],
+                        frame_corners[0],
                     ];
                     wires.push(WireModel {
-                        bg_adapt: None,
-                        point_marker: None,
-                        world_width: 0.0,
-                        depth_override: None,
-                        display_visible: true,
-                        snap_only: false,
-                        plot_visible: true,
-                        fill_is_3d: false,
-                        fill_is_2d_solid: false,
-                        solid_normal: None,
-                        render_instance: None,
-                        dash_from_start: false,
                         name: name.into(),
                         color: text_color,
                         selected,
-                        aci: 0,
-                        pattern_length: 0.0,
-                        pattern: [0.0; 8],
                         line_weight_px,
-                        aabb: WireModel::UNBOUNDED_AABB,
-                        plinegen: true,
                         geom: std::sync::Arc::new(crate::display::wire_model::WireGeom {
-                            taper_widths: Vec::new(),
-                            pattern_stations: Vec::new(),
-                            text_verts: Vec::new(),
-                            points: frame_points,
-                            points_low: Default::default(),
-                            snap_pts: vec![],
-                            tangent_geoms: vec![],
-                            key_vertices: vec![],
-                            ..crate::display::wire_model::WireGeom::default()
+                            points: frame_points.into(),
+                            ..Default::default()
                         }),
                         ..Default::default()
                     });

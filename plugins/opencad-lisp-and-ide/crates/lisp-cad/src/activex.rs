@@ -1,8 +1,8 @@
-use std::cell::RefCell;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::rc::Rc;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use lisp_core::{Env, LispError, Symbol, Value};
 
@@ -29,31 +29,74 @@ pub const DICT_ROOT_HANDLE: u64 = handle_space::DICT_ROOT | 1;
 pub const TABLE_OBJ_PREFIX: u64 = handle_space::TABLE_OBJ;
 pub const DICT_OBJ_PREFIX: u64 = handle_space::DICT_OBJ;
 
-static RELEASED_VLA_HANDLES: OnceLock<Mutex<std::collections::HashSet<u64>>> = OnceLock::new();
+thread_local! {
+    static ACTIVEX_SCOPE: Cell<u64> = const { Cell::new(0) };
+}
 
-fn released_vla_set() -> &'static Mutex<std::collections::HashSet<u64>> {
-    RELEASED_VLA_HANDLES.get_or_init(|| Mutex::new(std::collections::HashSet::new()))
+pub(crate) fn current_scope() -> u64 {
+    ACTIVEX_SCOPE.with(|s| s.get())
+}
+
+/// Set the ActiveX scope identifier (e.g. tab ID) for the current thread.
+pub fn set_scope(scope: u64) {
+    ACTIVEX_SCOPE.with(|s| s.set(scope));
+}
+
+pub(crate) struct ScopeGuard(u64);
+
+impl ScopeGuard {
+    pub(crate) fn for_bridge(bridge: &Arc<Mutex<dyn CadBridge>>) -> Self {
+        let scope = Arc::as_ptr(bridge) as *const () as usize as u64;
+        let prev = ACTIVEX_SCOPE.with(|s| s.replace(scope));
+        Self(prev)
+    }
+}
+
+impl Drop for ScopeGuard {
+    fn drop(&mut self) {
+        ACTIVEX_SCOPE.with(|s| s.set(self.0));
+    }
+}
+
+static RELEASED_VLA_HANDLES: OnceLock<Mutex<HashMap<u64, HashSet<u64>>>> = OnceLock::new();
+
+fn released_vla_map() -> &'static Mutex<HashMap<u64, HashSet<u64>>> {
+    RELEASED_VLA_HANDLES.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 pub fn mark_vla_alive(handle: u64) {
-    released_vla_set()
+    let scope = current_scope();
+    let mut map = released_vla_map()
         .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&handle);
+        .unwrap_or_else(|e| e.into_inner());
+    if let Some(set) = map.get_mut(&scope) {
+        set.remove(&handle);
+    }
 }
 
 pub fn mark_vla_released(handle: u64) {
-    released_vla_set()
+    let scope = current_scope();
+    released_vla_map()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
+        .entry(scope)
+        .or_default()
         .insert(handle);
 }
 
 pub fn is_vla_released(handle: u64) -> bool {
-    released_vla_set()
+    let scope = current_scope();
+    released_vla_map()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .contains(&handle)
+        .get(&scope)
+        .is_some_and(|set| set.contains(&handle))
+}
+
+fn revive_vla_value(val: &Value) {
+    if let Value::VlaObject(h) = val {
+        mark_vla_alive(*h);
+    }
 }
 
 pub fn is_vla_erased(br: &dyn CadBridge, handle: u64) -> bool {
@@ -127,14 +170,33 @@ struct TableItemRegistry {
     next_seq: u64,
 }
 
-static TABLE_ITEMS: OnceLock<Mutex<TableItemRegistry>> = OnceLock::new();
+static TABLE_ITEMS: OnceLock<Mutex<HashMap<u64, TableItemRegistry>>> = OnceLock::new();
 
-fn table_registry() -> &'static Mutex<TableItemRegistry> {
-    TABLE_ITEMS.get_or_init(|| Mutex::new(TableItemRegistry::default()))
+fn table_registry_map() -> &'static Mutex<HashMap<u64, TableItemRegistry>> {
+    TABLE_ITEMS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Drop all per-tab / per-bridge ActiveX released handles, preferences,
+/// dynamic-block property handles, and table-item proxies.
+pub fn drop_scope(scope: u64) {
+    released_vla_map()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&scope);
+    table_registry_map()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&scope);
+    crate::activex_prefs::drop_scope(scope);
+    crate::activex_dynamic::drop_scope(scope);
 }
 
 pub fn intern_table_item(kind: TableItemKind, name: &str) -> u64 {
-    let mut reg = table_registry().lock().unwrap_or_else(|e| e.into_inner());
+    let scope = current_scope();
+    let mut map = table_registry_map()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let reg = map.entry(scope).or_default();
     let key = (kind.clone(), name.to_ascii_uppercase());
     if let Some(&id) = reg.by_key.get(&key) {
         return id;
@@ -154,7 +216,13 @@ pub fn intern_table_item(kind: TableItemKind, name: &str) -> u64 {
 
 /// Keep the objects a script already holds valid when their layer or layout is renamed.
 pub(crate) fn rename_table_item(kind: &TableItemKind, from: &str, to: &str) {
-    let mut reg = table_registry().lock().unwrap_or_else(|e| e.into_inner());
+    let scope = current_scope();
+    let mut map = table_registry_map()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let Some(reg) = map.get_mut(&scope) else {
+        return;
+    };
     if let Some(id) = reg.by_key.remove(&(kind.clone(), from.to_ascii_uppercase())) {
         reg.by_key.insert((kind.clone(), to.to_ascii_uppercase()), id);
         if let Some(item) = reg.by_id.get_mut(&id) {
@@ -165,8 +233,11 @@ pub(crate) fn rename_table_item(kind: &TableItemKind, from: &str, to: &str) {
 
 pub fn lookup_table_item(id: u64) -> Option<TableItemRef> {
     if handle_space::is_kind(id, VLA_TABLE_ITEM_PREFIX) {
-        let reg = table_registry().lock().unwrap_or_else(|e| e.into_inner());
-        reg.by_id.get(&id).cloned()
+        let scope = current_scope();
+        let map = table_registry_map()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        map.get(&scope).and_then(|reg| reg.by_id.get(&id).cloned())
     } else {
         None
     }
@@ -407,37 +478,43 @@ pub(crate) fn all_layout_names(br: &dyn CadBridge) -> Vec<String> {
 }
 
 pub fn vlax_collection_items(br: &mut dyn CadBridge, handle: u64) -> Result<Vec<Value>, LispError> {
-    match handle {
-        VLA_MODELSPACE | VLA_PAPERSPACE => Ok(collect_entity_handles(br)
+    let items: Vec<Value> = match handle {
+        VLA_MODELSPACE | VLA_PAPERSPACE => collect_entity_handles(br)
             .into_iter()
             .map(Value::VlaObject)
-            .collect()),
-        VLA_LAYERS => Ok(collect_table_names(br, "LAYER")
+            .collect(),
+        VLA_LAYERS => collect_table_names(br, "LAYER")
             .into_iter()
             .map(|n| Value::VlaObject(intern_table_item(TableItemKind::Layer, &n)))
-            .collect()),
-        VLA_LINETYPES => Ok(activex_items::linetype_names(br)
+            .collect(),
+        VLA_LINETYPES => activex_items::linetype_names(br)
             .into_iter()
             .map(|n| Value::VlaObject(intern_table_item(TableItemKind::Linetype, &n)))
-            .collect()),
-        VLA_BLOCKS => Ok(collect_table_names(br, "BLOCK")
+            .collect(),
+        VLA_BLOCKS => collect_table_names(br, "BLOCK")
             .into_iter()
             .map(|n| Value::VlaObject(intern_table_item(TableItemKind::Block, &n)))
-            .collect()),
-        VLA_LAYOUTS => Ok(all_layout_names(br)
+            .collect(),
+        VLA_LAYOUTS => all_layout_names(br)
             .into_iter()
             .map(|n| Value::VlaObject(intern_table_item(TableItemKind::Layout, &n)))
-            .collect()),
-        VLA_GROUPS => Ok(activex_groups::collection(br)),
+            .collect(),
+        VLA_GROUPS => activex_groups::collection(br),
         _ => match lookup_table_item(handle) {
-            Some(item) if matches!(item.kind, TableItemKind::Block) => activex_block::items(br, &item.name),
-            Some(item) if matches!(item.kind, TableItemKind::Group) => activex_groups::items(br, &item.name),
-            _ => Err(LispError::Cad(format!(
-                "ActiveX object {} is not an iterable collection",
-                object_label(br, handle)
-            ))),
+            Some(item) if matches!(item.kind, TableItemKind::Block) => activex_block::items(br, &item.name)?,
+            Some(item) if matches!(item.kind, TableItemKind::Group) => activex_groups::items(br, &item.name)?,
+            _ => {
+                return Err(LispError::Cad(format!(
+                    "ActiveX object {} is not an iterable collection",
+                    object_label(br, handle)
+                )));
+            }
         },
+    };
+    for v in &items {
+        revive_vla_value(v);
     }
+    Ok(items)
 }
 
 fn object_label(br: &dyn CadBridge, handle: u64) -> String {
@@ -474,6 +551,16 @@ fn object_label(br: &dyn CadBridge, handle: u64) -> String {
 }
 
 pub fn vlax_get_property(
+    br: &mut dyn CadBridge,
+    handle: u64,
+    prop_upper: &str,
+) -> Result<Value, LispError> {
+    let val = vlax_get_property_inner(br, handle, prop_upper)?;
+    revive_vla_value(&val);
+    Ok(val)
+}
+
+fn vlax_get_property_inner(
     br: &mut dyn CadBridge,
     handle: u64,
     prop_upper: &str,
@@ -743,6 +830,11 @@ fn get_entity_property(
         "LINETYPE" => Ok(Value::Str(
             dxf_str(&records, 6).unwrap_or("ByLayer").to_string(),
         )),
+        "LINETYPESCALE" => Ok(Value::Real(dxf_f64(&records, 48).unwrap_or(1.0))),
+        "LINEWEIGHT" => Ok(Value::Int(dxf_i64(&records, 370).unwrap_or(-1))),
+        "THICKNESS" => Ok(Value::Real(dxf_f64(&records, 39).unwrap_or(0.0))),
+        "VISIBLE" => Ok(vlax_bool(dxf_i64(&records, 60).unwrap_or(0) == 0)),
+        "NORMAL" => Ok(pt_to_lisp(dxf_pt(&records, 210).unwrap_or([0.0, 0.0, 1.0]))),
         "TEXTSTRING" if matches!(etype.as_str(), "TEXT" | "MTEXT" | "ATTRIB" | "DIMENSION" | "ARC_DIMENSION" | "LARGE_RADIAL_DIMENSION") => {
             Ok(Value::Str(dxf_str(&records, 1).unwrap_or("").to_string()))
         }
@@ -1075,6 +1167,25 @@ pub fn vlax_put_property(
             };
             set_dxf_code(&mut records, 6, DxfValue::Str(lt));
         }
+        "LINETYPESCALE" => {
+            let s = val_to_f64(val)?;
+            if s <= 0.0 {
+                return Err(LispError::Cad("LinetypeScale must be positive".into()));
+            }
+            set_dxf_code(&mut records, 48, DxfValue::Real(s));
+        }
+        "LINEWEIGHT" => {
+            set_dxf_code(&mut records, 370, DxfValue::Int(val_to_f64(val)? as i64));
+        }
+        "THICKNESS" => {
+            set_dxf_code(&mut records, 39, DxfValue::Real(val_to_f64(val)?));
+        }
+        "VISIBLE" => {
+            set_dxf_code(&mut records, 60, DxfValue::Int(if val_to_bool(val) { 0 } else { 1 }));
+        }
+        "NORMAL" => {
+            set_dxf_code(&mut records, 210, DxfValue::Point(val_to_point(val)?));
+        }
         "TEXTSTRING" if matches!(etype.as_str(), "TEXT" | "MTEXT" | "ATTRIB" | "DIMENSION") => {
             let text = match val {
                 Value::Str(s) => s.clone(),
@@ -1375,6 +1486,18 @@ pub fn vlax_invoke_method(
     extra: &[Value],
     env_rc: &mut Rc<RefCell<Env>>,
 ) -> Result<Value, LispError> {
+    let val = vlax_invoke_method_inner(br, handle, method_upper, extra, env_rc)?;
+    revive_vla_value(&val);
+    Ok(val)
+}
+
+fn vlax_invoke_method_inner(
+    br: &mut dyn CadBridge,
+    handle: u64,
+    method_upper: &str,
+    extra: &[Value],
+    env_rc: &mut Rc<RefCell<Env>>,
+) -> Result<Value, LispError> {
     let extra: Vec<Value> = extra.iter().map(crate::variants::com_plain).collect();
     let extra = &extra[..];
     match handle {
@@ -1393,6 +1516,33 @@ pub fn vlax_invoke_method(
                 Ok(Value::Nil)
             }
             "COPYOBJECTS" => activex_layouts::copy_objects(br, extra),
+            // The object a handle string (HandleToObject) or an ObjectID (the
+            // handle as a number here) names (#5223).
+            "HANDLETOOBJECT" | "OBJECTIDTOOBJECT" | "OBJECTIDTOOBJECT32" => {
+                let handle = match extra.first() {
+                    Some(Value::Str(text)) if method_upper == "HANDLETOOBJECT" => {
+                        u64::from_str_radix(text.trim(), 16).ok()
+                    }
+                    Some(Value::Int(id)) if method_upper != "HANDLETOOBJECT" => u64::try_from(*id).ok(),
+                    Some(Value::Real(id)) if method_upper != "HANDLETOOBJECT" && id.fract() == 0.0 && *id > 0.0 => {
+                        Some(*id as u64)
+                    }
+                    Some(other) => {
+                        return Err(LispError::TypeError {
+                            expected: if method_upper == "HANDLETOOBJECT" { "handle string" } else { "object id" },
+                            actual: other.to_string(),
+                        })
+                    }
+                    None => return Err(LispError::WrongArgCount { expected: "1", actual: 0 }),
+                };
+                match handle.filter(|h| *h != 0 && br.ent_get(*h, None).is_ok()) {
+                    Some(h) => {
+                        mark_vla_alive(h);
+                        Ok(Value::VlaObject(h))
+                    }
+                    None => Err(LispError::Cad("Unknown handle".to_string())),
+                }
+            }
             _ => Err(LispError::Cad(format!(
                 "ActiveX method '{}' is not supported on IAcadDocument",
                 method_upper
@@ -1411,9 +1561,10 @@ pub fn vlax_invoke_method(
                 let names = collect_table_names(br, "LAYER");
                 match &extra[0] {
                     Value::Int(i) => {
-                        let name = names.get(*i as usize).ok_or_else(|| {
-                            LispError::Cad(format!("Layer index {} out of range", i))
-                        })?;
+                        let name = usize::try_from(*i)
+                            .ok()
+                            .and_then(|idx| names.get(idx))
+                            .ok_or_else(|| LispError::Cad(format!("Layer index {} out of range", i)))?;
                         Ok(Value::VlaObject(intern_table_item(TableItemKind::Layer, name)))
                     }
                     Value::Str(s) => {
@@ -1466,9 +1617,10 @@ pub fn vlax_invoke_method(
                 let names = collect_table_names(br, "BLOCK");
                 match &extra[0] {
                     Value::Int(i) => {
-                        let name = names.get(*i as usize).ok_or_else(|| {
-                            LispError::Cad(format!("Block index {} out of range", i))
-                        })?;
+                        let name = usize::try_from(*i)
+                            .ok()
+                            .and_then(|idx| names.get(idx))
+                            .ok_or_else(|| LispError::Cad(format!("Block index {} out of range", i)))?;
                         Ok(Value::VlaObject(intern_table_item(TableItemKind::Block, name)))
                     }
                     Value::Str(s) => {
@@ -1560,7 +1712,7 @@ pub(crate) fn invoke_space_method(
                     actual: extra.len(),
                 });
             }
-            let idx = val_to_f64(&extra[0])? as usize;
+            let idx = collection_index(&extra[0])?;
             let handles = collect_entity_handles(br);
             let h = handles
                 .get(idx)
@@ -2256,6 +2408,8 @@ fn map_point_group(
 ) -> [f64; 3] {
     match (etype, code) {
         ("WIPEOUT", 13 | 14) => pt,
+        // A viewport's view (12) and its snap and grid (13-15) are of the model it shows.
+        ("VIEWPORT", 12..=15) => pt,
         ("WIPEOUT", 11 | 12) | ("SPLINE", 12 | 13) | ("ELLIPSE", 11) => {
             let (origin, end) = (map([0.0; 3]), map(pt));
             std::array::from_fn(|i| end[i] - origin[i])
@@ -2511,7 +2665,10 @@ pub fn vlax_property_available_p(
                 prop_upper,
                 "OBJECTNAME" | "ENTITYNAME" | "HANDLE" | "DOCUMENT" | "APPLICATION" | "OBJECTID" | "OBJECTID32"
             );
-            let common_rw = matches!(prop_upper, "LAYER" | "COLOR" | "LINETYPE");
+            let common_rw = matches!(
+                prop_upper,
+                "LAYER" | "COLOR" | "LINETYPE" | "LINETYPESCALE" | "LINEWEIGHT" | "THICKNESS" | "VISIBLE" | "NORMAL"
+            );
             let type_rw = match etype.as_str() {
                 "LINE" => matches!(prop_upper, "STARTPOINT" | "ENDPOINT"),
                 "CIRCLE" => matches!(prop_upper, "CENTER" | "RADIUS" | "DIAMETER"),
@@ -2671,8 +2828,137 @@ pub fn vlax_method_applicable_p(br: &dyn CadBridge, handle: u64, method_upper: &
     }
 }
 
+/// Formats a human-readable dump of all available properties (and optionally methods)
+/// on a VLA object or entity handle, matching standard `vlax-dump-object` / `dumpallproperties`.
+pub fn vlax_dump_object(
+    br: &mut dyn CadBridge,
+    handle: u64,
+    include_methods: bool,
+) -> Result<String, LispError> {
+    if crate::reactors::is_reactor(handle) {
+        return Err(LispError::TypeError {
+            expected: "vla-object",
+            actual: format!("#<VLR-REACTOR {:X}>", handle),
+        });
+    }
+    if is_vla_released(handle) {
+        return Err(LispError::Cad("ActiveX object has been released".to_string()));
+    }
+    if !is_synthetic_vla_handle(handle) && br.ent_get(handle, None).is_err() {
+        return Err(LispError::Cad("ActiveX object has been erased".to_string()));
+    }
+    const KNOWN_PROPS: &[&str] = &[
+        // Identity & container
+        "ObjectName", "EntityName", "Handle", "ObjectID", "Name", "EffectiveName", "FullName",
+        // Common entity properties
+        "Layer", "Color", "Linetype", "LinetypeScale", "Lineweight", "Thickness", "Visible", "Normal",
+        // Curve & geometry properties
+        "Length", "Area", "Circumference", "Radius", "Diameter", "Center", "StartPoint", "EndPoint",
+        "StartAngle", "EndAngle", "TotalAngle", "ArcLength", "MajorRadius", "MinorRadius", "Closed",
+        "Elevation", "ConstantWidth", "Coordinates", "BasePoint", "Origin",
+        // Text, MText, Attribute & AttDef properties
+        "TextString", "TagString", "PromptString", "Height", "Rotation", "InsertionPoint",
+        "StyleName", "ScaleFactor", "ObliqueAngle", "Alignment", "TextAlignmentPoint",
+        "AttachmentPoint", "Width", "BackgroundFill", "LockPosition", "Invisible", "Constant",
+        "Verify", "Preset", "MTextAttribute", "MTextAttributeContent", "MTextBoundaryWidth",
+        // Block & Insert properties
+        "HasAttributes", "XScaleFactor", "YScaleFactor", "ZScaleFactor", "ColumnSpacing",
+        "RowSpacing", "IsDynamicBlock", "IsLayout", "IsXRef", "HasExtensionDictionary",
+        "Units", "Comments", "Explodable", "BlockScaling",
+        // Dimension & Multileader properties
+        "Measurement", "TextOverride", "TextRotation", "TextHeight", "ExtLine1Point",
+        "ExtLine2Point", "ContentType", "ContentBlockName",
+        // Hatch properties
+        "PatternName", "PatternType", "PatternScale", "PatternAngle", "AssociativeHatch",
+        "HatchStyle", "HatchObjectType", "NumberOfLoops",
+        // Table properties
+        "Rows", "Columns", "HorzCellMargin", "VertCellMargin", "RegenerateTableSuppressed",
+        // Layer & Layout & Plot properties
+        "LayerOn", "Freeze", "Lock", "Plottable", "Description", "TabOrder", "ModelType",
+        "Block", "ConfigName", "CanonicalMediaName", "PlotRotation", "PlotType", "CenterPlot",
+        "PlotOrigin", "StyleSheet", "PaperUnits",
+        // Dynamic Block Property & Preferences
+        "PropertyName", "Value", "ReadOnly", "Show", "AllowedValues", "UnitsType",
+        "Drafting", "AlignmentPointAcquisition", "AutoSnapAperture", "AutoSnapApertureSize",
+        "AutoSnapMagnet", "AutoSnapMarker", "AutoSnapMarkerColor", "AutoSnapMarkerSize",
+        "AutoSnapTooltip", "AutoTrackTooltip", "FullScreenTrackingVector", "PolarTrackingVector",
+        // Application & Document collections
+        "Count", "Version", "Preferences", "ActiveDocument", "ActiveLayer", "ModelSpace",
+        "PaperSpace", "Layers", "Linetypes", "Blocks", "Layouts", "Groups", "Utility",
+        "SummaryInfo", "Document", "Application",
+    ];
+    const KNOWN_METHODS: &[&str] = &[
+        // Common entity methods
+        "Copy", "Delete", "Erase", "GetBoundingBox", "GetExtensionDictionary", "Highlight",
+        "Mirror", "Move", "Rotate", "ScaleEntity", "TransformBy", "Update",
+        // Insert, Polyline, Hatch, Multileader & Table methods
+        "GetAttributes", "GetDynamicBlockProperties", "GetBulge", "SetBulge", "GetWidth", "SetWidth",
+        "AppendOuterLoop", "AppendInnerLoop", "Evaluate", "SetPattern",
+        "GetBlockAttributeValue", "GetBlockAttributeValue32", "SetBlockAttributeValue", "SetBlockAttributeValue32",
+        "HitTest", "SetText", "GetText", "SetRowHeight", "GetRowHeight", "SetColumnWidth",
+        "GetColumnWidth", "SetCellTextHeight", "SetCellTextStyle", "SetCellAlignment",
+        "GetCellAlignment", "MergeCells", "UnmergeCells", "SetTextStyle", "GetTextStyle",
+        "SetTextHeight", "GetTextHeight", "RecomputeTableBlock",
+        // Collection, Document, Group, Layout & SummaryInfo methods
+        "Item", "Add", "AppendItems", "RemoveItems", "AddLine", "AddCircle", "AddArc", "AddText",
+        "AddMText", "AddPoint", "AddLightWeightPolyline", "AddTable", "AddHatch", "AddDimAligned",
+        "AddDimArc", "AddDimRotated", "InsertBlock", "StartUndoMark", "EndUndoMark", "Regen",
+        "CopyObjects", "SaveAs", "CopyFrom", "GetPaperSize", "GetPaperMargins",
+        "GetCanonicalMediaNames", "NumCustomInfo", "GetCustomByKey", "GetCustomByIndex",
+        "SetCustomByKey", "SetCustomByIndex", "AddCustomInfo", "RemoveCustomByKey",
+        "RemoveCustomByIndex",
+    ];
+
+    let obj_name = vlax_get_property(br, handle, "OBJECTNAME")
+        .ok()
+        .and_then(|v| match v {
+            Value::Str(s) => Some(s),
+            _ => None,
+        })
+        .unwrap_or_else(|| format!("VLA-OBJECT #{handle:X}"));
+
+    let mut out = format!("; {obj_name}:\n; Property values:\n");
+    for &prop in KNOWN_PROPS {
+        let upper = prop.to_ascii_uppercase();
+        if vlax_property_available_p(br, handle, &upper, false) {
+            let ro = if vlax_property_available_p(br, handle, &upper, true) {
+                ""
+            } else {
+                " (RO)"
+            };
+            let val_str = match vlax_get_property(br, handle, &upper) {
+                Ok(v) => v.to_string(),
+                Err(_) => "<unavailable>".to_string(),
+            };
+            out.push_str(&format!(";   {prop}{ro} = {val_str}\n"));
+        }
+    }
+    if include_methods {
+        out.push_str("; Methods supported:\n");
+        for &m in KNOWN_METHODS {
+            let upper = m.to_ascii_uppercase();
+            if vlax_method_applicable_p(br, handle, &upper) {
+                out.push_str(&format!(";   {m}\n"));
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub(crate) fn collection_index(val: &Value) -> Result<usize, LispError> {
+    match val {
+        Value::Int(i) => usize::try_from(*i)
+            .map_err(|_| LispError::Cad(format!("Collection index {i} out of range"))),
+        other => Err(LispError::TypeError {
+            expected: "non-negative integer index",
+            actual: other.to_string(),
+        }),
+    }
+}
+
 pub(crate) fn parse_tmatrix(val: &Value) -> Result<[[f64; 4]; 4], LispError> {
-    let rows = val.to_vec().ok_or_else(|| LispError::TypeError {
+    let plain = crate::variants::com_plain(val);
+    let rows = plain.to_vec().ok_or_else(|| LispError::TypeError {
         expected: "4x4 transformation matrix",
         actual: val.to_string(),
     })?;
@@ -2832,5 +3118,59 @@ mod tests {
                 "{kind}"
             );
         }
+    }
+
+    #[test]
+    fn scoped_vla_release_does_not_leak_across_tabs() {
+        set_scope(101);
+        mark_vla_released(VLA_DOC);
+        assert!(is_vla_released(VLA_DOC));
+
+        set_scope(102);
+        assert!(!is_vla_released(VLA_DOC), "tab 101 release leaked to tab 102");
+
+        set_scope(101);
+        revive_vla_value(&Value::VlaObject(VLA_DOC));
+        assert!(!is_vla_released(VLA_DOC), "re-acquiring VLA_DOC should revive it");
+
+        mark_vla_released(VLA_APP);
+        drop_scope(101);
+        assert!(!is_vla_released(VLA_APP), "drop_scope must clear released set");
+        drop_scope(102);
+        set_scope(0);
+    }
+
+    #[test]
+    fn scoped_prefs_and_dynamic_props_are_isolated_across_tabs() {
+        set_scope(201);
+        crate::activex_prefs::put_property(
+            crate::activex_prefs::VLA_PREF_DRAFTING,
+            "AUTOSNAPMARKERSIZE",
+            &Value::Int(12),
+        )
+        .unwrap();
+        let dyn_id = crate::activex_dynamic::intern_for_test(10, 1, "Width");
+
+        set_scope(202);
+        let default_sz = crate::activex_prefs::get_property(
+            crate::activex_prefs::VLA_PREF_DRAFTING,
+            "AUTOSNAPMARKERSIZE",
+        )
+        .unwrap();
+        assert_eq!(default_sz, Value::Int(5));
+        assert!(!crate::activex_dynamic::has_id_in_current_scope_for_test(dyn_id));
+
+        set_scope(201);
+        assert!(crate::activex_dynamic::has_id_in_current_scope_for_test(dyn_id));
+        drop_scope(201);
+        assert!(!crate::activex_dynamic::has_id_in_current_scope_for_test(dyn_id));
+        let reset_sz = crate::activex_prefs::get_property(
+            crate::activex_prefs::VLA_PREF_DRAFTING,
+            "AUTOSNAPMARKERSIZE",
+        )
+        .unwrap();
+        assert_eq!(reset_sz, Value::Int(5));
+        drop_scope(202);
+        set_scope(0);
     }
 }

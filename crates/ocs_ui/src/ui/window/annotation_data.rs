@@ -602,6 +602,8 @@ struct PreviewRow {
     label: String,
     /// The row is one merged cell across the table (the title row).
     spans_all_columns: bool,
+    /// The row takes the header style: it shows the sample's headings.
+    header: bool,
 }
 
 /// What the Insert Table sample draws: the columns and rows the typed
@@ -642,6 +644,7 @@ fn insert_table_preview_layout(state: &TableInsertState) -> PreviewLayout {
     let row = |name: &str| PreviewRow {
         label: label(name),
         spans_all_columns: name.eq_ignore_ascii_case("Title"),
+        header: name.eq_ignore_ascii_case("Header"),
     };
     let mut rows = vec![row(&state.first_row_style), row(&state.second_row_style)];
     rows.extend(std::iter::repeat_n(
@@ -654,6 +657,7 @@ fn insert_table_preview_layout(state: &TableInsertState) -> PreviewLayout {
             *last = PreviewRow {
                 label: "\u{2026}".into(),
                 spans_all_columns: false,
+                header: false,
             };
         }
     }
@@ -664,7 +668,9 @@ fn insert_table_preview_layout(state: &TableInsertState) -> PreviewLayout {
     }
 }
 
-/// The Insert Table dialog's sample of the table to be placed.
+/// The Insert Table dialog's sample of the table to be placed: the sample
+/// parts list in the typed columns and rows, each row's cell style named in
+/// a margin on its left.
 struct InsertTablePreview {
     layout: PreviewLayout,
 }
@@ -682,14 +688,17 @@ impl iced::widget::canvas::Program<Message> for InsertTablePreview {
     ) -> Vec<iced::widget::canvas::Geometry> {
         use iced::Point;
         use iced::widget::canvas::{Frame, Path, Stroke, Text};
+        use crate::ui::style::tablestyle::{sample_data, sample_header, sample_title};
         let mut frame = Frame::new(renderer, bounds.size());
         let ink = theme.palette().background.base.text;
         frame.fill(
             &Path::rectangle(Point::ORIGIN, bounds.size()),
             theme.palette().background.weak.color,
         );
-        let (left, top) = (12.0, 8.0);
-        let (width, height) = (bounds.width - 24.0, bounds.height - 16.0);
+        // The margin holding each row's cell style name.
+        const GUTTER: f32 = 96.0;
+        let (left, top) = (GUTTER, 8.0);
+        let (width, height) = (bounds.width - GUTTER - 12.0, bounds.height - 16.0);
         let rows = self.layout.rows.len().max(1);
         let columns = self.layout.columns.max(1);
         let row_h = height / rows as f32;
@@ -718,28 +727,50 @@ impl iced::widget::canvas::Program<Message> for InsertTablePreview {
                 );
             }
         }
-        let label = |frame: &mut Frame, content: String, x: f32, y: f32, size: f32| {
+        let label = |frame: &mut Frame,
+                     content: String,
+                     x: f32,
+                     y: f32,
+                     size: f32,
+                     color: iced::Color,
+                     align_x: iced::advanced::text::Alignment| {
             frame.fill_text(Text {
                 content,
                 position: crate::ui::style::text::snap_point(Point::new(x, y)),
-                color: ink,
+                color,
                 size: iced::Pixels(size),
-                align_x: iced::advanced::text::Alignment::Center,
+                align_x,
                 align_y: iced::alignment::Vertical::Center,
                 ..Default::default()
             });
         };
+        let centre = iced::advanced::text::Alignment::Center;
+        let tag = theme.palette().primary.base.color;
+        let mut data_row = 0;
         for (r, row) in self.layout.rows.iter().enumerate() {
             let y = top + (r as f32 + 0.5) * row_h;
+            label(
+                &mut frame,
+                row.label.clone(),
+                left - 6.0,
+                y,
+                10.0,
+                tag,
+                iced::advanced::text::Alignment::Right,
+            );
             if row.spans_all_columns {
-                label(&mut frame, row.label.clone(), left + width / 2.0, y, 13.0);
+                label(&mut frame, sample_title(), left + width / 2.0, y, 13.0, ink, centre);
                 continue;
             }
             for column in 0..columns {
-                let content = if self.layout.more_columns && column + 1 == columns {
+                let content = if self.layout.more_columns && column + 1 == columns
+                    || row.label == "\u{2026}"
+                {
                     "\u{2026}".to_string()
+                } else if row.header {
+                    sample_header(column)
                 } else {
-                    row.label.clone()
+                    sample_data(data_row, column)
                 };
                 label(
                     &mut frame,
@@ -747,11 +778,45 @@ impl iced::widget::canvas::Program<Message> for InsertTablePreview {
                     left + (column as f32 + 0.5) * col_w,
                     y,
                     11.0,
+                    ink,
+                    centre,
                 );
+            }
+            if !row.header {
+                data_row += 1;
             }
         }
         vec![frame.into_geometry()]
     }
+}
+
+/// One of a set of exclusive choices drawn as an on/off switch: turning a
+/// switch on picks its choice; the picked one stays on.
+fn switch_choice<'a>(
+    selected: bool,
+    label: impl Into<String>,
+    msg: Message,
+) -> Element<'a, Message> {
+    switch_choice_opt(selected, label, Some(msg))
+}
+
+/// `switch_choice` that may be unavailable (`None`: shown disabled).
+fn switch_choice_opt<'a>(
+    selected: bool,
+    label: impl Into<String>,
+    msg: Option<Message>,
+) -> Element<'a, Message> {
+    let mut switch = crate::ui::style::settings::switch(selected);
+    if let Some(msg) = msg.clone() {
+        switch = switch.on_toggle(move |_| msg.clone());
+    }
+    let label = text(label.into()).size(11);
+    let label: Element<'a, Message> = if msg.is_some() {
+        label.into()
+    } else {
+        label.style(muted).into()
+    };
+    row![switch, label].spacing(8).align_y(iced::Center).into()
 }
 
 pub fn table_insert_view<'a>(
@@ -766,7 +831,7 @@ pub fn table_insert_view<'a>(
     .text_size(12)
     .width(Fill);
     let source = column![
-        radio_button(
+        switch_choice(
             state.source == TableSource::Empty,
             if state.template.is_some() {
                 t!("Start from table style")
@@ -775,18 +840,18 @@ pub fn table_insert_view<'a>(
             },
             Message::Table(TableMsg::InsertField(TableInsertField::Source(TableSource::Empty)))
         ),
-        radio_button(
+        switch_choice(
             state.source == TableSource::DataLink,
             t!("Start from data link"),
             Message::Table(TableMsg::InsertField(TableInsertField::Source(TableSource::DataLink)))
         ),
-        radio_button(
+        switch_choice(
             state.source == TableSource::DataExtraction,
             t!("Start from data extraction"),
             Message::Table(TableMsg::InsertField(TableInsertField::Source(TableSource::DataExtraction)))
         ),
     ]
-    .spacing(1);
+    .spacing(5);
     let link_picker: Element<'_, Message> = if state.source == TableSource::DataLink {
         row![
             text(t!("Data link")).size(11).style(muted).width(118),
@@ -807,32 +872,24 @@ pub fn table_insert_view<'a>(
         Space::new().height(0).into()
     };
     let insertion = column![
-        radio_button(
+        switch_choice(
             state.insertion == TableInsertion::Point,
             t!("Specify insertion point"),
             Message::Table(TableMsg::InsertField(TableInsertField::Insertion(TableInsertion::Point)))
         ),
-        if state.template.is_some() && state.source == TableSource::Empty {
-            // A starting table keeps its own sizes: no window (a radio that
-            // does nothing, drawn muted).
-            Element::from(
-                form_radio(t!("Specify window"), true, None, |_| Message::Noop).style(
-                    |theme: &Theme, status| iced::widget::radio::Style {
-                        text_color: muted(theme).color,
-                        ..iced::widget::radio::default(theme, status)
-                    },
-                ),
-            )
-        } else {
-            radio_button(
-                state.insertion == TableInsertion::Window,
-                t!("Specify window"),
-                Message::Table(TableMsg::InsertField(TableInsertField::Insertion(TableInsertion::Window))),
-            )
-        },
-    ];
+        switch_choice_opt(
+            state.insertion == TableInsertion::Window,
+            t!("Specify window"),
+            // A starting table keeps its own sizes: no window (the switch
+            // shows disabled).
+            (!(state.template.is_some() && state.source == TableSource::Empty)).then(|| {
+                Message::Table(TableMsg::InsertField(TableInsertField::Insertion(TableInsertion::Window)))
+            }),
+        ),
+    ]
+    .spacing(5);
     // In window mode one value of each pair comes from the window ("Auto");
-    // the dot marks the one kept.
+    // the switch marks the one kept.
     let window = state.insertion == TableInsertion::Window;
     let setting = |label: Cow<'static, str>,
                    value: &'a str,
@@ -863,9 +920,9 @@ pub fn table_insert_view<'a>(
         };
         let mut line = row![].spacing(6).align_y(iced::Center);
         if window {
-            line = line.push(form_radio("", true, kept.then_some(true), move |_| {
-                keep.clone()
-            }));
+            line = line.push(
+                crate::ui::style::settings::switch(kept).on_toggle(move |_| keep.clone()),
+            );
         }
         line = line
             .push(text(label).size(11).style(muted).width(92))

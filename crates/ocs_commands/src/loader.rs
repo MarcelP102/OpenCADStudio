@@ -69,6 +69,10 @@ pub type OpenedDrawing = (
     Option<ocs_save::IfccadSession>,
 );
 
+/// Keep the loaded document and scene caches off the async executor's stack.
+/// The native loader allocates this on its worker before sending the result.
+pub type OpenDrawingResult = Result<Box<OpenedDrawing>, OpenLoadError>;
+
 /// Whether `path` holds IFCCAD content. A `.bak`/`.sv$` copy is judged by its
 /// leading bytes (`bytes`, or the file itself when they are not at hand).
 fn is_ifccad_path(path: &Path, bytes: Option<&[u8]>) -> bool {
@@ -96,19 +100,17 @@ fn is_ifccad_path(path: &Path, bytes: Option<&[u8]>) -> bool {
 pub async fn open_path_with_phase(
     path: PathBuf,
     progress: Arc<OpenProgressState>,
-    model_bg: [f32; 4],
-    paper_bg: [f32; 4],
-) -> Result<OpenedDrawing, OpenLoadError> {
-    open_path_with_phase_attempt(path, progress, model_bg, paper_bg, OpenAttempt::Strict).await
+    view_backgrounds: Option<([f32; 4], [f32; 4])>,
+) -> OpenDrawingResult {
+    open_path_with_phase_attempt(path, progress, view_backgrounds, OpenAttempt::Strict).await
 }
 
 #[cfg(target_arch = "wasm32")]
 pub async fn open_path_with_phase(
     _path: PathBuf,
     _progress: Arc<OpenProgressState>,
-    _model_bg: [f32; 4],
-    _paper_bg: [f32; 4],
-) -> Result<OpenedDrawing, OpenLoadError> {
+    _view_backgrounds: Option<([f32; 4], [f32; 4])>,
+) -> OpenDrawingResult {
     Err(OpenLoadError::from(
         "filesystem path opening is unavailable on this target",
     ))
@@ -118,16 +120,14 @@ pub async fn open_path_with_phase(
 pub async fn recover_path_with_phase(
     path: PathBuf,
     progress: Arc<OpenProgressState>,
-    model_bg: [f32; 4],
-    paper_bg: [f32; 4],
+    view_backgrounds: Option<([f32; 4], [f32; 4])>,
     initial_error: String,
     initial_stats: Option<document::ReadStats>,
-) -> Result<OpenedDrawing, OpenLoadError> {
+) -> OpenDrawingResult {
     open_path_with_phase_attempt(
         path,
         progress,
-        model_bg,
-        paper_bg,
+        view_backgrounds,
         OpenAttempt::Recovery(initial_error, initial_stats),
     )
     .await
@@ -137,14 +137,15 @@ pub async fn recover_path_with_phase(
 async fn open_path_with_phase_attempt(
     path: PathBuf,
     progress: Arc<OpenProgressState>,
-    model_bg: [f32; 4],
-    paper_bg: [f32; 4],
+    view_backgrounds: Option<([f32; 4], [f32; 4])>,
     attempt: OpenAttempt,
-) -> Result<OpenedDrawing, OpenLoadError> {
+) -> OpenDrawingResult {
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| "unknown".into());
+    // A drawing that the user opens from a server may use that server.
+    crate::servers::allow_chosen(&path);
     let path2 = path.clone();
     let progress2 = progress.clone();
     let recovery_available = matches!(attempt, OpenAttempt::Strict);
@@ -222,6 +223,10 @@ async fn open_path_with_phase_attempt(
                     crate::io::linetypes::repair_document(&mut doc);
                     progress2.set(OPEN_PHASE_XREF, 6000, 0, 1);
                     let t_xref = Instant::now();
+                    let batch = crate::io::xref::ifc_slice::ReadBatch::default();
+                    if let Some(preview) = batch.preview(&doc) {
+                        let _ = progress2.saved_ifc_preview.set(preview);
+                    }
                     let xref_infos = if let Some(base_dir) = path2.parent() {
                         let xref_progress = {
                             let progress = Arc::clone(&progress2);
@@ -238,11 +243,23 @@ async fn open_path_with_phase_attempt(
                             callback
                         };
                         crate::io::xref::register_underlay_sources(&doc, base_dir);
-                        crate::io::xref::resolve_xrefs_with_progress_in_session(
+                        // That registration (in ocs_io, below the render
+                        // layer) can replace bytes at a stored underlay path
+                        // without going through pdf_raster::register_source,
+                        // where pdf_vector::forget lives. Forget here so
+                        // converted vectors from previous bytes at those
+                        // paths cannot replay.
+                        for object in doc.objects.values() {
+                            if let document::objects::ObjectType::UnderlayDefinition(def) = object {
+                                crate::scene::model::pdf_vector::forget(&def.file_path);
+                            }
+                        }
+                        crate::io::xref::resolve_xrefs_with_preview(
                             &mut doc,
                             base_dir,
                             Some(xref_progress),
                             ifccad_session.as_ref(),
+                            batch,
                         )
                     } else {
                         Vec::new()
@@ -260,11 +277,22 @@ async fn open_path_with_phase_attempt(
                             10000,
                         );
                     };
-                    let mut caches = crate::scene::build_derived_caches_with_progress(
-                        &doc,
-                        &cache_progress,
-                        path2.parent(),
-                    );
+                    let defer_solids = progress2
+                        .defer_solids
+                        .load(std::sync::atomic::Ordering::Relaxed);
+                    let mut caches = if defer_solids {
+                        crate::scene::build_derived_caches_deferring_solids(
+                            &doc,
+                            &cache_progress,
+                            path2.parent(),
+                        )
+                    } else {
+                        crate::scene::build_derived_caches_with_progress(
+                            &doc,
+                            &cache_progress,
+                            path2.parent(),
+                        )
+                    };
                     caches.timings = crate::perf::OpenTimings {
                         parse_ms,
                         purge_ms,
@@ -281,16 +309,18 @@ async fn open_path_with_phase_attempt(
                     }
                     progress2.set(OPEN_PHASE_FINALIZING, 9600, 0, 1);
                     let t_finalize = Instant::now();
-                    let (prepared_doc, prepared_geometry) =
-                        crate::scene::prepare_open_geometry_with_sheet(
-                            doc,
-                            &mut caches,
-                            model_bg,
-                            Some(paper_bg),
-                        );
+                    if let Some((model_bg, paper_bg)) = view_backgrounds {
+                        let (prepared_doc, prepared_geometry) =
+                            crate::scene::prepare_open_geometry_with_sheet(
+                                doc,
+                                &mut caches,
+                                model_bg,
+                                Some(paper_bg),
+                            );
+                        doc = prepared_doc;
+                        caches.prepared_geometry = Some(prepared_geometry);
+                    }
                     caches.timings.finalize_ms = t_finalize.elapsed().as_millis() as u32;
-                    doc = prepared_doc;
-                    caches.prepared_geometry = Some(prepared_geometry);
                     progress2.set(OPEN_PHASE_FINALIZING, 9950, 1, 1);
                     crate::perf_record!(
                     "[perf] open-phases parse={}ms purge={}ms xref={}ms caches={}ms finalize={}ms",
@@ -300,7 +330,7 @@ async fn open_path_with_phase_attempt(
                     caches.timings.caches_ms,
                     caches.timings.finalize_ms,
                 );
-                    Ok((doc, caches, ifccad_session))
+                    Ok(Box::new((name, path2.clone(), doc, caches, ifccad_session)))
                 })
             }));
             let result = match attempted {
@@ -331,10 +361,9 @@ async fn open_path_with_phase_attempt(
             let _ = sender.send(result);
         })
         .map_err(|error| OpenLoadError::from(format!("failed to start parser thread: {error}")))?;
-    let (doc, caches, ifccad_session) = receiver
+    receiver
         .await
-        .map_err(|_| OpenLoadError::from("parser thread stopped without a result"))??;
-    Ok((name, path, doc, caches, ifccad_session))
+        .map_err(|_| OpenLoadError::from("parser thread stopped without a result"))?
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -357,7 +386,7 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
 pub struct WebOpenOutcome {
     pub name: String,
     pub size_bytes: u64,
-    pub result: Result<OpenedDrawing, OpenLoadError>,
+    pub result: OpenDrawingResult,
     pub recovery_bytes: Option<Arc<[u8]>>,
     pub cache_bytes: Option<Arc<[u8]>>,
     pub record_recent: bool,
@@ -370,7 +399,7 @@ pub async fn pick_and_load_web(progress: Arc<OpenProgressState>) -> WebOpenOutco
         .add_filter(
             crate::t!("CAD Files").as_ref(),
             &[
-                "dwg", "dxf", "dwt", "DWG", "DXF", "DWT", "ifccad", "ifcx", "IFCCAD", "IFCX",
+                "dwg", "dxf", "dwt", "DWG", "DXF", "DWT", "ifccad", "ifcx", "IFCCAD", "IFCX", "cbor", "CBOR",
             ],
         )
         .add_filter(
@@ -507,7 +536,7 @@ async fn load_web_bytes(
     recovery_mode: bool,
     initial_error: &str,
     mut initial_stats: Option<document::ReadStats>,
-) -> Result<OpenedDrawing, OpenLoadError> {
+) -> OpenDrawingResult {
     progress.set(OPEN_PHASE_PARSING, 1000, 0, 1);
     let is_ifccad = is_ifccad_path(Path::new(name), Some(bytes));
     let (outcome, mut source_sha256, ifccad_session) = if is_ifccad {
@@ -555,7 +584,9 @@ async fn load_web_bytes(
         fix_dxf_attribute_insertion(&mut doc);
     }
     fix_viewport_status_flags(&mut doc);
+    fix_empty_layout_viewport_lists(&mut doc);
     fix_double_placed_dimension_pictures(&mut doc);
+    crate::entities::table::restore_table_text_heights(&mut doc);
     fix_current_style_names(&mut doc);
     crate::entities::field::local_header_dates(&mut doc);
     // Opening is a field evaluation event (FIELDEVAL bit 1), as on the
@@ -580,7 +611,7 @@ async fn load_web_bytes(
     caches.source_sha256 = source_sha256;
     progress.set(OPEN_PHASE_FINALIZING, 9900, 1, 1);
     let path = PathBuf::from(name);
-    Ok((name.to_string(), path, doc, caches, ifccad_session))
+    Ok(Box::new((name.to_string(), path, doc, caches, ifccad_session)))
 }
 
 /// Web: resolve the XREF blocks inside a freshly opened drawing against the

@@ -167,6 +167,14 @@ impl SlideState {
             self.closing = None;
         }
     }
+
+    /// Forget the pointer over the panels of a minimized ribbon's popup
+    /// that closed: they go without sending an exit either.
+    pub(super) fn panels_gone(&mut self) {
+        self.over_panel = None;
+        self.footer = None;
+        self.closed(true);
+    }
 }
 
 impl Ribbon {
@@ -523,6 +531,8 @@ pub(super) fn launcher_button<'a>(
 /// Where the slide-out of `panel` shows, as (left, top, width): under the
 /// panel's body, over its title strip (or the thin strip without panel
 /// titles), as wide as the panel, and wide enough for a layer list.
+///
+/// Not for a docked toolbar's extra tools: those open at its last arrow.
 fn slide_out_place(ribbon: &Ribbon, panel: &PanelExtras) -> Option<(f32, f32, f32)> {
     let id = panel_box_id(panel.key);
     let body = recent_bounds(&id).or_else(|| dropdown_bounds(&id))?;
@@ -781,7 +791,9 @@ fn slide_out_button(
         cmd: command,
     };
     let face = if tool.labelled {
-        let label = t!(tool.tool.label).replace('\n', " ");
+        let label =
+            crate::ui::popup::view_direction_popup::tool_label(tool.tool.id, tool.tool.label)
+                .replace('\n', " ");
         let content = row![
             make_icon(tool.tool.icon, CELL_ICON),
             keytips::label_anchor(
@@ -811,7 +823,10 @@ fn slide_out_button(
             .height(cell)
             .padding((cell - CELL_ICON) / 2.0)
     };
-    let tip = super::widgets::tool_tip_text(&t!(tool.tool.label), command);
+    let tip = super::widgets::tool_tip_text(
+        &crate::ui::popup::view_direction_popup::tool_label(tool.tool.id, tool.tool.label),
+        command,
+    );
     let face: Element<'static, Message> =
         crate::ui::kit::tooltip(face, tip, tooltip::Position::Bottom);
     let face = keytips::anchor_with(|| keytips::item_anchor(panel_id, command), face);

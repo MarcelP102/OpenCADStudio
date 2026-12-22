@@ -154,6 +154,7 @@ impl OpenCADStudio {
             block_recent: self.block_dialogs.block_palette.recent.clone(),
             block_favorites: self.block_dialogs.block_palette.favorites.clone(),
             block_libraries: self.block_dialogs.block_palette.libraries.clone(),
+            xref_attach: self.xref_ui.xref_attach_defaults.clone(),
             block_palette_view: self.block_dialogs.block_palette.view as u8,
             block_palette_tab: self.block_dialogs.block_palette.tab.index(),
             block_library_folder: self
@@ -241,6 +242,10 @@ impl OpenCADStudio {
         self.prefs.right_click_hold_ms =
             crate::app::settings::clamp_right_click_hold_ms(s.right_click_hold_ms);
         self.prefs.input_search_delay_ms = s.input_search_delay_ms.clamp(100, 10_000);
+        self.prefs.autocomplete = s.autocomplete;
+        self.command_line.set_suggest_commands(s.autocomplete);
+        self.prefs.command_descriptions = s.command_descriptions;
+        self.command_line.set_show_descriptions(s.command_descriptions);
         self.prefs.quad_width = crate::app::settings::clamp_quad_width(s.quad_width);
         self.prefs.quad_hover_delay_ms =
             crate::app::settings::clamp_quad_hover_delay_ms(s.quad_hover_delay_ms);
@@ -329,6 +334,7 @@ impl OpenCADStudio {
         // open / tab switch), not app-global, so they are not applied here.
         self.snapper.otrack_enabled = s.otrack;
         self.missing_fonts_ui.font_source_input = s.font_source_url.clone();
+        crate::servers::set_saved(s.trusted_servers.iter().cloned(), s.allow_all_servers);
         self.plugin_ui.disabled_plugins = s.disabled_plugins.iter().cloned().collect();
         self.command_line.history_height = if s.command_history_height.is_finite() {
             s.command_history_height.clamp(
@@ -374,6 +380,10 @@ impl OpenCADStudio {
         };
         self.prefs.scale_pick_mode = s.scale_pick_mode.min(1);
         crate::modules::draw::defaults::set_scale_pick_mode(s.scale_pick_mode);
+        crate::modules::draw::defaults::set_insunits_def_source(s.insunits_def_source);
+        crate::modules::draw::defaults::set_insunits_def_target(s.insunits_def_target);
+        self.prefs.insunits_def_source = crate::modules::draw::defaults::get_insunits_def_source();
+        self.prefs.insunits_def_target = crate::modules::draw::defaults::get_insunits_def_target();
         self.quick_properties_pos = iced::Point::new(
             s.quick_properties_pos[0].max(0.0),
             s.quick_properties_pos[1].max(0.0),
@@ -393,13 +403,6 @@ impl OpenCADStudio {
             crate::app::settings::clamp_commandline_fade_ms(s.commandline_fade_ms);
         self.command_line
             .set_commandline_fade_ms(self.prefs.commandline_fade_ms.clamp(0, 60000) as u32);
-        self.prefs.snap_spacing_x = crate::app::settings::sanitize_snap_spacing(s.snap_spacing_x);
-        self.prefs.snap_spacing_y = crate::app::settings::sanitize_snap_spacing(s.snap_spacing_y);
-        self.snapper.snap_spacing_x = self.prefs.snap_spacing_x;
-        self.snapper.snap_spacing_y = self.prefs.snap_spacing_y;
-        self.prefs.grid_spacing_x = crate::app::settings::sanitize_snap_spacing(s.grid_spacing_x);
-        self.prefs.grid_spacing_y = crate::app::settings::sanitize_snap_spacing(s.grid_spacing_y);
-        self.prefs.grid_major_every = crate::app::settings::sanitize_grid_major(s.grid_major_every);
         // Block usage: clone but cap to sane sizes (MRU 20, freq map 200)
         self.prefs.block_mru = s.block_mru.iter().take(20).cloned().collect();
         self.prefs.block_freq = s
@@ -424,6 +427,7 @@ impl OpenCADStudio {
         self.block_dialogs.block_palette.recent = s.block_recent.clone();
         self.block_dialogs.block_palette.favorites = s.block_favorites.clone();
         self.block_dialogs.block_palette.libraries = s.block_libraries.clone();
+        self.xref_ui.xref_attach_defaults = s.xref_attach.clone();
         self.block_dialogs.block_palette.view =
             crate::ui::window::block_palette::ViewMode::from_u8(s.block_palette_view);
         self.block_dialogs.block_palette.tab =
@@ -588,10 +592,13 @@ impl OpenCADStudio {
         }
         tab.scene.display_settings.model_lineweight_scale = self.prefs.lineweight_display_scale as f32 / 100.0;
         tab.scene.display_settings.line_smoothing = self.prefs.line_smoothing;
+        tab.scene.display_settings.lineweights_always = self.prefs.lineweights_always;
         tab.scene.display_settings.selection_color = self.theme.model_space.resolve_selection_color();
+        ocs_render::scene::WireModel::set_hover(self.theme.model_space.resolve_hover_rgb());
+        ocs_render::scene::WireModel::set_remove(self.theme.model_space.resolve_trim_rgb());
         tab.scene.display_settings.selection_effect = self.theme.model_space.selection_effect;
         tab.scene.display_settings.selection_widen = f32::from(self.theme.model_space.selection_highlight_widen.min(6));
-        tab.scene.display_settings.selection_halo = f32::from(self.theme.model_space.selection_halo_width.clamp(1, 14));
+        tab.scene.display_settings.selection_halo = f32::from(self.theme.model_space.selection_halo_width.min(14));
         tab.scene.display_settings.selection_anno_display = self.prefs.selection_anno_display;
         tab.scene.display_settings.anno_monitor = self.prefs.anno_monitor;
         tab.scene.display_settings.pick_locked = self.prefs.pick_locked;
@@ -836,6 +843,7 @@ impl OpenCADStudio {
             dock: {
                 let mut dock = self.dock_ui.dock.clone();
                 dock.ensure_settings();
+                dock.reopen = self.dock_reopen_state();
                 dock
             },
             show_graphic_attributes: self.panels_shown.show_graphic_attributes,
@@ -850,7 +858,9 @@ impl OpenCADStudio {
             show_external_references: self.panels_shown.show_external_references,
             show_file_tabs: self.panels_shown.show_file_tabs,
             file_tabs_above_docks: self.doc_tabs_ui.file_tabs_above_docks,
+            file_tabs_above_ribbon: self.doc_tabs_ui.file_tabs_above_ribbon,
             show_layout_tabs: self.panels_shown.show_layout_tabs,
+            show_table_cell_panel: self.panels_shown.show_table_cell_panel,
             graphic_fills_on_current_layer: self.palettes.graphic_attributes.fill_on_current_layer,
             annotation_auto_scale: self.anno_scale.annotation_auto_scale,
             ribbon: crate::app::config::RibbonConfig {
@@ -931,6 +941,7 @@ impl OpenCADStudio {
         let mut dock = cfg.dock;
         dock.ensure_settings();
         self.dock_ui.dock = dock;
+        self.dock_restore_reopened();
         self.panels_shown.show_graphic_attributes = cfg.show_graphic_attributes;
         self.panels_shown.show_tool_palettes = cfg.show_tool_palettes;
         self.ribbon.show_tool_palettes = self.panels_shown.show_tool_palettes;
@@ -953,9 +964,13 @@ impl OpenCADStudio {
         self.panels_shown.show_file_tabs = cfg.show_file_tabs;
         self.control.start_enabled = cfg.mcp_enabled;
         self.doc_tabs_ui.file_tabs_above_docks = cfg.file_tabs_above_docks;
+        self.doc_tabs_ui.file_tabs_above_ribbon = cfg.file_tabs_above_ribbon;
         self.ribbon.set_file_tabs(self.panels_shown.show_file_tabs);
         self.panels_shown.show_layout_tabs = cfg.show_layout_tabs;
         self.ribbon.set_layout_tabs(self.panels_shown.show_layout_tabs);
+        self.panels_shown.show_table_cell_panel = cfg.show_table_cell_panel;
+        self.ribbon
+            .set_table_cell_panel(self.panels_shown.show_table_cell_panel);
         self.palettes.graphic_attributes.fill_on_current_layer = cfg.graphic_fills_on_current_layer;
         if self.panels_shown.show_graphic_attributes {
             self.dock_ui.dock
@@ -1057,9 +1072,11 @@ impl OpenCADStudio {
         let paper_bg = self.theme.model_space.resolve_paper_bg();
         let desk_bg = self.theme.model_space.resolve_desk_bg();
         let sel_color = self.theme.model_space.resolve_selection_color();
+        ocs_render::scene::WireModel::set_hover(self.theme.model_space.resolve_hover_rgb());
+        ocs_render::scene::WireModel::set_remove(self.theme.model_space.resolve_trim_rgb());
         let sel_effect = self.theme.model_space.selection_effect;
         let sel_widen = f32::from(self.theme.model_space.selection_highlight_widen.min(6));
-        let sel_halo = f32::from(self.theme.model_space.selection_halo_width.clamp(1, 14));
+        let sel_halo = f32::from(self.theme.model_space.selection_halo_width.min(14));
         self.theme.default_bg_color = Some(model_bg);
         self.theme.default_paper_bg_color = Some(paper_bg);
 

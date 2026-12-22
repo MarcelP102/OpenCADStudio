@@ -111,7 +111,10 @@ pub(super) fn drafting_constrain(
 }
 
 /// Constrain `pt` to the nearest polar angle multiple from `base`, measured in
-/// the active UCS plane (identity `xf` = world XY, Z-up).
+/// the active UCS plane (identity `xf` = world XY, Z-up). The point goes
+/// straight onto the ray, as ortho takes it onto its axis: a grid point one
+/// row off a horizontal ray keeps its X, where turning it about `base` would
+/// carry its distance from `base` onto the ray (#4938).
 pub(super) fn polar_constrain(
     pt: glam::DVec3,
     base: glam::DVec3,
@@ -122,18 +125,15 @@ pub(super) fn polar_constrain(
     let b = xf.to_ucs(base);
     let dx = p.x - b.x;
     let dy = p.y - b.y;
-    let dist = (dx * dx + dy * dy).sqrt();
-    if dist < 1e-6 {
+    if dx.hypot(dy) < 1e-6 {
         return pt;
     }
     let step = (step_deg as f64).to_radians();
     let angle = dy.atan2(dx);
     let snapped = (angle / step).round() * step;
-    xf.to_wcs(glam::DVec3::new(
-        b.x + dist * snapped.cos(),
-        b.y + dist * snapped.sin(),
-        p.z,
-    ))
+    let (sin, cos) = snapped.sin_cos();
+    let along = dx * cos + dy * sin;
+    xf.to_wcs(glam::DVec3::new(b.x + along * cos, b.y + along * sin, p.z))
 }
 
 /// The dotted polar tracking guide through `base`, shown while `point` sits
@@ -164,8 +164,7 @@ pub(super) fn polar_guide(
         [0.2, 0.7, 0.9, 0.6],
         false,
     );
-    guide.pattern_length = 0.8;
-    guide.pattern = [0.5, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    guide.set_dash_pattern(0.8, [0.5, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
     guide.aabb = crate::scene::WireModel::UNBOUNDED_AABB;
     guide.plinegen = true;
     Some(guide)
@@ -494,6 +493,20 @@ mod clipboard_base_tests {
         let base = base_of_all(&doc);
         assert!(
             base.distance(glam::DVec3::new(100.0, 120.0, 0.0)) < 1e-6,
+            "base {base:?}"
+        );
+    }
+    /// A region with an empty body measures as the all-zero default box,
+    /// which says nothing about where it is: the base stays on the line
+    /// instead of jumping to the origin.
+    #[test]
+    fn empty_region_does_not_pull_the_base_to_the_origin() {
+        let mut doc = doc("", &line((1000.0, 500.0), (1010.0, 500.0)));
+        doc.add_entity(document::EntityType::Region(document::entities::Region::new()))
+            .unwrap();
+        let base = base_of_all(&doc);
+        assert!(
+            base.distance(glam::DVec3::new(1000.0, 500.0, 0.0)) < 1e-6,
             "base {base:?}"
         );
     }

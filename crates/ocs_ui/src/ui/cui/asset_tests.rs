@@ -183,13 +183,49 @@ fn every_builtin_picture_exists() {
     }
 }
 
+/// Drafting & Annotation leaves out the 3D tabs, 3D Basics the drafting
+/// ones, and 3D Modeling shows every tab Ribbon shows.
+#[test]
+fn the_ribbon_workspaces_show_their_tabs() {
+    let file = main();
+    let tabs = |name: &str| -> Vec<String> {
+        let workspace = file.workspace(name).expect(name);
+        let tabs = workspace.ribbon_tabs.as_ref().expect("lists its tabs");
+        tabs.iter().map(|tab| tab.id.clone()).collect()
+    };
+    let all = tabs("Ribbon");
+    let without = |hidden: &[&str]| -> Vec<String> {
+        all.iter()
+            .filter(|tab| !hidden.contains(&tab.as_str()))
+            .cloned()
+            .collect()
+    };
+    assert_eq!(
+        tabs("Drafting & Annotation"),
+        without(&["rtModel", "rtSurface", "rtMesh"])
+    );
+    assert_eq!(
+        tabs("3D Basics"),
+        without(&["rtAnnotate", "rtParametric", "rtSurface", "rtMesh"])
+    );
+    assert_eq!(tabs("3D Modeling"), all);
+}
+
 #[test]
 fn workspaces_name_known_toolbars() {
     let file = main();
     let names: Vec<&str> = file.workspaces.iter().map(|w| w.name.as_str()).collect();
     assert_eq!(
         names,
-        ["Ribbon", "Classic", "3D Modeling Classic", "Civil Classic"]
+        [
+            "Ribbon",
+            "Drafting & Annotation",
+            "3D Basics",
+            "3D Modeling",
+            "Classic",
+            "3D Modeling Classic",
+            "Civil Classic"
+        ]
     );
     for workspace in &file.workspaces {
         for shown in &workspace.toolbars {

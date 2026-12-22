@@ -12,11 +12,14 @@ fn fresh_result_id() -> Result<String, String> {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct MaterializationEvidence {
     pub view: ProjectedView,
     pub diagnostics: Vec<Diagnostic>,
     pub segments: Vec<Vec<usize>>,
 }
+#[derive(Debug)]
+#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize))]
 pub(super) struct ProjectedLines {
     pub lines: Vec<PlanLine>,
     pub warnings: Vec<String>,
@@ -86,9 +89,11 @@ fn selected_lines_with_profile(
     profile: ProjectionProfile,
     retain_comparison: bool,
 ) -> Result<ProjectedLines, String> {
-    let plan = model
-        .prepared
-        .prepare_plan(&PlanPreparation {
+    #[cfg(target_arch = "wasm32")]
+    let prepared = model.prepared.local()?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let prepared = &model.prepared;
+    let plan = prepared.prepare_plan(&PlanPreparation {
             cut_elevation_metres: cut,
             depth_metres: depth,
             boundary_margin_metres: 1e-4,
@@ -102,7 +107,7 @@ fn selected_lines_with_profile(
         selection_report.total_objects,
         selection_report.selected_triangles
     );
-    let options = projection_options();
+    let options = projection_options(profile);
     let result_id = fresh_result_id()?;
     let report = plan
         .project_with_profile(
@@ -250,7 +255,7 @@ mod tests {
                     value: "path-test",
                 },
                 None,
-                &projection_options(),
+                &projection_options(ProjectionProfile::SharedV2),
             )
             .unwrap();
         assert_eq!(output.view.sources[0].identity.value, "two-walls.ifc");
@@ -401,7 +406,11 @@ mod tests {
     }
 }
 
-fn projection_options() -> ProjectionOptions {
+pub(super) fn projection_options(profile: ProjectionProfile) -> ProjectionOptions {
+    let (absolute_bias_metres, pixel_bias) = match profile {
+        ProjectionProfile::Current => (0.001, 0.),
+        _ => (0.02, 4.),
+    };
     ProjectionOptions {
         identity_policy: IdentityPolicy::AllowSnapshotLocalObjects,
         tolerances: GeometryTolerances {
@@ -412,8 +421,8 @@ fn projection_options() -> ProjectionOptions {
         visibility: DepthRasterOptions {
             long_side_pixels: 2048,
             min_pixel_metres: 1e-4,
-            absolute_bias_metres: 0.02,
-            pixel_bias: 4.,
+            absolute_bias_metres,
+            pixel_bias,
         },
     }
 }

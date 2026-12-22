@@ -237,7 +237,8 @@ registration, Reset, aliases and two-document tab isolation.
 - V4 introduces the **codec gate**: plugins targeting API v4 or later must resolve the same codec (`acadrust`) source as the host (see [`src/version_info.rs`](src/version_info.rs)).
 - V5 introduces `BuiltinPlugin::on_load` and tab-keyed document paths.
 - V6 appends typed system-variable access to `HostApi`; the host currently
-  supports `CLAYER` and `SNAPANG` (plus a read-only `CTAB`).
+  supports `CLAYER`, `SNAPANG`, `HPNAME`, `HPSCALE` and `HPANG` (plus a
+  read-only `CTAB`).
 
 The runtime enforces three gates:
 
@@ -380,6 +381,17 @@ sequenceDiagram
 - Segment size defaults to 16 MiB and is configurable via `OCS_V4_SNAPSHOT_SEGMENT_SIZE` (minimum 1 MiB).
 
 ---
+
+### Region pixels (API v66)
+
+A region decode (`HostRequest::DecodeRegion`) sends its pixels the other
+way, plugin to host, through a file the host creates for the one request
+(`process::region`): exactly `out_w × out_h × 4` bytes, which the runner maps
+and fills with the plugin's RGBA rows before it answers, and which the host
+reads back and removes. The request goes to a second runner of the plugin
+started for decoding alone (`PluginProcess::spawn_region_decoder`), because
+the views and the plot ask from worker threads while the loaded instance may
+be running a command.
 
 ## Notifications
 

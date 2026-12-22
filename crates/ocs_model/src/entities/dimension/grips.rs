@@ -2,6 +2,19 @@
 
 use super::*;
 
+#[test]
+fn imported_automatic_text_follows_the_edited_span() {
+    use document::types::Vector3;
+    let mut line = DimensionLinear::new(Vector3::ZERO, Vector3::new(100., 0., 0.));
+    line.definition_point = Vector3::new(100., 20., 0.);
+    line.base.text_middle_point = Vector3::new(50., 20., 0.);
+    line.base.text_user_positioned = false;
+    let mut dim = Dimension::Linear(line);
+    dim.apply_grip(1, GripApply::Translate(DVec3::X * 100.));
+    let text = dim.grips().into_iter().find(|g| g.id == 3).unwrap();
+    assert!((text.world.x - 100.).abs() < 1e-8);
+}
+
 #[derive(Clone, Copy)]
 pub struct DimTextRelativePosition {
     pub along_fraction: f64,
@@ -158,6 +171,25 @@ pub fn restore_dim_text_relative_position(
         defpt.y + ay * along + py * saved.perpendicular_offset,
         defpt.z + saved.z_offset,
     );
+}
+
+/// The grip on a dimension's text.
+pub fn dimension_text_grip_id(dim: &Dimension) -> usize {
+    match dim {
+        Dimension::Linear(_) | Dimension::Aligned(_) => 3,
+        Dimension::Radius(_) | Dimension::Diameter(_) => 2,
+        Dimension::Angular2Ln(_) => 5,
+        Dimension::Angular3Pt(_) => 4,
+        Dimension::Ordinate(_) => 2,
+        Dimension::Arc(d) => {
+            if d.has_leader {
+                6
+            } else {
+                4
+            }
+        }
+        Dimension::LargeRadial(_) => 4,
+    }
 }
 
 pub fn dimension_line_grip_position(dim: &Dimension) -> Option<DVec3> {
@@ -354,22 +386,17 @@ impl Grippable for Dimension {
             return;
         }
         // Text keeps its own grip ID even when arrow-tip grips follow it.
-        let text_grip = match self {
-            Dimension::Linear(_) | Dimension::Aligned(_) => 3,
-            Dimension::Radius(_) | Dimension::Diameter(_) => 2,
-            Dimension::Angular2Ln(_) => 5,
-            Dimension::Angular3Pt(_) => 4,
-            Dimension::Ordinate(_) => 2,
-            Dimension::Arc(d) => {
-                if d.has_leader {
-                    6
-                } else {
-                    4
-                }
-            }
-            Dimension::LargeRadial(_) => 4,
-        };
+        let text_grip = dimension_text_grip_id(self);
         if grip_id == text_grip {
+            // Automatic text stores no point (zero): a drag moves it from
+            // where it shows, where its grip is, not from the origin.
+            let p = self.base().text_middle_point;
+            if matches!(apply, GripApply::Translate(_))
+                && p.x * p.x + p.y * p.y + p.z * p.z <= 1e-16
+            {
+                let shown = dimension_text_pos_f64(self, None, 2.5, 1.0, None);
+                self.base_mut().text_middle_point = shown;
+            }
             apply_to_v3(&mut self.base_mut().text_middle_point, &apply);
 
             // A diametric dimension must remain collinear when its text/leader
@@ -504,6 +531,9 @@ impl Grippable for Dimension {
 
         if let Some(saved) = relative_text {
             restore_dim_text_relative_position(self, saved);
+        } else if matches!(self, Dimension::Linear(_) | Dimension::Aligned(_)) {
+            // Imported dimensions can store their last automatic layout in group 11.
+            reset_automatic_text_position(self.base_mut());
         }
 
         let definition_point = dimension_definition_point(self);
@@ -693,3 +723,30 @@ impl Grippable for Dimension {
 // arrow blocks, colour resolution, `add_segment` / `add_polyline`,
 // `normalized_or`, `entity_z`, `offset_snap_pts`) lives in
 // `scene::convert::tessellate` and is reused by Leader / MultiLeader too.
+
+#[cfg(test)]
+mod text_grip_tests {
+    use super::*;
+    use document::entities::DimensionAngular3Pt;
+
+    /// Automatic text (no stored point) dragged by its grip moves from where
+    /// it shows, not from the origin.
+    #[test]
+    fn dragging_automatic_text_moves_it_from_where_it_shows() {
+        let mut d = DimensionAngular3Pt {
+            first_point: Vector3::new(103.23, 105.95, 0.0),
+            second_point: Vector3::new(112.5, 100.52, 0.0),
+            definition_point: Vector3::new(105.04, 103.15, 0.0),
+            ..Default::default()
+        };
+        d.angle_vertex = Vector3::new(100.0, 100.0, 0.0);
+        let mut dim = Dimension::Angular3Pt(d);
+        let grip = dim.grips().into_iter().find(|g| g.id == 4).unwrap();
+        let shown = grip.world;
+        assert!(shown.length() > 50.0, "the grip shows on the text, by the arc");
+        let delta = DVec3::new(2.0, 0.3, 0.0);
+        dim.apply_grip(4, GripApply::Translate(delta));
+        let p = dv3(&dim.base().text_middle_point);
+        assert!((p - (shown + delta)).length() < 1e-9, "text at {p:?}, expected {:?}", shown + delta);
+    }
+}

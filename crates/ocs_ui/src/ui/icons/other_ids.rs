@@ -45,8 +45,6 @@ pub(super) static OTHER_IDS: &[(&str, &str)] = &[
     ("btest_block", "blocks/test_block"),
     ("bv_state", "blocks/visibility_state"),
     ("centerdisassoc", "center_disassociate"),
-    ("centerline", "center_line"),
-    ("centermark", "center_mark"),
     ("centerreassoc", "center_reassociate"),
     ("centerreset", "center_reset"),
     ("circle_r", "circle/circle_cr"),

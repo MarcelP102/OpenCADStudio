@@ -38,7 +38,7 @@ fn segment_wire(name: &str, from: [f64; 3], to: [f64; 3], reference_only: bool) 
             points: vec![
                 [from[0] as f32, from[1] as f32, from[2] as f32],
                 [to[0] as f32, to[1] as f32, to[2] as f32],
-            ],
+            ].into(),
             ..crate::scene::WireGeom::default()
         }),
         ..WireModel::default()
@@ -54,7 +54,7 @@ fn click_at(point: [f64; 3], view: &WorldAsScreen, wires: &[WireModel]) -> Optio
         view.bounds,
         false,
         8.0,
-        &rustc_hash::FxHashMap::default(),
+        &crate::scene::slot_table::DrawDepthMap::default(),
     )
     .and_then(Scene::handle_from_wire_name)
 }

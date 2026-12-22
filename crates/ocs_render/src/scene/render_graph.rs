@@ -9,7 +9,7 @@
 use document::entities::Insert;
 use document::types::{Color, Transform, Vector3};
 use document::{Document, EntityType, Handle};
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashSet;
 
 use crate::scene::view::render::{
     has_resolved_book_color, has_resolved_book_color_common, is_effective_layer_zero,
@@ -114,6 +114,18 @@ impl InsertStyleSpec {
             ),
             layer0: is_effective_layer_zero(&common.layer),
         }
+    }
+
+    /// Whether the reference takes its colour from the reference holding it
+    /// (ByBlock, or ByLayer on layer 0).
+    pub fn inherits_color(&self) -> bool {
+        self.color_byblock || (self.layer0 && self.color_bylayer)
+    }
+
+    /// Whether the reference's layer-0 style is the one of the reference
+    /// holding it (the reference itself is on layer 0).
+    pub fn inherits_layer0(&self) -> bool {
+        self.layer0
     }
 
     pub fn resolve(self, parent: BlockStyle) -> BlockStyle {
@@ -227,6 +239,9 @@ pub struct InstanceContext {
     pub nesting_depth: usize,
     pub viewport: Option<Handle>,
     pub scale_policy: BlockScalePolicy,
+    /// The walk began at a placement another object makes (an arrowhead), on
+    /// layer 0 when it shows on that object's layer: see `walk_block_use`.
+    pub placed_for_owner: bool,
 }
 
 impl InstanceContext {
@@ -243,6 +258,7 @@ impl InstanceContext {
             nesting_depth: 0,
             viewport,
             scale_policy: BlockScalePolicy::FromInsert,
+            placed_for_owner: false,
         }
     }
 
@@ -278,7 +294,7 @@ impl InstanceContext {
             .unwrap_or_else(|| render_style_for_viewport(document, entity, self.viewport))
     }
 
-    pub fn draw_depth(&self, handle: Handle, depths: &FxHashMap<u64, [f32; 2]>) -> f32 {
+    pub fn draw_depth(&self, handle: Handle, depths: &crate::scene::slot_table::DrawDepthMap) -> f32 {
         if self.is_instanced() {
             self.depth_base
                 + depths.get(&handle.value()).map_or(0.0, |depth| depth[0]) * self.depth_scale
@@ -300,7 +316,7 @@ pub struct RenderSceneGraph<'a> {
     annotation_scale_handle: Option<Handle>,
     annotation_scale: f32,
     all_visible: bool,
-    depths: &'a FxHashMap<u64, [f32; 2]>,
+    depths: &'a crate::scene::slot_table::DrawDepthMap,
     viewport: Option<Handle>,
     visibility_reveal: Option<&'a FxHashSet<Handle>>,
     /// The Selection Sets palette's revealed objects: neither their invisible
@@ -317,7 +333,7 @@ impl<'a> RenderSceneGraph<'a> {
         frozen_layers: Option<&'a FxHashSet<Handle>>,
         annotation_scale_handle: Option<Handle>,
         all_visible: bool,
-        depths: &'a FxHashMap<u64, [f32; 2]>,
+        depths: &'a crate::scene::slot_table::DrawDepthMap,
     ) -> Self {
         Self {
             document,
@@ -470,7 +486,8 @@ impl<'a> RenderSceneGraph<'a> {
             .depths
             .get(&root_handle.value())
             .map_or(0.0, |depth| depth[0]);
-        let context = InstanceContext::direct(depth_base, self.viewport);
+        let mut context = InstanceContext::direct(depth_base, self.viewport);
+        context.placed_for_owner = true;
         // The caller has already shown the owning object; the placement itself
         // is often synthetic (an arrowhead on layer 0), so layer 0 defers.
         if self.document_visible(&entity, true) && visible(&entity, &context) {
@@ -496,7 +513,14 @@ impl<'a> RenderSceneGraph<'a> {
             .block_style
             .map(|style| BlockStyle::for_nested(self.document, insert, style, self.viewport))
             .unwrap_or_else(|| {
-                BlockStyle::for_entity(self.document, &insert_entity, self.viewport)
+                let mut style =
+                    BlockStyle::for_entity(self.document, &insert_entity, self.viewport);
+                // A placement on layer 0 made for another object shows on that
+                // object's layer, which the caller has shown, not on layer 0.
+                if parent.placed_for_owner && is_effective_layer_zero(&insert.common.layer) {
+                    style.layer0.off = false;
+                }
+                style
             });
         let root_handle = if parent.root_handle.is_null() {
             insert.common.handle
@@ -576,6 +600,8 @@ impl<'a> RenderSceneGraph<'a> {
             let Some(source) = self.document.get_entity(handle) else {
                 continue;
             };
+            #[cfg(test)]
+            BLOCK_MEMBER_VISITS.with(|visits| visits.set(visits.get() + 1));
             let contextual = crate::scene::annotative::entity_for_annotation_context(
                 self.document,
                 source,
@@ -583,6 +609,12 @@ impl<'a> RenderSceneGraph<'a> {
             );
             let entity = contextual.as_ref();
             if !self.document_visible(entity, true) || !visible(entity, context) {
+                continue;
+            }
+            if crate::scene::view::render::is_effective_layer_zero(&entity.common().layer)
+                && context.block_style.as_ref().is_some_and(|style| style.layer0.off)
+                && !draws_through_its_block(self.document, entity)
+            {
                 continue;
             }
             match entity {
@@ -672,11 +704,10 @@ impl<'a> RenderSceneGraph<'a> {
             return false;
         }
         let layer = self.document.layers.get(&common.layer);
-        if ((member && block_member_layer_hidden(self.document, &common.layer, self.layer_walk))
+        if ((member && block_member_layer_hidden(self.document, entity, self.layer_walk))
             || (!member
                 && layer.is_some_and(|layer| {
-                    layer.flags.off
-                        || layer.flags.frozen
+                    layer_hides_entity(self.document, entity, layer)
                         || self
                             .layer_walk
                             .is_some_and(|walk| !walk.contains(&layer.handle))
@@ -706,26 +737,53 @@ impl<'a> RenderSceneGraph<'a> {
     }
 }
 
-/// Whether a block member on `layer` is hidden by its layer. An off or frozen
-/// layer hides it, except layer 0: a member on layer 0 shows on the layer of
-/// the reference that places it, which the caller has checked (#1916), so
-/// layer 0 being off or frozen leaves it to that layer. `walk` is the session
-/// LAYWALK visible set of the space being rendered; outside layers hide like
-/// frozen ones, and layer 0 defers there too — the reference's layer was
-/// already checked against the walk by the caller.
+/// Whether a block member `entity` is hidden by its layer. An off or frozen
+/// layer hides it, as [`layer_hides_entity`] says, except layer 0: a member
+/// on layer 0 shows on the layer of the reference that places it, which the
+/// caller has checked (#1916), so layer 0 being off or frozen leaves it to
+/// that layer; when that layer is off, the reference's layer-0 style says so
+/// (`InheritStyle::off`). `walk` is the session LAYWALK visible set of the
+/// space being rendered; outside layers hide like frozen ones, and layer 0
+/// defers there too — the reference's layer was already checked against
+/// the walk by the caller.
 pub fn block_member_layer_hidden(
     document: &Document,
-    layer: &str,
+    entity: &EntityType,
     walk: Option<&FxHashSet<Handle>>,
 ) -> bool {
+    let layer = entity.common().layer.as_str();
     if crate::scene::view::render::is_effective_layer_zero(layer) {
         return false;
     }
     document.layers.get(layer).is_some_and(|record| {
-        record.flags.frozen
-            || record.flags.off
+        layer_hides_entity(document, entity, record)
             || walk.is_some_and(|walk| !walk.contains(&record.handle))
     })
+}
+
+/// Whether `layer`, the layer of `entity`, hides it. A frozen layer hides
+/// it whole. A layer turned off hides what the object draws itself, but
+/// not what its block draws: a block reference's members, or a dimension's
+/// picture, on layers that are on still show. Their members on layer 0
+/// show on the off layer and are hidden with it (`InheritStyle::off`).
+pub fn layer_hides_entity(
+    document: &Document,
+    entity: &EntityType,
+    layer: &document::tables::Layer,
+) -> bool {
+    layer.flags.frozen || (layer.flags.off && !draws_through_its_block(document, entity))
+}
+
+/// Whether `entity` is drawn by a block of its own: a block reference, or a
+/// dimension drawn from its picture block.
+fn draws_through_its_block(document: &Document, entity: &EntityType) -> bool {
+    match entity {
+        EntityType::Insert(_) => true,
+        EntityType::Dimension(_) => entity_render_block_uses(document, entity, 1.0)
+            .iter()
+            .any(|block_use| block_use.active && block_use.replaces_host_wire),
+        _ => false,
+    }
 }
 
 pub fn insert_transform_at_scale(
@@ -886,6 +944,12 @@ pub fn any_block_definition_holds(
         })
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How many block members this thread's walks looked at.
+    pub(crate) static BLOCK_MEMBER_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Whether the block, or a block it nests, holds a WIPEOUT mask.
 pub fn block_contains_wipeout(
     document: &Document,
@@ -904,18 +968,38 @@ pub fn block_contains_mesh(
     block_name: &str,
     memo: &mut std::collections::HashMap<String, bool>,
 ) -> bool {
-    block_contains_kind(document, block_name, memo, &|entity| {
-        matches!(
-            entity,
-            EntityType::Solid3D(_)
-                | EntityType::Region(_)
-                | EntityType::Body(_)
-                | EntityType::Surface(_)
-                | EntityType::Mesh(_)
-                | EntityType::PolygonMesh(_)
-                | EntityType::PolyfaceMesh(_)
-        )
-    })
+    block_contains_kind(document, block_name, memo, &draws_through_mesh_cache)
+}
+
+/// The solid, surface and mesh entities, which draw through the mesh cache.
+pub fn draws_through_mesh_cache(entity: &EntityType) -> bool {
+    matches!(
+        entity,
+        EntityType::Solid3D(_)
+            | EntityType::Region(_)
+            | EntityType::Body(_)
+            | EntityType::Surface(_)
+            | EntityType::Mesh(_)
+            | EntityType::PolygonMesh(_)
+            | EntityType::PolyfaceMesh(_)
+    )
+}
+
+/// Whether a block member leads a walk looking for `is_kind` anywhere: it is
+/// of that kind, or places a block holding one. A walk that looks only for
+/// one kind skips the other members of a block, and with them the blocks
+/// they nest, which in a large drawing hold most of its objects.
+pub fn member_leads_to_kind(
+    document: &Document,
+    entity: &EntityType,
+    memo: &mut std::collections::HashMap<String, bool>,
+    is_kind: &dyn Fn(&EntityType) -> bool,
+) -> bool {
+    is_kind(entity)
+        || entity_render_block_uses(document, entity, 1.0)
+            .into_iter()
+            .filter(|block_use| block_use.active)
+            .any(|block_use| block_contains_kind(document, &block_use.insert.block_name, memo, is_kind))
 }
 
 #[cfg(test)]
@@ -979,7 +1063,7 @@ mod tests {
         line.common.owner_handle = block;
         document.add_entity(EntityType::Line(line)).unwrap();
         let leaves = |document: &Document| {
-            let depths = rustc_hash::FxHashMap::default();
+            let depths = crate::scene::slot_table::DrawDepthMap::default();
             let graph = RenderSceneGraph::new(document, None, None, true, &depths);
             let arrow = block_use_from_handle(document, block, BlockRole::ArrowHead, Vector3::ZERO)
                 .unwrap();
@@ -1031,7 +1115,7 @@ mod tests {
         document.layers.get_mut("0").unwrap().flags.frozen = true;
         let model = document.header.model_space_block_handle;
 
-        let depths = FxHashMap::default();
+        let depths = crate::scene::slot_table::DrawDepthMap::default();
         let graph = RenderSceneGraph::new(&document, None, None, true, &depths);
         let mut lines = 0;
         graph.walk_root(
@@ -1084,7 +1168,7 @@ mod tests {
         let leaves = |frozen_layer: &str| {
             let frozen: FxHashSet<Handle> =
                 std::iter::once(document.layers.get(frozen_layer).unwrap().handle).collect();
-            let depths = FxHashMap::default();
+            let depths = crate::scene::slot_table::DrawDepthMap::default();
             let graph = RenderSceneGraph::new(&document, Some(&frozen), None, true, &depths);
             let mut count = 0;
             graph.walk_root(

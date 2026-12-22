@@ -1,5 +1,5 @@
 ---
-summary: Switches to another workspace (Ribbon, Classic, 3D Modeling Classic, Civil Classic or one from a customization file), or lists them.
+summary: Switches to another workspace (Ribbon, Drafting & Annotation, 3D Basics, 3D Modeling, Classic, 3D Modeling Classic, Civil Classic or one from a customization file), or lists them.
 related: WORKSPACE, WSSAVE, WSSETTINGS, WSAUTOSAVE, RIBBON, MENUBAR, TOOLBAR, TOOLBUTTONSIZE, CUILOAD
 ---
 
@@ -12,6 +12,9 @@ related: WORKSPACE, WSSAVE, WSSETTINGS, WSAUTOSAVE, RIBBON, MENUBAR, TOOLBAR, TO
 | Workspace | What it shows |
 |---|---|
 | **Ribbon** (`R`) | The ribbon, without toolbars. |
+| **Drafting & Annotation** | The ribbon without the Model, Surface and Mesh tabs. |
+| **3D Basics** | The ribbon without the Annotate, Parametric, Surface and Mesh tabs. |
+| **3D Modeling** | The ribbon with every tab. |
 | **Classic** (`C`) | The menu bar and toolbars: Standard, Styles, Layers and Properties at the top, Draw on the left and Modify on the right. |
 | **3D Modeling Classic** | Standard, Layers and Properties at the top; Modeling and Solid Editing on the left; Surface Creation and Smooth Mesh on the right. |
 | **Civil Classic** | Standard, Layers and Properties at the top; Create Points floating; Civil Ground Data, Alignments & Profiles and Corridors & Sections on the left. |

@@ -66,7 +66,7 @@ pub const TRIM_REMOVE_GRAY: [f32; 4] = [0.40, 0.40, 0.40, 0.88];
 pub fn trim_removed_only(wires: Vec<WireModel>) -> Vec<WireModel> {
     let removal_halo = |w: WireModel| {
         if w.color == TRIM_REMOVE_GRAY {
-            w.into_halo(WireModel::REMOVE)
+            w.into_halo(WireModel::remove())
         } else {
             w
         }
@@ -88,7 +88,8 @@ pub fn trim_removed_only(wires: Vec<WireModel>) -> Vec<WireModel> {
         .map(removal_halo)
         .collect();
     out.extend(runs.into_iter().enumerate().map(|(i, run)| {
-        WireModel::solid(format!("trim_rm_{i}"), run, WireModel::REMOVE, false).into_halo(WireModel::REMOVE)
+        let color = WireModel::remove();
+        WireModel::solid(format!("trim_rm_{i}"), run, color, false).into_halo(color)
     }));
     out
 }
@@ -107,19 +108,66 @@ pub fn uncovered_runs(points: &[[f32; 3]], covers: &[&[[f32; 3]]]) -> Vec<Vec<[f
     let longest = segments()
         .map(|(a, b)| dot(sub(b, a), sub(b, a)).sqrt())
         .fold(0.0f32, f32::max);
-    let tolerance = (0.25 * longest).max(1.0e-6);
+    // Two points are a straight cut-out of a line: its kept pieces lie on it
+    // exactly, so a tight tolerance lets the mark reach the cuts.
+    let tolerance = match points {
+        [a, b] => 0.01 * dot(sub(*b, *a), sub(*b, *a)).sqrt(),
+        _ => 0.25 * longest,
+    }
+    .max(1.0e-6);
+    // Only the stretch a cover spans covers: a point past a kept piece's
+    // end is removed however near that end it lies, so the mark reaches the
+    // cut rather than stopping a tolerance short of it (#5217).
     let distance = |p: [f32; 3]| {
         segments()
             .map(|(a, b)| {
                 let d = sub(b, a);
                 let len2 = dot(d, d);
-                let t = if len2 > 0.0 { (dot(sub(p, a), d) / len2).clamp(0.0, 1.0) } else { 0.0 };
+                let t = if len2 > 0.0 { dot(sub(p, a), d) / len2 } else { 0.0 };
+                let slack = if len2 > 0.0 { 0.01 * tolerance / len2.sqrt() } else { 0.0 };
+                if t < -slack || t > 1.0 + slack {
+                    return f32::INFINITY;
+                }
+                let t = t.clamp(0.0, 1.0);
                 let q = [a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t];
                 dot(sub(p, q), sub(p, q)).sqrt()
             })
             .fold(f32::INFINITY, f32::min)
     };
+    // A line is two points, both on kept pieces when the middle goes: split
+    // long steps so the removed part has samples of its own.
+    let mut dense = Vec::with_capacity(points.len());
+    for (i, &p) in points.iter().enumerate() {
+        if let Some(&next) = points.get(i + 1) {
+            let step = dot(sub(next, p), sub(next, p)).sqrt();
+            let n = ((step / tolerance).ceil() as usize).clamp(1, 128);
+            dense.extend((0..n).map(|k| {
+                let t = k as f32 / n as f32;
+                [p[0] + (next[0] - p[0]) * t, p[1] + (next[1] - p[1]) * t, p[2] + (next[2] - p[2]) * t]
+            }));
+        } else {
+            dense.push(p);
+        }
+    }
+    let points = dense.as_slice();
     let covered: Vec<bool> = points.iter().map(|p| distance(*p) <= tolerance).collect();
+    // A covered neighbour lies up to a step short of the cut: move it along
+    // that step to where the cover stops, so the mark ends at the cut (#5359).
+    let cut = |mut kept: [f32; 3], mut gone: [f32; 3]| {
+        for _ in 0..32 {
+            let mid = [
+                (kept[0] + gone[0]) * 0.5,
+                (kept[1] + gone[1]) * 0.5,
+                (kept[2] + gone[2]) * 0.5,
+            ];
+            if distance(mid) <= tolerance {
+                kept = mid;
+            } else {
+                gone = mid;
+            }
+        }
+        kept
+    };
     let mut runs = Vec::new();
     let mut i = 0;
     while i < points.len() {
@@ -127,13 +175,22 @@ pub fn uncovered_runs(points: &[[f32; 3]], covers: &[&[[f32; 3]]]) -> Vec<Vec<[f
             i += 1;
             continue;
         }
+        let first_gone = i;
         let start = i.saturating_sub(1);
         while i < points.len() && !covered[i] {
             i += 1;
         }
         let end = i.min(points.len() - 1);
         if end > start {
-            runs.push(points[start..=end].to_vec());
+            let mut run = points[start..=end].to_vec();
+            if start < first_gone {
+                run[0] = cut(points[start], points[start + 1]);
+            }
+            if i < points.len() {
+                let last = run.len() - 1;
+                run[last] = cut(points[end], points[end - 1]);
+            }
+            runs.push(run);
         }
     }
     runs
@@ -195,8 +252,8 @@ pub fn entity_pts(e: &EntityType) -> Vec<[f32; 3]> {
             let far_y = by + r.direction.y * 20.0;
             let far_z = bz + r.direction.z * 20.0;
             vec![
-                [bx as f32, bz as f32, by as f32],
-                [far_x as f32, far_z as f32, far_y as f32],
+                [bx as f32, by as f32, bz as f32],
+                [far_x as f32, far_y as f32, far_z as f32],
             ]
         }
         _ => vec![],
@@ -212,7 +269,7 @@ pub fn trim_edge_glow(entity: &EntityType, candidate: bool) -> Vec<WireModel> {
     if points.len() < 2 {
         return Vec::new();
     }
-    let color = if candidate { WireModel::HOVER } else { WireModel::SELECTED };
+    let color = if candidate { WireModel::hover() } else { WireModel::SELECTED };
     vec![WireModel::solid("trim_edge".into(), points, color, false).into_halo(color)]
 }
 
@@ -332,8 +389,7 @@ pub fn extend_tail_preview(
         return None;
     }
     let mut w = WireModel::solid(name.into(), tail, [0.3, 1.0, 1.0, 1.0], false);
-    w.pattern_length = 0.8;
-    w.pattern = [0.5, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+    w.set_dash_pattern(0.8, [0.5, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
     w.line_weight_px = 1.6;
     Some(w)
 }
@@ -444,8 +500,7 @@ pub fn implied_cut_guides(
                             OPT_YELLOW,
                             false,
                         );
-                        w.pattern_length = 0.8;
-                        w.pattern = [0.5, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+                        w.set_dash_pattern(0.8, [0.5, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
                         out.push(w);
                         continue 'cuts;
                     }
@@ -478,8 +533,7 @@ pub fn implied_cut_guides(
                             .collect();
                         let mut w =
                             WireModel::solid(format!("edge_guide_{ci}"), pts, OPT_YELLOW, false);
-                        w.pattern_length = 0.8;
-                        w.pattern = [0.5, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0];
+                        w.set_dash_pattern(0.8, [0.5, -0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
                         out.push(w);
                         continue 'cuts;
                     }

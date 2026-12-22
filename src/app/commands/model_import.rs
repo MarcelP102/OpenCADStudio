@@ -40,6 +40,7 @@ impl OpenCADStudio {
                 Some(Task::none())
             }
             ("ACISIN" | "_ACISINFILE", false) => {
+                crate::servers::allow_chosen(std::path::Path::new(rest));
                 if crate::scene::model::pdf_raster::source_bytes(rest).is_none() {
                     let name = std::path::Path::new(rest)
                         .file_name()
@@ -134,8 +135,11 @@ impl OpenCADStudio {
     ) -> Task<Message> {
         let tab_id = self.tabs[i].id;
         let generation = self.tabs[i].document_generation;
+        // A drawing with INSUNITS 0 takes INSUNITSDEFTARGET for the import.
         let drawing_mm = crate::app::properties::insunits_to_mm(
-            self.tabs[i].scene.session.document.header.insertion_units,
+            crate::modules::insert::insert_block::target_units(
+                self.tabs[i].scene.session.document.header.insertion_units,
+            ),
         );
         let path = path.to_string();
         let worker_path = path.clone();
@@ -484,7 +488,10 @@ enum PictureSource {
 /// as `format` and fitted to `fit`.
 fn read_picture_source(format: PictureFormat, source: PictureSource, fit: [f64; 2]) -> PictureRead {
     match source {
-        PictureSource::File(path) => picture_import::load(format, &path, fit),
+        PictureSource::File(path) => {
+            crate::servers::allow_chosen(std::path::Path::new(&path));
+            picture_import::load(format, &path, fit)
+        }
         PictureSource::Clipboard(text) => picture_import::read(format, text.as_bytes(), fit),
     }
 }
@@ -493,6 +500,7 @@ fn read_picture_source(format: PictureFormat, source: PictureSource, fit: [f64; 
 /// registered this session, else the disk) as a 3D Studio model; none when
 /// it is missing or no 3D Studio file.
 fn read_tds_file(path: &str) -> Option<crate::io::tds_import::TdsScene> {
+    crate::servers::allow_chosen(std::path::Path::new(path));
     crate::scene::model::pdf_raster::source_bytes(path)
         .and_then(|bytes| crate::io::tds_import::read(&bytes))
 }

@@ -1220,3 +1220,232 @@ fn tool_dialogs_park_beside_the_drawing_and_close_through_their_frame() {
     let _ = app.update_root(Message::Noop);
     assert!(!app.tool_open(ModalKind::DraftingSettings));
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn drawing_tab_detaches_into_peer_window_and_reattaches() {
+    use crate::ui::messages::{DocumentFileMsg, ViewportMsg};
+    let mut app = OpenCADStudio::new_for_test();
+    let main_id = iced::window::Id::unique();
+    app.windows.main_window = Some(main_id);
+
+    let _ = app.update_root(Message::Tab(TabMsg::New));
+    let _ = app.update_root(Message::Tab(TabMsg::New));
+    let drawing_indices: Vec<usize> = app
+        .tabs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| (!t.is_start).then_some(i))
+        .collect();
+    assert_eq!(drawing_indices.len(), 2);
+    let first_idx = drawing_indices[0];
+    let second_idx = drawing_indices[1];
+    let first_id = app.tabs[first_idx].id;
+    let second_id = app.tabs[second_idx].id;
+
+    if let Some(start_tab) = app.tabs.iter().find(|t| t.is_start) {
+        let start_id = start_tab.id;
+        let _ = app.update_root(Message::Tab(TabMsg::Detach(start_id)));
+        assert!(!app.is_tab_detached(start_id));
+        assert!(app.windows.os_windows.is_empty());
+    }
+
+    let _ = app.update_root(Message::Tab(TabMsg::Detach(second_id)));
+    assert!(app.is_tab_detached(second_id));
+    assert_eq!(app.tabs[app.active_tab].id, second_id);
+    assert_eq!(app.tabs[app.main_window_tab_index()].id, first_id);
+    let doc_win = app
+        .windows
+        .os_windows
+        .iter()
+        .find(|w| w.content == Detached::Document(second_id))
+        .copied()
+        .expect("detached document OS window");
+    assert!(is_document_window(doc_win.id));
+
+    let _ = app.update_root(Message::DocWindow(
+        first_id,
+        Box::new(Message::Viewport(ViewportMsg::Move(Point::new(50.0, 50.0)))),
+    ));
+    assert_eq!(app.tabs[app.active_tab].id, second_id);
+
+    let _ = app.update_root(Message::SpaceMouse(SpaceMouseMsg::Focus(doc_win.id, true)));
+    assert_eq!(app.tabs[app.active_tab].id, second_id);
+    assert_eq!(app.tabs[app.main_window_tab_index()].id, first_id);
+
+    let _ = app.update_root(Message::DocumentFile(DocumentFileMsg::FileHovered(
+        doc_win.id,
+    )));
+    assert!(app.file_drop_overlay_for(doc_win.id).is_some());
+    assert!(app.file_drop_overlay_for(main_id).is_none());
+    let _ = app.update_root(Message::DocumentFile(DocumentFileMsg::FilesHoveredLeft(
+        doc_win.id,
+    )));
+    assert!(app.file_drop_overlay_for(doc_win.id).is_none());
+
+    let _ = app.update_root(Message::Tab(TabMsg::Reattach {
+        tab_id: second_id,
+        insert_before: Some(first_idx),
+    }));
+    assert!(!app.is_tab_detached(second_id));
+    assert!(!is_document_window(doc_win.id));
+    assert!(app.windows.os_windows.is_empty());
+    assert_eq!(app.tabs[app.active_tab].id, second_id);
+    assert_eq!(app.tabs[app.main_window_tab_index()].id, second_id);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn closing_detached_document_window_closes_clean_tab() {
+    use crate::ui::messages::WindowMsg;
+    let mut app = OpenCADStudio::new_for_test();
+    let main_id = iced::window::Id::unique();
+    app.windows.main_window = Some(main_id);
+
+    let _ = app.update_root(Message::Tab(TabMsg::New));
+    let _ = app.update_root(Message::Tab(TabMsg::New));
+    let tab_id = app.tabs[app.active_tab].id;
+
+    let _ = app.update_root(Message::Tab(TabMsg::Detach(tab_id)));
+    let doc_win = app
+        .doc_window_id(tab_id)
+        .expect("detached document window opened");
+
+    let _ = app.update_root(Message::Window(WindowMsg::CloseRequested(doc_win)));
+    assert!(!app.tabs.iter().any(|t| t.id == tab_id));
+    assert!(!app.is_tab_detached(tab_id));
+    assert!(app.doc_window_id(tab_id).is_none());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn wayland_drag_reattaches_detached_document_tab_on_tab_bar_drop() {
+    use crate::ui::messages::WindowMsg;
+    let mut app = OpenCADStudio::new_for_test();
+    let main_id = iced::window::Id::unique();
+    app.windows.main_window = Some(main_id);
+    app.windows.wayland_toplevel_drag = true;
+
+    let _ = app.update_root(Message::Tab(TabMsg::New));
+    let _ = app.update_root(Message::Tab(TabMsg::New));
+    let tab_id = app.tabs[app.active_tab].id;
+
+    let _ = app.update_root(Message::Tab(TabMsg::Detach(tab_id)));
+    assert!(app.is_tab_detached(tab_id));
+    app.windows.wayland_active_drag_tab = Some(tab_id);
+
+    let _ = app.update_root(Message::Window(WindowMsg::DragEntered {
+        window: main_id,
+        mime_types: vec![TAB_DRAG_MIME.to_string()],
+        position: Point::new(120.0, 90.0),
+    }));
+    assert!(app.windows.tab_bar_drop_hover.is_some());
+
+    let _ = app.update_root(Message::Window(WindowMsg::DragDropped {
+        window: main_id,
+        mime: TAB_DRAG_MIME.to_string(),
+        data: encode_tab_drag(tab_id),
+        position: Point::new(120.0, 90.0),
+    }));
+    assert!(!app.is_tab_detached(tab_id));
+    assert!(app.windows.tab_bar_drop_hover.is_none());
+    assert!(app.doc_window_id(tab_id).is_none());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn switching_between_detached_and_main_window_cancels_active_command() {
+    use crate::ui::messages::ViewportMsg;
+    let mut app = OpenCADStudio::new_for_test();
+    let main_id = iced::window::Id::unique();
+    app.windows.main_window = Some(main_id);
+
+    let _ = app.update_root(Message::Tab(TabMsg::New));
+    let _ = app.update_root(Message::Tab(TabMsg::New));
+    let drawing_indices: Vec<usize> = app
+        .tabs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| (!t.is_start).then_some(i))
+        .collect();
+    let first_idx = drawing_indices[0];
+    let second_idx = drawing_indices[1];
+    let first_id = app.tabs[first_idx].id;
+    let second_id = app.tabs[second_idx].id;
+
+    // Detach the second drawing into its own window.
+    let _ = app.update_root(Message::Tab(TabMsg::Detach(second_id)));
+    assert_eq!(app.tabs[app.active_tab].id, second_id);
+
+    // Start CIRCLE in the detached drawing window.
+    let _ = app.update_root(Message::Command("CIRCLE".to_string()));
+    assert_eq!(
+        app.tabs[second_idx].active_cmd.as_ref().map(|c| c.name()),
+        Some("CIRCLE")
+    );
+
+    // Click into the main window's drawing and start DIMLINEAR.
+    let _ = app.update_root(Message::DocWindow(
+        first_id,
+        Box::new(Message::Viewport(ViewportMsg::LeftPress)),
+    ));
+    assert_eq!(app.tabs[app.active_tab].id, first_id);
+    // CIRCLE on the detached drawing must have been cancelled cleanly.
+    assert!(app.tabs[second_idx].active_cmd.is_none());
+    assert!(app.tabs[second_idx].dyn_fields.is_empty());
+
+    let _ = app.update_root(Message::Command("DIMLINEAR".to_string()));
+    assert_eq!(
+        app.tabs[first_idx].active_cmd.as_ref().map(|c| c.name()),
+        Some("DIMLINEAR")
+    );
+
+    // Focusing back to the detached window cancels DIMLINEAR on the main drawing.
+    let doc_win = app.doc_window_id(second_id).expect("doc window");
+    let _ = app.update_root(Message::SpaceMouse(SpaceMouseMsg::Focus(doc_win, true)));
+    assert_eq!(app.tabs[app.active_tab].id, second_id);
+    assert!(app.tabs[first_idx].active_cmd.is_none());
+    assert!(app.tabs[first_idx].dyn_fields.is_empty());
+    unregister_document_window(doc_win);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn detached_window_viewport_moves_are_coalesced_not_flushed() {
+    use crate::ui::messages::ViewportMsg;
+    let mut app = OpenCADStudio::new_for_test();
+    let main_id = iced::window::Id::unique();
+    app.windows.main_window = Some(main_id);
+
+    let _ = app.update_root(Message::Tab(TabMsg::New));
+    let tab_id = app.tabs[app.active_tab].id;
+    let _ = app.update_root(Message::Tab(TabMsg::Detach(tab_id)));
+
+    // Simulate an active coalescing gate (as on a dense drawing).
+    app.pointer_pulses.move_pass_due =
+        Some(iced::time::Instant::now() + std::time::Duration::from_secs(10));
+    let _ = app.update_root(Message::DocWindow(
+        tab_id,
+        Box::new(Message::Viewport(ViewportMsg::Move(Point::new(10.0, 10.0)))),
+    ));
+    assert_eq!(
+        app.pointer_pulses.move_owed,
+        Some((Point::new(10.0, 10.0), app.active_tab))
+    );
+    assert_eq!(app.pointer_pulses.move_withheld, 1);
+
+    // A second wrapped ViewportMove must supersede move_owed rather than
+    // flushing the first move synchronously.
+    let _ = app.update_root(Message::DocWindow(
+        tab_id,
+        Box::new(Message::Viewport(ViewportMsg::Move(Point::new(20.0, 25.0)))),
+    ));
+    assert_eq!(
+        app.pointer_pulses.move_owed,
+        Some((Point::new(20.0, 25.0), app.active_tab))
+    );
+    assert_eq!(app.pointer_pulses.move_withheld, 2);
+    if let Some(doc_win) = app.doc_window_id(tab_id) {
+        unregister_document_window(doc_win);
+    }
+}

@@ -13,6 +13,7 @@ pub mod edit_lock;
 // inside is wasm-only.
 pub mod brep_build;
 pub use crate::catalog::crs;
+pub mod drawing_servers;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod dsd;
 pub mod fbx;
@@ -88,7 +89,7 @@ use document::{Document, DwgWriter, DxfWriter};
 #[cfg(not(target_arch = "wasm32"))]
 use document::{DxfReader, DxfReaderConfiguration};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU16, AtomicU32, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU8, Ordering};
 use std::sync::Arc;
 
 // Phase encoding for OpenProgress.phase atomic. Updated from the background
@@ -98,6 +99,9 @@ pub const OPEN_PHASE_PARSING: u8 = 1;
 pub const OPEN_PHASE_XREF: u8 = 2;
 pub const OPEN_PHASE_CACHING: u8 = 3;
 pub const OPEN_PHASE_FINALIZING: u8 = 4;
+
+/// Normalized line endpoints for the open overlay's IFC preview.
+pub type SavedIfcPreview = Box<[[[f32; 2]; 2]]>;
 
 /// Thread-safe state shared by the native loader and the open overlay.
 ///
@@ -110,6 +114,11 @@ pub struct OpenProgressState {
     pub basis_points: AtomicU16,
     pub completed: AtomicU32,
     pub total: AtomicU32,
+    pub saved_ifc_preview: std::sync::OnceLock<SavedIfcPreview>,
+    /// Whether the open may show the drawing before its heavy solids are
+    /// meshed, leaving them to a background job (an interactive open; a
+    /// script or an automation open waits for the whole drawing).
+    pub defer_solids: AtomicBool,
 }
 
 impl OpenProgressState {
@@ -119,6 +128,8 @@ impl OpenProgressState {
             basis_points: AtomicU16::new(0),
             completed: AtomicU32::new(0),
             total: AtomicU32::new(1),
+            saved_ifc_preview: std::sync::OnceLock::new(),
+            defer_solids: AtomicBool::new(false),
         }
     }
 
@@ -381,7 +392,9 @@ async fn parse_web_document(name: &str, bytes: &[u8]) -> Result<Document, String
         fix_dxf_attribute_insertion(&mut doc);
     }
     fix_viewport_status_flags(&mut doc);
+    fix_empty_layout_viewport_lists(&mut doc);
     fix_double_placed_dimension_pictures(&mut doc);
+    crate::entities::table::restore_table_text_heights(&mut doc);
     fix_current_style_names(&mut doc);
     Ok(doc)
 }
@@ -479,7 +492,9 @@ pub fn load_bytes(name: &str, bytes: Vec<u8>) -> Result<Document, String> {
                 .read()
                 .map_err(|e| ocs_save::dwg_read_error_message(&e, file_len))?;
             fix_viewport_status_flags(&mut doc);
+            fix_empty_layout_viewport_lists(&mut doc);
             fix_double_placed_dimension_pictures(&mut doc);
+            crate::entities::table::restore_table_text_heights(&mut doc);
             fix_current_style_names(&mut doc);
             crate::entities::field::local_header_dates(&mut doc);
             Ok(doc)
@@ -493,6 +508,7 @@ pub fn load_bytes(name: &str, bytes: Vec<u8>) -> Result<Document, String> {
             fix_dxf_attribute_insertion(&mut doc);
             fix_viewport_status_flags(&mut doc);
             fix_double_placed_dimension_pictures(&mut doc);
+            crate::entities::table::restore_table_text_heights(&mut doc);
             fix_current_style_names(&mut doc);
             crate::entities::field::local_header_dates(&mut doc);
             Ok(doc)
@@ -550,14 +566,15 @@ pub fn sniff_dwg_or_dxf(path: &Path) -> String {
 pub fn sniff_dwg_or_dxf_bytes(bytes: &[u8]) -> &'static str {
     if bytes.starts_with(b"AC10") {
         "dwg"
-    } else if bytes.starts_with(&[0x28, 0xB5, 0x2F, 0xFD])
+    } else if bytes.starts_with(b"\xa3\x00\x6bIFCCAD-CBOR")
+        || bytes.starts_with(&[0x28, 0xB5, 0x2F, 0xFD])
         || bytes
             .strip_prefix(b"\xEF\xBB\xBF")
             .unwrap_or(bytes)
             .trim_ascii_start()
             .starts_with(b"{")
     {
-        // IFCCAD: IFCX JSON, or one Zstd frame around its CBOR envelope.
+        // IFCCAD JSON, plain CBOR or a framed CBOR envelope.
         "ifccad"
     } else {
         "dxf"
@@ -827,7 +844,9 @@ pub fn finalize_loaded_outcome(
         fix_dxf_attribute_insertion(doc);
     }
     fix_viewport_status_flags(doc);
+    fix_empty_layout_viewport_lists(doc);
     fix_double_placed_dimension_pictures(doc);
+    crate::entities::table::restore_table_text_heights(doc);
     fix_current_style_names(doc);
     crate::entities::field::local_header_dates(doc);
     resolve_raster_image_paths(doc, path.parent());
@@ -1112,6 +1131,45 @@ pub fn normalize_block_origins(doc: &mut Document) {
         if let Some(record) = doc.block_records.get_mut(&name) {
             record.base_point = Vector3::ZERO;
         }
+        shift_reference_clips(doc, &name, offset);
+    }
+}
+
+/// An XCLIP boundary ends in its block's coordinates, so it follows the
+/// block's contents when they move to a zero origin (#5201).
+fn shift_reference_clips(doc: &mut Document, block: &str, offset: document::types::Vector3) {
+    use document::objects::ObjectType;
+    let entry = |doc: &Document, dict: document::types::Handle, key: &str| {
+        let entries = match doc.objects.get(&dict)? {
+            ObjectType::Dictionary(d) => &d.entries,
+            ObjectType::DictionaryWithDefault(d) => &d.entries,
+            _ => return None,
+        };
+        entries
+            .iter()
+            .find(|(k, _)| k.trim().eq_ignore_ascii_case(key))
+            .map(|(_, h)| *h)
+    };
+    let filters: Vec<_> = doc
+        .entities()
+        .filter_map(|entity| match entity {
+            document::EntityType::Insert(insert)
+                if insert.block_name.eq_ignore_ascii_case(block) =>
+            {
+                let xdict = insert.common.xdictionary_handle.filter(|h| !h.is_null())?;
+                let filter = entry(doc, xdict, "ACAD_FILTER")?;
+                entry(doc, filter, "SPATIAL")
+            }
+            _ => None,
+        })
+        .collect();
+    for handle in filters {
+        if let Some(ObjectType::SpatialFilter(filter)) = doc.objects.get_mut(&handle) {
+            let m = &mut filter.inverse_block_transform.m;
+            m[0][3] += offset.x;
+            m[1][3] += offset.y;
+            m[2][3] += offset.z;
+        }
     }
 }
 
@@ -1220,7 +1278,9 @@ fn resolve_raster_image_paths(doc: &mut Document, base_dir: Option<&Path>) {
     // next to its PDF finds it even when the stored relative path is stale.
     for o in doc.objects.values_mut() {
         if let ObjectType::UnderlayDefinition(def) = o {
-            if def.file_path.trim().is_empty() {
+            // A path on a server that is not allowed stays as it is: a file of
+            // the same name beside the drawing must not replace it.
+            if def.file_path.trim().is_empty() || !crate::servers::allowed(&def.file_path) {
                 continue;
             }
             if let Some(resolved) = resolve_image_file(&def.file_path, base_dir) {
@@ -1571,6 +1631,28 @@ impl MTextTargetLoss {
     }
 }
 
+/// The warning for review notes when `ext` at `version` has no multiline
+/// attribute, which is only DXF R14: the writer then keeps each conversation as a single-line
+/// attribute, its line breaks as paragraph codes, which other programs show
+/// on one line. DWG keeps them at every version (before 2018 as one
+/// attribute per line plus an `ACAD_MLATT` record, as other programs
+/// down-save them), DXF from 2000. Pinned by `review_note_save_loss_tests`.
+pub fn review_note_losses_on_save(
+    doc: &document::Document,
+    ext: &str,
+    version: document::DxfVersion,
+) -> Option<String> {
+    if ext != "dxf" || version >= document::DxfVersion::AC1015 {
+        return None;
+    }
+    let (_, block) = ocs_session::review_notes::note_block(doc)?;
+    let count = doc
+        .entities()
+        .filter(|e| matches!(e, document::EntityType::Insert(i) if i.block_name.eq_ignore_ascii_case(&block)))
+        .count();
+    (count > 0).then(|| crate::tr!("review-note-dialog", "save-loss", count = count.to_string()))
+}
+
 /// How many MTEXT objects, in any space or block definition, would lose each
 /// [`MTextTargetLoss`] when written as a `target_version` DWG or DXF.
 pub fn mtext_losses_on_save(
@@ -1633,6 +1715,8 @@ impl From<String> for OpenAttemptFailure {
 
 #[cfg(test)]
 mod mtext_save_loss_tests;
+#[cfg(test)]
+mod review_note_save_loss_tests;
 
 mod backup;
 pub use backup::{backup_folder, set_backup_folder, write_backup};
@@ -2177,24 +2261,41 @@ pub async fn pick_plot_style() -> Result<Option<plot_style::PickedPlotStyle>, St
 /// against the returned name-only path (there is no filesystem behind it),
 /// mirroring the PDF-underlay pick; decoding then comes from those bytes, and
 /// the entity the IMAGE command commits resolves through the same registry.
+macro_rules! pick_image_handle {
+    ($extensions:expr) => {
+        crate::sys::file_dialog()
+            .set_title(crate::t!("Select Image File").as_ref())
+            .add_filter(crate::t!("Images").as_ref(), $extensions)
+            .add_filter(crate::t!("PNG").as_ref(), &["png"])
+            .add_filter(crate::t!("JPEG").as_ref(), &["jpg", "jpeg"])
+            .add_filter(crate::t!("All Files").as_ref(), &["*"])
+            .pick_file()
+            .await
+            .ok_or_else(|| "Cancelled".to_string())?
+    };
+}
+
+const IMAGE_PICK_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "bmp", "tiff", "tif", "webp", "gif", "jp2",
+];
+
+const EMBED_IMAGE_PICK_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "bmp", "tiff", "tif", "jp2"];
+
+/// Pick an image file path for IMAGE/IMAGEATTACH without decoding on the
+/// executor thread (native decodes on a worker thread via `background_task`).
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn pick_image_path() -> Result<PathBuf, String> {
+    let handle = pick_image_handle!(IMAGE_PICK_EXTENSIONS);
+    Ok(crate::sys::handle_path(&handle))
+}
+
 /// Native decodes straight from the picked file.
 ///
 /// The filter names exactly the formats the `image` crate features build
 /// (Cargo.toml) — png/jpeg/bmp/tiff/webp/gif — plus the hooked JPEG 2000
 /// (`.jp2`), and `io::web_drop` accepts the same set for drops.
 pub async fn pick_image_file() -> Result<(PathBuf, u32, u32), String> {
-    let handle = crate::sys::file_dialog()
-        .set_title(crate::t!("Select Image File").as_ref())
-        .add_filter(
-            crate::t!("Images").as_ref(),
-            &["png", "jpg", "jpeg", "bmp", "tiff", "tif", "webp", "gif", "jp2"],
-        )
-        .add_filter(crate::t!("PNG").as_ref(), &["png"])
-        .add_filter(crate::t!("JPEG").as_ref(), &["jpg", "jpeg"])
-        .add_filter(crate::t!("All Files").as_ref(), &["*"])
-        .pick_file()
-        .await
-        .ok_or_else(|| "Cancelled".to_string())?;
+    let handle = pick_image_handle!(IMAGE_PICK_EXTENSIONS);
     let path = crate::sys::handle_path(&handle);
     // Web only: the name-only path has nothing behind it, so the bytes go
     // into the registry. Native decodes from the file itself, so an edited
@@ -2273,21 +2374,18 @@ pub async fn pick_insert_object() -> Result<ole_embed::EmbeddedImage, String> {
     rx.await.map_err(|_| "Cancelled".to_string())?
 }
 
+/// Pick an image file path for IMAGEEMBED without reading or decoding on the
+/// executor thread (native reads/decodes on a worker thread).
+#[cfg(not(target_arch = "wasm32"))]
+pub async fn pick_embedded_image_path() -> Result<PathBuf, String> {
+    let handle = pick_image_handle!(EMBED_IMAGE_PICK_EXTENSIONS);
+    Ok(crate::sys::handle_path(&handle))
+}
+
 /// Pick an image file and prepare it for embedding (IMAGEEMBED). The bytes
 /// are read before returning so the OLE2FRAME payload is ready to place.
 pub async fn pick_embedded_image_file() -> Result<ole_embed::EmbeddedImage, String> {
-    let handle = crate::sys::file_dialog()
-        .set_title(crate::t!("Select Image File").as_ref())
-        .add_filter(
-            crate::t!("Images").as_ref(),
-            &["png", "jpg", "jpeg", "bmp", "tiff", "tif", "jp2"],
-        )
-        .add_filter(crate::t!("PNG").as_ref(), &["png"])
-        .add_filter(crate::t!("JPEG").as_ref(), &["jpg", "jpeg"])
-        .add_filter(crate::t!("All Files").as_ref(), &["*"])
-        .pick_file()
-        .await
-        .ok_or_else(|| "Cancelled".to_string())?;
+    let handle = pick_image_handle!(EMBED_IMAGE_PICK_EXTENSIONS);
     let name = handle.file_name();
     let bytes = handle.read().await;
     ole_embed::EmbeddedImage::from_bytes(name, bytes)
@@ -2451,9 +2549,21 @@ where
         ocs_save::prune_unwritable_dwg_records(&mut doc, version);
     }
     let result = match ext.as_str() {
-        "dxf" => DxfWriter::new(&doc)
-            .write_to_file(&temp_path)
-            .map_err(|e| SaveFailure::other(e.to_string())),
+        "dxf" => {
+            let options = take_dxf_save_options(path);
+            if !options.preview {
+                doc.preview = None;
+            }
+            let mut writer = DxfWriter::new(&doc);
+            if options.version == Some(document::DxfVersion::AC1009) {
+                writer = writer.with_version(document::DxfVersion::AC1009);
+            }
+            if let Some(places) = options.precision {
+                writer = writer.with_precision(places);
+            }
+            writer.set_binary(options.binary);
+            writer.write_to_file(&temp_path).map_err(|e| SaveFailure::other(e.to_string()))
+        }
         other => match ocs_save::external_format(other) {
             Some(format) => {
                 ocs_save::write_external_for_edit(&doc, format, allow_loss, ifccad_session)
@@ -2736,6 +2846,60 @@ pub fn write_file_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     commit_atomic_temp(&temp_path, path)
 }
 
+/// The options of a DXF save asked on the command line (DXFOUT, SAVEAS):
+/// the decimal places of its real values, binary output, the DXF version
+/// and whether the preview image is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DxfSaveOptions {
+    pub precision: Option<u8>,
+    pub binary: bool,
+    pub version: Option<document::DxfVersion>,
+    pub preview: bool,
+}
+
+impl Default for DxfSaveOptions {
+    fn default() -> Self {
+        Self { precision: None, binary: false, version: None, preview: true }
+    }
+}
+
+impl DxfSaveOptions {
+    /// From the command line's answers: `{"precision", "binary", "version",
+    /// "preview"}`, each optional.
+    pub fn from_json(value: &serde_json::Value) -> Self {
+        Self {
+            // 16, the most, keeps every value as it is.
+            precision: value["precision"].as_u64().filter(|p| *p < 16).map(|p| p as u8),
+            binary: value["binary"].as_bool().unwrap_or(false),
+            version: value["version"].as_str().and_then(|v| match v {
+                "R12" => Some(document::DxfVersion::AC1009),
+                other => parse_target_version(other).ok(),
+            }),
+            preview: value["preview"].as_bool().unwrap_or(true),
+        }
+    }
+}
+
+// ponytail: options handed to the save of one path through a global, as the
+// save runs on a worker behind several layers; a field on the save request
+// if more callers need them.
+static DXF_SAVE_OPTIONS: std::sync::Mutex<Vec<(PathBuf, DxfSaveOptions)>> = std::sync::Mutex::new(Vec::new());
+
+/// Write the next DXF save to `path` with `options`.
+pub fn set_dxf_save_options(path: &Path, options: DxfSaveOptions) {
+    let mut pending = DXF_SAVE_OPTIONS.lock().unwrap_or_else(|e| e.into_inner());
+    pending.retain(|(p, _)| p != path);
+    pending.push((path.to_path_buf(), options));
+}
+
+fn take_dxf_save_options(path: &Path) -> DxfSaveOptions {
+    let mut pending = DXF_SAVE_OPTIONS.lock().unwrap_or_else(|e| e.into_inner());
+    match pending.iter().position(|(p, _)| p == path) {
+        Some(at) => pending.remove(at).1,
+        None => DxfSaveOptions::default(),
+    }
+}
+
 /// The version a save actually writes. A drawing read from a release the
 /// reader does not name (an AC1002..AC1006 DXF, as TQS and other old
 /// exporters still write) carries `DxfVersion::Unknown`; written as is, the
@@ -3011,6 +3175,37 @@ fn sync_justified_text_insertion(doc: &mut Document) {
     }
 }
 
+/// The font each text style of `doc` resolves to, read from the document
+/// itself. The per-thread style fonts the editor seeds are not there on a
+/// loader or save worker thread, where every style would measure with the
+/// fallback font.
+struct StyleFonts(rustc_hash::FxHashMap<String, String>);
+
+impl StyleFonts {
+    fn of(doc: &Document) -> Self {
+        Self(
+            doc.text_styles
+                .iter()
+                .map(|style| {
+                    (
+                        style.name.to_ascii_lowercase(),
+                        crate::entities::text_support::resolve_text_style(&style.name, doc)
+                            .font_name,
+                    )
+                })
+                .collect(),
+        )
+    }
+
+    fn font(&self, style: &str) -> &str {
+        let key = match style.trim() {
+            "" => "standard".to_string(),
+            name => name.to_ascii_lowercase(),
+        };
+        self.0.get(&key).map_or("", String::as_str)
+    }
+}
+
 /// [`sync_justified_text_insertion`] for attributes: a justified ATTDEF or
 /// ATTRIB made here (by a command or a plugin) can keep the alignment point
 /// as its insertion point too. A DWG reader draws it from that point, so a
@@ -3026,23 +3221,8 @@ fn sync_justified_attribute_insertion(doc: &mut Document) {
         attribute_text_start_in_font, definition_text_start_in_font, insertion_is_derived,
     };
     use document::types::Vector3;
-    let fonts: rustc_hash::FxHashMap<String, String> = doc
-        .text_styles
-        .iter()
-        .map(|style| {
-            (
-                style.name.to_ascii_lowercase(),
-                crate::entities::text_support::resolve_text_style(&style.name, doc).font_name,
-            )
-        })
-        .collect();
-    let font = |style: &str| -> &str {
-        let key = match style.trim() {
-            "" => "standard".to_string(),
-            name => name.to_ascii_lowercase(),
-        };
-        fonts.get(&key).map_or("", String::as_str)
-    };
+    let fonts = StyleFonts::of(doc);
+    let font = |style: &str| fonts.font(style);
     let same = |a: Vector3, b: Vector3| (a - b).length() <= 1e-9 * (1.0 + b.length());
     // The text is laid out only when the insertion point is still the
     // alignment point; a drawing from another program skips it.
@@ -3530,6 +3710,43 @@ pub fn fix_viewport_status_flags(doc: &mut Document) {
     }
 }
 
+/// A DWG of release 2000 or older stores no list of a layout's viewports, so
+/// its layouts open with none listed, and the first viewport added to one
+/// (as `MVIEW` adds one) would head the list and be taken for its sheet.
+/// List the viewports each such layout's block holds, in the block's order,
+/// as reading a DXF does.
+pub fn fix_empty_layout_viewport_lists(doc: &mut Document) {
+    use document::objects::ObjectType;
+    let lists: Vec<(document::Handle, Vec<document::Handle>)> = doc
+        .objects
+        .iter()
+        .filter_map(|(handle, object)| {
+            let ObjectType::Layout(layout) = object else {
+                return None;
+            };
+            if !layout.viewports.is_empty() || layout.name.eq_ignore_ascii_case("Model") {
+                return None;
+            }
+            let block = doc
+                .block_records
+                .iter()
+                .find(|block| block.handle == layout.block_record)?;
+            let viewports: Vec<document::Handle> = block
+                .entity_handles
+                .iter()
+                .copied()
+                .filter(|entity| matches!(doc.get_entity(*entity), Some(EntityType::Viewport(_))))
+                .collect();
+            (!viewports.is_empty()).then_some((*handle, viewports))
+        })
+        .collect();
+    for (handle, viewports) in lists {
+        if let Some(ObjectType::Layout(layout)) = doc.objects.get_mut(&handle) {
+            layout.viewports = viewports;
+        }
+    }
+}
+
 /// Recover integer-valued AcDbPlotSettings fields that document can leave at
 /// their defaults when a DXF writer right-aligns the value with leading spaces.
 /// The raw pairs are preserved on Layout, so trim and parse those authoritative
@@ -3543,15 +3760,26 @@ pub fn fix_viewport_status_flags(doc: &mut Document) {
 /// (#2728).
 pub fn fix_dxf_attribute_insertion(doc: &mut Document) {
     use crate::entities::attribute::{
-        attribute_text_start, definition_text_start, insertion_is_derived,
+        attribute_text_start_in_font, definition_text_start_in_font, insertion_is_derived,
     };
-    let stale = |stored: document::types::Vector3, derived: document::types::Vector3| {
-        (stored - derived).length() > 1e-9 * (1.0 + derived.length())
+    // Measured with the fonts the drawing's styles name: the loader runs on
+    // a thread the editor never seeded, and the fallback font moved every
+    // justified attribute of a drawing (#5267).
+    let fonts = StyleFonts::of(doc);
+    // A point within a thousandth of the text height is the same point,
+    // measured in another program's arithmetic: it stays as stored.
+    let stale = |stored: document::types::Vector3,
+                 derived: document::types::Vector3,
+                 height: f64| {
+        (stored - derived).length() > 1e-3 * height.abs() + 1e-9 * (1.0 + derived.length())
     };
     let attribute_start = |a: &document::entities::AttributeEntity| {
         insertion_is_derived(a.horizontal_alignment, a.vertical_alignment, a.is_multiline)
-            .then(|| attribute_text_start(a))
-            .filter(|start| stale(a.insertion_point, *start))
+            .then(|| attribute_text_start_in_font(a, fonts.font(&a.text_style)))
+            .filter(|start| stale(a.insertion_point, *start, a.height))
+    };
+    let definition_text_start = |a: &document::entities::AttributeDefinition| {
+        definition_text_start_in_font(a, fonts.font(&a.text_style))
     };
     // Only what changes is written back: an entity taken mutably loses the
     // record it was read from.
@@ -3560,7 +3788,7 @@ pub fn fix_dxf_attribute_insertion(doc: &mut Document) {
         .filter(|e| match e {
             EntityType::AttributeDefinition(a) => {
                 insertion_is_derived(a.horizontal_alignment, a.vertical_alignment, a.is_multiline)
-                    && stale(a.insertion_point, definition_text_start(a))
+                    && stale(a.insertion_point, definition_text_start(a), a.height)
             }
             EntityType::AttributeEntity(a) => attribute_start(a).is_some(),
             EntityType::Insert(insert) => insert

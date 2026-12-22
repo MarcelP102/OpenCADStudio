@@ -155,6 +155,7 @@ inventory::submit!(crate::command::CommandStart {
     start: || Box::new(WorkspacePrompt {
         stage: Stage::Option
     }),
+    internal: false,
 });
 
 /// `"a b" "c"` or `a`: the names, quotes taken off.

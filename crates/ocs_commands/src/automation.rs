@@ -86,6 +86,11 @@ pub const ACTION_NAMES: &[&str] = &[
     "plugin_search",
     "keytips",
     "dialog_ok",
+    // The IFC plan settings: storey, height and depth.
+    "ifc_plan",
+    // What a native dialog shows: `dialog=<name from state>` (the front-most
+    // one when left out); its texts and text fields with their bounds.
+    "dialog_inspect",
     "dialog_answer",
     // The attribute form's page steppers: `page=next|previous`.
     "dialog_page",

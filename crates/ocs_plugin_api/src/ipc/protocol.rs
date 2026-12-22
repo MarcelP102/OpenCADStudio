@@ -196,6 +196,31 @@ pub enum HostRequest {
         id: String,
         handles: Vec<Handle>,
     },
+    /// V66 (additive): size and georeference of the raster at `path`, from
+    /// the plugin's region decoder (`BuiltinPlugin::region_info`). The
+    /// runner answers with [`HostResponse::RegionInfo`]. Sent only to plugins
+    /// declaring v66, and only for an extension listed in the
+    /// `region_decoders` key of their declarations.
+    RegionInfo { path: String },
+    /// V66 (additive): the source pixels `rect` (`[x, y, w, h]`) of `path`
+    /// resampled to `out`, from `BuiltinPlugin::decode_region`. `pixels` is
+    /// a file of exactly `out.0 × out.1 × 4` bytes the host created; the
+    /// runner maps it and writes the RGBA rows there, top row first, and
+    /// answers [`HostResponse::Bool`] `true`, or [`HostResponse::Error`].
+    /// Sent only to plugins declaring v66.
+    DecodeRegion {
+        path: String,
+        rect: [u32; 4],
+        out: (u32, u32),
+        pixels: String,
+    },
+    /// V71 (additive): the point an interactive step's ortho and polar
+    /// tracking measure from (`InteractiveCommand::drafting_base`). The
+    /// runner answers with [`HostResponse::DraftingBase`]; sent only to
+    /// plugins declaring v71.
+    GetDraftingBase {
+        command_id: u64,
+    },
 }
 
 /// Responses the plugin runner sends back for `HostRequest`.
@@ -230,6 +255,10 @@ pub enum HostResponse {
     /// V47 (additive): answer to [`HostRequest::GetDeclarations`]: the JSON
     /// text of the plugin's declarations, or `None`.
     Declarations(Option<String>),
+    /// V66 (additive): answer to [`HostRequest::RegionInfo`].
+    RegionInfo(Option<crate::host::RegionRasterInfo>),
+    /// V71 (additive): answer to [`HostRequest::GetDraftingBase`].
+    DraftingBase(Option<[f64; 3]>),
 }
 
 /// Requests the plugin runner sends to the host.
@@ -562,6 +591,40 @@ pub enum PluginRequest {
     SetPluginGripsRef {
         grips: Vec<crate::host::PluginGripDecl>,
     },
+    /// v65 (additive; appended at the tail): load the first page of every
+    /// host-paged table of the owner's panel `panel_id` again, from the
+    /// drawing's state now, as its registration loaded it. Nothing else of
+    /// the panel changes. Answered with [`PluginResponse::Bool`]: whether the
+    /// host holds the panel for the caller. A host predating the tag answers
+    /// nothing a plugin reads, so a plugin that sends it declares v65.
+    RefreshPanelTable {
+        panel_id: String,
+    },
+    /// v67 (additive; appended at the tail): `HostApi::plot_media_names`,
+    /// answered with [`PluginResponse::PlotMediaNames`]. A host predating the
+    /// tag answers nothing a plugin reads, so a plugin that sends it declares
+    /// v67.
+    PlotMediaNames {
+        device: String,
+    },
+    /// v70 (additive; appended at the tail): the custom-grip batch whose
+    /// grips each name the point the drag's drafting aids measure from
+    /// ([`crate::host::PluginGripBased`]; answered with the existing
+    /// [`PluginResponse::SetPluginGripsResult`]). The v11
+    /// [`PluginRequest::SetPluginGrips`] keeps its exact payload. A peer that
+    /// predates the tag never decodes it, so a plugin that sends it declares
+    /// v70.
+    SetPluginGripsBased {
+        grips: Vec<crate::host::PluginGripBased>,
+    },
+    /// v81 (additive; appended at the tail): `HostApi::set_draw_order`,
+    /// answered with [`PluginResponse::SetDrawOrderResult`]. A peer that
+    /// predates the tag never decodes it, so a plugin that sends it declares
+    /// v81.
+    SetDrawOrder {
+        handles: Vec<Handle>,
+        placement: crate::host::DrawOrderPlacement,
+    },
 }
 
 /// Responses the host sends back for `PluginRequest`.
@@ -692,6 +755,11 @@ pub enum PluginResponse {
     /// V47 (additive): the verdict of an `OpInvoke`, one entry per judged
     /// item ([`crate::ops::OpResponse`]).
     OpResult(Box<crate::ops::OpResponse>),
+    /// v67 (additive): the paper sizes of a plot device, or why they were
+    /// not listed.
+    PlotMediaNames(Result<Vec<String>, String>),
+    /// v81 (additive): the verdict of a `SetDrawOrder`.
+    SetDrawOrderResult(Result<(), String>),
 }
 
 /// Messages sent from the host to the plugin runner.
@@ -846,6 +914,18 @@ mod tests {
         assert_eq!(
             discriminant(&InteractiveInputKind::Number(crate::host::NumberKind::Real)),
             3
+        );
+    }
+
+    #[test]
+    fn drafting_base_request_and_answer_append_without_shifting() {
+        assert_eq!(
+            discriminant_of(&HostRequest::GetDraftingBase { command_id: 1 }),
+            27
+        );
+        assert_eq!(
+            discriminant_of(&HostResponse::DraftingBase(Some([1.0, 2.0, 0.0]))),
+            18
         );
     }
 

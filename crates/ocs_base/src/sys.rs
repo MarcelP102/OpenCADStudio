@@ -3,10 +3,26 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 pub mod crash_log;
+pub mod clipboard_dwg;
 pub mod clipboard_link;
 pub mod clipboard_svg;
 pub mod startup_times;
 pub mod ui_font;
+
+/// The wall clock. `SystemTime::now` panics on wasm32-unknown-unknown
+/// ("time not implemented on this platform"), so the web build reads the
+/// browser's clock instead.
+pub fn now() -> std::time::SystemTime {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let millis = js_sys::Date::now().max(0.0);
+        std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64(millis / 1000.0)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        std::time::SystemTime::now()
+    }
+}
 
 /// Where the pointer is on the screen, asked of the system itself: in
 /// physical pixels on X11 (also XWayland) and Windows, in points on macOS
@@ -88,12 +104,23 @@ pub fn screen_cursor() -> Option<iced::Point> {
 /// set where it is on the screen.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn winit_uses_wayland() -> bool {
-    cfg!(all(
+    if !cfg!(all(
         unix,
         not(target_os = "macos"),
         not(target_arch = "wasm32")
-    )) && (std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty())
-        || std::env::var_os("WAYLAND_SOCKET").is_some_and(|v| !v.is_empty()))
+    )) {
+        return false;
+    }
+    if let Some(backend) = std::env::var_os("WINIT_UNIX_BACKEND") {
+        if backend.eq_ignore_ascii_case("x11") {
+            return false;
+        }
+        if backend.eq_ignore_ascii_case("wayland") {
+            return true;
+        }
+    }
+    std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty())
+        || std::env::var_os("WAYLAND_SOCKET").is_some_and(|v| !v.is_empty())
 }
 
 /// Drawing hyperlinks may open web pages, never local files or custom handlers.
@@ -741,6 +768,7 @@ pub fn handle_path(h: &rfd::FileHandle) -> std::path::PathBuf {
     // Every dialog result funnels through here — remember its folder so the
     // next dialog opens where the user left off.
     crate::config::remember_dialog_dir(&p);
+    crate::servers::allow_chosen(&p);
     p
 }
 

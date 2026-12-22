@@ -408,6 +408,8 @@ impl OpenCADStudio {
                     }
                 }
             }
+            let members: Vec<Handle> = changes.iter().map(|&(handle, _)| handle).collect();
+            crate::scene::clipboard::kernel::reseed_pasted_fills(&mut self.tabs[i].scene, &members);
             if !new_blocks.is_empty() || !changes.is_empty() {
                 self.tabs[i]
                     .scene
@@ -467,6 +469,12 @@ impl OpenCADStudio {
             }
             None => PasteSpace::Model,
         };
+        // The paste matches the scales the pasted objects keep by name and
+        // adds the ones this drawing lacks: a drawing that owns none gets its
+        // standard set first, not a list of just those.
+        if deps.keeps_annotation_scales() {
+            self.tabs[i].scene.ensure_real_scale_list();
+        }
         let first_new_handle = self.tabs[i].scene.session.document.next_handle();
         let block_records_before = self.tabs[i].scene.session.document.block_records.len();
         let (by_index, handle_map) = paste_entities_kernel(
@@ -535,6 +543,11 @@ impl OpenCADStudio {
             return out;
         }
         let captures = self.copied.clipboard_deps.ext_objects.clone();
+        // As for PASTECLIP: a drawing that owns no scales gets its standard
+        // set before the pasted objects' scales are matched by name.
+        if self.copied.clipboard_deps.keeps_annotation_scales() {
+            self.tabs[i].scene.ensure_real_scale_list();
+        }
         let doc = &mut self.tabs[i].scene.session.document;
         let records = block_record_map(doc, &self.copied.clipboard_deps.blocks);
         for cap in &captures {

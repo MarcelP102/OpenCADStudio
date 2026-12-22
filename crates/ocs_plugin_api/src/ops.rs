@@ -113,6 +113,51 @@ pub const OP_PAGE: &str = "entity.page@1";
 /// drawing's revision.
 pub const OP_RESOLVE: &str = "entity.resolve@1";
 
+/// The read op that pages the boundary of one solid or surface (API v82):
+/// its faces with their surfaces, and its edges with the faces they join.
+/// Each item names a handle, a `collection` (`"faces"` or `"edges"`),
+/// optionally a `range` (`{"first":0,"limit":200}`, at most
+/// [`SOLID_BOUNDARY_MAX_LIMIT`] rows), the expected drawing revision, and the
+/// caller's read grant.
+///
+/// The answer is `{rev, faces, edges, rows, next}`: the number of faces and
+/// of edges, the rows of the page, and the first row of the next page
+/// (`null` after the last). A page ends early when the next row would not
+/// fit one answer, so a caller follows `next`. A row's `index` holds while
+/// the solid is unchanged: a next page names the first page's `rev` as
+/// `expected_rev`. Lengths are in drawing units, angles in radians; every
+/// direction is a unit vector.
+///
+/// A face row is `{index, surface, loops}`; `loops` counts the edges of each
+/// loop round the face. Its surface, by `kind`:
+///
+/// - `plane`: `origin`, `normal` (out of the material);
+/// - `cylinder`: `origin`, `axis`, `radius`, `convex`;
+/// - `cone`: `origin`, `axis`, `radius`, `half_angle`, `convex`; at distance
+///   `v` along the axis its radius is `radius + v * tan(half_angle)`;
+/// - `sphere`: `center`, `radius`, `convex`;
+/// - `torus`: `center`, `axis`, `major_radius`, `minor_radius`, `convex`;
+/// - `other`: a surface given by none of these.
+///
+/// `convex` says that the material lies on the inner side, as on a shaft and
+/// the outside of a bend, not as in a hole and the inside of a bend.
+///
+/// An edge row is `{index, curve, start, end, uses}`. A use is `{face, loop,
+/// position, forward}`: where the edge sits in that face's loops, and whether
+/// the loop runs from `start` to `end`. Two uses on two faces make the faces
+/// neighbours; two on one face are its seam; one is an open border. Going
+/// round a loop in `position` order, seen from outside the material, the face
+/// lies on the left. Its curve, by `kind`:
+///
+/// - `line`;
+/// - `circle`: `center`, `axis`, `radius`, `mid`;
+/// - `ellipse`: `center`, `major`, `minor` (half axes as vectors), `mid`;
+/// - `other`: `points` along the edge.
+///
+/// `mid` is the middle point of the edge, which tells an arc from the rest
+/// of its circle.
+pub const OP_SOLID_BOUNDARY: &str = "solid.boundary@1";
+
 /// The read op that answers count, minimum, maximum and sum over one
 /// child-row collection (stage S03c). Each item names a handle, a
 /// collection path the kind's catalog lists as a sequence, a numeric field
@@ -403,6 +448,186 @@ pub const READ_GRANT_MAX_BYTES: u64 = 64 * 1024 * 1024;
 /// the catalog.
 pub const READ_GRANT_MAX_WINDOW_MS: u64 = 3_600_000;
 
+/// The read grant one plugin holds for one drawing (API v65): the id every
+/// read of the plugin for that drawing names, whose rows and answer bytes the
+/// reads spend. It is the answer of [`OP_READ_GRANT`], kept by the plugin.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadGrant {
+    pub grant_id: String,
+    pub row_cap: u64,
+    pub byte_cap: u64,
+    pub expires_at_ms: u64,
+}
+
+impl ReadGrant {
+    /// The request that acquires a grant of the sizes asked for: rows, answer
+    /// bytes and a window in milliseconds, each above zero. A request above a
+    /// maximum of [`READ_GRANT_MAX_ROWS`], [`READ_GRANT_MAX_BYTES`] or
+    /// [`READ_GRANT_MAX_WINDOW_MS`] is granted at the maximum.
+    pub fn request(id: u64, requested_rows: u64, requested_bytes: u64, window_ms: u64) -> Result<OpRequest, String> {
+        let args = serde_json::json!({
+            "requested_rows": requested_rows,
+            "requested_bytes": requested_bytes,
+            "window_ms": window_ms,
+        })
+        .to_string();
+        Ok(OpRequest::new(id, OP_READ_GRANT, 1, args))
+    }
+
+    /// The grant the host's answer to [`Self::request`] names, or the refusal
+    /// of its first item.
+    pub fn from_answer(answer: &OpResponse) -> Result<Self, OpRefusal> {
+        let refusal = || OpRefusal::new("BadAnswer", "the host's answer names no grant");
+        match answer.results.first().map(|result| &result.outcome) {
+            Some(OpItemOutcome::Rejected { .. }) => Err(answer
+                .first_refusal()
+                .expect("a rejected item is a refusal")),
+            Some(OpItemOutcome::Applied { summary_json }) => {
+                let summary: serde_json::Value = serde_json::from_str(summary_json)
+                    .map_err(|_| refusal())?;
+                let grant_id = summary
+                    .get("grant_id")
+                    .and_then(serde_json::Value::as_str)
+                    .ok_or_else(refusal)?
+                    .to_owned();
+                let number = |name: &str| summary.get(name).and_then(serde_json::Value::as_u64).unwrap_or(0);
+                Ok(Self {
+                    grant_id,
+                    row_cap: number("row_cap"),
+                    byte_cap: number("byte_cap"),
+                    expires_at_ms: number("expires_at_ms"),
+                })
+            }
+            None => Err(refusal()),
+        }
+    }
+
+    /// Whether the host refused the grant a read named: the caller holds no
+    /// grant for this drawing, or the one it named is unknown or expired.
+    /// The codes are the host's (see the [`OP_READ_GRANT`] guide).
+    pub fn refused(answer: &OpResponse) -> bool {
+        answer.results.iter().any(|result| {
+            matches!(
+                &result.outcome,
+                OpItemOutcome::Rejected { code, .. }
+                    if matches!(code.as_str(), "NoReadGrant" | "UnknownGrant" | "GrantExpired")
+            )
+        })
+    }
+
+    /// Name the grant on every item of a read: the object-data reads take it
+    /// as `grant_id` beside the item's own arguments.
+    pub fn stamp(&self, request: &mut OpRequest) {
+        for item in &mut request.items {
+            if let Ok(mut args) = serde_json::from_str::<serde_json::Value>(&item.args_json) {
+                if let Some(args) = args.as_object_mut() {
+                    args.insert("grant_id".to_owned(), serde_json::json!(self.grant_id));
+                    item.args_json = serde_json::Value::Object(std::mem::take(args)).to_string();
+                }
+            }
+        }
+    }
+}
+
+/// Run a read under a grant, acquiring one when `grant` is `None` and naming
+/// it on the request's items (API v65); a read whose grant the host refuses
+/// is run once more under a grant acquired afresh. `invoke` runs a request
+/// frame; its `Err` is the host's reason for not running a frame.
+///
+/// `Err` says why no answer came: the host gave no grant, or did not run a
+/// frame.
+pub fn read_with_grant(
+    mut invoke: impl FnMut(&OpRequest) -> Result<OpResponse, String>,
+    grant: &mut Option<ReadGrant>,
+    request: &OpRequest,
+) -> Result<OpResponse, String> {
+    fn acquire(
+        invoke: &mut impl FnMut(&OpRequest) -> Result<OpResponse, String>,
+        id: u64,
+    ) -> Result<ReadGrant, String> {
+        let answer = invoke(&ReadGrant::request(
+            id,
+            READ_GRANT_MAX_ROWS,
+            READ_GRANT_MAX_BYTES,
+            READ_GRANT_MAX_WINDOW_MS,
+        )?)?;
+        ReadGrant::from_answer(&answer).map_err(|refusal| refusal.text())
+    }
+    for _ in 0..2 {
+        if grant.is_none() {
+            *grant = Some(acquire(&mut invoke, request.request_id)?);
+        }
+        let mut named = request.clone();
+        grant
+            .as_ref()
+            .expect("a grant is held here")
+            .stamp(&mut named);
+        let answer = invoke(&named)?;
+        if !ReadGrant::refused(&answer) {
+            return Ok(answer);
+        }
+        *grant = None;
+    }
+    Err("the host refused the read grant it just gave".to_owned())
+}
+
+/// One refused item as the plugin reads it (API v65): the host's code and
+/// message with the errors of the fields it names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpRefusal {
+    pub code: String,
+    pub message: String,
+    pub field_errors: Vec<OpFieldError>,
+}
+
+impl OpRefusal {
+    /// A refusal of the plugin's own making, for an answer it cannot read.
+    pub fn new(code: &str, message: impl Into<String>) -> Self {
+        Self {
+            code: clip_text(code),
+            message: clip_text(&message.into()),
+            field_errors: Vec::new(),
+        }
+    }
+
+    /// The refusal names the host's reasons for its fields.
+    pub fn from(code: &str, message: &str, field_errors: &[OpFieldError]) -> Self {
+        Self {
+            code: code.to_owned(),
+            message: message.to_owned(),
+            field_errors: field_errors.to_owned(),
+        }
+    }
+
+    /// Code, message and up to three field errors on one line.
+    pub fn text(&self) -> String {
+        let mut text = format!("{}: {}", self.code, self.message);
+        for error in self.field_errors.iter().take(3) {
+            text.push_str(&format!(" [{}: {}]", error.path, error.message));
+        }
+        text
+    }
+}
+
+impl OpItemOutcome {
+    /// The refusal when the host rejected the item.
+    pub fn refusal(&self) -> Option<OpRefusal> {
+        match self {
+            Self::Rejected { code, message, field_errors } => {
+                Some(OpRefusal::from(code, message, field_errors))
+            }
+            Self::Applied { .. } => None,
+        }
+    }
+}
+
+impl OpResponse {
+    /// The first refusal among the answer's items.
+    pub fn first_refusal(&self) -> Option<OpRefusal> {
+        self.results.iter().find_map(|result| result.outcome.refusal())
+    }
+}
+
 /// Most entries one summary list carries. A longer result reports the true
 /// total with `truncated: true` — never silently shortened (the boundary's
 /// summary-list cap; `entity.resolve@1` is the named exception that
@@ -420,6 +645,10 @@ pub const MAX_ROWS_EXAMINED: u32 = 100_000;
 /// Most handles one `entity.resolve@1` item may carry. A larger request is
 /// rejected, never truncated (the summary-list exception the boundary names).
 pub const MAX_RESOLVE_HANDLES: usize = 256;
+
+/// Most rows one `solid.boundary@1` page serves, and the rows it serves when
+/// its range names no limit.
+pub const SOLID_BOUNDARY_MAX_LIMIT: u32 = 1_000;
 
 /// Most field paths one `entity.get@1` item may carry.
 pub const MAX_GET_PATHS: usize = 64;
@@ -922,7 +1151,8 @@ impl OpDescriptor {
 
 /// The ops every host serves: the catalog read, the plugin's own command
 /// read, the kind-catalog read, the three bounded reads, the aggregate and
-/// dependents reads, the kind listing read, and the create, update and
+/// dependents reads, the kind listing read, the read of a solid's boundary
+/// (API v82), and the create, update and
 /// delete ops, followed by the read-grant control and the provisional
 /// preview ops (S09 part 3: stage and stage_discard, effect Stage).
 /// `OP_CATALOG` is answered statelessly by [`invoke_builtin`]; the document-
@@ -1009,6 +1239,17 @@ pub fn builtin_ops() -> &'static [OpDescriptor] {
         },
         OpDescriptor {
             op_id: OP_LIST,
+            effect: OpEffect::Read,
+            best_effort: false,
+            max_items: MAX_OP_ITEMS as u32,
+            max_item_json_bytes: MAX_OP_JSON_BYTES as u32,
+            max_request_bytes: MAX_OP_REQUEST_BYTES as u32,
+            max_response_bytes: MAX_OP_RESPONSE_BYTES as u32,
+            max_rows_examined: Some(MAX_ROWS_EXAMINED),
+        },
+        // API v82: the boundary of a solid.
+        OpDescriptor {
+            op_id: OP_SOLID_BOUNDARY,
             effect: OpEffect::Read,
             best_effort: false,
             max_items: MAX_OP_ITEMS as u32,
@@ -2662,6 +2903,7 @@ mod tests {
                 OP_AGGREGATE,
                 OP_DEPENDENTS,
                 OP_LIST,
+                OP_SOLID_BOUNDARY,
                 OP_CREATE,
                 OP_UPDATE,
                 OP_DELETE,
@@ -2807,7 +3049,7 @@ mod tests {
     /// rides the frame caps unchanged.
     #[test]
     fn read_ops_are_listed_with_their_caps() {
-        for op_id in [OP_GET, OP_PAGE, OP_RESOLVE] {
+        for op_id in [OP_GET, OP_PAGE, OP_RESOLVE, OP_SOLID_BOUNDARY] {
             let listed = catalog_json();
             assert!(listed.contains(&format!("\"op_id\":\"{op_id}\"")));
             let op = find_op(op_id).unwrap_or_else(|| panic!("{op_id} is registered"));
@@ -2841,7 +3083,7 @@ mod tests {
     /// document-data read it names.
     #[test]
     fn read_ops_refuse_undo_and_best_effort_like_the_catalog() {
-        for op_id in [OP_GET, OP_PAGE, OP_RESOLVE] {
+        for op_id in [OP_GET, OP_PAGE, OP_RESOLVE, OP_SOLID_BOUNDARY] {
             let mut request = OpRequest::new(8, op_id, 1, "{}".to_owned());
             request.undo = Some(OpUndo {
                 label: "read".to_owned(),
@@ -4063,5 +4305,172 @@ mod tests {
         let request = OpRequest::new(11, OP_STAGE, 1, item_json);
         let error = descriptor.check_request(&request).unwrap_err();
         assert!(matches!(error, OpFrameError::JsonTooLarge { .. }));
+    }
+}
+
+#[cfg(test)]
+mod read_grant_tests {
+    use super::*;
+
+    fn refused(code: &str) -> OpResponse {
+        OpResponse {
+            request_id: 9,
+            results: vec![OpItemResult {
+                item_id: 1,
+                outcome: OpItemOutcome::Rejected {
+                    code: code.to_owned(),
+                    message: "why".to_owned(),
+                    field_errors: vec![OpFieldError {
+                        path: "/a".to_owned(),
+                        code: "X".to_owned(),
+                        message: "field".to_owned(),
+                    }],
+                },
+            }],
+            undo_step: None,
+        }
+    }
+
+    fn granted() -> OpResponse {
+        OpResponse {
+            request_id: 2,
+            results: vec![OpItemResult {
+                item_id: 1,
+                outcome: OpItemOutcome::Applied {
+                    summary_json: serde_json::json!({
+                        "grant_id": "G7", "row_cap": 10, "byte_cap": 20, "expires_at_ms": 30
+                    })
+                    .to_string(),
+                },
+            }],
+            undo_step: None,
+        }
+    }
+
+    /// The grant is named on every item of the read, beside the item's own
+    /// arguments, which stay.
+    #[test]
+    fn a_grant_names_every_item_of_a_read() {
+        let grant = ReadGrant {
+            grant_id: "G7".to_owned(),
+            row_cap: 0,
+            byte_cap: 0,
+            expires_at_ms: 0,
+        };
+        let mut request = OpRequest::new(5, OP_GET, 1, r#"{"handle":"2A","paths":["/a"]}"#.to_owned());
+        request.items.push(OpItem { item_id: 2, args_json: r#"{"handle":"2B"}"#.to_owned() });
+        grant.stamp(&mut request);
+        let item: serde_json::Value = serde_json::from_str(&request.items[0].args_json).unwrap();
+        assert_eq!(item, serde_json::json!({"handle": "2A", "paths": ["/a"], "grant_id": "G7"}));
+        let item: serde_json::Value = serde_json::from_str(&request.items[1].args_json).unwrap();
+        assert_eq!(item, serde_json::json!({"handle": "2B", "grant_id": "G7"}));
+    }
+
+    /// The answer of an acquire is the grant; an answer that names none, or
+    /// refuses, is a refusal.
+    #[test]
+    fn a_grant_is_read_from_the_answer_of_its_request() {
+        let request = ReadGrant::request(3, 200_000, 8_388_608, 3_600_000).unwrap();
+        assert_eq!(request.op_id, OP_READ_GRANT);
+        let grant = ReadGrant::from_answer(&granted()).unwrap();
+        assert_eq!(
+            grant,
+            ReadGrant { grant_id: "G7".to_owned(), row_cap: 10, byte_cap: 20, expires_at_ms: 30 }
+        );
+        assert_eq!(
+            ReadGrant::from_answer(&refused("ReadBudgetExhausted")).unwrap_err().code,
+            "ReadBudgetExhausted"
+        );
+        let empty = OpResponse { request_id: 0, results: Vec::new(), undo_step: None };
+        assert_eq!(ReadGrant::from_answer(&empty).unwrap_err().code, "BadAnswer");
+    }
+
+    /// Only the host's refusals of a grant mean the grant is lost; any other
+    /// refusal is an answer to the read.
+    #[test]
+    fn only_a_refused_grant_is_a_refused_grant() {
+        for code in ["NoReadGrant", "UnknownGrant", "GrantExpired"] {
+            assert!(ReadGrant::refused(&refused(code)), "{code}");
+        }
+        assert!(!ReadGrant::refused(&refused("ReadBudgetExhausted")));
+        assert!(!ReadGrant::refused(&granted()));
+    }
+
+    /// A read runs under a grant it acquired; one whose grant the host
+    /// refuses runs again under a grant acquired afresh, and the plugin holds
+    /// that one.
+    #[test]
+    fn a_read_acquires_a_grant_and_renews_a_refused_one() {
+        let read = OpRequest::new(11, OP_GET, 1, r#"{"handle":"2A"}"#.to_owned());
+        let mut seen: Vec<(String, String)> = Vec::new();
+        let mut grant = None;
+        let mut reads = 0;
+        let answer = read_with_grant(
+            |request: &OpRequest| {
+                seen.push((request.op_id.clone(), {
+                    serde_json::from_str::<serde_json::Value>(&request.items[0].args_json)
+                        .unwrap()["grant_id"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_owned()
+                }));
+                Ok(if request.op_id == OP_READ_GRANT {
+                    granted()
+                } else {
+                    reads += 1;
+                    // The first read names a grant the host no longer holds;
+                    // the second one is answered.
+                    let mut answer = granted();
+                    if reads == 1 {
+                        answer.results[0].outcome = OpItemOutcome::Rejected {
+                            code: "GrantExpired".to_owned(),
+                            message: String::new(),
+                            field_errors: Vec::new(),
+                        };
+                    }
+                    answer
+                })
+            },
+            &mut grant,
+            &read,
+        )
+        .unwrap();
+        assert!(matches!(answer.results[0].outcome, OpItemOutcome::Applied { .. }));
+        let grant_op = OP_READ_GRANT.to_owned();
+        assert_eq!(
+            seen,
+            vec![
+                (grant_op.clone(), String::new()),
+                (OP_GET.to_owned(), "G7".to_owned()),
+                (grant_op, String::new()),
+                (OP_GET.to_owned(), "G7".to_owned()),
+            ],
+            "the refused grant is replaced once"
+        );
+        assert_eq!(grant.map(|grant| grant.grant_id), Some("G7".to_owned()));
+    }
+
+    /// A host that did not run the frame is the reason; no grant is held.
+    #[test]
+    fn a_read_whose_frame_did_not_run_says_why() {
+        let request = OpRequest::new(12, OP_GET, 1, "{}".to_owned());
+        let mut grant = None;
+        let reason = read_with_grant(|_| Err("busy".to_owned()), &mut grant, &request).unwrap_err();
+        assert_eq!(reason, "busy");
+        assert!(grant.is_none());
+    }
+
+    /// A refusal is read from one item or from the first refused item of an
+    /// answer, with the host's field reasons on its line.
+    #[test]
+    fn a_refusal_is_read_from_an_answer() {
+        let answer = refused("NumberInUse");
+        let refusal = answer.first_refusal().expect("one refusal");
+        assert_eq!(refusal.code, "NumberInUse");
+        assert_eq!(refusal.field_errors[0].path, "/a");
+        assert_eq!(refusal.text(), "NumberInUse: why [/a: field]");
+        assert!(answer.results[0].outcome.refusal().is_some());
+        assert!(granted().first_refusal().is_none());
+        assert_eq!(OpRefusal::new("BadAnswer", "no JSON").text(), "BadAnswer: no JSON");
     }
 }

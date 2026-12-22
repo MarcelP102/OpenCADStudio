@@ -32,7 +32,7 @@ pub(crate) mod context_menu;
 mod raw_paragraph_codes;
 pub(crate) mod prefs;
 mod raw_tools;
-mod import_text;
+pub(crate) mod import_text;
 mod tool_dialogs;
 pub(in crate::app) use raw_tools::ClearMode;
 mod ribbon;
@@ -153,6 +153,9 @@ pub struct MTextEditorState {
     /// The width was set by the MTEXT command's box (or its Width option):
     /// the editor keeps it instead of fitting its own size.
     pub keep_width: bool,
+    /// A multileader's label: without a width it is edited unwrapped, as the
+    /// drawing shows it, and the frame hugs the text.
+    pub hug_text: bool,
     /// The box width as typed in the status bar while it is not a valid
     /// width yet; `None` shows `rect_width` itself.
     pub rect_width_draft: Option<String>,
@@ -322,6 +325,7 @@ impl MTextEditorState {
             // own width when editing an existing MText.
             rect_width: (height * 20.0).max(1.0),
             keep_width: false,
+            hug_text: false,
             joins_run: None,
             rect_width_draft: None,
             box_dragging: false,
@@ -426,7 +430,11 @@ impl MTextEditorState {
         mt.value = self.content.text();
         mt.insertion_point = Vector3::new(self.pos.x, self.pos.y, self.pos.z);
         mt.height = self.height_value();
-        mt.rectangle_width = self.rect_width;
+        mt.rectangle_width = if self.hug_text && !self.keep_width {
+            0.0
+        } else {
+            self.rect_width
+        };
         mt.attachment_point = self.attachment;
         mt.line_spacing_factor = self.line_spacing;
         mt.line_spacing_style = self.line_spacing_style;
@@ -859,6 +867,7 @@ impl super::OpenCADStudio {
                     state.line_spacing_style = ml.context.line_spacing_style;
                     // A multileader without a width keeps none until one is set.
                     state.keep_width = ml.context.text_width > 0.0;
+                    state.hug_text = true;
                     if state.keep_width {
                         state.rect_width = ml.context.text_width;
                     }
@@ -982,7 +991,8 @@ impl super::OpenCADStudio {
         // background it keeps its light grey.
         let bg = self.tabs[i].scene.current_bg();
         let ink = preview_ink(bg);
-        let mut wires: Vec<WireModel> = tessellate::tessellate(
+        let as_cell = self.table_edit_ui.table_cell_editor.is_some();
+        let mut wires: Vec<WireModel> = crate::entities::mtext::laid_out_as_cell_text(as_cell, || crate::entities::mtext::laid_out_for_editor(|| tessellate::tessellate(
             &self.tabs[i].scene.session.document,
             ed.editing.unwrap_or(Handle::new(1)),
             &entity,
@@ -999,14 +1009,16 @@ impl super::OpenCADStudio {
             // glyph outline strokes so the text is visible (#308).
             true,
             self.tabs[i].scene.display_settings.display_options,
-        );
+        )));
         // Inline colour 7 (pure white or black) swaps like it does on the
         // drawing; other colours stay as authored.
         for wire in &mut wires {
             wire.color = crate::scene::view::render::adapt_to_bg(wire.color, bg);
         }
         // Per-character boxes share the preview wires' absolute coordinate frame.
-        let boxes = crate::entities::mtext::glyph_boxes(&mt, &self.tabs[i].scene.session.document);
+        let boxes = crate::entities::mtext::laid_out_as_cell_text(as_cell, || {
+            crate::entities::mtext::glyph_boxes(&mt, &self.tabs[i].scene.session.document)
+        });
         if let Some(ed) = self.mtext_editor.as_mut() {
             ed.preview_wires = wires;
             ed.glyph_boxes = boxes;
@@ -1429,6 +1441,8 @@ mod list_tests;
 mod mleader_inline_height_tests;
 #[cfg(test)]
 mod options_tests;
+#[cfg(test)]
+mod ribbon_tests;
 #[cfg(test)]
 mod rotation_tests;
 #[cfg(test)]

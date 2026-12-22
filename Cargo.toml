@@ -1,6 +1,6 @@
 [package]
 name = "OpenCADStudio"
-version = "2026.49.0"
+version = "2026.52.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
 build = "build.rs"
@@ -38,6 +38,8 @@ members = [
     "crates/ocs_geom",
     "crates/ocs_constraints",
     "crates/ocs_expr",
+    "crates/ocs_survey",
+    "crates/ocs_tin",
 ]
 
 # Clippy warns at an `unsafe` block that has no `// SAFETY:` comment, the
@@ -57,11 +59,12 @@ ocs_session = { path = "crates/ocs_session" }
 ocs_commands = { path = "crates/ocs_commands" }
 ocs_ui = { path = "crates/ocs_ui" }
 ocs_prefs = { path = "crates/ocs_prefs" }
+ocs_survey = { path = "crates/ocs_survey" }
 serde_json = "1"
 # Offline validation of the same contracts published to automation clients.
 jsonschema = { version = "0.63", default-features = false }
 serde = { version = "1", features = ["derive"] }
-calamine = "0.38.0"
+calamine = "0.40.0"
 base64 = "0.23"
 semver = "1"
 url = "2"
@@ -75,20 +78,20 @@ clap = { version = "4", features = ["derive", "string"] }
 env_logger = "0.11"
 log = "0.4"
 svgtypes = "0.16"
-document = { package = "opencaddocument", git = "https://github.com/HakanSeven12/opencaddocument.git", rev = "ad5cc143aabf3ef9b75c997951e7712c95184aa5", features = ["serde", "mline-pilot"] }
+document = { package = "opencaddocument", git = "https://github.com/HakanSeven12/opencaddocument.git", rev = "882e84dd4de97e712a62bd0875b5437012001cd1", features = ["serde", "mline-pilot"] }
 # 2D curve algebra, the B-rep model and the constraint solver (from
 # opencadkernel); the operations on solids are Solidcore's.
 ocs_geom = { path = "crates/ocs_geom" }
 ocs_constraints = { path = "crates/ocs_constraints" }
-solidcore = { git = "https://github.com/tangency-labs/solidcore.git", rev = "f607981467a73a0d2858946322e35db7d9c547e5" }
-solidcore-ops = { git = "https://github.com/tangency-labs/solidcore.git", rev = "f607981467a73a0d2858946322e35db7d9c547e5" }
-solidcore-convert = { git = "https://github.com/tangency-labs/solidcore.git", rev = "f607981467a73a0d2858946322e35db7d9c547e5" }
-solidcore-tess = { git = "https://github.com/tangency-labs/solidcore.git", rev = "f607981467a73a0d2858946322e35db7d9c547e5" }
-solidcore-step = { git = "https://github.com/tangency-labs/solidcore.git", rev = "f607981467a73a0d2858946322e35db7d9c547e5" }
+solidcore = { git = "https://github.com/tangency-labs/solidcore.git", rev = "8d13606427d8f54d4acb41d01ad6aee88579283a" }
+solidcore-ops = { git = "https://github.com/tangency-labs/solidcore.git", rev = "8d13606427d8f54d4acb41d01ad6aee88579283a" }
+solidcore-convert = { git = "https://github.com/tangency-labs/solidcore.git", rev = "8d13606427d8f54d4acb41d01ad6aee88579283a" }
+solidcore-tess = { git = "https://github.com/tangency-labs/solidcore.git", rev = "8d13606427d8f54d4acb41d01ad6aee88579283a" }
+solidcore-step = { git = "https://github.com/tangency-labs/solidcore.git", rev = "8d13606427d8f54d4acb41d01ad6aee88579283a" }
 ocs_solid = { path = "crates/ocs_solid" }
 # Solidcore's record model (B-rep, STEP exchange structure); the STEP writer
 # is vendored with OCS changes (Apache-2.0; see crates/step-export/VENDORED.md).
-solidcore-record = { git = "https://github.com/tangency-labs/solidcore.git", rev = "f607981467a73a0d2858946322e35db7d9c547e5" }
+solidcore-record = { git = "https://github.com/tangency-labs/solidcore.git", rev = "8d13606427d8f54d4acb41d01ad6aee88579283a" }
 step-export = { path = "crates/step-export" }
 graph = { package = "opencadgraph", git = "https://github.com/HakanSeven12/opencadgraph.git", rev = "5e4dc20c50d1280bed312598fb757ecf71513b54" }
 dwg-thumbnailer = { path = "crates/dwg-thumbnailer" }
@@ -168,6 +171,7 @@ tempfile = "3.27"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 libloading = "0.9"
+smol = "2.0.2"
 windows-sys = { version = "0.61", features = ["Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_Security", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_Storage_FileSystem", "Win32_Foundation", "Win32_Graphics_Printing", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_Globalization", "Win32_Security_Authentication_Identity", "Win32_UI_Controls_Dialogs"] }
 
 [target.'cfg(unix)'.dependencies]
@@ -195,8 +199,8 @@ block2 = "0.5"
 objc2-foundation = { version = "0.2", features = ["NSArray", "NSURL", "NSString", "NSObject", "NSNotification", "NSThread", "NSEnumerator"] }
 
 [patch.crates-io]
-iced_core = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
-iced_widget = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
+iced_core = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
+iced_widget = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
 
 # The pinned iced revision plus upstream 478c363df: a mesh clipped out of its
 # layer did not advance the index offset, so every later mesh in that layer
@@ -214,26 +218,43 @@ iced_widget = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b15
 # dialog window's canvas no longer shows in the main window on OpenGL.
 # Fork-only (#4586): a tooltip that snapping into the window would push
 # over its own button opens on the other side, or below, instead.
+# Fork-only (#4843): a text input that cannot be edited (no `on_input`) is no
+# stop for a focus step, so Tab in a dialog passes over it.
+# Fork-only (#4843): buttons, check boxes, radio buttons and togglers take
+# the keyboard focus, work with Space (a button with Enter too) and draw a
+# ring while they have it. `Button::focusable(false)` takes a list row out.
+# Fork-only: on D3D12 the device asks for up to 65,536 non-sampler bindings
+# (was 2048), the size of its one shader-visible descriptor heap, so a sheet
+# with many image viewports no longer runs out and panics.
+# Fork-only: Wayland drag and drop (file drops, `window::start_drag`,
+# xdg-toplevel-drag-v1) and `window::set_parent`.
 # Drop the upstream picks when iced is bumped past them.
 [patch."https://github.com/iced-rs/iced.git"]
-iced = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
-iced_core = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
-iced_debug = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
-iced_futures = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
-iced_graphics = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
-iced_program = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
-iced_renderer = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
-iced_runtime = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
-iced_selector = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
-iced_test = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
-iced_tiny_skia = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
-iced_wgpu = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
-iced_widget = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
-iced_winit = { git = "https://github.com/HakanSeven12/iced.git", rev = "0f01b1598037c2b92c48d7f2da952728222640ce" }
+iced = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
+iced_core = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
+iced_debug = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
+iced_futures = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
+iced_graphics = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
+iced_program = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
+iced_renderer = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
+iced_runtime = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
+iced_selector = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
+iced_test = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
+iced_tiny_skia = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
+iced_wgpu = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
+iced_widget = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
+iced_winit = { git = "https://github.com/HakanSeven12/iced.git", rev = "8c1edda45aff85a36dcf31bace4e377329828bb9" }
+
+# iced's winit plus two fork-only changes: on Android a mouse reports as a
+# mouse (hover, every button, the wheel) instead of as a finger (#4331); on
+# Wayland drag and drop and xdg-toplevel-drag-v1. The iced fork names the
+# same revision, so both resolve to one winit.
+[patch."https://github.com/iced-rs/winit.git"]
+winit = { git = "https://github.com/HakanSeven12/winit.git", rev = "48d1aeecf3676a714404ce52f548bf4be821ddc4" }
 
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-mimalloc = { version = "0.1", default-features = false }
+mimalloc = { version = "0.1", default-features = false, features = ["no_thp"] }
 getrandom = "0.4"
 ocs_mcp = { path = "crates/ocs_mcp" }
 ocs_plugin_api = { path = "crates/ocs_plugin_api", features = ["host"] }
@@ -573,6 +594,202 @@ harness = false
 name = "spatial_index_and_hit_test"
 harness = false
 
+[[bench]]
+name = "selection_fingerprint"
+harness = false
+
+[[bench]]
+name = "hover_contribution"
+harness = false
+
+[[bench]]
+name = "block_cache_uppercase"
+harness = false
+
+[[bench]]
+name = "same_file_name_scan"
+harness = false
+
+[[bench]]
+name = "hatch_spans_sort"
+harness = false
+
+[[bench]]
+name = "properties_attr_key"
+harness = false
+
+[[bench]]
+name = "selected_handles_in_order"
+harness = false
+
+[[bench]]
+name = "dependency_signature_normalize"
+harness = false
+
+[[bench]]
+name = "sysfont_family_sort"
+harness = false
+
+[[bench]]
+name = "i18n_marker_replace_guard"
+harness = false
+
+[[bench]]
+name = "wirename_preview_prefix"
+harness = false
+
+[[bench]]
+name = "resident_tess_order"
+harness = false
+
+[[bench]]
+name = "highlight_classify_capacity"
+harness = false
+
+[[bench]]
+name = "finalize_wirename"
+harness = false
+
+[[bench]]
+name = "clean_searchable_text"
+harness = false
+
+[[bench]]
+name = "layer_counts_hash"
+harness = false
+
+[[bench]]
+name = "panel_measure_key"
+harness = false
+
+[[bench]]
+name = "resident_pass_scan"
+harness = false
+
+[[bench]]
+name = "highlight_wire_counts"
+harness = false
+
+[[bench]]
+name = "preview_transform_identity"
+harness = false
+
+[[bench]]
+name = "named_selections_key_hash"
+harness = false
+
+[[bench]]
+name = "constraint_fingerprint_fold"
+harness = false
+
+[[bench]]
+name = "ttf_glyph_cache_borrow_key"
+harness = false
+
+[[bench]]
+name = "shx_cache_borrow_key"
+harness = false
+
+[[bench]]
+name = "glyph_vertices_corners"
+harness = false
+
+[[bench]]
+name = "viewport_hidden_handles_once"
+harness = false
+
+[[bench]]
+name = "grip_list_slice"
+harness = false
+
+[[bench]]
+name = "solid_history_grip_memo"
+harness = false
+
+[[bench]]
+name = "source_registry_running_total"
+harness = false
+
+[[bench]]
+name = "hatch_panel_layer_sort"
+harness = false
+
+[[bench]]
+name = "layer_eye_highlight_compare"
+harness = false
+
+[[bench]]
+name = "menu_grip_candidate_clone"
+harness = false
+
+[[bench]]
+name = "preview_wire_assembly"
+harness = false
+
+[[bench]]
+name = "wire_run_slice_upload"
+harness = false
+
+[[bench]]
+name = "ttf_glyph_cache_bound"
+harness = false
+
+[[bench]]
+name = "arc_refit_borrow"
+harness = false
+
+[[bench]]
+name = "annotation_context_parts"
+harness = false
+
+[[bench]]
+name = "shx_cache_bound"
+harness = false
+
+[[bench]]
+name = "dwf_dgn_cache_budget"
+harness = false
+
+[[bench]]
+name = "framed_spline_grips"
+harness = false
+
+[[bench]]
+name = "crowded_mid_skip"
+harness = false
+
+[[bench]]
+name = "pdf_vector_cache_budget"
+harness = false
+
+[[bench]]
+name = "civil_cache_bound"
+harness = false
+
+[[bench]]
+name = "sysfont_families_snapshot"
+harness = false
+
+[[bench]]
+name = "hover_exclusion_set"
+harness = false
+
+[[bench]]
+name = "grip_overlay_capacity"
+harness = false
+
+[[bench]]
+name = "layer_tree_selected_hash"
+harness = false
+
+[[bench]]
+name = "source_registry_retention"
+harness = false
+
+[[bench]]
+name = "history_drop_queue_bound"
+harness = false
+
 [[test]]
 name = "active_space_roundtrip"
 path = "tests/active_space_roundtrip.rs"
@@ -704,3 +921,4 @@ rfd = "0.18"
 
 [target.'cfg(target_os = "android")'.dependencies]
 rfd_android = { path = "crates/rfd_android" }
+

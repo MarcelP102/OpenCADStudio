@@ -87,17 +87,6 @@ pub struct RevCloudCommand {
     world_per_pixel: f64,
 }
 
-/// A length as the prompts show it: four places, trailing zeros dropped.
-fn length_text(value: f64) -> String {
-    let text = format!("{value:.4}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" {
-        "0".to_string()
-    } else {
-        text.to_string()
-    }
-}
-
 impl RevCloudCommand {
     /// `arc_length` is REVCLOUDAPPROXARCLEN, or the view's default when the
     /// drawing holds none.
@@ -136,8 +125,8 @@ impl RevCloudCommand {
         crate::tr!(
             "revcloud-cmd",
             "header",
-            min = length_text(min),
-            max = length_text(max),
+            min = crate::entities::prompt_values::length(min),
+            max = crate::entities::prompt_values::length(max),
             style = style,
             kind = kind
         )
@@ -323,7 +312,11 @@ impl CadCommand for RevCloudCommand {
                 CreationMode::Freehand => crate::tr!("revcloud-cmd", "guide"),
             },
             Stage::ArcLength(None) => {
-                crate::tr!("revcloud-cmd", "arc", length = length_text(self.arc_length))
+                crate::tr!(
+                    "revcloud-cmd",
+                    "arc",
+                    length = crate::entities::prompt_values::length(self.arc_length)
+                )
             }
             Stage::ArcLength(Some(_)) => crate::tr!("revcloud-cmd", "second"),
             Stage::Style => crate::tr!(
@@ -947,3 +940,7 @@ mod typed_unit_tests {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "revcloud_prompt_units_tests.rs"]
+mod revcloud_prompt_units_tests;

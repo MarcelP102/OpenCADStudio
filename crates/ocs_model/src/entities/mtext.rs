@@ -108,6 +108,41 @@ fn display_text(t: &MText, document: &document::Document) -> String {
     out
 }
 
+thread_local! {
+    static BREAK_LONG_WORDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static EDITOR_LAYOUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Runs `f` with MTEXT drawn from the layout [`glyph_boxes`] gives the caret:
+/// blank first and last lines keep their place, where a finished drawing drops
+/// them. Without it a middle or bottom aligned text stays put when Enter opens
+/// a line below it, and the caret of that line lands on the text.
+pub fn laid_out_for_editor<R>(f: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            EDITOR_LAYOUT.set(self.0);
+        }
+    }
+    let _restore = Restore(EDITOR_LAYOUT.replace(true));
+    f()
+}
+
+/// Runs `f` with MTEXT laid out as a table cell's text: a word wider than the
+/// cell breaks inside, where an ordinary MTEXT lets it run past its width.
+/// The cell editor's preview uses it, so a cell wraps while it is typed as
+/// it does in the finished table.
+pub fn laid_out_as_cell_text<R>(as_cell: bool, f: impl FnOnce() -> R) -> R {
+    struct Restore(bool);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            BREAK_LONG_WORDS.set(self.0);
+        }
+    }
+    let _restore = Restore(BREAK_LONG_WORDS.replace(as_cell));
+    f()
+}
+
 /// Per-visible-character world-space boxes for the MText editor's
 /// click-to-select preview. Uses the exact same layout opts as `to_render`
 /// so the boxes line up with the rendered glyphs.
@@ -175,7 +210,7 @@ pub fn layout_of(
             || matches!(t.drawing_direction, DrawingDirection::ByStyle)
                 && resolved_style.is_vertical,
         want_glyph_boxes,
-        break_long_words: false,
+        break_long_words: BREAK_LONG_WORDS.get(),
         columns: columns_of(t),
     })
 }
@@ -233,8 +268,8 @@ fn to_render(t: &MText, document: &document::Document) -> RenderEntity {
         vertical_text: matches!(t.drawing_direction, DrawingDirection::TopToBottom)
             || matches!(t.drawing_direction, DrawingDirection::ByStyle)
                 && resolved_style.is_vertical,
-        want_glyph_boxes: false,
-        break_long_words: false,
+        want_glyph_boxes: EDITOR_LAYOUT.get(),
+        break_long_words: BREAK_LONG_WORDS.get(),
         columns: columns_of(t),
     });
     let insertion = glam::DVec3::new(

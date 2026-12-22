@@ -495,6 +495,7 @@ fn build_offscreen_page(
             text_as_outlines: true,
             non_scaling_stroke: false,
             layer_attributes: false,
+            pdf_layers: true,
         },
     };
     (page, vis_bounds)
@@ -507,18 +508,22 @@ fn highlight_plot_content(content: &mut PlotContent, hl: &rustc_hash::FxHashSet<
             pw.wire.color = HIGHLIGHT_COLOR;
             pw.wire.aci = 0;
             pw.wire.line_weight_px = pw.wire.line_weight_px.max(2.5);
-            for vert in &mut pw.wire.text_verts {
-                if vert.color[3] >= 0.01 {
-                    vert.color[0] = HIGHLIGHT_COLOR[0];
-                    vert.color[1] = HIGHLIGHT_COLOR[1];
-                    vert.color[2] = HIGHLIGHT_COLOR[2];
+            if !pw.wire.text_verts.is_empty() {
+                for vert in &mut pw.wire.text_verts {
+                    if vert.color[3] >= 0.01 {
+                        vert.color[0] = HIGHLIGHT_COLOR[0];
+                        vert.color[1] = HIGHLIGHT_COLOR[1];
+                        vert.color[2] = HIGHLIGHT_COLOR[2];
+                    }
                 }
             }
-            for run in &mut pw.wire.searchable_text {
-                if run.color[3] >= 0.01 {
-                    run.color[0] = HIGHLIGHT_COLOR[0];
-                    run.color[1] = HIGHLIGHT_COLOR[1];
-                    run.color[2] = HIGHLIGHT_COLOR[2];
+            if !pw.wire.searchable_text.is_empty() {
+                for run in &mut pw.wire.searchable_text {
+                    if run.color[3] >= 0.01 {
+                        run.color[0] = HIGHLIGHT_COLOR[0];
+                        run.color[1] = HIGHLIGHT_COLOR[1];
+                        run.color[2] = HIGHLIGHT_COLOR[2];
+                    }
                 }
             }
         }
@@ -1138,6 +1143,300 @@ impl OpenCADStudio {
 
         Ok(task)
     }
+}
+
+/// Largest side of one GPU render while a plot rasterizes a viewport; bigger
+/// viewports are rendered in tiles and stitched.
+const SHADED_PLOT_TILE: u32 = 4096;
+/// Largest side of a whole rasterized viewport, so a huge sheet at a high
+/// resolution cannot ask for gigabytes.
+const SHADED_PLOT_MAX_SIDE: f64 = 16384.0;
+/// Raster pixels on each side of a rasterized viewport painted with the
+/// background, where the GPU draws the viewport's screen border (antialiased
+/// over three to four pixels).
+const SHADED_PLOT_EDGE_PX: u32 = 4;
+
+/// Paint a band of `band` pixels along each side of an RGBA buffer with
+/// `rgba`.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(in crate::app) fn paint_raster_edges(pixels: &mut [u8], w: u32, h: u32, band: u32, rgba: [u8; 4]) {
+    for y in 0..h {
+        for x in 0..w {
+            if x < band || y < band || x + band >= w || y + band >= h {
+                let at = (y as usize * w as usize + x as usize) * 4;
+                if let Some(px) = pixels.get_mut(at..at + 4) {
+                    px.copy_from_slice(&rgba);
+                }
+            }
+        }
+    }
+}
+
+/// Shade-plot resolution of a plot quality: Low 150 dpi, Normal 300, High
+/// 600, or the layout's own resolution when its page setup asks for a
+/// custom one, as the reference application plots shaded viewports.
+pub(in crate::app) fn shade_plot_dpi(
+    quality: &str,
+    layout: Option<&document::objects::PlotSettings>,
+) -> f64 {
+    use document::objects::ShadePlotResolutionLevel as Level;
+    match quality {
+        "Low" | "Draft" => 150.0,
+        "High" | "Presentation" | "Maximum" | "Custom" => layout
+            .filter(|ps| ps.shade_plot_resolution == Level::Custom && ps.shade_plot_dpi >= 50)
+            .map_or(600.0, |ps| f64::from(ps.shade_plot_dpi.min(1200))),
+        _ => 300.0,
+    }
+}
+
+/// Chord a shaded viewport's vector edges are thinned to, in millimetres of
+/// the sheet.
+const VECTOR_EDGE_CHORD_MM: f64 = 0.02;
+/// Gap between the ends of two vector edge pieces that still joins them
+/// into one polyline, in millimetres of the sheet.
+const VECTOR_EDGE_JOIN_MM: f64 = 0.01;
+/// Pen width of a shaded viewport's vector edges, in millimetres of the
+/// sheet: a fine line, near the one-pixel edge of the screen, so the edges
+/// frame the shaded faces without darkening them. It is not the entity's
+/// lineweight nor its plot style pen, which make dense edges (threads,
+/// strands) run together over the image.
+const VECTOR_EDGE_WIDTH_MM: f32 = 0.09;
+
+/// A shaded viewport as a plot draws it: the image the GPU rendered over
+/// its paper rectangle and, drawn over it, the visible edges of its solids.
+pub(in crate::app) struct ShadedViewportPlot {
+    pub handle: document::Handle,
+    pub image: crate::scene::PlotImage,
+    /// Paper-space polylines, one wire per object.
+    pub edges: Vec<crate::scene::WireModel>,
+}
+
+/// The shaded viewports of the current paper layout rendered by the GPU at
+/// the given shade-plot resolution, each as an image over its paper
+/// rectangle, so a plot shows them as the screen does instead of as vector
+/// triangles. Empty without a GPU, or when a render fails: the plot then
+/// keeps the vector projection.
+///
+/// With `vector_edges`, a viewport whose visual style shows edges also
+/// gets the edges of its solids as vectors, kept where the mesh depth of
+/// that same render shows them; its image is then drawn without the
+/// rasterized edges, at the full level of detail of every mesh.
+pub(in crate::app) fn shaded_viewport_rasters(
+    scene: &crate::scene::Scene,
+    render_mode_override: Option<document::entities::ViewportRenderMode>,
+    paper_space_last: bool,
+    dpi: f64,
+    vector_edges: bool,
+) -> Vec<ShadedViewportPlot> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (scene, render_mode_override, paper_space_last, dpi, vector_edges);
+        Vec::new()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use crate::scene::plot_edges::{DepthTile, EdgeProjection, EdgeVisibility};
+        let viewports = scene.shaded_plot_viewports(render_mode_override);
+        if viewports.is_empty() || !super::offscreen_gpu::gpu_available() {
+            return Vec::new();
+        }
+        // Without the depth to hide them by, the image keeps its own edges.
+        let vector_edges = vector_edges && super::offscreen_gpu::gpu_reads_mesh_depth();
+        let dpi = if dpi.is_finite() && dpi > 0.0 { dpi.clamp(50.0, 1200.0) } else { 300.0 };
+        let mm_per_unit = 1.0 / scene.paper_space_unit_factor().max(1e-9);
+        let original_camera = scene.view_state.camera.borrow().clone();
+        let model_render_mode = scene.active_model_tile_render_mode();
+        let clear_color = scene.view_state.desk_bg_color;
+        let mut out = Vec::new();
+        for (handle, rect) in viewports {
+            let (width, height) = (rect[2] - rect[0], rect[3] - rect[1]);
+            let mut per_unit = dpi / 25.4 * mm_per_unit;
+            let longest = width.max(height) * per_unit;
+            if longest > SHADED_PLOT_MAX_SIDE {
+                per_unit *= SHADED_PLOT_MAX_SIDE / longest;
+            }
+            let w = (width * per_unit).ceil().max(1.0) as u32;
+            let h = (height * per_unit).ceil().max(1.0) as u32;
+            let mut pixels = vec![255u8; w as usize * h as usize * 4];
+            let top = rect[1] + f64::from(h) / per_unit;
+            // The edges of its solids, sampled along the raster, when the
+            // viewport's style shows edges.
+            let mut edges = (vector_edges && scene.viewport_shows_mesh_edges(handle))
+                .then(|| scene.shaded_plot_edges(handle))
+                .flatten()
+                .map(|found| {
+                    let projection = EdgeProjection::new(&found.camera, rect, per_unit, top);
+                    let mut visibility = EdgeVisibility::new(projection, &found.sources);
+                    visibility.inset(
+                        width * per_unit,
+                        height * per_unit,
+                        f64::from(SHADED_PLOT_EDGE_PX),
+                    );
+                    if let Some(ring) = &found.clip {
+                        visibility.clip_to(ring);
+                    }
+                    (visibility, found.sources)
+                })
+                .filter(|(visibility, _)| visibility.sample_count() > 0);
+            let instance = scene.paper_viewport_render_instance_id(handle);
+            let mut failed = false;
+            loop {
+                // The tiles are drawn without the edges the vectors stand in
+                // for. When those cannot be had, the viewport is drawn again
+                // whole, with its own edges.
+                let mut raster_alone = false;
+                'tiles: for row in (0..h).step_by(SHADED_PLOT_TILE as usize) {
+                    for col in (0..w).step_by(SHADED_PLOT_TILE as usize) {
+                        let tile_w = SHADED_PLOT_TILE.min(w - col);
+                        let tile_h = SHADED_PLOT_TILE.min(h - row);
+                        let bounds = [
+                            rect[0] + f64::from(col) / per_unit,
+                            top - f64::from(row + tile_h) / per_unit,
+                            rect[0] + f64::from(col + tile_w) / per_unit,
+                            top - f64::from(row) / per_unit,
+                        ];
+                        let cx = (bounds[0] + bounds[2]) * 0.5;
+                        let cy = (bounds[1] + bounds[3]) * 0.5;
+                        *scene.view_state.camera.borrow_mut() =
+                            make_top_down_camera(cx, cy, bounds, &original_camera);
+                        let canvas = iced::Rectangle {
+                            x: 0.0,
+                            y: 0.0,
+                            width: tile_w as f32,
+                            height: tile_h as f32,
+                        };
+                        let build = |with_edges: bool| {
+                            let mut primitive = scene.build_offscreen_primitive(
+                                canvas,
+                                model_render_mode,
+                                None,
+                                paper_space_last,
+                            );
+                            let found = with_edges && primitive.plot_with_vector_edges(instance);
+                            (primitive, found)
+                        };
+                        let (primitive, found) = build(edges.is_some());
+                        let rendered = super::offscreen_gpu::render_primitive_rgba_with_depth(
+                            primitive,
+                            tile_w,
+                            tile_h,
+                            clear_color,
+                            found.then_some(instance),
+                        );
+                        if rendered.is_err() && found {
+                            // The depth readback is what failed, maybe.
+                            log::warn!("shaded viewport plot depth readback failed; plotting the raster alone");
+                            raster_alone = true;
+                            break 'tiles;
+                        }
+                        let rendered = match rendered {
+                            Ok(rendered) => rendered,
+                            Err(error) => {
+                                log::warn!("shaded viewport plot raster failed: {error}");
+                                failed = true;
+                                break 'tiles;
+                            }
+                        };
+                        if let Some((visibility, _)) = edges.as_mut() {
+                            match &rendered.depth {
+                                Some(depth) => visibility.resolve_tile(&DepthTile {
+                                    depth: &depth.depth,
+                                    width: depth.width,
+                                    height: depth.height,
+                                    stride: depth.width,
+                                    origin: [
+                                        i64::from(col) + i64::from(depth.origin[0]),
+                                        i64::from(row) + i64::from(depth.origin[1]),
+                                    ],
+                                }),
+                                // No depth to hide edges by, as in a style that
+                                // draws its faces see-through.
+                                None if found => {
+                                    raster_alone = true;
+                                    break 'tiles;
+                                }
+                                None => {}
+                            }
+                        }
+                        let image = rendered.image;
+                        for y in 0..tile_h.min(image.height()) {
+                            let source = (y * image.width()) as usize * 4;
+                            let target = ((row + y) * w + col) as usize * 4;
+                            let len = tile_w.min(image.width()) as usize * 4;
+                            pixels[target..target + len].copy_from_slice(&image.as_raw()[source..source + len]);
+                        }
+                    }
+                }
+                if !raster_alone {
+                    break;
+                }
+                edges = None;
+            }
+            if failed {
+                continue;
+            }
+            // The GPU draws the viewport's screen border on the rectangle's
+            // edge over the white sheet; the vector plot draws the border
+            // itself when it plots.
+            paint_raster_edges(&mut pixels, w, h, SHADED_PLOT_EDGE_PX, [255; 4]);
+            let area = [rect[0], rect[1], rect[0] + f64::from(w) / per_unit, top];
+            let Some(image) = crate::scene::model::image_model::ImageModel::from_rgba_rect(pixels, w, h, area)
+            else {
+                continue;
+            };
+            let clip = vec![[rect[0], rect[1]], [rect[2], rect[1]], [rect[2], rect[3]], [rect[0], rect[3]]];
+            let edges = edges.map_or_else(Vec::new, |(visibility, sources)| {
+                vector_edge_wires(&visibility, &sources, mm_per_unit)
+            });
+            out.push(ShadedViewportPlot {
+                handle,
+                image: crate::scene::PlotImage {
+                    image,
+                    clips: vec![clip],
+                    raster_fade: 0,
+                    region_adjustments: None,
+                },
+                edges,
+            });
+        }
+        *scene.view_state.camera.borrow_mut() = original_camera;
+        out
+    }
+}
+
+/// The visible edges of a viewport as paper-space wires, one per object,
+/// coloured and weighted like its edges.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+pub(in crate::app) fn vector_edge_wires(
+    visibility: &crate::scene::plot_edges::EdgeVisibility,
+    sources: &[crate::scene::plot_edges::PlotEdgeSource],
+    mm_per_unit: f64,
+) -> Vec<crate::scene::WireModel> {
+    let mm = 1.0 / mm_per_unit.max(1e-12);
+    let lines = visibility.polylines(sources.len(), VECTOR_EDGE_JOIN_MM * mm, VECTOR_EDGE_CHORD_MM * mm);
+    sources
+        .iter()
+        .zip(lines)
+        .filter(|(_, lines)| !lines.is_empty())
+        .map(|(source, lines)| {
+            let mut points = Vec::new();
+            for line in lines {
+                points.extend(line.into_iter().map(|[x, y]| [x, y, 0.0]));
+                points.push([f64::NAN; 3]);
+            }
+            let mut wire = crate::scene::WireModel::solid_f64(
+                source.handle.value().to_string(),
+                points,
+                source.color,
+                false,
+            );
+            wire.set_effective_layer(source.effective_layer.clone());
+            // Line weights are in screen pixels of 96 dpi.
+            wire.line_weight_px = VECTOR_EDGE_WIDTH_MM / (25.4 / 96.0);
+            wire.plot_visible = source.plot_visible;
+            wire
+        })
+        .collect()
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

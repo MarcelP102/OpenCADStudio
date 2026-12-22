@@ -7,9 +7,17 @@ use crate::ui::style::{chrome, kit_metrics as km};
 use iced::widget::{button, container, row};
 use iced::{Background, Border, Color, Element, Length, Theme};
 
-/// A row of toolbar buttons, 4 px apart, in a palette [`super::band`].
+/// A row of toolbar buttons, 4 px apart, in a palette [`super::band`]. A
+/// palette too narrow for them all (long translated captions) wraps the rest
+/// onto another row instead of squeezing them (#5314).
 pub fn toolbar<'a>(buttons: Vec<Element<'a, Message>>) -> Element<'a, Message> {
-    super::band(row(buttons).spacing(km::TOOL_GAP).align_y(iced::Center))
+    super::band(
+        row(buttons)
+            .spacing(km::TOOL_GAP)
+            .align_y(iced::Center)
+            .wrap()
+            .vertical_spacing(km::TOOL_GAP),
+    )
 }
 
 /// The look of a flat square button: nothing until hovered, then
@@ -67,13 +75,34 @@ pub fn tool_button<'a>(
     message: Option<Message>,
     active: bool,
 ) -> Element<'a, Message> {
-    let b = button(container(icon).center(Length::Fill))
+    tooltip(tool_square(icon, message, active), tip, TipPosition::Bottom)
+}
+
+/// [`tool_button`] beside a field in a table row. Tab passes over it, so it
+/// goes from field to field.
+pub fn row_tool_button<'a>(
+    icon: impl Into<Element<'a, Message>>,
+    tip: impl Into<String>,
+    message: Option<Message>,
+) -> Element<'a, Message> {
+    tooltip(
+        tool_square(icon, message, false).focusable(false),
+        tip,
+        TipPosition::Bottom,
+    )
+}
+
+fn tool_square<'a>(
+    icon: impl Into<Element<'a, Message>>,
+    message: Option<Message>,
+    active: bool,
+) -> button::Button<'a, Message> {
+    button(container(icon).center(Length::Fill))
         .on_press_maybe(message)
         .width(Length::Fixed(km::TOOL_H))
         .height(Length::Fixed(km::TOOL_H))
         .padding(0)
-        .style(flat_button_style(active));
-    tooltip(b, tip, TipPosition::Bottom)
+        .style(flat_button_style(active))
 }
 
 /// A toolbar icon: `art` at the row icon size in the text colour (the
@@ -88,14 +117,28 @@ pub fn bar_button<'a>(
     tip: impl Into<String>,
     message: Message,
 ) -> Element<'a, Message> {
-    let b = button(
-        container(crate::ui::icons::tinted(art, km::BAR_ICON, chrome::text)).center(Length::Fill),
-    )
-    .on_press(message)
-    .width(Length::Fixed(km::BAR_BUTTON))
-    .height(Length::Fixed(km::BAR_BUTTON))
-    .padding(0)
-    .style(flat_button_style(false));
+    bar_button_maybe(art, tip, Some(message))
+}
+
+/// [`bar_button`] that shows disabled, its glyph muted, when `message` is
+/// `None`: there is nothing for it to do.
+pub fn bar_button_maybe<'a>(
+    art: &'static [u8],
+    tip: impl Into<String>,
+    message: Option<Message>,
+) -> Element<'a, Message> {
+    let tint = if message.is_some() {
+        chrome::text
+    } else {
+        chrome::muted
+    };
+    let b =
+        button(container(crate::ui::icons::tinted(art, km::BAR_ICON, tint)).center(Length::Fill))
+            .on_press_maybe(message)
+            .width(Length::Fixed(km::BAR_BUTTON))
+            .height(Length::Fixed(km::BAR_BUTTON))
+            .padding(0)
+            .style(flat_button_style(false));
     tooltip(b, tip, TipPosition::Bottom)
 }
 
@@ -110,7 +153,9 @@ pub fn text_button<'a>(
         container(
             iced::widget::text(caption.into())
                 .size(crate::ui::style::text::UI)
-                .line_height(crate::ui::style::text::line()),
+                .line_height(crate::ui::style::text::line())
+                // One line: the button is one toolbar row tall (#5314).
+                .wrapping(iced::widget::text::Wrapping::None),
         )
         .center_y(Length::Fill),
     )

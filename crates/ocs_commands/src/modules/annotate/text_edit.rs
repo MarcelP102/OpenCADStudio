@@ -765,23 +765,23 @@ impl CadCommand for ScaleTextCommand {
             ScaleStep::Height => crate::tr!(
                 "text-edit",
                 "scale-height",
-                default = fmt_number(self.default_height)
+                default = crate::entities::prompt_values::length(self.default_height)
             ),
             ScaleStep::Paper => crate::tr!(
                 "text-edit",
                 "scale-paper-height",
-                default = fmt_number(self.default_height)
+                default = crate::entities::prompt_values::length(self.default_height)
             ),
             ScaleStep::Match => crate::tr!("text-edit", "scale-match"),
             ScaleStep::Factor => crate::tr!(
                 "text-edit",
                 "scale-factor",
-                default = fmt_number(settings().scale_factor)
+                default = crate::entities::prompt_values::decimal(settings().scale_factor)
             ),
             ScaleStep::RefLength => crate::tr!(
                 "text-edit",
                 "scale-reference",
-                default = fmt_number(self.ref_length)
+                default = crate::entities::prompt_values::length(self.ref_length)
             ),
             ScaleStep::RefSecond => crate::tr!("text-edit", "second-point"),
             ScaleStep::NewLength => crate::tr!("text-edit", "scale-new-length"),
@@ -1034,7 +1034,11 @@ pub fn align_anchor(align: Justify) -> Justify {
 fn spacing_label(spacing: Spacing, value: f64) -> String {
     match spacing {
         Spacing::Distribute => crate::tr!("text-edit", "spacing-distribute"),
-        Spacing::Set => crate::tr!("text-edit", "spacing-set", value = format!("{value:.6}")),
+        Spacing::Set => crate::tr!(
+            "text-edit",
+            "spacing-set",
+            value = crate::entities::prompt_values::length(value)
+        ),
         Spacing::CurrentVertical => crate::tr!("text-edit", "spacing-vertical"),
         Spacing::CurrentHorizontal => crate::tr!("text-edit", "spacing-horizontal"),
     }
@@ -1166,7 +1170,7 @@ impl CadCommand for TextAlignCommand {
             AlignStep::SetSpacing | AlignStep::SecondSetSpacing => crate::tr!(
                 "text-edit",
                 "align-set-spacing",
-                default = format!("{:.6}", settings().set_spacing)
+                default = crate::entities::prompt_values::length(settings().set_spacing)
             ),
             AlignStep::Target => crate::tr!("text-edit", "align-target"),
             AlignStep::FirstPoint => crate::tr!("text-edit", "align-first-point"),
@@ -1446,3 +1450,7 @@ pub fn frame_size(frame: &TextFrame) -> (f64, f64) {
 inventory::submit!(crate::command::CommandRegistration {
     names: &["JUSTIFYTEXT", "SCALETEXT", "TEXTALIGN"]
 });
+
+#[cfg(test)]
+#[path = "text_edit_prompt_units_tests.rs"]
+mod text_edit_prompt_units_tests;

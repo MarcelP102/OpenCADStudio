@@ -53,6 +53,7 @@ pub(super) struct ToggleState<'t> {
     pub show_sheet_set: bool,
     pub show_file_tabs: bool,
     pub show_layout_tabs: bool,
+    pub show_table_cell_panel: bool,
     pub group_selection: bool,
     pub surface_associativity: bool,
     /// The user's toggle buttons that are on, by their state's place.
@@ -575,12 +576,18 @@ pub(super) fn is_active_tool(
         "SHEETSET" => state.show_sheet_set,
         "FILETAB" => state.show_file_tabs,
         "LAYOUTTAB" => state.show_layout_tabs,
+        "_TCELLPANEL" => state.show_table_cell_panel,
         "TOGGLEGROUPS" => state.group_selection,
         "SURFACEASSOCIATIVITY" => state.surface_associativity,
         "SURFACEMODELINGMODE" => crate::modules::surface::modeling_mode() == 1,
         "SURFACEAUTOTRIM" => crate::modules::mesh::var("SURFACEAUTOTRIM") != 0.0,
         id => toggle_on(id, state.toggles_on)
-            .unwrap_or_else(|| active_tool.as_deref() == Some(id) || super::text_editor::lit(id)),
+            .unwrap_or_else(|| {
+                active_tool.as_deref() == Some(id)
+                    || super::text_editor::lit(id)
+                    || super::hatch_tab::lit(id)
+                    || super::image_tab::lit(id)
+            }),
     }
 }
 
@@ -629,6 +636,7 @@ pub(super) fn split_part_style(
         },
         shadow: iced::Shadow::default(),
         snap: false,
+        focus_ring: None,
     }
 }
 
@@ -670,11 +678,15 @@ pub(super) fn layer_combo_face<'a>(
     let lf = info.map(|l| l.frozen).unwrap_or(false);
     let ll = info.map(|l| l.locked).unwrap_or(false);
 
-    let vis_icon = icons::tool(icons::layer_visible(lv), SMALL_ICON);
-    let freeze_icon = icons::tool(icons::layer_freeze(lf), SMALL_ICON);
-    let lock_icon = icons::tool(icons::layer_lock(ll), SMALL_ICON);
+    // Each state icon and the swatch sit in a cell as wide as the layer
+    // list's buttons, so the closed combo's columns line up with the list's
+    // (#5080).
+    let cell = |icon: Element<'a, Message>| container(icon).padding([0, 4]);
+    let vis_icon = cell(icons::tool(icons::layer_visible(lv), SMALL_ICON));
+    let freeze_icon = cell(icons::tool(icons::layer_freeze(lf), SMALL_ICON));
+    let lock_icon = cell(icons::tool(icons::layer_lock(ll), SMALL_ICON));
     let swatch = button(
-        container(text(""))
+        container(container(text(""))
             .style(move |theme: &Theme| container::Style {
                 background: Some(Background::Color(lc)),
                 border: Border {
@@ -685,7 +697,8 @@ pub(super) fn layer_combo_face<'a>(
                 ..Default::default()
             })
             .width(12)
-            .height(12),
+            .height(12))
+        .center(Length::Fixed(SMALL_ICON)),
     )
     .padding(0)
     .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(format!(
@@ -705,7 +718,12 @@ pub(super) fn layer_combo_face<'a>(
     };
 
     let combo_btn = list_box(
-        vec![vis_icon, freeze_icon, lock_icon, swatch.into()],
+        vec![
+            vis_icon.into(),
+            freeze_icon.into(),
+            lock_icon.into(),
+            swatch.into(),
+        ],
         label,
         is_open,
         width,
@@ -774,7 +792,7 @@ mod layer_color_tests {
                 (260., 40.),
                 face,
             );
-            ui.point_at(iced::Point::new(68., metrics::COMBO_H / 2.));
+            ui.point_at(iced::Point::new(88., metrics::COMBO_H / 2.));
             ui.simulate([
                 iced::Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left)),
                 iced::Event::Mouse(iced::mouse::Event::ButtonReleased(
@@ -896,7 +914,7 @@ fn labeled_tool<'a>(
     let active = is_active_tool(t.id, active_tool, &state);
     let event = t.event.clone();
     let tool_id = t.id.to_string();
-    let label = t!(t.label).into_owned();
+    let label = crate::ui::popup::view_direction_popup::tool_label(t.id, t.label).into_owned();
     let tip_text = tool_tip_text(&label, tip_command(t));
     // One row: a label's line break becomes a space.
     let label = label.replace('\n', " ");
@@ -1066,7 +1084,7 @@ fn small_tool<'a>(
     let active = is_active_tool(t.id, active_tool, &state);
     let event = t.event.clone();
     let tool_id = t.id.to_string();
-    let tip_text = tool_tip_text(&t!(t.label), tip_command(t));
+    let tip_text = tool_tip_text(&crate::ui::popup::view_direction_popup::tool_label(t.id, t.label), tip_command(t));
     let enabled = tool_enabled(&tool_id);
     let btn = button(make_icon(t.icon, SMALL_ICON))
         .on_press_maybe(enabled.then(|| Message::Ribbon(RibbonMsg::ToolClick { tool_id, event })))
@@ -1114,7 +1132,7 @@ fn small_dropdown<'a>(
                 .map(|(_, _, ik)| *ik)
         })
         .or_else(|| items.first().map(|(_, _, ik)| *ik))
-        .unwrap_or(*icon);
+        .map_or(*icon, |item| drawn_or(item, *icon));
 
     let cur_label = last_cmd
         .get(id)
@@ -1218,7 +1236,7 @@ fn small_labeled_dropdown<'a>(
                 .filter(|_| follows)
                 .map(|(_, _, item_icon)| *item_icon)
         })
-        .unwrap_or(*icon);
+        .map_or(*icon, |item| drawn_or(item, *icon));
     let localized_label = if label.is_empty() {
         items
             .iter()
@@ -1354,7 +1372,7 @@ pub(super) fn render_large_dropdown<'a>(
                 .map(|(_, _, ik)| *ik)
         })
         .or_else(|| items.first().map(|(_, _, ik)| *ik))
-        .unwrap_or(icon);
+        .map_or(icon, |item| drawn_or(item, icon));
     let cur_label = last_cmd
         .get(id)
         .copied()
@@ -1511,8 +1529,11 @@ fn tool_row<'a>(tools: &[ToolDef], active_tool: &Option<String>) -> Element<'a, 
     let btns: Vec<Element<Message>> = tools
         .iter()
         .map(|t| {
-            let is_active = active_tool.as_deref() == Some(t.id) || super::text_editor::lit(t.id);
-            let tip = t!(t.label);
+            let is_active = active_tool.as_deref() == Some(t.id)
+                || super::text_editor::lit(t.id)
+                || super::hatch_tab::lit(t.id)
+                || super::image_tab::lit(t.id);
+            let tip = crate::ui::popup::view_direction_popup::tool_label(t.id, t.label);
             let event = t.event.clone();
             let icon_el: Element<Message> = make_icon(t.icon, SMALL_ICON);
             let msg = module_event_to_message(event);
@@ -1559,7 +1580,7 @@ pub(super) fn render_large_horizontal<'a>(
     let active = is_active_tool(t.id, ctx.active_tool, &ctx.state);
     let event = t.event.clone();
     let tool_id = t.id.to_string();
-    let label = t!(t.label).into_owned();
+    let label = crate::ui::popup::view_direction_popup::tool_label(t.id, t.label).into_owned();
     let tip_text = tool_tip_text(&label, tip_command(t));
     let content = row![
         make_icon(t.icon, LARGE_ICON),
@@ -1641,7 +1662,7 @@ fn large_item<'a>(
             let active = is_active_tool(t.id, active_tool, &state);
             let event = t.event.clone();
             let tool_id = t.id.to_string();
-            let label = t!(t.label).into_owned();
+            let label = crate::ui::popup::view_direction_popup::tool_label(t.id, t.label).into_owned();
             let tip_text = tool_tip_text(&label, tip_command(t));
             let btn = button(
                 column![
@@ -2360,9 +2381,19 @@ pub(super) fn top_hist_btn_style(
         },
         shadow: iced::Shadow::default(),
         snap: false,
+        focus_ring: None,
     }
 }
 
 // Two label lines fit under the icon of a large button, checked when the
 // crate compiles.
 const _: () = assert!(3.0 + LARGE_ICON + 2.0 + LARGE_LABEL_LINES * LARGE_LABEL_LINE <= LARGE_H);
+
+/// An item's icon on a dropdown's face, or the dropdown's own when the item
+/// has no artwork (an empty glyph): the face never shows a blank (#5070).
+fn drawn_or(item: IconKind, own: IconKind) -> IconKind {
+    match item {
+        IconKind::Glyph(glyph) if glyph.trim().is_empty() => own,
+        item => item,
+    }
+}

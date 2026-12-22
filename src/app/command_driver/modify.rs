@@ -398,8 +398,12 @@ impl OpenCADStudio {
                 .push_error(crate::t!("HATCHEDIT: hatch entity not found.").as_ref());
         } else {
             use crate::command::{CadCommand, HatchEditOperation};
-            if matches!(&operation, HatchEditOperation::BeginAssociate) {
-                let associative = matches!(self.tabs[i].scene.session.document.get_entity(handle),Some(document::EntityType::Hatch(h)) if h.is_associative);
+            let pick = match &operation {
+                HatchEditOperation::PickBoundary { select } => Some(*select),
+                _ => None,
+            };
+            if pick.is_some() || matches!(&operation, HatchEditOperation::BeginAssociate) {
+                let associative = pick.is_none() && matches!(self.tabs[i].scene.session.document.get_entity(handle),Some(document::EntityType::Hatch(h)) if h.is_associative);
                 if associative {
                     self.command_line
                         .push_info("HATCHEDIT: hatch is already associative.");
@@ -422,6 +426,12 @@ impl OpenCADStudio {
                         crate::modules::draw::draw::hatchedit::HatcheditCommand::for_association(
                             handle, name, scale, angle, plane, sources,
                         );
+                    let command = if pick == Some(true) {
+                        command.selecting_objects()
+                    } else {
+                        command
+                    };
+                    let command = if pick.is_some() { command.adding() } else { command };
                     self.tabs[i].scene.session.deselect_all();
                     self.command_line.push_info(&command.prompt());
                     self.tabs[i].active_cmd = Some(Box::new(command));
@@ -616,6 +626,34 @@ impl OpenCADStudio {
                         .scene
                         .edit_hatch_boundary_handles(handle, &handles, false);
                 }
+                HatchEditOperation::RemovePathsAt(points) => {
+                    let removed = match self.tabs[i].scene.session.document.get_entity_mut(handle) {
+                        Some(document::EntityType::Hatch(hatch)) => {
+                            crate::modules::draw::draw::hatchedit::remove_hatch_paths_near(
+                                hatch, &points,
+                            )
+                        }
+                        _ => 0,
+                    };
+                    if removed == 0 {
+                        self.discard_last_undo_entry(i);
+                        self.command_line
+                            .push_error("HATCHEDIT: a hatch keeps at least one boundary.");
+                        self.tabs[i].active_cmd = None;
+                        return Some(Task::none());
+                    }
+                    self.tabs[i].scene.refresh_fill_model(handle);
+                    self.tabs[i]
+                        .scene
+                        .bump_entities(&[(handle, crate::scene::ChangeKind::Modified)]);
+                }
+                HatchEditOperation::AddPaths(paths) => {
+                    if paths.is_empty() {
+                        self.discard_last_undo_entry(i);
+                        return Some(Task::none());
+                    }
+                    self.tabs[i].scene.add_hatch_paths(handle, paths);
+                }
                 HatchEditOperation::AssociatePaths(paths) => {
                     if paths.is_empty()
                         || paths.iter().any(|path| {
@@ -787,11 +825,14 @@ impl OpenCADStudio {
                 HatchEditOperation::DrawOrderFront
                 | HatchEditOperation::DrawOrderBack
                 | HatchEditOperation::DrawOrderBoundary { .. }
+                | HatchEditOperation::PickBoundary { .. }
                 | HatchEditOperation::BeginAssociate => unreachable!(),
             }
             self.tabs[i].dirty = true;
             self.command_line
                 .push_output(crate::t!("HATCHEDIT: hatch updated.").as_ref());
+            // The hatch can stay selected: its area and loops changed.
+            self.refresh_properties();
         }
         self.tabs[i].active_cmd = None;
         self.tabs[i].snap_result = None;

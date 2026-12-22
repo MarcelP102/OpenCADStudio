@@ -976,6 +976,7 @@ the host answers each request under the caps the entry declares.
 | `entity.read_grant@1` | Control | Open, extend or drop a read grant | `plugin_command` |
 | `entity.stage@1` | Stage | Stage a provisional preview overlay | `plugin_command` |
 | `entity.stage_discard@1` | Stage | Discard a staged overlay | `plugin_command` |
+| `solid.boundary@1` | Read | A solid's faces with their surfaces, the edges round each and the faces each edge joins, under a read grant (API v82) | `plugin_command` |
 
 Frame caps apply to every op (an op may be tighter): 256 items per request,
 64 KiB of JSON per item, 256 KiB per request, 1 MiB per response; reads that
@@ -1120,8 +1121,9 @@ carries out itself — is handed to the host's command dispatch, while kind
 
 ### Reads: grants, tokens and the page cache
 
-Five reads take the budget (`entity.get@1`, `entity.page@1`,
-`entity.aggregate@1`, `entity.dependents@1`, `entity.list@1`);
+Six reads take the budget (`entity.get@1`, `entity.page@1`,
+`entity.aggregate@1`, `entity.dependents@1`, `entity.list@1`,
+`solid.boundary@1`);
 `entity.resolve@1`, `entity.describe@1`, `ops.catalog@1` and `ops.commands@1`
 do not. `entity.read_grant@1` opens a grant per drawing tab and plugin; a
 request above the maxima (1,000,000 rows, 64 MiB, one hour) is cut to the
@@ -1243,6 +1245,36 @@ and command id.
   commands of the same plugin.
 
 ---
+
+## Region decoders (API v66)
+
+A plugin can read rasters the host does not: an image whose file has an
+extension the plugin declares is drawn through the plugin, whole and again
+for the part a view or a plot shows, at the pixels it needs, up to the
+file's own (the `ocs_model::media::region_decoder` registry, which the
+built-in TIFF reader also serves).
+
+- **Declare** the extensions under `region_decoders` in the plugin's
+  declarations: `{"region_decoders": [{"name": "ecw", "extensions": ["ecw"]}]}`.
+- **Implement** `BuiltinPlugin::region_info(path)` (size and the file's own
+  georeference, or `None` for a file the plugin does not read) and
+  `BuiltinPlugin::decode_region(path, [x, y, w, h], (out_w, out_h))`
+  (exactly `out_w × out_h` RGBA pixels, top row first).
+- **Where it runs.** The views and the plot ask from their worker threads.
+  The host starts a second instance of the plugin, for decoding alone, the
+  first time a file of a declared extension is asked for: a decode then
+  neither waits for a command of the plugin (its connection refuses calls
+  while one runs) nor holds the connection the user's commands go through.
+  That instance serves no document and its notifications are dropped, so
+  the two methods must not rely on state a command or a panel set up. One
+  that cannot start, or stops, is not started again until the plugins load
+  again.
+- **Pixels** travel through a file the host creates at its full length for
+  each request; the runner maps it and writes the rows
+  (`HostRequest::DecodeRegion { pixels }`), and the host reads it back and
+  removes it.
+- **Lifetime.** The decoders follow the plugins: they are registered when
+  plugins load, reload or restart, and removed with the plugin.
 
 ## Building & distribution
 

@@ -8,6 +8,7 @@
 //! This module owns the persisted layout and the pure geometry used to draw
 //! and hit-test it; the app owns the transient drag / hover state.
 
+use crate::ui::panel_focus::PanelFocus;
 use crate::ui::prefs::DockSide;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -60,6 +61,8 @@ pub enum DockMsg {
     EdgeMenuAtPointer(DockSide),
     /// The pointer moved over the icon strip, at this point in it.
     StripPointer(iced::Point),
+    /// The icon strip of an edge scrolled to this offset (#4737).
+    StripScroll(DockSide, f32),
     /// Pallet menu pick: hide `panel` when it shows, else open it docked on
     /// the edge (as a new group unless it already has a group there).
     EdgeMenuToggle(DockSide, PanelId),
@@ -94,6 +97,15 @@ pub enum DockMsg {
     FloatBarPointer(iced::Point),
     /// Bring floating `panel` to the front.
     FloatRaise(PanelId),
+    /// A press in the content of `panel`: Tab steps through its fields.
+    PanelPressed(PanelId),
+    /// Tab (`forward`) or Shift+Tab while `panel` has the Tab key, with
+    /// where the keyboard focus is.
+    PanelTab {
+        panel: PanelId,
+        forward: bool,
+        focus: PanelFocus,
+    },
     /// The pointer left the edge column; collapse any auto-collapsing panel.
     HoverExit,
     /// The pointer entered the edge column again: keep its group revealed.
@@ -182,6 +194,8 @@ pub enum PanelId {
     Count,
     /// Gaps, overshoots and undershoots (GEOMETRYCLEANUPOPEN).
     GeometryCleanup,
+    /// A temporary section along a line (QUICKPROFILE).
+    QuickProfile,
     /// The selection sets saved by name (NAMEDSELOPEN).
     NamedSelections,
     /// Visibility states of a BricsCAD parametric block (VISIBILITYSTATESPANELOPEN).
@@ -208,16 +222,27 @@ pub enum PanelId {
     ParcelLayoutTools,
     /// The layout tools' Sub-entity Editor (Parcel Layout Parameters).
     ParcelLayoutParameters,
+    /// The Grading Creation Tools.
+    GradingTools,
+    /// The grading group's Grading Volume Tools.
+    GradingVolumeTools,
+    /// A grading's values (Grading Editor).
+    GradingEditor,
+    /// A feature line's elevations (Grading Elevation Editor).
+    GradingElevationEditor,
+    /// Another drawing's named content, to add to this one (ADCENTER).
+    DesignCenter,
     /// Dynamic plugin dockable side panel / palette (identified by unique numeric ID).
     Plugin(u32),
 }
 
 impl PanelId {
     /// Every panel, in the order the pallet menu lists them.
-    pub const ALL: [PanelId; 25] = [
+    pub const ALL: [PanelId; 31] = [
         PanelId::Properties,
         PanelId::GraphicAttributes,
         PanelId::BlockPalette,
+        PanelId::DesignCenter,
         PanelId::ToolPalettes,
         PanelId::AuthoringPalettes,
         PanelId::ParametersManager,
@@ -227,6 +252,7 @@ impl PanelId {
         PanelId::PointCloudManager,
         PanelId::Count,
         PanelId::GeometryCleanup,
+        PanelId::QuickProfile,
         PanelId::NamedSelections,
         PanelId::BricscadVisibility,
         PanelId::SheetSetManager,
@@ -240,6 +266,10 @@ impl PanelId {
         PanelId::TraverseEditor,
         PanelId::ParcelLayoutTools,
         PanelId::ParcelLayoutParameters,
+        PanelId::GradingTools,
+        PanelId::GradingVolumeTools,
+        PanelId::GradingEditor,
+        PanelId::GradingElevationEditor,
     ];
 
     /// The name a customization file's workspace knows the panel by: the
@@ -272,6 +302,12 @@ impl PanelId {
             PanelId::TraverseEditor => "TRAVERSEEDITOR",
             PanelId::ParcelLayoutTools => "PARCELLAYOUTTOOLS",
             PanelId::ParcelLayoutParameters => "PARCELLAYOUTPARAMETERS",
+            PanelId::QuickProfile => "QUICKPROFILE",
+            PanelId::GradingTools => "GRADINGTOOLS",
+            PanelId::GradingVolumeTools => "GRADINGVOLUMETOOLS",
+            PanelId::GradingEditor => "GRADINGEDITOR",
+            PanelId::GradingElevationEditor => "GRADINGELEVATIONEDITOR",
+            PanelId::DesignCenter => "DESIGNCENTER",
             PanelId::Plugin(_) => return None,
         })
     }
@@ -287,6 +323,11 @@ impl PanelId {
                 | PanelId::TraverseEditor
                 | PanelId::ParcelLayoutTools
                 | PanelId::ParcelLayoutParameters
+                | PanelId::QuickProfile
+                | PanelId::GradingTools
+                | PanelId::GradingVolumeTools
+                | PanelId::GradingEditor
+                | PanelId::GradingElevationEditor
         )
     }
 
@@ -314,6 +355,7 @@ impl PanelId {
             PanelId::PointCloudManager => "Point Cloud Manager",
             PanelId::Count => "Count",
             PanelId::GeometryCleanup => "Geometry Cleanup",
+            PanelId::QuickProfile => "Quick Profile",
             PanelId::NamedSelections => "Selection Sets",
             PanelId::BricscadVisibility => "Visibility States",
             PanelId::SheetSetManager => "Sheet Set Manager",
@@ -327,6 +369,11 @@ impl PanelId {
             PanelId::TraverseEditor => "Traverse Editor",
             PanelId::ParcelLayoutTools => "Parcel Layout Tools",
             PanelId::ParcelLayoutParameters => "Parcel Layout Parameters",
+            PanelId::GradingTools => "Grading Creation Tools",
+            PanelId::GradingVolumeTools => "Grading Volume Tools",
+            PanelId::GradingEditor => "Grading Editor",
+            PanelId::GradingElevationEditor => "Grading Elevation Editor",
+            PanelId::DesignCenter => "Design Center",
             PanelId::Plugin(_) => "Plugin",
         }
     }
@@ -348,6 +395,7 @@ impl PanelId {
             PanelId::PointCloudManager => include_bytes!("../../../../assets/icons/pc_attach.svg"),
             PanelId::Count => include_bytes!("../../../../assets/icons/data_extract.svg"),
             PanelId::GeometryCleanup => crate::ui::window::geometry_cleanup::ICON,
+            PanelId::QuickProfile => crate::ui::window::quick_profile::ICON,
             PanelId::NamedSelections => {
                 include_bytes!("../../../../assets/icons/blocks/select_objects.svg")
             }
@@ -363,6 +411,11 @@ impl PanelId {
             PanelId::TraverseEditor => include_bytes!("../../../../assets/icons/civil/traverse/editor.svg"),
             PanelId::ParcelLayoutTools => include_bytes!("../../../../assets/icons/civil/parcel.svg"),
             PanelId::ParcelLayoutParameters => include_bytes!("../../../../assets/icons/civil/parcel/subeditor.svg"),
+            PanelId::GradingTools => include_bytes!("../../../../assets/icons/civil/grading_create.svg"),
+            PanelId::GradingVolumeTools => include_bytes!("../../../../assets/icons/civil/surfaces/boundedvolume.svg"),
+            PanelId::GradingEditor => include_bytes!("../../../../assets/icons/civil/gradinggroup.svg"),
+            PanelId::GradingElevationEditor => include_bytes!("../../../../assets/icons/civil/editfeatureline.svg"),
+            PanelId::DesignCenter => include_bytes!("../../../../assets/icons/design_center.svg"),
             PanelId::Plugin(_) => crate::ui::icons::PLUGIN_PANEL,
         }
     }
@@ -382,6 +435,7 @@ impl PanelId {
             PanelId::PointCloudManager => 280.0,
             PanelId::Count => 280.0,
             PanelId::GeometryCleanup => 280.0,
+            PanelId::QuickProfile => 420.0,
             PanelId::NamedSelections => 280.0,
             PanelId::BricscadVisibility => 280.0,
             PanelId::SheetSetManager => 280.0,
@@ -395,6 +449,11 @@ impl PanelId {
             PanelId::TraverseEditor => 1240.0,
             PanelId::ParcelLayoutTools => 640.0,
             PanelId::ParcelLayoutParameters => 300.0,
+            PanelId::GradingTools => 760.0,
+            PanelId::GradingVolumeTools => 520.0,
+            PanelId::GradingEditor => 520.0,
+            PanelId::GradingElevationEditor => 760.0,
+            PanelId::DesignCenter => 300.0,
             PanelId::Plugin(_) => 280.0,
         }
     }
@@ -404,7 +463,7 @@ impl PanelId {
     fn max_width(self) -> f32 {
         match self {
             PanelId::ExternalReferences | PanelId::Layers => DOCK_MAX_W * 2.0,
-            PanelId::TraverseEditor | PanelId::ParcelLayoutTools => DOCK_MAX_W * 4.0,
+            PanelId::TraverseEditor | PanelId::ParcelLayoutTools | PanelId::GradingTools | PanelId::GradingVolumeTools | PanelId::GradingEditor | PanelId::GradingElevationEditor => DOCK_MAX_W * 4.0,
             _ => DOCK_MAX_W,
         }
     }
@@ -732,6 +791,10 @@ pub struct DockState {
     /// as icons and names).
     #[serde(alias = "strip_labels", deserialize_with = "strip_names_compat")]
     pub strip_names: StripNames,
+    /// Pallets with no setting of their own that were open when the
+    /// settings were saved; they open again on the next start (#4738).
+    #[serde(with = "panel_keyed")]
+    pub reopen: BTreeMap<PanelId, bool>,
 }
 
 /// A map keyed by pallet, written with string keys: a plugin pallet's
@@ -829,6 +892,7 @@ impl Default for DockState {
             detached: BTreeMap::new(),
             tool_windows: BTreeMap::new(),
             strip_names: StripNames::Icons,
+            reopen: BTreeMap::new(),
         }
     }
 }
@@ -1830,7 +1894,8 @@ pub fn title_bar_with<'a>(
 const TITLE_PAD_R: f32 = 2.0;
 
 /// The square button every title-bar control is: `icon` centred in a
-/// `TITLE_BUTTON` square, lit by `chrome::hover` while hovered.
+/// `TITLE_BUTTON` square, lit by `chrome::hover` while hovered. Tab passes
+/// over it: the first stop in a panel is in its content.
 pub fn title_button<'a>(
     icon: Element<'a, Message>,
     message: Message,
@@ -1838,6 +1903,7 @@ pub fn title_button<'a>(
     use crate::ui::style::{chrome as tokens, kit_metrics as km};
     button(container(icon).center(Length::Fill))
         .on_press(message)
+        .focusable(false)
         .width(Length::Fixed(km::TITLE_BUTTON))
         .height(Length::Fixed(km::TITLE_BUTTON))
         .padding(0)

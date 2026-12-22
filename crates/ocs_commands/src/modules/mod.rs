@@ -46,8 +46,15 @@ pub mod civil;
 pub mod surface;
 pub mod parametric;
 pub mod table_cell;
+pub mod hatch_editor;
+pub mod image_tab;
 pub mod text_editor;
 pub mod view;
+
+#[cfg(test)]
+mod prompt_default_format_tests;
+#[cfg(test)]
+pub(crate) mod prompt_units_test_support;
 
 // ── Core module registry ─────────────────────────────────────────────────
 // Hand-written `all_modules()` listing the built-in ribbon tabs.

@@ -929,6 +929,34 @@ mod table_style_tests {
             .expect("the style exists"))
     }
 
+    /// A style read from a DXF file keeps the groups it was read with, and
+    /// the writer repeats them for as long as the style holds them.
+    #[test]
+    fn tablestyle_set_on_a_style_read_from_dxf_survives_a_dxf_save() {
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let file = |name: &str| dir.path().join(name).to_string_lossy().to_string();
+        let save = |app: &mut OpenCADStudio, path: &str| {
+            let saved = app.automation_op(&serde_json::json!({"op":"save","path":path}).to_string());
+            assert_eq!(saved["ok"], true, "the save reported success: {saved}");
+        };
+        let open = |path: &str| {
+            let mut app = OpenCADStudio::new_for_test();
+            let opened = app.automation_op(&serde_json::json!({"op":"open","path":path}).to_string());
+            assert_eq!(opened["ok"], true, "the open reported success: {opened}");
+            app
+        };
+        let mut app = OpenCADStudio::new_for_test();
+        let _ = app.automation_op(r#"{"op":"new"}"#);
+        save(&mut app, &file("first.dxf"));
+
+        let mut app = open(&file("first.dxf"));
+        let _ = app.run_command_line("TABLESTYLE SET Standard HMARGIN 0.25");
+        assert_eq!(style(&app, "Standard").horizontal_margin, 0.25);
+        save(&mut app, &file("second.dxf"));
+
+        assert_eq!(style(&open(&file("second.dxf")), "Standard").horizontal_margin, 0.25);
+    }
+
     /// TABLESTYLE could create a style and make it current but every style it
     /// created kept the standard margins and text height: SET took the name and
     /// ignored the rest, so a style could not be authored from the command
@@ -1004,6 +1032,7 @@ mod layer_command_tests {
 #[cfg(test)]
 mod layer_tool_tests {
     use crate::app::OpenCADStudio;
+    use crate::command::StepInput;
     use document::entities::Line;
     use document::types::Vector3;
 
@@ -1026,6 +1055,57 @@ mod layer_tool_tests {
             .get(name)
             .cloned()
             .expect("the layer exists")
+    }
+
+    #[test]
+    fn layoff_instant_closes_each_layer_and_keeps_picking() {
+        let mut app = OpenCADStudio::new_for_test();
+        let _ = app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.run_command_line("-LAYER NEW WALLS");
+        let _ = app.run_command_line("-LAYER NEW DIMS");
+        let walls = draw_on(&mut app, "WALLS", 0.0);
+        let dims = draw_on(&mut app, "DIMS", 5.0);
+        let i = app.active_tab;
+
+        let _ = app.run_command_line("LAYOFF");
+        assert!(!app.prefs.layoff_instant);
+        let _ = app.feed_command(StepInput::Text("MODE".to_string()));
+        let _ = app.feed_command(StepInput::Text("INSTANT".to_string()));
+        assert!(app.prefs.layoff_instant);
+        assert!(app.tabs[i].active_cmd.as_ref().unwrap().needs_entity_pick());
+
+        let _ = app.feed_command(StepInput::EntityPick(walls, glam::DVec3::ZERO));
+        assert!(layer(&app, "WALLS").flags.off);
+        assert!(!layer(&app, "DIMS").flags.off);
+        let _ = app.feed_command(StepInput::EntityPick(walls, glam::DVec3::ZERO));
+        let _ = app.feed_command(StepInput::EntityPick(dims, glam::DVec3::ZERO));
+        assert!(layer(&app, "DIMS").flags.off);
+        assert!(app.tabs[i].active_cmd.is_some());
+
+        let _ = app.feed_command(StepInput::Text("U".to_string()));
+        assert!(layer(&app, "WALLS").flags.off);
+        assert!(!layer(&app, "DIMS").flags.off);
+        let _ = app.feed_command(StepInput::EntityPick(dims, glam::DVec3::ZERO));
+        assert!(layer(&app, "DIMS").flags.off);
+        let _ = app.feed_command(StepInput::Enter);
+        assert!(app.tabs[i].active_cmd.is_none());
+
+        let _ = app.run_command_line("LAYOFF");
+        assert!(app.tabs[i].active_cmd.as_ref().unwrap().needs_entity_pick());
+        let _ = app.feed_command(StepInput::Text("MODE".to_string()));
+        let _ = app.feed_command(StepInput::Text("BATCH".to_string()));
+        assert!(!app.prefs.layoff_instant);
+        assert!(app.tabs[i].active_cmd.as_ref().unwrap().selection_gathering().is_some());
+        let _ = app.feed_command(StepInput::Escape);
+        let _ = app.run_command_line("-LAYER ON WALLS");
+        let _ = app.run_command_line("-LAYER ON DIMS");
+        let _ = app.run_command_line("LAYOFF");
+        let _ = app.feed_command(StepInput::SelectionComplete(vec![walls, dims]));
+        assert!(!layer(&app, "WALLS").flags.off);
+        assert!(!layer(&app, "DIMS").flags.off);
+        let _ = app.feed_command(StepInput::Enter);
+        assert!(layer(&app, "WALLS").flags.off);
+        assert!(layer(&app, "DIMS").flags.off);
     }
 
     /// LAYOFF and LAYFRZ pick the layers of the selection. The current layer
@@ -4001,6 +4081,64 @@ mod refclose_command_tests {
             .entity_handles
             .len();
         assert_eq!(after, before + 1, "the drawn circle was saved to the definition");
+    }
+
+    /// #5389: a COPY of a working-set object goes into the definition on
+    /// save and leaves no standalone copy behind in the host space.
+    #[test]
+    fn refclose_moves_a_copied_working_object_into_the_definition() {
+        let mut app = OpenCADStudio::new_for_test();
+        let _ = app.automation_op(r#"{"op":"new"}"#);
+        let i = app.active_tab;
+        app.tabs[i].scene.define_block_raw(
+            "PANEL",
+            Vector3::ZERO,
+            vec![EntityType::Line(Line::from_points(
+                Vector3::ZERO,
+                Vector3::new(10.0, 0.0, 0.0),
+            ))],
+        );
+        let reference = app.tabs[i]
+            .scene
+            .session.document
+            .add_entity(EntityType::Insert(Insert::new("PANEL", Vector3::ZERO)))
+            .unwrap();
+        app.tabs[i].scene.select_entity(reference, true);
+        let _ = app.run_command_line("-REFEDIT");
+        let _ = app.feed_command(StepInput::Text("O".into()));
+        let _ = app.feed_command(StepInput::Enter);
+        let _ = app.feed_command(StepInput::Enter);
+        let working = app.tabs[i].refedit_session.as_ref().unwrap().temp_handles.clone();
+        assert_eq!(working.len(), 1);
+
+        app.tabs[i].scene.select_entity(working[0], true);
+        let result = app.automation_op(r#"{"op":"run","cmd":"COPY 0,0 20,0"}"#);
+        assert_eq!(result["ok"], true, "{result}");
+        app.finish_pending_history(i);
+        let copy = app.tabs[i]
+            .scene
+            .session.document
+            .entities()
+            .map(|e| e.common().handle)
+            .max_by_key(|h| h.value())
+            .unwrap();
+        assert_ne!(copy, working[0]);
+        assert!(
+            !app.tabs[i].scene.is_layer_locked(copy),
+            "the copy is in the working set, so it can be edited"
+        );
+        let _ = app.run_command_line("REFCLOSE");
+        let _ = app.feed_command(StepInput::Enter);
+
+        assert!(app.tabs[i].refedit_session.is_none(), "the session closed");
+        let document = &app.tabs[i].scene.session.document;
+        let in_block = document.block_records.get("PANEL").unwrap().entity_handles.len();
+        assert_eq!(in_block, 2, "the copy was saved to the definition");
+        let model: Vec<_> = document
+            .model_space_entities()
+            .map(|e| crate::entities::traits::entity_type_name(e).to_string())
+            .collect();
+        assert_eq!(model, ["Insert"], "nothing but the reference stays in model space");
     }
 }
 

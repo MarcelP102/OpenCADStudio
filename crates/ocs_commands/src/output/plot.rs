@@ -32,7 +32,7 @@ pub fn wire_layer<'a>(
     wire: &'a WireModel,
     entity_layers: &'a std::collections::HashMap<document::Handle, String>,
 ) -> Option<&'a str> {
-    wire.effective_layer.as_deref().or_else(|| {
+    wire.effective_layer_str().or_else(|| {
         crate::scene::Scene::handle_from_wire_name(&wire.name)
             .and_then(|handle| entity_layers.get(&handle))
             .map(String::as_str)
@@ -136,6 +136,10 @@ pub struct PlotOptions {
     /// group, so SVG consumers can toggle layers dynamically in CSS. PDF
     /// ignores this flag.
     pub layer_attributes: bool,
+    /// PDF: put each drawing layer in its own PDF layer (optional content
+    /// group). Off gives a flat PDF, which some signing and filing
+    /// systems require. SVG ignores this flag.
+    pub pdf_layers: bool,
 }
 
 /// End indexes of the first paper/model render group in each flat input list.
@@ -165,6 +169,20 @@ pub struct PlotContent {
     /// The name links reach this page by, when a page of the same file is
     /// their target (a named destination of the PDF).
     pub destination: Option<String>,
+    /// The data of the plotted block references with attributes, for formats
+    /// that carry object data (the PDF's `/UserProperties`).
+    pub object_data: Vec<ObjectData>,
+    /// The `object_data` entry a plotted object belongs to: the block
+    /// reference itself and each of its attributes.
+    pub object_of: std::collections::HashMap<document::Handle, usize>,
+}
+
+/// The data of one plotted object: its name and its properties as
+/// `(name, value)` pairs, in the order they are listed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ObjectData {
+    pub name: String,
+    pub properties: Vec<(String, String)>,
 }
 
 /// A hyperlink on a plotted object.
@@ -225,11 +243,15 @@ impl PlotLink {
         let base = self.base.clone().unwrap_or_default();
         // A link written on Windows names its folders with backslashes.
         #[cfg(not(windows))]
-        if url.contains('\\') && !base.join(&path).exists() {
+        if url.contains('\\') && !(crate::servers::allowed(&url) && base.join(&path).exists()) {
             path = std::path::PathBuf::from(url.replace('\\', "/"));
         }
         if path.is_relative() {
             path = base.join(path);
+        }
+        // Only a link to a drawing of this plot matters: no server is needed.
+        if !crate::servers::allowed(&path.to_string_lossy()) {
+            return Some(path);
         }
         Some(std::fs::canonicalize(&path).unwrap_or(path))
     }
@@ -331,6 +353,7 @@ impl Default for PlotOptions {
             text_as_outlines: false,
             non_scaling_stroke: false,
             layer_attributes: false,
+            pdf_layers: true,
         }
     }
 }
@@ -358,7 +381,7 @@ pub fn wire_arc_beziers(wire: &WireModel, view_h: f64) -> Option<Vec<[glam::DVec
     if !(arc || sampled)
         || wire.world_width > 0.0
         || wire.point_marker.is_some()
-        || wire.stub.is_some()
+        || wire.stub().is_some()
         || wire.points.len() < if arc { 5 } else { 3 }
     {
         return None;
@@ -642,11 +665,15 @@ mod tests {
                         [x as f32, y as f32, 0.0]
                     })
                     .collect(),
-                tangent_geoms: vec![TangentGeom::Circle {
-                    center: [1000.0, 2000.0, 0.0],
-                    radius: 5.0,
-                }],
-                ..crate::scene::WireGeom::default()
+                extras: crate::scene::model::wire_model::WireExtras {
+                    tangent_geoms: vec![TangentGeom::Circle {
+                        center: [1000.0, 2000.0, 0.0],
+                        radius: 5.0,
+                    }],
+                    ..Default::default()
+                }
+                .into_optional(),
+                ..Default::default()
             }),
             ..Default::default()
         }
@@ -672,7 +699,7 @@ mod tests {
         }
         // A wire that is not a circle or arc keeps its chords.
         let mut polygon = arc_wire(std::f64::consts::TAU, 6);
-        polygon.tangent_geoms.clear();
+        polygon.clear_tangent_geometry();
         assert!(super::wire_arc_beziers(&polygon, 1.0).is_none());
     }
 

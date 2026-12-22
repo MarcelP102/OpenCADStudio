@@ -98,7 +98,7 @@ impl BackendChoice {
             v.push(BackendChoice::Dx12);
             v.push(BackendChoice::Vulkan);
             v.push(BackendChoice::Gl);
-        } else if cfg!(target_os = "linux") {
+        } else if cfg!(any(target_os = "linux", target_os = "android")) {
             v.push(BackendChoice::Vulkan);
             v.push(BackendChoice::Gl);
         }
@@ -231,12 +231,37 @@ fn record_active(active: ActiveGpu) {
     let _ = ACTIVE.set(active);
 }
 
-/// The backend decision for this run (default-empty before `resolve_gpu`).
-pub fn active_gpu() -> ActiveGpu {
-    ACTIVE.get().cloned().unwrap_or_default()
+/// Android runs no probe children: the backend pinned in Options › Graphics
+/// is used as is, Vulkan when none is pinned. Returns the `WGPU_BACKEND` value.
+// ponytail: no crash sentinel here; a pinned backend that cannot start needs
+// the app's data cleared. Add the sentinel if that turns up in reports.
+pub fn resolve_android() -> String {
+    let backend = std::env::var("WGPU_BACKEND").ok().unwrap_or_else(|| {
+        load_prefs().backend.as_str().unwrap_or("vulkan").to_string()
+    });
+    record_active(ActiveGpu {
+        backend: Some(backend.clone()),
+        origin: "Graphics options".to_string(),
+        ..ActiveGpu::default()
+    });
+    backend
 }
 
-/// Short `Adapter (backend)` text for the About dialog.
+/// The backend decision for this run (default-empty before `resolve_gpu`).
+pub fn active_gpu() -> ActiveGpu {
+    let mut active = ACTIVE.get().cloned().unwrap_or_default();
+    if active.adapter.is_none() {
+        if let Some((name, driver)) = crate::scene::pipeline::gpu_device_text() {
+            active.adapter = Some(name);
+            if active.driver.is_empty() {
+                active.driver = driver.trim().to_string();
+            }
+        }
+    }
+    active
+}
+
+/// Short `Adapter (backend), driver` text for the About dialog.
 pub fn active_gpu_summary() -> String {
     let a = active_gpu();
     let backend = match a.backend.as_deref() {
@@ -253,9 +278,15 @@ pub fn active_gpu_summary() -> String {
             }
         }
     };
-    match a.adapter {
+    let gpu = match a.adapter {
         Some(name) => format!("{name} ({backend})"),
         None => backend.to_string(),
+    };
+    // The driver version (Mesa's, on Linux) says most about a slow GPU.
+    if a.driver.is_empty() {
+        gpu
+    } else {
+        format!("{gpu}, {}", a.driver)
     }
 }
 
@@ -935,6 +966,26 @@ fn is_software_adapter(info: &iced::wgpu::AdapterInfo) -> bool {
         .any(|marker| name.contains(marker))
 }
 
+/// Chips of Mesa's r600 GL driver (Radeon HD 2000 to 6000 and the APUs of
+/// that time), as their GL renderer names them: on these the ribbon and the
+/// panels fill with garbled pixels after a repaint while the drawing stays
+/// right (#5231). Automatic selection passes them over, so the launch falls
+/// back to software rendering, which draws them correctly; choosing GL in
+/// Options still uses the chip.
+const UNRELIABLE_GL_CHIPS: [&str; 26] = [
+    "ARUBA", "BARTS", "CAICOS", "CAYMAN", "CEDAR", "CYPRESS", "HEMLOCK", "JUNIPER", "PALM",
+    "REDWOOD", "SUMO", "SUMO2", "TURKS", "R600", "RV610", "RV620", "RV630", "RV635", "RV670",
+    "RV710", "RV730", "RV740", "RV770", "RV790", "RS780", "RS880",
+];
+
+/// Whether `renderer` (a GL renderer string such as `AMD ARUBA (DRM 2.51.0 /
+/// …)`) names one of [`UNRELIABLE_GL_CHIPS`].
+fn is_unreliable_gl_renderer(renderer: &str) -> bool {
+    let upper = renderer.to_ascii_uppercase();
+    let words: Vec<&str> = upper.split(|c: char| !c.is_ascii_alphanumeric()).collect();
+    words.contains(&"AMD") && words.iter().any(|w| UNRELIABLE_GL_CHIPS.contains(w))
+}
+
 fn probe_single_backend(name: &str) -> Option<ProbeCaps> {
     use iced::wgpu;
     let backends = wgpu_backends_for(name);
@@ -947,6 +998,15 @@ fn probe_single_backend(name: &str) -> Option<ProbeCaps> {
     let mut candidates: Vec<_> = adapters
         .into_iter()
         .filter(|a| !is_software_adapter(&a.get_info()))
+        .filter(|a| {
+            let info = a.get_info();
+            let unreliable =
+                info.backend == wgpu::Backend::Gl && is_unreliable_gl_renderer(&info.name);
+            if unreliable {
+                eprintln!("[gpu-probe] {name}: {} garbles the interface on GL; skipped", info.name);
+            }
+            !unreliable
+        })
         .collect();
     if candidates.is_empty() {
         eprintln!("[gpu-probe] {name}: no hardware adapters enumerated");
@@ -1230,6 +1290,16 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
 
 #[cfg(test)]
 mod tests {
+
+    /// Mesa's r600 chips are passed over on GL (#5231); other AMD and Intel
+    /// renderers are not.
+    #[test]
+    fn r600_gl_renderers_are_passed_over() {
+        assert!(is_unreliable_gl_renderer("AMD ARUBA (DRM 2.51.0 / 7.3.9-300.fc45.x86_64)"));
+        assert!(is_unreliable_gl_renderer("Gallium 0.4 on AMD TURKS"));
+        assert!(!is_unreliable_gl_renderer("AMD Radeon RX 580 Series (radeonsi, polaris10)"));
+        assert!(!is_unreliable_gl_renderer("Mesa Intel(R) UHD Graphics 620 (KBL GT2)"));
+    }
     use super::*;
 
     fn cands(list: &[&str]) -> Vec<String> {

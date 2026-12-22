@@ -1744,9 +1744,9 @@ impl CadCommand for ArcCSECommand {
             0 => t!("ARC  Specify center:").into_owned(),
             1 => t!("ARC  Specify start point:").into_owned(),
             _ => {
-                let cx = format!("{:.2}", self.c.x);
-                let cy = format!("{:.2}", self.c.y);
-                let r = format!("{:.3}", self.r);
+                let cx = crate::entities::prompt_values::length(self.c.x);
+                let cy = crate::entities::prompt_values::length(self.c.y);
+                let r = crate::entities::prompt_values::length(self.r);
                 t!(
                     "ARC  Specify end point  [c=(%{cx},%{cy}) r=%{r}]:",
                     cx = cx,
@@ -2726,7 +2726,7 @@ impl CadCommand for ArcSCECommand {
             0 => t!("ARC SCE  Specify start point:").into_owned(),
             1 => t!("ARC SCE  Specify center:").into_owned(),
             _ => {
-                let r = format!("{:.3}", self.r);
+                let r = crate::entities::prompt_values::length(self.r);
                 t!("ARC SCE  Specify end point  [r=%{r}]:", r = r).into_owned()
             }
         }
@@ -2836,9 +2836,9 @@ impl CadCommand for ArcSCACommand {
             0 => t!("ARC SCA  Specify start point:").into_owned(),
             1 => t!("ARC SCA  Specify center:").into_owned(),
             _ => {
-                let sa = format!("{:.1}°", self.sa.to_degrees());
+                let sa = crate::entities::prompt_values::direction(self.sa);
                 t!(
-                    "ARC SCA  Click end direction or type arc span in degrees  [start=%{sa}]:",
+                    "ARC SCA  Click end direction or type arc span  [start=%{sa}]:",
                     sa = sa
                 )
                 .into_owned()
@@ -2994,7 +2994,7 @@ impl CadCommand for ArcSCLCommand {
             0 => t!("ARC SCL  Specify start point:").into_owned(),
             1 => t!("ARC SCL  Specify center:").into_owned(),
             _ => {
-                let r = format!("{:.3}", self.r);
+                let r = crate::entities::prompt_values::length(self.r);
                 t!(
                     "ARC SCL  Click chord end or type chord length  [r=%{r}]:",
                     r = r
@@ -3536,9 +3536,9 @@ impl CadCommand for ArcCSACommand {
             0 => t!("ARC CSA  Specify center:").into_owned(),
             1 => t!("ARC CSA  Specify start point:").into_owned(),
             _ => {
-                let sa = format!("{:.1}°", self.sa.to_degrees());
+                let sa = crate::entities::prompt_values::direction(self.sa);
                 t!(
-                    "ARC CSA  Click end direction or type arc span in degrees  [start=%{sa}]:",
+                    "ARC CSA  Click end direction or type arc span  [start=%{sa}]:",
                     sa = sa
                 )
                 .into_owned()
@@ -3690,7 +3690,7 @@ impl CadCommand for ArcCSLCommand {
             0 => t!("ARC CSL  Specify center:").into_owned(),
             1 => t!("ARC CSL  Specify start point:").into_owned(),
             _ => {
-                let r = format!("{:.3}", self.r);
+                let r = crate::entities::prompt_values::length(self.r);
                 t!(
                     "ARC CSL  Click chord end or type chord length  [r=%{r}]:",
                     r = r
@@ -5332,57 +5332,55 @@ mod acad_flow_tests {
     }
 }
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["ARC"],
-    start: || Box::new(ArcCommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(&["ARC"], || Box::new(
+    ArcCommand::new()
+)));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["ARC_3P"],
-    start: || Box::new(Arc3PCommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(&["ARC_3P"], || Box::new(
+    Arc3PCommand::new()
+)));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["ARC_CSE"],
-    start: || Box::new(ArcCSECommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(
+    &["ARC_CSE"],
+    || Box::new(ArcCSECommand::new())
+));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["ARC_SCE"],
-    start: || Box::new(ArcSCECommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(
+    &["ARC_SCE"],
+    || Box::new(ArcSCECommand::new())
+));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["ARC_SCA"],
-    start: || Box::new(ArcSCACommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(
+    &["ARC_SCA"],
+    || Box::new(ArcSCACommand::new())
+));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["ARC_SCL"],
-    start: || Box::new(ArcSCLCommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(
+    &["ARC_SCL"],
+    || Box::new(ArcSCLCommand::new())
+));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["ARC_SEA"],
-    start: || Box::new(ArcSEACommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(
+    &["ARC_SEA"],
+    || Box::new(ArcSEACommand::new())
+));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["ARC_SER"],
-    start: || Box::new(ArcSERCommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(
+    &["ARC_SER"],
+    || Box::new(ArcSERCommand::new())
+));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["ARC_SED"],
-    start: || Box::new(ArcSEDCommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(
+    &["ARC_SED"],
+    || Box::new(ArcSEDCommand::new())
+));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["ARC_CSA"],
-    start: || Box::new(ArcCSACommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(
+    &["ARC_CSA"],
+    || Box::new(ArcCSACommand::new())
+));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["ARC_CSL"],
-    start: || Box::new(ArcCSLCommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(
+    &["ARC_CSL"],
+    || Box::new(ArcCSLCommand::new())
+));

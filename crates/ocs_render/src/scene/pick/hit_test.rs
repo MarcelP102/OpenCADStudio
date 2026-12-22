@@ -10,7 +10,7 @@ use document::Handle;
 use glam::Mat4;
 use iced::{Point, Rectangle};
 
-use crate::scene::model::hatch_model::HatchModel;
+use crate::scene::model::hatch_model::{HatchModel, HatchPattern};
 use crate::scene::model::mesh_model::MeshModel;
 use crate::scene::model::wire_model::WireModel;
 use crate::snap::wire_source::{SegmentRef, WireSource};
@@ -184,12 +184,11 @@ fn text_quad_hit_area(
     bounds: Rectangle,
 ) -> Option<f32> {
     let mut best = f32::MAX;
-    for quad in verts.chunks_exact(6) {
-        // push_glyph_vertices emits BL, BR, TR, BL, TR, TL.
+    for quad in verts.chunks_exact(4) {
+        // push_glyph_vertices emits BL, BR, TR, TL.
         let mut screen = [Point::ORIGIN; 4];
         let mut visible = true;
-        for (dst, src) in screen.iter_mut().zip([0usize, 1, 2, 5]) {
-            let v = quad[src];
+        for (dst, v) in screen.iter_mut().zip(quad) {
             let world = glam::DVec3::new(
                 v.pos[0] as f64 + v.pos_low[0] as f64,
                 v.pos[1] as f64 + v.pos_low[1] as f64,
@@ -239,7 +238,7 @@ fn scan_segment_chunk<'a, W: WireSource + ?Sized>(
     bounds: Rectangle,
     lw_display: bool,
     base_radius_px: f32,
-    draw_depth: &HashMap<u64, [f32; 2]>,
+    draw_depth: &crate::scene::slot_table::DrawDepthMap,
 ) -> Option<(f32, &'a str)> {
     let front = |name: &str| {
         crate::scene::Scene::handle_from_wire_name(name)
@@ -304,7 +303,7 @@ pub fn click_hit<'a, W: WireSource + Sync + ?Sized>(
     bounds: Rectangle,
     lw_display: bool,
     base_radius_px: f32,
-    draw_depth: &HashMap<u64, [f32; 2]>,
+    draw_depth: &crate::scene::slot_table::DrawDepthMap,
 ) -> Option<&'a str> {
     let front = |name: &str| {
         crate::scene::Scene::handle_from_wire_name(name)
@@ -537,7 +536,7 @@ pub fn click_hit<'a, W: WireSource + Sync + ?Sized>(
                 continue;
             }
             let start = glyph.start as usize;
-            let Some(vertices) = wire.text_verts.get(start..start + 6) else {
+            let Some(vertices) = wire.text_verts.get(start..start + 4) else {
                 continue;
             };
             if let Some(area) = text_quad_hit_area(cursor, vertices, view_rot, eye, bounds) {
@@ -918,7 +917,7 @@ pub fn click_hits_all<W: WireSource + ?Sized>(
                 continue;
             }
             let start = glyph.start as usize;
-            let Some(vertices) = wire.text_verts.get(start..start + 6) else {
+            let Some(vertices) = wire.text_verts.get(start..start + 4) else {
                 continue;
             };
             if text_quad_hit_area(cursor, vertices, view_rot, eye, bounds).is_some() {
@@ -972,6 +971,38 @@ pub fn mesh_edge_click_hit<'a>(
     bounds: Rectangle,
     tolerance_px: f32,
 ) -> Option<Handle> {
+    mesh_edge_click_result(cursor, meshes, view_rot, eye, bounds, tolerance_px)
+        .map(|(_, _, handle)| handle)
+}
+
+/// Like [`mesh_edge_click_hit`] but returns every solid with an edge in the
+/// aperture, nearest first. A solid drawn by several meshes can repeat.
+pub fn mesh_edge_hits_all<'a>(
+    cursor: Point,
+    meshes: impl Iterator<Item = MeshEdgePickItem<'a>>,
+    view_rot: Mat4,
+    eye: glam::DVec3,
+    bounds: Rectangle,
+    tolerance_px: f32,
+) -> Vec<Handle> {
+    let mut hits: Vec<(f32, f32, Handle)> = meshes
+        .filter_map(|mesh| {
+            let mesh = std::iter::once(mesh);
+            mesh_edge_click_result(cursor, mesh, view_rot, eye, bounds, tolerance_px)
+        })
+        .collect();
+    hits.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    hits.into_iter().map(|(_, _, handle)| handle).collect()
+}
+
+fn mesh_edge_click_result<'a>(
+    cursor: Point,
+    meshes: impl Iterator<Item = MeshEdgePickItem<'a>>,
+    view_rot: Mat4,
+    eye: glam::DVec3,
+    bounds: Rectangle,
+    tolerance_px: f32,
+) -> Option<(f32, f32, Handle)> {
     if cursor.x < 0.0 || cursor.x > bounds.width || cursor.y < 0.0 || cursor.y > bounds.height {
         return None;
     }
@@ -1031,7 +1062,7 @@ pub fn mesh_edge_click_hit<'a>(
             }
         }
     }
-    best.map(|(_, _, handle)| handle)
+    best
 }
 
 pub fn mesh_click_hit<'a>(
@@ -1042,6 +1073,24 @@ pub fn mesh_click_hit<'a>(
     bounds: Rectangle,
 ) -> Option<Handle> {
     mesh_click_result(cursor, meshes, view_rot, eye, bounds).map(|(_, handle, _)| handle)
+}
+
+/// Like [`mesh_click_hit`] but returns every solid with a face under the
+/// cursor, nearest to the eye first. A solid drawn by several meshes can
+/// repeat.
+pub fn mesh_hits_all<'a>(
+    cursor: Point,
+    meshes: impl Iterator<Item = MeshPickItem<'a>>,
+    view_rot: Mat4,
+    eye: glam::DVec3,
+    bounds: Rectangle,
+) -> Vec<Handle> {
+    let mut hits: Vec<(f64, Handle)> = meshes
+        .filter_map(|mesh| mesh_click_result(cursor, std::iter::once(mesh), view_rot, eye, bounds))
+        .map(|(distance, handle, _)| (distance, handle))
+        .collect();
+    hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+    hits.into_iter().map(|(_, handle)| handle).collect()
 }
 
 pub fn mesh_click_point<'a>(
@@ -1690,9 +1739,9 @@ fn projected_text_quad(
     eye: glam::DVec3,
     bounds: Rectangle,
 ) -> Option<[Point; 6]> {
-    let vertices = wire.text_verts.get(start..start + 6)?;
+    let vertices = wire.text_verts.get(start..start + 4)?;
     let mut screen = [Point::ORIGIN; 6];
-    for (offset, dst) in screen.iter_mut().enumerate() {
+    for (dst, offset) in screen.iter_mut().zip([0, 1, 2, 0, 2, 3]) {
         let vertex = vertices[offset];
         *dst = projection::project_screen(
             view_rot,
@@ -2230,13 +2279,36 @@ pub fn box_hit<W: WireSource + ?Sized>(
     eye: glam::DVec3,
     bounds: Rectangle,
 ) -> Vec<&str> {
-    // Clamp the selection box to the pane rectangle so it can't reach geometry
-    // the GPU scissored out of a floating viewport (the hit-test wire set runs
-    // past the visible rect). No-op in model space, where bounds is the canvas.
-    let min_x = corner_a.x.min(corner_b.x).max(0.0);
-    let max_x = corner_a.x.max(corner_b.x).min(bounds.width);
-    let min_y = corner_a.y.min(corner_b.y).max(0.0);
-    let max_y = corner_a.y.max(corner_b.y).min(bounds.height);
+    box_hit_clipped(corner_a, corner_b, crossing, wires, view_rot, eye, bounds, true)
+}
+
+/// [`box_hit`], clamping the box to the pane rectangle only when `clip`.
+///
+/// A floating viewport clips: the GPU scissored out what lies past its pane
+/// (the hit-test wire set runs past the visible rect), so the box can't reach
+/// it. Elsewhere the box keeps its off-screen part: a first corner placed
+/// before a zoom or pan still selects everything between the corners.
+#[allow(clippy::too_many_arguments)]
+pub fn box_hit_clipped<W: WireSource + ?Sized>(
+    corner_a: Point,
+    corner_b: Point,
+    crossing: bool,
+    wires: &W,
+    view_rot: Mat4,
+    eye: glam::DVec3,
+    bounds: Rectangle,
+    clip: bool,
+) -> Vec<&str> {
+    let (pane_w, pane_h) = if clip {
+        (bounds.width, bounds.height)
+    } else {
+        (f32::INFINITY, f32::INFINITY)
+    };
+    let pane_min = if clip { 0.0 } else { f32::NEG_INFINITY };
+    let min_x = corner_a.x.min(corner_b.x).max(pane_min);
+    let max_x = corner_a.x.max(corner_b.x).min(pane_w);
+    let min_y = corner_a.y.min(corner_b.y).max(pane_min);
+    let max_y = corner_a.y.max(corner_b.y).min(pane_h);
 
     // A box clamped entirely off the pane holds nothing. A box with no width
     // or no height still selects what lies on it or crosses it, as in the
@@ -2339,7 +2411,7 @@ pub fn box_hit<W: WireSource + ?Sized>(
                 }));
 
             let mut glyph_crosses = false;
-            for start in (0..wire.text_verts.len()).step_by(6) {
+            for start in (0..wire.text_verts.len()).step_by(4) {
                 let Some(screen) = projected_text_quad(wire, start, view_rot, eye, bounds) else {
                     continue;
                 };
@@ -2428,7 +2500,7 @@ pub fn box_hit<W: WireSource + ?Sized>(
             let glyphs_present = !wire.text_verts.is_empty();
             let mut glyphs_inside = true;
             if all_inside && glyphs_present {
-                for start in (0..wire.text_verts.len()).step_by(6) {
+                for start in (0..wire.text_verts.len()).step_by(4) {
                     let Some(screen) = projected_text_quad(wire, start, view_rot, eye, bounds)
                     else {
                         glyphs_inside = false;
@@ -2548,7 +2620,7 @@ pub fn poly_hit<'a, W: WireSource + ?Sized>(
             }
 
             let mut glyph_crosses = false;
-            for start in (0..wire.text_verts.len()).step_by(6) {
+            for start in (0..wire.text_verts.len()).step_by(4) {
                 let Some(screen) = projected_text_quad(wire, start, view_rot, eye, bounds) else {
                     continue;
                 };
@@ -2631,7 +2703,7 @@ pub fn poly_hit<'a, W: WireSource + ?Sized>(
             let glyphs_present = !wire.text_verts.is_empty();
             let mut glyphs_inside = true;
             if all_inside && glyphs_present {
-                for start in (0..wire.text_verts.len()).step_by(6) {
+                for start in (0..wire.text_verts.len()).step_by(4) {
                     let Some(screen) = projected_text_quad(wire, start, view_rot, eye, bounds)
                     else {
                         glyphs_inside = false;
@@ -2854,7 +2926,7 @@ pub fn click_hit_hatch(
     eye: glam::DVec3,
     bounds: Rectangle,
     aperture_px: f32,
-    draw_depth: &HashMap<u64, [f32; 2]>,
+    draw_depth: &crate::scene::slot_table::DrawDepthMap,
     candidate_handles: Option<&HashSet<Handle>>,
 ) -> Option<Handle> {
     front_most(
@@ -2865,6 +2937,52 @@ pub fn click_hit_hatch(
             .map(|(&handle, _)| handle),
         draw_depth,
     )
+}
+
+/// Like [`click_hit_hatch`] but returns every fill picked at `cursor`, the
+/// one drawn on top first.
+pub fn hatch_hits_all(
+    cursor: Point,
+    hatches: &HashMap<Handle, HatchModel>,
+    view_rot: Mat4,
+    eye: glam::DVec3,
+    bounds: Rectangle,
+    aperture_px: f32,
+    draw_depth: &crate::scene::slot_table::DrawDepthMap,
+) -> Vec<Handle> {
+    let mut hits: Vec<Handle> = hatches
+        .iter()
+        .filter(|(_, hatch)| hatch_picked_at(hatch, cursor, view_rot, eye, bounds, aperture_px))
+        .map(|(&handle, _)| handle)
+        .collect();
+    hits.sort_by(|&a, &b| draw_order(b, a, draw_depth));
+    hits
+}
+
+/// Like [`click_hit_insert_hatch`] but returns every block with a fill picked
+/// at `cursor`, the one drawn on top first.
+pub fn insert_hatch_hits_all(
+    cursor: Point,
+    insert_hatches: &HashMap<Handle, Vec<HatchModel>>,
+    view_rot: Mat4,
+    eye: glam::DVec3,
+    bounds: Rectangle,
+    aperture_px: f32,
+    draw_depth: &crate::scene::slot_table::DrawDepthMap,
+    candidate_handles: Option<&HashSet<Handle>>,
+) -> Vec<Handle> {
+    let mut hits: Vec<Handle> = insert_hatches
+        .iter()
+        .filter(|(handle, _)| candidate_handles.is_none_or(|handles| handles.contains(handle)))
+        .filter(|(_, hatches)| {
+            hatches
+                .iter()
+                .any(|hatch| hatch_picked_at(hatch, cursor, view_rot, eye, bounds, aperture_px))
+        })
+        .map(|(&handle, _)| handle)
+        .collect();
+    hits.sort_by(|&a, &b| draw_order(b, a, draw_depth));
+    hits
 }
 
 /// Same as `click_hit_hatch` but tests block-internal hatches grouped by
@@ -2878,7 +2996,7 @@ pub fn click_hit_insert_hatch(
     eye: glam::DVec3,
     bounds: Rectangle,
     aperture_px: f32,
-    draw_depth: &HashMap<u64, [f32; 2]>,
+    draw_depth: &crate::scene::slot_table::DrawDepthMap,
     candidate_handles: Option<&HashSet<Handle>>,
 ) -> Option<Handle> {
     let picked = |hatches: &Vec<HatchModel>| {
@@ -2909,16 +3027,19 @@ pub fn click_hit_insert_hatch(
 /// first does not tell.
 fn front_most(
     hits: impl Iterator<Item = Handle>,
-    draw_depth: &HashMap<u64, [f32; 2]>,
+    draw_depth: &crate::scene::slot_table::DrawDepthMap,
 ) -> Option<Handle> {
+    hits.max_by(|&a, &b| draw_order(a, b, draw_depth))
+}
+
+/// The fill drawn later is the greater one.
+fn draw_order(a: Handle, b: Handle, draw_depth: &crate::scene::slot_table::DrawDepthMap) -> std::cmp::Ordering {
     let depth = |handle: Handle| draw_depth.get(&handle.value()).copied().unwrap_or([0.0; 2]);
-    hits.max_by(|&a, &b| {
-        let (da, db) = (depth(a), depth(b));
-        da[0]
-            .total_cmp(&db[0])
-            .then(da[1].total_cmp(&db[1]))
-            .then(a.value().cmp(&b.value()))
-    })
+    let (da, db) = (depth(a), depth(b));
+    da[0]
+        .total_cmp(&db[0])
+        .then(da[1].total_cmp(&db[1]))
+        .then(a.value().cmp(&b.value()))
 }
 
 /// Whether a pick at `cursor` takes this fill: inside its boundary and, for
@@ -3031,23 +3152,29 @@ fn hatch_contains_screen_point(
     // boundary verts are stored as small f32 offsets from
     // `world_origin` (f64). Reconstruct offset-rel WCS before
     // projecting to screen.
-    let (ox, oy) = (hatch.world_origin[0], hatch.world_origin[1]);
-    let screen: Vec<Point> = hatch
-        .boundary
-        .iter()
-        .map(|&[x, y]| {
-            // A vertex behind the eye becomes a path separator, exactly like a
-            // non-finite one: it cannot be part of a visible boundary (#64).
-            projection::project_screen(
-                view_rot,
-                eye,
-                bounds,
-                glam::DVec3::new(x as f64 + ox, y as f64 + oy, 0.0),
-            )
-            .unwrap_or(Point::new(f32::NAN, f32::NAN))
-        })
-        .collect();
+    let screen = hatch_screen_outline(hatch, view_rot, eye, bounds);
     screen.len() >= 3 && point_in_polygon(cursor, &screen)
+}
+
+/// The fill's boundary on the screen, from where each point lies in the
+/// world, height included: a FRONT or RIGHT hatch has no area seen from
+/// above (#4896). A vertex behind the eye splits the boundary at a NaN, like
+/// any other vertex without a screen position (#64).
+fn hatch_screen_outline(
+    hatch: &HatchModel,
+    view_rot: Mat4,
+    eye: glam::DVec3,
+    bounds: Rectangle,
+) -> Vec<Point> {
+    let (ox, oy) = (hatch.world_origin[0], hatch.world_origin[1]);
+    hatch
+        .world_outline()
+        .into_iter()
+        .map(|[x, y, z]| {
+            projection::project_screen(view_rot, eye, bounds, glam::DVec3::new(x + ox, y + oy, z))
+                .unwrap_or(Point::new(f32::NAN, f32::NAN))
+        })
+        .collect()
 }
 
 /// Return Handles of hatches selected by a completed rectangular selection box.
@@ -3069,22 +3196,7 @@ fn hatch_box_hit(
     }
     let inside =
         |point: Point| point.x >= min_x && point.x <= max_x && point.y >= min_y && point.y <= max_y;
-    let (ox, oy) = (hatch.world_origin[0], hatch.world_origin[1]);
-    let screen: Vec<Point> = hatch
-        .boundary
-        .iter()
-        .map(|&[x, y]| {
-            // Behind-eye vertices split the boundary at a NaN, like any other
-            // vertex without a screen position (#64).
-            projection::project_screen(
-                view_rot,
-                eye,
-                bounds,
-                glam::DVec3::new(x as f64 + ox, y as f64 + oy, 0.0),
-            )
-            .unwrap_or(Point::new(f32::NAN, f32::NAN))
-        })
-        .collect();
+    let screen = hatch_screen_outline(hatch, view_rot, eye, bounds);
     if !screen
         .iter()
         .any(|point| point.x.is_finite() && point.y.is_finite())
@@ -3105,23 +3217,60 @@ fn hatch_box_hit(
         Point::new(min_x, max_y),
     ];
     screen.iter().copied().any(inside)
-        || screen
-            .windows(2)
-            .filter(|edge| {
-                edge[0].x.is_finite()
-                    && edge[0].y.is_finite()
-                    && edge[1].x.is_finite()
-                    && edge[1].y.is_finite()
+        || boundary_edges(&screen).into_iter().any(|(start, end)| {
+            (0..4).any(|side| {
+                segments_intersect(start, end, corners[side], corners[(side + 1) % 4])
             })
-            .any(|edge| {
-                (0..4).any(|side| {
-                    segments_intersect(edge[0], edge[1], corners[side], corners[(side + 1) % 4])
-                })
-            })
-        || corners
+        })
+        || (corners
             .iter()
             .copied()
             .any(|corner| point_in_polygon(corner, &screen))
+            && hatch_shows_stroke_in(hatch, &corners, view_rot, eye, bounds))
+}
+
+/// The edges of a fill's projected boundary. Each NaN-separated ring of three or
+/// more vertices is closed back to its first vertex, as `point_in_polygon`
+/// reads it; a two-vertex run is an explicit edge and stays as it is.
+fn boundary_edges(screen: &[Point]) -> Vec<(Point, Point)> {
+    let mut edges = Vec::with_capacity(screen.len() + 1);
+    for ring in screen.split(|point| !point.x.is_finite() || !point.y.is_finite()) {
+        edges.extend(ring.windows(2).map(|edge| (edge[0], edge[1])));
+        if let [first, .., last] = ring {
+            if ring.len() >= 3 && first != last {
+                edges.push((*last, *first));
+            }
+        }
+    }
+    edges
+}
+
+/// Whether the fill draws something inside the screen polygon `region`, which
+/// lies wholly inside the fill's boundary (no boundary vertex or edge reaches
+/// it). A pattern draws only its lines, so a region between two of them holds
+/// nothing of the fill, as for a click there. A solid or gradient fill, a
+/// sloped one, or a pattern with no line to measure fills the whole region.
+fn hatch_shows_stroke_in(
+    hatch: &HatchModel,
+    region: &[Point],
+    view_rot: Mat4,
+    eye: glam::DVec3,
+    bounds: Rectangle,
+) -> bool {
+    if !matches!(hatch.pattern, HatchPattern::Pattern(_)) || !hatch.lies_level() {
+        return true;
+    }
+    let mut world = Vec::with_capacity(region.len());
+    for &corner in region {
+        let Some((point, _)) = ground_point_under(hatch, corner, view_rot, eye, bounds) else {
+            return true;
+        };
+        world.push(point);
+    }
+    if world.len() < 3 || hatch.pattern_distance(world[0]).is_none() {
+        return true;
+    }
+    hatch.pattern_strokes_within(&world)
 }
 
 pub fn box_hit_hatch(
@@ -3202,22 +3351,7 @@ fn hatch_polygon_hit(
     if poly.len() < 3 || hatch.boundary.is_empty() {
         return false;
     }
-    let (ox, oy) = (hatch.world_origin[0], hatch.world_origin[1]);
-    let screen: Vec<Point> = hatch
-        .boundary
-        .iter()
-        .map(|&[x, y]| {
-            // Behind-eye vertices split the boundary at a NaN, like any other
-            // vertex without a screen position (#64).
-            projection::project_screen(
-                view_rot,
-                eye,
-                bounds,
-                glam::DVec3::new(x as f64 + ox, y as f64 + oy, 0.0),
-            )
-            .unwrap_or(Point::new(f32::NAN, f32::NAN))
-        })
-        .collect();
+    let screen = hatch_screen_outline(hatch, view_rot, eye, bounds);
     if !screen
         .iter()
         .any(|point| point.x.is_finite() && point.y.is_finite())
@@ -3229,19 +3363,14 @@ fn hatch_polygon_hit(
             .iter()
             .copied()
             .any(|point| point_in_polygon(point, poly))
-            || screen
-                .windows(2)
-                .filter(|edge| {
-                    edge[0].x.is_finite()
-                        && edge[0].y.is_finite()
-                        && edge[1].x.is_finite()
-                        && edge[1].y.is_finite()
-                })
-                .any(|edge| segment_crosses_polygon(edge[0], edge[1], poly))
-            || poly
+            || boundary_edges(&screen)
+                .into_iter()
+                .any(|(start, end)| segment_crosses_polygon(start, end, poly))
+            || (poly
                 .iter()
                 .copied()
                 .any(|point| point_in_polygon(point, &screen))
+                && hatch_shows_stroke_in(hatch, poly, view_rot, eye, bounds))
     } else {
         screen
             .iter()
@@ -3377,7 +3506,7 @@ mod aabb_reject_tests {
                 bounds,
                 true,
                 8.0,
-                &HashMap::default()
+                &crate::scene::slot_table::DrawDepthMap::default()
             ),
             Some("5")
         );
@@ -3390,7 +3519,7 @@ mod aabb_reject_tests {
                 bounds,
                 true,
                 8.0,
-                &HashMap::default()
+                &crate::scene::slot_table::DrawDepthMap::default()
             ),
             None
         );
@@ -3404,7 +3533,7 @@ mod aabb_reject_tests {
                 bounds,
                 true,
                 8.0,
-                &HashMap::default()
+                &crate::scene::slot_table::DrawDepthMap::default()
             ),
             Some("5")
         );
@@ -3458,8 +3587,6 @@ mod aabb_reject_tests {
         block.text_verts = vec![
             vertex(-0.1, -0.1),
             vertex(0.1, -0.1),
-            vertex(0.1, 0.1),
-            vertex(-0.1, -0.1),
             vertex(0.1, 0.1),
             vertex(-0.1, 0.1),
         ];
@@ -3764,7 +3891,7 @@ mod behind_eye_tests {
                 bounds,
                 false,
                 8.0,
-                &HashMap::default(),
+                &crate::scene::slot_table::DrawDepthMap::default(),
             ),
             Some("10")
         );
@@ -3778,7 +3905,7 @@ mod behind_eye_tests {
                 bounds,
                 false,
                 8.0,
-                &HashMap::default(),
+                &crate::scene::slot_table::DrawDepthMap::default(),
             ),
             None,
             "a behind-eye wire wraps its segment onto the cursor"
@@ -3969,20 +4096,22 @@ mod behind_eye_tests {
             pen: 0.0,
             bg_rule: 0.0,
         };
-        let quad = |z: f32| -> [TextVertex; 6] {
+        let quad = |z: f32| -> [TextVertex; 4] {
             [
                 tv([-5.0, -5.0, z]),
                 tv([5.0, -5.0, z]),
                 tv([5.0, 5.0, z]),
-                tv([-5.0, -5.0, z]),
-                tv([5.0, 5.0, z]),
                 tv([-5.0, 5.0, z]),
             ]
         };
-        let make_text_wire = |name: &str, quads: Vec<[TextVertex; 6]>| WireModel {
+        let make_text_wire = |name: &str, quads: Vec<[TextVertex; 4]>| WireModel {
             name: name.to_string().into(),
             geom: std::sync::Arc::new(crate::scene::WireGeom {
-                text_verts: quads.into_iter().flatten().collect(),
+                extras: crate::display::wire_model::WireExtras {
+                    text_verts: quads.into_iter().flatten().collect(),
+                    ..Default::default()
+                }
+                .into_optional(),
                 ..Default::default()
             }),
             ..Default::default()

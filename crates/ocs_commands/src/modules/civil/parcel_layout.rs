@@ -112,6 +112,9 @@ pub struct Picks {
     pub end: Option<DVec3>,
     /// The free form line's attachment point, or the PI to split.
     pub at: Option<DVec3>,
+    /// Where the pointer was when the frontage's end was given (it shows
+    /// which way round the boundary the frontage runs).
+    pub toward: Option<DVec3>,
 }
 
 impl Tool {
@@ -220,32 +223,37 @@ pub struct ParcelLayoutCommand {
     world_per_pixel: f64,
     /// Hidden while the solution shows (the parcel solved and its label).
     hidden: Vec<document::Handle>,
+    /// The pointer's last place in the drawing.
+    pointer: Option<DVec3>,
 }
 
-/// A measure the solution preview shows (measured: the frontage's ends in
-/// yellow, each parcel's width at the frontage offset and the minimum
-/// frontage in blue, the width that binds in green).
+/// A measure the solution preview shows (measured: the frontage's ends,
+/// each parcel's width at the frontage offset and the minimum frontage, the
+/// width that binds).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum LayoutMark {
-    /// A measure line (blue).
+    /// A measure line.
     Line(DVec3, DVec3),
-    /// A measure line (blue) that stops at the base of the arrowhead at
-    /// its end.
+    /// A measure line that ends at an arrowhead.
     Shaft(DVec3, DVec3),
-    /// An open arrowhead (blue), its tip at the point, pointing along the
+    /// An arrowhead, its tip at the point, pointing along the
     /// direction.
     Arrow(DVec3, DVec3),
-    /// The box (green) behind the arrowhead that ends a parcel's width.
+    /// The mark behind the arrowhead that ends a parcel's width.
     Check(DVec3, DVec3),
-    /// The frontage's start (a yellow ring).
+    /// The frontage's start.
     Start(DVec3),
-    /// The frontage's end (a yellow chevron pointing along the direction).
+    /// The frontage's end, pointing along the direction.
     End(DVec3, DVec3),
+    /// A stretch of the frontage offset line (measured: the line at the
+    /// frontage offset runs the whole frontage, from where the boundary
+    /// behind the start leaves the first leg's line).
+    Guide(DVec3, DVec3),
 }
 
 impl ParcelLayoutCommand {
     pub fn new(tool: Tool, last_radius: f64) -> Self {
-        ParcelLayoutCommand { tool, points: Vec::new(), radius: Radius::Asking, last_radius, step: tool.first_step(), picks: Picks::default(), quadrant: 1, preview: Vec::new(), marks: Vec::new(), world_per_pixel: 0.0, hidden: Vec::new() }
+        ParcelLayoutCommand { tool, points: Vec::new(), radius: Radius::Asking, last_radius, step: tool.first_step(), picks: Picks::default(), quadrant: 1, preview: Vec::new(), marks: Vec::new(), world_per_pixel: 0.0, hidden: Vec::new(), pointer: None }
     }
 
     /// The tool at `step` with what it has taken (the application hands a
@@ -271,7 +279,8 @@ impl ParcelLayoutCommand {
         let p = &self.picks;
         let (parcel, at) = p.parcel.unwrap_or((0, DVec3::ZERO));
         let (a, b) = (p.start.unwrap_or_default(), p.end.unwrap_or_default());
-        CmdResult::Dispatch(format!("{LAYOUT_SOLVE} {} {parcel:X} {} {} {:X} {} {} {} {} {how}", self.tool.keyword(), at.x, at.y, p.line, a.x, a.y, b.x, b.y))
+        let t = p.toward.unwrap_or(DVec3::NAN);
+        CmdResult::Dispatch(format!("{LAYOUT_SOLVE} {} {parcel:X} {} {} {:X} {} {} {} {} {} {} {how}", self.tool.keyword(), at.x, at.y, p.line, a.x, a.y, b.x, b.y, t.x, t.y))
     }
 
     fn step_prompt(&self) -> String {
@@ -350,7 +359,7 @@ impl ParcelLayoutCommand {
                     Some(CmdResult::NeedPoint)
                 }
                 _ if coordinate => None,
-                _ => invalid_selection(&crate::t!("Expects a point or Last/Pick]:")),
+                _ => invalid_selection(&crate::t!("Expects a point or [Last/Pick]:")),
             },
             Step::PickInside => match typed {
                 "S" | "SELECT" => {
@@ -459,9 +468,14 @@ impl ParcelLayoutCommand {
                 self.picks.start = Some(pt);
                 self.step = Step::FrontEnd;
             }
+            // The application checks the frontage's length (measured:
+            // "The distance selected is less than the minimum frontage of
+            // 100.000m." and the start point asked again) before the
+            // angle or swing point.
             Step::FrontEnd => {
                 self.picks.end = Some(pt);
-                self.step = self.after_frontage();
+                self.picks.toward = self.pointer;
+                return self.solve("F".into());
             }
             // A point gives the angle of the line toward it from the
             // frontage's start.
@@ -581,50 +595,72 @@ impl crate::command::PreviewExtras for ParcelLayoutCommand {
             w.set_fixed_screen_width(width);
             w
         };
-        const BLUE: [f32; 3] = [0.0, 0.0, 1.0];
-        const GREEN: [f32; 3] = [95.0 / 255.0, 127.0 / 255.0, 0.0];
-        const YELLOW: [f32; 3] = [1.0, 191.0 / 255.0, 0.0];
-        let mut wires = vec![wire("parcel_layout_solution", self.preview.iter().map(|l| l.to_vec()).collect(), [1.0, 0.0, 0.0], 5.0)];
+        // OpenCAD's own look: the marks keep the measured places, not the
+        // reference colours or shapes.
+        const SOLUTION: [f32; 3] = [1.0, 0.55, 0.1];
+        const MEASURE: [f32; 3] = [0.15, 0.8, 0.85];
+        const CHECK: [f32; 3] = [0.95, 0.35, 0.85];
+        const FRONTAGE: [f32; 3] = [0.9, 0.95, 1.0];
+        const GUIDE: [f32; 3] = [0.55, 0.6, 0.68];
+        let mut wires = vec![wire("parcel_layout_solution", self.preview.iter().map(|l| l.to_vec()).collect(), SOLUTION, 3.0)];
         // Without a view scale, a hundredth of the solution's extent.
         let px = if self.world_per_pixel > 0.0 {
             self.world_per_pixel
         } else {
             self.preview.iter().map(|[a, b]| a.distance(*b)).fold(0.0, f64::max) / 1000.0
         };
-        let (mut lines, mut heads, mut checks, mut ends) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-        // An arrowhead 16 px long and 12 px wide.
+        let (mut lines, mut heads, mut checks, mut ends, mut guides) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        // A chevron 10 px long and 12 px wide.
         let head = |tip: DVec3, d: DVec3| {
             let d = d.normalize_or_zero();
             let n = DVec3::new(-d.y, d.x, 0.0);
-            let base = tip - d * 16.0 * px;
-            vec![tip, base + n * 6.0 * px, base - n * 6.0 * px, tip]
+            let base = tip - d * 10.0 * px;
+            vec![base + n * 6.0 * px, tip, base - n * 6.0 * px]
         };
         for m in &self.marks {
             match *m {
                 LayoutMark::Line(a, b) => lines.push(vec![a, b]),
-                LayoutMark::Shaft(a, b) => lines.push(vec![a, b - (b - a).normalize_or_zero() * 16.0 * px]),
-                LayoutMark::Arrow(tip, d) => {
-                    // The line stops at the arrowhead's base.
-                    heads.push(head(tip, d));
-                }
+                LayoutMark::Shaft(a, b) => lines.push(vec![a, b]),
+                LayoutMark::Arrow(tip, d) => heads.push(head(tip, d)),
                 LayoutMark::Check(tip, d) => {
+                    // A tick across the line, a little behind the tip.
                     let d = d.normalize_or_zero();
-                    let base = tip - d * 16.0 * px;
-                    checks.push(vec![base, base + d * 7.0 * px]);
+                    let n = DVec3::new(-d.y, d.x, 0.0);
+                    let at = tip - d * 14.0 * px;
+                    checks.push(vec![at + n * 7.0 * px, at - n * 7.0 * px]);
                 }
-                LayoutMark::Start(c) => ends.push((0..=24).map(|k| c + glam::DVec2::from_angle(k as f64 * std::f64::consts::TAU / 24.0).extend(0.0) * 7.0 * px).collect()),
+                LayoutMark::Start(c) => {
+                    // A diamond on the frontage's start.
+                    let r = 7.0 * px;
+                    ends.push(vec![c + DVec3::X * r, c + DVec3::Y * r, c - DVec3::X * r, c - DVec3::Y * r, c + DVec3::X * r]);
+                }
+                LayoutMark::Guide(a, b) => {
+                    // Dots 2 px long every 8 px, OpenCAD's own.
+                    let len = a.distance(b);
+                    let step = 8.0 * px;
+                    if len > 1e-12 && step > 0.0 {
+                        let d = (b - a) / len;
+                        let mut t = 0.0;
+                        while t < len {
+                            guides.push(vec![a + d * t, a + d * (t + 2.0 * px).min(len)]);
+                            t += step;
+                        }
+                    }
+                }
                 LayoutMark::End(tip, d) => {
+                    // A closed triangle on the frontage's end.
                     let d = d.normalize_or_zero();
                     let n = DVec3::new(-d.y, d.x, 0.0);
                     let back = tip - d * 12.0 * px;
-                    ends.push(vec![back + n * 8.0 * px, tip, back - n * 8.0 * px]);
+                    ends.push(vec![tip, back + n * 6.0 * px, back - n * 6.0 * px, tip]);
                 }
             }
         }
-        wires.push(wire("parcel_layout_measures", lines, BLUE, 4.5));
-        wires.push(wire("parcel_layout_heads", heads, BLUE, 1.2));
-        wires.push(wire("parcel_layout_checks", checks, GREEN, 5.0));
-        wires.push(wire("parcel_layout_frontage", ends, YELLOW, 3.0));
+        wires.push(wire("parcel_layout_guide", guides, GUIDE, 2.0));
+        wires.push(wire("parcel_layout_measures", lines, MEASURE, 2.0));
+        wires.push(wire("parcel_layout_heads", heads, MEASURE, 2.0));
+        wires.push(wire("parcel_layout_checks", checks, CHECK, 2.5));
+        wires.push(wire("parcel_layout_frontage", ends, FRONTAGE, 2.0));
         wires
     }
 }
@@ -632,6 +668,11 @@ impl crate::command::PreviewExtras for ParcelLayoutCommand {
 impl CadCommand for ParcelLayoutCommand {
     fn name(&self) -> &'static str {
         "CREATEPARCELBYLAYOUT"
+    }
+
+    fn on_mouse_move(&mut self, pt: DVec3) -> Option<crate::scene::model::wire_model::WireModel> {
+        self.pointer = Some(pt);
+        None
     }
 
     fn preview_extras(&self) -> Option<&dyn crate::command::PreviewExtras> {

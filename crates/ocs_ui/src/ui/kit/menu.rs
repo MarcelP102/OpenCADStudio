@@ -382,7 +382,7 @@ pub fn popup_at<'a>(
     area: iced::Size,
     close: Message,
 ) -> Element<'a, Message> {
-    let (w, h) = (width(&items), height(&items));
+    let (w, h) = (popup_width(&items, area.height), height(&items));
     let x = if at.x + w <= area.width {
         at.x
     } else {
@@ -393,11 +393,52 @@ pub fn popup_at<'a>(
     let catcher = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
         .on_press(close.clone())
         .on_right_press(close);
-    let menu = container(view(items))
+    // Taller than the area (a high UI scale, a short window): it scrolls
+    // instead of running off the bottom (#4893). The bar has a gutter of
+    // its own inside the frame, beside the items rather than over them, so
+    // a lit row stops at the bar (#5394), and its thumb fills the gutter
+    // as the Layer Manager's does (#5393).
+    let body: Element<'a, Message> = if scrolls(&items, area.height) {
+        let list = iced::widget::scrollable(column(items.into_iter().map(entry)).width(Length::Fill))
+        .direction(iced::widget::scrollable::Direction::Vertical(
+            iced::widget::scrollable::Scrollbar::new()
+                .width(km::SCROLLBAR_W)
+                .scroller_width(km::SCROLLBAR_W)
+                .margin(0)
+                .spacing(0),
+        ))
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(super::scroll_style);
+        container(list)
+            .width(Length::Fixed(w))
+            .height(Length::Fixed(area.height))
+            .padding(inset(km::MENU_PAD_Y))
+            .style(frame_style)
+            .into()
+    } else {
+        view(items)
+    };
+    // The bar's gutter and the frame's edge name no cursor of their own;
+    // without one the drawing under the menu would hide the pointer there
+    // (#5393).
+    let body = mouse_area(body).interaction(iced::mouse::Interaction::Idle);
+    let menu = container(body)
         .width(Length::Fill)
         .height(Length::Fill)
         .padding(iced::Padding::ZERO.top(y).left(x));
     iced::widget::stack![catcher, menu].into()
+}
+
+/// Whether a [`popup_at`] menu of `items` scrolls in an area `area_h` tall.
+fn scrolls(items: &[Item], area_h: f32) -> bool {
+    height(items) > area_h && area_h > 0.0
+}
+
+/// Width of a [`popup_at`] menu of `items` in an area `area_h` tall: its
+/// [`width`], plus the scrollbar's gutter when it scrolls.
+pub fn popup_width(items: &[Item], area_h: f32) -> f32 {
+    width(items) + if scrolls(items, area_h) { km::SCROLLBAR_W } else { 0.0 }
 }
 
 /// [`view`], at least `min_width` wide.
@@ -444,6 +485,7 @@ pub fn with_submenus_nested<'a>(
         closes.first().cloned().unwrap_or(Message::Noop)
     };
     let main_w = width(&items);
+    let main_h = height(&items);
     let flyout_w = items
         .iter()
         .filter_map(|it| match it {
@@ -489,10 +531,16 @@ pub fn with_submenus_nested<'a>(
         .padding(inset(km::MENU_PAD_Y))
         .style(frame_style);
     let side: Element<'a, Message> = match flyout {
-        // The submenu's first item level with its row.
+        // The submenu's first item level with its row, raised as far as it
+        // must to end within the menu (a taller pair would move the whole
+        // menu when the popup keeps it on screen) and within the room.
         Some((at, items)) => {
             let tall = height(&items);
-            let top = (at - km::MENU_PAD_Y - km::LINE).min(room - tall).max(0.0);
+            let below = (main_h - tall).max(0.0);
+            let top = (at - km::MENU_PAD_Y - km::LINE)
+                .min(below)
+                .min(room - tall)
+                .max(0.0);
             let nested = items.iter().any(|it| matches!(it, Item::Submenu { .. }));
             let list: Element<'a, Message> = if nested {
                 with_submenus_nested(items, closes, room - top)

@@ -21,6 +21,51 @@ mod locale_catalog;
 #[folder = "../../locales/"]
 struct Localizations;
 
+/// Folders whose `<tag>/<file>` is read instead of the embedded copy, so a
+/// translation can be tried or fixed without a new build (#5171): the
+/// `locales` folder in the user's config folder, then the one next to the
+/// executable.
+#[cfg(not(target_arch = "wasm32"))]
+fn override_dirs() -> &'static [std::path::PathBuf] {
+    static DIRS: OnceLock<Vec<std::path::PathBuf>> = OnceLock::new();
+    DIRS.get_or_init(|| {
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf));
+        crate::config::config_dir()
+            .into_iter()
+            .chain(exe_dir)
+            .map(|dir| dir.join("locales"))
+            .collect()
+    })
+}
+
+/// A locale file (`de-DE/opencadstudio.ftl`): the first override folder that
+/// has it, else the embedded one.
+fn locale_file(path: &str) -> Option<Cow<'static, [u8]>> {
+    #[cfg(not(target_arch = "wasm32"))]
+    for dir in override_dirs() {
+        if let Ok(data) = std::fs::read(dir.join(path)) {
+            return Some(Cow::Owned(data));
+        }
+    }
+    Localizations::get(path).map(|file| file.data)
+}
+
+/// The catalogs as the loader sees them: [`locale_file`] for each file, the
+/// embedded set for which languages exist.
+struct Locales;
+
+impl i18n_embed::I18nAssets for Locales {
+    fn get_files(&self, file_path: &str) -> Vec<Cow<'_, [u8]>> {
+        locale_file(file_path).into_iter().collect()
+    }
+
+    fn filenames_iter(&self) -> Box<dyn Iterator<Item = String> + '_> {
+        Box::new(Localizations::iter().map(|name| name.to_string()))
+    }
+}
+
 /// User-selectable UI language. `System` keeps following the platform's
 /// preferred locale while explicit choices remain stable across restarts.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Serialize, Deserialize)]
@@ -137,9 +182,12 @@ impl Language {
         }
     }
 
+    /// The picker label: the name in the interface language, then the locale
+    /// code, so a closed list's type-ahead finds any language with plain
+    /// letters even where the names need an input method to type.
     pub fn label(self) -> String {
-        match self {
-            Language::System => crate::tr!("language", "system"),
+        let name = match self {
+            Language::System => return crate::tr!("language", "system"),
             Language::EnUs => crate::tr!("language", "english"),
             Language::BgBg => crate::tr!("language", "bulgarian"),
             Language::TrTr => crate::tr!("language", "turkish"),
@@ -164,7 +212,8 @@ impl Language {
             Language::ElGr => crate::tr!("language", "greek"),
             Language::ViVn => crate::tr!("language", "vietnamese"),
             Language::UzUz => crate::tr!("language", "uzbek"),
-        }
+        };
+        format!("{name} ({})", self.requested()[0])
     }
 }
 
@@ -220,7 +269,7 @@ fn load_language(
         requested.push(loader.fallback_language().clone());
     }
     #[allow(unused_variables)]
-    let selected = i18n_embed::select(loader, &Localizations, &requested)?;
+    let selected = i18n_embed::select(loader, &Locales, &requested)?;
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(language) = selected.first() {
         ocs_plugin_api::process::set_host_language(&language.to_string());
@@ -261,7 +310,7 @@ pub fn loader() -> &'static FluentLanguageLoader {
         if let Err(error) = load_language(&loader, Language::System) {
             eprintln!("Unable to load system UI language: {error}");
             loader
-                .load_languages(&Localizations, &[loader.fallback_language().clone()])
+                .load_languages(&Locales, &[loader.fallback_language().clone()])
                 .expect("fallback UI language must be embedded");
         }
         loader
@@ -310,7 +359,7 @@ fn switch_language(
     result
 }
 
-#[cfg(target_arch = "wasm32")]
+/// The tag of the language the catalog shows, as `de-DE`.
 pub fn active_language_tag() -> String {
     loader()
         .current_languages()
@@ -385,6 +434,15 @@ fn format_attribute_with(
         .flatten()
 }
 
+/// `String::replace` of `marker` when present; `str::replace` copies the
+/// whole string even when the marker is absent, which is the common case
+/// (Fluent patterns carry only the `__ocs_arg_` form).
+fn replace_if_present(text: &mut String, marker: &str, value: &str) {
+    if text.contains(marker) {
+        *text = text.replace(marker, value);
+    }
+}
+
 /// Translate a catalog message and replace the named values used by legacy
 /// command prompts. Markers preserve values through Fluent parsing.
 pub fn translate_args(source: impl AsRef<str>, args: &[(&str, String)]) -> Cow<'static, str> {
@@ -395,8 +453,8 @@ pub fn translate_args(source: impl AsRef<str>, args: &[(&str, String)]) -> Cow<'
         })
         .unwrap_or_else(|| source.to_string());
     for (name, value) in args {
-        translated = translated.replace(&format!("__ocs_arg_{name}__"), value);
-        translated = translated.replace(&format!("%{{{name}}}"), value);
+        replace_if_present(&mut translated, &format!("__ocs_arg_{name}__"), value);
+        replace_if_present(&mut translated, &format!("%{{{name}}}"), value);
     }
     Cow::Owned(translated)
 }
@@ -415,7 +473,7 @@ pub fn translate_format(template: &str, rendered: String) -> Cow<'static, str> {
     };
     let mut translated = cached_translation(template, message_id, attribute_id).to_string();
     for (index, value) in values.iter().enumerate() {
-        translated = translated.replace(&format!("__ocs_fmt_{index}__"), value);
+        replace_if_present(&mut translated, &format!("__ocs_fmt_{index}__"), value);
     }
     Cow::Owned(translated)
 }
@@ -560,7 +618,9 @@ fn source_option_at_gen(generation: u64, prompt: &str, typed: &str) -> Option<St
                 if local == typed {
                     return Some(option.trim().to_string());
                 }
-                if local.starts_with(&typed) {
+                // A typed number is a value, never an abbreviation: `1`
+                // must not pick a `1-255` range option (#4713).
+                if local.starts_with(&typed) && typed.parse::<f64>().is_err() {
                     prefixed.push(option.trim());
                 }
             }
@@ -611,8 +671,12 @@ fn format_values(template: &str, rendered: &str) -> Option<Vec<String>> {
     let mut values = Vec::with_capacity(literals.len().saturating_sub(1));
     for index in 1..literals.len() {
         let separator = &literals[index];
-        if index + 1 == literals.len() && separator.is_empty() {
-            values.push(rendered[cursor..].to_string());
+        if index + 1 == literals.len() {
+            // The text after the last value ends the line: a value that
+            // holds it (a distance "100.000m" before a closing ".") is not
+            // cut at its first occurrence.
+            let end = rendered.len().checked_sub(separator.len()).filter(|end| *end >= cursor && rendered.ends_with(separator.as_str()))?;
+            values.push(rendered[cursor..end].to_string());
             cursor = rendered.len();
         } else {
             let offset = rendered[cursor..].find(separator)?;
@@ -695,6 +759,36 @@ macro_rules! tf {
         let rendered = format!($template $($args)*);
         $crate::i18n::translate_format($template, rendered)
     }};
+}
+
+/// A command's or system variable's one-line summary in the interface
+/// language, from `locales/<tag>/command-summaries.txt` (`NAME = summary`
+/// lines). `None` where the language has no such file or line, so the
+/// English summary of the help page stays (#3191).
+pub fn command_summary(name: &str) -> Option<&'static str> {
+    type Table = rustc_hash::FxHashMap<Box<str>, &'static str>;
+    static TABLES: OnceLock<Mutex<rustc_hash::FxHashMap<String, &'static Table>>> =
+        OnceLock::new();
+    let tag = active_language_tag();
+    let table = *TABLES
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .entry(tag.clone())
+        .or_insert_with(|| {
+            let mut table = Table::default();
+            if let Some(file) = locale_file(&format!("{tag}/command-summaries.txt")) {
+                let text: &'static str =
+                    Box::leak(String::from_utf8_lossy(&file).into_owned().into_boxed_str());
+                for line in text.lines().filter(|line| !line.starts_with('#')) {
+                    if let Some((key, summary)) = line.split_once(" = ") {
+                        table.insert(key.trim().into(), summary.trim());
+                    }
+                }
+            }
+            Box::leak(Box::new(table))
+        });
+    table.get(name).copied()
 }
 
 #[cfg(test)]
@@ -932,6 +1026,42 @@ mod tests {
                 for keyword in keywords {
                     assert!(translated.contains(keyword), "{language:?}/{attribute}");
                 }
+            }
+        }
+    }
+
+    /// The texts of the two SpaceMouse modes are translated in every catalog,
+    /// and keep the mode names that the menu shows.
+    #[test]
+    fn the_spacemouse_mode_texts_are_translated_in_every_locale() {
+        let texts = [
+            ("2D (paper)", "2D"),
+            ("2D (locked)", "2D"),
+            ("Zoom with lift and press in 2D", "2D"),
+            ("Paper sheets keep rotation locked.", ""),
+            ("The 2D lock is on. Pick 3D to turn it off.", "3D"),
+            ("2D lock turned off.", "2D"),
+            (
+                "Push or tilt to pan. Twist is ignored and rotation stays fixed.",
+                "",
+            ),
+            (
+                "Pan, zoom, and orbit model views. Paper sheets keep rotation locked.",
+                "",
+            ),
+            ("Open drawings with the 2D lock on", "2D"),
+        ];
+        for language in Language::ALL
+            .into_iter()
+            .filter(|language| !matches!(language, Language::System | Language::EnUs))
+        {
+            let loader = FluentLanguageLoader::new("opencadstudio", "en-US".parse().unwrap());
+            load_language(&loader, language).expect("Fluent resources must parse");
+            for (source, name) in texts {
+                let (message, attribute) = catalog_ids(source).expect(source);
+                let text = loader.get_attr(message, attribute);
+                assert_ne!(text, source, "{language:?}");
+                assert!(text.contains(name), "{language:?}: {text}");
             }
         }
     }

@@ -16,9 +16,11 @@ use crate::ui::messages::ScriptMsg;
 inventory::submit!(crate::modules::registry::VariableNames(|| vec!["SHADEMODE", "VSCURRENT"]));
 
 impl OpenCADStudio {
-    /// The drawing templates (.dwt) in the default template's folder.
+    /// The drawing templates (.dwt) in the template folder
+    /// ([`Self::template_dir`]): the default template's folder, else the
+    /// templates folder Options › Files lists (#5066).
     pub(in crate::app) fn template_folder_files(&self) -> Vec<std::path::PathBuf> {
-        let Some(dir) = std::path::Path::new(self.prefs.qnew_template.trim()).parent() else {
+        let Some(dir) = self.template_dir() else {
             return Vec::new();
         };
         let mut files: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
@@ -49,12 +51,23 @@ impl OpenCADStudio {
         dir
     }
 
+    /// A script that names an internal step does not run, as a typed line
+    /// that names one is refused: the step is for the command or button that
+    /// sends it. The rows are checked before the first runs; one that answers
+    /// a prompt with the name of a step is refused too.
+    pub(in crate::app) fn refuse_internal_script_rows(&mut self, rows: &[String]) -> bool {
+        rows.iter().any(|row| self.refuse_typed_internal_step(row))
+    }
+
     /// Announce a script and feed its rows to the same runner the `--script`
     /// startup flag uses — shared by the native `SCRIPT <path>` read and the
     /// web picker's `ScriptFilePicked`.
     pub(in crate::app) fn run_script(&mut self, path: &str, text: &str) -> Task<Message> {
         let p = path;
         let lines = script_command_lines(text);
+        if self.refuse_internal_script_rows(&lines) {
+            return Task::none();
+        }
         self.command_line.push_output(
             crate::tf!("SCRIPT: running {} command(s) from {p}.", lines.len()).as_ref(),
         );
@@ -69,6 +82,9 @@ impl OpenCADStudio {
     #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn run_batch(&mut self, text: &str, files: &[std::path::PathBuf]) -> i32 {
         let lines = script_command_lines(text);
+        if self.refuse_internal_script_rows(&lines) {
+            return 1;
+        }
         let errors = self.command_line.error_revision;
         if files.is_empty() {
             self.run_batch_rows(lines.clone());
@@ -177,7 +193,11 @@ impl OpenCADStudio {
             !self.file_jobs.active_save_jobs.is_empty() || self.pending.pending_native_thumbnail_save.is_some();
         #[cfg(target_arch = "wasm32")]
         let saving = false;
-        self.file_jobs.opening.is_some() || !self.pending.pending_opens.is_empty() || saving || self.plugin_running()
+        self.file_jobs.opening.is_some()
+            || !self.pending.pending_opens.is_empty()
+            || self.file_jobs.pending_image_reads > 0
+            || saving
+            || self.plugin_running()
     }
 
     /// File commands ask on the command line, not in a dialog.
@@ -186,7 +206,7 @@ impl OpenCADStudio {
     }
 
     /// The drawing's file name, or its tab title before its first save.
-    fn drawing_file_name(&self, i: usize) -> String {
+    pub(in crate::app) fn drawing_file_name(&self, i: usize) -> String {
         self.tabs[i]
             .current_path
             .as_deref()
@@ -268,8 +288,13 @@ impl OpenCADStudio {
     /// SAVEAS answered on the command line: `[format, path]` from the
     /// prompts, or `[format] path` typed on one line.
     fn save_as_from_command_line(&mut self, i: usize, rest: &str) -> Task<Message> {
-        let (format, path) = match serde_json::from_str::<Vec<String>>(rest) {
-            Ok(answers) if answers.len() == 2 => (answers[0].clone(), answers[1].clone()),
+        // A DXF save's options come third: `[format, path, {…}]`.
+        let mut dxf_options = serde_json::Value::Null;
+        let (format, path) = match serde_json::from_str::<Vec<serde_json::Value>>(rest) {
+            Ok(answers) if (2..=3).contains(&answers.len()) && answers[..2].iter().all(|a| a.is_string()) => {
+                dxf_options = answers.get(2).cloned().unwrap_or_default();
+                (answers[0].as_str().unwrap_or_default().to_string(), answers[1].as_str().unwrap_or_default().to_string())
+            }
             _ => match rest.split_once(char::is_whitespace) {
                 Some((first, path))
                     if first.eq_ignore_ascii_case("DXF")
@@ -290,14 +315,32 @@ impl OpenCADStudio {
         {
             let mut path = std::path::PathBuf::from(path.trim().trim_matches('"'));
             let dxf = format.eq_ignore_ascii_case("DXF");
-            let version = crate::io::parse_target_version(&format)
+            let mut version = crate::io::parse_target_version(&format)
                 .unwrap_or(self.tabs[i].scene.session.document.version);
+            let options = crate::io::DxfSaveOptions::from_json(&dxf_options);
+            if dxf {
+                if let Some(chosen) = options.version {
+                    version = chosen;
+                }
+            }
             let extension = path
                 .extension()
                 .map(|ext| ext.to_string_lossy().to_ascii_lowercase());
             if dxf || extension.is_none() {
                 let dxf = dxf || crate::io::source_is_dxf(None, &self.tabs[i].scene.session.document);
                 path.set_extension(if dxf { "dxf" } else { "dwg" });
+            }
+            if dxf && dxf_options["objects"] == true {
+                // Only the objects selected next are written, as a drawing
+                // of their own; the open drawing keeps its name and file.
+                let apply = format!("_DXFOUTOBJECTS {}", serde_json::json!({ "path": path }));
+                let command = crate::modules::draw::select::SelectObjectsCommand::routed("DXFOUT", &apply);
+                self.command_line.push_info(&crate::command::CadCommand::prompt(&command));
+                self.tabs[i].active_cmd = Some(Box::new(command));
+                return Task::none();
+            }
+            if dxf {
+                crate::io::set_dxf_save_options(&path, options);
             }
             if self.windows.main_window.is_none() {
                 match self.save_tab_synchronously_protected_as(i, path.clone(), version, true, false) {
@@ -326,6 +369,68 @@ impl OpenCADStudio {
             let _ = (i, format, path);
             Task::done(Message::Save(SaveMsg::As))
         }
+    }
+
+    /// DXFOUT's Objects, once they are selected: the rest of the DXF
+    /// prompts, then `_DXFOUTWRITE` with the objects.
+    fn dxfout_objects(&mut self, i: usize, rest: &str) -> Task<Message> {
+        let Ok(request) = serde_json::from_str::<serde_json::Value>(rest) else {
+            return Task::none();
+        };
+        let path = request["path"].as_str().unwrap_or_default().to_string();
+        let handles: Vec<u64> =
+            self.tabs[i].scene.session.selection_set.selected.iter().map(|h| h.value()).collect();
+        if handles.is_empty() || path.is_empty() {
+            return Task::none();
+        }
+        let flow: crate::command::PromptFlow = Box::new(move |answers| {
+            let mut q = crate::command::PromptAnswers::new(answers);
+            match dxf_options(&mut q, false) {
+                Ok(options) => crate::command::PromptStep::Run(format!(
+                    "_DXFOUTWRITE {}",
+                    serde_json::json!({ "path": path, "handles": handles, "options": options })
+                )),
+                Err(step) => step,
+            }
+        });
+        let c = crate::command::ScriptPromptCommand::new("DXFOUT", flow);
+        self.command_line.push_info(&c.prompt());
+        self.command_line.set_step_options(c.options());
+        self.tabs[i].active_cmd = Some(Box::new(c));
+        Task::none()
+    }
+
+    /// The objects of DXFOUT's Objects written as a DXF of their own, with
+    /// the save's options.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn dxfout_write(&mut self, i: usize, rest: &str) -> Task<Message> {
+        let Ok(request) = serde_json::from_str::<serde_json::Value>(rest) else {
+            return Task::none();
+        };
+        let path = std::path::PathBuf::from(request["path"].as_str().unwrap_or_default());
+        let handles: Vec<document::Handle> = request["handles"]
+            .as_array()
+            .map(|list| list.iter().filter_map(|h| h.as_u64()).map(document::Handle::new).collect())
+            .unwrap_or_default();
+        let options = crate::io::DxfSaveOptions::from_json(&request["options"]);
+        let document = self.tabs[i].document_for_save();
+        self.tabs[i].scene.session.deselect_all();
+        // ponytail: written on this thread, as a selection is usually small;
+        // a background job like WBLOCK's if large selections stall the UI.
+        let written = crate::modules::insert::wblock::extract_entities_to_doc(&document, &handles)
+            .map_err(|e| e.to_string())
+            .and_then(|mut extracted| {
+                extracted.header.insertion_units = document.header.insertion_units;
+                let version = options.version.unwrap_or(document.version);
+                crate::io::set_dxf_save_options(&path, options);
+                crate::io::save_as_version(&extracted, &path, version)
+            });
+        let filename = path.display().to_string();
+        match written {
+            Ok(()) => self.command_line.push_output(crate::tf!("Saved: {filename}").as_ref()),
+            Err(error) => self.command_line.push_error(&error),
+        }
+        Task::none()
     }
 
     /// CLOSE or EXIT answered Yes: save to the drawing's file, then close
@@ -418,13 +523,122 @@ fn saveas_flow(format: String, path: String) -> crate::command::PromptFlow {
                 crate::t!("SAVEAS  Save drawing as <%{name}>:", name = path).into_owned(),
                 Some(path.clone()),
             )?;
+            if format != "DXF" {
+                return Ok(PromptStep::Run(format!(
+                    "SAVEAS {}",
+                    serde_json::json!([format, path])
+                )));
+            }
+            let options = dxf_options(q, true)?;
             Ok(PromptStep::Run(format!(
                 "SAVEAS {}",
-                serde_json::json!([format, path])
+                serde_json::json!([format, path, options])
             )))
         };
         run(&mut q).unwrap_or_else(|step| step)
     })
+}
+
+/// DXFOUT on the command line: the file name, then the DXF's own prompts
+/// (no file format: it is DXF).
+fn dxfout_flow(path: String) -> crate::command::PromptFlow {
+    use crate::command::{PromptAnswers, PromptStep};
+    Box::new(move |answers| {
+        let mut q = PromptAnswers::new(answers);
+        let run = |q: &mut PromptAnswers| -> Result<PromptStep, PromptStep> {
+            let path = q.text(
+                crate::t!("SAVEAS  Save drawing as <%{name}>:", name = path).into_owned(),
+                Some(path.clone()),
+            )?;
+            let options = dxf_options(q, true)?;
+            Ok(PromptStep::Run(format!(
+                "SAVEAS {}",
+                serde_json::json!(["DXF", path, options])
+            )))
+        };
+        run(&mut q).unwrap_or_else(|step| step)
+    })
+}
+
+/// A DXF save's own prompts: the decimal places of its real values, or
+/// first binary output, the DXF version and whether the preview image is
+/// kept. A number or Binary ends them, and so does Objects (offered when
+/// `objects`): the objects to write, only those and not the drawing, are
+/// selected next, and these prompts follow without it.
+pub(crate) fn dxf_options(
+    q: &mut crate::command::PromptAnswers,
+    objects: bool,
+) -> Result<serde_json::Value, crate::command::PromptStep> {
+    use crate::command::PromptStep;
+    const OPTIONS: [(&str, &str); 4] =
+        [("Objects", "O"), ("Binary", "B"), ("Version", "V"), ("Preview", "P")];
+    let offered = if objects { &OPTIONS[..] } else { &OPTIONS[1..] };
+    const VERSIONS: [(&str, &str); 7] = [
+        ("R12", "R12"),
+        ("2000", "2000"),
+        ("2004", "2004"),
+        ("2007", "2007"),
+        ("2010", "2010"),
+        ("2013", "2013"),
+        ("2018", "2018"),
+    ];
+    let mut options = serde_json::json!({});
+    loop {
+        let prompt = if objects {
+            crate::t!(
+                "Enter decimal places of accuracy (0 to 16) or [Objects/Binary/Version/Preview] <%{name}>:",
+                name = "16"
+            )
+        } else {
+            crate::t!(
+                "Enter decimal places of accuracy (0 to 16) or [Binary/Version/Preview] <%{name}>:",
+                name = "16"
+            )
+        };
+        let answer = q.answer(prompt.into_owned(), Some("16".to_string()), offered)?;
+        if let Ok(places) = answer.trim().parse::<u8>() {
+            if places > 16 {
+                return Err(PromptStep::Retry("Requires an integer between 0 and 16."));
+            }
+            options["precision"] = places.into();
+            return Ok(options);
+        }
+        let keyword = offered
+            .iter()
+            .find(|(label, keyword)| crate::command::keyword_matches(label, keyword, &answer))
+            .map(|(_, keyword)| *keyword)
+            .ok_or(PromptStep::Retry("Requires an integer between 0 and 16."))?;
+        match keyword {
+            "O" => {
+                options["objects"] = true.into();
+                return Ok(options);
+            }
+            "B" => {
+                options["binary"] = true.into();
+                return Ok(options);
+            }
+            "V" => {
+                let version = q.keyword(
+                    crate::t!(
+                        "Enter DXF version [R12/2000/2004/2007/2010/2013/2018] <%{name}>:",
+                        name = "2018"
+                    )
+                    .into_owned(),
+                    Some("2018"),
+                    &VERSIONS,
+                )?;
+                options["version"] = version.into();
+            }
+            _ => {
+                let preview = q.yes_no(
+                    crate::t!("Save thumbnail preview image? [Yes/No] <%{name}>:", name = "Yes")
+                        .into_owned(),
+                    true,
+                )?;
+                options["preview"] = preview.into();
+            }
+        }
+    }
 }
 
 /// One runnable row of a `.scr` script: trimmed, comment rows (`#`, `;`)
@@ -503,7 +717,66 @@ fn parse_background_color(args: &[&str]) -> Option<[f32; 4]> {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl OpenCADStudio {
+    /// The drawing has unsaved changes: Yes saves them and packages the
+    /// saved drawing, No packages the last saved copy without them, Cancel
+    /// writes nothing. A script answers on the command line.
+    fn ask_package_unsaved(&mut self, i: usize, cmd: &str) {
+        let cmd = if cmd == "ARCHIVE" { "ARCHIVE" } else { "ETRANSMIT" };
+        let name = cmd;
+        let flow: crate::command::PromptFlow = Box::new(move |answers| {
+            let mut q = crate::command::PromptAnswers::new(answers);
+            let answer = q.keyword(
+                crate::tf!(
+                    "{cmd}  The drawing has unsaved changes. Save it before packaging? [Yes/No/Cancel] <Yes>:",
+                    cmd = name
+                )
+                .into_owned(),
+                Some("Y"),
+                &[("Yes", "Y"), ("No", "N"), ("Cancel", "C")],
+            );
+            match answer {
+                Ok("C") => crate::command::PromptStep::Finish,
+                Ok(answer) => crate::command::PromptStep::Run(format!("_PACKAGE {name} {answer}")),
+                Err(step) => step,
+            }
+        });
+        let c = crate::command::ScriptPromptCommand::new(cmd, flow);
+        self.command_line.push_info(&c.prompt());
+        self.command_line.set_step_options(c.options());
+        self.tabs[i].active_cmd = Some(Box::new(c));
+    }
+
+    /// `_PACKAGE <cmd> Y|N`, the answer to [`Self::ask_package_unsaved`].
+    fn package_answered(&mut self, i: usize, rest: &str) {
+        let mut words = rest.split_whitespace();
+        let (Some(cmd), Some(answer)) = (words.next(), words.next()) else {
+            return;
+        };
+        let cmd = if cmd.eq_ignore_ascii_case("ARCHIVE") { "ARCHIVE" } else { "ETRANSMIT" };
+        if !answer.eq_ignore_ascii_case("Y") {
+            self.archive_native_from(i, cmd, true);
+            return;
+        }
+        let Some(path) = self.tabs[i].current_path.clone() else {
+            return;
+        };
+        // Saved here, before the package reads the file back.
+        let version = self.tabs[i].scene.session.document.version;
+        if let Err(error) = self.save_tab_synchronously_protected_as(i, path, version, false, false) {
+            self.command_line.push_error(&error.to_string());
+            return;
+        }
+        self.tabs[i].dirty = false;
+        self.archive_native(i, cmd);
+    }
+
     fn archive_native(&mut self, i: usize, cmd: &str) {
+        self.archive_native_from(i, cmd, false);
+    }
+
+    /// Package the drawing's file; `unsaved_left_out` says the drawing had
+    /// changes that were not saved into it, which the report then records.
+    fn archive_native_from(&mut self, i: usize, cmd: &str, unsaved_left_out: bool) {
         let Some(src) = self.tabs[i].current_path.clone() else {
             self.command_line.push_error(
                 crate::t!("ARCHIVE: save the drawing first (it has no file path yet).").as_ref(),
@@ -530,7 +803,21 @@ impl OpenCADStudio {
             active_plot_style.as_deref(),
             self.prefs.transmittal_layout,
         ) {
-            Ok(package) => package,
+            Ok(mut package) => {
+                if unsaved_left_out {
+                    let report = package
+                        .entries
+                        .iter_mut()
+                        .find(|(name, _)| name == crate::io::transmit::REPORT_FILE);
+                    if let Some((_, report)) = report {
+                        report.extend_from_slice(
+                            b"\nThe drawing had unsaved changes when it was packaged: this is\n\
+                              its last saved copy, without those changes.\n",
+                        );
+                    }
+                }
+                package
+            }
             Err(error) => {
                 self.command_line.push_error(
                     crate::tf!("{cmd}: cannot package the drawing ({e}).", e = error).as_ref(),
@@ -561,6 +848,15 @@ impl OpenCADStudio {
         // Missing references are reported first: the last line says where
         // the package went, so a warning never reads as a failed export.
         report_package_issues(self, cmd, &package);
+        if unsaved_left_out {
+            self.command_line.push_warning(
+                crate::tf!(
+                    "{cmd}: packaged the last saved copy; its unsaved changes are not included.",
+                    cmd = cmd
+                )
+                .as_ref(),
+            );
+        }
         let copied = package.entries.len();
         self.command_line.push_output(
             crate::tf!(
@@ -771,19 +1067,21 @@ impl OpenCADStudio {
     }
 }
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["VS", "VSCURRENT", "SHADEMODE"],
-    start: || {
+inventory::submit!(crate::command::CommandStart::new(
+    &["VS", "VSCURRENT", "SHADEMODE"],
+    || {
         use crate::command::KeywordCommand;
         use crate::modules::view::visual_style;
-        Box::new(KeywordCommand::new(
-            "VSCURRENT",
-            visual_style::keyword_prompt(),
-            visual_style::keyword_choices(),
+        Box::new(
+            KeywordCommand::new(
+                "VSCURRENT",
+                visual_style::keyword_prompt(),
+                visual_style::keyword_choices(),
+            )
+            .with_aliases(visual_style::SHORT_KEYS),
         )
-        .with_aliases(visual_style::SHORT_KEYS))
-    },
-});
+    }
+));
 
 /// DXFOUT: Save As with the DXF format already chosen.
 fn start_dxfout(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
@@ -799,10 +1097,7 @@ fn start_dxfout(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Optio
             .as_ref()
             .map(|path| path.with_extension("dxf").to_string_lossy().into_owned())
             .unwrap_or_else(|| format!("{}.dxf", app.tabs[i].tab_title));
-        let c = crate::command::ScriptPromptCommand::new(
-            "SAVEAS",
-            saveas_flow("DXF".to_string(), path),
-        );
+        let c = crate::command::ScriptPromptCommand::new("SAVEAS", dxfout_flow(path));
         app.command_line.push_info(&c.prompt());
         app.command_line.set_step_options(c.options());
         app.tabs[i].active_cmd = Some(Box::new(c));
@@ -815,10 +1110,10 @@ fn start_dxfout(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Optio
     )
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DXFOUT"],
-    start: start_dxfout,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["DXFOUT"],
+    start_dxfout
+));
 
 /// OOPS — restore the objects removed by the most recent ERASE,
 /// without undoing any work done since.
@@ -842,10 +1137,10 @@ fn start_oops(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<T
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["OOPS"],
-    start: start_oops,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["OOPS"],
+    start_oops
+));
 
 /// Native ARCHIVE retains its sibling folder. ETRANSMIT writes a
 /// ZIP on native and web; both use the same dependency inventory.
@@ -853,7 +1148,13 @@ fn start_archive(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     let cmd = command_text;
     #[cfg(not(target_arch = "wasm32"))]
     {
-        app.archive_native(i, cmd);
+        // The package is made from the drawing's file: with unsaved changes,
+        // ask whether to save them first (#5114).
+        if app.tabs[i].dirty && app.tabs[i].current_path.is_some() {
+            app.ask_package_unsaved(i, cmd);
+        } else {
+            app.archive_native(i, cmd);
+        }
         Some(app.finish_dispatch(cmd))
     }
     #[cfg(target_arch = "wasm32")]
@@ -863,10 +1164,10 @@ fn start_archive(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     }
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ARCHIVE", "ETRANSMIT"],
-    start: start_archive,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ARCHIVE", "ETRANSMIT"],
+    start_archive
+));
 
 /// ── Frame-budget HUD (Phase 5.3) ───────────────────────────────
 /// Toggle the per-rebuild wire-tessellation readout overlay.
@@ -884,10 +1185,10 @@ fn start_perf(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option
     Some(Task::none())
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["PERF"],
-    start: start_perf,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["PERF"],
+    start_perf
+));
 
 fn start_saveas_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
@@ -897,6 +1198,45 @@ fn start_saveas_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> O
 inventory::submit!(crate::app::commands::AppCommandPrefix {
     prefix: "SAVEAS ",
     start: start_saveas_args,
+});
+
+fn start_dxfout_objects(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
+    Some(app.dxfout_objects(i, command_text["_DXFOUTOBJECTS ".len()..].trim()))
+}
+
+inventory::submit!(crate::app::commands::AppCommandPrefix {
+    prefix: "_DXFOUTOBJECTS ",
+    start: start_dxfout_objects,
+});
+
+fn start_package_answered(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
+    #[cfg(not(target_arch = "wasm32"))]
+    app.package_answered(i, command_text["_PACKAGE ".len()..].trim());
+    #[cfg(target_arch = "wasm32")]
+    let _ = (app, command_text, i);
+    Some(Task::none())
+}
+
+inventory::submit!(crate::app::commands::AppCommandPrefix {
+    prefix: "_PACKAGE ",
+    start: start_package_answered,
+});
+
+fn start_dxfout_write(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        Some(app.dxfout_write(i, command_text["_DXFOUTWRITE ".len()..].trim()))
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (command_text, i);
+        Some(Task::none())
+    }
+}
+
+inventory::submit!(crate::app::commands::AppCommandPrefix {
+    prefix: "_DXFOUTWRITE ",
+    start: start_dxfout_write,
 });
 
 /// UNDO <n> — step back n operations at once; bare UNDO / U is one step.
@@ -1058,8 +1398,11 @@ fn start_script_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> 
             #[cfg(not(target_arch = "wasm32"))]
             {
                 let clean_path = p.trim().trim_matches(|c| c == '"' || c == '\'');
-                match std::fs::read_to_string(clean_path) {
-                    Ok(text) => return Some(app.run_script(clean_path, &text)),
+                match std::fs::read(clean_path) {
+                    Ok(bytes) => {
+                        let text = crate::app::mtext_editor::import_text::decode_utf8_or_ansi(&bytes);
+                        return Some(app.run_script(clean_path, &text));
+                    }
                     Err(e) => {
                         app.command_line.push_error(
                             crate::tf!("SCRIPT: cannot read {clean_path}: {e}")
@@ -1113,10 +1456,10 @@ fn start_open(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<T
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["OPEN"],
-    start: start_open,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["OPEN"],
+    start_open
+));
 
 /// SAVEALL — write every open drawing that already has a file path.
 /// Tabs without a path (never saved) are skipped with a note.
@@ -1182,10 +1525,10 @@ fn start_saveall(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Opt
     Some(Task::none())
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["SAVEALL"],
-    start: start_saveall,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["SAVEALL"],
+    start_saveall
+));
 
 fn start_saveas(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     if app.file_prompts_on_command_line() {
@@ -1219,10 +1562,10 @@ fn start_saveas(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["SAVEAS"],
-    start: start_saveas,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["SAVEAS"],
+    start_saveas
+));
 
 /// MULTIPLE — repeat the next command until it is cancelled.
 fn start_multiple(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
@@ -1235,10 +1578,10 @@ fn start_multiple(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Opt
     Some(Task::none())
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["MULTIPLE"],
-    start: start_multiple,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["MULTIPLE"],
+    start_multiple
+));
 
 /// Visual-style commands. OCS renders either a wireframe or a shaded
 /// view; the named styles map onto the closest of the two and the
@@ -1256,10 +1599,10 @@ fn start_visualstyles(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -
     Some(Task::none())
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["VISUALSTYLES"],
-    start: start_visualstyles,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["VISUALSTYLES"],
+    start_visualstyles
+));
 
 /// The close runs as its own message: this arm may be reached from
 /// inside the prompt's own command step, which still indexes the tab.
@@ -1268,10 +1611,10 @@ fn start_close_no(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Opt
     Some(Task::done(Message::Tab(TabMsg::Close(app.tabs[i].id))))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CLOSE NO"],
-    start: start_close_no,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["CLOSE NO"],
+    start_close_no
+));
 
 fn start_exit_no(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     if let Some(d) = app.first_unsaved_drawing() {
@@ -1280,10 +1623,10 @@ fn start_exit_no(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Opt
     Some(app.exit_from_command_line())
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["EXIT NO"],
-    start: start_exit_no,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["EXIT NO"],
+    start_exit_no
+));
 
 fn start_exit_yes(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     Some(match app.first_unsaved_drawing() {
@@ -1292,10 +1635,10 @@ fn start_exit_yes(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Op
     })
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["EXIT YES"],
-    start: start_exit_yes,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["EXIT YES"],
+    start_exit_yes
+));
 
 /// LAYERS opens the Layer Manager pallet (its close button or
 /// the toggle message close it).
@@ -1309,10 +1652,10 @@ fn start_layers(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["LAYERS"],
-    start: start_layers,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["LAYERS"],
+    start_layers
+));
 
 /// SCRIPT <path> — run a command script: each non-comment
 /// line is fed through the same command path the `--script` startup
@@ -1345,13 +1688,19 @@ fn start_script(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
     }
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["SCRIPT", "SCR"],
-    start: start_script,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["SCRIPT", "SCR"],
+    start_script
+));
 
 fn start_new(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     app.start_page.start_templates = None;
+    // No template anywhere (a fresh profile): start a blank drawing, as
+    // QNEW does, instead of a picker over an empty folder (#5066).
+    #[cfg(not(target_arch = "wasm32"))]
+    if app.template_folder_files().is_empty() {
+        return Some(Task::done(Message::Tab(TabMsg::New)));
+    }
     let template_dir = app.template_dir();
     Some(Task::perform(
         async move {
@@ -1374,10 +1723,10 @@ fn start_new(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<
     ))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["NEW"],
-    start: start_new,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["NEW"],
+    start_new
+));
 
 /// ── Background color ───────────────────────────────────────────
 /// Usage:  BACKGROUND <r> <g> <b>      (0–255 each)
@@ -1401,10 +1750,10 @@ fn start_background(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["BACKGROUND"],
-    start: start_background,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["BACKGROUND"],
+    start_background
+));
 
 fn start_close(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
@@ -1426,10 +1775,21 @@ fn start_close(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<
     })
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CLOSE"],
-    start: start_close,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["CLOSE"],
+    start_close
+));
+
+/// CLOSEALL closes every open drawing, asking about each unsaved one
+/// as the tab bar's Close All does (#4970).
+fn start_closeall(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
+    Some(Task::done(Message::DocTab(crate::ui::messages::DocTabMsg::CloseAll)))
+}
+
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["CLOSEALL"],
+    start_closeall
+));
 
 /// With FILEDIA 0 or in a script, each unsaved drawing is asked
 /// about on the command line, so a script can end the program.
@@ -1446,10 +1806,10 @@ fn start_exit(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option
     Some(app.exit_app())
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["EXIT", "QUIT"],
-    start: start_exit,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["EXIT", "QUIT"],
+    start_exit
+));
 
 /// QNEW starts from the default template (Options > Files); NEW
 /// asks which template to start from (#1635).
@@ -1457,46 +1817,59 @@ fn start_qnew(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Optio
     Some(Task::done(Message::Tab(TabMsg::New)))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["QNEW"],
-    start: start_qnew,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["QNEW"],
+    start_qnew
+));
+
+/// DRAWINGRECOVERY: the recovery copies sessions that ended left behind,
+/// to open or delete each (#5064).
+fn start_drawing_recovery(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
+    app.open_drawing_recovery();
+    Some(app.finish_dispatch(command_text))
+}
+
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["DRAWINGRECOVERY"],
+    start_drawing_recovery
+));
+inventory::submit!(crate::command::CommandRegistration { names: &["DRAWINGRECOVERY"] });
 
 fn start_save(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     Some(Task::done(Message::Save(SaveMsg::File)))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["SAVE", "QSAVE"],
-    start: start_save,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["SAVE", "QSAVE"],
+    start_save
+));
 
 fn start_undo(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     Some(Task::done(Message::History(HistoryMsg::Undo)))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["UNDO"],
-    start: start_undo,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["UNDO"],
+    start_undo
+));
 
 fn start_redo(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     Some(Task::done(Message::History(HistoryMsg::Redo)))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["REDO"],
-    start: start_redo,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["REDO"],
+    start_redo
+));
 
 fn start_clear(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     Some(Task::done(Message::DocumentFile(DocumentFileMsg::ClearScene)))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CLEAR", "CLR"],
-    start: start_clear,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["CLEAR", "CLR"],
+    start_clear
+));
 
 /// CLOSE — close the active drawing tab (with the unsaved-changes
 /// prompt the tab-close handler already runs).
@@ -1506,10 +1879,10 @@ fn start_close_yes(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Op
     Some(app.save_then(i, false))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CLOSE YES"],
-    start: start_close_yes,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["CLOSE YES"],
+    start_close_yes
+));
 
 /// ORTHO toggles the orthogonal cursor constraint — the standard
 /// drafting aid, the same state the status-bar pill drives. Camera
@@ -1519,28 +1892,28 @@ fn start_ortho(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Opti
     Some(Task::done(Message::StatusBar(StatusBarMsg::ToggleOrtho)))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["ORTHO"],
-    start: start_ortho,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["ORTHO"],
+    start_ortho
+));
 
 fn start_parallel(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     Some(Task::done(Message::RenderMenu(RenderMenuMsg::SetProjection(true))))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["PARALLEL"],
-    start: start_parallel,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["PARALLEL"],
+    start_parallel
+));
 
 fn start_persp(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     Some(Task::done(Message::RenderMenu(RenderMenuMsg::SetProjection(false))))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["PERSP"],
-    start: start_persp,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["PERSP"],
+    start_persp
+));
 
 /// A style by name: `VSCURRENT FLAT`, and what the picker dispatches.
 fn start_vscurrent_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
@@ -1885,6 +2258,63 @@ ZOOM EXTENTS
         )
         .unwrap();
         assert!(report.contains("missing-ocs-etransmit-font.shx"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A drawing with unsaved changes asks first: No packages the last
+    /// saved copy and says so in the report, Yes saves the changes into the
+    /// package (#5114).
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn native_etransmit_asks_about_unsaved_changes() {
+        use crate::ui::command_line::CommandLineMsg;
+        let type_line = |app: &mut OpenCADStudio, text: &str| {
+            let _ = app.update(Message::CommandInput(text.to_string()));
+            let _ = app.update(Message::CommandLine(CommandLineMsg::Submit));
+        };
+        let read = |path: &std::path::Path, name: &str| {
+            let mut archive =
+                zip::ZipArchive::new(std::io::Cursor::new(std::fs::read(path).unwrap())).unwrap();
+            let mut bytes = Vec::new();
+            std::io::Read::read_to_end(&mut archive.by_name(name).unwrap(), &mut bytes).unwrap();
+            bytes
+        };
+        let (dir, mut app) = transmittal_command_fixture("unsaved");
+        let i = app.active_tab;
+        let source = app.tabs[i].current_path.clone().unwrap();
+        let saved = std::fs::read(&source).unwrap();
+        let output = dir.join("root_transmit.zip");
+        app.tabs[i].scene.add_entity(document::EntityType::Line(document::Line::from_points(
+            document::types::Vector3::new(0.0, 0.0, 0.0),
+            document::types::Vector3::new(10.0, 0.0, 0.0),
+        )));
+        app.tabs[i].dirty = true;
+
+        let _ = app.dispatch_command("ETRANSMIT");
+        assert!(!output.exists(), "nothing is written before the answer");
+        type_line(&mut app, "N");
+        assert_eq!(read(&output, "root.dxf"), saved, "the last saved copy");
+        let report = read(&output, crate::io::transmit::REPORT_FILE);
+        assert!(String::from_utf8_lossy(&report).contains("unsaved changes"));
+        assert!(app.tabs[i].dirty, "the drawing keeps its unsaved changes");
+
+        let _ = app.dispatch_command("ETRANSMIT");
+        type_line(&mut app, "C");
+        assert_eq!(read(&output, "root.dxf"), saved, "Cancel leaves the package");
+
+        let _ = app.dispatch_command("ETRANSMIT");
+        type_line(&mut app, "");
+        assert!(!app.tabs[i].dirty, "Yes saved the drawing");
+        // The package may rewrite a reference (a font found on this machine)
+        // and so re-encode the drawing: compare what it holds, not its bytes.
+        let lines = |bytes: &[u8]| {
+            let text = String::from_utf8_lossy(bytes);
+            let rows: Vec<&str> = text.lines().map(str::trim).collect();
+            rows.windows(2).filter(|w| w[0] == "0" && w[1] == "LINE").count()
+        };
+        assert_eq!(lines(&saved), 0);
+        assert_eq!(lines(&read(&output, "root.dxf")), 1, "the saved line is in the package");
+        assert_eq!(lines(&std::fs::read(&source).unwrap()), 1);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

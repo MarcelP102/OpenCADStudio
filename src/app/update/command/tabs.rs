@@ -2,6 +2,17 @@ use super::*;
 use super::super::util::*;
 
 impl OpenCADStudio {
+    /// A drawing closed while its save is writing closes once the save
+    /// ends, instead of asking to save what is being saved (#5320).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn close_when_saving(&mut self, tab_id: u64) {
+        if self.file_jobs.close_when_saved.insert(tab_id) {
+            self.command_line.push_info(
+                crate::t!("The drawing closes when its save finishes.").as_ref(),
+            );
+        }
+    }
+
     pub(in crate::app) fn begin_tab_close_queue(&mut self, tab_ids: Vec<u64>) -> Task<Message> {
         self.pending.pending_tab_closes.clear();
         self.pending.pending_tab_closes.extend(tab_ids);
@@ -25,6 +36,11 @@ impl OpenCADStudio {
                 if self.pending.pending_block_close.is_some() || self.pending.pending_close.is_some() {
                     break;
                 }
+                continue;
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            if self.tabs[idx].dirty && self.manual_save_running(tab_id) {
+                self.close_when_saving(tab_id);
                 continue;
             }
             if self.tabs[idx].dirty {
@@ -51,6 +67,8 @@ impl OpenCADStudio {
         }
         let prev_active_id = self.tabs.get(self.active_tab).map(|tab| tab.id);
         let closing_id = self.tabs[idx].id;
+        #[cfg(windows)]
+        let closing_document = !self.tabs[idx].is_start;
         let closing_was_active = idx == self.active_tab;
 
         self.cancel_attr_editor();
@@ -136,6 +154,8 @@ impl OpenCADStudio {
             }
         }
 
+        // Grid and spacing follow the drawing that shows now, as at a switch.
+        self.adopt_view_display(self.active_tab);
         self.ribbon
             .set_block_testing(self.tabs[self.active_tab].block_test.is_some());
         self.ribbon
@@ -145,8 +165,24 @@ impl OpenCADStudio {
         self.sync_ribbon_from_selection();
         #[cfg(not(target_arch = "wasm32"))]
         v4_support::on_tab_closed(closing_id);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.persist_session_drawings();
         #[cfg(target_arch = "wasm32")]
         self.persist_web_session();
+        #[cfg(windows)]
+        if closing_document {
+            // The tab has been dropped. An idle editor may not allocate
+            // again soon enough for mimalloc's delayed arena purge.
+            // The `mimalloc` crate links the C library but wraps no collect.
+            // Naming the crate links it also into binaries that do not take
+            // it as their allocator (the library's tests).
+            use mimalloc as _;
+            unsafe extern "C" {
+                fn mi_collect(force: bool);
+            }
+            // SAFETY: This is mimalloc's thread-safe collection entry point.
+            unsafe { mi_collect(true) };
+        }
     }
 
     pub(in crate::app) fn on_tab_close(&mut self, idx: usize) -> Task<Message> {
@@ -203,6 +239,13 @@ impl OpenCADStudio {
         if self.focus_dialog(crate::app::ModalKind::InsertAttributes) {
             self.cancel_insert_attr_dialog();
             self.close_active_modal();
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(id) = tab_id.filter(|&id| {
+            self.tabs[idx].dirty && test_return_id.is_none() && self.manual_save_running(id)
+        }) {
+            self.close_when_saving(id);
+            return Task::none();
         }
         if self.tabs.get(idx).is_some_and(|t| t.dirty) {
             self.pending.pending_close = Some(crate::app::PendingClose::Tab(self.tabs[idx].id));

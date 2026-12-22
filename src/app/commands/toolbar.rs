@@ -141,6 +141,7 @@ fn start_cuiload(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Opti
 inventory::submit!(crate::app::commands::AppCommandStart {
     names: &["CUILOAD"],
     start: start_cuiload,
+    internal: false,
 });
 
 inventory::submit!(crate::app::commands::AppCommandPrefix {
@@ -185,6 +186,7 @@ fn start_cuiunload(
 inventory::submit!(crate::app::commands::AppCommandStart {
     names: &["CUIUNLOAD"],
     start: start_cuiunload,
+    internal: false,
 });
 
 inventory::submit!(crate::app::commands::AppCommandPrefix {
@@ -405,6 +407,7 @@ fn start_toolbar(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Opti
 inventory::submit!(crate::app::commands::AppCommandStart {
     names: &["TOOLBAR", "-TOOLBAR"],
     start: start_toolbar,
+    internal: false,
 });
 
 inventory::submit!(crate::app::commands::AppCommandPrefix {

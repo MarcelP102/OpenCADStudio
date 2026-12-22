@@ -49,9 +49,11 @@ fn vc_btn<'a>(content: Element<'a, Message>, size: f32, msg: Message) -> Element
 }
 
 /// Overlay of home / roll / nudge controls sized to the whole nav region, so
-/// the caller can position it exactly like the cube hit area.
+/// the caller can position it exactly like the cube hit area. `plan_lock` is
+/// the 2D lock's state for the model view; a floating viewport has no lock.
 pub(super) fn viewcube_nav_controls<'a>(
     viewport: Option<document::Handle>,
+    plan_lock: Option<bool>,
 ) -> Element<'a, Message> {
     use crate::scene::NudgeDir;
     use crate::ui::icons;
@@ -146,6 +148,16 @@ pub(super) fn viewcube_nav_controls<'a>(
             )
         ),
     ];
+    // The 2D lock mirrors Home: Home in the upper-left corner, the lock in
+    // the lower-right one.
+    let controls = match plan_lock {
+        Some(locked) => controls.push(vc_place(
+            r - BTN - 3.0,
+            r - BTN - 3.0,
+            plan_lock_button(locked, BTN),
+        )),
+        None => controls,
+    };
 
     container(controls)
         .width(iced::Length::Fixed(r))
@@ -209,6 +221,33 @@ pub(super) fn tile_is_whole_canvas(rect: iced::Rectangle, canvas: (f32, f32)) ->
 
 /// Padding from the canvas top-right corner, as `(top, right)`, to the nav
 /// controls and to the UCS picker centred under them.
+/// The 2D lock (PLANLOCK) in the cube's lower-right corner: a closed lock
+/// while it is on, an open one while it is off. A click turns it on or off.
+fn plan_lock_button<'a>(locked: bool, size: f32) -> Element<'a, Message> {
+    const LOCKED: &[u8] = include_bytes!("../../../assets/icons/ui/view_lock.svg");
+    const UNLOCKED: &[u8] = include_bytes!("../../../assets/icons/ui/view_unlock.svg");
+    let lock = vc_btn(
+        crate::ui::icons::themed(if locked { LOCKED } else { UNLOCKED }, 13.0),
+        size,
+        Message::ViewCube(ViewCubeMsg::PlanLock(!locked)),
+    );
+    iced::widget::tooltip(
+        lock,
+        container(
+            iced::widget::text(if locked {
+                crate::t!("Unlock the model view")
+            } else {
+                crate::t!("Lock the model view to the drafting plane")
+            })
+            .size(11),
+        )
+        .padding([3, 7])
+        .style(container::rounded_box),
+        iced::widget::tooltip::Position::Bottom,
+    )
+    .into()
+}
+
 pub(super) fn corner_paddings() -> ((f32, f32), (f32, f32)) {
     let pad = crate::scene::VIEWCUBE_PAD;
     let controls = (pad, pad);
@@ -279,5 +318,37 @@ mod corner_tests {
         let picker_centre = p_right + UCS_PICKER_W * 0.5;
         assert!((cube_centre - picker_centre).abs() < 1e-3);
         assert!(p_top > c_top + VIEWCUBE_REGION_PX);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What a click in the lock's corner of the cube sends.
+    fn click_on_the_lock(viewport: Option<document::Handle>, lock: Option<bool>) -> Vec<bool> {
+        let size = VIEWCUBE_REGION_PX;
+        let mut simulator = iced_test::Simulator::with_size(
+            iced::Settings::default(),
+            iced::Size::new(size, size),
+            viewcube_nav_controls(viewport, lock),
+        );
+        simulator.point_at(iced::Point::new(size - 11.0, size - 11.0));
+        let _ = simulator.simulate(iced_test::simulator::click());
+        simulator
+            .into_messages()
+            .filter_map(|message| match message {
+                Message::ViewCube(ViewCubeMsg::PlanLock(on)) => Some(on),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_cube_has_a_lock_in_model_space_and_none_in_a_viewport() {
+        assert_eq!(click_on_the_lock(None, Some(false)), [true]);
+        assert_eq!(click_on_the_lock(None, Some(true)), [false]);
+        let viewport = Some(document::Handle::from(0x2A));
+        assert!(click_on_the_lock(viewport, None).is_empty());
     }
 }

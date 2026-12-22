@@ -383,9 +383,9 @@ impl CadCommand for PolysolidCommand {
     fn prompt(&self) -> String {
         match self.step {
             Step::Start => crate::tf!(
-                "POLYSOLID  Height = {:.4}, Width = {:.4}, Justification = {}\n{}",
-                self.height,
-                self.width,
+                "POLYSOLID  Height = {}, Width = {}, Justification = {}\n{}",
+                crate::entities::prompt_values::length(self.height),
+                crate::entities::prompt_values::length(self.width),
                 match self.justification {
                     PolysolidJustification::Left => crate::t!("Left"),
                     PolysolidJustification::Center => crate::t!("Center"),
@@ -394,8 +394,16 @@ impl CadCommand for PolysolidCommand {
                 t!("Specify start point or [Object/Height/Width/Justify] <Object>:")
             )
             .into_owned(),
-            Step::Height => crate::tf!("Specify height <{:.4}>:", self.height).into_owned(),
-            Step::Width => crate::tf!("Specify width <{:.4}>:", self.width).into_owned(),
+            Step::Height => crate::tf!(
+                "Specify height <{}>:",
+                crate::entities::prompt_values::length(self.height)
+            )
+            .into_owned(),
+            Step::Width => crate::tf!(
+                "Specify width <{}>:",
+                crate::entities::prompt_values::length(self.width)
+            )
+            .into_owned(),
             Step::Justify => crate::tf!(
                 "Enter justification [Left/Center/Right] <{}>:",
                 match self.justification {
@@ -658,3 +666,7 @@ impl crate::command::PickInjection for PolysolidCommand {
         self.picked = Some(entity);
     }
 }
+
+#[cfg(test)]
+#[path = "polysolid_prompt_units_tests.rs"]
+mod polysolid_prompt_units_tests;

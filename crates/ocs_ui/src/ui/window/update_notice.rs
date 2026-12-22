@@ -126,12 +126,19 @@ fn strip_inline_md(s: &str) -> String {
     out
 }
 
+/// The notice: the newer release `latest`, or, without one, the answer
+/// to Check for Updates that this version is the latest. `status` is how the
+/// install goes, with the percent while it downloads.
 pub fn view_window<'a>(
-    latest: &'a str,
+    latest: Option<&'a str>,
     body: &'a str,
     can_install: bool,
+    status: Option<(&'a str, Option<u8>)>,
     sizing: crate::ui::modal::ModalSizing,
 ) -> Element<'a, Message> {
+    let Some(latest) = latest else {
+        return view_up_to_date(sizing);
+    };
     let header = container(
         column![
             text(t!("New Release Available"))
@@ -244,8 +251,26 @@ pub fn view_window<'a>(
         .width(sizing.width)
         .height(sizing.height);
 
+    // Above the buttons, so Install Update is answered where it was pressed.
+    let mut install = column![].spacing(4);
+    if let Some((line, percent)) = status {
+        let line = match percent {
+            Some(percent) => format!("{line} {percent}%"),
+            None => line.to_string(),
+        };
+        install = install
+            .push(Space::new().height(iced::Length::Fixed(8.0)))
+            .push(text(line).size(12).style(primary_style));
+        if let Some(percent) = percent {
+            install = install.push(
+                iced::widget::progress_bar(0.0..=100.0, f32::from(percent))
+                    .girth(iced::Length::Fixed(6.0)),
+            );
+        }
+    }
+
     container(
-        column![header, info_block, notes_heading, notes_fill, footer]
+        column![header, info_block, notes_heading, notes_fill, install, footer]
             .spacing(0)
             .height(sizing.height)
             .padding(iced::Padding {
@@ -261,5 +286,46 @@ pub fn view_window<'a>(
     })
     .width(sizing.width)
     .height(sizing.height)
+    .into()
+}
+
+/// Check for Updates found nothing newer: the installed version and OK.
+fn view_up_to_date<'a>(sizing: crate::ui::modal::ModalSizing) -> Element<'a, Message> {
+    let header = column![
+        text(t!("Up to date")).size(20).style(primary_style),
+        text(crate::tr!(
+            "view",
+            "no-newer-release",
+            version = ocs_base::APP_VERSION
+        ))
+        .size(11)
+        .style(muted_style),
+    ]
+    .spacing(4)
+    .align_x(iced::Center);
+    let installed = version_card(
+        t!("Installed"),
+        format!("v{}", ocs_base::APP_VERSION),
+        false,
+        sizing.width,
+    );
+    let ok = button(text(t!("OK")).size(11))
+        .on_press(Message::Update(UpdateMsg::NoticeClose))
+        .style(button::primary)
+        .padding([6, 16]);
+    container(
+        column![
+            header,
+            installed,
+            row![Space::new().width(sizing.width), ok].align_y(iced::Center),
+        ]
+        .spacing(14)
+        .padding(20),
+    )
+    .style(|theme: &Theme| container::Style {
+        background: Some(Background::Color(theme.palette().background.base.color)),
+        ..Default::default()
+    })
+    .width(sizing.width)
     .into()
 }

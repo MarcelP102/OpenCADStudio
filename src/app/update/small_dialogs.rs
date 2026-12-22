@@ -89,6 +89,7 @@ impl OpenCADStudio {
                 let units_before = header.insertion_units;
                 header.insertion_units = state.insertion_units;
                 self.tabs[i].scene.insertion_units_changed(units_before);
+                self.tabs[i].scene.unit_format_changed();
                 self.tabs[i].dirty = true;
                 self.tabs[i].scene.bump_geometry();
                 self.refresh_properties();
@@ -187,6 +188,188 @@ impl OpenCADStudio {
     }
 }
 
+// ── array_classic ──
+// How the application handles `ArrayClassicMsg`, the messages of `crate::ui::window::array_classic`.
+
+impl OpenCADStudio {
+    pub(super) fn update_array_classic(&mut self, msg: crate::ui::window::array_classic::ArrayClassicMsg) -> Task<Message> {
+        use crate::ui::window::array_classic::ArrayClassicMsg as M;
+        let limit = crate::modules::draw::modify::array::MAX_ARRAY_ITEMS as u64;
+        let Some(state) = self.dialogs.array_classic.as_mut() else {
+            return Task::none();
+        };
+        state.update(&msg);
+        let (handles, base) = (state.handles.clone(), state.base);
+        match msg {
+            M::Preview => {
+                let Some(params) = state.params(limit) else {
+                    return Task::none();
+                };
+                let undo = state.previewed.replace(params).is_some();
+                self.array_classic_apply(handles, base, params, undo)
+            }
+            M::Ok => {
+                let Some(params) = state.params(limit) else {
+                    return Task::none();
+                };
+                let previewed = state.previewed.take();
+                self.close_active_modal();
+                if previewed == Some(params) {
+                    return Task::none();
+                }
+                self.array_classic_apply(handles, base, params, previewed.is_some())
+            }
+            M::Cancel => {
+                self.close_active_modal();
+                Task::none()
+            }
+            M::Kind(_) | M::Field(..) | M::Rotate(_) => Task::none(),
+        }
+    }
+
+    /// Makes the copies, after taking an earlier preview back.
+    fn array_classic_apply(
+        &mut self,
+        handles: Vec<document::Handle>,
+        base: [f64; 2],
+        params: crate::ui::window::array_classic::Params,
+        undo_preview: bool,
+    ) -> Task<Message> {
+        if undo_preview {
+            self.undo_steps_reported(1, false);
+        }
+        let transforms = params.transforms(base);
+        self.apply_cmd_result(crate::command::CmdResult::Edit(
+            crate::command::result::DocumentEdit::BatchCopy(handles, transforms),
+        ))
+    }
+}
+
+// ── conform_surface ──
+// How the application handles `ConformSurfaceMsg`, the messages of `crate::ui::window::conform_surface`.
+
+impl OpenCADStudio {
+    pub(super) fn update_conform_surface(&mut self, msg: crate::ui::window::conform_surface::ConformSurfaceMsg) -> Task<Message> {
+        use crate::ui::window::conform_surface::ConformSurfaceMsg;
+        if !matches!(msg, ConformSurfaceMsg::Ok) {
+            if let Some(state) = &mut self.dialogs.conform_surface_dialog {
+                state.update(msg);
+            }
+            return Task::none();
+        }
+        let Some(line) = self.dialogs.conform_surface_dialog.as_ref().and_then(|s| s.command()) else {
+            return Task::none();
+        };
+        self.dialogs.conform_surface_dialog = None;
+        self.close_active_modal();
+        self.dispatch_command(&line)
+    }
+}
+
+// ── composite_surface ──
+// How the application handles `CompositeSurfaceMsg`, the messages of `crate::ui::window::composite_surface`.
+
+impl OpenCADStudio {
+    pub(super) fn update_composite_surface(&mut self, msg: crate::ui::window::composite_surface::CompositeSurfaceMsg) -> Task<Message> {
+        use crate::ui::window::composite_surface::CompositeSurfaceMsg;
+        if !matches!(msg, CompositeSurfaceMsg::Apply) {
+            if let Some(state) = &mut self.dialogs.composite_surface_dialog {
+                state.update(msg);
+            }
+            return Task::none();
+        }
+        // Apply: the palette stays open on the composite made.
+        let Some(line) = self.dialogs.composite_surface_dialog.as_ref().and_then(|s| s.command()) else {
+            return Task::none();
+        };
+        self.dispatch_command(&line)
+    }
+}
+
+// ── conform_drainage ──
+// How the application handles `ConformDrainageMsg`, the messages of `crate::ui::window::conform_drainage`.
+
+impl OpenCADStudio {
+    pub(super) fn update_conform_drainage(&mut self, msg: crate::ui::window::conform_drainage::ConformDrainageMsg) -> Task<Message> {
+        use crate::ui::window::conform_drainage::ConformDrainageMsg;
+        if !matches!(msg, ConformDrainageMsg::Ok) {
+            if let Some(state) = &mut self.dialogs.conform_drainage_dialog {
+                state.update(msg);
+            }
+            return Task::none();
+        }
+        let Some(line) = self.dialogs.conform_drainage_dialog.as_ref().and_then(|s| s.command()) else {
+            return Task::none();
+        };
+        self.dialogs.conform_drainage_dialog = None;
+        self.close_active_modal();
+        self.dispatch_command(&line)
+    }
+}
+
+// ── conform_string ──
+// How the application handles `ConformStringMsg`, the messages of `crate::ui::window::conform_string`.
+
+impl OpenCADStudio {
+    pub(super) fn update_conform_string(&mut self, msg: crate::ui::window::conform_string::ConformStringMsg) -> Task<Message> {
+        use crate::ui::window::conform_string::ConformStringMsg;
+        if !matches!(msg, ConformStringMsg::Ok) {
+            if let Some(state) = &mut self.dialogs.conform_string_dialog {
+                state.update(msg);
+            }
+            return Task::none();
+        }
+        let Some(line) = self.dialogs.conform_string_dialog.as_ref().and_then(|s| s.command()) else {
+            return Task::none();
+        };
+        self.dialogs.conform_string_dialog = None;
+        self.close_active_modal();
+        self.dispatch_command(&line)
+    }
+}
+
+// ── mc_export ──
+// How the application handles `McExportMsg`, the messages of `crate::ui::window::mc_export`.
+
+impl OpenCADStudio {
+    pub(super) fn update_mc_export(&mut self, msg: crate::ui::window::mc_export::McExportMsg) -> Task<Message> {
+        use crate::ui::window::mc_export::McExportMsg;
+        if !matches!(msg, McExportMsg::Ok) {
+            if let Some(state) = &mut self.dialogs.mc_export_dialog {
+                state.update(msg);
+            }
+            return Task::none();
+        }
+        let Some(line) = self.dialogs.mc_export_dialog.as_ref().and_then(|s| s.command()) else {
+            return Task::none();
+        };
+        self.dialogs.mc_export_dialog = None;
+        self.close_active_modal();
+        self.dispatch_command(&line)
+    }
+}
+
+// ── conform_point ──
+// How the application handles `ConformPointMsg`, the messages of `crate::ui::window::conform_point`.
+
+impl OpenCADStudio {
+    pub(super) fn update_conform_point(&mut self, msg: crate::ui::window::conform_point::ConformPointMsg) -> Task<Message> {
+        use crate::ui::window::conform_point::ConformPointMsg;
+        if !matches!(msg, ConformPointMsg::Ok) {
+            if let Some(state) = &mut self.dialogs.conform_point_dialog {
+                state.update(msg);
+            }
+            return Task::none();
+        }
+        let Some(line) = self.dialogs.conform_point_dialog.as_ref().and_then(|s| s.command()) else {
+            return Task::none();
+        };
+        self.dialogs.conform_point_dialog = None;
+        self.close_active_modal();
+        self.dispatch_command(&line)
+    }
+}
+
 // ── text_inline ──
 // How the application handles `TextInlineMsg`, the messages of `crate::ui::messages`.
 
@@ -268,6 +451,12 @@ impl OpenCADStudio {
             }
             NamedParametersMsg::Apply => {
                 self.apply_named_parameter_editor_rows();
+                Task::none()
+            }
+            NamedParametersMsg::Save => {
+                if self.apply_named_parameter_editor_rows() {
+                    self.close_active_modal();
+                }
                 Task::none()
             }
         }
@@ -968,6 +1157,16 @@ impl OpenCADStudio {
                 if focus == PasteFocus::Field {
                     Task::none()
                 } else if self.mtext_editor.is_none()
+                    && self.tabs[self.active_tab].scene.session.selection_set.table_cells.is_none()
+                    && self.adopt_foreign_dwg_clipboard()
+                {
+                    // Objects another program copied as a drawing (#5387);
+                    // the command line's own paste of any text is undone.
+                    if focus == PasteFocus::CommandLine {
+                        self.command_line.input.clear();
+                    }
+                    self.update(Message::Command("PASTECLIP".to_string()))
+                } else if self.mtext_editor.is_none()
                     && self.tabs[self.active_tab].scene.session.selection_set.table_cells.is_some()
                 {
                     // Selected cells take the clipboard text; the command
@@ -984,8 +1183,68 @@ impl OpenCADStudio {
                     iced::clipboard::read_text().map(|result| {
                         Message::Table(TableMsg::CellsPaste(result.ok().map(|text| (*text).clone())))
                     })
+                } else if let (false, Some(copied)) =
+                    (self.copied.clipboard.is_empty(), self.copied.system_clipboard_hash)
+                {
+                    // Text copied in another program since the drawing's own
+                    // copy is what the user means to paste. (#4687)
+                    let decide = move |text: Option<String>| match text {
+                        Some(text) if !text.is_empty() && Self::clipboard_text_hash(&text) != copied => {
+                            if focus == PasteFocus::CommandLine {
+                                Message::Noop
+                            } else {
+                                Message::Clipboard(ClipboardMsg::SystemClipboardPaste(
+                                    super::super::SystemClipboardText::Text(text),
+                                ))
+                            }
+                        }
+                        _ => Message::Command("PASTECLIP".to_string()),
+                    };
+                    #[cfg(target_arch = "wasm32")]
+                    return Task::perform(crate::sys::read_clipboard_text(), decide);
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        // No text at all: the clipboard holds the drawing's
+                        // copy (written as SVG, not text) or something else,
+                        // such as a screenshot. An image is pasted; only when
+                        // there is none does the drawing's own copy come in.
+                        let folder = self.pasted_image_folder();
+                        iced::clipboard::read_text().then(move |text| {
+                            match text.ok().map(|text| (*text).clone()) {
+                                Some(text) if !text.is_empty() => Task::done(decide(Some(text))),
+                                _ => Self::clipboard_image_or(
+                                    folder.clone(),
+                                    Message::Command("PASTECLIP".to_string()),
+                                ),
+                            }
+                        })
+                    }
                 } else if !self.copied.clipboard.is_empty() {
                     self.update(Message::Command("PASTECLIP".to_string()))
+                } else if focus == PasteFocus::CommandLine
+                    && self.tabs[self.active_tab].active_cmd.is_none()
+                    && !self.dyn_capturing()
+                {
+                    // The empty command line took the whole paste natively:
+                    // with no command running, it is text for the drawing
+                    // (#5070). Typed before it, it stays command input.
+                    let typed = self.command_line.input.clone();
+                    #[cfg(target_arch = "wasm32")]
+                    return Task::perform(crate::sys::read_clipboard_text(), move |text| match text {
+                        Some(text) if !text.is_empty() && text == typed => Message::Clipboard(
+                            ClipboardMsg::SystemClipboardPaste(super::super::SystemClipboardText::Text(text)),
+                        ),
+                        _ => Message::Noop,
+                    });
+                    #[cfg(not(target_arch = "wasm32"))]
+                    iced::clipboard::read_text().map(move |text| match text.ok() {
+                        Some(text) if !text.is_empty() && *text == typed => Message::Clipboard(
+                            ClipboardMsg::SystemClipboardPaste(super::super::SystemClipboardText::Text(
+                                (*text).clone(),
+                            )),
+                        ),
+                        _ => Message::Noop,
+                    })
                 } else if focus == PasteFocus::CommandLine
                     && !(self.dyn_capturing()
                         && self.text_inline.is_none()
@@ -1035,6 +1294,23 @@ impl OpenCADStudio {
                         if text.trim_start().starts_with('<') && text.contains("<svg") =>
                     {
                         self.paste_svg_text(self.active_tab, text)
+                    }
+                    Text::Text(text)
+                        if self.tabs[self.active_tab].active_cmd.is_none()
+                            && (self.command_line.input.trim().is_empty()
+                                || self.command_line.input == text) =>
+                    {
+                        self.command_line.input.clear();
+                        // No command running: another program's text comes
+                        // in as MTEXT at a picked point, as PASTESPEC Text
+                        // places it (#5070).
+                        let i = self.active_tab;
+                        let mut command = self.paste_special_command(i, Some(&text), None, None);
+                        let _ = command.on_text_input("T");
+                        self.command_line.push_info(&command.prompt());
+                        self.tabs[i].active_cmd = Some(command);
+                        self.push_ucs_to_cmd(i);
+                        Task::none()
                     }
                     Text::Text(text) => {
                         // As if typed: rows submit one after another.
@@ -1136,6 +1412,10 @@ impl OpenCADStudio {
                 Task::none()
             }
             ControlMsg::CaptureFrame { redrew } => self.on_control_capture_frame(redrew),
+            ControlMsg::DialogInspected(result) => {
+                self.set_control_result(result);
+                Task::none()
+            }
             ControlMsg::Toggle => {
                 self.control.enabled = !self.control.enabled;
                 self.control.start_enabled = self.control.enabled;
@@ -1248,14 +1528,26 @@ impl OpenCADStudio {
             TableMsg::InsertField(field) => self.on_table_insert_field(field),
             TableMsg::InsertApply => self.on_table_insert_apply(),
             TableMsg::CellsPaste(text) => {
-                if let Some(text) = text {
-                    self.paste_into_table_cells(&text);
+                let Some(text) = text else {
+                    return Task::none();
+                };
+                // Copied objects leave their picture's markup on the
+                // clipboard: they come in as objects, not as cell text.
+                if !self.copied.clipboard.is_empty()
+                    && self.copied.system_clipboard_hash == Some(Self::clipboard_text_hash(&text))
+                {
+                    return Task::done(Message::Command("PASTECLIP".to_string()));
                 }
+                self.paste_into_table_cells(&text);
                 Task::none()
             }
             TableMsg::RowPick(idx) => {
                 if let Some(popup) = self.table_edit_ui.table_popup.take() {
-                    self.apply_table_row(popup.insert_handle, idx);
+                    if popup.lookup {
+                        self.apply_lookup_choice(popup.insert_handle, idx);
+                    } else {
+                        self.apply_table_row(popup.insert_handle, idx);
+                    }
                 }
                 Task::none()
             }
@@ -1541,6 +1833,15 @@ impl OpenCADStudio {
             ShortcutEffect::Pressed(key) => {
                 if key == "SPACE" && self.cycle_lasso_mode() {
                     return Task::none();
+                }
+                // Literal spaces (the `>` toggle, or a line starting with `>`
+                // or `(`) keep Space in the line whatever SPACE is bound to,
+                // e.g. FINALIZE. (#4769)
+                if key == "SPACE"
+                    && self.command_line.allows_literal_spaces()
+                    && self.text_entry_mode() == crate::app::TextEntryMode::Command
+                {
+                    return self.update(Message::CommandLine(crate::ui::command_line::CommandLineMsg::Space));
                 }
                 if key == "ESCAPE" && self.cancel_layer_manager_edit() {
                     return Task::none();

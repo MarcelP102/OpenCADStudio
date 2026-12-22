@@ -236,7 +236,7 @@ impl Face3DGpu {
         keep_3d_mesh_fills: bool,
         show_2d_solid_fills: bool,
         view_dir: glam::Vec3,
-        depth_map: &rustc_hash::FxHashMap<u64, [f32; 2]>,
+        depth_map: &crate::scene::slot_table::DrawDepthMap,
     ) -> Self {
         let depth_of = |w: &WireModel| -> f32 { super::wire_gpu::wire_draw_depth(w, depth_map) };
         let mut verts_3d: Vec<Face3DVertex> = Vec::with_capacity(face3d_wires.len() * 6);
@@ -373,12 +373,12 @@ fn upload_block_chunks(
     keep_3d_mesh_fills: bool,
     show_2d_solid_fills: bool,
     view_dir: glam::Vec3,
-    depth_map: &rustc_hash::FxHashMap<u64, [f32; 2]>,
+    depth_map: &crate::scene::slot_table::DrawDepthMap,
 ) -> (Vec<BlockFace3DChunk>, Vec<BlockFace3DChunk>) {
     let mut slots = rustc_hash::FxHashMap::default();
     let mut groups: Vec<(bool, Vec<&WireModel>)> = Vec::new();
     for wire in wires {
-        let Some(instance) = wire.render_instance else {
+        let Some(instance) = wire.render_instance.as_deref().copied() else {
             continue;
         };
         if wire.fill_tris.is_empty()
@@ -411,7 +411,7 @@ fn upload_block_chunks(
         let Some(&source) = group.first() else {
             continue;
         };
-        let Some(base) = source.render_instance else {
+        let Some(base) = source.render_instance.as_deref().copied() else {
             continue;
         };
         let (color, bg_rule) = super::wire_gpu::bg_rule_of(source, source.color);
@@ -435,7 +435,7 @@ fn upload_block_chunks(
         let instances: Vec<Face3DInstance> = group
             .iter()
             .filter_map(|wire| {
-                let instance = wire.render_instance?;
+                let instance = wire.render_instance.as_deref().copied()?;
                 let delta = [
                     instance.translation[0] - base.translation[0],
                     instance.translation[1] - base.translation[1],

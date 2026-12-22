@@ -322,6 +322,80 @@ mod native_attachment_tests {
     }
 
     #[test]
+    fn matching_xref_dependencies_load_once_and_conflicts_keep_the_previous_geometry() {
+        let guid = "{E5B4A9AF-CF20-4FC9-A30F-FFB20FD987E1}";
+        let (mut host, root, _) = fixture(guid);
+        let mut duplicate = host
+            .file_dependencies
+            .iter()
+            .find(|row| row.feature.eq_ignore_ascii_case("Acad:XRef"))
+            .unwrap()
+            .clone();
+        duplicate.file_name = duplicate.file_name.replace('/', "\\");
+        duplicate.fingerprint_guid = Some(guid.to_ascii_lowercase());
+        duplicate.found_path.clear();
+        host.file_dependencies.push(duplicate);
+        let count = host.file_dependencies.len();
+        let dir = root.join("Tekeningen");
+        let handle = host.block_records.get("grondplan").unwrap().handle;
+        let loaded = resolve_xrefs(&mut host, &dir);
+        assert_eq!(
+            loaded[0].status,
+            XrefStatus::Loaded,
+            "{:?}",
+            loaded[0].diagnostics
+        );
+        assert!(!loaded[0].other_drawing);
+        assert_eq!(host.file_dependencies.len(), count);
+        let lines = |doc: &Document| {
+            doc.entities()
+                .filter_map(|entity| match entity {
+                    EntityType::Line(line) if line.common.owner_handle == handle => {
+                        Some(line.common.handle)
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let keys = [handle].into_iter().collect();
+        let again = resolve_xrefs_for_keys(&mut host, &dir, &keys);
+        assert_eq!(again[0].status, XrefStatus::Loaded);
+        let before = lines(&host);
+        assert_eq!(before.len(), 1);
+        for invalid in [
+            Some("{11111111-2222-3333-4444-555555555555}".to_string()),
+            None,
+            Some("invalid".to_string()),
+        ] {
+            host.file_dependencies.last_mut().unwrap().fingerprint_guid = invalid;
+            let reload = resolve_xrefs_for_keys(&mut host, &dir, &keys);
+            assert_eq!(reload[0].status, XrefStatus::Failed);
+            assert!(reload[0]
+                .diagnostics
+                .iter()
+                .any(|d| d.contains("ambiguous FileDepList")));
+            assert_eq!(lines(&host), before);
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn matching_xref_dependencies_still_warn_about_a_replaced_drawing() {
+        let (mut host, root, _) = fixture("{11111111-2222-3333-4444-555555555555}");
+        let dep = host
+            .file_dependencies
+            .iter()
+            .find(|row| row.feature.eq_ignore_ascii_case("Acad:XRef"))
+            .unwrap()
+            .clone();
+        host.file_dependencies.extend([dep.clone(), dep]);
+        let loaded = resolve_xrefs(&mut host, &root.join("Tekeningen"));
+        std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(loaded[0].status, XrefStatus::Loaded);
+        assert!(loaded[0].other_drawing);
+    }
+
+    #[test]
     fn native_and_dwg_file_dependency_guid_seed_the_same_warning() {
         let (mut host, root, _session) = fixture("{11111111-2222-3333-4444-555555555555}");
         let infos = resolve_xrefs(&mut host, &root.join("Tekeningen"));
@@ -559,6 +633,27 @@ pub fn merged_copies() -> &'static Mutex<HashMap<Handle, HashMap<Handle, Handle>
     MERGED.get_or_init(|| Mutex::new(HashMap::default()))
 }
 
+/// The plot style each dependent layer has in its own drawing, by name, keyed
+/// by the reference's block record and the layer's name in the host. The
+/// Layer manager marks a dependent layer whose plot style in the host differs
+/// as overridden.
+// ponytail: session-wide like `merged_copies`; two open hosts with the same
+// block record handle and dependent layer name share an entry.
+fn xref_layer_plot_styles() -> &'static Mutex<HashMap<(Handle, String), String>> {
+    static STYLES: OnceLock<Mutex<HashMap<(Handle, String), String>>> = OnceLock::new();
+    STYLES.get_or_init(|| Mutex::new(HashMap::default()))
+}
+
+/// The plot style the dependent layer `layer` of the reference `block` has in
+/// the referenced drawing, when it was loaded in this session.
+pub fn xref_layer_plot_style(block: Handle, layer: &str) -> Option<String> {
+    xref_layer_plot_styles()
+        .lock()
+        .ok()?
+        .get(&(block, layer.to_uppercase()))
+        .cloned()
+}
+
 /// FingerprintGUID of the drawing each xref block last loaded, keyed by the
 /// host's own GUID and the block, so a reload can tell a revision (same
 /// GUID) from another drawing that took the file's place.
@@ -567,6 +662,39 @@ pub fn merged_copies() -> &'static Mutex<HashMap<Handle, HashMap<Handle, Handle>
 fn loaded_identities() -> &'static Mutex<HashMap<(String, Handle), String>> {
     static IDS: OnceLock<Mutex<HashMap<(String, Handle), String>>> = OnceLock::new();
     IDS.get_or_init(|| Mutex::new(HashMap::default()))
+}
+
+/// Some exporters repeat the same Acad:XRef row using different slashes.
+/// Only resolve the ambiguity when *every* matching row has the same valid
+/// fingerprint. Keep the document's dependency list intact for round trips.
+fn expected_xref_guid(
+    doc: &Document,
+    record: &document::tables::BlockRecord,
+) -> Result<Option<String>, String> {
+    let error = match document::dwg_xref_fingerprint_guid(doc, record) {
+        Ok(expected) => return Ok(expected),
+        Err(error) => error.to_string(),
+    };
+    let path = record.xref_path.replace('\\', "/");
+    let mut guids = doc
+        .file_dependencies
+        .iter()
+        .filter(|row| {
+            row.feature.eq_ignore_ascii_case("Acad:XRef")
+                && row.file_name.replace('\\', "/").eq_ignore_ascii_case(&path)
+        })
+        .map(|row| {
+            row.fingerprint_guid
+                .as_deref()
+                .and_then(document::ifccad::normalize_ifccad_fingerprint_guid)
+        });
+    let (Some(Some(first)), Some(Some(second))) = (guids.next(), guids.next()) else {
+        return Err(error);
+    };
+    if first != second || guids.any(|guid| guid.as_ref() != Some(&first)) {
+        return Err(error);
+    }
+    Ok(Some(first))
 }
 
 /// Point every dimension reference at an old xref copy to the copy of the
@@ -1008,6 +1136,17 @@ pub fn resolve_xrefs_with_progress(
     resolve_xrefs_with_filter(doc, base_dir, progress, None, true, None)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub fn resolve_xrefs_with_preview(
+    doc: &mut Document,
+    base_dir: &Path,
+    progress: Option<Arc<dyn Fn(usize, usize) + Send + Sync>>,
+    session: Option<&ocs_save::IfccadSession>,
+    batch: ifc_slice::ReadBatch,
+) -> Vec<XrefInfo> {
+    resolve_xrefs_with_ifc_batch(doc, base_dir, progress, None, true, session, batch, None)
+}
+
 pub fn resolve_xrefs_with_progress_in_session(
     doc: &mut Document,
     base_dir: &Path,
@@ -1082,6 +1221,8 @@ fn resolve_xrefs_with_ifc_batch(
                 diagnostics: Vec::new(),
                 read_stats: None,
                 source_sha256: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                ifc_receipt: None,
                 other_drawing: false,
             });
             continue;
@@ -1136,7 +1277,10 @@ fn resolve_xrefs_with_ifc_batch(
                 .and_then(|s| s.external_source(br_handle))
                 .map(|source| source.source.format());
             let ifc_read = ifc_views.get(&br_handle).map(|view| match view {
-                Ok(view) => ifc_sources.read_for_host(&raw_path, base_dir, view, doc, br_handle, upgrades.is_some()),
+                Ok(view) => match session.and_then(|s| s.external_source_bytes(br_handle, &raw_path)) {
+                    Some(source) => ifc_sources.read_bound_for_host(&raw_path, base_dir, view, (doc, br_handle), upgrades.is_some(), &source),
+                    None => ifc_sources.read_for_host(&raw_path, base_dir, view, doc, br_handle, upgrades.is_some()),
+                },
                 Err(error) => ifc_slice::failed_read(&raw_path, base_dir, error),
             });
             let mut read = if let Some(read) = ifc_read {
@@ -1498,12 +1642,14 @@ fn merge_xref_reads_with_ifc_upgrades(
                 ],
                 read_stats: None,
                 source_sha256: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                ifc_receipt: None,
                 other_drawing: false,
             });
             continue;
         }
         if read.ifc_reload.is_some() {
-            use ifc_slice::continuity::runtime::{self, Applied};
+            use ifc_slice::continuity::runtime::{self, Applied, ApplyMode};
             let mut diagnostics: Vec<String> = read
                 .outcome
                 .as_ref()
@@ -1516,9 +1662,24 @@ fn merge_xref_reads_with_ifc_upgrades(
                         .collect()
                 })
                 .unwrap_or_default();
-            let status = match runtime::apply(doc, &block_name, br_handle, &read, false) {
+            let mode = if upgrades.is_some() {
+                ApplyMode::Reload
+            } else {
+                ApplyMode::Materialize
+            };
+            let status = match runtime::apply(doc, &block_name, br_handle, &read, mode) {
                 Ok(Applied::Committed(s)) => {
-                    diagnostics.push(format!("IFC XREF: {} unchanged lines, {} fresh lines, {} unresolved dimension references.",s.retained_lines,s.fresh_lines,s.unresolved_references));
+                    if mode == ApplyMode::Reload
+                        && read.ifc_reload.as_ref().is_some_and(|pending| {
+                            pending.packet.view.completion == bim_drawing::output::Completion::Partial
+                        })
+                    {
+                        diagnostics.push("The IFC projection has warnings. Some lines may be missing.".into());
+                    }
+                    diagnostics.push(format!(
+                        "IFC XREF: {} retained line bindings, {} fresh lines, {} unresolved dimension references.",
+                        s.retained_lines, s.fresh_lines, s.unresolved_references
+                    ));
                     XrefStatus::Loaded
                 }
                 Ok(Applied::Preview(p)) => {
@@ -1533,6 +1694,10 @@ fn merge_xref_reads_with_ifc_upgrades(
                     XrefStatus::Failed
                 }
             };
+            #[cfg(not(target_arch = "wasm32"))]
+            let ifc_receipt = read.ifc_reload.as_deref()
+                .filter(|_| status == XrefStatus::Loaded)
+                .and_then(|pending| ifc_slice::continuity::reuse::receipt(doc, br_handle, pending));
             result.push(XrefInfo {
                 name: block_name,
                 path: read
@@ -1548,6 +1713,8 @@ fn merge_xref_reads_with_ifc_upgrades(
                     .and_then(|r| r.as_ref().ok())
                     .map(|o| o.stats.clone()),
                 source_sha256: read.source_sha256.clone(),
+                #[cfg(not(target_arch = "wasm32"))]
+                ifc_receipt,
                 other_drawing: false,
             });
             if let Some(progress) = progress {
@@ -1576,10 +1743,10 @@ fn merge_xref_reads_with_ifc_upgrades(
         let xref_outcome = {
             xref_outcome.map(|outcome| {
                 outcome.and_then(|outcome| {
-                    if let Some(record) = doc.block_records.iter().find(|r| r.handle == br_handle) {
-                        document::dwg_xref_fingerprint_guid(doc, record)
-                            .map_err(|e| e.to_string())?;
-                    }
+                    let expected = match doc.block_records.iter().find(|r| r.handle == br_handle) {
+                        Some(record) => expected_xref_guid(doc, record)?,
+                        None => None,
+                    };
                     if let Some(session) = session {
                         if !circular_root && session.external_source(br_handle).is_some() {
                             let content = source_content
@@ -1588,13 +1755,13 @@ fn merge_xref_reads_with_ifc_upgrades(
                             session.check_external_source_reload(br_handle, content)?;
                         }
                     }
-                    Ok(outcome)
+                    Ok((outcome, expected))
                 })
             })
         };
         let mut other_drawing = false;
         let (status, diagnostics, read_stats) = match xref_outcome {
-            Some(Ok(outcome)) => {
+            Some(Ok((outcome, expected))) => {
                 let recovered = outcome.stats.recovered()
                     || outcome.stats.skipped_source_records > 0
                     || !outcome.stats.stream_completed
@@ -1628,11 +1795,6 @@ fn merge_xref_reads_with_ifc_upgrades(
                     // re-apply onto the freshly merged layers below. Without this
                     // every reload silently reset frozen/off/color tweaks the
                     // user made on `name|*` layers back to file defaults.
-                    let expected = doc
-                        .block_records
-                        .iter()
-                        .find(|r| r.handle == br_handle)
-                        .and_then(|r| document::dwg_xref_fingerprint_guid(doc, r).ok().flatten());
                     let loaded_guid = match source_content.as_ref() {
                         Some(content) => content.fingerprint_guid().unwrap_or(""),
                         None => &outcome.document.header.fingerprint_guid,
@@ -1720,6 +1882,8 @@ fn merge_xref_reads_with_ifc_upgrades(
             diagnostics,
             read_stats,
             source_sha256,
+            #[cfg(not(target_arch = "wasm32"))]
+            ifc_receipt: None,
             other_drawing,
         });
         if let Some(progress) = &progress {
@@ -1743,7 +1907,11 @@ pub fn register_underlay_sources(doc: &Document, base_dir: &Path) {
             continue;
         };
         let stored = def.file_path.as_str();
-        if stored.is_empty() || Path::new(stored).is_absolute() && Path::new(stored).exists() {
+        if stored.is_empty()
+            || Path::new(stored).is_absolute()
+                && crate::servers::allowed(stored)
+                && Path::new(stored).exists()
+        {
             continue;
         }
         if let Some(bytes) = resolve_path(stored, base_dir).and_then(|p| std::fs::read(p).ok()) {
@@ -1868,13 +2036,23 @@ pub fn resolve_path(raw: &str, base_dir: &Path) -> Option<PathBuf> {
 #[cfg(not(target_arch = "wasm32"))]
 fn resolve_path_in(raw: &str, base_dir: &Path, search_dirs: &[PathBuf]) -> Option<PathBuf> {
     let p = PathBuf::from(raw.replace('\\', "/"));
-    let direct = if p.is_absolute() {
-        p.clone()
-    } else {
-        base_dir.join(&p)
-    };
-    if direct.is_file() {
-        return Some(direct);
+    // A path on a server that the user has not allowed is not opened: only
+    // its file name is looked for.
+    if crate::servers::allowed(raw) {
+        let direct = if p.is_absolute() {
+            p.clone()
+        } else {
+            base_dir.join(&p)
+        };
+        if direct.is_file() {
+            return Some(direct);
+        }
+        if let Some(found) = host_path_variants(&direct)
+            .into_iter()
+            .find_map(|c| find_ignoring_case(&c))
+        {
+            return Some(found);
+        }
     }
     let name = p.file_name()?;
     std::iter::once(base_dir.to_path_buf())
@@ -1882,6 +2060,67 @@ fn resolve_path_in(raw: &str, base_dir: &Path, search_dirs: &[PathBuf]) -> Optio
         .chain(search_dirs.iter().cloned())
         .map(|dir| dir.join(name))
         .find(|candidate| candidate.is_file())
+}
+
+/// `path` with its `..` steps taken (never above the root), and the same
+/// host file seen from the other side of a Flatpak sandbox: a path saved
+/// inside it reads `/run/host/var/home/...`, outside it `/var/home/...`
+/// (#4709).
+#[cfg(not(target_arch = "wasm32"))]
+fn host_path_variants(path: &Path) -> Vec<PathBuf> {
+    use std::path::Component;
+    let mut clean = PathBuf::new();
+    for c in path.components() {
+        match c {
+            Component::ParentDir => {
+                if !matches!(clean.components().next_back(), None | Some(Component::RootDir | Component::Prefix(_))) {
+                    clean.pop();
+                }
+            }
+            Component::CurDir => {}
+            c => clean.push(c),
+        }
+    }
+    let mut out = vec![clean.clone()];
+    if let Ok(rest) = clean.strip_prefix("/run/host") {
+        out.push(Path::new("/").join(rest));
+    } else if clean.has_root() && !clean.starts_with("/run") {
+        out.push(Path::new("/run/host").join(clean.strip_prefix("/").unwrap_or(&clean)));
+    }
+    out
+}
+
+/// `path` if it is a file, else the file whose every folder and name match
+/// it apart from letter case: a drawing made on Windows names
+/// `PEOPLE/Marco` for a folder that is `People/MARCO` on disk (#4709).
+#[cfg(not(target_arch = "wasm32"))]
+fn find_ignoring_case(path: &Path) -> Option<PathBuf> {
+    use std::path::Component;
+    if path.is_file() {
+        return Some(path.to_path_buf());
+    }
+    if !path.has_root() {
+        return None;
+    }
+    let mut here = PathBuf::new();
+    for c in path.components() {
+        let Component::Normal(name) = c else {
+            here.push(c);
+            continue;
+        };
+        let exact = here.join(name);
+        if exact.exists() {
+            here = exact;
+            continue;
+        }
+        let wanted = name.to_string_lossy().to_lowercase();
+        let entry = std::fs::read_dir(&here)
+            .ok()?
+            .flatten()
+            .find(|e| e.file_name().to_string_lossy().to_lowercase() == wanted)?;
+        here = entry.path();
+    }
+    here.is_file().then_some(here)
 }
 
 /// Give a block record its BLOCK / ENDBLK markers, linked through the
@@ -2014,6 +2253,9 @@ enum SymbolNaming {
     MergePipe { prefix: String },
     /// BIND path: `{parent}$N${sym}` with per-kind collision dedup.
     BindDollar { parent: String, taken: BindTaken },
+    /// BIND as Insert (BINDTYPE 1): `{sym}` as it is; a name the host had
+    /// already keeps the host's symbol.
+    BindInsert { taken: BindTaken },
 }
 
 impl SymbolNaming {
@@ -2021,6 +2263,22 @@ impl SymbolNaming {
         match self {
             SymbolNaming::MergePipe { prefix } => format!("{prefix}|{sym}"),
             SymbolNaming::BindDollar { parent, taken } => taken.claim(kind, parent, sym),
+            SymbolNaming::BindInsert { .. } => sym.to_string(),
+        }
+    }
+
+    /// Whether the host's own symbol of this name stands in for the source's.
+    fn host_keeps(&mut self, kind: SymbolKind, sym: &str) -> bool {
+        match self {
+            SymbolNaming::BindInsert { taken } => taken.set(kind).contains(&sym.to_uppercase()),
+            _ => false,
+        }
+    }
+
+    fn into_taken(self) -> BindTaken {
+        match self {
+            SymbolNaming::BindDollar { taken, .. } | SymbolNaming::BindInsert { taken } => taken,
+            SymbolNaming::MergePipe { .. } => unreachable!("bind merge never uses MergePipe"),
         }
     }
 }
@@ -2036,8 +2294,35 @@ struct XrefSymbolMaps {
     dim_styles: HashMap<String, String>,
     blocks: HashMap<String, String>,
     br_handles: HashMap<Handle, Handle>,
+    /// Source blocks an insert-bind left to the host's block of the same
+    /// name: their members are not merged in.
+    kept_blocks: HashSet<Handle>,
     image_defs: HashMap<Handle, Handle>,
     underlay_defs: HashMap<Handle, Handle>,
+    /// New layer name → the plot style it has in the source drawing.
+    layer_plot_styles: HashMap<String, String>,
+}
+
+/// Entries (name, placeholder handle) of a drawing's ACAD_PLOTSTYLENAME
+/// dictionary: the root dictionary's entry first, the header pointer otherwise.
+fn plot_style_names(doc: &Document) -> Vec<(String, Handle)> {
+    use document::objects::ObjectType;
+    let entries = |handle: Handle| match doc.objects.get(&handle)? {
+        ObjectType::DictionaryWithDefault(d) => Some(d.entries.clone()),
+        ObjectType::Dictionary(d) => Some(d.entries.clone()),
+        _ => None,
+    };
+    let from_root = match doc.objects.get(&doc.header.named_objects_dict_handle) {
+        Some(ObjectType::Dictionary(root)) => root
+            .entries
+            .iter()
+            .find(|(name, _)| name == "ACAD_PLOTSTYLENAME")
+            .and_then(|(_, h)| entries(*h)),
+        _ => None,
+    };
+    from_root
+        .or_else(|| entries(doc.header.acad_plotstylename_dict_handle))
+        .unwrap_or_default()
 }
 
 /// Import a source doc's symbol tables + IMAGE/UNDERLAY definitions into the
@@ -2057,9 +2342,14 @@ fn import_xref_symbols(
 
     // A layer's plot style and material point at objects of the file it came
     // from; carried over verbatim they point at whatever the host keeps under
-    // those handles. Take the host's defaults (its layer 0) instead.
-    // ponytail: every imported layer gets the default plot style and material;
-    // map them by name if a reference ever carries non-default ones.
+    // those handles. A dependent layer the host already records keeps the host's
+    // values (the host saved them, overrides included); otherwise the plot style
+    // is found by name in the host's ACAD_PLOTSTYLENAME, else the host's
+    // defaults (its layer 0) are taken.
+    // ponytail: materials are not mapped by name; a new dependent layer gets
+    // the host's layer 0 material.
+    let host_styles = plot_style_names(doc);
+    let xref_styles = plot_style_names(xref_doc);
     let (host_plotstyle, host_material) = doc
         .layers
         .get("0")
@@ -2085,11 +2375,31 @@ fn import_xref_symbols(
             maps.layers.insert(old.to_uppercase(), host);
             continue;
         }
+        if naming.host_keeps(SymbolKind::Layer, &old) {
+            let host = doc.layers.get(&old).map_or(old.clone(), |l| l.name.clone());
+            maps.layers.insert(old.to_uppercase(), host);
+            continue;
+        }
         let new = naming.name_for(SymbolKind::Layer, &old);
         let mut cloned = layer.clone();
         cloned.name = new.clone();
-        cloned.plotstyle_handle = host_plotstyle;
-        cloned.material = host_material;
+        let source_style = xref_styles.iter().find(|(_, h)| *h == layer.plotstyle_handle);
+        if let Some((name, _)) = source_style {
+            maps.layer_plot_styles.insert(new.clone(), name.clone());
+        }
+        let by_name = source_style
+            .and_then(|(name, _)| host_styles.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)))
+            .map(|(_, h)| *h);
+        match doc.layers.get(&new) {
+            Some(saved) if host_styles.iter().any(|(_, h)| *h == saved.plotstyle_handle) => {
+                cloned.plotstyle_handle = saved.plotstyle_handle;
+                cloned.material = saved.material;
+            }
+            _ => {
+                cloned.plotstyle_handle = by_name.unwrap_or(host_plotstyle);
+                cloned.material = host_material;
+            }
+        }
         cloned.set_handle(doc.allocate_handle());
         doc.layers.add_or_replace(cloned);
         maps.layers.insert(old.to_uppercase(), new);
@@ -2112,6 +2422,13 @@ fn import_xref_symbols(
             }
         }
         let old = ts.name.clone();
+        if naming.host_keeps(SymbolKind::TextStyle, &old) {
+            if let Some(host) = doc.text_styles.get(&old) {
+                maps.text_style_handles.insert(ts.handle, host.handle);
+                maps.text_styles.insert(old.to_uppercase(), host.name.clone());
+                continue;
+            }
+        }
         let new = naming.name_for(SymbolKind::TextStyle, &old);
         let mut cloned = ts.clone();
         cloned.name = new.clone();
@@ -2126,6 +2443,11 @@ fn import_xref_symbols(
     for lt in xref_doc.line_types.iter() {
         let old = lt.name.clone();
         if is_sentinel_linetype(&old) {
+            continue;
+        }
+        if naming.host_keeps(SymbolKind::Linetype, &old) {
+            let host = doc.line_types.get(&old).map_or(old.clone(), |l| l.name.clone());
+            maps.linetypes.insert(old.to_uppercase(), host);
             continue;
         }
         let new = naming.name_for(SymbolKind::Linetype, &old);
@@ -2147,6 +2469,11 @@ fn import_xref_symbols(
 
     for ds in xref_doc.dim_styles.iter() {
         let old = ds.name.clone();
+        if naming.host_keeps(SymbolKind::DimStyle, &old) {
+            let host = doc.dim_styles.get(&old).map_or(old.clone(), |d| d.name.clone());
+            maps.dim_styles.insert(old.to_uppercase(), host);
+            continue;
+        }
         let new = naming.name_for(SymbolKind::DimStyle, &old);
         let mut cloned = ds.clone();
         cloned.name = new.clone();
@@ -2155,6 +2482,13 @@ fn import_xref_symbols(
         cloned.xref_resolved = false;
         cloned.xref_dependent = false;
         cloned.xref_handle = Handle::NULL;
+        // The dimension text style came in prefixed too (#5338).
+        if let Some(style) = maps.text_styles.get(&cloned.dimtxsty.to_uppercase()) {
+            cloned.dimtxsty = style.clone();
+        }
+        if let Some(&style) = maps.text_style_handles.get(&cloned.dimtxsty_handle) {
+            cloned.dimtxsty_handle = style;
+        }
         doc.dim_styles.add_or_replace(cloned);
         maps.dim_styles.insert(old.to_uppercase(), new);
     }
@@ -2179,6 +2513,14 @@ fn import_xref_symbols(
             continue;
         }
         let old = br.name.clone();
+        if naming.host_keeps(SymbolKind::Block, &old) {
+            if let Some(host) = doc.block_records.get(&old) {
+                maps.br_handles.insert(br.handle, host.handle);
+                maps.kept_blocks.insert(br.handle);
+                maps.blocks.insert(old.to_uppercase(), host.name.clone());
+                continue;
+            }
+        }
         let new = naming.name_for(SymbolKind::Block, &old);
         let mut cloned = br.clone();
         cloned.name = new.clone();
@@ -2299,7 +2641,21 @@ fn remap_xref_entity(host: &Document, entity: &mut EntityType, maps: &XrefSymbol
             unremapped += null_handle(&mut t.dimension_style_handle);
         }
         // ── Block refs by name ──
-        EntityType::Insert(ins) => rename(&maps.blocks, &mut ins.block_name),
+        EntityType::Insert(ins) => {
+            rename(&maps.blocks, &mut ins.block_name);
+            // The reference's own attributes take the prefixed symbols as
+            // the block's members do (#5338).
+            for a in &mut ins.attributes {
+                rename(&maps.text_styles, &mut a.text_style);
+                if let Some(m) = a.embedded_mtext.as_mut() {
+                    remap_mtext_style(m, maps);
+                }
+                rename(&maps.layers, &mut a.common.layer);
+                if !is_sentinel_linetype(&a.common.linetype) {
+                    rename(&maps.linetypes, &mut a.common.linetype);
+                }
+            }
+        }
         // ── Table: style handles nulled, legacy block refs remapped ──
         EntityType::Table(t) => {
             unremapped += null_handle(&mut t.table_style_handle);
@@ -2432,10 +2788,14 @@ fn merge_xref_block_content(
     doc: &mut Document,
     xref_block_name: &str,
     br_handle: Handle,
-    xref_doc: Document,
+    mut xref_doc: Document,
     track: bool,
 ) {
     let prefix = xref_block_name;
+
+    // Fields in a reference show the host's values (its DWGNAME, …), not the
+    // ones the referenced file computed for itself when it was read.
+    crate::entities::field::update_xref_fields(&mut xref_doc, doc);
 
     // Carry the xref's INSUNITS onto the host BlockRecord. Used at INSERT
     // time so the inserted xref scales to the host's units (INSUNITS).
@@ -2462,6 +2822,11 @@ fn merge_xref_block_content(
         if let Some(layer) = doc.layers.get_mut(name) {
             layer.flags.xref_dependent = true;
             layer.xref_block_record_handle = br_handle;
+        }
+        if let (Some(style), Ok(mut styles)) =
+            (maps.layer_plot_styles.get(name), xref_layer_plot_styles().lock())
+        {
+            styles.insert((br_handle, name.to_uppercase()), style.clone());
         }
     }
     for name in maps.linetypes.values() {
@@ -2579,6 +2944,8 @@ fn merge_source_entities(
                 entity.translate(Vector3::new(-base.x, -base.y, -base.z));
             }
             target_br
+        } else if maps.kept_blocks.contains(&old_owner) {
+            continue;
         } else if let Some(&h) = maps.br_handles.get(&old_owner) {
             h
         } else {
@@ -2790,7 +3157,6 @@ struct NestedScanKey {
 }
 
 /// What walking a referenced drawing found, with the files it read.
-#[derive(Clone)]
 struct NestedScan {
     stamps: Vec<(String, (u64, std::time::SystemTime))>,
     circular_root: bool,
@@ -2798,65 +3164,93 @@ struct NestedScan {
     rows: Vec<ocs_save::ExternalReferenceRow>,
 }
 
-/// The reference list is collected again after every edit while its palette
-/// is open. Reading each referenced drawing again each time took seconds on a
-/// large plan, though an edit of the open drawing does not change the files;
-/// a walk is reused while every file it read keeps its size and time.
-fn nested_scans() -> &'static Mutex<HashMap<NestedScanKey, NestedScan>> {
-    static SCANS: OnceLock<Mutex<HashMap<NestedScanKey, NestedScan>>> = OnceLock::new();
-    SCANS.get_or_init(|| Mutex::new(HashMap::default()))
+// Charge one unit per root and nested row. Cap the charge per tree so
+// even large trees retain the old capacity of 64 roots. A drawing with
+// only leaf references can reuse up to 8192 walks.
+const MAX_SCAN_WEIGHT: usize = 128;
+const SCAN_BUDGET: usize = 64 * MAX_SCAN_WEIGHT;
+
+impl NestedScan {
+    fn weight(&self) -> usize {
+        (1 + self.rows.len()).min(MAX_SCAN_WEIGHT)
+    }
+
+    fn is_current(&self) -> bool {
+        self.stamps
+            .iter()
+            .all(|(path, stamp)| file_stamp(path) == Some(*stamp))
+    }
 }
 
-fn cached_nested_scan(key: &NestedScanKey) -> Option<NestedScan> {
-    let scan = nested_scans()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .get(key)
-        .cloned()?;
-    scan.stamps
-        .iter()
-        .all(|(path, stamp)| file_stamp(path) == Some(*stamp))
-        .then_some(scan)
+/// The palette walks every root after each edit. Clearing the entire cache
+/// at a fixed root count turned a large drawing into a miss on every pass.
+struct NestedScanCache {
+    scans: lru::LruCache<NestedScanKey, Arc<NestedScan>>,
+    weight: usize,
+    budget: usize,
 }
 
-/// Keep a walk only when every file it depends on could be stamped: the
-/// root, read before the walk, and each nested file it found. A nested
-/// reference it could not find may turn up without any of those changing,
-/// so such a walk is done again next time.
+impl NestedScanCache {
+    fn new(budget: usize) -> Self {
+        Self {
+            scans: lru::LruCache::unbounded(),
+            weight: 0,
+            budget,
+        }
+    }
+
+    fn get(&mut self, key: &NestedScanKey) -> Option<Arc<NestedScan>> {
+        self.scans.get(key).cloned()
+    }
+
+    fn insert(&mut self, key: NestedScanKey, scan: Arc<NestedScan>) {
+        self.weight += scan.weight();
+        if let Some(old) = self.scans.put(key, scan) {
+            self.weight -= old.weight();
+        }
+        while self.weight > self.budget {
+            let Some((_, old)) = self.scans.pop_lru() else {
+                break;
+            };
+            self.weight -= old.weight();
+        }
+    }
+}
+
+fn nested_scans() -> &'static Mutex<NestedScanCache> {
+    static SCANS: OnceLock<Mutex<NestedScanCache>> = OnceLock::new();
+    SCANS.get_or_init(|| Mutex::new(NestedScanCache::new(SCAN_BUDGET)))
+}
+
+/// Keep a walk only if its root and all loaded children could be stamped.
+/// In particular, a missing child can appear without changing the parent.
 fn remember_nested_scan(
     key: NestedScanKey,
     root_stamp: Option<(u64, std::time::SystemTime)>,
-    scan: &NestedScan,
-) {
-    let Some(root_stamp) = root_stamp else {
-        return;
+    mut scan: NestedScan,
+) -> Arc<NestedScan> {
+    let Some(stamp) = root_stamp else {
+        return Arc::new(scan);
     };
-    let mut stamps = vec![(key.path.clone(), root_stamp)];
+    scan.stamps.push((key.path.clone(), stamp));
     for row in &scan.rows {
         if row.status == "Unloaded" {
             continue;
         }
         let Some(found) = &row.found_at else {
-            return;
+            return Arc::new(scan);
         };
         let Some(stamp) = file_stamp(found) else {
-            return;
+            return Arc::new(scan);
         };
-        stamps.push((found.clone(), stamp));
+        scan.stamps.push((found.clone(), stamp));
     }
-    let mut scans = nested_scans()
+    let scan = Arc::new(scan);
+    nested_scans()
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if scans.len() >= 64 {
-        scans.clear();
-    }
-    scans.insert(
-        key,
-        NestedScan {
-            stamps,
-            ..scan.clone()
-        },
-    );
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(key, Arc::clone(&scan));
+    scan
 }
 
 fn reference_entry_from_row(
@@ -3128,34 +3522,41 @@ fn collect_entries_impl(
     // Use the same typed production traversal as geometry loading. Native
     // tab reports replace these rows in apply_native_source_status, including
     // explicitly selected browser resources which have no filesystem path.
-    let roots = entries.clone();
-    for root in roots.iter().filter(|e| {
-        e.kind == RefKind::DwgXref
-            && e.parent_key.is_none()
-            && matches!(e.status, RefStatus::Loaded | RefStatus::Stale)
-    }) {
-        let Some(path) = &root.found_at else {
-            continue;
-        };
-        let key = NestedScanKey {
-            path: path.clone(),
-            root_key: root.key,
-            locator: root.saved_path.clone(),
-            host: doc.source_path.clone(),
-        };
-        let scan = match cached_nested_scan(&key) {
+    // Take cheap references to this pass's hits before inserting misses.
+    // Even when the project exceeds the budget, an early miss cannot evict
+    // a later hit before we use it. Never hold the cache lock for file I/O.
+    let roots: Vec<_> = {
+        let mut scans = nested_scans()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        entries
+            .iter()
+            .filter(|e| {
+                e.kind == RefKind::DwgXref
+                    && e.parent_key.is_none()
+                    && matches!(e.status, RefStatus::Loaded | RefStatus::Stale)
+            })
+            .filter_map(|root| {
+                let key = NestedScanKey {
+                    path: root.found_at.clone()?,
+                    root_key: root.key,
+                    locator: root.saved_path.clone(),
+                    host: doc.source_path.clone(),
+                };
+                let cached = scans.get(&key);
+                Some((key, cached))
+            })
+            .collect()
+    };
+    for (key, cached) in roots {
+        let root_key = key.root_key;
+        let scan = match cached.filter(|scan| scan.is_current()) {
             Some(scan) => scan,
             None => {
-                let stamp = file_stamp(path);
-                let mut read = read_xref_file_for_format(path, base_dir, None, None);
-                if graph::prepare_read(
-                    doc,
-                    Handle::new(root.key),
-                    &root.saved_path,
-                    &mut read,
-                    None,
-                )
-                .is_err()
+                let stamp = file_stamp(&key.path);
+                let mut read = read_xref_file_for_format(&key.path, base_dir, None, None);
+                if graph::prepare_read(doc, Handle::new(root_key), &key.locator, &mut read, None)
+                    .is_err()
                 {
                     continue;
                 }
@@ -3165,17 +3566,18 @@ fn collect_entries_impl(
                     diagnostic: read.graph_diagnostics.first().cloned(),
                     rows: std::mem::take(&mut read.nested_rows),
                 };
-                remember_nested_scan(key, stamp, &scan);
-                scan
+                remember_nested_scan(key, stamp, scan)
             }
         };
         if scan.circular_root {
-            if let Some(entry) = entries.iter_mut().find(|e| e.key == root.key) {
+            if let Some(entry) = entries.iter_mut().find(|e| e.key == root_key) {
                 entry.status = RefStatus::Circular;
                 entry.diagnostic = scan.diagnostic.clone();
             }
         }
-        for row in scan.rows {
+        // A walk we could not cache owns its rows outright.
+        let rows = Arc::try_unwrap(scan).map_or_else(|s| s.rows.clone(), |s| s.rows);
+        for row in rows {
             let mut entry = reference_entry_from_row(row);
             entry.status = decide_status(
                 entry.status,
@@ -3347,9 +3749,7 @@ pub fn unload_reference(doc: &mut Document, key: u64) -> Result<String, String> 
                 .map(|e| e.common().handle)
                 .collect();
             let owned_set: HashSet<Handle> = owned.iter().copied().collect();
-            for h in owned {
-                doc.remove_entity(h);
-            }
+            remove_entities(doc, owned);
             // Prune the membership chain so the block reads back empty.
             if let Some(br) = doc.block_records.iter_mut().find(|b| b.handle == handle) {
                 br.entity_handles.retain(|h| !owned_set.contains(h));
@@ -3443,9 +3843,7 @@ pub fn detach_reference(doc: &mut Document, key: u64) -> Result<String, String> 
                 .filter(|e| e.common().owner_handle == handle)
                 .map(|e| e.common().handle)
                 .collect();
-            for h in owned {
-                doc.remove_entity(h);
-            }
+            remove_entities(doc, owned);
             // (c) `name|*` dependents for THIS xref only (case-insensitive).
             remove_pipe_symbols(doc, &name);
             // Draw-order tables owned by the detached block.
@@ -3565,11 +3963,26 @@ pub fn bind_reference(
     base_dir: &Path,
     host_dir: &Path,
 ) -> Result<BindOutcome, String> {
+    bind_reference_as(doc, key, base_dir, host_dir, false)
+}
+
+/// [`bind_reference`], with `insert` (BINDTYPE 1) binding as Insert: the
+/// reference's layers, styles and blocks keep their own names, and a name
+/// the host drawing has already takes the host's.
+pub fn bind_reference_as(
+    doc: &mut Document,
+    key: u64,
+    base_dir: &Path,
+    host_dir: &Path,
+    insert: bool,
+) -> Result<BindOutcome, String> {
     let Some(target) = find_target(doc, key) else {
         return Err(crate::t!("XREF: no loaded reference with that key.").to_string());
     };
     match target {
-        RefTarget::DwgXref { handle, name } => bind_dwg(doc, handle, &name, base_dir, host_dir),
+        RefTarget::DwgXref { handle, name } => {
+            bind_dwg(doc, handle, &name, base_dir, host_dir, insert)
+        }
         RefTarget::Image { handle, name } => {
             collect_bind_images(doc, &name, base_dir, host_dir, Some(handle))?;
             Ok(BindOutcome {
@@ -4082,6 +4495,7 @@ fn bind_dwg(
     name: &str,
     base_dir: &Path,
     host_dir: &Path,
+    insert: bool,
 ) -> Result<BindOutcome, String> {
     let saved = doc
         .block_records
@@ -4106,14 +4520,15 @@ fn bind_dwg(
     let mut stack = vec![crate::io::xref_model::normalize_lexical(
         &found.to_string_lossy(),
     )];
-    let mut unremapped = bind_nested_closure(&mut source, &source_dir, host_dir, &mut stack)?;
+    let mut unremapped =
+        bind_nested_closure(&mut source, &source_dir, host_dir, &mut stack, insert)?;
     collect_bind_images(&mut source, name, &source_dir, host_dir, None)?;
     // Drop the previous merge + `name|*` symbols. INSERTs of the xref stay —
     // they now reference the bound block.
     unload_reference(doc, br_handle.value())?;
     remove_pipe_symbols(doc, name);
     let taken = BindTaken::capture(doc);
-    let (u, _) = merge_bound_doc(doc, name, br_handle, &source, taken);
+    let (u, _) = merge_bound_doc(doc, name, br_handle, &source, taken, insert);
     unremapped += u;
     // Convert the xref BlockRecord into a plain local block (same name, so
     // existing INSERTs keep resolving).
@@ -4161,6 +4576,7 @@ fn bind_nested_closure(
     source_dir: &Path,
     host_dir: &Path,
     stack: &mut Vec<String>,
+    insert: bool,
 ) -> Result<usize, String> {
     let children: Vec<(String, Handle, String)> = source
         .block_records
@@ -4187,11 +4603,12 @@ fn bind_nested_closure(
             .parent()
             .map(|p| p.to_path_buf())
             .unwrap_or_else(|| PathBuf::from("."));
-        unremapped += bind_nested_closure(&mut child_doc, &child_dir, host_dir, stack)?;
+        unremapped += bind_nested_closure(&mut child_doc, &child_dir, host_dir, stack, insert)?;
         stack.pop();
         check_no_pdf_underlays(&child_doc)?;
         collect_bind_images(&mut child_doc, &child_name, &child_dir, host_dir, None)?;
-        let (u, taken_back) = merge_bound_doc(source, &child_name, child_br, &child_doc, taken);
+        let (u, taken_back) =
+            merge_bound_doc(source, &child_name, child_br, &child_doc, taken, insert);
         unremapped += u;
         taken = taken_back;
         if let Some(br) = source
@@ -4216,11 +4633,16 @@ fn merge_bound_doc(
     target_br: Handle,
     source: &Document,
     taken: BindTaken,
+    insert: bool,
 ) -> (usize, BindTaken) {
     ensure_block_entities(target, parent);
-    let mut naming = SymbolNaming::BindDollar {
-        parent: parent.to_string(),
-        taken,
+    let mut naming = if insert {
+        SymbolNaming::BindInsert { taken }
+    } else {
+        SymbolNaming::BindDollar {
+            parent: parent.to_string(),
+            taken,
+        }
     };
     let maps = import_xref_symbols(target, source, &mut naming);
     let (unremapped, entity_handle_map) = merge_source_entities(target, source, target_br, &maps);
@@ -4231,11 +4653,7 @@ fn merge_bound_doc(
         &maps.br_handles,
         &entity_handle_map,
     );
-    let taken = match naming {
-        SymbolNaming::BindDollar { taken, .. } => taken,
-        SymbolNaming::MergePipe { .. } => unreachable!("bind merge always uses BindDollar"),
-    };
-    (unremapped, taken)
+    (unremapped, naming.into_taken())
 }
 
 /// COLLECT every raster image in `source`: copy the file next to the host
@@ -6078,6 +6496,34 @@ mod tests {
         }
 
         #[test]
+        fn bind_as_insert_keeps_names_and_the_hosts_symbols() {
+            let dir = bind_dir("insert");
+            let xref_path = write_xref_file(&dir, "plan.dwg", |doc| {
+                add_layer(doc, "WALLS");
+                add_layer(doc, "DOORS");
+                doc.add_entity(line_on("WALLS")).unwrap();
+                doc.add_entity(line_on("DOORS")).unwrap();
+            });
+            let (mut host, key) = xref_doc_with("PLAN", &xref_path);
+            add_layer(&mut host, "WALLS");
+            let host_walls = host.layers.get("WALLS").unwrap().handle;
+            super::super::bind_reference_as(&mut host, key, &dir, &dir, true).expect("bind");
+            let br = host.block_records.get("PLAN").unwrap();
+            assert!(!br.flags.is_xref);
+            assert_eq!(host.layers.get("WALLS").unwrap().handle, host_walls, "host's layer kept");
+            assert!(host.layers.get("DOORS").is_some());
+            assert!(!host.layers.names().any(|n| n.contains('$') || n.contains('|')));
+            let mut layers: Vec<_> = host
+                .entities()
+                .filter(|e| e.common().owner_handle == br.handle)
+                .map(|e| e.common().layer.clone())
+                .collect();
+            layers.sort();
+            assert_eq!(layers, ["DOORS", "WALLS"]);
+            std::fs::remove_dir_all(&dir).ok();
+        }
+
+        #[test]
         fn bind_rename_basic() {
             let dir = bind_dir("basic");
             let xref_path = write_xref_file(&dir, "plan.dwg", |doc| {
@@ -6609,6 +7055,8 @@ mod web_registry_tests {
                 diagnostics: Vec::new(),
                 read_stats: None,
                 source_sha256: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                ifc_receipt: None,
                 other_drawing: false,
             },
             XrefInfo {
@@ -6618,6 +7066,8 @@ mod web_registry_tests {
                 diagnostics: Vec::new(),
                 read_stats: None,
                 source_sha256: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                ifc_receipt: None,
                 other_drawing: false,
             },
             XrefInfo {
@@ -6627,6 +7077,8 @@ mod web_registry_tests {
                 diagnostics: Vec::new(),
                 read_stats: None,
                 source_sha256: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                ifc_receipt: None,
                 other_drawing: false,
             },
             XrefInfo {
@@ -6636,6 +7088,8 @@ mod web_registry_tests {
                 diagnostics: Vec::new(),
                 read_stats: None,
                 source_sha256: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                ifc_receipt: None,
                 other_drawing: false,
             },
         ];

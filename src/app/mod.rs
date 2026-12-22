@@ -31,6 +31,12 @@ mod annotation_data;
 mod array_grips;
 mod block_action_bars;
 mod block_actions;
+mod plan_lock;
+#[cfg(test)]
+mod plan_lock_tests;
+mod server_prompt;
+#[cfg(test)]
+mod server_prompt_tests;
 #[doc(hidden)]
 pub use block_actions::{BlockBenchClipboard, BlockBenchHarness};
 mod block_alignment;
@@ -60,6 +66,14 @@ mod bricscad_visibility_tests;
 mod visibilitystates_tests;
 pub(crate) use crate::calc;
 mod command_driver;
+#[cfg(test)]
+mod hatch_imperial_tests;
+#[cfg(test)]
+mod hatch_tab_tests;
+#[cfg(test)]
+mod measurement_setvar_tests;
+#[cfg(test)]
+mod base_point_tests;
 pub(crate) use crate::modules::annotate::extraction_catalog;
 mod attr_editor;
 mod insert_attributes;
@@ -69,6 +83,10 @@ mod insert_attributes_tests;
 mod insert_units_tests;
 #[cfg(test)]
 mod ifccad_instance_clip_tests;
+#[cfg(test)]
+mod insunits_default_tests;
+#[cfg(test)]
+mod mocoro_tests;
 #[cfg(test)]
 mod work_count_tests;
 pub(crate) use command_driver::{copy_to_clipboard_kernel, paste_entities_kernel, PasteSpace};
@@ -94,11 +112,14 @@ mod drafting_settings_toggle_tests;
 #[cfg(test)]
 mod drafting_settings_units_tests;
 mod drawing_properties;
+mod drawing_views;
 pub(crate) mod filter_dialog;
 mod find_replace;
 pub(crate) use crate::text_match;
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) mod background_jobs;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod deferred_meshes;
 mod geographic_location;
 #[cfg(not(target_arch = "wasm32"))]
 mod sheet_publish;
@@ -124,6 +145,8 @@ mod model_ops;
 mod civil;
 #[cfg(test)]
 mod civil_tests;
+#[cfg(test)]
+mod surface_tie_tests;
 mod civil_packages;
 mod civil_query;
 mod objects_query;
@@ -157,11 +180,15 @@ pub use crate::ui::panel_events;
 mod paste_special_tests;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod plugin_host;
+#[cfg(test)]
+mod named_parameters_dialog_tests;
 /// Pure panel surface store (api v29): publish/ownership/revision
 /// semantics for plugin-declared scene surfaces. Compiles for wasm too —
 /// the web runtime has no plugin host, so the store stays empty there and
 /// panels render exactly their legacy bodies.
 pub mod panel_surfaces;
+#[cfg(test)]
+mod parameter_units_tests;
 mod ifc_inspection;
 mod presspull_ops;
 pub(crate) mod properties;
@@ -175,6 +202,9 @@ mod recent;
 /// `pub(crate)` so the host's kind registry (`plugin::kinds`, stage S03a)
 /// can build a kind's generic record catalog from this module's field walk.
 pub(crate) mod record_api;
+mod review_notes;
+#[cfg(test)]
+mod review_notes_tests;
 /// `pub(crate)` so the host's bounded reads (`plugin::reads`, stage S03b)
 /// can serve a kind's decoded `/civil` values. The reads have no web build,
 /// so the re-export is gated out there with them.
@@ -188,6 +218,8 @@ mod saved_filters;
 pub(crate) use ocs_prefs::settings;
 #[cfg(test)]
 mod config_tests;
+#[cfg(test)]
+mod constraint_units_tests;
 mod shortcuts;
 mod startup;
 pub(crate) mod style_ops;
@@ -195,6 +227,11 @@ mod tab_document;
 mod table_cell_edit;
 #[cfg(test)]
 mod table_inplace_tests;
+#[cfg(test)]
+mod table_fit_tests;
+mod table_cells_clipboard;
+#[cfg(test)]
+mod table_cells_clipboard_tests;
 mod text_inline;
 #[cfg(test)]
 mod text_style_data_tests;
@@ -222,6 +259,8 @@ mod update;
 #[cfg(test)]
 mod table_content_tests;
 mod view;
+#[cfg(test)]
+mod view_spacing_tests;
 #[cfg(test)]
 mod viewport_dimension_tests;
 mod visibility;
@@ -344,8 +383,10 @@ pub struct QuadDwellPick {
 pub struct SnapDwell {
     pub last_move_at: iced::time::Instant,
     /// Last expensive discrete-snap preview pass. The crosshair still follows
-    /// every pointer event; this caps large-scene preview snapping to 60 Hz.
+    /// every pointer event; this caps preview snapping to at most 60 Hz.
     pub last_preview_snap_at: iced::time::Instant,
+    /// Slow queries get an adaptive gap, leaving time to draw live feedback.
+    pub preview_snap_interval: std::time::Duration,
     pub point: iced::Point,
     pub tab: usize,
     /// Coalesce pointer moves into one preview rebuild on the next frame.
@@ -360,8 +401,14 @@ pub struct SnapDwell {
 
 impl SnapDwell {
     pub fn discrete_preview_due_at(&self, now: iced::time::Instant) -> bool {
-        now.duration_since(self.last_preview_snap_at)
-            >= std::time::Duration::from_millis(SNAP_PREVIEW_INTERVAL_MS as u64)
+        now.duration_since(self.last_preview_snap_at) >= self.preview_snap_interval
+    }
+
+    pub fn sample_interval(cost: std::time::Duration) -> std::time::Duration {
+        cost.saturating_mul(2).clamp(
+            std::time::Duration::from_millis(SNAP_PREVIEW_INTERVAL_MS as u64),
+            std::time::Duration::from_millis(200),
+        )
     }
 }
 
@@ -372,11 +419,32 @@ pub const HOVER_DWELL_MS: u128 = 500;
 /// The smallest main window; a reported size below it is a minimized one.
 pub const MAIN_WINDOW_MIN: (f32, f32) = (480.0, 320.0);
 
+/// The object Tab, Shift+Tab or Shift+Space lit among those overlapping under
+/// the cursor, with what tells that it is still the one there.
+#[derive(Clone, Copy)]
+struct LitCycle {
+    tab_id: u64,
+    /// The cursor (canvas pixels) the overlapping objects were found at.
+    point: Point,
+    handle: document::Handle,
+    camera_generation: u64,
+    geometry_epoch: u64,
+}
+
 struct SelectionCycle {
     tab_id: u64,
     point: Point,
     handles: Vec<document::Handle>,
     modifiers: Option<(bool, bool)>,
+    /// A command's object pick (TRIM, EXTEND, ...): the picked point, fed
+    /// with the chosen object.
+    entity_pick: Option<glam::DVec3>,
+    /// A selection click's list (`modifiers` set): the selection before it
+    /// opened. The list box picks live, as the first candidate on opening
+    /// and each row the cursor rests on, on top of this.
+    before: Option<(Vec<document::Handle>, Vec<document::Handle>)>,
+    /// The candidate the live pick has applied.
+    live: Option<document::Handle>,
 }
 
 /// The settled hover pick skips its wire sweep when the pick aperture holds
@@ -412,6 +480,17 @@ pub struct GripCtrlCycle {
     pub active_grip_id: usize,
     /// Remove Vertex / Convert to Line: applied by the next click.
     pub one_shot: Option<crate::scene::model::object::GripMenuAction>,
+}
+
+/// A grip mode Space switched to: Move, Rotate, Scale and Mirror run their
+/// command from the grip, which comes back hot when Space reaches Stretch.
+#[derive(Clone, Debug)]
+pub struct GripModeCycle {
+    pub grip: crate::scene::pick::grip::GripEdit,
+    pub mode: crate::ui::popup::context_menu::GripMenuCmd,
+    pub copy: bool,
+    /// The running command's name, so a later command is not taken for it.
+    pub command: &'static str,
 }
 
 /// Open multi-functional-grip popup state.
@@ -517,18 +596,30 @@ pub(crate) fn screenshot_if_drawn(
     })
 }
 
-/// The viewport VPMAX enlarged, with the geometry and active-viewport choice
-/// VPMIN must put back.
+/// The viewport VPMAX enlarged in a drawing, as it was before: VPMIN puts
+/// its rectangle, its view and its annotation scale back.
 #[derive(Clone, Debug)]
 pub(crate) struct VpMaxState {
-    pub layout: String,
+    /// The Layout object, which keeps its handle through a rename.
+    pub layout: document::Handle,
     pub handle: document::Handle,
-    pub center: document::types::Vector3,
-    pub width: f64,
-    pub height: f64,
-    pub view_height: f64,
+    pub viewport: Box<document::entities::Viewport>,
+    pub annotation_scale: Option<document::Handle>,
     pub scale: f64,
-    pub active_viewport: Option<document::Handle>,
+}
+
+impl VpMaxState {
+    /// Whether the layout and the viewport are still in the drawing: an undo
+    /// or a deleted layout takes them away.
+    pub(crate) fn is_live(&self, document: &document::Document) -> bool {
+        matches!(
+            document.objects.get(&self.layout),
+            Some(document::objects::ObjectType::Layout(_))
+        ) && matches!(
+            document.get_entity(self.handle),
+            Some(document::EntityType::Viewport(_))
+        )
+    }
 }
 
 pub(super) struct OpenCADStudio {
@@ -584,6 +675,8 @@ pub(super) struct OpenCADStudio {
     pub(crate) scripts: ScriptRunner,
     /// Fonts a drawing needs that are not installed, and fetching them (`MissingFontsUi`).
     pub(crate) missing_fonts_ui: MissingFontsUi,
+    /// The question about the servers of a drawing's references.
+    pub(crate) server_prompt: server_prompt::ServerPrompt,
     /// The plot style table editor (`PlotStylePanel`).
     pub(crate) plot_style_panel: PlotStylePanel,
     /// What was copied (`ClipboardState`).
@@ -633,6 +726,8 @@ pub(super) struct OpenCADStudio {
     pub(crate) hatch_ui: HatchUi,
     /// The External References palette and attach (`XrefUi`).
     pub(crate) xref_ui: Box<XrefUi>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) ifc_work: Option<commands::ifc_work::Work>,
     pub(crate) ifc_review_scope: Option<(u64,u64,u64)>,
     ifc_inspections:ifc_inspection::InspectionQueue<(u64,u64,u64,crate::ui::window::xref_manager::XrefRowId)>,
     /// What Clean Screen hid, to show it again (`CleanScreenSaved`).
@@ -822,6 +917,7 @@ pub(super) struct OpenCADStudio {
 
 /// The application's run: panics caught, views that failed, exit and termination, read-only mode and the update notice.
 pub(crate) struct Lifecycle {
+    headless: bool,
     /// Read-only session (`--read-only`): editing is allowed but every save
     /// path is refused. Set once at boot from the CLI config.
     read_only: bool,
@@ -834,6 +930,10 @@ pub(crate) struct Lifecycle {
     update_notice_body: Option<String>,
     /// The release file this install can update itself from, when it can.
     update_notice_asset: Option<String>,
+    /// Percent of the update downloaded; `None` when no install runs.
+    update_progress: Option<std::sync::Arc<std::sync::atomic::AtomicU16>>,
+    /// How the last install goes or ended, as the notice shows it.
+    update_status: Option<String>,
     /// Panics that `update_guarded` caught in this session
     /// (`update/panic_guard.rs`).
     #[cfg(not(target_arch = "wasm32"))]
@@ -1001,6 +1101,7 @@ pub(crate) struct Palettes {
     pub(crate) count_palette: crate::ui::window::count_palette::CountPalette,
     /// The Geometry Cleanup palette (GEOMETRYCLEANUPOPEN).
     pub(crate) geometry_cleanup: crate::ui::window::geometry_cleanup::GeometryCleanupPalette,
+    pub(crate) quick_profile: crate::ui::window::quick_profile::QuickProfilePalette,
     /// The Selection Sets palette (NAMEDSELOPEN).
     pub(crate) named_selections: crate::ui::window::named_selections::NamedSelectionsPalette,
     pub(crate) bricscad_visibility: crate::ui::window::bricscad_visibility::VisibilityPanel,
@@ -1124,6 +1225,10 @@ pub(crate) struct DialogStates {
     design_center: Option<crate::ui::window::design_center::State>,
     drawing_properties: Option<crate::ui::window::drawing_properties::State>,
     geographic_location: Option<crate::ui::window::geographic_location::State>,
+    review_note: Option<crate::ui::window::review_note::State>,
+    /// The review-note card a click outside folded: the tab, the note and
+    /// the selection it was folded for.
+    review_note_card_folded: Option<(usize, document::Handle, u64)>,
     purge_dialog: Option<crate::ui::window::purge::State>,
     /// The Purge dialog's choice, for the PURGE it runs.
     purge_only: Option<purge_dialog::PurgeOnly>,
@@ -1142,6 +1247,8 @@ pub(crate) struct DialogStates {
     dim_inspect_dialog: Option<crate::ui::window::dim_inspect_dialog::DimInspectState>,
     surface_dialogs: commands::surfaces::SurfaceDialogs,
     pub(crate) parcel_dialogs: commands::parcels::ParcelDialogs,
+    pub(crate) feature_line_dialogs: commands::feature_lines::FeatureLineDialogs,
+    pub(crate) grading_dialogs: commands::grading::GradingDialogs,
     underlay_layers: Option<crate::ui::window::pdf_dialogs::UnderlayLayersState>,
     /// IMPORT and DGNIMPORT windows.
     import_dialogs: crate::ui::window::import_dialogs::ImportDialogs,
@@ -1165,6 +1272,20 @@ pub(crate) struct DialogStates {
     /// FIND dialog inputs and current result cursor.
     find_replace: FindReplaceState,
     overkill_dialog: Option<crate::ui::window::overkill::State>,
+    array_classic: Option<crate::ui::window::array_classic::State>,
+    conform_surface_dialog: Option<crate::ui::window::conform_surface::State>,
+    /// The SHRINKWRAP panel.
+    pub(crate) shrink_wrap_dialog: Option<crate::ui::window::shrink_wrap::State>,
+    /// The CREATECOMPOSITESURFACE palette.
+    pub(crate) composite_surface_dialog: Option<crate::ui::window::composite_surface::State>,
+    /// The SURFACEELEVATIONS panel.
+    pub(crate) surface_elevations_dialog: Option<crate::ui::window::surface_elevations::State>,
+    /// The SURFACEOFFSET panel.
+    pub(crate) surface_offset_dialog: Option<crate::ui::window::surface_offset::State>,
+    conform_string_dialog: Option<crate::ui::window::conform_string::State>,
+    conform_drainage_dialog: Option<crate::ui::window::conform_drainage::State>,
+    mc_export_dialog: Option<crate::ui::window::mc_export::State>,
+    conform_point_dialog: Option<crate::ui::window::conform_point::State>,
 }
 
 
@@ -1240,9 +1361,27 @@ pub(crate) struct AppWindows {
     title_bar_pressed: bool,
     /// The tool dialog the keyboard goes to, as it went to a modal one.
     pub(crate) keyboard_tool: Option<ModalKind>,
-    /// Desktop: the windows of their own (tool dialogs and pallets).
+    /// The panel pressed last, whose fields Tab steps through. A press on
+    /// the drawing or typing at the command line ends it.
+    pub(crate) keyboard_panel: Option<crate::ui::dock::PanelId>,
+    /// Desktop: the windows of their own (tool dialogs, pallets, and detached drawings).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) os_windows: Vec<tool_windows::OsWindow>,
+    /// Document tabs currently detached into their own top-level peer OS windows,
+    /// keyed by stable `DocumentTab.id`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) detached_tabs: std::collections::HashMap<u64, tool_windows::WindowPlacement>,
+    /// Stable `DocumentTab.id` shown in the main window while `active_tab` is a
+    /// detached document window.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) main_window_tab_id: Option<u64>,
+    /// Highlighted insertion slot in the main window's tab bar while a detached
+    /// tab is dragged back over it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) tab_bar_drop_hover: Option<Option<usize>>,
+    /// Stable `DocumentTab.id` currently being dragged via Wayland `start_drag`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) wayland_active_drag_tab: Option<u64>,
     /// Desktop: the window that has the focus, main or of its own.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) focused_window: Option<window::Id>,
@@ -1258,6 +1397,12 @@ pub(crate) struct AppWindows {
     /// OS window Id for the floating Layer Properties Manager (None when closed).
     /// OS window Id of the primary application window.
     main_window: Option<window::Id>,
+    /// Desktop: the window an external file drag is currently hovering over.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) file_drop_hover_window: Option<window::Id>,
+    /// Desktop: whether the active Wayland compositor supports `xdg-toplevel-drag-v1`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) wayland_toplevel_drag: bool,
 }
 
 
@@ -1293,6 +1438,8 @@ pub(crate) struct DocTabsUi {
     /// The drawing tabs run across the window above the palettes instead
     /// of between them.
     file_tabs_above_docks: bool,
+    /// The drawing tabs run across the window above the ribbon.
+    file_tabs_above_ribbon: bool,
 }
 
 
@@ -1305,6 +1452,11 @@ pub(crate) struct FileJobs {
     open_job_serial: u64,
     /// Last repair or failed-open report shown in the recovery modal.
     recovery_report: Option<crate::io::recovery::RecoveryReport>,
+    /// The recovery copies the Drawing Recovery window lists, newest first.
+    recovery_copies: Vec<std::path::PathBuf>,
+    /// The drawings a session that ended without exiting had open, which the
+    /// Drawing Recovery window offers to open again.
+    recovery_drawings: Vec<std::path::PathBuf>,
     /// Latest save job per stable tab id. Older completions may finish, but
     /// cannot mark a newer document state clean or redirect its path.
     #[cfg(not(target_arch = "wasm32"))]
@@ -1316,9 +1468,23 @@ pub(crate) struct FileJobs {
     /// tab id. It starts when the autosave ends.
     #[cfg(not(target_arch = "wasm32"))]
     saves_after_autosave: std::collections::HashMap<u64, PendingNativeThumbnailSave>,
+    /// Drawings closed while their save was still writing, by stable tab
+    /// id: they close once it ends instead of asking to save (#5320).
+    #[cfg(not(target_arch = "wasm32"))]
+    close_when_saved: std::collections::HashSet<u64>,
+    /// Quit asked for while a save was still writing: it goes on once every
+    /// save has ended (#5320).
+    #[cfg(not(target_arch = "wasm32"))]
+    quit_when_saved: bool,
     /// The number of the newest read of an import window (3D Studio
     /// Import, DGN Import, Import PDF); see `ReadTicket`.
     import_window_read: u64,
+    /// In-flight background image reads/decodes (`IMAGEATTACH`, `ATTACH`,
+    /// `IMAGEEMBED`, or dropped image), so `script_busy()` waits for them.
+    pub(super) pending_image_reads: usize,
+    /// Solids whose meshes are being built after their drawing opened.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) deferred_meshes: Vec<deferred_meshes::DeferredMeshFeed>,
 }
 
 
@@ -1402,6 +1568,10 @@ pub(crate) struct PlotStylePanel {
     plotstyle_keys_active: bool,
     /// Where the ACI list is scrolled, as it last reported it.
     plotstyle_list_view: Option<crate::ui::list_keys::ListView>,
+    /// The style of a named (STB) table the panel shows.
+    plotstyle_panel_named: Option<String>,
+    /// The name typed for a new named style.
+    ps_new_style_buf: String,
     /// Edit buffers for the selected entry.
     ps_color_buf: String,
     ps_lineweight_buf: String,
@@ -1427,6 +1597,12 @@ pub(crate) struct ClipboardState {
     /// The document (tab id) the clipboard was copied from: only a paste back
     /// into it can give a pasted associative array an array of its own.
     clipboard_source_tab: Option<u64>,
+    /// The text the last copy put on the system clipboard, hashed. Text
+    /// there that differs was copied in another program since, so Ctrl+V
+    /// pastes that text rather than the drawing's own copy (#4687).
+    system_clipboard_hash: Option<u64>,
+    /// Table cells copied since: the clipboard then holds their text.
+    table_cells: Option<table_cells_clipboard::CopiedTableCells>,
 }
 
 
@@ -1463,6 +1639,10 @@ pub(crate) struct PluginUi {
     /// boundaries as well as after plugin-initiated writes.
     #[cfg(not(target_arch = "wasm32"))]
     last_plugin_document: Option<(u64, u64)>,
+    /// The tab the plugins were last told is in front (`HostNotification::TabActivated`,
+    /// API v65); `None` until they are told once.
+    #[cfg(not(target_arch = "wasm32"))]
+    last_plugin_tab_in_front: Option<u64>,
     /// External add-on packages found in the plugins folder, refreshed when the
     /// Plugin Manager opens.
     external_plugins: Vec<crate::plugin::external::ExternalPlugin>,
@@ -1551,6 +1731,9 @@ pub(crate) struct DraftingSettingsUi {
     rect_suppressed_ortho: bool,
     /// Orthogonal drawing constraint (F8): constrains picks to 0°/90°/180°/270°.
     ortho_mode: bool,
+    /// The active view's snap and grid spacing. The drawing keeps it, for each
+    /// viewport: change it with `set_view_spacing`.
+    spacing: crate::scene::ViewSpacing,
     /// The UCS a dynamic UCS replaced, by tab id, restored when that tab's
     /// command ends.
     dynamic_ucs_restore: Option<(u64, Option<document::tables::Ucs>)>,
@@ -1573,6 +1756,9 @@ pub(crate) struct StatusUi {
     /// pointer leaves the root for the opened menu.
     status_menu_tooltip_hidden: bool,
     cycle_badge: Option<(u64, Point)>,
+    /// The overlapping objects under the badge, top first: what Tab,
+    /// Shift+Tab and Shift+Space cycle through.
+    cycle_hits: Vec<document::Handle>,
     /// Which status-bar pills the user has chosen to show (persisted).
     statusbar_config: crate::ui::statusbar::statusbar_config::StatusBarConfig,
     /// Frame-budget HUD (Phase 5.3): overlays the last wire re-tessellation
@@ -1743,6 +1929,10 @@ pub(crate) struct BlockDialogs {
     pub(crate) block_palette: crate::ui::window::block_palette::BlockPalette,
     /// Open dynamic-block visibility-state dropdown.
     visibility_popup: Option<visibility::VisibilityPopup>,
+    /// Ticket of the latest background block-library drawing scan.
+    pub(in crate::app) library_read_ticket: u64,
+    /// Ticket of the latest background external block load (insert or redefine).
+    pub(in crate::app) external_block_read_ticket: u64,
 }
 
 
@@ -1776,6 +1966,8 @@ pub(crate) struct PanelsShown {
     show_file_tabs: bool,
     /// Whether the layout/paper-space tabs are shown at the bottom (LAYOUTTAB).
     show_layout_tabs: bool,
+    /// Whether the floating Table Cell panel comes up with picked cells.
+    show_table_cell_panel: bool,
 }
 
 
@@ -1819,6 +2011,8 @@ pub(crate) struct PendingWork {
     // ── Unsaved-changes dialog ────────────────────────────────────────────
     /// Set when the user tries to close a tab or quit while there are unsaved changes.
     pending_close: Option<PendingClose>,
+    /// The choices and progress of the list of drawings shown at quit.
+    pub(super) quit_list: QuitList,
     pending_block_close: Option<(u64, block_editor::BlockEditContinuation, usize)>,
     /// Stable document ids waiting to be closed by "Close All" or
     /// "Close All Other Drawings". Dirty drawings pause this queue at the
@@ -1928,6 +2122,9 @@ pub(crate) struct HatchUi {
     hatch_panel_shown: bool,
     /// The Hatch boundary warning window.
     hatch_boundary_warning: Option<crate::ui::window::hatch_dialogs::BoundaryWarningState>,
+    /// The command being dispatched was typed as -HATCH (its alias makes it
+    /// HATCH): it starts at the internal point prompt.
+    hatch_dash_start: bool,
 }
 
 
@@ -1955,10 +2152,10 @@ pub(crate) struct LayoutUi {
     // ── Layout Manager Panel ──────────────────────────────────────────────
     layout_manager_selected: String,
     layout_manager_rename_buf: String,
+    /// Up and Down in the Layout Manager's list.
+    layout_manager_keys: crate::ui::list_keys::ListKeys,
     /// Show a lightweight notice until the next layout redraw.
     pub(super) layout_settling: bool,
-    /// VPMAX's saved viewport state; `None` while not maximized.
-    vpmax_state: Option<VpMaxState>,
     /// Pane-move drag in progress: the source pane's tile index, armed by the
     /// controls-bar drag handle. On release over another pane the two swap.
     pane_move_from: Option<usize>,
@@ -2005,6 +2202,9 @@ pub(crate) struct SnapUi {
 pub(crate) struct PlotUi {
     /// The picture the Plot Preview window shows.
     plot_preview: Option<iced::widget::image::Handle>,
+    /// Raised by the Plot Preview's Fit button: the sheet fits back to the
+    /// window after the user zoomed or panned it.
+    plot_preview_fit: u64,
     /// Pending model-space plot window (x0, y0, x1, y1) in world XY, or None.
     plot_window: Option<(f64, f64, f64, f64)>,
     /// Sheet the Plot dialog opens with when the layout has no page setup;
@@ -2075,6 +2275,9 @@ pub(crate) struct SelectionUi {
     /// gathered so far rather than subtract one thing. (#596)
     select_remove_mode: bool,
     cycle_candidates: Option<SelectionCycle>,
+    /// The object the selection cycle lit among those under the cursor: a
+    /// click there picks it.
+    lit_cycle: Option<LitCycle>,
     /// Drawing defaults captured by ADDSELECTED before it adopts the template
     /// object's properties, restored when the launched draw command ends so
     /// ADDSELECTED doesn't permanently change CLAYER / CECOLOR / … (issue #239).
@@ -2123,6 +2326,9 @@ pub(crate) struct LayerManagerUi {
     layer_translator: Option<crate::ui::window::layer_translator::State>,
     /// The Layer manager's import dialog while it is open.
     layer_import: Option<layer_import::LayerImportState>,
+    /// Ticket of the latest background layer-import file read.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(in crate::app) layer_import_read_ticket: u64,
     /// Layers awaiting a "delete non-empty layer(s)" confirmation: `(names,
     /// total object count)`. Set when the user deletes one or more layers that
     /// still have objects; the warning modal reads it, and confirming erases
@@ -2175,6 +2381,8 @@ pub(crate) struct StyleManager {
     /// when the child closes.
     style_parent_stage: Option<style_ops::StyleStage>,
     style_import: Option<update::style_import::StyleImportDraft>,
+    /// Up and Down in the list of each open manager, the Scale List too.
+    list_keys: rustc_hash::FxHashMap<ModalKind, crate::ui::list_keys::ListKeys>,
 }
 
 
@@ -2194,6 +2402,8 @@ pub(crate) struct OptionsDialog {
     zoom_factor_input: String,
     /// Editable Options buffer for the crosshair colour.
     crosshair_color_input: String,
+    /// The server that is being typed on the Open and Save page.
+    server_input: String,
     /// The search box above the Options pages.
     search: String,
 }
@@ -2267,6 +2477,9 @@ pub(crate) struct GripEditing {
     /// Ctrl cycle of a hot polyline grip (Stretch, Add Vertex, and Remove
     /// Vertex or Convert to Arc/Line).
     grip_ctrl_cycle: Option<GripCtrlCycle>,
+    /// Space stepping a hot grip through Stretch, Move, Rotate, Scale and
+    /// Mirror: the grip it started from and the mode whose command runs.
+    grip_mode_cycle: Option<GripModeCycle>,
     /// Handles hidden from the base tessellation during an in-progress grip
     /// drag. The edited entities are shown in the overlay until commit.
     grip_preview_handles: Vec<document::Handle>,
@@ -2380,6 +2593,9 @@ pub(crate) struct AttributeEditor {
     attr_editor_tab: crate::ui::window::attribute_editor::AttrTab,
     /// Highlighted attribute row driving the Text Options / Properties tabs.
     attr_editor_selected: usize,
+    /// Where the next field goes in the selected value's template; its end
+    /// when unknown.
+    attr_editor_caret: Option<usize>,
     /// The editing session: what was last applied, for Cancel and Apply.
     attr_editor_session: Option<attr_editor::AttrEditorSession>,
     /// A refused value, shown in the window.
@@ -2388,6 +2604,8 @@ pub(crate) struct AttributeEditor {
     attr_editor_asking: bool,
     /// The field last typed in, checked when the cursor leaves it.
     attr_editor_editing: Option<crate::ui::window::attribute_editor::AttrField>,
+    /// Up and Down in the attribute list.
+    attr_editor_list_keys: crate::ui::list_keys::ListKeys,
 }
 
 
@@ -2406,6 +2624,8 @@ pub(crate) struct TextStyleManager {
     textstyle_counts: rustc_hash::FxHashMap<String, usize>,
     /// The list shows only the styles in use.
     textstyle_in_use_only: bool,
+    /// The list of the texts using the style is open.
+    textstyle_usage_open: bool,
     /// The preview's sample text; empty shows the default.
     textstyle_sample: String,
     textstyle_compare: String,
@@ -2512,6 +2732,8 @@ pub(crate) struct DockInteraction {
     pub(crate) dock_edge_menu_y: Option<f32>,
     /// Last pointer height over an icon strip.
     pub(crate) dock_strip_pointer_y: f32,
+    /// How far each icon strip (left, right) is scrolled.
+    pub(crate) dock_strip_scroll: (f32, f32),
     /// Floating pallet whose title-bar right-click menu is open.
     pub(crate) dock_float_menu: Option<crate::ui::dock::PanelId>,
     /// Desktop: the pallet window whose title-bar menu is open.
@@ -2525,6 +2747,10 @@ pub(crate) struct DockInteraction {
     /// main window into a window of its own mid-drag; Esc puts it back.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) dock_tear_undo: Option<Box<crate::ui::dock::DockState>>,
+    /// Desktop: pointer position where a pallet window's title bar was pressed
+    /// on Wayland, used to enforce the drag threshold before starting a drag.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) wayland_drag_origin: Option<(window::Id, iced::Point)>,
     /// Pointer position over a floating title bar (bar-local), and where
     /// its open menu was asked for.
     pub(crate) dock_float_pointer: iced::Point,
@@ -2556,6 +2782,9 @@ pub(crate) struct PluginHost {
     /// at pump ticks — the UI loop never blocks on plugin answers.
     #[cfg(not(target_arch = "wasm32"))]
     plugin_grip_deliveries: crate::plugin::grip_points::PluginGripDeliveries,
+    /// A timed grip pump pass is already on its way.
+    #[cfg(not(target_arch = "wasm32"))]
+    plugin_grip_pump_armed: bool,
     /// The visual-only live-geometry phase of the active custom-grip drag
     /// (API v12): stashed originals of the entities the plugin's move
     /// answers are swapping in; restored byte-identically before the settle
@@ -2618,6 +2847,8 @@ pub(crate) struct PluginHost {
     plugin_repo_input: String,
     /// Live filter for installed and available plugin cards.
     plugin_search_input: String,
+    /// Up and Down in the Plugin Manager's catalog.
+    plugin_list_keys: crate::ui::list_keys::ListKeys,
     /// Parsed GitHub README content or the last fetch error, cached per repo.
     plugin_readmes: rustc_hash::FxHashMap<String, Result<iced::widget::markdown::Content, String>>,
     /// README requests in flight, used to render a deterministic loading state.
@@ -2641,8 +2872,52 @@ pub(crate) struct PluginHost {
     /// The running plugin command's requests are being served: commands
     /// they run are not refused.
     pub(super) plugin_serving: bool,
+    /// Queued `SolidOperation::EmbedPicture` reads to spawn on worker threads
+    /// at the end of the current update/dispatch pass.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) pending_embed_pictures: Vec<PendingPluginEmbedPicture>,
+    /// Reader/decoder for `SolidOperation::EmbedPicture`; overridable in tests.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) embed_picture_reader: fn(&str) -> Result<crate::io::ole_embed::EmbeddedImage, String>,
+    /// The active tab and command plugins were last told of, so a message
+    /// and a control request that both see a change tell it once (#4659).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) published_command: Option<(u64, Option<&'static str>)>,
+    /// The last command dispatched (tab, verb) since plugins were last told.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) dispatched_command: Option<(u64, String)>,
 }
 
+/// Queued `SolidOperation::EmbedPicture` read waiting to be spawned on a worker.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Clone)]
+pub(super) struct PendingPluginEmbedPicture {
+    pub(super) tab_id: u64,
+    pub(super) generation: u64,
+    pub(super) handle: document::Handle,
+    pub(super) path: String,
+    pub(super) origin: [f64; 3],
+    pub(super) width: f64,
+    pub(super) placeholder_upper_left: document::types::Vector3,
+    pub(super) placeholder_lower_right: document::types::Vector3,
+}
+
+
+/// The list of open drawings shown when the application quits
+/// (`crate::ui::window::close_drawings`). Every drawing with changes starts
+/// ticked; Apply saves the ticked ones one after the other and drops the
+/// changes of the rest, then quits.
+#[derive(Debug, Clone, Default)]
+pub(super) struct QuitList {
+    /// Drawings the user unticked: Apply drops their changes.
+    pub(super) unticked: std::collections::HashSet<u64>,
+    /// Apply is running.
+    pub(super) applying: bool,
+    /// The drawing whose save Apply started last.
+    pub(super) current: Option<u64>,
+    /// Drawings whose save did not go through during Apply.
+    pub(super) failed: std::collections::HashSet<u64>,
+}
 
 /// What triggered the "unsaved changes" dialog.
 #[derive(Debug, Clone)]
@@ -2776,6 +3051,8 @@ impl OpenCADStudio {
     }
 
     pub(crate) fn new() -> Self {
+        // Surface records are built by the surface engine, not the codec.
+        crate::entities::civil::use_surface_engine();
         crate::sys::startup_times::mark("App::new: begin");
         let (config, config_notice) = config::AppConfig::load();
         crate::sys::startup_times::mark("App::new: config loaded");
@@ -2787,10 +3064,13 @@ impl OpenCADStudio {
         let start_tab = DocumentTab::new_start();
         let mut app = Self {
             lifecycle: Lifecycle {
+                headless: false,
                 read_only: false,
                 update_notice_version: None,
                 update_notice_body: None,
                 update_notice_asset: None,
+                update_progress: None,
+                update_status: None,
                 exit_requested: false,
                 layout_not_saved_told: false,
                 ribbon_hidden_synced: None,
@@ -2808,7 +3088,7 @@ impl OpenCADStudio {
             },
             menus: MenuEditing {
                 context_menu_custom: Default::default(),
-                command_names: crate::app::commands::command_names(),
+                command_names: crate::app::commands::command_name_set(),
                 object_menus: Vec::new(),
                 menu_bar_open: None,
             },
@@ -2864,6 +3144,7 @@ impl OpenCADStudio {
                 pc_manager: Default::default(),
                 count_palette: Default::default(),
                 geometry_cleanup: Default::default(),
+                quick_profile: Default::default(),
                 named_selections: Default::default(),
                 bricscad_visibility: Default::default(),
                 files_palette: Default::default(),
@@ -2912,6 +3193,8 @@ impl OpenCADStudio {
                 design_center: None,
                 drawing_properties: None,
                 geographic_location: None,
+                review_note: None,
+                review_note_card_folded: None,
                 purge_dialog: None,
                 purge_only: None,
                 select_similar_settings: None,
@@ -2923,6 +3206,8 @@ impl OpenCADStudio {
                 dim_inspect_dialog: None,
                 surface_dialogs: Default::default(),
                 parcel_dialogs: Default::default(),
+                feature_line_dialogs: Default::default(),
+                grading_dialogs: Default::default(),
                 underlay_layers: None,
                 import_dialogs: Default::default(),
                 wblock: None,
@@ -2936,6 +3221,16 @@ impl OpenCADStudio {
                 qselect_input_pending: false,
                 find_replace: FindReplaceState::default(),
                 overkill_dialog: None,
+                array_classic: None,
+                conform_surface_dialog: None,
+                composite_surface_dialog: None,
+                surface_elevations_dialog: None,
+                shrink_wrap_dialog: None,
+                surface_offset_dialog: None,
+                conform_string_dialog: None,
+                conform_drainage_dialog: None,
+                mc_export_dialog: None,
+                conform_point_dialog: None,
             }),
             attribute_dialogs: Box::new(AttributeDialogs {
                 attdef_dialog: None,
@@ -2968,8 +3263,17 @@ impl OpenCADStudio {
                 main_maximized: true,
                 title_bar_pressed: false,
                 keyboard_tool: None,
+                keyboard_panel: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 os_windows: Vec::new(),
+                #[cfg(not(target_arch = "wasm32"))]
+                detached_tabs: std::collections::HashMap::new(),
+                #[cfg(not(target_arch = "wasm32"))]
+                main_window_tab_id: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                tab_bar_drop_hover: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                wayland_active_drag_tab: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 focused_window: None,
                 #[cfg(not(target_arch = "wasm32"))]
@@ -2977,6 +3281,10 @@ impl OpenCADStudio {
                 #[cfg(not(target_arch = "wasm32"))]
                 pointer_feed: None,
                 main_window: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                file_drop_hover_window: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                wayland_toplevel_drag: false,
             },
             start_feeds: StartFeeds {
                 patrons: Vec::new(),
@@ -2992,18 +3300,28 @@ impl OpenCADStudio {
                 doc_tab_layouts: None,
                 doc_tab_hover_gen: 0,
                 file_tabs_above_docks: false,
+                file_tabs_above_ribbon: false,
             },
             file_jobs: Box::new(FileJobs {
                 opening: None,
                 open_job_serial: 0,
                 recovery_report: None,
+                recovery_copies: Vec::new(),
+                recovery_drawings: Vec::new(),
                 #[cfg(not(target_arch = "wasm32"))]
                 active_save_jobs: std::collections::HashMap::new(),
                 #[cfg(not(target_arch = "wasm32"))]
                 autosave_jobs: std::collections::HashSet::new(),
                 #[cfg(not(target_arch = "wasm32"))]
                 saves_after_autosave: std::collections::HashMap::new(),
+                #[cfg(not(target_arch = "wasm32"))]
+                close_when_saved: std::collections::HashSet::new(),
+                #[cfg(not(target_arch = "wasm32"))]
+                quit_when_saved: false,
                 import_window_read: 0,
+                pending_image_reads: 0,
+                #[cfg(not(target_arch = "wasm32"))]
+                deferred_meshes: Vec::new(),
             }),
             theme: ThemeState {
                 default_bg_color: None,
@@ -3026,6 +3344,7 @@ impl OpenCADStudio {
                 user_runs: Vec::new(),
                 escape_keeps_rows: false,
             },
+            server_prompt: Default::default(),
             missing_fonts_ui: MissingFontsUi {
                 font_source_input: String::new(),
                 missing_fonts: None,
@@ -3050,6 +3369,8 @@ impl OpenCADStudio {
                 plotstyle_panel_aci: 1,
                 plotstyle_keys_active: false,
                 plotstyle_list_view: None,
+                plotstyle_panel_named: None,
+                ps_new_style_buf: String::new(),
                 ps_color_buf: String::new(),
                 ps_lineweight_buf: "255".to_string(),
                 ps_screening_buf: "100".to_string(),
@@ -3060,6 +3381,8 @@ impl OpenCADStudio {
                 clipboard_base: glam::DVec3::ZERO,
                 clipboard_deps: ClipboardDeps::default(),
                 clipboard_source_tab: None,
+                system_clipboard_hash: None,
+                table_cells: None,
             },
             plugin_ui: PluginUi {
                 suppress_plugin_dispatch: false,
@@ -3070,6 +3393,8 @@ impl OpenCADStudio {
                 last_plugin_selection: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 last_plugin_document: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                last_plugin_tab_in_front: None,
                 external_plugins: Vec::new(),
                 loaded_plugin_ids: rustc_hash::FxHashSet::default(),
                 repo_release_tags: rustc_hash::FxHashMap::default(),
@@ -3100,6 +3425,7 @@ impl OpenCADStudio {
                 drafting_settings_close_confirm: false,
                 rect_suppressed_ortho: false,
                 ortho_mode: false,
+                spacing: crate::scene::ViewSpacing::default(),
                 dynamic_ucs_restore: None,
             },
             status_ui: StatusUi {
@@ -3111,6 +3437,7 @@ impl OpenCADStudio {
                 status_menu_tooltip_hidden: false,
                 statusbar_config: crate::ui::statusbar::statusbar_config::StatusBarConfig::default(),
                 cycle_badge: None,
+                cycle_hits: Vec::new(),
                 perf_hud: false,
                 modemacro: String::new(),
             },
@@ -3184,6 +3511,8 @@ impl OpenCADStudio {
                 block_usage_last_persist: None,
                 block_palette: Default::default(),
                 visibility_popup: None,
+                library_read_ticket: 0,
+                external_block_read_ticket: 0,
             }),
             panels_shown: PanelsShown {
                 show_grid: false,
@@ -3200,6 +3529,7 @@ impl OpenCADStudio {
                 show_browser: false,
                 show_file_tabs: true,
                 show_layout_tabs: true,
+                show_table_cell_panel: false,
             },
             pending: Box::new(PendingWork {
                 pending_setvar: None,
@@ -3218,6 +3548,7 @@ impl OpenCADStudio {
                 pending_opens: std::collections::VecDeque::new(),
                 pending_startup_script_lines: Vec::new(),
                 pending_close: None,
+                quit_list: QuitList::default(),
                 pending_tab_closes: std::collections::VecDeque::new(),
                 pending_block_close: None,
                 #[cfg(not(target_arch = "wasm32"))]
@@ -3279,13 +3610,17 @@ impl OpenCADStudio {
             hatch_ui: HatchUi {
                 hatch_drafts: Default::default(),
                 hatch_prefs: Default::default(),
+                hatch_dash_start: false,
                 hatch_panel_shown: false,
                 hatch_boundary_warning: None,
             },
+            #[cfg(not(target_arch = "wasm32"))]
+            ifc_work: None,
             ifc_review_scope: None,
             ifc_inspections:Default::default(),
             xref_ui: Box::new(XrefUi {
                 xref_attach: None,
+                xref_attach_defaults: None,
                 xref_manager: Default::default(),
                 ifc_method_review: None,
                 xref_col_drag: None,
@@ -3306,7 +3641,7 @@ impl OpenCADStudio {
                 // Layout Manager
                 layout_manager_selected: "Model".to_string(),
                 layout_manager_rename_buf: String::new(),
-                vpmax_state: None,
+                layout_manager_keys: Default::default(),
                 pane_move_from: None,
             },
             anno_scale: AnnotationScaleUi {
@@ -3326,6 +3661,7 @@ impl OpenCADStudio {
             },
             plot_ui: Box::new(PlotUi {
                 plot_preview: None,
+                plot_preview_fit: 0,
                 plot_window: None,
                 plot_paper: crate::io::paper_catalog::default_paper().clone(),
                 plot_orientation: crate::io::paper_catalog::Orientation::Landscape,
@@ -3350,6 +3686,7 @@ impl OpenCADStudio {
                 selection_revision_by_tab: rustc_hash::FxHashMap::default(),
                 select_remove_mode: false,
                 cycle_candidates: None,
+                lit_cycle: None,
                 add_selected_restore: None,
                 transparent_select: None,
             },
@@ -3370,6 +3707,8 @@ impl OpenCADStudio {
                 layer_filters: Vec::new(),
                 layer_translator: None,
                 layer_import: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                layer_import_read_ticket: 0,
                 layer_delete_pending: None,
                 layer_name_col_w: 130.0,
                 layer_col_w: std::collections::HashMap::new(),
@@ -3394,6 +3733,7 @@ impl OpenCADStudio {
                 style_stage: None,
                 style_parent_stage: None,
                 style_import: None,
+                list_keys: Default::default(),
             }),
             options_dialog: Box::new(OptionsDialog {
                 options_parent: None,
@@ -3401,6 +3741,7 @@ impl OpenCADStudio {
                 options_saved: None,
                 options_restore_confirm: false,
                 zoom_factor_input: 60.to_string(),
+                server_input: String::new(),
                 crosshair_color_input: String::new(),
                 search: String::new(),
             }),
@@ -3430,6 +3771,7 @@ impl OpenCADStudio {
                 grip_pending: None,
                 grip_add_provisional: None,
                 grip_ctrl_cycle: None,
+                grip_mode_cycle: None,
                 grip_preview_handles: Vec::new(),
                 grip_originals: Vec::new(),
                 grip_history_originals: Vec::new(),
@@ -3475,10 +3817,12 @@ impl OpenCADStudio {
                 attr_editor_rows: Vec::new(),
                 attr_editor_tab: crate::ui::window::attribute_editor::AttrTab::Attribute,
                 attr_editor_selected: 0,
+                attr_editor_caret: None,
                 attr_editor_session: None,
                 attr_editor_error: None,
                 attr_editor_asking: false,
                 attr_editor_editing: None,
+                attr_editor_list_keys: Default::default(),
             },
             linetype_manager: LinetypeManager::default(),
             cui: crate::ui::cui::merge::Cui::shipped(),
@@ -3489,6 +3833,7 @@ impl OpenCADStudio {
                 textstyle_selected: "Standard".to_string(),
                 textstyle_counts: Default::default(),
                 textstyle_in_use_only: false,
+                textstyle_usage_open: false,
                 textstyle_sample: String::new(),
                 textstyle_compare: String::new(),
                 textstyle_draft: Default::default(),
@@ -3552,6 +3897,8 @@ impl OpenCADStudio {
                 dock_workspace_origin: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 dock_tear_undo: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                wayland_drag_origin: None,
                 dock_float_pointer: iced::Point::ORIGIN,
                 dock_float_menu_at: iced::Point::ORIGIN,
                 dock_drag: None,
@@ -3562,6 +3909,7 @@ impl OpenCADStudio {
                 dock_edge_menu: None,
                 dock_edge_menu_y: None,
                 dock_strip_pointer_y: 0.0,
+                dock_strip_scroll: (0.0, 0.0),
                 dock_grip_hover: None,
                 dock_grip_lit: None,
                 dock_grip_gen: 0,
@@ -3574,6 +3922,8 @@ impl OpenCADStudio {
                 plugin_grip_hover: None,
                 #[cfg(not(target_arch = "wasm32"))]
                 plugin_grip_deliveries: Default::default(),
+                #[cfg(not(target_arch = "wasm32"))]
+                plugin_grip_pump_armed: false,
                 #[cfg(not(target_arch = "wasm32"))]
                 plugin_grip_live_originals: Vec::new(),
                 #[cfg(not(target_arch = "wasm32"))]
@@ -3597,6 +3947,7 @@ impl OpenCADStudio {
                 plugin_registry_error_details_open: false,
                 plugin_repo_input: String::new(),
                 plugin_search_input: String::new(),
+                plugin_list_keys: Default::default(),
                 plugin_readmes: rustc_hash::FxHashMap::default(),
                 plugin_readme_loading: rustc_hash::FxHashSet::default(),
                 plugin_releases_loading: rustc_hash::FxHashSet::default(),
@@ -3607,6 +3958,14 @@ impl OpenCADStudio {
                 plugin_frame_pass: false,
                 plugin_run: None,
                 plugin_serving: false,
+                #[cfg(not(target_arch = "wasm32"))]
+                pending_embed_pictures: Vec::new(),
+                #[cfg(not(target_arch = "wasm32"))]
+                embed_picture_reader: plugin_host::read_plugin_embed_picture,
+                #[cfg(not(target_arch = "wasm32"))]
+                published_command: None,
+                #[cfg(not(target_arch = "wasm32"))]
+                dispatched_command: None,
             }),
             control: control::State::new(),
             tabs: vec![start_tab],
@@ -3614,7 +3973,7 @@ impl OpenCADStudio {
             tab_counter: 0,
             ribbon: Box::new(Ribbon::with_modules(crate::plugin::all_ribbon_modules())),
             recent_thumbs: std::collections::HashMap::new(),
-            command_line: CommandLine::new(),
+            command_line: CommandLine::new().with_command_names(commands::command_line_names()),
             collapsed_property_sections: rustc_hash::FxHashSet::default(),
             status_bar: StatusBar::new(),
             cursor_pos: Point::ORIGIN,
@@ -3782,7 +4141,11 @@ impl OpenCADStudio {
                         }
                         ocs_plugin_api::dialog::DialogControl::Row { controls, .. }
                         | ocs_plugin_api::dialog::DialogControl::Column { controls, .. }
-                        | ocs_plugin_api::dialog::DialogControl::Fields { controls, .. } => {
+                        | ocs_plugin_api::dialog::DialogControl::Fields { controls, .. }
+                        | ocs_plugin_api::dialog::DialogControl::Tabs {
+                            pages: controls, ..
+                        }
+                        | ocs_plugin_api::dialog::DialogControl::Popup { controls, .. } => {
                             stack.extend(controls.iter());
                         }
                         _ => {}
@@ -3985,10 +4348,23 @@ impl OpenCADStudio {
             .and_then(|t| t.active_cmd.as_mut())
         {
             let res = cmd.dialog_command_mut().map_or(crate::command::CmdResult::Cancel, |c| c.on_dialog_response(response));
+            // The command hears the answer in its step: only after that step
+            // does it say whether a dialog is still open (#5214).
+            #[cfg(not(target_arch = "wasm32"))]
+            let res = if matches!(res, crate::command::CmdResult::PluginStep) {
+                self.run_plugin_step(tab_idx)
+            } else {
+                res
+            };
+            let Some(cmd) = self.tabs.get_mut(tab_idx).and_then(|t| t.active_cmd.as_mut()) else {
+                return self.apply_cmd_result(res);
+            };
             let next = if matches!(
                 res,
                 crate::command::CmdResult::Edit(DocumentEdit::CommitAndExit(_))
                     | crate::command::CmdResult::Edit(DocumentEdit::CommitEntitiesAndExit(_))
+                    | crate::command::CmdResult::Done
+                    | crate::command::CmdResult::Script(_)
                     | crate::command::CmdResult::Cancel
             ) {
                 None
@@ -4028,10 +4404,21 @@ impl OpenCADStudio {
             .and_then(|t| t.active_cmd.as_mut())
         {
             let res = cmd.dialog_command_mut().map_or(crate::command::CmdResult::Cancel, |c| c.on_dialog_response(ocs_plugin_api::dialog::DialogResponse::Cancelled));
+            #[cfg(not(target_arch = "wasm32"))]
+            let res = if matches!(res, crate::command::CmdResult::PluginStep) {
+                self.run_plugin_step(tab_idx)
+            } else {
+                res
+            };
+            let Some(cmd) = self.tabs.get_mut(tab_idx).and_then(|t| t.active_cmd.as_mut()) else {
+                return self.apply_cmd_result(res);
+            };
             let next = if matches!(
                 res,
                 crate::command::CmdResult::Edit(DocumentEdit::CommitAndExit(_))
                     | crate::command::CmdResult::Edit(DocumentEdit::CommitEntitiesAndExit(_))
+                    | crate::command::CmdResult::Done
+                    | crate::command::CmdResult::Script(_)
                     | crate::command::CmdResult::Cancel
             ) {
                 None
@@ -4071,6 +4458,8 @@ impl OpenCADStudio {
         if let Some(t) = self.tabs.get_mut(tab) {
             t.active_cmd = Some(cmd);
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.sync_plugin_drafting_base(tab);
         if let Some(dialog_def) = dialog {
             self.open_plugin_dialog_on_tab(tab, dialog_def, owner_pid);
         } else if let Some(state) = &mut self.plugins.plugin_dialog_state {
@@ -4096,6 +4485,22 @@ impl OpenCADStudio {
     /// `ui::title_bar::drawn`).
     pub(crate) fn draws_title_bar(&self) -> bool {
         crate::ui::title_bar::drawn()
+    }
+
+    /// The startup command script (`--script`): if files were passed to
+    /// open, its lines wait until the document finishes opening; otherwise
+    /// they run on the new drawing tab. Native only, as [`Self::boot`].
+    #[cfg(not(target_arch = "wasm32"))]
+    fn startup_script(&mut self, lines: Vec<String>, has_files: bool) -> Task<Message> {
+        if lines.is_empty() || self.refuse_internal_script_rows(&lines) {
+            Task::none()
+        } else if has_files {
+            self.pending.pending_startup_script_lines = lines;
+            Task::none()
+        } else {
+            self.scripts.script_queue.extend(lines);
+            Task::done(Message::Script(ScriptMsg::Pump))
+        }
     }
 
     /// Boot function for `iced::daemon`: returns initial state plus a task that
@@ -4148,7 +4553,7 @@ impl OpenCADStudio {
         s.windows.main_window = Some(id);
         tool_windows::set_main_window(id);
         let open_main = open_task.map(|_| Message::Noop);
-        let check_update = if crate::config::managed() {
+        let check_update = if crate::config::managed() || !s.prefs.check_updates_at_startup {
             Task::none()
         } else {
             Task::perform(
@@ -4191,24 +4596,19 @@ impl OpenCADStudio {
         } else {
             Task::none()
         };
-        // Startup command script: if files were passed to open, defer the
-        // script lines until the document finishes opening. Otherwise, dispatch
-        // them on the newly created drawing tab.
         let has_script = !cfg.script_lines.is_empty();
-        let script: Task<Message> = if cfg.script_lines.is_empty() {
-            Task::none()
-        } else if has_files {
-            s.pending.pending_startup_script_lines = cfg.script_lines;
-            Task::none()
-        } else {
-            s.scripts.script_queue.extend(cfg.script_lines);
-            Task::done(Message::Script(ScriptMsg::Pump))
-        };
+        let script = s.startup_script(cfg.script_lines, has_files);
         // Unsaved drawings a crashed session left behind.
         #[cfg(not(target_arch = "wasm32"))]
-        s.recover_ended_session_autosaves();
+        let recovered = s.recover_ended_session_autosaves();
         // An unattended script must not stop at a startup dialog.
         if !has_script {
+            // Drawing Recovery first, so the copies are seen (#5064).
+            #[cfg(not(target_arch = "wasm32"))]
+            if recovered && !crate::config::managed() {
+                s.file_jobs.recovery_copies = s.recovered_copies();
+                s.pending.pending_startup_modals.push_back(ModalKind::DrawingRecovery);
+            }
             s.queue_startup_prompts();
         }
         // A plugin that failed to load (often one built for an older OCS)

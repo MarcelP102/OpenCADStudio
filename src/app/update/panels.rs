@@ -103,6 +103,21 @@ impl OpenCADStudio {
                 self.save_config();
                 Task::none()
             }
+            PanelsMsg::ToggleTableCellPanel => {
+                self.panels_shown.show_table_cell_panel ^= true;
+                self.ribbon
+                    .set_table_cell_panel(self.panels_shown.show_table_cell_panel);
+                self.save_config();
+                Task::none()
+            }
+            PanelsMsg::ToggleHatchPanel => {
+                let shown = self.hatch_panel_visible();
+                self.theme.model_space.hatch_dialog_mode = if shown { 0 } else { 2 };
+                self.hatch_ui.hatch_panel_shown = false;
+                self.hatch_ui.hatch_drafts.pattern_picker = None;
+                self.save_config();
+                Task::none()
+            }
             PanelsMsg::ToggleCleanScreen => {
                 self.clean_screen_saved.clean_screen ^= true;
                 self.clean_screen_saved.clean_screen_properties = false;
@@ -600,6 +615,12 @@ impl OpenCADStudio {
                 self.persist_settings_if_changed();
                 Task::none()
             }
+            // Options › Selection › Allow Press and Drag for Lasso (#5061).
+            StatusBarMsg::ToggleLasso => {
+                self.prefs.pick_auto ^= 4;
+                self.persist_settings_if_changed();
+                Task::none()
+            }
             StatusBarMsg::ToggleSelectionFilterPopup => {
                 self.selection_ui.selection_filter_popup_open ^= true;
                 Task::none()
@@ -650,6 +671,7 @@ impl OpenCADStudio {
                     .document
                     .header
                     .linear_unit_format = code;
+                self.tabs[i].scene.unit_format_changed();
                 self.tabs[i].dirty = true;
                 self.tabs[i].scene.bump_geometry();
                 self.refresh_properties();
@@ -794,7 +816,10 @@ impl OpenCADStudio {
                         || self.command_line.has_contextual_suggestions())
                     && self.command_line.autocomplete_prev()
                 {
-                    return Task::none();
+                    // The highlighted name is in the input now (#4695).
+                    return iced::widget::operation::move_cursor_to_end(iced::widget::Id::new(
+                        crate::ui::command_line::CMD_INPUT_ID,
+                    ));
                 }
                 self.command_line.history_prev();
                 iced::widget::operation::move_cursor_to_end(iced::widget::Id::new(
@@ -822,7 +847,10 @@ impl OpenCADStudio {
                         || self.command_line.has_contextual_suggestions())
                     && self.command_line.autocomplete_next()
                 {
-                    return Task::none();
+                    // The highlighted name is in the input now (#4695).
+                    return iced::widget::operation::move_cursor_to_end(iced::widget::Id::new(
+                        crate::ui::command_line::CMD_INPUT_ID,
+                    ));
                 }
                 self.command_line.history_next();
                 iced::widget::operation::move_cursor_to_end(iced::widget::Id::new(
@@ -1041,7 +1069,21 @@ impl OpenCADStudio {
                         let prev = self.active_tab;
                         self.stamp_header_sysvars(prev);
                     }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let cancel_prev =
+                        if idx != self.active_tab && !self.windows.detached_tabs.is_empty() {
+                            self.cancel_active_command_for_window_switch()
+                        } else {
+                            Task::none()
+                        };
                     self.active_tab = idx;
+                    #[cfg(not(target_arch = "wasm32"))]
+                    {
+                        let target_id = self.tabs[idx].id;
+                        if !self.is_tab_detached(target_id) {
+                            self.windows.main_window_tab_id = Some(target_id);
+                        }
+                    }
                     if self.tabs[idx].is_start {
                         self.ribbon.close_dropdown();
                     }
@@ -1090,6 +1132,14 @@ impl OpenCADStudio {
                         crate::scene::text::ttf_glyph::clear_fallback_cache();
                         self.tabs[idx].scene.invalidate_text_geometry_dependencies();
                     }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if let Some(doc_win) = self.doc_window_id(self.tabs[idx].id) {
+                        if self.windows.focused_window != Some(doc_win) {
+                            return Task::batch([cancel_prev, iced::window::gain_focus(doc_win)]);
+                        }
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    return cancel_prev;
                 }
                 Task::none()
             }
@@ -1114,6 +1164,34 @@ impl OpenCADStudio {
                 }
                 self.doc_tabs_ui.hovered_doc_tab = None;
                 Task::none()
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            TabMsg::Detach(tab_id) => self.detach_tab(tab_id, None),
+            #[cfg(not(target_arch = "wasm32"))]
+            TabMsg::Reattach {
+                tab_id,
+                insert_before,
+            } => self.reattach_tab(tab_id, insert_before),
+            #[cfg(not(target_arch = "wasm32"))]
+            TabMsg::TearOut {
+                from_idx,
+                grab_offset,
+            } => {
+                let Some(tab) = self.tabs.get(from_idx) else {
+                    return Task::none();
+                };
+                if tab.is_start {
+                    return Task::none();
+                }
+                let tab_id = tab.id;
+                if self.windows.wayland_toplevel_drag {
+                    return self.start_wayland_tab_tear_out(tab_id, grab_offset);
+                }
+                let at = crate::sys::screen_cursor().map(|p| {
+                    let scale = crate::ui::icons::scale_factor();
+                    iced::Point::new(p.x / scale - grab_offset.x, p.y / scale - grab_offset.y)
+                });
+                self.detach_tab(tab_id, at)
             }
             TabMsg::Close(tab_id) => {
                 if self
@@ -1385,7 +1463,7 @@ impl OpenCADStudio {
                 if self.tabs[i].scene.delete_layout(&name) {
                     self.layout_ui.layout_rename_state = None;
                     self.command_line
-                        .push_output(crate::tf!("Layout \"{name}\" silindi").as_ref());
+                        .push_output(crate::tf!("Layout '{name}' deleted.").as_ref());
                     self.tabs[i].dirty = true;
                 }
                 Task::batch([cancel_task, switch_task])
@@ -1413,6 +1491,12 @@ impl OpenCADStudio {
                 self.layout_ui.layout_rename_state = None;
                 Task::none()
             }
+            LayoutMsg::TemplateLoaded {
+                tab_id,
+                path,
+                pattern,
+                result,
+            } => self.finish_template_layouts(tab_id, &path, &pattern, result),
         }
     }
 }
@@ -1478,6 +1562,14 @@ impl OpenCADStudio {
             RibbonMsg::TextHeightSubmit => {
                 self.ribbon.text_height_editing = false;
                 let i = self.active_tab;
+                // The text shown is rounded to LUPREC: Enter on it keeps the
+                // exact height.
+                let shown = crate::modules::annotate::text_height_label(
+                    &self.tabs[i].scene.session.document.header,
+                );
+                if self.ribbon.text_height == shown {
+                    return Task::none();
+                }
                 // TEXTSIZE is a length in the drawing's unit (`2.5mm`, `=5/2`).
                 match crate::entities::common::parse_typed_length(&self.ribbon.text_height) {
                     Some(height) if height.is_finite() && height > 0.0 => {
@@ -1534,6 +1626,14 @@ impl OpenCADStudio {
                     layer
                 };
                 self.dispatch_command(&format!("TEXTLAYER {value}"))
+            }
+            RibbonMsg::ImageAdjust(adjust, value) => {
+                self.image_tab_slide(adjust, value);
+                Task::none()
+            }
+            RibbonMsg::ImageAdjustDone => {
+                self.image_tab_slide_done();
+                Task::none()
             }
             RibbonMsg::LayerChanged(layer) => self.on_ribbon_layer_changed(layer),
             RibbonMsg::ColorChanged(color) => self.on_ribbon_color_changed(color),
@@ -1742,6 +1842,7 @@ impl OpenCADStudio {
                 } else {
                     current
                 };
+                self.layout_ui.layout_manager_keys.active = false;
                 self.active_modal = Some(super::super::ModalKind::LayoutManager);
                 Task::none()
             }
@@ -1750,6 +1851,7 @@ impl OpenCADStudio {
                 Task::none()
             }
             LayoutManagerMsg::Select(name) => {
+                self.layout_ui.layout_manager_keys.active = true;
                 self.layout_ui.layout_manager_rename_buf = if name == "Model" {
                     String::new()
                 } else {
@@ -1758,7 +1860,12 @@ impl OpenCADStudio {
                 self.layout_ui.layout_manager_selected = name;
                 Task::none()
             }
+            LayoutManagerMsg::ListScrolled(view) => {
+                self.layout_ui.layout_manager_keys.view = Some(view);
+                Task::none()
+            }
             LayoutManagerMsg::RenameBuf(s) => {
+                self.layout_ui.layout_manager_keys.active = false;
                 self.layout_ui.layout_manager_rename_buf = s;
                 Task::none()
             }

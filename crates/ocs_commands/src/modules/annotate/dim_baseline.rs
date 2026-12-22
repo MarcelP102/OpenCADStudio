@@ -411,8 +411,11 @@ impl DimBaselineCommand {
                 leader,
                 is_x,
             } => {
-                let to_dimension = Transform::rotation(-state.style.horizontal_direction);
-                let from_dimension = Transform::rotation(state.style.horizontal_direction);
+                // Group 51 holds minus the angle of the UCS X axis the ordinate
+                // reads along: turn into that UCS, line up, turn back.
+                let ucs_x = -state.style.horizontal_direction;
+                let to_dimension = Transform::rotation(-ucs_x);
+                let from_dimension = Transform::rotation(ucs_x);
                 let feature = Vec2::from(to_dimension.apply_point(point.into()));
                 let source_leader = Vec2::from(to_dimension.apply_point((*leader).into()));
                 let leader = if *is_x {
@@ -487,7 +490,7 @@ impl CadCommand for DimBaselineCommand {
             return crate::tr!(
                 "dim-cmd",
                 "offset-distance",
-                offset = format!("{current:.6}")
+                offset = crate::entities::prompt_values::length(current)
             );
         }
         if self.in_dim {
@@ -1052,3 +1055,11 @@ mod typed_unit_tests {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "dim_baseline_prompt_units_tests.rs"]
+mod dim_baseline_prompt_units_tests;
+
+#[cfg(test)]
+#[path = "dim_baseline_ordinate_ucs_tests.rs"]
+mod dim_baseline_ordinate_ucs_tests;

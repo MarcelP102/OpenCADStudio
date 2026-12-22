@@ -1,4 +1,11 @@
 mod cell_editor;
+mod copied_cells;
+mod grip_limits;
+mod numbered_text;
+mod like;
+pub use copied_cells::CopiedCells;
+pub use grip_limits::keep_grip_off_text;
+pub use like::{insert_columns_like, insert_rows_like, row_like};
 pub use cell_editor::{cell_picture, CellPicture};
 use document::entities::Table;
 use glam::Vec3;
@@ -139,6 +146,16 @@ pub fn table_axes(table: &Table) -> (Vec3, Vec3) {
     let normal = v3(&table.normal).normalize_or(Vec3::Z);
     let down = h.cross(normal).normalize_or(Vec3::NEG_Y);
     (h, down)
+}
+
+/// Whether any cells of the table are merged.
+pub fn has_merged_cells(table: &Table) -> bool {
+    !table.merged_ranges.is_empty()
+        || table
+            .rows
+            .iter()
+            .flat_map(|row| &row.cells)
+            .any(|cell| cell.merge_width > 1 || cell.merge_height > 1)
 }
 
 pub fn merged_owner_and_span(
@@ -338,7 +355,10 @@ pub fn shown_cell_text_height(
     cell: &document::entities::table::TableCell,
     row_height: Option<f64>,
 ) -> Option<f64> {
-    let content = cell.contents.first()?;
+    // An empty cell holds nothing yet: text typed into it takes the height
+    // the style chain gives, so that is the height it shows.
+    let blank = document::entities::table::CellContent::new();
+    let content = cell.contents.first().unwrap_or(&blank);
     let base = || cell_text_height(table, row, column, cell, content, row_height);
     match whole_text_inline_height_code(cell.text_value()) {
         Some((height, false)) => Some(height),
@@ -559,15 +579,30 @@ pub fn resolved_table_margins(
 /// The margin a cell's text keeps from a side that neither the cell nor
 /// its cell style sets: the table's, as the table's stored picture keeps
 /// it, and half the text height only where the table has none.
+///
+/// A table style made for text many times larger (1.524 margins for 4.572
+/// text, on a table whose cells set 0.2) leaves no room in rows and columns
+/// sized for that small text: fitted with it, every row would grow and every
+/// word wrap at the first edit. Beyond twice the text height the margin
+/// follows the text instead, at the third of it a standard style has.
 pub fn side_margin<T>(table_margin: T, text_height: T) -> T
 where
     T: Copy + Default + PartialOrd + From<u8> + std::ops::Div<Output = T>,
 {
-    if table_margin > T::default() {
+    if table_margin / T::from(2) > text_height {
+        text_height / T::from(3)
+    } else if table_margin > T::default() {
         table_margin
     } else {
         text_height / T::from(2)
     }
+}
+
+/// Whether a margin a cell, row, column or table sets for itself can be meant
+/// for its text. One more than ten text heights wide is damaged data (a file
+/// held 146 on 0.2 text); the cell then takes the margin of `side_margin`.
+pub fn margin_in_scale(margin: impl Into<f64>, text_height: impl Into<f64>) -> bool {
+    margin.into() <= 10.0 * text_height.into()
 }
 
 pub fn table_offsets(table: &Table, scale: f32) -> (Vec<f32>, Vec<f32>) {
@@ -2504,27 +2539,47 @@ pub fn tessellate_table(
     let mut text_by_layer: Vec<std::ops::Range<usize>> = Vec::new();
     let mut searchable: Vec<crate::display::wire_model::SearchableTextRun> = Vec::new();
     #[allow(clippy::type_complexity)]
-    let mut borders: HashMap<([u8; 4], u32, u64), ([f32; 4], f32, Vec<[f32; 3]>)> =
+    let mut borders: HashMap<([u8; 4], u32, u64), ([f32; 4], f32, Vec<[f64; 3]>)> =
         HashMap::default();
-    let mut emitted: rustc_hash::FxHashSet<(i32, i32, i32, i32, i32, i32)> =
+    let mut emitted: rustc_hash::FxHashSet<(i64, i64, i64, i64, i64, i64)> =
         rustc_hash::FxHashSet::default();
     let sel_col = WireModel::SELECTED;
+    // Object snaps of the visible cell borders: where they meet, each point
+    // once though up to four cells share it. The middle of one cell's border
+    // is no point of the drawn line, which runs on through its neighbours.
+    let mut border_snaps: Vec<(glam::DVec3, crate::display::wire_model::SnapHint)> = Vec::new();
+    let mut snapped: rustc_hash::FxHashSet<[i64; 3]> = rustc_hash::FxHashSet::default();
+    // The borders are laid out in f64 from the insertion point, so they and
+    // their snaps stay exact far from the origin.
+    let (insertion, across, down) = grip_frame(tab);
+    let flow = if flow_up { -down } else { down };
+    let running = |sizes: &mut dyn Iterator<Item = f64>| -> Vec<f64> {
+        let mut total = 0.0;
+        std::iter::once(0.0)
+            .chain(sizes.map(|size| {
+                total += size * f64::from(anno_scale);
+                total
+            }))
+            .collect()
+    };
+    let column_lines = running(&mut tab.columns.iter().map(|column| column.width));
+    let row_lines = running(&mut tab.rows.iter().map(|row| row.height));
 
     #[allow(clippy::type_complexity)]
     let mut add_edge =
-        |a: Vec3,
-         b: Vec3,
+        |a: glam::DVec3,
+         b: glam::DVec3,
          col: [f32; 4],
          lw: f32,
          linetype: u64,
-         borders: &mut HashMap<([u8; 4], u32, u64), ([f32; 4], f32, Vec<[f32; 3]>)>| {
+         borders: &mut HashMap<([u8; 4], u32, u64), ([f32; 4], f32, Vec<[f64; 3]>)>| {
             let k = (
-                (a.x * 1000.0) as i32,
-                (a.y * 1000.0) as i32,
-                (a.z * 1000.0) as i32,
-                (b.x * 1000.0) as i32,
-                (b.y * 1000.0) as i32,
-                (b.z * 1000.0) as i32,
+                (a.x * 1000.0) as i64,
+                (a.y * 1000.0) as i64,
+                (a.z * 1000.0) as i64,
+                (b.x * 1000.0) as i64,
+                (b.y * 1000.0) as i64,
+                (b.z * 1000.0) as i64,
             );
             let kr = (k.3, k.4, k.5, k.0, k.1, k.2);
             if emitted.contains(&k) || emitted.contains(&kr) {
@@ -2535,10 +2590,10 @@ pub fn tessellate_table(
                 .entry((key4(col), (lw * 100.0) as u32, linetype))
                 .or_insert_with(|| (col, lw, Vec::new()));
             if !entry.2.is_empty() {
-                entry.2.push([f32::NAN; 3]);
+                entry.2.push([f64::NAN; 3]);
             }
-            entry.2.push(rel(a));
-            entry.2.push(rel(b));
+            entry.2.push(a.to_array());
+            entry.2.push(b.to_array());
         };
 
     let normal = v3(&tab.normal).normalize_or(Vec3::Z);
@@ -2761,14 +2816,21 @@ pub fn tessellate_table(
                 };
                 // A double edge is two lines its spacing apart, about the
                 // edge line.
-                let mut draw_edge = |a: Vec3, b: Vec3, which: u8| {
+                let mut draw_edge = |a: glam::DVec3, b: glam::DVec3, which: u8| {
                     let (visible, color, weight, spacing, linetype) = edge(which);
                     if !visible {
                         return;
                     }
+                    for point in [a, b] {
+                        let key = (point * 1.0e4).round().to_array().map(|v| v as i64);
+                        if snapped.insert(key) {
+                            border_snaps
+                                .push((point, crate::display::wire_model::SnapHint::Endpoint));
+                        }
+                    }
                     if spacing > 0.0 {
-                        let along = (b - a).normalize_or(h);
-                        let offset = normal.cross(along) * (spacing * 0.5);
+                        let along = (b - a).normalize_or(across);
+                        let offset = normal.as_dvec3().cross(along) * f64::from(spacing * 0.5);
                         add_edge(
                             a + offset,
                             b + offset,
@@ -2789,10 +2851,21 @@ pub fn tessellate_table(
                         add_edge(a, b, color, weight, linetype, &mut borders);
                     }
                 };
-                draw_edge(tl, tr, 0);
-                draw_edge(tr, br_, 1);
-                draw_edge(bl, br_, 2);
-                draw_edge(tl, bl, 3);
+                // The piece of a broken table the row is drawn in starts off
+                // the insertion point, and its rows off their own lines.
+                let piece = insertion + (origin - v3(&tab.insertion_point)).as_dvec3();
+                let shift = f64::from(row_top - row_offsets[ri]);
+                let corner = |column: usize, row: usize| {
+                    piece
+                        + across * column_lines[column.min(column_lines.len() - 1)]
+                        + flow * (row_lines[row.min(row_lines.len() - 1)] + shift)
+                };
+                let (left, right) = (ci, column_end + 1);
+                let (top, bottom) = (ri, row_end + 1);
+                draw_edge(corner(left, top), corner(right, top), 0);
+                draw_edge(corner(right, top), corner(right, bottom), 1);
+                draw_edge(corner(left, bottom), corner(right, bottom), 2);
+                draw_edge(corner(left, top), corner(left, bottom), 3);
 
                 let value_contents: Vec<_> = cell
                     .contents
@@ -2823,6 +2896,7 @@ pub fn tessellate_table(
                     document::entities::table::CellStylePropertyFlags::MARGIN_LEFT,
                 )
                 .map(|style| style.margin_left as f32 * anno_scale)
+                .filter(|margin| margin_in_scale(*margin, fallback_text_height))
                 .unwrap_or(side_margin(h_margin, fallback_text_height));
                 let fallback_margin_right = style_for_property(
                     tab,
@@ -2832,6 +2906,7 @@ pub fn tessellate_table(
                     document::entities::table::CellStylePropertyFlags::MARGIN_RIGHT,
                 )
                 .map(|style| style.margin_right as f32 * anno_scale)
+                .filter(|margin| margin_in_scale(*margin, fallback_text_height))
                 .unwrap_or(side_margin(h_margin, fallback_text_height));
                 let fallback_margin_top = style_for_property(
                     tab,
@@ -2841,6 +2916,7 @@ pub fn tessellate_table(
                     document::entities::table::CellStylePropertyFlags::MARGIN_TOP,
                 )
                 .map(|style| style.margin_top as f32 * anno_scale)
+                .filter(|margin| margin_in_scale(*margin, fallback_text_height))
                 .unwrap_or(side_margin(v_margin, fallback_text_height));
                 let fallback_margin_bottom = style_for_property(
                     tab,
@@ -2850,6 +2926,7 @@ pub fn tessellate_table(
                     document::entities::table::CellStylePropertyFlags::MARGIN_BOTTOM,
                 )
                 .map(|style| style.margin_bottom as f32 * anno_scale)
+                .filter(|margin| margin_in_scale(*margin, fallback_text_height))
                 .unwrap_or(side_margin(v_margin, fallback_text_height));
                 let fallback_layout = style_for_property(
                     tab,
@@ -2952,7 +3029,7 @@ pub fn tessellate_table(
                         document::entities::table::CellStylePropertyFlags::MARGIN_LEFT,
                     )
                     .map(|style| style.margin_left as f32 * anno_scale)
-                    .filter(|margin| *margin > 1e-6)
+                    .filter(|margin| *margin > 1e-6 && margin_in_scale(*margin, cell_h))
                     .unwrap_or_else(|| side_margin(h_margin, cell_h));
                     let margin_right = style_for_property(
                         tab,
@@ -2962,7 +3039,7 @@ pub fn tessellate_table(
                         document::entities::table::CellStylePropertyFlags::MARGIN_RIGHT,
                     )
                     .map(|style| style.margin_right as f32 * anno_scale)
-                    .filter(|margin| *margin > 1e-6)
+                    .filter(|margin| *margin > 1e-6 && margin_in_scale(*margin, cell_h))
                     .unwrap_or_else(|| side_margin(h_margin, cell_h));
                     let margin_top = style_for_property(
                         tab,
@@ -2972,7 +3049,7 @@ pub fn tessellate_table(
                         document::entities::table::CellStylePropertyFlags::MARGIN_TOP,
                     )
                     .map(|style| style.margin_top as f32 * anno_scale)
-                    .filter(|margin| *margin > 1e-6)
+                    .filter(|margin| *margin > 1e-6 && margin_in_scale(*margin, cell_h))
                     .unwrap_or_else(|| side_margin(v_margin, cell_h));
                     let margin_bottom = style_for_property(
                         tab,
@@ -2982,7 +3059,7 @@ pub fn tessellate_table(
                         document::entities::table::CellStylePropertyFlags::MARGIN_BOTTOM,
                     )
                     .map(|style| style.margin_bottom as f32 * anno_scale)
-                    .filter(|margin| *margin > 1e-6)
+                    .filter(|margin| *margin > 1e-6 && margin_in_scale(*margin, cell_h))
                     .unwrap_or_else(|| side_margin(v_margin, cell_h));
                     let style_handle = cell_text_style_or_standard(
                         document,
@@ -3160,13 +3237,13 @@ pub fn tessellate_table(
                                             continue;
                                         }
                                         if !entry.2.is_empty() {
-                                            entry.2.push([f32::NAN; 3]);
+                                            entry.2.push([f64::NAN; 3]);
                                         }
                                         for &[x, y] in s {
                                             entry.2.push([
-                                                stroke.origin[0] as f32 + x,
-                                                stroke.origin[1] as f32 + y,
-                                                to.z as f32,
+                                                stroke.origin[0] as f64 + x as f64,
+                                                stroke.origin[1] as f64 + y as f64,
+                                                to.z as f64,
                                             ]);
                                         }
                                     }
@@ -3221,51 +3298,27 @@ pub fn tessellate_table(
         }
     }
 
-    let name = tab.common.handle.value().to_string();
+    let name = crate::display::wire_model::WireName::from_handle(tab.common.handle);
     let mk =
         |color: [f32; 4], points: Vec<[f32; 3]>, fill_tris: Vec<[f32; 3]>, lw: f32| -> WireModel {
             WireModel {
-                bg_adapt: None,
-                point_marker: None,
-                world_width: 0.0,
-                depth_override: None,
-                display_visible: true,
-                snap_only: false,
-                plot_visible: true,
-                fill_is_3d: false,
-                fill_is_2d_solid: false,
-                solid_normal: None,
-                render_instance: None,
-                dash_from_start: false,
-                name: name.clone().into(),
+                name: name.clone(),
                 color,
                 selected,
-                pattern_length: 0.0,
-                pattern: [0.0; 8],
                 line_weight_px: lw,
-                aci: 0,
-                aabb: WireModel::UNBOUNDED_AABB,
-                plinegen: true,
                 geom: std::sync::Arc::new(crate::display::wire_model::WireGeom {
-                    taper_widths: Vec::new(),
-                    pattern_stations: Vec::new(),
-                    text_verts: Vec::new(),
-                    points,
-                    points_low: Default::default(),
-                    snap_pts: vec![],
-                    tangent_geoms: vec![],
-                    key_vertices: vec![],
+                    points: points.into(),
                     // fill_tris_low intentionally empty: this fill renders on the
                     // top-level path, where consumers (face3d_gpu, xclip) treat a
                     // short low half as all-zero, so it draws at f32 precision
                     // (sub-metre error at UTM scale) — not a crash. Follow-up:
                     // double-single-split via points_to_ds to match emit_wire.
-                    surfaces: crate::display::wire_model::WireSurfaces {
+                    extras: crate::display::wire_model::WireExtras {
                         fill_tris,
                         ..Default::default()
                     }
                     .into_optional(),
-                    ..crate::display::wire_model::WireGeom::default()
+                    ..Default::default()
                 }),
                 ..Default::default()
             }
@@ -3285,15 +3338,25 @@ pub fn tessellate_table(
     }
     for ((_, _, linetype), (color, lw, pts)) in borders {
         if !pts.is_empty() {
-            let mut wire = mk(color, pts, vec![], lw);
+            let mut high = Vec::with_capacity(pts.len());
+            let mut low = Vec::with_capacity(pts.len());
+            for point in pts {
+                let split = point.map(WireModel::split_ds);
+                high.push(split.map(|(high, _)| high));
+                low.push(split.map(|(_, low)| if low.is_nan() { 0.0 } else { low }));
+            }
+            let mut wire = mk(color, high, vec![], lw);
+            wire.geom_mut().points_low = low.into();
+            if !border_snaps.is_empty() {
+                wire.set_snap_pts(std::mem::take(&mut border_snaps));
+            }
             if let Some(line_type) = line_types.iter().find(|lt| lt.handle.value() == linetype) {
                 let (length, pattern) = crate::display::linetype_style::resolve_pattern(
                     line_types,
                     &line_type.name,
                     document.header.linetype_scale as f32,
                 );
-                wire.pattern_length = length;
-                wire.pattern = pattern;
+                wire.set_dash_pattern(length, pattern);
             }
             out.push(wire);
         }
@@ -3313,9 +3376,13 @@ pub fn tessellate_table(
         }
         let mut w = mk(entity_color, vec![], vec![], line_weight_px);
         w.aabb = [nx as f32, ny as f32, xx as f32, xy as f32];
-        w.text_verts = text_verts;
-        w.text_by_layer = text_by_layer;
-        w.searchable_text = searchable;
+        w.geom_mut().extras = crate::display::wire_model::WireExtras {
+            text_verts,
+            text_by_layer,
+            searchable_text: searchable,
+            ..Default::default()
+        }
+        .into_optional();
         out.push(w);
     }
     out
@@ -4933,6 +5000,8 @@ impl PropertyEditable for Table {
                 self.horizontal_direction.x = radians.cos();
                 self.horizontal_direction.y = radians.sin();
                 self.horizontal_direction.z = 0.0;
+                // The picture block holds the table turned to its direction.
+                self.block_record_handle = None;
             }
             "tbl_rows" => {
                 let requested = number.round().max(1.0) as usize;
@@ -4943,8 +5012,13 @@ impl PropertyEditable for Table {
                 // exact — `grow_to` is never above `requested`, so the
                 // two loops cannot fight.
                 let grow_to = requested.min(MAX_TABLE_CELLS / self.columns.len().max(1));
-                while self.rows.len() < grow_to {
-                    self.add_row();
+                let rows = self.rows.len();
+                if rows == 0 {
+                    while self.rows.len() < grow_to {
+                        self.add_row();
+                    }
+                } else if grow_to > rows {
+                    insert_rows_like(self, rows - 1, rows, grow_to - rows);
                 }
                 while self.rows.len() > requested {
                     self.remove_row(self.rows.len() - 1);
@@ -4954,13 +5028,13 @@ impl PropertyEditable for Table {
             "tbl_cols" => {
                 let requested = number.round().max(1.0) as usize;
                 let grow_to = requested.min(MAX_TABLE_CELLS / self.rows.len().max(1));
-                let width = self
-                    .columns
-                    .last()
-                    .map(|column| column.width)
-                    .unwrap_or(2.0);
-                while self.columns.len() < grow_to {
-                    self.add_column(width);
+                let columns = self.columns.len();
+                if columns == 0 {
+                    while self.columns.len() < grow_to {
+                        self.add_column(2.0);
+                    }
+                } else if grow_to > columns {
+                    insert_columns_like(self, columns - 1, columns, grow_to - columns);
                 }
                 while self.columns.len() > requested {
                     self.remove_column(self.columns.len() - 1);
@@ -5194,6 +5268,7 @@ pub mod scaling;
 
 impl Transformable for Table {
     fn apply_transform(&mut self, t: &EntityTransform) {
+        let direction = self.horizontal_direction;
         scaling::prepare_unstyled(self, t);
         transform::apply_standard_entity_transform(self, t, |entity, p1, p2| {
             transform::reflect_xy_point(
@@ -5210,6 +5285,15 @@ impl Transformable for Table {
             entity.horizontal_direction.y = tip_y - entity.insertion_point.y;
         });
         scaling::finish(self, t);
+        // The picture block holds the table turned to its direction, so a
+        // turned table lets go of it and is drawn again from its cells; the
+        // picture is written anew along the new direction.
+        let turned = |a: &document::types::Vector3| a.y.atan2(a.x);
+        let tau = std::f64::consts::TAU;
+        let delta = (turned(&self.horizontal_direction) - turned(&direction)).rem_euclid(tau);
+        if delta.min(tau - delta) > 1e-9 {
+            self.block_record_handle = None;
+        }
     }
 }
 
@@ -5736,6 +5820,37 @@ mod tests {
         );
     }
 
+    /// Two numbered texts dragged on count on, each way and across columns;
+    /// equal texts repeat, whatever numbers they hold.
+    #[test]
+    fn fill_grip_continues_numbered_texts() {
+        let mut table = Table::new(document::types::Vector3::new(0.0, 0.0, 0.0), 2, 6);
+        for (row, column, text) in [
+            (0, 2, "Pump 3"),
+            (0, 3, "Pump 4"),
+            (1, 2, "X200-M2"),
+            (1, 3, "X200-M2"),
+        ] {
+            table.set_cell_text(row, column, text);
+        }
+        let (origin, horizontal, down) = grip_frame(&table);
+        let centre = |column: usize| {
+            let x: f64 = table.columns.iter().take(column).map(|c| c.width).sum::<f64>()
+                + table.columns[column].width / 2.0;
+            origin + horizontal * x + down * (table.rows[0].height / 2.0)
+        };
+        let row = |t: &Table, r: usize| -> Vec<String> {
+            (0..6).map(|c| t.cell(r, c).unwrap().text_value().to_string()).collect()
+        };
+        let mut right = table.clone();
+        apply_cell_grip(&mut right, (0, 2, 1, 3), CELL_GRIP_FILL, centre(5));
+        assert_eq!(row(&right, 0)[2..], ["Pump 3", "Pump 4", "Pump 5", "Pump 6"]);
+        assert_eq!(row(&right, 1)[2..], ["X200-M2"; 4]);
+        let mut left = table.clone();
+        apply_cell_grip(&mut left, (0, 2, 1, 3), CELL_GRIP_FILL, centre(0));
+        assert_eq!(row(&left, 0)[..4], ["Pump 1", "Pump 2", "Pump 3", "Pump 4"]);
+    }
+
     /// A row that names the data cell style is a data row wherever it is.
     /// Drawn from its cells, the first and second rows of a table of data
     /// rows take the data text height, as the rows below them do — also
@@ -5863,6 +5978,98 @@ mod tests {
         );
     }
 
+    /// A table turned a quarter (direction +Y) as files save it: its picture
+    /// block already holds the table turned, relative to the insertion point
+    /// (the top edge runs up from it, the cell text reads along +Y). The
+    /// picture is drawn there unturned, not turned a second time, and the
+    /// cell editor still finds the cell's drawn text in it. (#4453)
+    #[test]
+    fn a_turned_tables_picture_is_drawn_as_saved() {
+        use document::types::Vector3;
+        let mut document = document::Document::new();
+        let mut text = document::MText::new();
+        text.value = "A".into();
+        text.height = 0.5;
+        // Laid out along +X it would be at (3, -1); turned a quarter, (1, 3).
+        text.insertion_point = Vector3::new(1.0, 3.0, 0.0);
+        text.rotation = std::f64::consts::FRAC_PI_2;
+        let top = document::entities::Line::from_points(Vector3::ZERO, Vector3::new(0.0, 6.0, 0.0));
+        crate::entities::doc_edit::define_block_raw_doc(
+            &mut document,
+            "*T1",
+            Vector3::ZERO,
+            &[
+                document::EntityType::MText(Box::new(text)),
+                document::EntityType::Line(top),
+            ],
+        );
+        let record = document.block_records.get("*T1").expect("the picture block");
+        let (record_handle, text_handle) = (record.handle, record.entity_handles[0]);
+        let mut table = Table::new(Vector3::new(40.0, 0.0, 0.0), 1, 1);
+        table.horizontal_direction = Vector3::new(0.0, 1.0, 0.0);
+        table.columns[0].width = 6.0;
+        table.rows[0].height = 2.0;
+        table.set_cell_text(0, 0, "A");
+        table.block_name = "*T1".into();
+        table.block_record_handle = Some(record_handle);
+
+        let picture = crate::entities::block_ref::entity_render_block_uses(
+            &document,
+            &document::EntityType::Table(Box::new(table.clone())),
+            1.0,
+        )
+        .into_iter()
+        .find(|u| u.active && u.role == crate::entities::block_ref::BlockRole::TablePicture)
+        .expect("the table draws its picture");
+        let transform = crate::entities::block_ref::insert_transform(&document, &picture.insert);
+        let end = transform.apply(Vector3::new(0.0, 6.0, 0.0));
+        assert!(
+            (end.x - 40.0).abs() < 1e-9 && (end.y - 6.0).abs() < 1e-9,
+            "the top edge ends at (40, 6), up from the insertion point, not at ({}, {})",
+            end.x,
+            end.y
+        );
+        let cell = cell_picture(&document, &table, 0, 0).expect("the cell has a picture");
+        assert_eq!(cell.members, [text_handle], "the cell's drawn text is found");
+    }
+
+    /// The picture holds the table turned to its direction: turning the table
+    /// lets go of it (drawn again from the cells, and written anew along the
+    /// new direction), moving it keeps the picture.
+    #[test]
+    fn turning_a_table_lets_go_of_its_picture_and_moving_keeps_it() {
+        use document::types::Vector3;
+        let turned_or_moved = |transform: &EntityTransform| {
+            let mut table = Table::new(Vector3::ZERO, 1, 1);
+            table.block_name = "*T1".into();
+            table.block_record_handle = Some(document::Handle::new(0x40));
+            table.apply_transform(transform);
+            table.block_record_handle
+        };
+        assert!(
+            turned_or_moved(&EntityTransform::Translate(DVec3::new(5.0, 2.0, 0.0))).is_some(),
+            "a moved table keeps its picture"
+        );
+        assert!(
+            turned_or_moved(&EntityTransform::Rotate {
+                center: DVec3::ZERO,
+                axis: DVec3::Z,
+                angle_rad: std::f64::consts::FRAC_PI_2,
+            })
+            .is_none(),
+            "a turned table lets go of its picture"
+        );
+        assert!(
+            turned_or_moved(&EntityTransform::Rotate {
+                center: DVec3::ZERO,
+                axis: DVec3::Z,
+                angle_rad: std::f64::consts::TAU,
+            })
+            .is_some(),
+            "a full turn leaves it as it was"
+        );
+    }
+
     /// Text wraps between the margins it is placed against: a long
     /// left-aligned line ends inside the cell, not past the
     /// cell's edge (with no table margin the text sits half its height in).
@@ -5894,6 +6101,77 @@ mod tests {
             text.aabb[2]
         );
         assert!(text.aabb[0] >= 0.0, "text starts at {}", text.aabb[0]);
+    }
+
+    /// The borders a cell shows snap where they meet, never at the middle of a
+    /// cell; the edges a merge or a hidden border leaves out do not snap. Far
+    /// from the origin the points stay exact.
+    #[test]
+    fn visible_cell_borders_snap_at_their_corners_only() {
+        use crate::display::wire_model::SnapHint;
+        let document = document::Document::new();
+        let at = document::types::Vector3::new(500_000.123, 300_000.456, 0.0);
+        let mut table = Table::new(at, 2, 2);
+        for column in &mut table.columns {
+            column.width = 4.0;
+        }
+        for row in &mut table.rows {
+            row.height = 1.0;
+        }
+        let snaps = |table: &Table| -> Vec<(glam::DVec3, bool)> {
+            tessellate_table(table, &document, false, [1.0; 4], 1.0, 1.0, true)
+                .iter()
+                .flat_map(|wire| wire.iter_snap_points().collect::<Vec<_>>())
+                .filter_map(|(point, hint)| match hint {
+                    SnapHint::Endpoint => Some((point, false)),
+                    SnapHint::Midpoint => Some((point, true)),
+                    _ => None,
+                })
+                .collect()
+        };
+        let has = |found: &[(glam::DVec3, bool)], x: f64, y: f64, middle: bool| {
+            let want = glam::DVec3::new(at.x + x, at.y - y, 0.0);
+            found
+                .iter()
+                .any(|(point, m)| *m == middle && point.distance(want) < 1e-6)
+        };
+        let grid = snaps(&table);
+        assert_eq!(grid.len(), 9, "nine corners and no middles: {grid:?}");
+        assert!(has(&grid, 4.0, 1.0, false), "the inner corner");
+        assert!(has(&grid, 8.0, 2.0, false), "the last corner");
+
+        // The line between the top two cells hidden from both sides.
+        use document::entities::table::CellEdgeFlags as E;
+        let mut hidden = table.clone();
+        for (column, edge) in [(0, E::RIGHT), (1, E::LEFT)] {
+            let cell = hidden.cell_mut(0, column).unwrap();
+            let style = cell.style.get_or_insert_with(Default::default);
+            style.applied_border_edges.insert(edge);
+            if edge == E::RIGHT {
+                style.right_border.invisible = true;
+            } else {
+                style.left_border.invisible = true;
+            }
+        }
+        let hidden = snaps(&hidden);
+        assert!(has(&hidden, 4.0, 1.0, false), "the line below still ends here");
+
+        // The top row merged: its inner line is gone, the edge is one line.
+        table.merge_cells(document::entities::table::CellRange::new(0, 0, 0, 1));
+        let merged = snaps(&table);
+        assert!(!has(&merged, 4.0, 0.0, false), "no corner inside a merge");
+        assert!(has(&merged, 4.0, 1.0, false), "the line below starts here");
+    }
+
+    /// An empty cell shows the height text typed into it will have: the
+    /// table style's, not a fixed one.
+    #[test]
+    fn an_empty_cell_shows_the_text_height_of_its_style() {
+        let table = Table::new(document::types::Vector3::ZERO, 3, 2);
+        let cell = table.cell(2, 1).unwrap();
+        assert!(cell.contents.is_empty(), "a new cell has no content");
+        let shown = panel_cell_text_height(&table, &table.rows[2], 1, cell, Some(4.572));
+        assert_eq!(shown, 4.572);
     }
 
     /// A row fitted to wrapped text holds every line: the last line ends
@@ -7540,14 +7818,12 @@ pub fn fill_span(
     }
 }
 
-/// Fill target cells from source cells: numeric values continue their series
-/// (a single number counts up by one), anything else — text that reads as a
-/// number too — repeats; the source cell formatting goes along. Locked
-/// targets keep their content.
-/// Fills `targets` from `sources`: numbers continue their series, a formula
-/// is copied with its references moved by the distance between the source
-/// and the target cell, anything else is copied as it shows. Each target
-/// filled from a field cell goes into `pairs`.
+/// Fills `targets` from `sources`: numbers continue their series (a single
+/// number counts up by one), texts that differ only in one number that goes
+/// up or down evenly continue it, a formula is copied with its references
+/// moved by the distance between the source and the target cell, anything
+/// else repeats. The source cell formatting goes along; locked targets keep
+/// their content. Each target filled from a field cell goes into `pairs`.
 fn fill_series(
     table: &mut Table,
     sources: &[(usize, usize)],
@@ -7603,6 +7879,12 @@ fn fill_series(
         })
         .max()
         .unwrap_or(0);
+    let numbered = if numbers.is_none() && !any_formula && !cells.iter().any(has_field) {
+        let texts: Vec<&str> = cells.iter().map(|cell| cell.text_value()).collect();
+        numbered_text::NumberedText::read(&texts)
+    } else {
+        None
+    };
     for (index, &(row, column)) in targets.iter().enumerate() {
         let source = &cells[index % cells.len()];
         let origin = origins[index % cells.len()];
@@ -7619,7 +7901,10 @@ fn fill_series(
                 let value = values[values.len() - 1] + step * (index as f64 + 1.0);
                 format!("{value:.decimals$}")
             }
-            _ => source.text_value().to_string(),
+            _ => numbered
+                .as_ref()
+                .and_then(|series| series.text(index + 1))
+                .unwrap_or_else(|| source.text_value().to_string()),
         };
         let Some(target) = table.cell_mut(row, column) else {
             continue;
@@ -8315,17 +8600,25 @@ struct CellTextExtent {
     /// Top and bottom margins the text is drawn between (half the text
     /// height where none is set), which a row is fitted with.
     drawn_margins: [f64; 2],
+    /// Left and right margins the text is drawn between.
+    side_margins: [f64; 2],
+    /// The height of the text itself, and whether the cell shows none.
+    text_height: f64,
+    empty: bool,
 }
 
 /// Lays out the text of every text cell in its wrapped width. A cell
 /// whose text content is empty has no ink: no width, one text height.
 /// With `blank_cells`, a cell without any content counts as such an empty
 /// one (row fitting); without, it is left out (stored cell geometry).
+/// With `words`, every word takes a line of its own, so the ink is as wide
+/// as the longest word.
 // ponytail: lays out every text cell; cache per cell if large tables slow edits.
 fn cell_text_extents(
     table: &Table,
     document: &document::Document,
     blank_cells: bool,
+    words: bool,
 ) -> Vec<CellTextExtent> {
     let blank = document::entities::table::CellContent::new();
     use document::entities::table::CellStylePropertyFlags as P;
@@ -8340,10 +8633,17 @@ fn cell_text_extents(
     let header_suppressed = resolved_header_suppressed(table, table_style);
     let (h_margin, v_margin) = resolved_table_margins(table, table_style);
     let fonts = table_style_fonts(document);
+    let merged = has_merged_cells(table);
     let mut extents = Vec::new();
     for (ri, row) in table.rows.iter().enumerate() {
         for (ci, cell) in row.cells.iter().enumerate() {
-            let Some((r0, c0, r1, c1)) = merged_owner_and_span(table, ri, ci) else {
+            // Looking up a merged cell goes through the whole table.
+            let span = if merged {
+                merged_owner_and_span(table, ri, ci)
+            } else {
+                Some((ri, ci, ri, ci))
+            };
+            let Some((r0, c0, r1, c1)) = span else {
                 continue;
             };
             if r0 != ri || c0 != ci {
@@ -8397,7 +8697,12 @@ fn cell_text_extents(
                         P::MARGIN_TOP => style.margin_top,
                         _ => style.margin_bottom,
                     })
-                    .unwrap_or(fallback)
+                    .filter(|margin| margin_in_scale(*margin, height))
+                    .unwrap_or(if fallback > 0.0 {
+                        side_margin(fallback, height)
+                    } else {
+                        fallback
+                    })
             };
             // The side margins the text is drawn between: the cell's own,
             // else the table's (half the text height when it has none).
@@ -8407,7 +8712,7 @@ fn cell_text_extents(
                         P::MARGIN_LEFT => style.margin_left,
                         _ => style.margin_right,
                     })
-                    .filter(|margin| *margin > 1e-6)
+                    .filter(|margin| *margin > 1e-6 && margin_in_scale(*margin, height))
                     .unwrap_or(side_margin(h_margin, height))
             };
             let width: f64 = table.columns[ci..=c1.min(table.columns.len() - 1)]
@@ -8416,6 +8721,8 @@ fn cell_text_extents(
                 .sum::<f64>()
                 - side(P::MARGIN_LEFT)
                 - side(P::MARGIN_RIGHT);
+            // A box just too wide to count as none: one word to a line.
+            let width = if words { 0.11 * height } else { width };
             let layout = layout_mtext(&MTextRenderOpts {
                 layer_color: None,
                 columns: Default::default(),
@@ -8432,9 +8739,17 @@ fn cell_text_extents(
                 rectangle_height: 0.0,
                 vertical_text: false,
                 want_glyph_boxes: false,
-                break_long_words: true,
+                break_long_words: !words,
             });
             let lines = layout.line_count.max(1) as f64;
+            // First baseline to last, as the lines are drawn: a line whose ink
+            // rises above its capitals (an accent, a round C) sits lower by
+            // that much, which adds up over many lines.
+            let drop = match (layout.line_baselines.first(), layout.line_baselines.last()) {
+                (Some(first), Some(last)) => f64::from(first - last),
+                _ => 0.0,
+            }
+            .max((lines - 1.0) * layout.line_height as f64);
             let (mut low, mut high) = ([f64::MAX; 2], [f64::MIN; 2]);
             for run in &layout.strokes {
                 for point in run.strokes.iter().flatten().chain(&run.fill_tris) {
@@ -8449,7 +8764,7 @@ fn cell_text_extents(
             // bearing: Arial A, j) is not counted (measured: ABC 4130 units).
             // Upright, the box spans at least the lines' text height, from
             // the first line's top to the last baseline (txt "x": 4.5).
-            let lines_height = height + (lines - 1.0) * layout.line_height as f64;
+            let lines_height = height + drop;
             let ink = if low[0] <= high[0] && !text.trim().is_empty() {
                 [
                     high[0] - low[0].max(0.0),
@@ -8463,14 +8778,17 @@ fn cell_text_extents(
                 column: ci,
                 last_row: r1,
                 last_column: c1,
-                height: height + (lines - 1.0) * layout.line_height as f64,
+                height: height + drop,
                 ink,
+                text_height: height,
+                empty: text.trim().is_empty(),
                 margins: [
                     margin(P::MARGIN_LEFT, h_margin),
                     margin(P::MARGIN_RIGHT, h_margin),
                     margin(P::MARGIN_TOP, v_margin),
                     margin(P::MARGIN_BOTTOM, v_margin),
                 ],
+                side_margins: [side(P::MARGIN_LEFT), side(P::MARGIN_RIGHT)],
                 drawn_margins: [P::MARGIN_TOP, P::MARGIN_BOTTOM].map(|property| {
                     let set = margin(property, 0.0);
                     if set > 1e-6 {
@@ -8493,13 +8811,123 @@ fn fitted_row_heights(table: &Table, document: &document::Document) -> Vec<f64> 
     let mut needed = vec![0.0f64; table.rows.len()];
     // A cell without content counts as one blank line, so an empty row
     // keeps the height of a line and its margins.
-    for extent in cell_text_extents(table, document, true) {
+    let extents = cell_text_extents(table, document, true, false);
+    // Its line is no higher than the text the table does show: the style's
+    // own height can be many times that.
+    let largest = extents
+        .iter()
+        .filter(|extent| !extent.empty)
+        .map(|extent| extent.text_height)
+        .reduce(f64::max);
+    for extent in extents {
         if extent.last_row == extent.row {
-            let need = extent.height + extent.drawn_margins[0] + extent.drawn_margins[1];
+            let shown = largest.filter(|_| extent.empty).unwrap_or(f64::MAX);
+            let need = if extent.height > shown {
+                shown + 2.0 * side_margin(0.0, shown).min(extent.drawn_margins[0])
+            } else {
+                extent.height + extent.drawn_margins[0] + extent.drawn_margins[1]
+            };
             needed[extent.row] = needed[extent.row].max(need);
         }
     }
     needed
+}
+
+/// Text heights a table lost: its cells set none, so they take the table
+/// style's, which is higher than their row, while the table's stored picture
+/// shows text that fits. The first edit drops the picture and redraws the
+/// table at the style's height, so such cells take the height their picture
+/// shows (by their text, else the picture's most common one). Run when a
+/// drawing is opened.
+pub fn restore_table_text_heights(document: &mut document::Document) {
+    use document::entities::table::CellStylePropertyFlags as P;
+    use document::EntityType;
+    let mut restored = Vec::new();
+    for entity in document.entities() {
+        let EntityType::Table(table) = entity else {
+            continue;
+        };
+        let Some(record) = table
+            .block_record_handle
+            .and_then(|handle| document.block_records.iter().find(|r| r.handle == handle))
+        else {
+            continue;
+        };
+        let style = table
+            .table_style_handle
+            .and_then(|handle| match document.objects.get(&handle) {
+                Some(document::objects::ObjectType::TableStyle(style)) => Some(&**style),
+                _ => None,
+            });
+        let Some(style) = style else { continue };
+        let title = resolved_title_suppressed(table, Some(style));
+        let header = resolved_header_suppressed(table, Some(style));
+        let mut lost = Vec::new();
+        for (ri, row) in table.rows.iter().enumerate() {
+            for (ci, cell) in row.cells.iter().enumerate() {
+                let blank = document::entities::table::CellContent::new();
+                let content = cell.contents.first().unwrap_or(&blank);
+                if content.block_handle.is_some()
+                    || (content.sets(P::TEXT_HEIGHT) && content.text_height > 1e-6)
+                    || style_for_property(table, row, ci, cell, P::TEXT_HEIGHT)
+                        .is_some_and(|style| style.text_height > 1e-6)
+                {
+                    continue;
+                }
+                let inherited = match cell_role_kind(table, title, header, ri, ci) {
+                    0 => style.title_row_style.text_height,
+                    1 => style.header_row_style.text_height,
+                    _ => style.data_row_style.text_height,
+                };
+                if inherited > row.height {
+                    lost.push((ri, ci));
+                }
+            }
+        }
+        if lost.is_empty() {
+            continue;
+        }
+        let shown: Vec<(&str, f64)> = record
+            .entity_handles
+            .iter()
+            .filter_map(|handle| match document.get_entity(*handle) {
+                Some(EntityType::MText(text)) => Some((text.value.as_str(), text.height)),
+                Some(EntityType::Text(text)) => Some((text.value.as_str(), text.height)),
+                _ => None,
+            })
+            .filter(|(_, height)| *height > 1e-6)
+            .collect();
+        let Some(common) = shown
+            .iter()
+            .map(|(_, height)| *height)
+            .max_by_key(|h| shown.iter().filter(|(_, o)| (o - h).abs() < 1e-9).count())
+        else {
+            continue;
+        };
+        let mut next = (**table).clone();
+        let mut changed = false;
+        for (ri, ci) in lost {
+            let text = table.rows[ri].cells[ci].text_value();
+            let height = shown
+                .iter()
+                .find(|(value, _)| !text.is_empty() && *value == text)
+                .map_or(common, |(_, height)| *height);
+            if height <= table.rows[ri].height {
+                let style = next.rows[ri].cells[ci].style.get_or_insert_with(Default::default);
+                style.text_height = height;
+                style.property_flags.insert(P::TEXT_HEIGHT);
+                changed = true;
+            }
+        }
+        if changed {
+            restored.push((table.common.handle, next));
+        }
+    }
+    for (handle, next) in restored {
+        if let Some(EntityType::Table(table)) = document.get_entity_mut(handle) {
+            **table = next;
+        }
+    }
 }
 
 /// Stores where each cell's content sits, as a DXF file keeps it beside
@@ -8527,7 +8955,7 @@ pub fn store_cell_geometry(
     let title_suppressed = resolved_title_suppressed(table, (table_style.as_ref()).map(|b| &**b));
     let header_suppressed = resolved_header_suppressed(table, (table_style.as_ref()).map(|b| &**b));
     let mut placed = Vec::new();
-    for extent in cell_text_extents(table, document, false) {
+    for extent in cell_text_extents(table, document, false, false) {
         let row = &table.rows[extent.row];
         let cell = &row.cells[extent.column];
         let role = table_style.as_ref().map(|ts| {

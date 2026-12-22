@@ -579,15 +579,24 @@ fn label<'a>(value: String) -> Element<'a, Message> {
 
 // ── Manager ─────────────────────────────────────────────────────────────────
 
-/// The style list, annotative styles marked, and the list filter below.
-fn style_list_pane<'a>(v: &View<'a>) -> Element<'a, Message> {
-    let listed: Vec<&(String, bool)> = v
-        .styles
+/// The styles that the list shows, in its order: all of them, or only the
+/// ones in use.
+pub fn listed<'v>(
+    styles: &'v [(String, bool)],
+    in_use: &[String],
+    in_use_only: bool,
+) -> Vec<&'v (String, bool)> {
+    styles
         .iter()
         .filter(|(name, _)| {
-            !v.dialog.in_use_only || v.in_use.iter().any(|used| used.eq_ignore_ascii_case(name))
+            !in_use_only || in_use.iter().any(|used| used.eq_ignore_ascii_case(name))
         })
-        .collect();
+        .collect()
+}
+
+/// The style list, annotative styles marked, and the list filter below.
+fn style_list_pane<'a>(v: &View<'a>) -> Element<'a, Message> {
+    let listed = listed(&v.styles, &v.in_use, v.dialog.in_use_only);
     let rows: Vec<Element<'a, Message>> = listed
         .iter()
         .map(|(name, annotative)| {
@@ -621,7 +630,11 @@ fn style_list_pane<'a>(v: &View<'a>) -> Element<'a, Message> {
                 .into()
         })
         .collect();
-    let list = container(scrollable(column(rows).spacing(1)).height(Fill))
+    let list = crate::ui::style::style_manager::keyed_list(
+        scrollable(column(rows).spacing(1)).height(Fill),
+        crate::ui::messages::ModalKind::MLeaderStyle,
+    );
+    let list = container(list)
         .style(|theme: &Theme| {
             let palette = theme.palette();
             container::Style {
@@ -752,6 +765,7 @@ fn editor_window<'a>(v: &View<'a>, sizing: crate::ui::modal::ModalSizing) -> Ele
         list: Some(style_list_pane(v)),
         extra_actions: Vec::new(),
         list_title: None,
+        count_label: None,
         editor,
     })
 }
@@ -1441,6 +1455,69 @@ fn checked<'a>(
     field: &str,
 ) -> Element<'a, Message> {
     crate::ui::style::panel_look::number_checked(input, value, field_kind(field), input_style)
+}
+
+#[test]
+fn text_height_keeps_focus_when_a_number_warning_appears_and_clears() {
+    use iced_test::core::{renderer::Headless, shell, widget::operation::focusable, window};
+    use iced_test::runtime::user_interface::{Cache, UserInterface};
+    use iced_test::simulator::{press_key, typewrite};
+
+    let _guard = crate::ui::headless_ui_lock();
+    let mut renderer = iced::futures::executor::block_on(iced::Renderer::new(
+        Default::default(),
+        Some("tiny-skia"),
+    ))
+    .expect("headless renderer");
+    let mut dialog = MleaderStyleDialog::default();
+    let mut cache = Cache::default();
+    // Focus once. Type .05, then make and correct a genuine error and
+    // continue typing. Rebuild the dialog field after every edit.
+    for (key, expected) in [
+        (".", "."),
+        ("0", ".0"),
+        ("5", ".05"),
+        (".", ".05."),
+        ("Backspace", ".05"),
+        ("2", ".052"),
+    ] {
+        let row = number_field(
+            "Text height".into(),
+            &dialog.mls_text_height,
+            "text_height",
+            true,
+        );
+        let mut ui = UserInterface::build(row, Size::new(400.0, 40.0), cache, &mut renderer);
+        if dialog.mls_text_height.is_empty() {
+            ui.operate(&renderer, &mut focusable::focus(field_id("text_height")));
+        }
+        let event = if key == "Backspace" {
+            press_key(iced::keyboard::key::Named::Backspace, None)
+        } else {
+            typewrite(key).next().unwrap()
+        };
+        let mut messages = Vec::new();
+        let (_, statuses) = ui.update(
+            &window::Headless,
+            &shell::Waker::noop(),
+            &[event],
+            mouse::Cursor::Unavailable,
+            &mut renderer,
+            &mut messages,
+        );
+        assert_eq!(
+            statuses,
+            [iced::event::Status::Captured],
+            "lost {key} after {:?}",
+            dialog.mls_text_height
+        );
+        cache = ui.into_cache();
+        let [Message::MLeader(MLeaderMsg::StyleEdit { field, value })] = messages.as_slice() else {
+            panic!("missing Text height edit");
+        };
+        dialog.set_field(field, value.clone());
+        assert_eq!(dialog.mls_text_height, expected);
+    }
 }
 
 fn choice_row<'a>(
@@ -2283,7 +2360,7 @@ impl LeaderPreview {
             landing: style.enable_landing,
             dogleg: style.enable_dogleg,
             text: if v.default_text.trim().is_empty() {
-                tr!("mleader-style", "default-text-sample")
+                tr!("mleader-style", "preview-text-sample")
             } else {
                 v.default_text.replace("\\P", " ").replace('\n', " ")
             },
@@ -2331,8 +2408,20 @@ impl canvas::Program<Message> for LeaderPreview {
         let ink = theme.palette().background.base.text;
         let line_color = aci_color(&self.line_color, ink);
         let width = (f32::from(self.line_weight.max(0)) / 35.0).clamp(1.0, 4.0);
-        let head = Point::new(18.0, bounds.height - 22.0);
-        let elbow = Point::new(bounds.width * 0.42, bounds.height * 0.32);
+        // The sample: a small part in the upper left, the leader falling from
+        // its corner to the landing and the content in the lower right.
+        let part = Rectangle::new(
+            Point::new(bounds.width * 0.08, bounds.height * 0.14),
+            Size::new(bounds.width * 0.16, bounds.height * 0.18),
+        );
+        frame.stroke(
+            &canvas::Path::rectangle(part.position(), part.size()),
+            canvas::Stroke::default()
+                .with_color(theme.palette().primary.base.color.scale_alpha(0.75))
+                .with_width(1.2),
+        );
+        let head = Point::new(part.x + part.width, part.y + part.height);
+        let elbow = Point::new(bounds.width * 0.46, bounds.height * 0.68);
         let px = |value: f32| value * self.px_per_unit;
         let tail = if self.landing && self.dogleg {
             Point::new(

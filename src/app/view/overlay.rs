@@ -295,6 +295,10 @@ impl MTextPreview {
 
 #[derive(Default)]
 struct MTextPreviewState {
+    /// The glyph strokes and fills, tessellated once per change of the text
+    /// or its placement rather than on every frame (#5070).
+    glyphs: iced::widget::canvas::Cache,
+    glyphs_key: std::cell::Cell<u64>,
     dragging: bool,
     /// A ruler drag: where it started (px) and the box width then.
     width_drag: Option<(f32, f32)>,
@@ -455,7 +459,7 @@ impl iced::widget::canvas::Program<Message> for MTextPreview {
 
     fn draw(
         &self,
-        _state: &MTextPreviewState,
+        state: &MTextPreviewState,
         renderer: &iced::Renderer,
         theme: &Theme,
         bounds: iced::Rectangle,
@@ -474,7 +478,9 @@ impl iced::widget::canvas::Program<Message> for MTextPreview {
             });
             frame.fill(
                 &outline,
-                if self.inplace && self.background {
+                if let Some(fill) = cell.fill {
+                    fill
+                } else if self.inplace && self.background {
                     // Show Background: the box is filled, the drawing behind
                     // it hidden.
                     theme.palette().background.weak.color
@@ -489,9 +495,15 @@ impl iced::widget::canvas::Program<Message> for MTextPreview {
             );
             frame.stroke(
                 &outline,
-                Stroke::default()
+                Stroke {
+                    line_dash: iced::widget::canvas::LineDash {
+                        segments: if cell.fill.is_some() { &[4.0, 3.0] } else { &[] },
+                        offset: 0,
+                    },
+                    ..Stroke::default()
+                }
                     .with_color(theme.palette().primary.base.color)
-                    .with_width(2.0),
+                    .with_width(if cell.fill.is_some() { 1.0 } else { 2.0 }),
             );
         }
         if self.inplace {
@@ -637,43 +649,91 @@ impl iced::widget::canvas::Program<Message> for MTextPreview {
             }
         }
         let shows_through = self.drawing_shows_through();
-        for (tris, col) in &self.fills {
-            let col = if shows_through {
-                *col
-            } else {
-                readable_on(*col, theme.palette().background.base)
-            };
-            let path = Path::new(|p| {
-                for t in tris.chunks_exact(3) {
-                    p.move_to(map(t[0].0, t[0].1));
-                    p.line_to(map(t[1].0, t[1].1));
-                    p.line_to(map(t[2].0, t[2].1));
-                    p.close();
+        // The glyphs are cached: rebuilding their paths every frame (each
+        // caret blink and mouse move) made a text of a few lines crawl.
+        let key = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::hash::DefaultHasher::new();
+            for (tris, col) in &self.fills {
+                for (x, y) in tris {
+                    (x.to_bits(), y.to_bits()).hash(&mut h);
                 }
-            });
-            frame.fill(&path, col);
-        }
-        for (seg, col, width) in &self.segments {
-            if seg.len() < 2 {
-                continue;
+                [col.r, col.g, col.b].map(f32::to_bits).hash(&mut h);
             }
-            let path = Path::new(|p| {
-                p.move_to(map(seg[0].0, seg[0].1));
-                for &(x, y) in &seg[1..] {
-                    p.line_to(map(x, y));
+            for (seg, col, width) in &self.segments {
+                for (x, y) in seg {
+                    (x.to_bits(), y.to_bits()).hash(&mut h);
                 }
-            });
-            // Where the drawing shows through the editor the strokes already
-            // carry colours for its background (the sheet in a layout); only
-            // an editor with a surface of its own needs them made readable on
-            // the theme.
-            let col = if shows_through {
-                *col
-            } else {
-                readable_on(*col, theme.palette().background.base)
-            };
-            frame.stroke(&path, Stroke::default().with_color(col).with_width(*width));
+                [col.r, col.g, col.b, *width].map(f32::to_bits).hash(&mut h);
+            }
+            for corner in self.cell.iter().flat_map(|cell| cell.corners) {
+                (corner.x.to_bits(), corner.y.to_bits()).hash(&mut h);
+            }
+            [
+                self.minx,
+                self.miny,
+                self.scale,
+                self.content_h,
+                self.rotation.0,
+                self.rotation.1,
+                bounds.width,
+                bounds.height,
+            ]
+            .map(f32::to_bits)
+            .hash(&mut h);
+            let base = theme.palette().background.base;
+            [base.color.r, base.color.g, base.color.b, base.text.r, base.text.g, base.text.b]
+                .map(f32::to_bits)
+                .hash(&mut h);
+            (shows_through, self.ruler.is_some()).hash(&mut h);
+            h.finish()
+        };
+        if state.glyphs_key.replace(key) != key {
+            state.glyphs.clear();
         }
+        let glyphs = state.glyphs.draw(renderer, bounds.size(), |glyph_frame| {
+            for (tris, col) in &self.fills {
+                let col = if shows_through {
+                    *col
+                } else {
+                    readable_on(*col, theme.palette().background.base)
+                };
+                let path = Path::new(|p| {
+                    for t in tris.chunks_exact(3) {
+                        p.move_to(map(t[0].0, t[0].1));
+                        p.line_to(map(t[1].0, t[1].1));
+                        p.line_to(map(t[2].0, t[2].1));
+                        p.close();
+                    }
+                });
+                glyph_frame.fill(&path, col);
+            }
+            for (seg, col, width) in &self.segments {
+                if seg.len() < 2 {
+                    continue;
+                }
+                let path = Path::new(|p| {
+                    p.move_to(map(seg[0].0, seg[0].1));
+                    for &(x, y) in &seg[1..] {
+                        p.line_to(map(x, y));
+                    }
+                });
+                // Where the drawing shows through the editor the strokes already
+                // carry colours for its background (the sheet in a layout); only
+                // an editor with a surface of its own needs them made readable on
+                // the theme.
+                let col = if shows_through {
+                    *col
+                } else {
+                    readable_on(*col, theme.palette().background.base)
+                };
+                glyph_frame.stroke(&path, Stroke::default().with_color(col).with_width(*width));
+            }
+        });
+        let mut layers = vec![
+            std::mem::replace(&mut frame, Frame::new(renderer, bounds.size())).into_geometry(),
+            glyphs,
+        ];
         if let Some(ruler) = self.ruler.filter(|_| !self.inplace) {
             // The box width: a rule between the box edges with end ticks and
             // a handle on the edge that moves.
@@ -736,21 +796,27 @@ impl iced::widget::canvas::Program<Message> for MTextPreview {
                     .with_width(1.5),
             );
         } else if collapsed {
+            // The caret spans the line's band, the height the selection
+            // highlight fills, not the glyph's own box (#5070).
+            let band = |b| line_band(&self.boxes, b);
             let bar = if let Some(b) = self.boxes.iter().find(|b| b.vis == self.caret) {
                 let cx = if b.is_rtl { b.xmax } else { b.xmin };
-                Some((cx, b.ymin, b.ymax))
+                let (low, high) = band(b);
+                Some((cx, low, high))
             } else if self.caret > 0 {
                 self.boxes
                     .iter()
                     .find(|b| b.vis == self.caret - 1)
                     .map(|b| {
                         let cx = if b.is_rtl { b.xmin } else { b.xmax };
-                        (cx, b.ymin, b.ymax)
+                        let (low, high) = band(b);
+                        (cx, low, high)
                     })
             } else {
                 self.boxes.first().map(|b| {
                     let cx = if b.is_rtl { b.xmax } else { b.xmin };
-                    (cx, b.ymin, b.ymax)
+                    let (low, high) = band(b);
+                    (cx, low, high)
                 })
             };
             if let Some((cx, y0, y1)) = bar {
@@ -768,7 +834,8 @@ impl iced::widget::canvas::Program<Message> for MTextPreview {
                 );
             }
         }
-        vec![frame.into_geometry()]
+        layers.push(frame.into_geometry());
+        layers
     }
 }
 
@@ -1077,7 +1144,10 @@ pub(super) fn mtext_inplace_overlay<'a>(
     let surface = with_editor_menus(ed, cell, angle, bottom_inset, toolbar_setting_on, surface);
     // Keep the commonly edited fields visible together on a normal viewport.
     // The first row still scrolls horizontally when the viewport is narrow.
-    let toolbar_width = size.0.min(1000.0).max(1.0);
+    // The toolbar takes the width its controls need and scrolls sideways
+    // only in a window narrower than that; this is the width it is kept
+    // inside the window by.
+    let toolbar_width = size.0.min(1200.0).max(1.0);
     // With the ribbon's Text Editor tab on show (MTEXTTOOLBAR 2), the text
     // has no toolbar of its own; a panel the tab opens shows by the text.
     if !show_toolbar {
@@ -1120,8 +1190,7 @@ pub(super) fn mtext_inplace_overlay<'a>(
         .spacing(2),
     )
     .style(container::bordered_box)
-    .padding(3)
-    .width(toolbar_width);
+    .padding(3);
     let x = cell
         .corners
         .iter()
@@ -1146,9 +1215,11 @@ pub(super) fn mtext_inplace_overlay<'a>(
         (x + ed.toolbar_offset.x).clamp(0.0, (size.0 - toolbar_width).max(0.0)),
         (toolbar_y + ed.toolbar_offset.y).clamp(0.0, (size.1 - 100.0).max(0.0)),
     );
+    // Laid out at its own width and kept inside the canvas: a toolbar wider
+    // than the room right of the text moves left.
     mouse_area(stack![
         surface,
-        position_canvas_overlay(anchor, toolbar.into())
+        position_canvas_overlay_clamped(anchor, 0.0, Vector::ZERO, toolbar.into())
     ])
     .on_move(|v0| Message::MText(MTextMsg::ToolbarMove(v0)))
     .on_release(Message::MText(MTextMsg::ToolbarRelease))
@@ -1489,6 +1560,13 @@ fn mtext_editor_content<'a>(
     // ── Row 2: character formatting, undo, alignment and the menus ─────────
     // Below its full width the row scrolls sideways; the thin bar sits
     // under the controls, never over them.
+    // The floating toolbar is as wide as its controls (#5070): its rows
+    // scroll only when the window is narrower than that.
+    let row_width = if toolbar_only {
+        iced::Length::Shrink
+    } else {
+        width
+    };
     let row2 = iced::widget::scrollable(mtext_toolbar::format_row(ed))
         .id("mtext-toolbar-2")
         .direction(iced::widget::scrollable::Direction::Horizontal(
@@ -1497,7 +1575,7 @@ fn mtext_editor_content<'a>(
                 .scroller_width(4)
                 .spacing(2),
         ))
-        .width(width);
+        .width(row_width);
 
     if toolbar_only {
         let fields = scrollable(row1)
@@ -1506,7 +1584,7 @@ fn mtext_editor_content<'a>(
                     .width(3)
                     .scroller_width(3),
             ))
-            .width(width);
+            .width(row_width);
         return column![
             fields,
             row![row2, mtext_toolbar::compact_status_bar(ed)]
@@ -1514,7 +1592,6 @@ fn mtext_editor_content<'a>(
                 .align_y(iced::Alignment::Center)
         ]
         .spacing(2)
-        .width(width)
         .into();
     }
 
@@ -1717,12 +1794,15 @@ pub(super) fn position_canvas_overlay_clamped<'a>(
         offset,
         passive: false,
         placed: None,
+        flyout_back: None,
     })
 }
 
 /// As [`position_canvas_overlay_clamped`], fitted once: the spot is kept in
 /// `placed` and later layouts reuse it, moving the panel only as far as it
-/// must to stay inside the safe area.
+/// must to stay inside the safe area. When the panel grows (a submenu
+/// opened) it keeps its top and becomes as tall as the room below it allows,
+/// its rows scrolling inside it, so nothing under the pointer moves.
 pub(super) fn position_canvas_overlay_placed<'a>(
     anchor: iced::Point,
     bottom_inset: f32,
@@ -1738,6 +1818,28 @@ pub(super) fn position_canvas_overlay_placed<'a>(
         offset,
         passive: false,
         placed: Some(placed),
+        flyout_back: None,
+    })
+}
+
+/// A submenu's flyout: its top at `anchor` (the menu's right edge, at the
+/// submenu's row), or left of the menu (`back` wide) when the right side
+/// has no room; moved up only as far as it must to stay on screen.
+fn position_menu_flyout<'a>(
+    anchor: iced::Point,
+    bottom_inset: f32,
+    back: f32,
+    panel: Element<'a, Message>,
+) -> Element<'a, Message> {
+    Element::new(ClampedPin {
+        content: iced::widget::opaque(panel),
+        anchor,
+        bottom_inset: bottom_inset.max(0.0),
+        gap: 0.0,
+        offset: Vector::ZERO,
+        passive: false,
+        placed: None,
+        flyout_back: Some(back),
     })
 }
 
@@ -1756,6 +1858,7 @@ pub(super) fn position_canvas_overlay_near_cursor<'a>(
         offset: Vector::ZERO,
         passive: false,
         placed: None,
+        flyout_back: None,
     })
 }
 
@@ -1781,6 +1884,7 @@ pub(super) fn grip_tip_overlay<'a>(
         offset: Vector::ZERO,
         passive: true,
         placed: None,
+        flyout_back: None,
     })
 }
 
@@ -1823,6 +1927,7 @@ pub(super) fn measurement_overlay<'a>(
         offset: Vector::ZERO,
         passive: true,
         placed: None,
+        flyout_back: None,
     })
 }
 
@@ -1837,6 +1942,9 @@ struct ClampedPin<'a> {
     passive: bool,
     /// Where the popup was first fitted: once set, it stays there.
     placed: Option<MenuPlacement>,
+    /// A submenu flyout: the width of the menu it opens from, to open on
+    /// its left when the right side has no room.
+    flyout_back: Option<f32>,
 }
 
 impl Widget<Message, Theme, iced::Renderer> for ClampedPin<'_> {
@@ -1904,17 +2012,53 @@ impl Widget<Message, Theme, iced::Renderer> for ClampedPin<'_> {
         // A cursor over the command-line inset can put even the "above"
         // candidate below the safe area. Keep this passive readout inside it.
         let y = if self.passive { y.min(max_y) } else { y };
-        // A placed popup keeps its first spot, moved only as far as needed
-        // to stay inside the safe area (#194: it jumped when the
-        // notifications above the command line faded or a submenu opened).
+        // A placed popup keeps its first spot (#194: it jumped when the
+        // notifications above the command line faded). Grown taller than
+        // the room below it (a submenu opened near the bottom), it keeps its
+        // top and is cut to that room, its rows scrolling inside it: moving
+        // it up put another row under the pointer, so the next click picked
+        // the wrong one (#334). Only with less than a few rows of room left
+        // does it move up.
+        const MIN_ROOM: f32 = 96.0;
         let (x, y) = match self.placed.as_ref() {
             Some(placed) => match placed.get() {
-                Some(at) => (at.x.min(max_x).max(MARGIN), at.y.min(max_y).max(MARGIN)),
+                Some(at) => {
+                    let x = at.x.min(max_x).max(MARGIN);
+                    let room = max.height - bottom_inset - MARGIN - at.y;
+                    if content.height <= room || room < MIN_ROOM {
+                        (x, at.y.min(max_y).max(MARGIN))
+                    } else {
+                        node = self.content.as_widget_mut().layout(
+                            tree,
+                            renderer,
+                            &layout::Limits::new(Size::ZERO, Size::new(safe.width, room)),
+                        );
+                        (x, at.y.max(MARGIN))
+                    }
+                }
                 None => {
                     placed.set(Some(iced::Point::new(x, y)));
                     (x, y)
                 }
             },
+            None => (x, y),
+        };
+        // A flyout opens right of its menu, or left of it when there is no
+        // room; it keeps its row's height and moves up only as far as it
+        // must, so the menu it opens from never moves (#334).
+        let (x, y) = match self.flyout_back {
+            Some(back) => {
+                let right = self.anchor.x;
+                let left = self.anchor.x - back - content.width;
+                let x = if right <= max_x {
+                    right
+                } else if left >= MARGIN {
+                    left
+                } else {
+                    max_x
+                };
+                (x, self.anchor.y.min(max_y).max(MARGIN))
+            }
             None => (x, y),
         };
         node = node.move_to(iced::Point::new(x, y));
@@ -2075,6 +2219,7 @@ pub(super) fn viewport_context_menu_overlay(
     menu: &ContextMenu,
     highlighted: Option<usize>,
     placed: MenuPlacement,
+    beside: bool,
 ) -> Element<'static, Message> {
     // The kit menu's separator: a hairline centred in the separator
     // height the model counts (`MENU_SEP_H`).
@@ -2084,6 +2229,9 @@ pub(super) fn viewport_context_menu_overlay(
     // keyboard highlight lands on the same row the model counts.
     let mut sel_idx = 0usize;
     let mut items: Vec<Element<'static, Message>> = Vec::new();
+    // With `beside`, the open submenu's entries: drawn in a flyout next to
+    // the menu instead of inside it under their row.
+    let mut flyout: Vec<Element<'static, Message>> = Vec::new();
 
     for row in &menu.rows {
         match row {
@@ -2101,11 +2249,13 @@ pub(super) fn viewport_context_menu_overlay(
                 open,
                 ..
             } => {
-                let is_hl = highlighted == Some(sel_idx);
                 let enabled = !children.is_empty();
+                // Beside the menu, an open submenu's row stays lit while
+                // its flyout shows.
+                let is_hl = highlighted == Some(sel_idx) || (beside && *open && enabled);
                 let caret = if !enabled {
                     crate::ui::icons::themed_disabled_arrow_right(km::CARET)
-                } else if *open {
+                } else if *open && !beside {
                     crate::ui::icons::themed_arrow_down(km::CARET)
                 } else {
                     crate::ui::icons::themed_arrow_right(km::CARET)
@@ -2141,7 +2291,11 @@ pub(super) fn viewport_context_menu_overlay(
                 if *open {
                     for child in children {
                         let is_hl = highlighted == Some(sel_idx);
-                        items.push(context_menu_row(child, km::INDENT, is_hl));
+                        if beside {
+                            flyout.push(context_menu_row(child, 0.0, is_hl));
+                        } else {
+                            items.push(context_menu_row(child, km::INDENT, is_hl));
+                        }
                         sel_idx += 1;
                     }
                 }
@@ -2170,7 +2324,27 @@ pub(super) fn viewport_context_menu_overlay(
         -MENU_CURSOR_INSET_X,
         -(menu.default_row_y() + MENU_ROW_H * 0.5),
     );
-    position_canvas_overlay_placed(pos, bottom_inset, offset, placed, panel.into())
+    let fitted = placed.get();
+    let main = position_canvas_overlay_placed(pos, bottom_inset, offset, placed, panel.into());
+    let Some(row_y) = menu.open_submenu_row_y().filter(|_| !flyout.is_empty()) else {
+        return main;
+    };
+    // The flyout's first entry lines up with its submenu's row. It opens
+    // from where the menu was fitted: a submenu opens after the menu is
+    // shown, so that spot is known.
+    let at = fitted.unwrap_or(pos + offset);
+    let frame = crate::ui::kit::menu::inset(MENU_PAD_TOP);
+    let flyout_panel = container(column(flyout).spacing(0).width(Length::Fill))
+        .style(crate::ui::kit::menu::frame_style)
+        .padding(frame)
+        .width(Length::Fixed(menu.width));
+    let overlap = km::line();
+    let anchor = iced::Point::new(at.x + menu.width - overlap, at.y + row_y - frame.top);
+    iced::widget::stack![
+        main,
+        position_menu_flyout(anchor, bottom_inset, menu.width - overlap, flyout_panel.into()),
+    ]
+    .into()
 }
 
 /// One menu row: label (bold for the default row), the keyword hint
@@ -3273,6 +3447,7 @@ mod cell_editor_wheel_tests {
                 p(100.0, 160.0),
             ],
             height: 60.0,
+            fill: None,
         };
         let editor = MTextPreview {
             segments: Vec::new(),
@@ -3528,6 +3703,12 @@ mod placed_tests {
     /// Top edge of a 100-wide `height`-tall popup anchored at (200, 420) in an
     /// 800x600 drawing whose command line takes `inset` at the bottom.
     fn popup_top(placed: &MenuPlacement, inset: f32, height: f32) -> f32 {
+        popup_bounds(placed, inset, height).y
+    }
+
+    /// The popup's bounds: a `height`-tall scrolling list of rows in a
+    /// 100-wide panel, as the right-click menu is built.
+    fn popup_bounds(placed: &MenuPlacement, inset: f32, height: f32) -> Rectangle {
         use iced::futures::executor::block_on;
         use iced_test::core::renderer::Headless;
         let _guard = crate::headless_ui_lock();
@@ -3541,15 +3722,18 @@ mod placed_tests {
             inset,
             Vector::new(0.0, -20.0),
             placed.clone(),
-            Space::new().width(100.0).height(height).into(),
+            iced::widget::scrollable(Space::new().width(100.0).height(height))
+                .height(Length::Shrink)
+                .into(),
         );
         let mut tree = widget::Tree::new(&popup);
+        popup.as_widget_mut().diff(&mut tree);
         let node = popup.as_widget_mut().layout(
             &mut tree,
             &renderer,
             &layout::Limits::new(Size::ZERO, Size::new(800.0, 600.0)),
         );
-        node.children()[0].bounds().y
+        node.children()[0].bounds()
     }
 
     /// The right-click menu stays where it opened: when the notifications
@@ -3570,11 +3754,11 @@ mod placed_tests {
             "notifications faded"
         );
         assert_eq!(popup_top(&placed, 34.0, 250.0), first, "submenu opened");
-        assert_eq!(
-            popup_top(&placed, 34.0, 350.0),
-            600.0 - 34.0 - 4.0 - 350.0,
-            "too tall: moved up only as far as needed"
-        );
+        // Grown past the room below it: it keeps its top (the rows under
+        // the pointer stay) and is cut to the room, scrolling.
+        let grown = popup_bounds(&placed, 34.0, 400.0);
+        assert_eq!(grown.y, first, "too tall: the menu did not move");
+        assert_eq!(grown.height, 600.0 - 34.0 - 4.0 - first, "cut to the room below");
 
         let mut menu = SelectionMenu::default();
         menu.placed.set(Some(iced::Point::new(1.0, 2.0)));
@@ -3583,5 +3767,60 @@ mod placed_tests {
         menu.placed.set(Some(iced::Point::new(1.0, 2.0)));
         menu.close();
         assert_eq!(menu.placed.get(), None);
+    }
+}
+
+#[cfg(test)]
+mod submenu_beside_tests {
+    use super::*;
+    use crate::ui::popup::context_menu::{build_context_menu, MenuContext, SubmenuId};
+    use iced_test::simulator::Simulator;
+
+    /// Bounds of the "From" row (a Snap Overrides entry) and of the menu's
+    /// first row, with Snap Overrides open, its entries inside the menu or
+    /// beside it.
+    fn rows(beside: bool) -> (Rectangle, Rectangle) {
+        let _guard = crate::headless_ui_lock();
+        let ctx = MenuContext::Command {
+            options: Vec::new(),
+            has_point_step: true,
+            recent_inputs: Vec::new(),
+        };
+        let main = crate::ui::cui::main_cui();
+        let closed = build_context_menu(main, &ctx, &|_| true, None);
+        let open = build_context_menu(main, &ctx, &|_| true, Some(SubmenuId::SnapOverrides));
+        let first = match &closed.rows[0] {
+            MenuRow::Item(item) => item.label.clone(),
+            MenuRow::Submenu { label, .. } => label.clone(),
+            MenuRow::Separator => unreachable!(),
+        };
+        let placed = MenuPlacement::default();
+        placed.set(Some(iced::Point::new(200.0, 100.0)));
+        let size = Size::new(1200.0, 900.0);
+        let view = viewport_context_menu_overlay(
+            iced::Point::new(200.0, 100.0),
+            34.0,
+            &open,
+            None,
+            placed,
+            beside,
+        );
+        let mut ui = Simulator::with_size(Default::default(), size, view);
+        let from = ui.find("From").expect("the From row").bounds();
+        let first = ui.find(first).expect("the first row").bounds();
+        (from, first)
+    }
+
+    /// Beside the menu, a submenu's entries open right of it and the menu
+    /// keeps its place; inside it, they are under their row.
+    #[test]
+    fn submenus_open_beside_the_menu_or_inside_it() {
+        let (from, first) = rows(true);
+        assert!(from.x > first.x + 100.0, "beside: From at {from:?}, menu at {first:?}");
+        let (from, first) = rows(false);
+        assert!(
+            (from.x - first.x).abs() < 40.0 && from.y > first.y,
+            "inside: From at {from:?}, menu at {first:?}"
+        );
     }
 }

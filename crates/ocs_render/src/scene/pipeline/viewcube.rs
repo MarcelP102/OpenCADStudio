@@ -24,7 +24,10 @@ use viewcube_text_atlas::{
     CARDINAL_TILE_START, FACE_TILE_COUNT, TILE_COUNT,
 };
 
-const VIEWCUBE_MSAA_SAMPLES: u32 = 4;
+/// The scene's sample count: 1 where the driver skips empty resolve passes.
+fn viewcube_samples() -> u32 {
+    crate::scene::pipeline::msaa_samples()
+}
 
 // ── ViewCube layout ───────────────────────────────────────────────────────
 pub const VIEWCUBE_PX: u32 = 84; // 30% smaller cube (was 120)
@@ -475,7 +478,7 @@ impl ViewCubeText {
                 bias: wgpu::DepthBiasState::default(),
             }),
             multisample: wgpu::MultisampleState {
-                count: VIEWCUBE_MSAA_SAMPLES,
+                count: viewcube_samples(),
                 mask: !0,
                 alpha_to_coverage_enabled: false,
             },
@@ -1078,8 +1081,11 @@ pub struct ViewCubePipeline {
     ring_uniform_bind_group: wgpu::BindGroup,
     depth_texture_size: Size<u32>,
     alloc_size: Size<u32>,
-    depth_view: wgpu::TextureView,
-    msaa_view: wgpu::TextureView,
+    /// The multisampled targets the cube is drawn into, made by
+    /// [`Self::ensure_depth_texture`] for a viewport that shows the cube.
+    /// A multisampled texture takes at least 4 MiB of video memory however
+    /// small, and a sheet's viewports never show the cube.
+    targets: Option<(wgpu::TextureView, wgpu::TextureView)>,
     resolve_view: wgpu::TextureView,
     composite_pipeline: wgpu::RenderPipeline,
     composite_bind_group_layout: wgpu::BindGroupLayout,
@@ -1093,6 +1099,7 @@ pub struct ViewCubePipeline {
 
 impl ViewCubePipeline {
     pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Self {
+        crate::scene::pipeline::init_msaa_samples(device);
         let (verts, idxs) = build_geometry();
         let line_verts = surface_edge_lines(&verts, &idxs);
         let (ring_verts, ring_idxs) = build_ring_geometry();
@@ -1193,10 +1200,6 @@ impl ViewCubePipeline {
             ))),
         });
         let init_size = Size::new(1, 1);
-        let depth_tex = create_depth_texture(device, init_size);
-        let depth_view = depth_tex.create_view(&wgpu::TextureViewDescriptor::default());
-        let msaa_tex = create_msaa_texture(device, init_size, format);
-        let msaa_view = msaa_tex.create_view(&wgpu::TextureViewDescriptor::default());
         let resolve_tex = create_resolve_texture(device, init_size, format);
         let resolve_view = resolve_tex.create_view(&wgpu::TextureViewDescriptor::default());
         let pipeline = crate::scene::pipeline::shared_render_pipeline(device, &wgpu::RenderPipelineDescriptor {
@@ -1221,7 +1224,7 @@ impl ViewCubePipeline {
                 bias: wgpu::DepthBiasState::default(),
             }),
             multisample: wgpu::MultisampleState {
-                count: VIEWCUBE_MSAA_SAMPLES,
+                count: viewcube_samples(),
                 mask: !0,
                 alpha_to_coverage_enabled: false,
             },
@@ -1260,7 +1263,7 @@ impl ViewCubePipeline {
                 bias: wgpu::DepthBiasState::default(),
             }),
             multisample: wgpu::MultisampleState {
-                count: VIEWCUBE_MSAA_SAMPLES,
+                count: viewcube_samples(),
                 mask: !0,
                 alpha_to_coverage_enabled: false,
             },
@@ -1399,8 +1402,7 @@ impl ViewCubePipeline {
             ring_uniform_bind_group,
             depth_texture_size: Size::new(1, 1),
             alloc_size: Size::new(0, 0),
-            depth_view,
-            msaa_view,
+            targets: None,
             resolve_view,
             composite_pipeline,
             composite_bind_group_layout,
@@ -1478,11 +1480,20 @@ impl ViewCubePipeline {
         );
         if self.alloc_size != alloc {
             let depth_tex = create_depth_texture(device, alloc);
-            self.depth_view = depth_tex.create_view(&wgpu::TextureViewDescriptor::default());
-            let msaa_tex = create_msaa_texture(device, alloc, self.surface_format);
-            self.msaa_view = msaa_tex.create_view(&wgpu::TextureViewDescriptor::default());
             let resolve_tex = create_resolve_texture(device, alloc, self.surface_format);
             let resolve_view = resolve_tex.create_view(&wgpu::TextureViewDescriptor::default());
+            // Single-sampled, the cube draws straight into the texture the
+            // composite reads, with no resolve pass.
+            let color_view = if viewcube_samples() > 1 {
+                create_msaa_texture(device, alloc, self.surface_format)
+                    .create_view(&wgpu::TextureViewDescriptor::default())
+            } else {
+                resolve_tex.create_view(&wgpu::TextureViewDescriptor::default())
+            };
+            self.targets = Some((
+                depth_tex.create_view(&wgpu::TextureViewDescriptor::default()),
+                color_view,
+            ));
             self.composite_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("vc.composite_bg"),
                 layout: &self.composite_bind_group_layout,
@@ -1504,6 +1515,13 @@ impl ViewCubePipeline {
             self.resolve_view = resolve_view;
             self.alloc_size = alloc;
         }
+    }
+
+    /// Drop the cube's multisampled targets, for a viewport that no longer
+    /// shows it; [`Self::ensure_depth_texture`] makes them again.
+    pub fn release_targets(&mut self) {
+        self.targets = None;
+        self.alloc_size = Size::new(0, 0);
     }
 
     /// Check whether the ViewCube can be cleanly displayed inside `surface_clip`.
@@ -1550,12 +1568,15 @@ impl ViewCubePipeline {
         target: &wgpu::TextureView,
         clip: Rectangle<u32>,
     ) {
+        let Some((depth_view, msaa_view)) = self.targets.as_ref() else {
+            return;
+        };
         let render_width = self.depth_texture_size.width.max(1);
         let render_height = self.depth_texture_size.height.max(1);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("vc.pass"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &self.msaa_view,
+                view: msaa_view,
                 depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
@@ -1564,7 +1585,7 @@ impl ViewCubePipeline {
                 },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &self.depth_view,
+                view: depth_view,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(1.0),
                     store: wgpu::StoreOp::Store,
@@ -1607,12 +1628,12 @@ impl ViewCubePipeline {
             height: render_height,
         };
         self.text
-            .render(encoder, &self.msaa_view, &self.depth_view, local_clip);
-        {
+            .render(encoder, msaa_view, depth_view, local_clip);
+        if viewcube_samples() > 1 {
             let _resolve = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("vc.resolve_pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &self.msaa_view,
+                    view: msaa_view,
                     depth_slice: None,
                     resolve_target: Some(&self.resolve_view),
                     ops: wgpu::Operations {
@@ -1673,7 +1694,7 @@ fn create_depth_texture(device: &wgpu::Device, size: Size<u32>) -> wgpu::Texture
             depth_or_array_layers: 1,
         },
         mip_level_count: 1,
-        sample_count: VIEWCUBE_MSAA_SAMPLES,
+        sample_count: viewcube_samples(),
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::Depth24PlusStencil8,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
@@ -1694,7 +1715,7 @@ fn create_msaa_texture(
             depth_or_array_layers: 1,
         },
         mip_level_count: 1,
-        sample_count: VIEWCUBE_MSAA_SAMPLES,
+        sample_count: viewcube_samples(),
         dimension: wgpu::TextureDimension::D2,
         format,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,

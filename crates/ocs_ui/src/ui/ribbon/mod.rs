@@ -55,6 +55,8 @@ pub mod qat;
 mod ribbon_menu;
 mod search;
 mod stretch_column;
+pub mod hatch_tab;
+pub mod image_tab;
 pub mod text_editor;
 mod wheel;
 use crate::t;
@@ -62,7 +64,6 @@ use crate::ui::messages::HistoryMsg;
 use crate::ui::messages::PanelsMsg;
 use crate::ui::style::{chrome, ribbon_metrics as metrics, text as ui_text};
 use crate::ui::user_commands::UserCommand;
-use crate::ui::window::layer_state_manager::LayerStateMsg;
 use crate::ui::window::layers::LayerMsg;
 use crate::ui::wrap_bar::{CenterSpan, PosReport, WrapBar, WrapFlow};
 pub use app_menu::{works_without_drawing, APP_MENU_ID};
@@ -98,13 +99,15 @@ fn dropdown_breaks(id: &str) -> &'static [&'static str] {
     match id {
         "SURFACES_DROPDOWN" => &["CREATESURFACEGRIDFROMDEM", "CREATEDETACHEDGRADINGSURF"],
         "PARCEL_DROPDOWN" => &["CREATEPARCELFROMOBJECTS"],
+        "FEATURE_LINE_DROPDOWN" => &["CREATEFEATURELINES"],
+        "GRADING_DROPDOWN" => &["CREATEGRADINGGROUP"],
         _ => &[],
     }
 }
 
 fn hash_tool_layout(tool: &ToolDef, hasher: &mut impl Hasher) {
     tool.id.hash(hasher);
-    t!(tool.label).as_ref().hash(hasher);
+    crate::ui::popup::view_direction_popup::tool_label(tool.id, tool.label).as_ref().hash(hasher);
 }
 
 fn hash_item_layout(item: &RibbonItem, hasher: &mut impl Hasher) {
@@ -223,7 +226,7 @@ fn panel_measure_key_at(
     style_ctx: &StyleContext<'_>,
     visibility: Option<&crate::ui::window::block_visibility::RibbonContext>,
 ) -> u64 {
-    let mut hasher = DefaultHasher::new();
+    let mut hasher = rustc_hash::FxHasher::default();
     generations.hash(&mut hasher);
     groups.len().hash(&mut hasher);
     for group in groups {
@@ -233,12 +236,18 @@ fn panel_measure_key_at(
             hash_item_layout(item, &mut hasher);
         }
     }
-    let mut commands: Vec<_> = last_cmd.iter().collect();
-    commands.sort_unstable_by_key(|(id, _)| **id);
-    for (id, command) in commands {
-        id.hash(&mut hasher);
-        command.hash(&mut hasher);
+    // Order-independent fold (wrapping add commutes): same set folds equal
+    // whatever the map's iteration order, without allocating/sorting a Vec
+    // of the whole command map per frame.
+    last_cmd.len().hash(&mut hasher);
+    let mut combined: u64 = 0;
+    for (id, command) in last_cmd.iter() {
+        let mut entry = rustc_hash::FxHasher::default();
+        id.hash(&mut entry);
+        command.hash(&mut entry);
+        combined = combined.wrapping_add(entry.finish());
     }
+    combined.hash(&mut hasher);
     for (names, active) in [
         (style_ctx.text_style_names, style_ctx.active_text_style),
         (style_ctx.dim_style_names, style_ctx.active_dim_style),
@@ -414,6 +423,8 @@ pub struct Ribbon {
     pub status_bar_hidden: bool,
     /// Layout tabs (LAYOUTTAB) visibility — drives the Layout Tabs button highlight.
     pub show_layout_tabs: bool,
+    /// The floating Table Cell panel — drives the Cell Panel button highlight.
+    pub show_table_cell_panel: bool,
     /// PICKSTYLE group selection of the drawing — drives the Group Selection
     /// button highlight.
     pub group_selection: bool,
@@ -563,6 +574,12 @@ pub struct Ribbon {
     /// The tab shown before the Text Editor tab opened, while a multiline
     /// text is edited.
     text_editor_open: Option<usize>,
+    /// The tab shown before the Hatch tab opened, while a hatch is made or
+    /// edited.
+    hatch_open: Option<usize>,
+    /// The tab shown before the Image tab opened, while only raster images
+    /// are selected.
+    image_open: Option<usize>,
     /// Plugin tabs (API v27) shown only while the selection matches them.
     plugin_contextual: rustc_hash::FxHashSet<&'static str>,
     /// The tabs that come with OCS the current workspace shows, when it
@@ -723,6 +740,7 @@ impl Ribbon {
             command_line_hidden: false,
             status_bar_hidden: false,
             show_layout_tabs: true,
+            show_table_cell_panel: false,
             group_selection: true,
             surface_associativity: true,
             open_dropdown: None,
@@ -796,11 +814,13 @@ impl Ribbon {
             table_cell_open: None,
             workspace_tabs: None,
             text_editor_open: None,
+            hatch_open: None,
+            image_open: None,
             plugin_contextual: Default::default(),
             plugin_context_on: Default::default(),
             plugin_context_prev: None,
             block_testing: None,
-            xref_fade: 50,
+            xref_fade: 70,
             text_find: String::new(),
             text_height: String::new(),
             text_height_editing: false,
@@ -1082,12 +1102,26 @@ impl Ribbon {
         self.set_context(&ContextRule::TextEdit, editing);
     }
 
+    /// Show the Hatch tab while a hatch is made or edited, and return to the
+    /// previous tab when the command ends.
+    pub fn set_hatch_context(&mut self, hatching: bool) {
+        self.set_context(&ContextRule::HatchEdit, hatching);
+    }
+
+    /// Show the Image tab while only raster images are selected, and return
+    /// to the previous tab when the selection changes.
+    pub fn set_image_context(&mut self, selected: bool) {
+        self.set_context(&ContextRule::ImageSelect, selected);
+    }
+
     /// The tab on show before `rule` came on, while it holds.
     fn context_slot(&mut self, rule: &ContextRule) -> Option<&mut Option<usize>> {
         match rule {
             ContextRule::TextEdit => Some(&mut self.text_editor_open),
             ContextRule::TableCell => Some(&mut self.table_cell_open),
             ContextRule::BlockEdit => Some(&mut self.block_editing),
+            ContextRule::HatchEdit => Some(&mut self.hatch_open),
+            ContextRule::ImageSelect => Some(&mut self.image_open),
             ContextRule::Other(_) => None,
         }
     }
@@ -1108,13 +1142,21 @@ impl Ribbon {
             .get(active)
             .is_some_and(|module| self.in_context(rule, module.id()));
         let last = self.modules.len().saturating_sub(1);
+        // A selection's tab the user hid is not brought forward.
+        let hidden = *rule == ContextRule::ImageSelect
+            && self
+                .layout
+                .hidden_tabs
+                .contains(self.modules[index].id());
         let Some(slot) = self.context_slot(rule) else {
             return;
         };
         match (on, *slot) {
             (true, None) => {
                 *slot = Some(active);
-                self.active = index;
+                if !hidden {
+                    self.active = index;
+                }
             }
             (false, Some(previous)) => {
                 *slot = None;
@@ -1139,6 +1181,8 @@ impl Ribbon {
             ContextRule::TextEdit => self.text_editor_open.is_some(),
             ContextRule::TableCell => self.table_cell_open.is_some(),
             ContextRule::BlockEdit => self.block_editing.is_some(),
+            ContextRule::HatchEdit => self.hatch_open.is_some(),
+            ContextRule::ImageSelect => self.image_open.is_some(),
             ContextRule::Other(_) => false,
         }
     }
@@ -1419,6 +1463,9 @@ impl Ribbon {
     pub fn set_layout_tabs(&mut self, on: bool) {
         self.show_layout_tabs = on;
     }
+    pub fn set_table_cell_panel(&mut self, on: bool) {
+        self.show_table_cell_panel = on;
+    }
     /// Snapshot of every ribbon toggle's live state, for the render path.
     /// The Block Palette highlight is threaded in from the app's authoritative
     /// `show_block_palette` rather than a ribbon copy, so it can't drift from
@@ -1440,6 +1487,7 @@ impl Ribbon {
             show_sheet_set: self.show_sheet_set,
             show_file_tabs: self.show_file_tabs,
             show_layout_tabs: self.show_layout_tabs,
+            show_table_cell_panel: self.show_table_cell_panel,
             group_selection: self.group_selection,
             surface_associativity: self.surface_associativity,
             toggles_on: &self.toggles_on,
@@ -1630,8 +1678,13 @@ impl Ribbon {
             self.open_dropdown = None;
         } else {
             self.open_dropdown = Some(id.to_string());
-            // Another panel's slide-out closes the peek.
-            if draw_panel::panel_for_dropdown(id).is_some_and(|panel| panel.id == id) {
+            // Another panel's slide-out closes the peek. The tool area of a
+            // ribbon minimized to tabs holds the panel, so it stays open
+            // under the slide-out (#5324).
+            let in_tool_area = self.layout.minimize == RibbonMinimize::Tabs && self.popup_open();
+            if !in_tool_area
+                && draw_panel::panel_for_dropdown(id).is_some_and(|panel| panel.id == id)
+            {
                 self.close_popup();
             }
         }
@@ -1719,8 +1772,12 @@ impl Ribbon {
     }
 
     pub fn select_dropdown_item(&mut self, dropdown_id: &'static str, cmd: &'static str) {
-        // A split button of the user's that does not follow keeps its face.
-        if !self.no_follow.borrow().contains(dropdown_id) {
+        // A split button of the user's that does not follow keeps its face,
+        // and so does a list whose style manager at its foot was picked: it
+        // opens its window (#5216).
+        if !self.no_follow.borrow().contains(dropdown_id)
+            && !matches!(cmd, "STYLE" | "DIMSTYLE" | "MLEADERSTYLE")
+        {
             self.last_cmd.insert(dropdown_id, cmd);
         }
         self.close_dropdown();
@@ -2753,14 +2810,19 @@ impl Ribbon {
                 .padding([2, 4])
                 .into()
         };
+        // Typing narrows the list to the layers whose names start with it;
+        // only when none does, to those that hold it anywhere (#4875).
         let filter = self.layer_filter.to_lowercase();
-        let mut initial_selected: Option<usize> = None;
-        let mut rows: Vec<DropdownRow<Message>> = Vec::new();
-        for info in self
+        let prefix = self
             .layer_infos
             .iter()
-            .filter(|info| filter.is_empty() || info.name.to_lowercase().contains(&filter))
-        {
+            .any(|info| info.name.to_lowercase().starts_with(&filter));
+        let mut initial_selected: Option<usize> = None;
+        let mut rows: Vec<DropdownRow<Message>> = Vec::new();
+        for info in self.layer_infos.iter().filter(|info| {
+            let name = info.name.to_lowercase();
+            if prefix { name.starts_with(&filter) } else { name.contains(&filter) }
+        }) {
             let is_active = info.name == self.active_layer;
             if is_active && initial_selected.is_none() {
                 initial_selected = Some(rows.len());
@@ -2826,13 +2888,15 @@ impl Ribbon {
                 .padding([4, 4]);
 
             let row_el: Element<'_, Message> = container(
-                row![checkmark, vis, freeze]
-                    .push(vp_freeze)
-                    .push(lock)
-                    .push(color)
-                    .push(select)
-                    .spacing(5)
-                    .align_y(iced::Center),
+                // The tick sits after the name, so the state icons line up
+                // with the closed combo's (#5080).
+                row![
+                    row![vis, freeze].push(vp_freeze).push(lock).push(color).align_y(iced::Center),
+                    select,
+                    checkmark
+                ]
+                .spacing(5)
+                .align_y(iced::Center),
             )
             .padding([0, 4])
             .into();
@@ -2856,30 +2920,6 @@ impl Ribbon {
             .selected(initial_selected)
             .query(self.layer_filter.clone())
             .on_escape(Message::Panels(PanelsMsg::CloseRibbonDropdown));
-        let footer_row = |label: String, msg: Message| {
-            button(
-                row![
-                    crate::ui::icons::themed_arrow_right(9.0),
-                    text(label).size(ui_text::UI),
-                ]
-                .spacing(7)
-                .align_y(iced::Center),
-            )
-            .on_press(msg)
-            .style(crate::ui::kit::dropdown_row_style)
-            .width(Fill)
-            .padding([6, 10])
-        };
-        let state_manager = column![
-            footer_row(
-                format!("{}…", t!("Layer Manager")),
-                Message::MenuCommand("LAYERS".into())
-            ),
-            footer_row(
-                t!("Layer State Manager…").into_owned(),
-                Message::LayerState(LayerStateMsg::ManagerOpen),
-            ),
-        ];
         // Saved layer states restore with one click, as the manager's
         // Restore does.
         let states = column(self.layer_states.iter().map(|name| {
@@ -2895,17 +2935,6 @@ impl Ribbon {
                 container(search).padding([4, 4]),
                 list,
                 states,
-                container(state_manager)
-                    .width(Fill)
-                    .padding([3, 4])
-                    .style(|theme: &Theme| container::Style {
-                        border: Border {
-                            color: chrome::border(theme),
-                            width: crate::ui::icons::hairline(),
-                            radius: 0.0.into(),
-                        },
-                        ..Default::default()
-                    }),
             ]
             .spacing(2),
         )
@@ -3203,7 +3232,7 @@ fn dropdown_list<'a>(
         let is_current = *cmd == last_cmd;
         let disabled = widgets::is_disabled_item(cmd);
         // A setting the item switches shows a check mark while it is on.
-        let item_icon = if text_editor::lit(cmd) {
+        let item_icon = if text_editor::lit(cmd) || hatch_tab::lit(cmd) || image_tab::lit(cmd) {
             IconKind::Glyph("✓")
         } else {
             *item_icon
@@ -3398,9 +3427,12 @@ fn render_group<'a>(
         }
     }
     flush_small_col(&mut small_buf, &mut items_row);
-    // The Text Editor's Style and Formatting panels end with lists and boxes
-    // drawn from the open editor.
-    if let Some(trail) = text_editor::trail(key) {
+    // The Text Editor's Style and Formatting panels, and the Hatch tab's,
+    // end with lists and boxes drawn from the open editor or command.
+    if let Some(trail) = text_editor::trail(key)
+        .or_else(|| hatch_tab::trail(key))
+        .or_else(|| image_tab::trail(key))
+    {
         items_row.push(trail);
     }
 
@@ -3674,6 +3706,10 @@ pub enum RibbonMsg {
     CenterLayer(String),
     /// Ribbon key tips: Alt, typed codes and Esc.
     KeyTip(KeyTipInput),
+    /// Image tab: a brightness, contrast or fade slider moved.
+    ImageAdjust(image_tab::ImageAdjust, u8),
+    /// Image tab: the slider let go; its value goes to the images.
+    ImageAdjustDone,
 }
 
 #[cfg(test)]

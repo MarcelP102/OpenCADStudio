@@ -489,7 +489,7 @@ impl RectCommand {
             RectStep::AreaValue => crate::tr!(
                 "hatch-cmd",
                 "rect-area",
-                value = crate::entities::prompt_values::area(defaults::get_rect_area())
+                value = crate::entities::prompt_values::area_value(defaults::get_rect_area())
             ),
             RectStep::AreaBasis(_) => crate::tr!("hatch-cmd", "rect-area-basis"),
             RectStep::AreaDimension {
@@ -1893,12 +1893,11 @@ inventory::submit!(crate::command::CommandRegistration {
     names: &["RECT_ROT"]
 }); // RectRotCommand
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["POLY", "POLYGON"],
-    start: || Box::new(PolyCommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(
+    &["POLY", "POLYGON"],
+    || Box::new(PolyCommand::new())
+));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["POLY_C"],
-    start: || Box::new(PolyCCommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(&["POLY_C"], || Box::new(
+    PolyCCommand::new()
+)));

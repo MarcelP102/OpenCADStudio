@@ -99,6 +99,7 @@ impl HostApi for HostSession<'_> {
         let dialog = command.modal_dialog();
         self.app.tabs[self.tab].active_cmd =
             Some(Box::new(PluginInteractiveAdapter { inner: command }));
+        self.app.sync_plugin_drafting_base(self.tab);
         if let Some(def) = dialog {
             self.app.open_plugin_dialog_on_tab(self.tab, def, None);
         }
@@ -224,6 +225,19 @@ impl HostApi for HostSession<'_> {
     fn xrefs(&mut self) -> Result<Vec<ocs_plugin_api::host::XrefInfo>, String> {
         Ok(self.xrefs())
     }
+    fn plot_media_names(&mut self, device: &str) -> Result<Vec<String>, String> {
+        use crate::output::plot_device::{cached_printer_capabilities, PlotDevice};
+        // The sheets a printer reported when the plot dialog asked it; the
+        // catalogue otherwise, as the plot dialog lists them.
+        let printer_sheets = match PlotDevice::from_stored_name(device).0 {
+            PlotDevice::Printer(name) => cached_printer_capabilities(&name)
+                .map(|caps| caps.media.iter().map(|m| m.paper.canonical.to_string()).collect()),
+            _ => None,
+        };
+        Ok(printer_sheets.unwrap_or_else(|| {
+            crate::io::paper_catalog::catalog().iter().map(|p| p.canonical.to_string()).collect()
+        }))
+    }
     /// The op requests ride the authenticated twin of `op_invoke`: the
     /// registry dispatch gets the calling plugin's id (the transport's,
     /// never wire-carried) together with the tab session, so the write op
@@ -285,6 +299,20 @@ impl HostApi for HostSession<'_> {
         grips: Vec<ocs_plugin_api::host::PluginGripDecl>,
     ) -> Result<(), String> {
         self.set_plugin_grips_ref(plugin_id, grips)
+    }
+    fn set_plugin_grips_based(
+        &mut self,
+        plugin_id: &str,
+        grips: Vec<ocs_plugin_api::host::PluginGripBased>,
+    ) -> Result<(), String> {
+        self.set_plugin_grips_based(plugin_id, grips)
+    }
+    fn set_draw_order(
+        &mut self,
+        handles: &[Handle],
+        placement: ocs_plugin_api::host::DrawOrderPlacement,
+    ) -> Result<(), String> {
+        self.set_draw_order(handles, placement)
     }
     fn entities_batch(
         &self,
@@ -897,6 +925,41 @@ impl HostApi for HostSession<'_> {
     ) -> Result<(), String> {
         crate::plugin::record_schemas::check_plugin_record_write(self.app, caller_plugin_id, app_name, record_json)
     }
+
+    /// API v65: load the first page of every host-paged table of the panel
+    /// again, from the drawing now, for the panel's owner. The panel itself
+    /// (its definition, its visibility, its cell drafts) stays as it is.
+    fn refresh_table(&mut self, panel_id: &str) -> bool {
+        let Some(owner) = self
+            .app
+            .plugin_panels
+            .get(panel_id)
+            .and_then(|panel| panel.owner_plugin_id.clone())
+        else {
+            return false;
+        };
+        let tables: Vec<String> = self.app.plugin_panels[panel_id]
+            .def
+            .controls
+            .iter()
+            .filter_map(|control| match control {
+                ocs_plugin_api::dialog::DialogControl::HostPagedTable { id, .. } => Some(id.clone()),
+                _ => None,
+            })
+            .collect();
+        for control_id in tables {
+            self.host_table_fetch_first(&owner, panel_id, &control_id);
+        }
+        true
+    }
+
+    /// API v65: a refresh asked by a plugin reaches only a panel it owns.
+    fn refresh_table_for_plugin(&mut self, plugin_id: &str, panel_id: &str) -> bool {
+        let Some(panel_id) = self.owned_panel_id(plugin_id, panel_id) else {
+            return false;
+        };
+        self.refresh_table(&panel_id)
+    }
 }
 
 /// The session surface the op registry uses: the reads read the document
@@ -942,6 +1005,20 @@ impl<'a> HostSession<'a> {
             &mut tab.read_grants,
             tab.document_generation,
         )
+    }
+
+    /// The body of a solid or surface, as the scene holds it or read from
+    /// the entity; `None` for another entity and for one without a body.
+    pub(crate) fn solid_body(&self, handle: Handle) -> Option<ocs_solid::model::Brep> {
+        use crate::scene::convert::solid3d_tess::{solid_record, surface_record};
+        let scene = &self.app.tabs[self.tab].scene;
+        let entity = scene.session.document.get_entity(handle)?;
+        let stored = || scene.models.solid_models.get(&handle).cloned();
+        match entity {
+            EntityType::Solid3D(solid) => stored().or_else(|| solid_record(solid)),
+            EntityType::Surface(surface) => stored().or_else(|| surface_record(surface)),
+            _ => None,
+        }
     }
 
     /// The read-grant op's surfaces: the tab's grant ledger and the tab's

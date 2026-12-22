@@ -129,7 +129,7 @@ impl Ribbon {
 }
 
 /// The application menu's commands: icon, label, shortcut and command.
-pub(super) fn commands() -> [(&'static [u8], String, &'static str, &'static str); 8] {
+pub(super) fn commands() -> [(&'static [u8], String, &'static str, &'static str); 9] {
     [
         (
             icons::DOC_NEW,
@@ -161,6 +161,12 @@ pub(super) fn commands() -> [(&'static [u8], String, &'static str, &'static str)
             crate::t!("Close").into_owned(),
             "",
             "CLOSE",
+        ),
+        (
+            icons::CLOSE,
+            crate::t!("Close All").into_owned(),
+            "",
+            "CLOSEALL",
         ),
         (
             icons::DOC,

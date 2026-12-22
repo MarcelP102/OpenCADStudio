@@ -111,7 +111,7 @@ impl OpenCADStudio {
         let extract = move || -> Result<document::Document, String> {
             use crate::modules::insert::{block_cmdline::WblockSource, wblock};
             let mut extracted = match source {
-                WblockSource::Block(name) => wblock::extract_block_to_doc(&document, &name),
+                WblockSource::Block(name) => wblock::extract_block_to_doc(&document, &name, unit),
                 WblockSource::Drawing => Ok(document),
                 WblockSource::Objects { handles, base, .. } => {
                     wblock::extract_entities_to_doc_with_base(&document, &handles, base, unit, &ucs)
@@ -207,6 +207,7 @@ impl OpenCADStudio {
                         crate::modules::insert::wblock::extract_block_to_doc(
                             &document,
                             &worker_name,
+                            document.header.insertion_units,
                         )
                     }
                     .map_err(|e| e.to_string())?;
@@ -229,7 +230,11 @@ impl OpenCADStudio {
             let extracted = if block_name == "*" {
                 crate::modules::insert::wblock::extract_entities_to_doc(&document, &handles)
             } else {
-                crate::modules::insert::wblock::extract_block_to_doc(&document, &block_name)
+                crate::modules::insert::wblock::extract_block_to_doc(
+                    &document,
+                    &block_name,
+                    document.header.insertion_units,
+                )
             }
             .map_err(|e| e.to_string());
             let document = match extracted {
@@ -1065,7 +1070,7 @@ impl OpenCADStudio {
             } else if matches!(self.pending.pending_close, Some(crate::app::PendingClose::Quit)) {
                 // Mirror the native Quit continuation: offer to save the
                 // next dirty tab, or finish the quit.
-                if self.tabs.iter().any(|tab| tab.dirty) {
+                if self.next_unsaved_at_quit().is_some() {
                     return self.open_unsaved_dialog_window();
                 }
                 return Task::batch([self.close_unsaved_dialog_window(), self.exit_app()]);
@@ -1536,6 +1541,22 @@ impl OpenCADStudio {
             .is_some_and(|job| self.file_jobs.autosave_jobs.contains(job))
     }
 
+    /// Whether a save the user asked for (not an autosave) is writing tab
+    /// `tab_id`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(in crate::app) fn manual_save_running(&self, tab_id: u64) -> bool {
+        self.file_jobs.active_save_jobs.contains_key(&tab_id) && !self.autosave_is_running(tab_id)
+    }
+
+    /// The file names of the drawings a save the user asked for is writing.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(in crate::app) fn manual_saves_running(&self) -> Vec<String> {
+        (0..self.tabs.len())
+            .filter(|&i| self.manual_save_running(self.tabs[i].id))
+            .map(|i| self.drawing_file_name(i))
+            .collect()
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn on_save_finished(
         &mut self,
@@ -1544,10 +1565,37 @@ impl OpenCADStudio {
         let tab_id = outcome.tab_id;
         let autosave = self.file_jobs.autosave_jobs.remove(&outcome.job_id);
         let task = self.apply_save_outcome(outcome);
+        let task = Task::batch([task, self.close_after_save(tab_id)]);
         if !autosave {
             return task;
         }
         Task::batch([task, self.start_save_after_autosave(tab_id)])
+    }
+
+    /// A close or quit asked for while tab `tab_id` was saving goes on now
+    /// that the save has ended: a saved drawing closes, one still unsaved
+    /// (the save failed) asks as usual. (#5320)
+    #[cfg(not(target_arch = "wasm32"))]
+    fn close_after_save(&mut self, tab_id: u64) -> Task<Message> {
+        if self.manual_save_running(tab_id) {
+            return Task::none();
+        }
+        let mut tasks = Vec::new();
+        if self.file_jobs.close_when_saved.remove(&tab_id) {
+            tasks.push(self.update(Message::Tab(TabMsg::Close(tab_id))));
+        }
+        if self.file_jobs.quit_when_saved
+            && self.tabs.iter().all(|tab| !self.manual_save_running(tab.id))
+        {
+            self.file_jobs.quit_when_saved = false;
+            if self.next_unsaved_at_quit().is_some() {
+                self.pending.pending_close = Some(crate::app::PendingClose::Quit);
+                tasks.push(self.open_unsaved_dialog_window());
+            } else {
+                tasks.push(self.exit_app());
+            }
+        }
+        Task::batch(tasks)
     }
 
     /// Starts the save that waited for the autosave of tab `tab_id`.
@@ -1717,6 +1765,7 @@ impl OpenCADStudio {
                         );
                     }
                     self.tabs[i].current_path = Some(outcome.path.clone());
+                    self.persist_session_drawings();
                     self.tabs[i].scene.session.document.version = outcome.version;
                     if matches!(
                         outcome.purpose,
@@ -1771,7 +1820,10 @@ impl OpenCADStudio {
                     // EXIT on the command line asks about the next drawing.
                     tasks.push(self.close_unsaved_dialog_window());
                     tasks.push(self.exit_from_command_line());
-                } else if self.tabs.iter().any(|tab| tab.dirty) {
+                } else if self.pending.quit_list.applying {
+                    // The quit list's Apply goes on to the next drawing.
+                    tasks.push(self.continue_quit_list());
+                } else if self.next_unsaved_at_quit().is_some() {
                     self.pending.pending_close = Some(crate::app::PendingClose::Quit);
                     tasks.push(self.open_unsaved_dialog_window());
                 } else {
@@ -1797,6 +1849,17 @@ impl OpenCADStudio {
         continuation: crate::app::SaveContinuation,
         tab_idx: usize,
     ) {
+        // A save of the quit list's Apply that fails stops Apply; its
+        // line shows Save failed when the list comes back.
+        if matches!(continuation, crate::app::SaveContinuation::Quit)
+            && self.pending.quit_list.applying
+        {
+            self.pending.quit_list.applying = false;
+            if let Some(tab) = self.tabs.get(tab_idx) {
+                self.pending.quit_list.failed.insert(tab.id);
+            }
+            self.pending.quit_list.current = None;
+        }
         self.pending.pending_close = match continuation {
             crate::app::SaveContinuation::None => None,
             crate::app::SaveContinuation::CloseTab => self
@@ -2161,6 +2224,26 @@ impl OpenCADStudio {
             // attach it to the main window as a sheet instead.
             #[cfg(target_os = "macos")]
             if let Some(window_id) = self.windows.main_window {
+                // The format window's own window goes before the sheet's
+                // modal loop starts: closed with the others after this
+                // update, it stayed over the panel until the panel
+                // returned (#4841).
+                let format_window = crate::app::tool_windows::Detached::Tool(
+                    crate::app::ModalKind::SaveDialog,
+                );
+                let own: Vec<iced::window::Id> = self
+                    .windows
+                    .os_windows
+                    .iter()
+                    .filter(|window| window.content == format_window)
+                    .map(|window| window.id)
+                    .collect();
+                self.windows
+                    .os_windows
+                    .retain(|window| window.content != format_window);
+                let close = Task::batch(
+                    std::iter::once(close).chain(own.into_iter().map(iced::window::close)),
+                );
                 let title = crate::t!("Save Drawing As").to_string();
                 let filter_label = filter_label.to_string();
                 let filter_ext = filter_ext.to_string();
@@ -2178,7 +2261,7 @@ impl OpenCADStudio {
                     Some(path)
                 })
                 .map(|v0| Message::Save(SaveMsg::DialogPathPicked(v0)));
-                return Task::batch([close, pick]);
+                return close.chain(pick);
             }
             let pick = Task::perform(
                 async move {
@@ -2436,7 +2519,7 @@ impl OpenCADStudio {
     ) -> Option<Vec<String>> {
         let Some(format) = ocs_save::external_format(ext) else {
             // An older DWG or DXF target has no place for some drawing
-            // properties or MTEXT data: both are listed.
+            // properties, MTEXT data or multiline review notes: all are listed.
             let mut losses = self
                 .drawing_properties_loss(i, ext, version)
                 .unwrap_or_default();
@@ -2447,6 +2530,7 @@ impl OpenCADStudio {
                         .into_iter()
                         .map(|(loss, count)| loss.message(count)),
                 );
+                losses.extend(crate::io::review_note_losses_on_save(doc, ext, version));
             }
             return (!losses.is_empty()).then_some(losses);
         };
@@ -2523,7 +2607,7 @@ impl OpenCADStudio {
 
     pub(in crate::app) fn needs_ifccad_alpha_consent(&self, i: usize, ext: &str) -> bool {
         (cfg!(target_arch = "wasm32") || self.windows.main_window.is_some())
-            && (ext.eq_ignore_ascii_case("ifccad") || ext.eq_ignore_ascii_case("ifcx"))
+            && ocs_save::is_ifccad_extension(ext)
             && !self.tabs[i].ifccad_alpha_acknowledged
     }
 
@@ -2637,7 +2721,15 @@ impl OpenCADStudio {
                 .map(|n| n.to_string_lossy())
                 .unwrap_or_default()
         ));
-        let Some(copy) = [self.autosave_target(i), beside].into_iter().find(|copy| {
+        let target = self.autosave_target(i);
+        // A copy that startup already moved aside (#5064).
+        let recovered = target.with_file_name(
+            target
+                .file_name()
+                .map(|n| n.to_string_lossy().replace(".ocs-autosave.sv$", ".ocs-recovered.sv$"))
+                .unwrap_or_default(),
+        );
+        let Some(copy) = [target, recovered, beside].into_iter().find(|copy| {
             modified(copy)
                 .zip(modified(path))
                 .is_some_and(|(copy_time, file_time)| copy_time > file_time)

@@ -340,6 +340,7 @@ fn check_style(theme: &Theme, status: checkbox::Status) -> checkbox::Style {
             radius: 0.0.into(),
         },
         text_color: None,
+        focus_ring: None,
     }
 }
 
@@ -422,6 +423,7 @@ fn radio_style(theme: &Theme, status: iced::widget::radio::Status) -> iced::widg
             chrome::muted(theme)
         },
         text_color: None,
+        focus_ring: None,
     }
 }
 

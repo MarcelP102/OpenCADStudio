@@ -9,6 +9,15 @@
           <Name>Ribbon</Name>
         </WorkspaceConfig>
         <WorkspaceConfig Display="true">
+          <Name>Drafting &amp; Annotation</Name>
+        </WorkspaceConfig>
+        <WorkspaceConfig Display="true">
+          <Name>3D Basics</Name>
+        </WorkspaceConfig>
+        <WorkspaceConfig Display="true">
+          <Name>3D Modeling</Name>
+        </WorkspaceConfig>
+        <WorkspaceConfig Display="true">
           <Name>Classic</Name>
         </WorkspaceConfig>
         <WorkspaceConfig Display="true">
@@ -20,6 +29,122 @@
       </WorkspaceConfigRoot>
       <Workspace UID="wsRibbon" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
         <Name>Ribbon</Name>
+        <WSPopRoot>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnView"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnInsert"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnFormat"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnTools"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnDraw"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnDimension"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnModify"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnParametric"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnWindow"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnHelp"/>
+        </WSPopRoot>
+        <WSESWRoot>
+          <WSESW Display="yes" ClassName="RIBBON"/>
+          <WSESW Display="yes" ClassName="PROPERTIES" Orientation="left" StackId="LDOCK" StackZOrder="0">
+            <Name>Properties</Name>
+          </WSESW>
+          <WSESW Display="no" ClassName="LIBRARY" Orientation="right" StackId="RDOCK" StackZOrder="0">
+            <Name>Block Palette</Name>
+          </WSESW>
+          <WSESWStack StackId="LDOCK" ActivePanel="PROPERTIES" Collapse="false"/>
+          <WSESWStack StackId="RDOCK" ActivePanel="LIBRARY" Collapse="false"/>
+        </WSESWRoot>
+        <WSRibbonRoot>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtDraw"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtParametric"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtModel"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtSurface"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtMesh"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtCivil"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtInsert"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtAnnotate"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtView"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtManage"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtMyTools"/>
+        </WSRibbonRoot>
+      </Workspace>
+      <Workspace UID="wsDraftingAnnotation" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
+        <Name>Drafting &amp; Annotation</Name>
+        <WSPopRoot>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnView"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnInsert"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnFormat"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnTools"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnDraw"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnDimension"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnModify"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnParametric"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnWindow"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnHelp"/>
+        </WSPopRoot>
+        <WSESWRoot>
+          <WSESW Display="yes" ClassName="RIBBON"/>
+          <WSESW Display="yes" ClassName="PROPERTIES" Orientation="left" StackId="LDOCK" StackZOrder="0">
+            <Name>Properties</Name>
+          </WSESW>
+          <WSESW Display="no" ClassName="LIBRARY" Orientation="right" StackId="RDOCK" StackZOrder="0">
+            <Name>Block Palette</Name>
+          </WSESW>
+          <WSESWStack StackId="LDOCK" ActivePanel="PROPERTIES" Collapse="false"/>
+          <WSESWStack StackId="RDOCK" ActivePanel="LIBRARY" Collapse="false"/>
+        </WSESWRoot>
+        <WSRibbonRoot>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtDraw"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtParametric"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtCivil"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtInsert"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtAnnotate"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtView"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtManage"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtMyTools"/>
+        </WSRibbonRoot>
+      </Workspace>
+      <Workspace UID="ws3dBasics" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
+        <Name>3D Basics</Name>
+        <WSPopRoot>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnView"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnInsert"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnFormat"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnTools"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnDraw"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnDimension"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnModify"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnParametric"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnWindow"/>
+          <WSPop Display="1" MenuGroup="OCS" pUID="mnHelp"/>
+        </WSPopRoot>
+        <WSESWRoot>
+          <WSESW Display="yes" ClassName="RIBBON"/>
+          <WSESW Display="yes" ClassName="PROPERTIES" Orientation="left" StackId="LDOCK" StackZOrder="0">
+            <Name>Properties</Name>
+          </WSESW>
+          <WSESW Display="no" ClassName="LIBRARY" Orientation="right" StackId="RDOCK" StackZOrder="0">
+            <Name>Block Palette</Name>
+          </WSESW>
+          <WSESWStack StackId="LDOCK" ActivePanel="PROPERTIES" Collapse="false"/>
+          <WSESWStack StackId="RDOCK" ActivePanel="LIBRARY" Collapse="false"/>
+        </WSESWRoot>
+        <WSRibbonRoot>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtDraw"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtModel"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtCivil"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtInsert"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtView"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtManage"/>
+          <WSRibbonTabSourceReference MenuGroup="OCS" TabId="rtMyTools"/>
+        </WSRibbonRoot>
+      </Workspace>
+      <Workspace UID="ws3dModeling" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
+        <Name>3D Modeling</Name>
         <WSPopRoot>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
@@ -843,7 +968,7 @@
         <Macro>
           <Name>Center Mark</Name>
           <Command>^C^C_CENTERMARK</Command>
-          <Image ID="center_mark"/>
+          <Image ID="centermark"/>
           <CLICommand>CENTERMARK</CLICommand>
         </Macro>
       </MenuMacro>
@@ -3401,7 +3526,7 @@
         <Macro>
           <Name>Layer States...</Name>
           <Command>^C^C_LAYERSTATE</Command>
-          <Image ID="panel"/>
+          <Image ID="layers/laystate"/>
           <CLICommand>LAYERSTATE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4222,7 +4347,7 @@
         <Macro>
           <Name>Volume</Name>
           <Command>^C^C_MEASUREGEOM;_V</Command>
-          <Image ID="measure_geometry"/>
+          <Image ID="measure-volume"/>
           <CLICommand>MEASUREGEOM</CLICommand>
         </Macro>
       </MenuMacro>
@@ -4709,6 +4834,20 @@
           <Name>Edit OLE entity...</Name>
           <Command>^C^C_OLEOPEN</Command>
           <CLICommand>OLEOPEN</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="oleexport">
+        <Macro>
+          <Name>Export OLE Object...</Name>
+          <Command>^C^C_OLEEXPORT</Command>
+          <CLICommand>OLEEXPORT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="oletotable">
+        <Macro>
+          <Name>Convert OLE to Table</Name>
+          <Command>^C^C_OLETOTABLE</Command>
+          <CLICommand>OLETOTABLE</CLICommand>
         </Macro>
       </MenuMacro>
       <MenuMacro UID="textedit">
@@ -6931,7 +7070,7 @@
         <Macro>
           <Name>Centerline</Name>
           <Command>^C^C_CENTERLINE</Command>
-          <Image ID="center_line"/>
+          <Image ID="centerline"/>
           <CLICommand>CENTERLINE</CLICommand>
         </Macro>
       </MenuMacro>
@@ -7619,7 +7758,7 @@
         <Macro>
           <Name>Bulleted</Name>
           <Command>_MTED LIST BULLET</Command>
-          <Image ID="glyph:•"/>
+          <Image ID="ui/list"/>
           <CLICommand>MTED</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8131,7 +8270,7 @@
         <Macro>
           <Name>Ruler</Name>
           <Command>_MTED RULER</Command>
-          <Image ID="glyph:⊢"/>
+          <Image ID="mt_ruler"/>
           <CLICommand>MTED</CLICommand>
         </Macro>
       </MenuMacro>
@@ -8161,6 +8300,558 @@
       </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Other">
+      <MenuMacro UID="measuregeom_q">
+        <Macro>
+          <Name>Quick</Name>
+          <Command>^C^C_MEASUREGEOM;_Q</Command>
+          <Image ID="measure-quick"/>
+          <CLICommand>MEASUREGEOM</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="reviewnote">
+        <Macro>
+          <Name>Review Note</Name>
+          <Command>^C^C_REVIEWNOTE</Command>
+          <Image ID="reviewnote"/>
+          <CLICommand>REVIEWNOTE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="bsavefile">
+        <Macro>
+          <Name>Save Block to File</Name>
+          <Command>^C^C_BSAVEFILE</Command>
+          <Image ID="blocks/insert"/>
+          <CLICommand>BSAVEFILE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="tcellpanel">
+        <Macro>
+          <Name>Cell Panel</Name>
+          <Command>_TCELLPANEL</Command>
+          <Image ID="table_cell_panel"/>
+          <CLICommand>_TCELLPANEL</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="viewbase">
+        <Macro>
+          <Name>Base View</Name>
+          <Command>^C^C_VIEWBASE</Command>
+          <Image ID="model/viewbase"/>
+          <CLICommand>VIEWBASE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="viewproj">
+        <Macro>
+          <Name>Projected View</Name>
+          <Command>^C^C_VIEWPROJ</Command>
+          <Image ID="model/viewproj"/>
+          <CLICommand>VIEWPROJ</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="viewsection">
+        <Macro>
+          <Name>Section View</Name>
+          <Command>^C^C_VIEWSECTION</Command>
+          <Image ID="model/viewsection"/>
+          <CLICommand>VIEWSECTION</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="viewdetail">
+        <Macro>
+          <Name>Detail View</Name>
+          <Command>^C^C_VIEWDETAIL</Command>
+          <Image ID="model/viewdetail"/>
+          <CLICommand>VIEWDETAIL</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="viewupdate">
+        <Macro>
+          <Name>Update Views</Name>
+          <Command>^C^C_VIEWUPDATE</Command>
+          <Image ID="model/viewupdate"/>
+          <CLICommand>VIEWUPDATE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="dash_createsurface">
+        <Macro>
+          <Name>Create Surface from Points and Breaklines</Name>
+          <Command>^C^C_-CREATESURFACE</Command>
+          <Image ID="civil/surfaces/tin"/>
+          <CLICommand>-CREATESURFACE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="createcompositesurface">
+        <Macro>
+          <Name>Create Composite Surface</Name>
+          <Command>^C^C_CREATECOMPOSITESURFACE</Command>
+          <Image ID="civil/surfaces/composite"/>
+          <CLICommand>CREATECOMPOSITESURFACE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfacetie">
+        <Macro>
+          <Name>Surface Tie</Name>
+          <Command>^C^C_SURFACETIE</Command>
+          <Image ID="civil/surfaces/tie"/>
+          <CLICommand>SURFACETIE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfaceintersect">
+        <Macro>
+          <Name>Surface Intersection</Name>
+          <Command>^C^C_SURFACEINTERSECT</Command>
+          <Image ID="civil/surfaces/surface_intersect"/>
+          <CLICommand>SURFACEINTERSECT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="waterdrop">
+        <Macro>
+          <Name>Water Drop</Name>
+          <Command>^C^C_WATERDROP</Command>
+          <Image ID="civil/surfaces/waterdrop"/>
+          <CLICommand>WATERDROP</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfacewatersheds">
+        <Macro>
+          <Name>Watersheds</Name>
+          <Command>^C^C_SURFACEWATERSHEDS</Command>
+          <Image ID="civil/surfaces/watersheds"/>
+          <CLICommand>SURFACEWATERSHEDS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfacecatchment">
+        <Macro>
+          <Name>Catchment</Name>
+          <Command>^C^C_SURFACECATCHMENT</Command>
+          <Image ID="civil/surfaces/catchment"/>
+          <CLICommand>SURFACECATCHMENT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfaceslopebands">
+        <Macro>
+          <Name>Slope Bands</Name>
+          <Command>^C^C_SURFACESLOPEBANDS</Command>
+          <Image ID="civil/surfaces/slopebands"/>
+          <CLICommand>SURFACESLOPEBANDS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfaceelevations">
+        <Macro>
+          <Name>Elevation Colors</Name>
+          <Command>^C^C_SURFACEELEVATIONS</Command>
+          <Image ID="civil/surfaces/elevations"/>
+          <CLICommand>SURFACEELEVATIONS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfaceelevationbands">
+        <Macro>
+          <Name>Elevation Bands</Name>
+          <Command>^C^C_SURFACEELEVATIONBANDS</Command>
+          <Image ID="civil/surfaces/elevationbands"/>
+          <CLICommand>SURFACEELEVATIONBANDS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfaceaspects">
+        <Macro>
+          <Name>Aspects</Name>
+          <Command>^C^C_SURFACEASPECTS</Command>
+          <Image ID="civil/surfaces/aspects"/>
+          <CLICommand>SURFACEASPECTS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfaceslopearrows">
+        <Macro>
+          <Name>Slope Arrows</Name>
+          <Command>^C^C_SURFACESLOPEARROWS</Command>
+          <Image ID="civil/surfaces/slopearrows"/>
+          <CLICommand>SURFACESLOPEARROWS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfaceextract">
+        <Macro>
+          <Name>Extract Contours</Name>
+          <Command>^C^C_SURFACEEXTRACT</Command>
+          <Image ID="civil/surfaces/extract"/>
+          <CLICommand>SURFACEEXTRACT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfacedrape">
+        <Macro>
+          <Name>Drape Objects</Name>
+          <Command>^C^C_SURFACEDRAPE</Command>
+          <Image ID="civil/surfaces/drape"/>
+          <CLICommand>SURFACEDRAPE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfaceaddpoint">
+        <Macro>
+          <Name>Add Point</Name>
+          <Command>^C^C_SURFACEADDPOINT</Command>
+          <Image ID="civil/surfaces/addpoint"/>
+          <CLICommand>SURFACEADDPOINT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfacedeletepoint">
+        <Macro>
+          <Name>Delete Point</Name>
+          <Command>^C^C_SURFACEDELETEPOINT</Command>
+          <Image ID="civil/surfaces/deletepoint"/>
+          <CLICommand>SURFACEDELETEPOINT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfaceswapedge">
+        <Macro>
+          <Name>Swap Edge</Name>
+          <Command>^C^C_SURFACESWAPEDGE</Command>
+          <Image ID="civil/surfaces/swapedge"/>
+          <CLICommand>SURFACESWAPEDGE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfaceraise">
+        <Macro>
+          <Name>Raise/Lower Surface</Name>
+          <Command>^C^C_SURFACERAISE</Command>
+          <Image ID="civil/surfaces/raise"/>
+          <CLICommand>SURFACERAISE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfaceoffset">
+        <Macro>
+          <Name>Offset Surface</Name>
+          <Command>^C^C_SURFACEOFFSET</Command>
+          <Image ID="civil/surfaces/terrain_offset"/>
+          <CLICommand>SURFACEOFFSET</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfaceboundedvolume">
+        <Macro>
+          <Name>Bounded Volume</Name>
+          <Command>^C^C_SURFACEBOUNDEDVOLUME</Command>
+          <Image ID="civil/surfaces/boundedvolume"/>
+          <CLICommand>SURFACEBOUNDEDVOLUME</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfacesmooth">
+        <Macro>
+          <Name>Smooth Surface</Name>
+          <Command>^C^C_SURFACESMOOTH</Command>
+          <Image ID="civil/surfaces/surface_smooth"/>
+          <CLICommand>SURFACESMOOTH</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="surfacesimplify">
+        <Macro>
+          <Name>Simplify Surface</Name>
+          <Command>^C^C_SURFACESIMPLIFY</Command>
+          <Image ID="civil/surfaces/simplify"/>
+          <CLICommand>SURFACESIMPLIFY</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="drawfeatureline">
+        <Macro>
+          <Name>Create Feature Line</Name>
+          <Command>^C^C_DRAWFEATURELINE</Command>
+          <Image ID="featureline"/>
+          <CLICommand>DRAWFEATURELINE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="createfeaturelines">
+        <Macro>
+          <Name>Create Feature Lines from Objects</Name>
+          <Command>^C^C_CREATEFEATURELINES</Command>
+          <Image ID="featureline"/>
+          <CLICommand>CREATEFEATURELINES</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="createfeaturelinefromalign">
+        <Macro>
+          <Name>Create Feature Lines from Alignment</Name>
+          <Command>^C^C_CREATEFEATURELINEFROMALIGN</Command>
+          <Image ID="alignment"/>
+          <CLICommand>CREATEFEATURELINEFROMALIGN</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="featurelinesfromcorridor">
+        <Macro>
+          <Name>Create Feature Line from Corridor</Name>
+          <Command>^C^C_FEATURELINESFROMCORRIDOR</Command>
+          <Image ID="corridor"/>
+          <CLICommand>FEATURELINESFROMCORRIDOR</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="offsetfeature">
+        <Macro>
+          <Name>Create Feature Line from Stepped Offset</Name>
+          <Command>^C^C_OFFSETFEATURE</Command>
+          <Image ID="offsetalignment"/>
+          <CLICommand>OFFSETFEATURE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="gradingtools">
+        <Macro>
+          <Name>Grading Creation Tools</Name>
+          <Command>^C^C_GRADINGTOOLS</Command>
+          <Image ID="civil/grading_create"/>
+          <CLICommand>GRADINGTOOLS</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="creategradinginfill">
+        <Macro>
+          <Name>Create Grading Infill</Name>
+          <Command>^C^C_CREATEGRADINGINFILL</Command>
+          <Image ID="civil/gradinginfill"/>
+          <CLICommand>CREATEGRADINGINFILL</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="addpressurepart">
+        <Macro>
+          <Name>Add Fitting or Appurtenance</Name>
+          <Command>^C^C_ADDPRESSUREPART</Command>
+          <Image ID="pressurenetwork"/>
+          <CLICommand>ADDPRESSUREPART</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="addnetworkpartplanlabel">
+        <Macro>
+          <Name>Add Network Part Label</Name>
+          <Command>^C^C_ADDNETWORKPARTPLANLABEL</Command>
+          <Image ID="segmentlabel"/>
+          <CLICommand>ADDNETWORKPARTPLANLABEL</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="addspanningpipeplanlabel">
+        <Macro>
+          <Name>Add Spanning Pipe Label</Name>
+          <Command>^C^C_ADDSPANNINGPIPEPLANLABEL</Command>
+          <Image ID="segmentlabel"/>
+          <CLICommand>ADDSPANNINGPIPEPLANLABEL</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="addnetworkpartproflabel">
+        <Macro>
+          <Name>Add Network Part Profile Label</Name>
+          <Command>^C^C_ADDNETWORKPARTPROFLABEL</Command>
+          <Image ID="profilelabelgroup"/>
+          <CLICommand>ADDNETWORKPARTPROFLABEL</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="conformsurface">
+        <Macro>
+          <Name>Surface Conformance</Name>
+          <Command>^C^C_CONFORMSURFACE</Command>
+          <Image ID="civil/conformance/conform_surface"/>
+          <CLICommand>CONFORMSURFACE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="conformstring">
+        <Macro>
+          <Name>String Conformance</Name>
+          <Command>^C^C_CONFORMSTRING</Command>
+          <Image ID="civil/conformance/string"/>
+          <CLICommand>CONFORMSTRING</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="conformdrainage">
+        <Macro>
+          <Name>Drainage Conformance</Name>
+          <Command>^C^C_CONFORMDRAINAGE</Command>
+          <Image ID="civil/conformance/drainage"/>
+          <CLICommand>CONFORMDRAINAGE</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="conformpoint">
+        <Macro>
+          <Name>Point Conformance</Name>
+          <Command>^C^C_CONFORMPOINT</Command>
+          <Image ID="civil/conformance/conform_point"/>
+          <CLICommand>CONFORMPOINT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="mcexport">
+        <Macro>
+          <Name>Machine Control Export</Name>
+          <Command>^C^C_MCEXPORT</Command>
+          <Image ID="civil/mcexport"/>
+          <CLICommand>MCEXPORT</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="hatchtab_method_0">
+        <Macro>
+          <Name>Pick Points</Name>
+          <Command>_HATCHTAB METHOD 0</Command>
+          <Image ID="ui/pick_point"/>
+          <CLICommand>_HATCHTAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="hatchtab_method_1">
+        <Macro>
+          <Name>Select</Name>
+          <Command>_HATCHTAB METHOD 1</Command>
+          <Image ID="group_select"/>
+          <CLICommand>_HATCHTAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="hatchtab_method_2">
+        <Macro>
+          <Name>Draw</Name>
+          <Command>_HATCHTAB METHOD 2</Command>
+          <Image ID="boundary"/>
+          <CLICommand>_HATCHTAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="hatchtab_remove">
+        <Macro>
+          <Name>Remove</Name>
+          <Command>_HATCHTAB REMOVE</Command>
+          <Image ID="xclip_remove"/>
+          <CLICommand>_HATCHTAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="hatchtab_annotative">
+        <Macro>
+          <Name>Annotative</Name>
+          <Command>_HATCHTAB ANNOTATIVE</Command>
+          <Image ID="ui/annotative"/>
+          <CLICommand>_HATCHTAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="hatchtab_double">
+        <Macro>
+          <Name>Double</Name>
+          <Command>_HATCHTAB DOUBLE</Command>
+          <Image ID="hatch/hatch_double"/>
+          <CLICommand>_HATCHTAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="hatchtab_associative">
+        <Macro>
+          <Name>Associative</Name>
+          <Command>_HATCHTAB ASSOCIATIVE</Command>
+          <Image ID="surface/associativity"/>
+          <CLICommand>_HATCHTAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="hatchtab_separate">
+        <Macro>
+          <Name>Separate</Name>
+          <Command>_HATCHTAB SEPARATE</Command>
+          <Image ID="modify_hatchedit"/>
+          <CLICommand>_HATCHTAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="hatchtab_keep">
+        <Macro>
+          <Name>Keep Boundaries</Name>
+          <Command>_HATCHTAB KEEP</Command>
+          <Image ID="hatch/hatch_boundary"/>
+          <CLICommand>_HATCHTAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="hatchtab_panel">
+        <Macro>
+          <Name>Hatch Panel</Name>
+          <Command>_HATCHTAB PANEL</Command>
+          <Image ID="hatch_panel"/>
+          <CLICommand>_HATCHTAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="hatchtab_ok">
+        <Macro>
+          <Name>OK</Name>
+          <Command>_HATCHTAB OK</Command>
+          <Image ID="mt_ok"/>
+          <CLICommand>_HATCHTAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="hatchtab_cancel">
+        <Macro>
+          <Name>Cancel</Name>
+          <Command>_HATCHTAB CANCEL</Command>
+          <Image ID="mt_cancel"/>
+          <CLICommand>_HATCHTAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="imagetab_reset">
+        <Macro>
+          <Name>Reset</Name>
+          <Command>_IMAGETAB RESET</Command>
+          <Image ID="xadjust"/>
+          <CLICommand>_IMAGETAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="imagetab_clip">
+        <Macro>
+          <Name>Create Clipping Boundary</Name>
+          <Command>_IMAGETAB CLIP</Command>
+          <Image ID="xclip"/>
+          <CLICommand>_IMAGETAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="imagetab_unclip">
+        <Macro>
+          <Name>Remove Clipping</Name>
+          <Command>_IMAGETAB UNCLIP</Command>
+          <Image ID="xclip_remove"/>
+          <CLICommand>_IMAGETAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="imagetab_clipshow">
+        <Macro>
+          <Name>Show clipped</Name>
+          <Command>_IMAGETAB CLIPSHOW</Command>
+          <Image ID="xclip"/>
+          <CLICommand>_IMAGETAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="imagetab_invert">
+        <Macro>
+          <Name>Clip inverted</Name>
+          <Command>_IMAGETAB INVERT</Command>
+          <Image ID="select_invert"/>
+          <CLICommand>_IMAGETAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="imagetab_show">
+        <Macro>
+          <Name>Show image</Name>
+          <Command>_IMAGETAB SHOW</Command>
+          <Image ID="ui/eye"/>
+          <CLICommand>_IMAGETAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="imagetab_transparency">
+        <Macro>
+          <Name>Transparency</Name>
+          <Command>_IMAGETAB TRANSPARENCY</Command>
+          <Image ID="attributes/transparency"/>
+          <CLICommand>_IMAGETAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="imagetab_frame_0">
+        <Macro>
+          <Name>Hide frames</Name>
+          <Command>_IMAGETAB FRAME 0</Command>
+          <Image ID="underlay_frames"/>
+          <CLICommand>_IMAGETAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="imagetab_frame_1">
+        <Macro>
+          <Name>Display and plot frames</Name>
+          <Command>_IMAGETAB FRAME 1</Command>
+          <Image ID="underlay_frames"/>
+          <CLICommand>_IMAGETAB</CLICommand>
+        </Macro>
+      </MenuMacro>
+      <MenuMacro UID="imagetab_frame_2">
+        <Macro>
+          <Name>Display but don&apos;t plot frames</Name>
+          <Command>_IMAGETAB FRAME 2</Command>
+          <Image ID="underlay_frames"/>
+          <CLICommand>_IMAGETAB</CLICommand>
+        </Macro>
+      </MenuMacro>
       <MenuMacro UID="addpointtable">
         <Macro>
           <Name>Add Point Table</Name>
@@ -9486,6 +10177,12 @@
             <NameRef>&amp;Close</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="close"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <NameRef>Close &amp;All</NameRef>
+            <MenuItem>
+              <MacroRef MenuMacroID="closeall"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem IsSeparator="true"/>
@@ -11003,6 +11700,16 @@
               <MacroRef MenuMacroID="oleopen"/>
             </MenuItem>
           </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="oleexport"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <MenuItem>
+              <MacroRef MenuMacroID="oletotable"/>
+            </MenuItem>
+          </PopMenuItem>
         </PopMenu>
         <PopMenu UID="cmObjectText">
           <Alias>OBJECT_TEXT</Alias>
@@ -12320,13 +13027,6 @@
               <MacroRef MenuMacroID="wscurrent_classic"/>
             </MenuItem>
           </PopMenuItem>
-          <PopMenuItem IsSeparator="true"/>
-          <PopMenuItem>
-            <NameRef>&amp;User Interface</NameRef>
-            <MenuItem>
-              <MacroRef MenuMacroID="cui"/>
-            </MenuItem>
-          </PopMenuItem>
         </PopMenu>
         <PopMenu UID="mnToolsPalettes">
           <Name>&amp;Palettes</Name>
@@ -12576,6 +13276,18 @@
             <NameRef>&amp;Interface...</NameRef>
             <MenuItem>
               <MacroRef MenuMacroID="cui"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <NameRef>Command &amp;Aliases</NameRef>
+            <MenuItem>
+              <MacroRef MenuMacroID="aliasedit"/>
+            </MenuItem>
+          </PopMenuItem>
+          <PopMenuItem>
+            <NameRef>&amp;Keyboard Shortcuts</NameRef>
+            <MenuItem>
+              <MacroRef MenuMacroID="shortcuts"/>
             </MenuItem>
           </PopMenuItem>
           <PopMenuItem>
@@ -15972,6 +16684,7 @@
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Text" OcsId="ANNOTATION_TEXT" OcsImage="mtext" OcsDefault="MTEXT" KeyTip="MT">
                 <RibbonCommandButton MenuMacroID="mtext"/>
                 <RibbonCommandButton MenuMacroID="text"/>
+                <RibbonCommandButton MenuMacroID="style"/>
               </RibbonSplitButton>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Dimensions" OcsId="ANNOTATION_DIMENSIONS" OcsImage="dim_linear" OcsDefault="DIMLINEAR" KeyTip="DI">
                 <RibbonCommandButton MenuMacroID="dimlinear"/>
@@ -15983,10 +16696,12 @@
                 <RibbonCommandButton MenuMacroID="dimdiameter"/>
                 <RibbonCommandButton MenuMacroID="dimordinate"/>
                 <RibbonCommandButton MenuMacroID="qdim"/>
+                <RibbonCommandButton MenuMacroID="dimstyle_2"/>
               </RibbonSplitButton>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Leader" OcsId="ANNOTATION_LEADER" OcsImage="leader" OcsDefault="LEADER" KeyTip="ML">
                 <RibbonCommandButton MenuMacroID="leader"/>
                 <RibbonCommandButton MenuMacroID="mleader"/>
+                <RibbonCommandButton MenuMacroID="mleaderstyle"/>
               </RibbonSplitButton>
             </RibbonRow>
           </RibbonPanelSource>
@@ -16020,6 +16735,7 @@
                   <RibbonCommandButton MenuMacroID="laycur_2" ButtonStyle="SmallWithoutText" KeyTip="CH"/>
                   <RibbonSeparator SeparatorStyle="Line"/>
                   <RibbonCommandButton MenuMacroID="copytolayer_2" ButtonStyle="SmallWithoutText" KeyTip="CP"/>
+                  <RibbonCommandButton MenuMacroID="layerstate" ButtonStyle="SmallWithoutText" KeyTip="LT"/>
                 </RibbonRow>
               </RibbonRowPanel>
             </RibbonRow>
@@ -16044,6 +16760,7 @@
             </RibbonRow>
             <RibbonPanelBreak/>
             <RibbonRow OcsTitle="Block">
+              <RibbonCommandButton MenuMacroID="wblock" ButtonStyle="SmallWithoutText" KeyTip="WB"/>
               <RibbonCommandButton MenuMacroID="attdef" ButtonStyle="SmallWithoutText" KeyTip="AD"/>
               <RibbonCommandButton MenuMacroID="attman" ButtonStyle="SmallWithoutText" KeyTip="AM"/>
               <RibbonCommandButton MenuMacroID="attsync" ButtonStyle="SmallWithoutText" KeyTip="AS"/>
@@ -16116,10 +16833,12 @@
             <Name>Draw Measure</Name>
             <RibbonRow>
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Measure" OcsId="MEASURE_MENU" OcsImage="measure" OcsDefault="DIST" KeyTip="DT">
+                <RibbonCommandButton MenuMacroID="measuregeom_q"/>
                 <RibbonCommandButton MenuMacroID="dist_2"/>
                 <RibbonCommandButton MenuMacroID="measureradius_2"/>
                 <RibbonCommandButton MenuMacroID="measureangle_2"/>
                 <RibbonCommandButton MenuMacroID="area_2"/>
+                <RibbonCommandButton MenuMacroID="measuregeom_v"/>
               </RibbonSplitButton>
             </RibbonRow>
           </RibbonPanelSource>
@@ -16508,6 +17227,28 @@
                     <RibbonCommandButton MenuMacroID="createdetachedgradingsurf"/>
                     <RibbonCommandButton MenuMacroID="corridorextractsurfaces"/>
                     <RibbonCommandButton MenuMacroID="createcropsurface"/>
+                    <RibbonCommandButton MenuMacroID="dash_createsurface"/>
+                    <RibbonCommandButton MenuMacroID="createcompositesurface"/>
+                    <RibbonCommandButton MenuMacroID="surfacetie"/>
+                    <RibbonCommandButton MenuMacroID="surfaceintersect"/>
+                    <RibbonCommandButton MenuMacroID="waterdrop"/>
+                    <RibbonCommandButton MenuMacroID="surfacewatersheds"/>
+                    <RibbonCommandButton MenuMacroID="surfacecatchment"/>
+                    <RibbonCommandButton MenuMacroID="surfaceslopebands"/>
+                    <RibbonCommandButton MenuMacroID="surfaceelevations"/>
+                    <RibbonCommandButton MenuMacroID="surfaceelevationbands"/>
+                    <RibbonCommandButton MenuMacroID="surfaceaspects"/>
+                    <RibbonCommandButton MenuMacroID="surfaceslopearrows"/>
+                    <RibbonCommandButton MenuMacroID="surfaceextract"/>
+                    <RibbonCommandButton MenuMacroID="surfacedrape"/>
+                    <RibbonCommandButton MenuMacroID="surfaceaddpoint"/>
+                    <RibbonCommandButton MenuMacroID="surfacedeletepoint"/>
+                    <RibbonCommandButton MenuMacroID="surfaceswapedge"/>
+                    <RibbonCommandButton MenuMacroID="surfaceraise"/>
+                    <RibbonCommandButton MenuMacroID="surfaceoffset"/>
+                    <RibbonCommandButton MenuMacroID="surfaceboundedvolume"/>
+                    <RibbonCommandButton MenuMacroID="surfacesmooth"/>
+                    <RibbonCommandButton MenuMacroID="surfacesimplify"/>
                   </RibbonSplitButton>
                 </RibbonRow>
                 <RibbonRow>
@@ -16533,6 +17274,22 @@
                     <RibbonCommandButton MenuMacroID="addparceltable"/>
                   </RibbonSplitButton>
                 </RibbonRow>
+                <RibbonRow>
+                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitNoFollow" Text="Feature Line" OcsId="FEATURE_LINE_DROPDOWN" OcsImage="featureline" KeyTip="FL">
+                    <RibbonCommandButton MenuMacroID="drawfeatureline"/>
+                    <RibbonCommandButton MenuMacroID="createfeaturelines"/>
+                    <RibbonCommandButton MenuMacroID="createfeaturelinefromalign"/>
+                    <RibbonCommandButton MenuMacroID="featurelinesfromcorridor"/>
+                    <RibbonCommandButton MenuMacroID="offsetfeature"/>
+                  </RibbonSplitButton>
+                </RibbonRow>
+                <RibbonRow>
+                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitNoFollow" Text="Grading" OcsId="GRADING_DROPDOWN" OcsImage="civil/grading_create" KeyTip="GA">
+                    <RibbonCommandButton MenuMacroID="gradingtools"/>
+                    <RibbonCommandButton MenuMacroID="creategradinginfill"/>
+                    <RibbonCommandButton MenuMacroID="creategradinggroup"/>
+                  </RibbonSplitButton>
+                </RibbonRow>
               </RibbonRowPanel>
               <RibbonCommandButton MenuMacroID="createalignment" ButtonStyle="LargeWithText" KeyTip="CA"/>
               <RibbonCommandButton MenuMacroID="createoffsetalignment" ButtonStyle="LargeWithText" KeyTip="CO"/>
@@ -16543,7 +17300,6 @@
               <RibbonCommandButton MenuMacroID="createsurfaceprofile" ButtonStyle="LargeWithText" KeyTip="CU"/>
               <RibbonCommandButton MenuMacroID="createoffsetprofile" ButtonStyle="LargeWithText" KeyTip="CF"/>
               <RibbonCommandButton MenuMacroID="createprofileview" ButtonStyle="LargeWithText" KeyTip="CI"/>
-              <RibbonCommandButton MenuMacroID="createfeatureline" ButtonStyle="LargeWithText" KeyTip="CL"/>
               <RibbonCommandButton MenuMacroID="editfeatureline" ButtonStyle="LargeWithText" KeyTip="EF"/>
               <RibbonCommandButton MenuMacroID="createassembly" ButtonStyle="LargeWithText" KeyTip="CM"/>
               <RibbonCommandButton MenuMacroID="createcorridor" ButtonStyle="LargeWithText" KeyTip="CC"/>
@@ -16557,7 +17313,6 @@
               <RibbonCommandButton MenuMacroID="addsectionband" ButtonStyle="LargeWithText" KeyTip="AE"/>
               <RibbonCommandButton MenuMacroID="addsegmentlabel" ButtonStyle="LargeWithText" KeyTip="AG"/>
               <RibbonCommandButton MenuMacroID="addparcelsegmentlabel" ButtonStyle="LargeWithText" KeyTip="AR"/>
-              <RibbonCommandButton MenuMacroID="creategradinggroup" ButtonStyle="LargeWithText" KeyTip="CG"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpCivilNetworks" Text="Networks" KeyTip="NE">
@@ -16565,6 +17320,43 @@
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="createpipenetwork" ButtonStyle="LargeWithText" KeyTip="CW"/>
               <RibbonCommandButton MenuMacroID="createpressurenetwork" ButtonStyle="LargeWithText" KeyTip="CK"/>
+              <RibbonCommandButton MenuMacroID="addpressurepart" ButtonStyle="LargeWithText" KeyTip="AF"/>
+              <RibbonCommandButton MenuMacroID="addnetworkpartplanlabel" ButtonStyle="LargeWithText" KeyTip="AN"/>
+              <RibbonCommandButton MenuMacroID="addspanningpipeplanlabel" ButtonStyle="LargeWithText" KeyTip="AI"/>
+              <RibbonCommandButton MenuMacroID="addnetworkpartproflabel" ButtonStyle="LargeWithText" KeyTip="AL"/>
+            </RibbonRow>
+          </RibbonPanelSource>
+          <RibbonPanelSource UID="rpCivilConformance" Text="Conformance" KeyTip="CF">
+            <Name>Civil Conformance</Name>
+            <RibbonRow>
+              <RibbonCommandButton MenuMacroID="conformsurface" ButtonStyle="LargeWithText" KeyTip="SC"/>
+              <RibbonCommandButton MenuMacroID="conformstring" ButtonStyle="LargeWithText" KeyTip="ST"/>
+              <RibbonCommandButton MenuMacroID="conformdrainage" ButtonStyle="LargeWithText" KeyTip="DR"/>
+              <RibbonCommandButton MenuMacroID="conformpoint" ButtonStyle="LargeWithText" KeyTip="PC"/>
+            </RibbonRow>
+          </RibbonPanelSource>
+          <RibbonPanelSource UID="rpCivilMachineControl" Text="Machine Control" KeyTip="MC">
+            <Name>Civil Machine Control</Name>
+            <RibbonRow>
+              <RibbonCommandButton MenuMacroID="mcexport" ButtonStyle="LargeWithText" KeyTip="MX"/>
+            </RibbonRow>
+          </RibbonPanelSource>
+          <RibbonPanelSource UID="rpModelDrawingViews" Text="Drawing Views" KeyTip="DV">
+            <Name>Model Drawing Views</Name>
+            <RibbonRow>
+              <RibbonCommandButton MenuMacroID="viewbase" ButtonStyle="LargeWithText" KeyTip="VB"/>
+              <RibbonRowPanel>
+                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="viewproj" ButtonStyle="SmallWithText" KeyTip="VP"/>
+                </RibbonRow>
+                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="viewsection" ButtonStyle="SmallWithText" KeyTip="VS"/>
+                </RibbonRow>
+                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="viewdetail" ButtonStyle="SmallWithText" KeyTip="VD"/>
+                </RibbonRow>
+              </RibbonRowPanel>
+              <RibbonCommandButton MenuMacroID="viewupdate" ButtonStyle="LargeWithText" KeyTip="VU"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpInsertBlock" Text="Block" KeyTip="BK">
@@ -16712,7 +17504,6 @@
           <RibbonPanelSource UID="rpInsertContent" Text="Content" KeyTip="CO">
             <Name>Insert Content</Name>
             <RibbonRow>
-              <RibbonCommandButton MenuMacroID="contentbrowser" ButtonStyle="LargeWithText" KeyTip="CB"/>
               <RibbonCommandButton MenuMacroID="adcenter" ButtonStyle="LargeWithText" KeyTip="DC"/>
             </RibbonRow>
           </RibbonPanelSource>
@@ -16861,6 +17652,7 @@
                 <RibbonCommandButton MenuMacroID="revcloud_polygonal" KeyTip="RC"/>
                 <RibbonCommandButton MenuMacroID="revcloud_freehand" KeyTip="RC"/>
               </RibbonSplitButton>
+              <RibbonCommandButton MenuMacroID="reviewnote" ButtonStyle="LargeWithText" KeyTip="RN"/>
             </RibbonRow>
           </RibbonPanelSource>
           <RibbonPanelSource UID="rpAnnotateAnnotationScaling" Text="Annotation Scaling" KeyTip="AN">
@@ -17063,6 +17855,7 @@
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="toolpalettes" ButtonStyle="LargeWithText" KeyTip="TP"/>
               <RibbonCommandButton MenuMacroID="properties" ButtonStyle="LargeWithText" KeyTip="PR"/>
+              <RibbonCommandButton MenuMacroID="adcenter" ButtonStyle="LargeWithText" KeyTip="DC"/>
               <RibbonCommandButton MenuMacroID="countlisttoggle" OcsId="COUNTLIST" ButtonStyle="LargeWithText" KeyTip="CT"/>
               <RibbonCommandButton MenuMacroID="filespalette" ButtonStyle="LargeWithText" KeyTip="FI"/>
               <RibbonCommandButton MenuMacroID="graphicattributes" ButtonStyle="LargeWithText" KeyTip="GA"/>
@@ -17155,6 +17948,7 @@
               <RibbonSplitButton ButtonStyle="LargeWithText" Behavior="SplitFollowStaticText" Text="Save Block" OcsId="BLOCK_SAVE" OcsImage="mt_ok" OcsDefault="BSAVE" KeyTip="SB">
                 <RibbonCommandButton MenuMacroID="bsave"/>
                 <RibbonCommandButton MenuMacroID="bsaveas"/>
+                <RibbonCommandButton MenuMacroID="bsavefile"/>
               </RibbonSplitButton>
               <RibbonCommandButton MenuMacroID="btestblock" ButtonStyle="LargeWithText" KeyTip="TB"/>
             </RibbonRow>
@@ -17362,6 +18156,12 @@
               <RibbonCommandButton MenuMacroID="tcelldownload" ButtonStyle="LargeWithText" KeyTip="DO"/>
             </RibbonRow>
           </RibbonPanelSource>
+          <RibbonPanelSource UID="rpTableCellView" Text="View" KeyTip="VW">
+            <Name>Table Cell View</Name>
+            <RibbonRow>
+              <RibbonCommandButton MenuMacroID="tcellpanel" ButtonStyle="LargeWithText" KeyTip="CP"/>
+            </RibbonRow>
+          </RibbonPanelSource>
           <RibbonPanelSource UID="rpTextEditorStyle" Text="Style" KeyTip="SL">
             <Name>Text Editor Style</Name>
             <RibbonRow>
@@ -17435,7 +18235,7 @@
               </RibbonSplitButton>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" Text="Bullets and Numbering" OcsId="MTED_BULLETS" OcsImage="glyph:•" OcsDefault="_MTED LIST BULLET" KeyTip="BU">
+                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" Text="Bullets and Numbering" OcsId="MTED_BULLETS" OcsImage="ui/list" OcsDefault="_MTED LIST BULLET" KeyTip="BU">
                     <RibbonCommandButton MenuMacroID="mted_list_off"/>
                     <RibbonCommandButton MenuMacroID="mted_list_number"/>
                     <RibbonCommandButton MenuMacroID="mted_list_lower"/>
@@ -17448,7 +18248,7 @@
                   </RibbonSplitButton>
                 </RibbonRow>
                 <RibbonRow>
-                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" Text="Line Spacing" OcsId="MTED_LINESPACING" OcsImage="glyph:≡" OcsDefault="_MTED SPACING 1" KeyTip="LS">
+                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" Text="Line Spacing" OcsId="MTED_LINESPACING" OcsImage="mt_line_spacing" OcsDefault="_MTED SPACING 1" KeyTip="LS">
                     <RibbonCommandButton MenuMacroID="mted_spacing_1"/>
                     <RibbonCommandButton MenuMacroID="mted_spacing_1_5"/>
                     <RibbonCommandButton MenuMacroID="mted_spacing_2"/>
@@ -17544,7 +18344,7 @@
             <RibbonRow>
               <RibbonRowPanel>
                 <RibbonRow>
-                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" Text="More" OcsId="MTED_MORE" OcsImage="glyph:☰" OcsDefault="_MTED CHARSET" KeyTip="MO">
+                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollowStaticText" Text="More" OcsId="MTED_MORE" OcsImage="ui/more" OcsDefault="_MTED CHARSET" KeyTip="MO">
                     <RibbonCommandButton MenuMacroID="mted_charset"/>
                     <RibbonCommandButton MenuMacroID="mted_wysiwyg"/>
                     <RibbonCommandButton MenuMacroID="mted_toolbar"/>
@@ -17571,6 +18371,110 @@
             <Name>Text Editor Close</Name>
             <RibbonRow>
               <RibbonCommandButton MenuMacroID="mted_close" ButtonStyle="LargeWithText" KeyTip="MX"/>
+            </RibbonRow>
+          </RibbonPanelSource>
+          <RibbonPanelSource UID="rpHatchEditorBoundaries" Text="Boundaries" KeyTip="BO">
+            <Name>Hatch Boundaries</Name>
+            <RibbonRow>
+              <RibbonCommandButton MenuMacroID="hatchtab_method_0" ButtonStyle="LargeWithText" KeyTip="PP"/>
+              <RibbonRowPanel>
+                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="hatchtab_method_1" ButtonStyle="SmallWithText" KeyTip="SE"/>
+                </RibbonRow>
+                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="hatchtab_method_2" ButtonStyle="SmallWithText" KeyTip="RB"/>
+                </RibbonRow>
+                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="hatchtab_remove" ButtonStyle="SmallWithText" KeyTip="RE"/>
+                </RibbonRow>
+              </RibbonRowPanel>
+            </RibbonRow>
+          </RibbonPanelSource>
+          <RibbonPanelSource UID="rpHatchEditorPattern" Text="Pattern" KeyTip="PA">
+            <Name>Hatch Pattern</Name>
+          </RibbonPanelSource>
+          <RibbonPanelSource UID="rpHatchEditorProperties" Text="Properties" KeyTip="PR">
+            <Name>Hatch Properties</Name>
+            <RibbonRow>
+              <RibbonRowPanel>
+                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="hatchtab_annotative" ButtonStyle="SmallWithText" KeyTip="AN"/>
+                </RibbonRow>
+                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="hatchtab_double" ButtonStyle="SmallWithText" KeyTip="DB"/>
+                </RibbonRow>
+              </RibbonRowPanel>
+            </RibbonRow>
+          </RibbonPanelSource>
+          <RibbonPanelSource UID="rpHatchEditorOptions" Text="Options" KeyTip="OP">
+            <Name>Hatch Options</Name>
+            <RibbonRow>
+              <RibbonRowPanel>
+                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="hatchtab_associative" ButtonStyle="SmallWithText" KeyTip="AS"/>
+                </RibbonRow>
+                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="hatchtab_separate" ButtonStyle="SmallWithText" KeyTip="SH"/>
+                </RibbonRow>
+                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="hatchtab_keep" ButtonStyle="SmallWithText" KeyTip="KB"/>
+                </RibbonRow>
+              </RibbonRowPanel>
+            </RibbonRow>
+          </RibbonPanelSource>
+          <RibbonPanelSource UID="rpHatchEditorView" Text="View" KeyTip="VI">
+            <Name>Hatch View</Name>
+            <RibbonRow>
+              <RibbonCommandButton MenuMacroID="hatchtab_panel" ButtonStyle="LargeWithText" KeyTip="HP"/>
+            </RibbonRow>
+          </RibbonPanelSource>
+          <RibbonPanelSource UID="rpHatchEditorClose" Text="Close" KeyTip="CL">
+            <Name>Hatch Close</Name>
+            <RibbonRow>
+              <RibbonCommandButton MenuMacroID="hatchtab_ok" ButtonStyle="LargeWithText" KeyTip="OK"/>
+              <RibbonCommandButton MenuMacroID="hatchtab_cancel" ButtonStyle="LargeWithText" KeyTip="CX"/>
+            </RibbonRow>
+          </RibbonPanelSource>
+          <RibbonPanelSource UID="rpImageTabAdjust" Text="Adjust" KeyTip="AD">
+            <Name>Image Adjust</Name>
+            <RibbonRow>
+              <RibbonCommandButton MenuMacroID="imagetab_reset" ButtonStyle="LargeWithText" KeyTip="RA"/>
+            </RibbonRow>
+          </RibbonPanelSource>
+          <RibbonPanelSource UID="rpImageTabClipping" Text="Clipping" KeyTip="CP">
+            <Name>Image Clipping</Name>
+            <RibbonRow>
+              <RibbonCommandButton MenuMacroID="imagetab_clip" ButtonStyle="LargeWithText" KeyTip="CB"/>
+              <RibbonCommandButton MenuMacroID="imagetab_unclip" ButtonStyle="LargeWithText" KeyTip="RC"/>
+              <RibbonRowPanel>
+                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="imagetab_clipshow" ButtonStyle="SmallWithText" KeyTip="SC"/>
+                </RibbonRow>
+                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="imagetab_invert" ButtonStyle="SmallWithText" KeyTip="IC"/>
+                </RibbonRow>
+              </RibbonRowPanel>
+            </RibbonRow>
+          </RibbonPanelSource>
+          <RibbonPanelSource UID="rpImageTabOptions" Text="Options" KeyTip="OP">
+            <Name>Image Options</Name>
+            <RibbonRow>
+              <RibbonRowPanel>
+                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="imagetab_show" ButtonStyle="SmallWithText" KeyTip="SI"/>
+                </RibbonRow>
+                <RibbonRow>
+                  <RibbonCommandButton MenuMacroID="imagetab_transparency" ButtonStyle="SmallWithText" KeyTip="BT"/>
+                </RibbonRow>
+                <RibbonRow>
+                  <RibbonSplitButton ButtonStyle="SmallWithText" Behavior="SplitFollow" OcsId="IMAGEFRAME_DROPDOWN" OcsImage="underlay_frames" OcsDefault="_IMAGETAB FRAME 1" KeyTip="IF">
+                    <RibbonCommandButton MenuMacroID="imagetab_frame_0"/>
+                    <RibbonCommandButton MenuMacroID="imagetab_frame_1"/>
+                    <RibbonCommandButton MenuMacroID="imagetab_frame_2"/>
+                  </RibbonSplitButton>
+                </RibbonRow>
+              </RibbonRowPanel>
+              <RibbonCommandButton MenuMacroID="externalreferences" ButtonStyle="LargeWithText" KeyTip="XR"/>
             </RibbonRow>
           </RibbonPanelSource>
         </RibbonPanelSourceCollection>
@@ -17600,6 +18504,7 @@
             <RibbonPanelSourceReference PanelId="rpModelSolidEditing"/>
             <RibbonPanelSourceReference PanelId="rpModelEdges"/>
             <RibbonPanelSourceReference PanelId="rpModelSection"/>
+            <RibbonPanelSourceReference PanelId="rpModelDrawingViews"/>
           </RibbonTabSource>
           <RibbonTabSource UID="rtSurface" Text="Surface" KeyTip="SU">
             <Name>Surface</Name>
@@ -17622,6 +18527,8 @@
             <RibbonPanelSourceReference PanelId="rpCivilCreateGroundData"/>
             <RibbonPanelSourceReference PanelId="rpCivilDesign"/>
             <RibbonPanelSourceReference PanelId="rpCivilNetworks"/>
+            <RibbonPanelSourceReference PanelId="rpCivilConformance"/>
+            <RibbonPanelSourceReference PanelId="rpCivilMachineControl"/>
           </RibbonTabSource>
           <RibbonTabSource UID="rtInsert" Text="Insert" KeyTip="IN">
             <Name>Insert</Name>
@@ -17681,6 +18588,7 @@
             <RibbonPanelSourceReference PanelId="rpTableCellCellFormat"/>
             <RibbonPanelSourceReference PanelId="rpTableCellInsert"/>
             <RibbonPanelSourceReference PanelId="rpTableCellData"/>
+            <RibbonPanelSourceReference PanelId="rpTableCellView"/>
           </RibbonTabSource>
           <RibbonTabSource UID="rtTextEditor" Text="Text Editor" KeyTip="TE">
             <Name>Contextual Text Editor</Name>
@@ -17693,6 +18601,21 @@
             <RibbonPanelSourceReference PanelId="rpTextEditorOptions"/>
             <RibbonPanelSourceReference PanelId="rpTextEditorClose"/>
           </RibbonTabSource>
+          <RibbonTabSource UID="rtHatchEditor" Text="Hatch" KeyTip="HE">
+            <Name>Contextual Hatch</Name>
+            <RibbonPanelSourceReference PanelId="rpHatchEditorBoundaries"/>
+            <RibbonPanelSourceReference PanelId="rpHatchEditorPattern"/>
+            <RibbonPanelSourceReference PanelId="rpHatchEditorProperties"/>
+            <RibbonPanelSourceReference PanelId="rpHatchEditorOptions"/>
+            <RibbonPanelSourceReference PanelId="rpHatchEditorView"/>
+            <RibbonPanelSourceReference PanelId="rpHatchEditorClose"/>
+          </RibbonTabSource>
+          <RibbonTabSource UID="rtImageTab" Text="Image" KeyTip="IM">
+            <Name>Contextual Image</Name>
+            <RibbonPanelSourceReference PanelId="rpImageTabAdjust"/>
+            <RibbonPanelSourceReference PanelId="rpImageTabClipping"/>
+            <RibbonPanelSourceReference PanelId="rpImageTabOptions"/>
+          </RibbonTabSource>
           <RibbonTabSource UID="rtMyTools" Text="My Tools">
             <Name>My Tools</Name>
           </RibbonTabSource>
@@ -17701,6 +18624,8 @@
           <RibbonTabSelector Rule="OnTextEdit" Tabs="rtTextEditor"/>
           <RibbonTabSelector Rule="OnTableCell" Tabs="rtTableCell"/>
           <RibbonTabSelector Rule="OnBlockEdit" Tabs="rtBlockEditor"/>
+          <RibbonTabSelector Rule="OnHatchEdit" Tabs="rtHatchEditor"/>
+          <RibbonTabSelector Rule="OnImageSelect" Tabs="rtImageTab"/>
         </RibbonTabSelectors>
         <QuickAccessToolbarRoot>
           <QuickAccessToolbar UID="QAT">

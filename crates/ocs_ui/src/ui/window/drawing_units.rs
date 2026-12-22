@@ -12,7 +12,7 @@
 
 use std::fmt;
 
-use iced::widget::{Space, column, container, row, text};
+use iced::widget::{Space, column, container, row, scrollable, text};
 use iced::{Element, Fill, Length, Theme};
 
 use crate::ui::style::panel_look as pl;
@@ -272,12 +272,17 @@ pub fn view_window<'a>(
     .spacing(8)
     .align_y(iced::Center);
 
+    // The settings scroll and the buttons stay at the bottom, so a resized
+    // dialog neither clips its fields nor leaves OK and Cancel mid-frame.
+    let body = scrollable(
+        column![row![length, angle].spacing(12), insertion, sample].spacing(14),
+    )
+    .height(Fill);
+
     container(
         column![
             pl::page_header(t!("Drawing Units"), t!("How lengths and angles are written, and what one unit measures.")),
-            row![length, angle].spacing(12),
-            insertion,
-            sample,
+            body,
             actions,
         ]
         .spacing(14)
@@ -294,15 +299,15 @@ pub fn view_window<'a>(
 /// drift from the first.
 fn sample_length(state: &State) -> String {
     with_context(state, || {
-        crate::entities::common::format_length(1.5)
+        crate::entities::common::format_length(2.25)
             + "   "
-            + &crate::entities::common::format_length(33.5)
+            + &crate::entities::common::format_length(18.75)
     })
 }
 
 fn sample_angle(state: &State) -> String {
     with_context(state, || {
-        crate::entities::common::format_angle(std::f64::consts::FRAC_PI_4)
+        crate::entities::common::format_angle(std::f64::consts::FRAC_PI_6)
     })
 }
 
@@ -324,6 +329,7 @@ fn with_context(state: &State, body: impl FnOnce() -> String) -> String {
         dimzin: 0,
         insunits: previous.insunits,
         measurement: previous.measurement,
+        unitmode: previous.unitmode,
     });
     let out = body();
     set_unit_context(previous);

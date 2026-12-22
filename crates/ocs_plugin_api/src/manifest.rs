@@ -320,7 +320,172 @@
 /// v53 plugin's declarations carry no `recipe` key, so nothing of its own
 /// changes; the host refuses a recipe command at spawn with the major it
 /// waits for.
-pub const API_VERSION: u32 = 54;
+///
+/// v55 appends `DialogControl::TypedTable` (wire tag 24): a table whose
+/// columns are free text, read-only or a choice of fixed values, with a
+/// right-click that fills a column from one cell. A v54 host cannot decode
+/// it, so a plugin that sends it declares v55.
+///
+/// v56 appends `disabled` and `placeholders` to `DialogDef` and `PanelDef`:
+/// the controls that open disabled and the hint an empty text-entry control
+/// shows. Both trail the definition, so an older plugin's payload decodes
+/// with neither; a plugin that relies on them declares v56.
+///
+/// v57 appends `DialogControl::Tabs` (wire tag 25): tab buttons over pages,
+/// the selected tab's page shown. A v56 host cannot decode it, so a plugin
+/// that sends it declares v57.
+///
+/// v58 reports a press on a `Table` or `TypedTable` row: `"select"`, and
+/// `"activate"` for a double click, with the row's index in the rows the
+/// plugin sent. The wire is unchanged; a plugin that waits for these
+/// actions declares v58.
+///
+/// v59 appends `tooltips` to `DialogDef` and `PanelDef`: the tip a control
+/// shows under a resting pointer, by control id. It trails the definition,
+/// so an older plugin's payload decodes without it; a plugin that relies on
+/// it declares v59. A table header also shows its full text as a tip.
+///
+/// v60 appends `searchable` to `DialogDef` and `PanelDef`: the `Choice`
+/// controls whose list the user filters by typing. It trails the definition
+/// like `tooltips`; a plugin that relies on it declares v60.
+///
+/// v61 appends the host pickers at the control wire tail: `HostPicker`
+/// (a layer, linetype or text style name from the drawing) and
+/// `CadColorPicker` (a by-layer, by-block, index or true colour), and the
+/// `CadColor` value at the value wire tail. A plugin that sends them
+/// declares v61.
+///
+/// v62 appends `TextArea`, a text field of several lines, at the control
+/// wire tail (tag 28); a plugin that sends it declares v62.
+///
+/// v63 appends `column_widths` and `sortable_tables` to `DialogDef` and
+/// `PanelDef`: relative table column widths, and the tables the user sorts
+/// by a header click, for display only. They trail the definition like
+/// `searchable`; a plugin that relies on them declares v63.
+///
+/// v64 appends `Sketch`, a small drawing of lines, polylines, arcs and text
+/// the host draws from the list alone, at the control wire tail (tag 29),
+/// and its `Sketch` update at the value tail (tag 13). A plugin that sends
+/// them declares v64.
+///
+/// v65 appends `BuiltinPlugin::on_notification_with_host`: a notification
+/// delivered together with a `HostApi` whose requests name the drawing the
+/// notification is about (`HostNotification::tab`), whichever drawing is in
+/// front. It adds no wire frame: the runner builds the request path from the
+/// connection, as it does for a dispatch. The runner calls it for a plugin
+/// that reports v65 or newer, and then no longer calls `on_notification`; a
+/// plugin that makes requests from a notification declares v65, and one
+/// that does not needs no change.
+///
+/// v65 also appends `HostNotification::TabActivated` (wire tag 18): the drawing
+/// in front changed, and the host names the tab in front now. It goes to
+/// plugins declaring v65 (`notification_api_version` gate), so a plugin that
+/// shows the drawing in front follows a tab switch without waiting for a
+/// command or a click.
+/// v65 also adds grant handling to the contract, with no wire change:
+/// `ops::ReadGrant` (the answer of `entity.read_grant@1` kept by a plugin,
+/// and the request that acquires one), `ops::read_with_grant` (a read named
+/// with the grant, acquiring one and renewing a refused one), the `HostApi`
+/// defaults `acquire_read_grant` and `read_with_grant`, and `ops::OpRefusal`
+/// with `OpItemOutcome::refusal` and `OpResponse::first_refusal` as one way to
+/// read a host refusal.
+/// v65 also appends `PluginRequest::RefreshPanelTable` (request tag 77) with
+/// the `HostApi` default `refresh_table`: the first page of every host-paged
+/// table of a panel is loaded again, as registering the panel loaded it, so a
+/// plugin no longer registers its panel again to reload its table. A plugin
+/// that sends it declares v65.
+///
+/// v66 lets a plugin read rasters for the host: a region decoder. A plugin
+/// lists the file extensions it reads under the `region_decoders` key of its
+/// declarations (`[{"name": "...", "extensions": ["..."]}]`) and implements
+/// the `BuiltinPlugin` defaults `region_info` and `decode_region`. The host
+/// then draws an image of such a file through the plugin, whole and again
+/// for the part a view or a plot shows at the pixels it needs (the
+/// `ocs_model::media::region_decoder` registry), from a second instance of
+/// the plugin it starts for decoding alone, so a decode neither waits for a
+/// command of the plugin nor holds the plugin's connection. The pixels come
+/// back in a host-created file the runner maps (`HostRequest::DecodeRegion`,
+/// request tag 26, after `HostRequest::RegionInfo`, tag 25;
+/// `HostResponse::RegionInfo`, response tag 17). A plugin that declares a
+/// region decoder declares v66.
+///
+/// v67 lets a plugin ask for the paper sizes of a plot device, as canonical
+/// media names (`HostApi::plot_media_names`, `PluginRequest::PlotMediaNames`).
+/// A plugin that asks declares v67.
+///
+/// v68 appends `TableOperation::CivilProfileViewStyleSet` (a civil profile
+/// view's style). A v67 host cannot decode it, so a plugin that sends it
+/// declares v68.
+///
+/// v69 reads the `xdata_properties` key of a plugin's declarations: the
+/// `key=value` strings of its XDATA records that the Properties window shows
+/// as rows (`BuiltinPlugin::declarations`). An older host ignores the key,
+/// so a plugin that declares it declares v69.
+///
+/// v70 appends `PluginRequest::SetPluginGripsBased` (request tag 79) with
+/// the `HostApi` default `set_plugin_grips_based` and the struct
+/// `PluginGripBased`: a custom grip names the point ortho, polar tracking
+/// and the Shift axis lock measure its drag from, such as the other end of
+/// the element it stretches. A plugin that sends it declares v70.
+/// v71 appends `InteractiveCommand::drafting_base` with
+/// `HostRequest::GetDraftingBase` (request tag 27) and
+/// `HostResponse::DraftingBase` (response tag 18): an interactive command
+/// names the point ortho and polar tracking measure its next point from, so
+/// a command restarted after each written segment keeps drawing straight.
+/// The host asks only plugins declaring v71.
+///
+/// v72 appends `TableOperation::CivilTinSurfaceCreate` (a TIN surface from
+/// the plugin's own triangles, #5095). A v71 host cannot decode it, so a
+/// plugin that sends it declares v72.
+///
+/// v73 appends `TableOperation::CivilAlignmentCreate` (a civil alignment from
+/// the plugin's own geometry, #5095). A v72 host cannot decode it, so a
+/// plugin that sends it declares v73.
+///
+/// v74 appends `TableOperation::CivilProfileCreate` (a layout profile on a
+/// civil alignment, #5095). A v73 host cannot decode it, so a plugin that
+/// sends it declares v74.
+///
+/// v75 lets `entity.create@1` take `/civil/name` and `/common/layer` (an
+/// existing layer) for a `cogo_point` (#5095). A v74 host refuses either, so
+/// a plugin that sends them declares v75.
+///
+/// v76 appends `TableOperation::GroupRename` (a group made by `entmakex` gets
+/// its name from `dictadd`, #5221). A v75 host cannot decode it, so a plugin
+/// that sends it declares v76.
+/// v77 appends `TableOperation::CivilSurfaceStyleSet`,
+/// `CivilSurfaceContourIntervalsSet` and `CivilSurfaceStyleComponentsSet`
+/// (a civil surface's style, and a surface style's contour intervals and
+/// plan components, #4133). A v76 host cannot decode them, so a plugin that
+/// sends them declares v77.
+///
+/// v78 lets a `ListBox` row be disabled by its `dialog::list_row_id` in a
+/// def's `disabled` list or an `Enabled` update (#5257). A v77 host leaves
+/// such a row enabled, so a plugin that relies on it declares v78.
+///
+/// v79 appends `DialogControl::Popup` (wire tag 30): a trigger control that
+/// opens a popup of controls over the panel (#5262). A v78 host cannot
+/// decode it, so a plugin that sends it declares v79.
+///
+/// v80 appends `TableOperation::CivilStyleDuplicate` (a copy of a civil
+/// style under a new name, #4133). A v79 host cannot decode it, so a plugin
+/// that sends it declares v80.
+///
+/// v81 appends `PluginRequest::SetDrawOrder` (request tag 80) with the
+/// `HostApi` default `set_draw_order`, the enum `DrawOrderPlacement` and
+/// `PluginResponse::SetDrawOrderResult`: a plugin puts its entities in front
+/// of, behind, above or under others, as the draw order command does. A v80
+/// host cannot decode it, so a plugin that sends it declares v81.
+///
+/// v82 adds the operation `solid.boundary@1` (`ops::OP_SOLID_BOUNDARY`): the
+/// faces of a solid with their surfaces and the edges between them, read
+/// only. It is a registry entry, with no wire change. A v81 host refuses it
+/// by name, so a plugin that needs it declares v82.
+///
+/// v83 appends `TableOperation::CivilAlignmentCreateWithEquations` (an
+/// alignment with station equations, #5341). A v82 host cannot decode it,
+/// so a plugin that sends it declares v83.
+pub const API_VERSION: u32 = 83;
 
 /// Oldest plugin API major the current host still loads. This keeps previously
 /// compiled cdylibs usable as long as their vtable layout is a prefix of the

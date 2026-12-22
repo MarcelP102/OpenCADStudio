@@ -335,6 +335,10 @@ impl HistoryState {
         snapshots
     }
 
+    pub(in crate::app) fn last_undo(&self) -> Option<&HistorySnapshot> {
+        self.undo_stack.0.last()
+    }
+
     pub(in crate::app) fn last_undo_mut(&mut self) -> Option<HistoryEdit<'_>> {
         let snapshot = self.undo_stack.0.last_mut()?;
         if let Some(budget) = &mut self.budget {
@@ -414,6 +418,19 @@ impl HistoryState {
             Some(_) => {}
         }
         self.command_run
+    }
+
+    /// The undo entries from index `from` up become one step: one run of
+    /// their own (an MCP request that drives several commands).
+    pub(in crate::app) fn join_entries_from(&mut self, from: usize) {
+        if self.undo_stack.len().saturating_sub(from) < 2 {
+            return;
+        }
+        self.runs_started += 1;
+        let run = self.runs_started;
+        for entry_run in &mut self.undo_stack.1[from..] {
+            *entry_run = run;
+        }
     }
 
     /// The newest undo entry, made in no run, joins `run` when the entry

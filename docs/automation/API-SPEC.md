@@ -176,20 +176,24 @@ instructions: see the MCP section of [`README.md`](README.md).
 
 ### 3.6 AI-tool session over HTTP (`--mcp --http [HOST:]PORT`)
 
-The §3.5 server over streamable HTTP (MCP 2025-06-18, without server-sent
-events). Each `POST /mcp` carries one JSON-RPC message as `application/json`
-and is answered with one JSON-RPC message (`200`), or `202` with no body for a
-notification, a client's response, or a request withdrawn by
-`notifications/cancelled`. Messages are handled one at a time in arrival order
-by the same loop as stdio; one process is one MCP session.
+The §3.5 server over streamable HTTP (MCP 2025-06-18). Each `POST /mcp` carries
+one JSON-RPC message as `application/json` and is answered with one JSON-RPC
+message (`200`), or `202` with no body for a notification, a client's response,
+or a request withdrawn by `notifications/cancelled`. A `GET /mcp` with
+`Accept: text/event-stream` opens the server-to-client stream: queued
+notifications (task progress, log lines) arrive as SSE `message` frames with
+per-session event ids, retained in a bounded history (256 per session) so a
+reconnect with `Last-Event-ID` replays what it missed. Messages are handled one
+at a time in arrival order by the same loop as stdio; one process is one MCP
+session.
 
 | Rule | Answer |
 |---|---|
 | A bare `PORT` (or host `localhost`) listens on `127.0.0.1`. Another address needs `OCS_MCP_TOKEN` of at least 32 characters. | The server does not start (exit code 2). |
 | `Host` must be exactly one of `localhost`, `127.0.0.1`, `::1`, the listen address (not `0.0.0.0`/`::`) or a name in `OCS_MCP_HOSTS` (comma-separated). | `403` |
 | An `Origin` header must name an origin in `OCS_MCP_ORIGINS` (comma-separated). | `403` |
-| When `OCS_MCP_TOKEN` is set, on any address: exactly one `Authorization: Bearer <token>`, compared in constant time. | `401` with `WWW-Authenticate: Bearer` |
-| Method `POST`; path `/mcp` (or `/`). | `405` with `Allow: POST`; `404` |
+| When `OCS_MCP_TOKEN` is set, on any address: exactly one `Authorization: Bearer <token>`, compared in constant time. `OCS_MCP_TOKEN_FILE` names a file holding the token instead (takes precedence), re-read on mtime change so the secret rotates without a restart. | `401` with `WWW-Authenticate: Bearer` |
+| Method `POST` (or `GET` with `Accept: text/event-stream` for the event stream); path `/mcp` (or `/`). | `405` with `Allow: POST`; `404` |
 | `Content-Type: application/json`; one `Content-Length`, no chunked body, at most 16 MiB. | `415`; `411`; `413` |
 | The body is JSON. | `400` with a JSON-RPC parse error (`-32700`) |
 
@@ -473,7 +477,7 @@ REST: `POST /blocks`, `DELETE /blocks/{name}` (add `?force=true` to erase the re
 | `layout_delete` | `name` | Deletes a paper layout; result has canonical `deleted`, `current`, `layouts`. Deleting the current layout falls back to Model. One undo step. |
 | `page_setup_get` (read) | `layout` | Returns canonical `layout` and the stored `page_setup` fields below, including for Model. |
 | `page_setup_set` | `layout` plus optional fields below | Updates the stored setup and returns its canonical layout, paper, scale, and plot style. One undo step. |
-| `plot` | `path` (`.pdf` or `.svg`), `layout` (`"Model"` default, a name, or `"all"`), `area` (`"extents"` default, `"display"`, `"limits"`, `"window"` + `window:[…]`, `"layout"`), `paper`, `orientation`, `shade`, `fit`/`scale`, `center`, `offset_x/offset_y`, `upside_down`, `plot_style` (CTB/STB), output toggles `apply_plot_styles`, `transparency`, `lineweights`, `scale_lineweights`, `paperspace_last`, `merge_lines`, `stamp`, SVG-only `non_scaling_stroke`, `text_as_outlines` and `layer_attributes` (all default `false`; outlines replace searchable text with glyph paths, layer attributes tag each drawn item with a `data-layer` group), and `"per_page":true` (with `layout:"all"` writes **one output file per layout**, returning `result.files`) | Writes PDF or SVG synchronously with no device dialogs; result reports `{path,pages,page_sizes}` (millimetres). |
+| `plot` | `path` (`.pdf` or `.svg`), `layout` (`"Model"` default, a name, or `"all"`), `area` (`"extents"` default, `"display"`, `"limits"`, `"window"` + `window:[…]`, `"layout"`), `paper`, `orientation`, `shade`, `fit`/`scale`, `center`, `offset_x/offset_y`, `upside_down`, `plot_style` (CTB/STB), output toggles `apply_plot_styles`, `transparency`, `lineweights`, `scale_lineweights`, `paperspace_last`, `vector_edges` (default `false`; on, a shaded viewport, plotted as a raster, also gets its solids' visible edges as vectors), `merge_lines`, `stamp`, SVG-only `non_scaling_stroke`, `text_as_outlines` and `layer_attributes` (all default `false`; outlines replace searchable text with glyph paths, layer attributes tag each drawn item with a `data-layer` group), and `"per_page":true` (with `layout:"all"` writes **one output file per layout**, returning `result.files`) | Writes PDF or SVG synchronously with no device dialogs; result reports `{path,pages,page_sizes}` (millimetres). |
 
 The `page_setup` read object contains `initialized`, `paper`,
 `paper_width_mm`, `paper_height_mm`, `rotation` (0/90/180/270 degrees),

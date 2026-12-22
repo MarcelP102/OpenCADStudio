@@ -132,6 +132,9 @@ pub struct ArenaBase {
     pub(in crate::scene) patch: Option<(u64, Arc<crate::scene::WireGpuPatch>)>,
     pub(in crate::scene) overlay: Arc<Vec<WireModel>>,
     pub(in crate::scene) overlay_id: u64,
+    /// The parts of `overlay` other views may draw alike, uploaded once for
+    /// all of them; the wires after the last part are this view's own.
+    pub(in crate::scene) overlay_parts: Arc<Vec<OverlayPart>>,
     /// The overlay's glyphs; `ViewportData::text_verts` then holds the
     /// base's, shared by every view of it.
     pub(in crate::scene) overlay_text: Arc<Vec<crate::scene::pipeline::text_gpu::TextVertex>>,
@@ -146,6 +149,72 @@ pub struct ArenaBase {
 /// draws one.
 fn arena_content_of(vp: &ViewportData) -> u64 {
     vp.arena_base.as_ref().map_or(vp.wire_content_id, |base| base.content_id)
+}
+
+/// The slot of an earlier viewport of the frame that owns an arena of
+/// `content`, among `earlier` (content, slot) pairs: the first that holds
+/// it, not merely the first that shows it. A viewport that kept its frame
+/// does not draw and still holds the arena of the content it drew last.
+/// Asking only the first viewport showing the content then found no owner,
+/// and each later viewport built a copy of its own.
+fn earlier_arena_owner(
+    earlier: impl Iterator<Item = (u64, usize)>,
+    content: u64,
+    owns: impl Fn(usize) -> bool,
+) -> Option<usize> {
+    earlier
+        .filter(|&(shown, _)| shown == content)
+        .map(|(_, slot)| slot)
+        .find(|&slot| owns(slot))
+}
+
+#[cfg(test)]
+mod arena_owner_tests {
+    use super::{earlier_arena_owner, physical_viewport, render_signature};
+    use iced::{Rectangle, Size};
+
+    /// A view over the shared base draws again when the base or its overlay
+    /// changes, even if its own set (left unstyled under a plot style) does
+    /// not: another plot style recolours only the base and the overlay.
+    #[test]
+    fn a_view_over_a_new_base_or_overlay_draws_again() {
+        let (scene, _, _) = crate::scene::plot_style_base_tests::sheet(true);
+        let primitive = crate::scene::base_walk_tests::frame(&scene);
+        let view = primitive
+            .viewports
+            .iter()
+            .find(|view| view.arena_base.is_some())
+            .expect("a viewport over the base")
+            .clone();
+        let placement = physical_viewport(
+            Rectangle { x: 0.0, y: 0.0, width: 100.0, height: 100.0 },
+            Size::new(100, 100),
+        );
+        let signature = |view: &super::ViewportData| render_signature(view, &placement, false, false);
+        let before = signature(&view);
+        let mut new_base = view.clone();
+        new_base.arena_base.as_mut().unwrap().content_id ^= 1;
+        assert_ne!(signature(&new_base), before, "a new base draws the view again");
+        let mut new_overlay = view.clone();
+        new_overlay.arena_base.as_mut().unwrap().overlay_id ^= 2;
+        assert_ne!(signature(&new_overlay), before, "a new overlay draws the view again");
+        assert_eq!(signature(&view.clone()), before, "the same view keeps its frame");
+    }
+
+    #[test]
+    fn a_viewport_borrows_from_the_first_that_holds_the_arena() {
+        // Slot 1 shows content 28 but kept its frame, holding the arena of 20;
+        // slot 4 built 28.
+        let earlier = [(28, 1), (28, 4)];
+        let owns = |slot: usize| slot == 4;
+        assert_eq!(earlier_arena_owner(earlier.into_iter(), 28, owns), Some(4));
+    }
+
+    #[test]
+    fn no_viewport_holding_the_arena_leaves_none_to_borrow_from() {
+        let earlier = [(28, 1), (20, 2)];
+        assert_eq!(earlier_arena_owner(earlier.into_iter(), 28, |slot| slot == 2), None);
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -203,10 +272,10 @@ pub struct ViewportData {
     /// See `Scene::draw_depth_generation`. Cached uploads that bake a depth are
     /// only reusable while this is unchanged.
     pub(in crate::scene) draw_depth_generation: u64,
-    pub(in crate::scene) draw_depths: std::sync::Weak<rustc_hash::FxHashMap<u64, [f32; 2]>>,
+    pub(in crate::scene) draw_depths: std::sync::Weak<crate::scene::slot_table::DrawDepthMap>,
     /// Keeps `draw_depths` alive for off-screen async captures even if the
     /// live scene mutates or closes before the worker thread prepares.
-    pub(in crate::scene) _draw_depths_copy: Option<Arc<rustc_hash::FxHashMap<u64, [f32; 2]>>>,
+    pub(in crate::scene) _draw_depths_copy: Option<Arc<crate::scene::slot_table::DrawDepthMap>>,
     pub(in crate::scene) hatches: Arc<Vec<HatchModel>>,
     /// Wipeout fills — rendered in a separate pass AFTER wires.
     pub(in crate::scene) wipeout_hatches: Arc<Vec<HatchModel>>,
@@ -239,6 +308,10 @@ pub struct ViewportData {
     /// viewport this frame — bypasses the scene-render cache even if the
     /// signature is unchanged. Consumed (reset) in `prepare`.
     pub(in crate::scene) force_rasterize: bool,
+    /// Draw every mesh at its full level of detail, whatever its size on
+    /// the target: a plot's raster under vector edges taken from the exact
+    /// geometry.
+    pub(in crate::scene) full_mesh_detail: bool,
     /// Header.fill_mode (FILLMODE): when false, hatch / wipeout / face3d-fill
     /// uploads short-circuit so the renderer draws only wireframe.
     pub(in crate::scene) fill_mode: bool,
@@ -253,8 +326,10 @@ pub struct ViewportData {
     pub(in crate::scene) show_2d_solid_fills: bool,
     /// How much of the entity draw order the viewport keeps: all of it, or
     /// in the 3-D wireframe only enough to settle objects in one plane
-    /// ([`crate::scene::pipeline::WIREFRAME_3D_DRAW_ORDER_SHARE`]).
-    pub(in crate::scene) draw_order_share: f32,
+    /// ([`crate::scene::pipeline::WIREFRAME_3D_DRAW_ORDER_SHARE`]); then 1
+    /// in the 2-D wireframe, where the order alone decides what is on top,
+    /// 0 elsewhere (see [`crate::scene::pipeline::Pipeline::set_draw_order_share`]).
+    pub(in crate::scene) draw_order_share: [f32; 2],
     /// Whether the active render mode wants 3D mesh fills uploaded. Off
     /// in `Wireframe2D` / `Wireframe3D`; on for every shaded variant. Set
     /// at the same point `view_wireframe` is computed so the two stay in
@@ -281,8 +356,12 @@ pub struct ViewportData {
     pub(in crate::scene) skip_hatch: bool,
     /// The view is moving (or just stopped). A viewport whose own camera
     /// did not change then keeps its last frame, moved by whole pixels, and
-    /// is drawn again at its exact sub-pixel place on the settle frame.
+    /// is drawn again at its exact sub-pixel place on the settle frame if a
+    /// pan of the sheet slid it by a fraction of a pixel ([`holds_frame`]).
     pub(in crate::scene) navigating: bool,
+    /// No view of the scene is moving: the levels of detail this view lacks
+    /// may be built. Unlike `navigating`, true or false for a sheet as well.
+    pub(in crate::scene) lod_resting: bool,
     /// True when this viewport must not paint a canvas of its own. A floating
     /// viewport on a paper layout sits ON the sheet: anything it painted first
     /// would cover the page it is supposed to be a window in.
@@ -355,6 +434,12 @@ pub struct Primitive {
     pub(in crate::scene) geometry_epoch: u64,
     /// Shared display scale factor slot updated by `prepare_inner`.
     pub(in crate::scene) display_scale: Option<std::sync::Arc<std::sync::atomic::AtomicU32>>,
+    /// Slot keys of the content viewports of the layout on screen that this
+    /// frame leaves off the canvas (`viewport_data_for` drops a viewport with
+    /// less than a pixel on it). Their slots keep their uploads while the
+    /// device is healthy and the drawing unchanged: see
+    /// `MultiPipeline::note_off_canvas`.
+    pub(in crate::scene) off_canvas: Vec<u64>,
 }
 
 /// Flags the render pipeline consumes, derived from
@@ -511,6 +596,21 @@ impl Primitive {
         h.finish().max(1)
     }
 
+    /// Prepare the viewport drawn as render instance `instance_id` for a
+    /// plot that draws its solids' edges as vectors over its raster: every
+    /// mesh at full detail, so faces and edges meet, and without the edges
+    /// and silhouettes the visual style would rasterize under the vectors.
+    /// False when the frame has no such viewport.
+    pub fn plot_with_vector_edges(&mut self, instance_id: u64) -> bool {
+        let Some(vp) = self.viewports.iter_mut().find(|vp| vp.instance_id == instance_id) else {
+            return false;
+        };
+        vp.full_mesh_detail = true;
+        vp.show_3d_edges = false;
+        vp.display_silhouette = false;
+        true
+    }
+
     /// Headless off-screen equivalent of [`shader::Primitive::prepare`] that
     /// leaves global GUI HiDPI scale and GPU status counters untouched.
     #[cfg(not(target_arch = "wasm32"))]
@@ -617,8 +717,13 @@ impl Primitive {
         }
         if recovering {
             pipeline.wire_buffer_cache.clear();
+            pipeline.shared_overlays.clear();
+            pipeline.text_atlas = None;
+            pipeline.analytic_base = None;
+            pipeline.analytic_base_unshared = None;
             pipeline.mesh_batch_cache.clear();
             pipeline.block_geometry.clear();
+            pipeline.wire_lod.clear();
             pipeline.gpu_error_epoch = errors_at_entry;
         }
         if !headless {
@@ -632,6 +737,47 @@ impl Primitive {
         let instance_ids: Vec<u64> = self.viewports.iter().map(|vp| vp.instance_id).collect();
         let slots_started = crate::perf::enabled().then(iced::time::Instant::now);
         let slots = pipeline.resolve_slots(device, queue, &instance_ids);
+        // The frame levels of detail are drawn and judged at.
+        let lod_now = pipeline.lod_now();
+        #[cfg(not(target_arch = "wasm32"))]
+        if !headless {
+            // Base arena levels built since, before the views draw: each
+            // goes to the arena it was built for, wherever that is now; the
+            // rest are let go.
+            let mut no_room = Vec::new();
+            for (arena, level) in pipeline.wire_lod.take_built() {
+                let step = level.step;
+                let mut level = Some(level);
+                for inner in &mut pipeline.inners {
+                    let Some(owned) = inner.wire_arena.as_mut() else {
+                        continue;
+                    };
+                    let Some(built) = level.take() else {
+                        break;
+                    };
+                    match owned.install_level(arena, built, queue, lod_now) {
+                        crate::scene::pipeline::wire_arena::Installed::Done => break,
+                        crate::scene::pipeline::wire_arena::Installed::NoRoom => {
+                            no_room.push((arena, step));
+                            break;
+                        }
+                        crate::scene::pipeline::wire_arena::Installed::NotHere(back) => {
+                            level = Some(back);
+                        }
+                    }
+                }
+            }
+            for (arena, step) in no_room {
+                pipeline.wire_lod.base_no_room(arena, step);
+            }
+        }
+        // The views at rest that ask for levels of detail, once every view of
+        // the frame has drawn: (slot, owner slot, arena content, wires, step).
+        let mut lod_requests: Vec<(usize, Option<usize>, u64, Option<Arc<Vec<WireModel>>>, i32)> =
+            Vec::new();
+        if !headless {
+            pipeline.note_off_canvas(&slots, &self.off_canvas, self.geometry_epoch);
+        }
         if let Some(started) = slots_started.filter(|started| started.elapsed().as_secs_f64() > 0.005) {
             crate::perf_record!("[perf] prepare-slots {:.1}ms", started.elapsed().as_secs_f64() * 1000.0);
         }
@@ -647,8 +793,35 @@ impl Primitive {
                 }
             }
         }
+        let profile_memory = !headless && frame_memory_enabled();
+        let mut built_any = false;
         for (i, vp) in self.viewports.iter().enumerate() {
+            let wire_before = pipeline.inners[slots[i]].cached_wire_id;
+            let frame_memory = (profile_memory
+                && pipeline.inners[slots[i]].cached_wire_id == u64::MAX
+                && vp.wire_content_id != 0)
+                .then(|| self.content_key());
+            let memory_stage = |stage| {
+                if let Some(frame) = frame_memory {
+                    report_frame_memory(frame, Some(i), stage, Some(device));
+                }
+            };
+            memory_stage("before-viewport");
+            pipeline.share_text_atlas(device, queue, slots[i]);
             let _viewport_timer = ViewportTimer(crate::perf::enabled().then(iced::time::Instant::now), i);
+            // Round texture coverage, retaining fractional raster placement.
+            let placement = physical_viewport(
+                Rectangle {
+                    x: (bounds.x + vp.screen_rect.x * bounds.width) * scale,
+                    y: (bounds.y + vp.screen_rect.y * bounds.height) * scale,
+                    width: vp.screen_rect.width * bounds.width * scale,
+                    height: vp.screen_rect.height * bounds.height * scale,
+                },
+                physical_size,
+            );
+            if !headless {
+                pipeline.adopt_idle_targets(device, slots[i], placement.size, &self.scene_owner);
+            }
             // What the wire arena draws: the shared scale-free base when the
             // view has one (and the slot holds storage arenas), else the
             // view's own set. Text, fills and highlights keep the view's.
@@ -669,17 +842,19 @@ impl Primitive {
             let owner_slot = if crate::scene::wire_gpu_patch_enabled()
                 && pipeline.inners[slots[i]].wire_const_bgl.is_some()
             {
-                self.viewports[..i]
-                    .iter()
-                    .zip(&slots[..i])
-                    .find(|(other, _)| arena_content_of(other) == arena_content)
-                    .map(|(_, &slot)| slot)
-                    .filter(|&slot| {
+                earlier_arena_owner(
+                    self.viewports[..i]
+                        .iter()
+                        .zip(&slots[..i])
+                        .map(|(other, &slot)| (arena_content_of(other), slot)),
+                    arena_content,
+                    |slot| {
                         let owner = &pipeline.inners[slot];
                         !owner.wire_borrowed
                             && owner.wire_arena_id == arena_content
                             && owner.wire_const_bgl.is_some()
-                    })
+                    },
+                )
                     // Or a slot no viewport draws this frame that still holds
                     // it: the Model view's while a sheet is shown, now that
                     // both draw one set. Building a second copy cost ~100 ms
@@ -747,7 +922,10 @@ impl Primitive {
                         source.cached_arena_id = u64::MAX;
                         source.cached_wire_id = u64::MAX;
                         source.analytic_key = u64::MAX;
-                        source.wire_cull_key = (u64::MAX, 0, 0, 0);
+                        // Its ranges over the arena would keep it alive after
+                        // the new owner rebuilds it, as long as the donor
+                        // keeps its uploads off the canvas.
+                        source.forget_arena_ranges();
                         let target = &mut pipeline.inners[slot];
                         target.wire_arena = arena;
                         target.wire_arena_mesh = mesh;
@@ -856,7 +1034,24 @@ impl Primitive {
                             && !pipeline.inners[other].analytic_own
                             && pipeline.inners[other].analytic_key == want
                     });
-                    if let Some(donor) = donor {
+                    let stored = pipeline
+                        .analytic_base
+                        .as_ref()
+                        .filter(|(key, _)| donor.is_none() && *key == want)
+                        .map(|(_, uploads)| uploads.lists());
+                    if let Some(lists) = stored {
+                        let target = &mut pipeline.inners[slot];
+                        (
+                            target.gpu_block_wires,
+                            target.gpu_circles,
+                            target.gpu_ellipses,
+                            target.partition_contributors,
+                            target.partition_depth_generation,
+                        ) = lists;
+                        target.analytic_slots = None;
+                        target.analytic_key = want;
+                        target.analytic_own = false;
+                    } else if let Some(donor) = donor {
                         let source = &pipeline.inners[donor];
                         let lists = (
                             Arc::clone(&source.gpu_block_wires),
@@ -908,6 +1103,57 @@ impl Primitive {
                     owner.is_some_and(|owner| target.share_hatches_from(device, queue, owner))
                 })
             };
+            // Another viewport of this frame uploaded this very text over this
+            // arena, though not the one whose arena this view draws: viewports
+            // freezing the same layers show the same text, whichever layers
+            // the first viewport freezes.
+            let text_donor = {
+                let target = &pipeline.inners[slots[i]];
+                let stale = target.cached_arena_id != arena_content
+                    || target
+                        .cached_text_source
+                        .as_ref()
+                        .is_none_or(|source| !Arc::ptr_eq(source, &vp.text_verts));
+                stale
+                    .then(|| {
+                        slots[..i].iter().copied().find(|&other| {
+                            let donor = &pipeline.inners[other];
+                            other != slots[i]
+                                && Some(other) != owner_slot
+                                && donor.cached_arena_id == arena_content
+                                && donor
+                                    .cached_text_source
+                                    .as_ref()
+                                    .is_some_and(|source| Arc::ptr_eq(source, &vp.text_verts))
+                        })
+                    })
+                    .flatten()
+                    .map(|donor| pipeline.inners[donor].text_buffers())
+            };
+            // Another viewport of this frame uploaded this very wipeout set
+            // (and fill mode): draw its buffers.
+            let wipeout_donor = {
+                let target = &pipeline.inners[slots[i]];
+                let stale = target.cached_fill_mode != vp.fill_mode
+                    || target
+                        .cached_wipeout_source
+                        .as_ref()
+                        .is_none_or(|source| !Arc::ptr_eq(source, &vp.wipeout_hatches));
+                stale
+                    .then(|| {
+                        slots[..i].iter().copied().find(|&other| {
+                            let owner = &pipeline.inners[other];
+                            other != slots[i]
+                                && owner.cached_fill_mode == vp.fill_mode
+                                && owner
+                                    .cached_wipeout_source
+                                    .as_ref()
+                                    .is_some_and(|source| Arc::ptr_eq(source, &vp.wipeout_hatches))
+                        })
+                    })
+                    .flatten()
+                    .map(|donor| pipeline.inners[donor].wipeout_buffers())
+            };
             let (inner, arena_owner) = slot_and_owner(&mut pipeline.inners, slots[i], owner_slot);
             // A slot that drew a borrowed arena last frame and owns its content
             // now holds no arena of its own: build one.
@@ -939,32 +1185,35 @@ impl Primitive {
                 inner.slot_owner = self.scene_owner.clone();
                 inner.forget_cached_keys();
             }
-            // Round texture coverage, retaining fractional raster placement.
-            let placement = physical_viewport(
-                Rectangle {
-                    x: (bounds.x + vp.screen_rect.x * bounds.width) * scale,
-                    y: (bounds.y + vp.screen_rect.y * bounds.height) * scale,
-                    width: vp.screen_rect.width * bounds.width * scale,
-                    height: vp.screen_rect.height * bounds.height * scale,
-                },
-                physical_size,
-            );
             let clip_size = placement.size;
             inner.viewport = Some(placement);
             inner.ensure_depth_texture(device, clip_size);
-            let viewcube_side = (crate::scene::VIEWCUBE_RENDER_PX.ceil() * scale)
-                .ceil()
-                .max(1.0) as u32;
-            inner
-                .viewcube
-                .ensure_depth_texture(device, Size::new(viewcube_side, viewcube_side));
+            if vp.show_viewcube {
+                let viewcube_side = (crate::scene::VIEWCUBE_RENDER_PX.ceil() * scale)
+                    .ceil()
+                    .max(1.0) as u32;
+                inner
+                    .viewcube
+                    .ensure_depth_texture(device, Size::new(viewcube_side, viewcube_side));
+            } else {
+                inner.viewcube.release_targets();
+            }
             inner.upload_blit_uv(queue, placement.uv_offset, placement.uv_scale);
+            // The halo stays behind other objects only where the frame is
+            // cleared to a known plain colour.
+            let plain = vp.background_image.is_none()
+                && vp.environment_image.is_none()
+                && vp.clip_boundary_ndc.is_empty()
+                && !inner.skip_background
+                && self.bg_color[3] >= 1.0;
+            let [r, g, b, _] = self.bg_color;
             inner.upload_halo(
                 queue,
                 self.selection_color[3],
                 self.selection_widen,
                 self.selection_halo,
                 self.selection_glow,
+                plain.then_some([r, g, b]),
             );
             inner.upload_background_images(
                 device,
@@ -979,6 +1228,8 @@ impl Primitive {
             for value in &mut uniforms.background_image_transform {
                 *value /= scale.max(1e-3);
             }
+            // The pixels of this frame's target per logical pixel.
+            uniforms.pixel_scale[1] = scale.max(1e-3);
             inner.upload_uniforms(device, queue, &uniforms);
             inner.set_draw_order_share(queue, vp.draw_order_share);
 
@@ -1039,12 +1290,40 @@ impl Primitive {
             }
             // Solids highlight in the halo mask too: a hover leaves the frame.
             let hover_changes_base = !vp.separate_wire_highlights;
-            let sig = render_signature(
+            // The step the view draws its wires at and the levels of detail
+            // ready for it: one that lands makes another frame. A view at
+            // rest asks for the levels it lacks.
+            let lod_step = lod_step(vp, clip_size, headless);
+            let base_lod_choice = |inner: &crate::scene::pipeline::Pipeline,
+                                   owner: Option<&crate::scene::pipeline::Pipeline>| {
+                let source = if inner.wire_borrowed { owner } else { Some(inner) };
+                source
+                    .filter(|source| source.wire_arena_id == arena_content)
+                    .and_then(|source| source.wire_arena.as_ref())
+                    .map_or((0, Vec::new()), |arena| arena.lod_choice(lod_step, lod_now))
+            };
+            let base_lod_mark = |inner: &crate::scene::pipeline::Pipeline,
+                                 owner: Option<&crate::scene::pipeline::Pipeline>| {
+                base_lod_choice(inner, owner).0
+            };
+            let (base_mark, base_chosen) = base_lod_choice(inner, arena_owner);
+            let lod_mark = inner.block_lod.choose(&inner.gpu_block_wires, lod_step, lod_now)
+                ^ base_mark;
+            inner.block_lod.set_base_chosen(base_chosen);
+            let lod_wires = || match &base_wires {
+                Some((_, base)) => Some(Arc::clone(base)),
+                None => vp.wires.upgrade(),
+            };
+            if let (Some(step), true) = (lod_step, vp.lod_resting) {
+                lod_requests.push((slots[i], owner_slot, arena_content, lod_wires(), step));
+            }
+            let base_sig = render_signature(
                 vp,
                 &placement,
                 inner.preview_overlay_direct,
                 hover_changes_base,
             );
+            let sig = base_sig ^ lod_mark;
             // REDRAW bypass: pin render_sig to force a full pass this frame
             // even if the signature is otherwise unchanged. The request is
             // one-shot per viewport (consumed by the builder that produced
@@ -1052,8 +1331,13 @@ impl Primitive {
             if vp.force_rasterize {
                 inner.render_sig = u64::MAX;
             }
-            let skip = inner.render_sig != u64::MAX && sig == inner.render_sig;
-            inner.render_sig = sig;
+            let skip = settle_slot(
+                &mut inner.render_sig,
+                &mut inner.render_origin,
+                sig,
+                placement.origin_bits(),
+                vp.navigating,
+            );
             inner.skip_geometry = skip;
             if !skip && !vp.preview_wires.is_empty() && crate::perf::enabled() {
                 crate::perf_record!(
@@ -1082,8 +1366,14 @@ impl Primitive {
                     inner.cached_highlight_key = hl_key;
                     inner.cached_mesh_hover_generation = Some(vp.hover_generation);
                 }
+                // The outlines of the selected and hovered objects are built
+                // again for the zoom step the view rests at (they keep their
+                // step while it moves): a kept frame takes them as well.
+                let (selected_outline, hovered_outline) = annotation_sources_changed(inner, vp);
                 if !hover_changes_base
-                    && inner.cached_hover_generation != Some(vp.hover_generation)
+                    && (inner.cached_hover_generation != Some(vp.hover_generation)
+                        || selected_outline
+                        || hovered_outline)
                 {
                     let wires = match &base_wires {
                         Some((_, base)) => Some(Arc::clone(base)),
@@ -1166,6 +1456,7 @@ impl Primitive {
             };
             inner.cached_solid_visibility =
                 (vp.wire_content_id, view_dir_key, solid_visibility_key);
+            memory_stage("before-fills");
             let fill_changed = inner.cached_fill_mode != fill_mode;
             let hatch_changed = inner
                 .cached_hatch_source
@@ -1195,24 +1486,31 @@ impl Primitive {
                 // LOD flags were copied from the owner's view: recompute.
                 inner.hatch_lod_key = Default::default();
             }
+            // An empty preview is a new list in every frame: no change.
             let preview_hatch_changed = inner
                 .cached_preview_hatch_source
                 .as_ref()
-                .is_none_or(|source| !Arc::ptr_eq(source, &vp.preview_hatches));
+                .is_none_or(|source| {
+                    !Arc::ptr_eq(source, &vp.preview_hatches)
+                        && !(source.is_empty() && vp.preview_hatches.is_empty())
+                });
             if preview_hatch_changed || fill_changed {
                 inner.upload_preview_hatches(device, queue, &vp.preview_hatches[..]);
                 inner.cached_preview_hatch_source = Some(Arc::clone(&vp.preview_hatches));
             }
             if wipeout_changed || fill_changed {
-                inner.upload_wipeouts(
-                    device,
-                    queue,
-                    if fill_mode {
-                        &vp.wipeout_hatches[..]
-                    } else {
-                        &[]
-                    },
-                );
+                match wipeout_donor {
+                    Some(shared) => inner.share_wipeouts(shared),
+                    None => inner.upload_wipeouts(
+                        device,
+                        queue,
+                        if fill_mode {
+                            &vp.wipeout_hatches[..]
+                        } else {
+                            &[]
+                        },
+                    ),
+                }
                 inner.cached_wipeout_source = Some(Arc::clone(&vp.wipeout_hatches));
             }
             if inner
@@ -1250,6 +1548,7 @@ impl Primitive {
             // the text itself stays the same; the atlas follows on its own so
             // the new letters do not sample blank tiles (#4175).
             inner.sync_text_atlas(device, queue);
+            memory_stage("before-text");
             let text_source_changed = inner
                 .cached_text_source
                 .as_ref()
@@ -1265,24 +1564,26 @@ impl Primitive {
             if text_source_changed || text_wire_changed {
                 // The viewport whose arena this one draws uploaded the same
                 // text this frame (same document text, same wire set).
-                let shared = arena_owner.filter(|owner| {
-                    owner.cached_arena_id == arena_content
-                        && owner
-                            .cached_text_source
-                            .as_ref()
-                            .is_some_and(|source| Arc::ptr_eq(source, &vp.text_verts))
-                });
+                let shared = arena_owner
+                    .filter(|owner| {
+                        owner.cached_arena_id == arena_content
+                            && owner
+                                .cached_text_source
+                                .as_ref()
+                                .is_some_and(|source| Arc::ptr_eq(source, &vp.text_verts))
+                    })
+                    .map(crate::scene::pipeline::Pipeline::text_buffers)
+                    .or(text_donor);
                 match shared {
-                    Some(owner) => inner.share_text_from(owner),
+                    Some(text) => inner.share_text(text),
+                    // A view freezing layers draws the base's block text
+                    // without the objects it hides, as its plain text.
                     None => inner.upload_text(
                         device,
                         queue,
                         &vp.text_verts[..],
-                        if base_wires.as_ref().is_some_and(|(base, _)| base.hidden.is_some()) {
-                            &vp_wires[..]
-                        } else {
-                            &arena_wires[..]
-                        },
+                        &arena_wires[..],
+                        base_wires.as_ref().and_then(|(base, _)| base.hidden.as_deref()),
                         &draw_depths,
                     ),
                 }
@@ -1364,6 +1665,17 @@ impl Primitive {
             // camera moves and the vertex re-pack + GPU write is skipped. Kept
             // independent of the `cur_key` block so a preview/interim wire change
             // still uploads even when the camera didn't move.
+            memory_stage("before-wire-upload");
+            let split_upload = !headless
+                && inner.cached_wire_id == u64::MAX
+                && vp_wires.len() >= 100_000
+                && split_cold_upload_enabled(device);
+            if split_upload {
+                // Retire copies for fills and glyphs while the CPU packs the
+                // wire arena. The first draw still uses the same resources.
+                queue.submit([]);
+                memory_stage("after-text-submit");
+            }
             if let Some(owner) = arena_owner.filter(|_| arena_content != inner.cached_arena_id) {
                 // Borrow the owner's buffers; its own arena would be a copy.
                 inner.wire_arena = None;
@@ -1724,6 +2036,14 @@ impl Primitive {
                         // `None` means the three uploads this slot holds are
                         // still the answer, so they are left alone.
                         if let Some(partitioned) = &partitioned {
+                            memory_stage("before-block-upload");
+                            if split_upload {
+                                // Start the wire copies before packing block
+                                // definitions. Submitting also reclaims staging
+                                // from any earlier submission that has finished.
+                                queue.submit([]);
+                                memory_stage("after-arena-submit");
+                            }
                             let track = crate::scene::pipeline::analytic_patch_enabled();
                             let (block_gpus, block_tracking) = if track {
                                 inner.upload_block_wires_tracked(
@@ -1746,6 +2066,7 @@ impl Primitive {
                                 )
                             };
                             inner.gpu_block_wires = std::sync::Arc::new(block_gpus);
+                            memory_stage("after-block-upload");
                             blk_ms = t_blk.map_or(0.0, |t| t.elapsed().as_secs_f64() * 1000.0);
                             let t_curve = _perf.then(iced::time::Instant::now);
                             let (circle_gpus, circle_slots) = if track {
@@ -1963,6 +2284,7 @@ retained_contributors={}",
             inner.prepare_selection_hatches(device, queue, &vp.selection_hatches);
             inner.prepare_halo_wires(device, queue, &vp.halo_wires, &draw_depths);
             inner.prepare_wire_highlight_overlay(device, vp.separate_wire_highlights, true);
+            memory_stage("after-wire-upload");
             // Batched solid meshes stay resident while unrelated entity
             // categories change.
             if inner
@@ -1986,6 +2308,9 @@ retained_contributors={}",
             }
             inner.cached_mesh_content_id = vp.wire_content_id;
             inner.select_mesh_lods();
+            if vp.full_mesh_detail {
+                inner.draw_full_mesh_detail();
+            }
             // Selection / hover highlight overlay — tinted copies of just the
             // picked solids, rebuilt only when the highlight set (or geometry)
             // changes. Drawn over the static batch so the base never re-packs.
@@ -2067,17 +2392,122 @@ retained_contributors={}",
                 inner.compute_wipeout_lod(view_rot, eye, clip_size.width, clip_size.height);
                 inner.wipeout_lod_key = wipeout_lod_key;
             }
+            memory_stage("before-overlay");
             // Over a shared base, the block, circle and ellipse uploads come
             // from the base (shared with the slots drawing it), or for a view
             // freezing layers from its own set, which leaves those out.
+            let mut overlay_analytical = false;
             if let Some((base, _)) = base_wires.as_ref() {
                 let own = base.hidden.is_some();
+                let base_want = arena_content ^ vp.draw_depth_generation.rotate_left(7) ^ 0xBA5E_0000;
                 let want = if own {
                     vp.wire_content_id ^ base.hidden_sig.rotate_left(29) ^ vp.draw_depth_generation.rotate_left(7) ^ 0x0E11
                 } else {
-                    arena_content ^ vp.draw_depth_generation.rotate_left(7) ^ 0xBA5E_0000
+                    base_want
                 };
-                if inner.analytic_key != want {
+                // A view freezing layers draws a copy of the base's
+                // placements with its frozen objects hidden: the block
+                // geometry stays the base's. The copy depends on the base and
+                // the objects hidden alone, not on the view's scale: views
+                // hiding the same objects draw the one the first of them made.
+                let from_base = hidden_placements_key(arena_content, vp.draw_depth_generation, base.hidden_sig);
+                let made = base
+                    .hidden
+                    .as_ref()
+                    .filter(|_| inner.analytic_key != from_base && crate::scene::pipeline::analytic_patch_enabled())
+                    .and_then(|_| pipeline.hidden_placements.get(&from_base))
+                    .and_then(crate::scene::pipeline::HiddenPlacements::upgrade);
+                if let Some(lists) = made {
+                    (
+                        inner.gpu_block_wires,
+                        inner.gpu_circles,
+                        inner.gpu_ellipses,
+                        inner.partition_contributors,
+                        inner.partition_depth_generation,
+                    ) = lists;
+                    // Only the slot that made the copy writes into it.
+                    inner.analytic_slots = None;
+                    inner.analytic_key = from_base;
+                    inner.analytic_own = true;
+                }
+                let base_unshared = pipeline.analytic_base_unshared == Some(base_want);
+                if let Some(hidden) = base.hidden.as_ref().filter(|_| {
+                    inner.analytic_key != from_base
+                        && !base_unshared
+                        && crate::scene::pipeline::analytic_patch_enabled()
+                }) {
+                    if pipeline.analytic_base.as_ref().is_none_or(|(key, _)| *key != base_want) {
+                        if inner.analytic_key != base_want || inner.analytic_own {
+                            let partitioned =
+                                crate::scene::pipeline::wire_arena::partition_wires(&arena_wires, &draw_depths);
+                            let (blocks, tracking) = inner.upload_block_wires_tracked(
+                                device,
+                                queue,
+                                &partitioned.instanced,
+                                &draw_depths,
+                                &mut pipeline.block_geometry,
+                            );
+                            inner.gpu_block_wires = Arc::new(blocks);
+                            let (circles, circle_slots) = inner.upload_circles_tracked(
+                                device,
+                                queue,
+                                &partitioned.circle_instances,
+                                &partitioned.circle_owners,
+                            );
+                            inner.gpu_circles = Arc::new(circles);
+                            let (ellipses, ellipse_slots) = inner.upload_ellipses_tracked(
+                                device,
+                                queue,
+                                &partitioned.ellipse_instances,
+                                &partitioned.ellipse_owners,
+                            );
+                            inner.gpu_ellipses = Arc::new(ellipses);
+                            inner.record_analytic_slots(tracking, circle_slots, ellipse_slots, vp.draw_depth_generation);
+                            inner.partition_contributors.clone_from(&partitioned.contributors);
+                            inner.partition_depth_generation = vp.draw_depth_generation;
+                        }
+                        // Built here or by this slot's arena build just now.
+                        let taken = inner.take_analytic();
+                        if taken.is_none() {
+                            // No placements were recorded (several arenas, or
+                            // split curve uploads), so there is nothing to copy:
+                            // the slot now holds the base's uploads under its old
+                            // key. Build this view's own set below instead, and
+                            // stop every view from building the base again each
+                            // frame, which also restarted the block levels of
+                            // detail and so asked for the next frame.
+                            pipeline.analytic_base_unshared = Some(base_want);
+                            inner.analytic_key = u64::MAX;
+                            inner.analytic_own = false;
+                        }
+                        pipeline.analytic_base = taken.map(|uploads| (base_want, uploads));
+                    }
+                    let copied = pipeline
+                        .analytic_base
+                        .as_ref()
+                        .and_then(|(_, uploads)| uploads.duplicate(device, queue));
+                    if let Some(copy) = copied {
+                        inner.install_analytic_copy(copy);
+                        match inner.hide_analytic(queue, hidden) {
+                            Ok(_) => {
+                                inner.analytic_key = from_base;
+                                inner.analytic_own = true;
+                                pipeline.hidden_placements.retain(|_, copy| copy.upgrade().is_some());
+                                pipeline
+                                    .hidden_placements
+                                    .insert(from_base, crate::scene::pipeline::HiddenPlacements::of(inner));
+                            }
+                            Err(reason) => {
+                                inner.analytic_key = u64::MAX;
+                                if crate::perf::enabled() {
+                                    crate::perf_record!("[perf] analytic-from-base rebuild reason={reason}");
+                                }
+                            }
+                        }
+                    }
+                }
+                overlay_analytical = !own || inner.analytic_key == from_base;
+                if inner.analytic_key != want && inner.analytic_key != from_base {
                     let source = if own { &vp_wires } else { &arena_wires };
                     let partitioned = crate::scene::pipeline::wire_arena::partition_wires(source, &draw_depths);
                     let blocks = inner.upload_block_wires(
@@ -2102,20 +2532,52 @@ retained_contributors={}",
             // The wires only this view shows over the shared base: a few
             // hundred, uploaded when they change and drawn unculled.
             match &base_wires {
-                Some((base, _)) if inner.overlay_id != base.overlay_id => {
-                    inner.upload_overlay_wires(device, queue, &base.overlay, &draw_depths);
-                    if base.hidden.is_some() {
-                        // Its own block, circle and ellipse uploads draw these.
-                        inner.gpu_overlay_block_wires.clear();
-                        inner.gpu_overlay_circles.clear();
-                        inner.gpu_overlay_ellipses.clear();
+                Some((base, _))
+                    if inner.overlay_id != base.overlay_id || inner.overlay_analytical != overlay_analytical =>
+                {
+                    // The overlay carries its own blocks, circles and
+                    // ellipses unless the view's own set already does.
+                    let analytical = overlay_analytical;
+                    let own_start = base.overlay_parts.last().map_or(0, |part| part.range.end);
+                    let own = &base.overlay[own_start..];
+                    inner.upload_overlay_wires(device, queue, own, &draw_depths, analytical);
+                    inner.upload_overlay_text(device, queue, &base.overlay_text, own, &draw_depths);
+                    // The parts another view of this frame (or an earlier one)
+                    // drew alike are on the GPU already: draw their buffers.
+                    inner.overlay_shared.clear();
+                    let mut added = false;
+                    for part in base.overlay_parts.iter() {
+                        let key = part.key
+                            ^ vp.draw_depth_generation.rotate_left(17)
+                            ^ if analytical { 0xA4A1_0000_0000 } else { 0 };
+                        let shared = match pipeline.shared_overlays.get(&key).and_then(std::sync::Weak::upgrade) {
+                            Some(shared) => shared,
+                            None => {
+                                let shared = Arc::new(inner.upload_shared_overlay(
+                                    device,
+                                    queue,
+                                    &base.overlay[part.range.clone()],
+                                    &draw_depths,
+                                    analytical,
+                                ));
+                                pipeline.shared_overlays.insert(key, Arc::downgrade(&shared));
+                                added = true;
+                                shared
+                            }
+                        };
+                        inner.attach_shared_overlay(shared);
                     }
-                    inner.upload_overlay_text(device, queue, &base.overlay_text, &base.overlay, &draw_depths);
                     inner.overlay_id = base.overlay_id;
+                    inner.overlay_analytical = analytical;
+                    if added {
+                        // Parts no slot draws any longer (`prune_shared_overlays`).
+                        pipeline.shared_overlays.retain(|_, part| part.strong_count() > 0);
+                    }
                 }
                 None if inner.overlay_id != 0 => {
-                    inner.upload_overlay_wires(device, queue, &[], &draw_depths);
+                    inner.upload_overlay_wires(device, queue, &[], &draw_depths, false);
                     inner.upload_overlay_text(device, queue, &[], &[], &draw_depths);
+                    inner.overlay_shared.clear();
                     inner.overlay_id = 0;
                 }
                 _ => {}
@@ -2123,7 +2585,7 @@ retained_contributors={}",
             let hidden = base_wires.as_ref().and_then(|(base, _)| base.hidden.as_deref());
             let hidden_sig = base_wires.as_ref().map_or(0, |(base, _)| base.hidden_sig);
             let cull_key = (
-                arena_content ^ hidden_sig,
+                arena_content ^ hidden_sig ^ base_lod_mark(inner, arena_owner),
                 camera_view_key(vp),
                 clip_size.width,
                 clip_size.height,
@@ -2139,7 +2601,9 @@ retained_contributors={}",
                         .wire_arena
                         .as_ref()
                         .map(|arena| {
-                            arena.wire_gpus_visible(
+                            arena.wire_gpus_visible_lod(
+                                lod_step,
+                                lod_now,
                                 view_rot,
                                 eye,
                                 clip_size.width,
@@ -2177,6 +2641,24 @@ retained_contributors={}",
                     clip_size.height,
                 ));
             }
+            // Blocks uploaded again this frame have no level yet: the frame
+            // is drawn as chosen now, and so is its signature.
+            let (base_mark, base_chosen) = base_lod_choice(inner, arena_owner);
+            let lod_mark_after = inner.block_lod.choose(&inner.gpu_block_wires, lod_step, lod_now)
+                ^ base_mark;
+            inner.block_lod.set_base_chosen(base_chosen);
+            if lod_mark_after != lod_mark {
+                inner.render_sig = base_sig ^ lod_mark_after;
+            }
+            // The arena patched or built this frame, and blocks uploaded
+            // again, ask with what they hold now.
+            if let (Some(step), true) = (lod_step, vp.lod_resting) {
+                if let Some(request) = lod_requests.iter_mut().rev().find(|request| request.0 == slots[i]) {
+                    request.3 = lod_wires();
+                } else {
+                    lod_requests.push((slots[i], owner_slot, arena_content, lod_wires(), step));
+                }
+            }
             if vp.show_viewcube {
                 inner.viewcube.upload(
                     queue,
@@ -2188,6 +2670,7 @@ retained_contributors={}",
                 );
             }
 
+            memory_stage("after-viewport");
             // A rejected allocation leaves buffers that are invalid but
             // indistinguishable from good ones at every cache key. Forget
             // them all, so the next frame rebuilds this slot instead of
@@ -2196,12 +2679,36 @@ retained_contributors={}",
             if !headless && crate::scene::pipeline::gpu_errors_seen() != slot_errors_before {
                 inner.forget_cached_keys();
             }
+            if let Some(frame) = frame_memory {
+                pipeline.pending_frame_memory.store(frame, std::sync::atomic::Ordering::Relaxed);
+            }
+            // A viewport that built what it draws has just queued its
+            // uploads. Send them now: the GPU copies them while the next
+            // viewport builds, and their staging memory is recycled instead of
+            // a whole sheet's being held until the frame is submitted.
+            if !headless && inner.cached_wire_id != wire_before {
+                built_any = true;
+                queue.submit([]);
+                let _ = device.poll(iced::wgpu::PollType::Poll);
+            }
+        }
+        // The workers that built those viewports go idle holding what they
+        // freed; once the building stops, they give it back.
+        if built_any {
+            ocs_base::memory_trim::trim_soon();
         }
         if !headless {
             let prepare_ms = nav_prepare_started.elapsed().as_secs_f64() * 1000.0;
+            // The views this frame draws again; the others keep their frame.
+            let drawn = || {
+                slots
+                    .iter()
+                    .filter(|&&slot| !pipeline.inners[slot].skip_geometry)
+                    .count()
+            };
             if let Some(sample) = self.nav_perf {
                 crate::perf::record(format_args!(
-                    "[perf] nav-prepare op={} cause={} space={} mode={} input={:.2}ms build={:.2}ms prepare={:.2}ms elapsed={:.2}ms viewports={}",
+                    "[perf] nav-prepare op={} cause={} space={} mode={} input={:.2}ms build={:.2}ms prepare={:.2}ms elapsed={:.2}ms viewports={} drawn={}",
                     sample.op.label(),
                     sample.cause,
                     sample.space,
@@ -2211,12 +2718,31 @@ retained_contributors={}",
                     prepare_ms,
                     sample.started.elapsed().as_secs_f64() * 1000.0,
                     self.viewports.len(),
+                    drawn(),
                 ));
             } else if crate::perf::enabled() {
                 crate::perf_record!(
-                    "[perf] frame-prepare {:>7.2}ms viewports={}",
+                    "[perf] frame-prepare {:>7.2}ms viewports={} drawn={}",
                     prepare_ms,
                     self.viewports.len(),
+                    drawn(),
+                );
+            }
+            // Levels of detail off the screen for a while go; then the views
+            // at rest ask for the ones they lack, every view of the frame
+            // having drawn (a level drawn in it is in use).
+            pipeline.shed_lod_levels(lod_now, crate::scene::pipeline::wire_lod::IDLE_MS, &slots);
+            for (slot, owner, arena_content, wires, step) in lod_requests {
+                request_lod_levels(
+                    &pipeline.inners[slot],
+                    owner.map(|owner| &pipeline.inners[owner]),
+                    arena_content,
+                    wires,
+                    step,
+                    &pipeline.wire_lod,
+                    device,
+                    queue,
+                    lod_now,
                 );
             }
             // Memory pressure shortens cold-slot retention without evicting siblings.
@@ -2305,6 +2831,17 @@ retained_contributors={}",
             }
         }
         if !headless {
+            if frame_memory_enabled() {
+                use std::sync::atomic::Ordering::Relaxed;
+                let frame = self.content_key();
+                if pipeline.pending_frame_memory.compare_exchange(frame, 0, Relaxed, Relaxed).is_ok() {
+                    // Attach to the encoder so the callback includes this
+                    // frame's uploads and draw, without an extra submit or wait.
+                    encoder.on_submitted_work_done(move || {
+                        report_frame_memory(frame, None, "frame-complete", None);
+                    });
+                }
+            }
             let render_ms = nav_render_started.elapsed().as_secs_f64() * 1000.0;
             crate::perf::note_frame_render(render_ms);
             if let Some(sample) = self.nav_perf {
@@ -2336,7 +2873,7 @@ impl Primitive {
         queue: &iced::wgpu::Queue,
         vp: &ViewportData,
         wires: &[WireModel],
-        draw_depths: &rustc_hash::FxHashMap<u64, [f32; 2]>,
+        draw_depths: &crate::scene::slot_table::DrawDepthMap,
         lent: Option<crate::scene::pipeline::LentArena<'_>>,
         arena_content: u64,
     ) -> (bool, bool) {
@@ -2362,20 +2899,8 @@ impl Primitive {
         let hover_changed = inner.cached_hover_generation != Some(vp.hover_generation);
         let highlighted_geometry_changed =
             inner.cached_selection.0 != vp.wire_content_id && !highlighted_geometry_unchanged;
-        let annotation_context_changed = inner
-            .cached_annotation_highlight_source
-            .as_ref()
-            .map_or(!vp.annotation_context_wires.is_empty(), |previous| {
-                !(previous.is_empty() && vp.annotation_context_wires.is_empty())
-                    && !Arc::ptr_eq(previous, &vp.annotation_context_wires)
-            });
-        let selected_annotation_changed = inner
-            .cached_selected_annotation_source
-            .as_ref()
-            .map_or(!vp.selected_annotation_context_wires.is_empty(), |previous| {
-                !(previous.is_empty() && vp.selected_annotation_context_wires.is_empty())
-                    && !Arc::ptr_eq(previous, &vp.selected_annotation_context_wires)
-            });
+        let (selected_annotation_changed, annotation_context_changed) =
+            annotation_sources_changed(inner, vp);
         let refresh_selected =
             selection_changed || highlighted_geometry_changed || selected_annotation_changed;
         let refresh_hover = hover_changed
@@ -2500,10 +3025,118 @@ impl Primitive {
     }
 }
 
+/// The zoom step a view draws its wires at, `None` for the full detail: a
+/// perspective view, a capture (headless), and a view whose wires are tested
+/// against shaded or hidden faces, where a thinned chord could sink under the
+/// surface it lies on.
+fn lod_step(vp: &ViewportData, clip: Size<u32>, headless: bool) -> Option<i32> {
+    let faces = (vp.mesh_fill || vp.hidden_line)
+        && (!vp.meshes.is_empty() || !vp.face3d_wires.is_empty());
+    if headless || faces || !crate::scene::pipeline::wire_lod::enabled() {
+        return None;
+    }
+    crate::scene::pipeline::wire_lod::view_step(vp.uniforms.view_rot, [clip.width, clip.height])
+}
+
+/// Ask `pool` for the levels of detail a view at rest lacks at `step`, once
+/// every view of frame `now` has drawn: its block arenas' and its base
+/// arena's (`owner`'s when it draws that one's).
+#[allow(clippy::too_many_arguments)]
+fn request_lod_levels(
+    inner: &crate::scene::pipeline::Pipeline,
+    owner: Option<&crate::scene::pipeline::Pipeline>,
+    arena_content: u64,
+    wires: Option<Arc<Vec<WireModel>>>,
+    step: i32,
+    pool: &crate::scene::pipeline::wire_lod::LevelPool,
+    device: &iced::wgpu::Device,
+    queue: &iced::wgpu::Queue,
+    now: crate::scene::pipeline::wire_lod::Now,
+) {
+    if let Some(layout) = inner.block_lod_layout() {
+        inner.block_lod.request(pool, step, now, device, queue, layout);
+    }
+    let source = if inner.wire_borrowed { owner } else { Some(inner) };
+    let arena = source
+        .filter(|source| source.wire_arena_id == arena_content)
+        .and_then(|source| source.wire_arena.as_ref());
+    if let (Some(arena), Some(wires)) = (arena, wires) {
+        arena.request_levels(step, &wires, pool, device, queue, now);
+    }
+}
+
+/// Whether a slot still holds the frame of a view: the frame was drawn with
+/// the same signature, and, once the view rests, at the same fraction of a
+/// pixel. While the scene navigates, a frame a pan of the sheet slides by a
+/// fraction of a pixel is moved by whole pixels instead of being drawn again;
+/// the frame the view rests on draws it on its exact spot.
+fn holds_frame(
+    drawn_sig: u64,
+    drawn_origin: [u32; 2],
+    sig: u64,
+    origin: [u32; 2],
+    navigating: bool,
+) -> bool {
+    drawn_sig != u64::MAX && sig == drawn_sig && (navigating || origin == drawn_origin)
+}
+
+/// One slot's record of the frame it drew: whether that frame holds for a
+/// frame with `sig` at `origin` (see [`holds_frame`]). The signature is
+/// always recorded; the origin only of a frame drawn in full, so that a
+/// frame kept while the view slides is drawn on its exact spot at rest.
+fn settle_slot(
+    render_sig: &mut u64,
+    render_origin: &mut [u32; 2],
+    sig: u64,
+    origin: [u32; 2],
+    navigating: bool,
+) -> bool {
+    let skip = holds_frame(*render_sig, *render_origin, sig, origin, navigating);
+    *render_sig = sig;
+    if !skip {
+        *render_origin = origin;
+    }
+    skip
+}
+
+/// Whether the outlines drawn around the selected and the hovered objects
+/// were built again since the slot uploaded them: `(selected, hovered)`.
+fn annotation_sources_changed(
+    inner: &crate::scene::pipeline::Pipeline,
+    vp: &ViewportData,
+) -> (bool, bool) {
+    outlines_changed(
+        [
+            &inner.cached_selected_annotation_source,
+            &inner.cached_annotation_highlight_source,
+        ],
+        [
+            &vp.selected_annotation_context_wires,
+            &vp.annotation_context_wires,
+        ],
+    )
+}
+
+/// [`annotation_sources_changed`] for the outlines a slot `uploaded` and
+/// the ones a frame draws `now`: `(selected, hovered)`.
+fn outlines_changed(
+    uploaded: [&Option<Arc<Vec<WireModel>>>; 2],
+    now: [&Arc<Vec<WireModel>>; 2],
+) -> (bool, bool) {
+    let changed = |uploaded: &Option<Arc<Vec<WireModel>>>, now: &Arc<Vec<WireModel>>| {
+        uploaded.as_ref().map_or(!now.is_empty(), |uploaded| {
+            !(uploaded.is_empty() && now.is_empty()) && !Arc::ptr_eq(uploaded, now)
+        })
+    };
+    (changed(uploaded[0], now[0]), changed(uploaded[1], now[1]))
+}
+
 /// Hash of everything that determines one viewport's rendered scene image.
 /// Two consecutive frames with the same signature are pixel-identical, so the
 /// second may skip the geometry passes and re-blit the resolve texture (see the
-/// scene-render cache in `Primitive::prepare` / `Pipeline::render`).
+/// scene-render cache in `Primitive::prepare` / `Pipeline::render`); at rest
+/// the frame must also have been drawn at the same fraction of a pixel
+/// ([`holds_frame`]). Navigating alone changes nothing in it.
 ///
 /// Deliberately EXCLUDES `hover_region` — the ViewCube highlight renders in its
 /// own always-on pass, so cube hover must not force a full scene re-render. Most
@@ -2552,9 +3185,14 @@ fn render_signature(
     for image in vp.images.iter() {
         (std::sync::Arc::as_ptr(&image.pixels) as usize).hash(&mut h);
     }
-    vp.point_cloud_light.map(f32::to_bits).hash(&mut h);
-    for plane in &vp.point_cloud_clip {
-        plane.map(f64::to_bits).hash(&mut h);
+    // The lights and the drawn share of the points (fewer while the scene
+    // navigates) reach the point cloud pass alone: a view without point
+    // clouds keeps its frame when navigation starts or stops.
+    if !vp.point_clouds.clouds.is_empty() || !crate::scene::nav_keeps_frame() {
+        vp.point_cloud_light.map(f32::to_bits).hash(&mut h);
+        for plane in &vp.point_cloud_clip {
+            plane.map(f64::to_bits).hash(&mut h);
+        }
     }
     vp.geometry_epoch.hash(&mut h);
     vp.selection_generation.hash(&mut h);
@@ -2565,10 +3203,18 @@ fn render_signature(
     }
     vp.selected_sig.hash(&mut h);
     vp.wire_content_id.hash(&mut h);
+    // Over the shared base the view draws the base and its overlay, not its
+    // own set: a base or overlay recoloured anew (another plot style, or the
+    // style cache rebuilt) draws the view again even when its own set, left
+    // unstyled, is the same.
+    vp.arena_base
+        .as_ref()
+        .map(|base| (base.content_id, base.overlay_id))
+        .hash(&mut h);
     vp.fill_mode.hash(&mut h);
     vp.view_wireframe.hash(&mut h);
     vp.show_2d_solid_fills.hash(&mut h);
-    vp.draw_order_share.to_bits().hash(&mut h);
+    vp.draw_order_share.map(f32::to_bits).hash(&mut h);
     vp.mesh_fill.hash(&mut h);
     vp.show_3d_edges.hash(&mut h);
     vp.display_silhouette.hash(&mut h);
@@ -2585,12 +3231,13 @@ fn render_signature(
     vp.skip_background.hash(&mut h);
     placement.size.width.hash(&mut h);
     placement.size.height.hash(&mut h);
-    // Panning a sheet moves each viewport's frame by a fraction of a pixel
-    // as well: while the view moves, that fraction alone does not draw all
-    // the viewports again (the settle frame does).
-    if !vp.navigating {
-        placement.raster.x.to_bits().hash(&mut h);
-        placement.raster.y.to_bits().hash(&mut h);
+    // The fraction of a pixel the frame is placed at is not part of it:
+    // `holds_frame` compares it once the view rests. Panning a sheet moves
+    // each viewport's frame by a fraction of a pixel as well; while the view
+    // moves, that fraction alone does not draw the viewports again, and the
+    // frame the view rests on draws them on their exact spot.
+    if !crate::scene::nav_keeps_frame() {
+        vp.navigating.hash(&mut h);
     }
     placement.raster.width.to_bits().hash(&mut h);
     placement.raster.height.to_bits().hash(&mut h);
@@ -2695,10 +3342,24 @@ pub fn scale_from_guide_dashes(wires: &mut [WireModel], world_per_pixel: f32, li
             let station = (length * (scale / raw_scale) as f64) as f32;
             wire.pattern_stations = vec![0.0, station, station];
         }
-        wire.pattern_length *= scale;
-        for element in &mut wire.pattern {
-            *element *= scale;
-        }
+        wire.scale_dash_pattern(scale);
+    }
+}
+
+/// What a shared overlay part draws (`Scene::share_overlay_parts`): what
+/// [`hash_preview_wires`] tells apart, and what the overlay pass reads besides.
+fn hash_overlay_part(wires: &[WireModel], h: &mut impl std::hash::Hasher) {
+    use std::hash::Hash;
+    hash_preview_wires(wires, h);
+    for wire in wires {
+        wire.aci.hash(h);
+        wire.aabb.map(f32::to_bits).hash(h);
+        wire.selected.hash(h);
+        wire.snap_only.hash(h);
+        wire.plot_visible.hash(h);
+        wire.effective_layer().hash(h);
+        wire.block_member().hash(h);
+        wire.follows_scale().hash(h);
     }
 }
 
@@ -2712,21 +3373,22 @@ fn hash_preview_wires(wires: &[WireModel], h: &mut impl std::hash::Hasher) {
     for w in wires {
         w.name.hash(h);
         w.points_low.hash_into(h);
-        for data in [&w.points, &w.fill_tris, &w.fill_tris_low] {
+        for data in [w.points.as_slice(), w.fill_tris.as_slice(), w.fill_tris_low.as_slice()] {
             bytemuck::cast_slice::<_, u8>(data).hash(h);
         }
+        let pat = w.pattern();
         for data in [
             &w.taper_widths[..],
             &w.pattern_stations,
             &w.color,
-            &w.pattern,
+            &pat,
         ] {
             bytemuck::cast_slice::<_, u8>(data).hash(h);
         }
-        for value in [w.pattern_length, w.line_weight_px, w.world_width] {
+        for value in [w.pattern_length(), w.line_weight_px, w.world_width] {
             value.to_bits().hash(h);
         }
-        w.depth_override.map(f32::to_bits).hash(h);
+        w.depth_override().map(f32::to_bits).hash(h);
         w.dash_closure.hash(h);
         w.plinegen.hash(h);
         w.dash_from_start.hash(h);
@@ -2742,6 +3404,7 @@ fn hash_preview_wires(wires: &[WireModel], h: &mut impl std::hash::Hasher) {
             }
             marker.viewport_percent.to_bits().hash(h);
         }
+        w.tangent_from_points.hash(h);
         w.tangent_geoms.len().hash(h);
         for geometry in &w.tangent_geoms {
             std::mem::discriminant(geometry).hash(h);
@@ -2798,15 +3461,16 @@ fn hash_preview_wires(wires: &[WireModel], h: &mut impl std::hash::Hasher) {
             }
         }
         w.render_instance.is_some().hash(h);
-        if let Some(instance) = w.render_instance {
+        if let Some(instance) = w.render_instance.as_deref().copied() {
             instance.source_id.hash(h);
             instance.translation.map(f64::to_bits).hash(h);
         }
-        w.stub.is_some().hash(h);
-        if let Some(stub) = &w.stub {
+        w.stub().is_some().hash(h);
+        if let Some(stub) = w.stub() {
             Arc::as_ptr(&stub.prototype).hash(h);
             stub.delta.map(f64::to_bits).hash(h);
             stub.depth_delta.to_bits().hash(h);
+            stub.linear.map(|rows| rows.map(|row| row.map(f64::to_bits))).hash(h);
         }
     }
 }
@@ -2821,6 +3485,16 @@ pub(in crate::scene) struct PhysicalViewport {
 }
 
 impl PhysicalViewport {
+    /// The target pixel the viewport's own textures start at.
+    pub(in crate::scene) fn surface_origin(&self) -> [u32; 2] {
+        [self.surface.x, self.surface.y]
+    }
+
+    /// The fraction of a pixel the frame is drawn at, as bits.
+    fn origin_bits(&self) -> [u32; 2] {
+        [self.raster.x.to_bits(), self.raster.y.to_bits()]
+    }
+
     /// The visible surface rectangle maps 1:1 onto the offscreen raster: the
     /// viewport lies fully inside the window and on whole pixels.
     fn surface_matches_raster(&self) -> bool {
@@ -2883,6 +3557,34 @@ impl Primitive {
                     window,
                 );
                 render_signature(vp, &placement, false, !vp.separate_wire_highlights)
+            })
+            .collect()
+    }
+
+    /// Whether the scene navigates, as each viewport is told.
+    #[cfg(test)]
+    pub(in crate::scene) fn frame_navigating(&self) -> Vec<bool> {
+        self.viewports.iter().map(|vp| vp.navigating).collect()
+    }
+
+    /// The fraction of a pixel each viewport's frame is drawn at, for the
+    /// same canvas as [`Self::frame_signatures`].
+    #[cfg(test)]
+    pub(in crate::scene) fn frame_origins(&self, bounds: Rectangle) -> Vec<[u32; 2]> {
+        let window = Size::new(bounds.width.ceil() as u32, bounds.height.ceil() as u32);
+        self.viewports
+            .iter()
+            .map(|vp| {
+                physical_viewport(
+                    Rectangle {
+                        x: bounds.x + vp.screen_rect.x * bounds.width,
+                        y: bounds.y + vp.screen_rect.y * bounds.height,
+                        width: vp.screen_rect.width * bounds.width,
+                        height: vp.screen_rect.height * bounds.height,
+                    },
+                    window,
+                )
+                .origin_bits()
             })
             .collect()
     }
@@ -3374,6 +4076,83 @@ pub fn performance_audit_report_gpu_live(pipeline: &crate::scene::pipeline::Mult
     report_gpu_live(pipeline);
 }
 
+/// Separate the three biggest cold-copy batches on DX12 and Vulkan. Keep the
+/// normal one-submit path for small views and other backends.
+fn split_cold_upload_enabled(device: &iced::wgpu::Device) -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var_os("OCS_DX12_SPLIT_UPLOAD").as_deref() != Some("0".as_ref()))
+        && splits_cold_uploads(device.adapter_info().backend)
+}
+
+/// The backends whose cold uploads go in several submissions.
+///
+/// Each submission lets wgpu take back the staging of the copies before it.
+/// In one, the staging of every viewport a sheet uploads is alive at once.
+/// Vulkan allocates staging where the CPU can write, and with a resizable
+/// BAR that is video memory: a sheet of 23 viewports held 2.4 GB more of it
+/// and ran an 8 GB card out of memory; every frame after that failed.
+fn splits_cold_uploads(backend: iced::wgpu::Backend) -> bool {
+    matches!(backend, iced::wgpu::Backend::Dx12 | iced::wgpu::Backend::Vulkan)
+}
+
+#[cfg(test)]
+mod cold_upload_split_tests {
+    use super::*;
+    use iced::wgpu::Backend;
+
+    #[test]
+    fn a_vulkan_cold_upload_goes_in_several_submissions() {
+        // In one submission, every staging copy of a sheet's viewports was
+        // alive at once. On Vulkan that staging can sit in video memory, and
+        // a sheet of 23 viewports ran an 8 GB card out of it.
+        assert!(splits_cold_uploads(Backend::Vulkan));
+        assert!(splits_cold_uploads(Backend::Dx12));
+    }
+
+    #[test]
+    fn the_other_backends_keep_one_submission() {
+        for backend in [Backend::Metal, Backend::Gl, Backend::BrowserWebGpu, Backend::Noop] {
+            assert!(!splits_cold_uploads(backend), "{backend:?}");
+        }
+    }
+}
+
+fn frame_memory_enabled() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    crate::perf::enabled() && *ENABLED.get_or_init(|| {
+        !cfg!(target_arch = "wasm32") && std::env::var_os("PERF_FRAME_MEMORY").is_some()
+    })
+}
+
+fn report_frame_memory(
+    frame: u64,
+    viewport: Option<usize>,
+    stage: &str,
+    device: Option<&iced::wgpu::Device>,
+) {
+    let (rss, commit) = ocs_base::sysinfo::process_memory_bytes();
+    // The allocator report excludes resources not managed by wgpu's backend
+    // allocator. Collect it outside the submission callback.
+    let allocator = device.and_then(iced::wgpu::Device::generate_allocator_report);
+    let gpu = allocator.as_ref().map(|report| serde_json::json!({
+        "allocated_bytes": report.total_allocated_bytes,
+        "reserved_bytes": report.total_reserved_bytes,
+        "allocations": report.allocations.len(),
+        "blocks": report.blocks.len(),
+        "labeled_staging_bytes": report.allocations.iter()
+            .filter(|allocation| allocation.name == "(wgpu internal) Staging")
+            .map(|allocation| allocation.size).sum::<u64>(),
+    }));
+    crate::perf_record!("[perf] frame-memory-json {}", serde_json::json!({
+        "frame": frame,
+        "viewport": viewport,
+        "stage": stage,
+        "process_rss_bytes": rss,
+        "process_private_commit_bytes": commit,
+        "wgpu_allocator": gpu,
+    }));
+}
+
 fn report_gpu_live(pipeline: &crate::scene::pipeline::MultiPipeline) {
     use std::cell::Cell;
     if !crate::perf::enabled() {
@@ -3392,7 +4171,7 @@ fn report_gpu_live(pipeline: &crate::scene::pipeline::MultiPipeline) {
         let mib = |bytes: u64| bytes as f64 / MIB;
         crate::perf_record!(
             "[perf] gpu-live slots={} total={:.1}MiB shadow={:.1} targets={:.1} \
-text_atlas={:.1} wire_arena={:.1} block_geometry={:.1}",
+text_atlas={:.1} wire_arena={:.1} block_geometry={:.1} wire_lod={:.1}",
             now.slots,
             mib(now.total()),
             mib(now.shadow),
@@ -3400,6 +4179,7 @@ text_atlas={:.1} wire_arena={:.1} block_geometry={:.1}",
             mib(now.text_atlas),
             mib(now.wire_arena),
             mib(now.block_geometry),
+            mib(now.wire_lod),
         );
         // Exact byte counts for automated comparisons. The human-readable
         // diagnostic above remains compatible with existing traces.
@@ -4023,11 +4803,14 @@ impl Scene {
         let normalized = reference.replace('\\', "/");
         let source = std::path::PathBuf::from(&normalized);
         let mut candidates = Vec::new();
-        if source.is_absolute() {
+        let allowed = crate::servers::allowed(reference);
+        if source.is_absolute() && allowed {
             candidates.push(source.clone());
         }
         if let Some(base) = self.models.material_base_dir.as_deref() {
-            candidates.push(base.join(&source));
+            if allowed {
+                candidates.push(base.join(&source));
+            }
             if let Some(name) = source.file_name() {
                 candidates.push(base.join(name));
                 for folder in [
@@ -4066,11 +4849,14 @@ impl Scene {
             }
             let source = std::path::PathBuf::from(reference.replace('\\', "/"));
             let mut candidates = Vec::new();
-            if source.is_absolute() {
+            let allowed = crate::servers::allowed(reference);
+            if source.is_absolute() && allowed {
                 candidates.push(source.clone());
             }
             if let Some(base) = self.models.material_base_dir.as_deref() {
-                candidates.push(base.join(&source));
+                if allowed {
+                    candidates.push(base.join(&source));
+                }
                 if let Some(name) = source.file_name() {
                     candidates.push(base.join(name));
                     for folder in [
@@ -4534,9 +5320,10 @@ impl Scene {
         }
     }
 
-    /// Entries the display plot style caches hold before they are emptied.
+    /// Entries the display plot style caches hold before they are emptied:
+    /// every set of a frame, and the shared base its viewports draw.
     fn display_style_cache_limit(&self) -> usize {
-        DISPLAY_STYLE_CACHE_LIMIT.max(self.frame_wire_set_count() + 1)
+        DISPLAY_STYLE_CACHE_LIMIT.max(self.frame_wire_set_count() + 2)
     }
 
     fn display_plot_style(&self) -> Option<Arc<crate::catalog::plot_style::PlotStyleTable>> {
@@ -4565,27 +5352,38 @@ impl Scene {
         style
     }
 
+    /// Give `color`, drawn for colour index `aci`, the displayed plot style's
+    /// colour and screening. A colour faded toward the background (a locked
+    /// layer, a reference, REFEDIT) keeps its fade: the style's colour is
+    /// faded by the same share, `fade` when given, else the share `color`
+    /// shows. Returns that share, for the glyphs of the same wire.
     fn apply_display_plot_style(
         &self,
         color: &mut [f32; 4],
         aci: u8,
         style: &crate::catalog::plot_style::PlotStyleTable,
-    ) {
+        fade: Option<f32>,
+    ) -> Option<f32> {
         if aci == 0 {
-            return;
+            return None;
         }
-        if let Some(rgb) = style.resolve_color(aci) {
-            color[..3].copy_from_slice(&rgb);
-        }
-        let screening = style.resolve_screening(aci);
         let background = if self.session.current_layout == "Model" {
             self.view_state.bg_color
         } else {
             self.view_state.paper_bg_color
         };
+        let fade = fade.or_else(|| index_fade_share(*color, aci, background));
+        if let Some(rgb) = style.resolve_color(aci) {
+            color[..3].copy_from_slice(&rgb);
+        }
+        let screening = style.resolve_screening(aci);
         for (channel, paper) in color[..3].iter_mut().zip(background[..3].iter()) {
             *channel = *channel * screening + *paper * (1.0 - screening);
+            if let Some(share) = fade {
+                *channel = *channel * (1.0 - share) + *paper * share;
+            }
         }
+        fade
     }
 
     fn display_styled_wires(
@@ -4600,29 +5398,15 @@ impl Scene {
         if let Some((gen, wires)) = self.caches.styled_wire_cache.borrow().get(&key) {
             return (Arc::clone(wires), *gen);
         }
-        // A repeated block's further copies are stubs drawn in their
-        // prototype's colour; expand them so each copy takes the style (#2030).
-        let mut wires = crate::scene::model::instance_model::expand_stubs(&source).into_owned();
+        // A repeated block's further copies are stubs drawn from their
+        // prototype: the prototype is recoloured once and every copy keeps
+        // pointing at it, so each copy takes the style (#2030) without being
+        // expanded into wires of its own. Expanding them made a copy of every
+        // block placement for each viewport of a sheet.
+        let mut prototypes = rustc_hash::FxHashMap::default();
+        let mut wires = source.as_ref().clone();
         for wire in &mut wires {
-            self.apply_display_plot_style(&mut wire.color, wire.aci, &style);
-            if wire.aci > 0 {
-                if wire.fill_is_2d_solid
-                    && style
-                        .aci_entries
-                        .get(wire.aci as usize)
-                        .is_some_and(|entry| (65..=72).contains(&entry.fill_style))
-                {
-                    wire.fill_tris.clear();
-                    wire.fill_tris_low.clear();
-                }
-                if let Some(mm) = style.resolve_lineweight(wire.aci) {
-                    wire.line_weight_px = mm * MM_TO_PX;
-                }
-                let aci = wire.aci;
-                for vertex in &mut wire.text_verts {
-                    self.apply_display_plot_style(&mut vertex.color, aci, &style);
-                }
-            }
+            self.display_style_wire(wire, &style, &mut prototypes);
         }
         let wires = Arc::new(wires);
         let gen = crate::scene::WIRE_CONTENT_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -4633,6 +5417,76 @@ impl Scene {
         }
         cache.insert(key, (gen, Arc::clone(&wires)));
         (wires, gen)
+    }
+
+    /// [`Scene::display_styled_wires`] for wires no other view shares: a
+    /// view's overlay, recoloured in place.
+    fn display_styled_overlay(&self, mut wires: Vec<WireModel>) -> Vec<WireModel> {
+        if let Some(style) = self.display_plot_style() {
+            let mut prototypes = rustc_hash::FxHashMap::default();
+            for wire in &mut wires {
+                self.display_style_wire(wire, &style, &mut prototypes);
+            }
+        }
+        wires
+    }
+
+    /// [`Scene::display_styled_wires`] for one wire: a stub is given its
+    /// prototype recoloured (once for every copy that `prototypes` has seen
+    /// it in), any other wire its style's colour, lineweight and fill.
+    fn display_style_wire(
+        &self,
+        wire: &mut WireModel,
+        style: &crate::catalog::plot_style::PlotStyleTable,
+        prototypes: &mut rustc_hash::FxHashMap<*const Vec<WireModel>, Arc<Vec<WireModel>>>,
+    ) {
+        if let Some(stub) = wire.stub().cloned() {
+            let key = Arc::as_ptr(&stub.prototype);
+            let styled = match prototypes.get(&key) {
+                Some(styled) => Arc::clone(styled),
+                None => {
+                    let mut copy = stub.prototype.as_ref().clone();
+                    for child in &mut copy {
+                        self.display_style_wire(child, style, prototypes);
+                    }
+                    let copy = Arc::new(copy);
+                    prototypes.insert(key, Arc::clone(&copy));
+                    copy
+                }
+            };
+            wire.set_stub(Some(Arc::new(crate::scene::model::instance_model::InstanceStub {
+                prototype: styled,
+                delta: stub.delta,
+                depth_delta: stub.depth_delta,
+                linear: stub.linear,
+            })));
+            return;
+        }
+        let fade = self.apply_display_plot_style(&mut wire.color, wire.aci, style, None);
+        if wire.aci > 0 {
+            if wire.fill_is_2d_solid
+                && style
+                    .aci_entries
+                    .get(wire.aci as usize)
+                    .is_some_and(|entry| (65..=72).contains(&entry.fill_style))
+                && (!wire.fill_tris.is_empty() || !wire.fill_tris_low.is_empty())
+            {
+                wire.fill_tris.clear();
+                wire.fill_tris_low.clear();
+            }
+            if let Some(mm) = style.resolve_lineweight(wire.aci) {
+                wire.line_weight_px = mm * MM_TO_PX;
+            }
+            let aci = wire.aci;
+            // Reaching the glyphs mutably copies the wire's shared geometry:
+            // only a wire that has glyphs pays it. A run of a colour of its
+            // own fades as the text does.
+            if !wire.text_verts.is_empty() {
+                for vertex in &mut wire.text_verts {
+                    self.apply_display_plot_style(&mut vertex.color, aci, style, fade);
+                }
+            }
+        }
     }
 
     fn display_styled_hatches(
@@ -4656,7 +5510,7 @@ impl Scene {
         }
         let mut hatches = source.as_ref().clone();
         for hatch in &mut hatches {
-            self.apply_display_plot_style(&mut hatch.color, hatch.aci, &style);
+            let fade = self.apply_display_plot_style(&mut hatch.color, hatch.aci, &style, None);
             if hatch.aci > 0 {
                 if matches!(
                     hatch.pattern,
@@ -4679,7 +5533,7 @@ impl Scene {
                 if let crate::scene::model::hatch_model::HatchPattern::Gradient { color2, .. } =
                     &mut hatch.pattern
                 {
-                    self.apply_display_plot_style(color2, hatch.aci, &style);
+                    self.apply_display_plot_style(color2, hatch.aci, &style, fade);
                 }
             }
         }
@@ -4735,7 +5589,7 @@ impl Scene {
                 continue;
             };
             let mut color = wire.color;
-            self.apply_display_plot_style(&mut color, wire.aci, &style);
+            self.apply_display_plot_style(&mut color, wire.aci, &style, None);
             let line_weight_px = style
                 .resolve_lineweight(wire.aci)
                 .map(|mm| mm * MM_TO_PX)
@@ -4750,9 +5604,9 @@ impl Scene {
                 boundary.push(boundary[0]);
                 hatches.push(HatchModel {
                     entity: None,
-                    effective_layer: wire.effective_layer.clone(),
+                    effective_layer: wire.effective_layer().cloned(),
                     pattern_origin: None,
-                    render_instance: wire.render_instance,
+                    render_instance: wire.render_instance.as_deref().copied(),
                     world_origin: [0.0, 0.0],
                     boundary: Arc::new(boundary),
                     boundary_wcs: None,
@@ -5024,6 +5878,10 @@ pub struct InheritStyle {
     pub pat_len: f32,
     pub pat: [f32; 8],
     pub lw_px: f32,
+    /// The layer is turned off. A block member on layer 0 shows on the
+    /// layer of the reference that places it, so it is hidden with it; the
+    /// members on other layers are not.
+    pub off: bool,
 }
 
 /// An INSERT's dash pattern as its ByBlock children inherit it: the linetype is
@@ -5146,6 +6004,7 @@ pub fn layer_render_style_viewport(
         pat_len,
         pat,
         lw_px: lineweight_to_px(lw),
+        off: layer.is_some_and(|layer| layer.flags.off),
     }
 }
 
@@ -5243,9 +6102,40 @@ pub fn render_style_for_block_sub_viewport(
     (final_color, final_pat_len, final_pat, final_lw, aci)
 }
 
+/// How far `color`, drawn for colour index `aci`, was faded toward
+/// `background` (a locked layer, a reference, REFEDIT): the share of the way
+/// from the index's screen colour, the same on every channel the way moves.
+/// `None` for the index's own colour, or for a colour off that way.
+fn index_fade_share(color: [f32; 4], aci: u8, background: [f32; 4]) -> Option<f32> {
+    let [r, g, b] = crate::display::screen_palette::screen_rgb(aci);
+    let own = [r, g, b, color[3]];
+    [own, adapt_to_bg(own, background)].into_iter().find_map(|base| {
+        let mut share: Option<f32> = None;
+        for channel in 0..3 {
+            let way = background[channel] - base[channel];
+            let moved = color[channel] - base[channel];
+            if way.abs() < 0.05 {
+                if moved.abs() > 0.01 {
+                    return None;
+                }
+                continue;
+            }
+            let along = moved / way;
+            match share {
+                Some(known) if (known - along).abs() > 0.01 => return None,
+                Some(_) => {}
+                None => share = Some(along),
+            }
+        }
+        share.filter(|share| *share > 0.01 && *share < 0.99)
+    })
+}
+
 /// Adapt white→black or black→white based on background luminance.
 /// White entities on light backgrounds become black, black entities on dark
-/// backgrounds become white. All other colors pass through unchanged.
+/// backgrounds become white. An index's marked screen colour takes its colour
+/// for the background (`screen_palette`): a light sheet darkens the greys.
+/// All other colors pass through unchanged.
 pub fn adapt_to_bg(color: [f32; 4], bg: [f32; 4]) -> [f32; 4] {
     let lum = 0.299 * bg[0] + 0.587 * bg[1] + 0.114 * bg[2];
     // Only exact white / black swap: that is colour 7 (and interface colours).
@@ -5257,6 +6147,11 @@ pub fn adapt_to_bg(color: [f32; 4], bg: [f32; 4]) -> [f32; 4] {
         [0.0, 0.0, 0.0, color[3]]
     } else if is_black && lum <= 0.5 {
         [1.0, 1.0, 1.0, color[3]]
+    } else if let Some([r, g, b]) =
+        crate::display::screen_palette::for_background([color[0], color[1], color[2]], lum > 0.5)
+            .or_else(|| crate::display::screen_palette::index_250_for([color[0], color[1], color[2]], lum))
+    {
+        [r, g, b, color[3]]
     } else {
         color
     }
@@ -5271,7 +6166,7 @@ pub fn resolve_rules_for_bg(wires: &mut [WireModel], bg: [f32; 4]) {
         let (_, rule) = crate::scene::pipeline::wire_gpu::bg_rule_of(wire, wire.color);
         if rule == 2.0 {
             wire.color = bg;
-        } else if rule == 1.0 {
+        } else if crate::scene::pipeline::wire_gpu::rule_adapts(rule) {
             let raw = wire.bg_adapt.as_deref().map_or(wire.color, |adapt| adapt.raw_color);
             wire.color = adapt_to_bg(raw, bg);
         }
@@ -5289,7 +6184,7 @@ pub fn resolve_rules_for_bg(wires: &mut [WireModel], bg: [f32; 4]) {
         }
         let geom = std::sync::Arc::make_mut(&mut wire.geom);
         for (vertex, (raw, rule)) in geom.text_verts.iter_mut().zip(rules) {
-            if rule == 1.0 {
+            if crate::scene::pipeline::wire_gpu::rule_adapts(rule) {
                 vertex.color = adapt_to_bg(raw, bg);
             }
         }
@@ -5350,9 +6245,39 @@ impl Scene {
         wires: &[WireModel],
         wire_content_id: u64,
         source_key: u64,
-        depth_map: &rustc_hash::FxHashMap<u64, [f32; 2]>,
+        depth_map: &crate::scene::slot_table::DrawDepthMap,
+    ) -> std::sync::Arc<Vec<crate::scene::pipeline::text_gpu::TextVertex>> {
+        self.gather_shown_text_verts(wires, wire_content_id, source_key, None, depth_map)
+    }
+
+    /// The text sets a frame gathers: the shared base's, those of the views
+    /// freezing layers and each view's overlay, kept for every viewport of the
+    /// frame. Emptied midway, a view gathered its set again, and the copy was
+    /// uploaded apart from the one the views before it share.
+    fn text_cache_limit(&self) -> usize {
+        (2 * self.frame_wire_set_count() + 2).max(8)
+    }
+
+    /// [`Self::gather_text_verts`] without the glyphs of the `hidden`
+    /// objects (keyed apart by the caller).
+    pub(in crate::scene) fn gather_shown_text_verts(
+        &self,
+        wires: &[WireModel],
+        wire_content_id: u64,
+        source_key: u64,
+        hidden: Option<&rustc_hash::FxHashSet<Handle>>,
+        depth_map: &crate::scene::slot_table::DrawDepthMap,
     ) -> std::sync::Arc<Vec<crate::scene::pipeline::text_gpu::TextVertex>> {
         use std::sync::Arc;
+        let limit = self.text_cache_limit();
+        let remember_content = |vertices: &Arc<Vec<crate::scene::pipeline::text_gpu::TextVertex>>| {
+            let mut cache = self.memos.sdf_text_cache.borrow_mut();
+            // Both newly gathered and reused vertices create a content key.
+            if cache.len() >= limit {
+                cache.clear();
+            }
+            cache.insert(wire_content_id, Arc::clone(vertices));
+        };
         {
             let cache = self.memos.sdf_text_cache.borrow();
             if let Some(verts) = cache.get(&wire_content_id) {
@@ -5380,9 +6305,7 @@ impl Scene {
                 }
             };
             if let Some(arc) = reuse {
-                self.memos.sdf_text_cache
-                    .borrow_mut()
-                    .insert(wire_content_id, arc.clone());
+                remember_content(&arc);
                 self.tessellation.last_sdf_text
                     .borrow_mut()
                     .insert(source_key, (self.epochs.geometry_epoch, arc.clone()));
@@ -5397,7 +6320,12 @@ impl Scene {
             wires
                 .par_iter()
                 .filter(|w| {
-                    w.display_visible && w.render_instance.is_none() && !w.text_verts.is_empty()
+                    w.display_visible
+                        && w.render_instance.is_none()
+                        && !w.text_verts.is_empty()
+                        && hidden.is_none_or(|hidden| {
+                            Scene::handle_from_wire_name(&w.name).is_none_or(|handle| !hidden.contains(&handle))
+                        })
                 })
                 .flat_map_iter(|w| {
                     // Bake the host wire's draw-order depth into its glyphs so
@@ -5424,17 +6352,10 @@ impl Scene {
                 .collect()
         };
         let verts = Arc::new(out);
-        {
-            let mut cache = self.memos.sdf_text_cache.borrow_mut();
-            // Ids change on rebuild, so old keys die naturally; cap bounds churn.
-            if cache.len() > 8 {
-                cache.clear();
-            }
-            cache.insert(wire_content_id, verts.clone());
-        }
+        remember_content(&verts);
         {
             let mut last = self.tessellation.last_sdf_text.borrow_mut();
-            if last.len() > 8 {
+            if last.len() > limit {
                 last.clear();
             }
             last.insert(source_key, (self.epochs.geometry_epoch, verts.clone()));
@@ -5487,19 +6408,28 @@ impl Scene {
         let annotation_scale = if inst.paper_sheet {
             1.0
         } else if content_viewport {
-            self.viewport_annotation_multiplier(inst.handle)
+            // viewport_annotation_multiplier's lookup, reusing the handle
+            // resolved above instead of rescanning the scale objects again.
+            annotation_scale_handle
+                .and_then(|handle| match self.session.document.objects.get(&handle) {
+                    Some(document::objects::ObjectType::Scale(scale)) => {
+                        Some(scale.inverse_factor() as f32)
+                    }
+                    _ => None,
+                })
+                .unwrap_or(self.display_settings.annotation_scale)
         } else {
             self.display_settings.annotation_scale
         };
-        let frozen: rustc_hash::FxHashSet<Handle> = if content_viewport {
+        // Frozen layers as a borrowed slice: the signature fold below reads
+        // it directly; the HashSet is built only after a cache miss.
+        let frozen_layers: &[Handle] = if content_viewport {
             match self.session.document.get_entity(inst.handle) {
-                Some(EntityType::Viewport(viewport)) => {
-                    viewport.frozen_layers.iter().copied().collect()
-                }
-                _ => rustc_hash::FxHashSet::default(),
+                Some(EntityType::Viewport(viewport)) => &viewport.frozen_layers,
+                _ => &[],
             }
         } else {
-            rustc_hash::FxHashSet::default()
+            &[]
         };
         let bg = self.current_bg();
         let all_visible = self.annotation_all_visible();
@@ -5554,9 +6484,14 @@ impl Scene {
         for component in bg.into_iter().chain(self.display_settings.selection_color) {
             mix(component.to_bits() as u64);
         }
-        let mut frozen_sig = frozen.len() as u64;
-        for handle in &frozen {
-            frozen_sig ^= handle.value().wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        // Wrapping-add of a bijective mix per handle: duplicates in the
+        // slice add rather than cancel in XOR pairs, and equal-sum handle
+        // sets do not collapse. Same slice hashes alike; a duplicate only
+        // costs a cache miss.
+        let mut frozen_sig = frozen_layers.len() as u64;
+        for handle in frozen_layers {
+            let x = (handle.value() ^ (handle.value() >> 32)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            frozen_sig = frozen_sig.wrapping_add(x ^ (x >> 16));
         }
         mix(frozen_sig);
 
@@ -5585,6 +6520,8 @@ impl Scene {
                 .collect()
         };
         highlighted.sort_unstable_by_key(|(handle, _)| handle.value());
+        // Cache miss: materialize the frozen set the visibility walk needs.
+        let frozen: rustc_hash::FxHashSet<Handle> = frozen_layers.iter().copied().collect();
 
         let empty_selection = rustc_hash::FxHashSet::default();
         // Avoid rescanning every mesh for every highlighted entity. A large
@@ -5617,7 +6554,7 @@ impl Scene {
             let tint = if selected {
                 opaque(self.display_settings.selection_color)
             } else {
-                WireModel::HOVER
+                WireModel::hover()
             };
             if let Some(points) = selected
                 .then(|| self.picked_segment_points(handle).or_else(|| self.picked_part_points(handle)))
@@ -5668,8 +6605,7 @@ impl Scene {
                             );
                         wire.color = opaque(self.display_settings.selection_color);
                         wire.selected = true;
-                        wire.pattern_length = pattern_length;
-                        wire.pattern = pattern;
+                        wire.set_dash_pattern(pattern_length, pattern);
                         wire.line_weight_px = line_weight_px;
                         wire.aci = aci;
                         wires.push(wire);
@@ -5689,10 +6625,13 @@ impl Scene {
                             entity,
                             content_viewport.then_some(inst.handle),
                         );
-                    let name = handle.value().to_string();
-                    let mut wire = WireModel::solid_f64(name, points, tint, selected);
-                    wire.pattern_length = pattern_length;
-                    wire.pattern = pattern;
+                    let mut wire = WireModel::solid_f64_named(
+                        crate::display::wire_model::WireName::from_handle(handle),
+                        points,
+                        tint,
+                        selected,
+                    );
+                    wire.set_dash_pattern(pattern_length, pattern);
                     wire.line_weight_px = line_weight_px;
                     wire.aci = aci;
                     wires.push(wire);
@@ -5757,6 +6696,7 @@ impl Scene {
                     None,
                     content_viewport.then_some(1.0),
                     self.session.visibility.reference_only.handles(),
+                    self.display_settings.display_options,
                 );
                 // Dimmed: the selection colour faded toward the background
                 // by XFADECTL, without a highlight or halo of its own.
@@ -5836,18 +6776,25 @@ impl Scene {
         // stays at alpha=0, so the alpha-blended blit reveals the container
         // background (model bg, or the desk colour in a paper layout).
         let bg_color = [0.0, 0.0, 0.0, 0.0];
+        // A content viewport left out has less than a pixel on the canvas:
+        // `viewport_screen_rect` never makes one smaller than that.
+        let mut off_canvas = Vec::new();
         let viewports: Vec<ViewportData> = instances
             .iter()
             .filter_map(|inst| {
                 let force = self.refresh_consume(self.instance_id_for(inst));
-                self.viewport_data_for(
+                let data = self.viewport_data_for(
                     inst,
                     canvas,
                     hover_region,
                     show_viewcube,
                     show_interaction,
                     force,
-                )
+                );
+                if data.is_none() && inst.tile_idx.is_none() && !inst.paper_sheet {
+                    off_canvas.push(self.render_instance_id(inst));
+                }
+                data
             })
             .collect();
         // Empty viewports → blit nothing; the container background (model bg
@@ -5869,6 +6816,7 @@ impl Scene {
             selection_widen: self.display_settings.selection_widen,
             selection_halo: self.display_settings.selection_halo,
             nav_perf: perf_nav,
+            off_canvas,
         }
     }
 
@@ -5902,6 +6850,7 @@ impl Scene {
                 render_mode: model_render_mode,
                 active: true,
                 grid_on: false,
+                spacing: crate::scene::ViewSpacing::default(),
                 paper_sheet: false,
                 sheet_over: false,
             }]
@@ -6090,6 +7039,7 @@ impl Scene {
             selection_widen: self.display_settings.selection_widen,
             selection_halo: self.display_settings.selection_halo,
             nav_perf: None,
+            off_canvas: Vec::new(),
         }
     }
 
@@ -6128,6 +7078,7 @@ impl Scene {
                 selection_widen: self.display_settings.selection_widen,
                 selection_halo: self.display_settings.selection_halo,
                 nav_perf: None,
+                off_canvas: Vec::new(),
             };
         };
         let active = self.view_state.active_model_tile.get();
@@ -6165,6 +7116,7 @@ impl Scene {
             },
             active: is_active,
             grid_on: tile.grid_on,
+            spacing: tile.spacing,
             paper_sheet: false,
             sheet_over: false,
         };
@@ -6197,6 +7149,8 @@ impl Scene {
             selection_widen: self.display_settings.selection_widen,
             selection_halo: self.display_settings.selection_halo,
             nav_perf: perf_nav,
+            // A Model pane fills its own widget: no viewport of it is off.
+            off_canvas: Vec::new(),
         }
     }
 
@@ -6305,7 +7259,23 @@ impl Scene {
         vp_mark("wires");
         let source_gen = self.tessellation.last_model_wire_gen.get();
         let styled_fill_source = Arc::clone(&base_arc);
-        let (base_arc, styled_gen) = self.display_styled_wires(base_arc, source_gen);
+        // A content viewport of a sheet that displays its plot styles draws
+        // the shared base, recoloured once for every view, and an overlay of
+        // its own (`view_arena_base`): only the overlay needs recolouring.
+        // Its set is left as it is here and recoloured whole further down
+        // only if the viewport draws it itself. Recolouring every
+        // viewport's whole set kept a copy of the model per viewport.
+        let overlay_styling = self.display_plot_style().is_some()
+            && !inst.paper_sheet
+            && inst.tile_idx.is_none()
+            && inst.handle != document::Handle::NULL
+            && !self.is_bounded_model_source(&styled_fill_source)
+            && crate::scene::wire_gpu_patch_enabled();
+        let (base_arc, styled_gen) = if overlay_styling {
+            (base_arc, source_gen)
+        } else {
+            self.display_styled_wires(base_arc, source_gen)
+        };
         self.tessellation.last_model_wire_gen.set(styled_gen);
         vp_mark("styled");
         // A sheet with entities after the first content viewport in draw order
@@ -6427,13 +7397,48 @@ impl Scene {
         // and unchanged while a command preview or grip drag is live.
         let all_wires = other_arc;
         vp_mark("split");
+        // Per-viewport frozen-layer set for a paper content viewport. Content
+        // viewports hide special fills, media, meshes and lights on VP-frozen
+        // layers too, matching the already-filtered resident wire set.
+        // Computed once here and shared with the arena-base build below,
+        // which previously recomputed it identically per frame.
+        let vp_frozen: rustc_hash::FxHashSet<Handle> = if !inst.paper_sheet
+            && inst.tile_idx.is_none()
+            && inst.handle != document::Handle::NULL
+        {
+            self.viewport_hidden_handles(inst.handle)
+        } else {
+            rustc_hash::FxHashSet::default()
+        };
         let arena_base = (!inst.paper_sheet
             && sheet_split.is_none()
-            && styled_gen == source_gen
             && !self.is_bounded_model_source(&styled_fill_source)
             && crate::scene::wire_gpu_patch_enabled())
-        .then(|| self.view_arena_base(inst, &all_wires, wire_content_id))
+        .then(|| self.view_arena_base(inst, &all_wires, wire_content_id, &vp_frozen, overlay_styling))
         .flatten();
+        // The set left unstyled above: drawn by the viewport itself after all,
+        // it is recoloured whole; over the base, only its 3D faces, which the
+        // face pass draws from it. The two halves of the split are recoloured
+        // apart, under keys of their own when the split took faces out.
+        let (all_wires, face3d_wires, wire_content_id, wire_patch) = if overlay_styling {
+            let split = !Arc::ptr_eq(&all_wires, &base_arc);
+            let faces_key = wire_content_id.rotate_left(17) ^ 0xFACE_3D00_0000_0001;
+            let face3d_wires = if face3d_wires.is_empty() {
+                face3d_wires
+            } else {
+                self.display_styled_wires(face3d_wires, faces_key).0
+            };
+            if arena_base.is_some() {
+                (all_wires, face3d_wires, wire_content_id, None)
+            } else {
+                let key = if split { wire_content_id.rotate_left(29) ^ 0x0711_E450_0000_0001 } else { wire_content_id };
+                let (wires, gen) = self.display_styled_wires(all_wires, key);
+                self.tessellation.last_model_wire_gen.set(gen);
+                (wires, face3d_wires, gen, None)
+            }
+        } else {
+            (all_wires, face3d_wires, wire_content_id, wire_patch)
+        };
         // A live overlay belongs to one drawing space, but every viewport that
         // displays that space must project the same world-space preview. In a
         // paper layout, model-space overlays go to all content viewports while
@@ -6490,11 +7495,22 @@ impl Scene {
         {
             Arc::new(Vec::new())
         } else {
+            // Exact capacity over every source extended below (the previous
+            // estimate counted only three of them, so the Vec regrew).
             let mut v: Vec<WireModel> = Vec::with_capacity(
-                command_preview.len()
+                usize::from(interim_wire.is_some())
+                    + command_preview.len()
                     + self.highlights.constraint_hover_wires.len()
+                    + self.highlights.ducs_face_wires.len()
+                    + self.highlights.part_hover_wires.len()
+                    + self.highlights.picked_face_wires.len()
+                    + self.highlights.cv_net_wires.values().map(Vec::len).sum::<usize>()
                     + cloud_2d_wires.len()
-                    + 1,
+                    + self.previews.temp_graphics.len()
+                    + self.previews.kept_temp_graphics.len()
+                    + self.previews.plugin_overlays.len()
+                    + indicator_wires.len()
+                    + other_scale_wires.len(),
             );
             if let Some(iw) = interim_wire {
                 v.push(iw.clone());
@@ -6520,8 +7536,15 @@ impl Scene {
         };
         // What a command points at goes to the halo mask, the rest is drawn.
         let halo_wires = if preview_wires.iter().any(WireModel::is_halo) {
+            // Partition by move: the Arc above is a fresh local allocation,
+            // so try_unwrap succeeds and no wire is cloned a second time
+            // (the fallback clone only fires if it were ever shared).
+            let owned_wires: Vec<WireModel> = match Arc::try_unwrap(preview_wires) {
+                Ok(wires) => wires,
+                Err(shared) => (*shared).clone(),
+            };
             let (halo, drawn): (Vec<WireModel>, Vec<WireModel>) =
-                preview_wires.iter().cloned().partition(WireModel::is_halo);
+                owned_wires.into_iter().partition(WireModel::is_halo);
             preview_wires = Arc::new(drawn);
             Arc::new(halo)
         } else {
@@ -6546,17 +7569,6 @@ impl Scene {
         };
         vp_mark("preview-hatches");
 
-        // Per-viewport frozen-layer set for a paper content viewport. Content
-        // viewports hide special fills, media, meshes and lights on VP-frozen
-        // layers too, matching the already-filtered resident wire set.
-        let vp_frozen: rustc_hash::FxHashSet<Handle> = if !inst.paper_sheet
-            && inst.tile_idx.is_none()
-            && inst.handle != document::Handle::NULL
-        {
-            self.viewport_hidden_handles(inst.handle)
-        } else {
-            rustc_hash::FxHashSet::default()
-        };
         let lighting_block = if inst.paper_sheet {
             self.current_layout_block_handle()
         } else {
@@ -6578,7 +7590,7 @@ impl Scene {
             width: full.width.max(1.0),
             height: full.height.max(1.0),
         };
-        let mut uniforms = Uniforms::new(&inst.camera, full_bounds, self.session.lineweights_on_screen());
+        let mut uniforms = Uniforms::new(&inst.camera, full_bounds, self.lineweights_shown());
         uniforms.pixel_scale[0] = device_scale();
         if self.session.current_layout == "Model" {
             uniforms.lineweight_scale = -self.display_settings.model_lineweight_scale;
@@ -6765,7 +7777,24 @@ impl Scene {
         let point_clouds = if inst.sheet_over {
             Arc::default()
         } else {
-            self.point_clouds_for_viewport(inst.handle, &vp_frozen, inst.paper_sheet || wireframe_2d)
+            let camera = &inst.camera;
+            let half_h = f64::from(camera.ortho_size());
+            let focus = (full.height > 0.0 && half_h.is_finite() && half_h > 0.0).then(|| {
+                crate::scene::model::point_cloud::ViewFocus {
+                    center: camera.target.to_array(),
+                    right: (camera.rotation * glam::Vec3::X).as_dvec3().to_array(),
+                    up: (camera.rotation * glam::Vec3::Y).as_dvec3().to_array(),
+                    half: [half_h * f64::from(full.width / full.height), half_h],
+                }
+            });
+            let view = inst.handle.value() ^ inst.tile_idx.map_or(0, |t| (t as u64 + 1) << 56);
+            self.point_clouds_for_viewport(
+                inst.handle,
+                &vp_frozen,
+                inst.paper_sheet || wireframe_2d,
+                view,
+                focus,
+            )
         };
         vp_mark("meshes-clouds");
 
@@ -6802,13 +7831,11 @@ impl Scene {
         let draw_depths = self.draw_depth_map();
         vp_mark("meshes-depths");
         // Over a shared base, the base's glyphs (shared by every view of it)
-        // and the overlay's apart.
+        // and the overlay's apart. A view freezing layers draws the base's
+        // without those of the objects it hides, as its arena does: one set
+        // for every view hiding the same objects.
         let mut arena_base = arena_base;
-        let text_verts = match arena_base
-            .as_mut()
-            .filter(|base| base.hidden.is_none())
-            .and_then(|base| Some((base.wires.upgrade()?, base)))
-        {
+        let text_verts = match arena_base.as_mut().and_then(|base| Some((base.wires.upgrade()?, base))) {
             Some((base_wires, base)) => {
                 base.overlay_text = self.gather_text_verts(
                     &base.overlay,
@@ -6816,7 +7843,24 @@ impl Scene {
                     0x6000_0000_0000_0000 | (base.overlay_id >> 4),
                     &draw_depths,
                 );
-                self.gather_text_verts(&base_wires, base.content_id, 0x5000_0000_0000_0000, &draw_depths)
+                match base.hidden.as_deref() {
+                    Some(hidden) => {
+                        let content = {
+                            use std::hash::{Hash, Hasher};
+                            let mut hasher = rustc_hash::FxHasher::default();
+                            (base.content_id, base.hidden_sig).hash(&mut hasher);
+                            hasher.finish()
+                        };
+                        self.gather_shown_text_verts(
+                            &base_wires,
+                            content,
+                            0x7000_0000_0000_0000 | (base.hidden_sig >> 4),
+                            Some(hidden),
+                            &draw_depths,
+                        )
+                    }
+                    None => self.gather_text_verts(&base_wires, base.content_id, 0x5000_0000_0000_0000, &draw_depths),
+                }
             }
             None => self.gather_text_verts(&all_wires, wire_content_id, text_source_key, &draw_depths),
         };
@@ -6902,6 +7946,7 @@ impl Scene {
         Some(ViewportData {
             instance_id,
             force_rasterize,
+            full_mesh_detail: false,
             wires: Arc::downgrade(&all_wires),
             _wires_copy: (!self.is_resident_wire_set(&all_wires)).then(|| Arc::clone(&all_wires)),
             arena_base,
@@ -6947,12 +7992,12 @@ impl Scene {
             fill_mode: self.session.document.header.fill_mode,
             view_wireframe,
             show_2d_solid_fills: flags.show_2d_solid_fills,
-            draw_order_share: if inst.render_mode
-                == document::entities::ViewportRenderMode::Wireframe3D
-            {
-                crate::scene::pipeline::WIREFRAME_3D_DRAW_ORDER_SHARE
-            } else {
-                1.0
+            draw_order_share: match inst.render_mode {
+                document::entities::ViewportRenderMode::Wireframe3D => {
+                    [crate::scene::pipeline::WIREFRAME_3D_DRAW_ORDER_SHARE, 0.0]
+                }
+                document::entities::ViewportRenderMode::Wireframe2D => [1.0, 1.0],
+                _ => [1.0, 0.0],
             },
             mesh_fill: flags.mesh_fill,
             show_3d_edges: flags.show_3d_edges,
@@ -6978,6 +8023,7 @@ impl Scene {
             // Model / paper content — the paper *sheet* keeps its fills.
             skip_hatch: self.hatch_lod_enabled() && navigating,
             navigating,
+            lod_resting: !self.navigating_lod() && self.geometry_quiet(),
             // A floating viewport shows the page behind it unless it has a
             // background of its own.
             skip_background: inst.sheet_over
@@ -7324,10 +8370,10 @@ mod layer0_inherit_tests {
         let points = vec![[0.0; 3], [1.0, 0.0, 0.0]];
         let mut copy = WireModel::solid("1".into(), points, magenta, false);
         copy.aci = 6;
-        copy.render_instance = Some(RenderInstance {
+        copy.render_instance = Some(Box::new(RenderInstance {
             source_id: 1,
             translation: [0.0; 3],
-        });
+        }));
         let mut stub = stub_wire(
             Arc::new(vec![copy]),
             [0.0, 0.0, 1.0, 0.0],
@@ -7339,6 +8385,43 @@ mod layer0_inherit_tests {
         let styled = expand_stubs(&styled);
         assert_eq!(styled.len(), 1);
         assert_eq!(styled[0].color[..3], [0.0; 3]);
+    }
+
+    /// Displayed plot styles recolour a block's prototype once: its copies
+    /// stay stubs that all point at one recoloured prototype, instead of
+    /// each copy being expanded into wires of its own.
+    #[test]
+    fn display_plot_style_keeps_block_copies_as_stubs_of_one_prototype() {
+        use crate::scene::model::instance_model::{expand_stubs, stub_wire, RenderInstance};
+        let mut scene = Scene::new();
+        scene.set_current_layout("Layout1".into());
+        let mut settings = scene.session.effective_plot_settings().expect("layout settings");
+        settings.current_style_sheet = crate::catalog::plot_style::MONOCHROME_PLOT_STYLE.into();
+        settings.flags.show_plot_styles = true;
+        assert!(scene.set_layout_plot_settings("Layout1", &settings));
+        let mut member = WireModel::solid("1".into(), vec![[0.0; 3], [1.0, 0.0, 0.0]], [1.0, 0.0, 1.0, 1.0], false);
+        member.aci = 6;
+        member.render_instance = Some(Box::new(RenderInstance { source_id: 1, translation: [0.0; 3] }));
+        let prototype = Arc::new(vec![member]);
+        let copies: Vec<WireModel> = (1..=3)
+            .map(|index| {
+                let mut copy = stub_wire(Arc::clone(&prototype), [0.0, 0.0, 1.0, 0.0], [5.0 * f64::from(index), 0.0, 0.0], 0.0);
+                copy.name = "1".into();
+                copy
+            })
+            .collect();
+        let (styled, _) = scene.display_styled_wires(Arc::new(copies), 1);
+        assert_eq!(styled.len(), 3, "the copies are not expanded");
+        let prototypes: Vec<_> = styled
+            .iter()
+            .map(|wire| Arc::as_ptr(&wire.stub().expect("each copy stays a stub").prototype))
+            .collect();
+        assert!(prototypes.iter().all(|p| *p == prototypes[0]), "one recoloured prototype for every copy");
+        assert_ne!(prototypes[0], Arc::as_ptr(&prototype), "the drawing's own prototype is left as it is");
+        assert_eq!(prototype[0].color[..3], [1.0, 0.0, 1.0], "the source keeps its magenta");
+        for wire in expand_stubs(&styled).iter() {
+            assert_eq!(wire.color[..3], [0.0; 3], "every copy draws black");
+        }
     }
 
     /// A displayed plot style's lineweights under a screen pixel stay apart:
@@ -7522,6 +8605,28 @@ mod layer0_inherit_tests {
         let (f_empty, o_empty) = split_face3d_wires_with_handles(&wires, &empty_set);
         assert!(f_empty.is_empty());
         assert_eq!(o_empty.len(), wires.len());
+    }
+
+    #[test]
+    fn backgrounds_and_light_files_on_a_server_wait_until_it_is_allowed() {
+        let folder = tempfile::tempdir().unwrap();
+        let picture = image::RgbaImage::from_pixel(2, 2, image::Rgba([1, 2, 3, 255]));
+        picture.save(folder.path().join("a.png")).unwrap();
+        std::fs::write(
+            folder.path().join("a.ies"),
+            "IESNA:LM-63-1995\nTILT=NONE\n1 1000 1 3 1 1 1 0 0 0\n1 1 1\n0 45 90\n0\n900 500 10\n",
+        )
+        .unwrap();
+        let Some(share) = crate::servers::for_tests::Share::of(folder.path()) else {
+            return;
+        };
+        let (image, light) = (share.path("a.png"), share.path("a.ies"));
+        let scene = Scene::new();
+        assert!(scene.resolve_background_image_uncached(&image).is_none());
+        assert!(scene.photometric_web_profile(&light).is_none());
+        share.allow();
+        assert!(scene.resolve_background_image_uncached(&image).is_some());
+        assert!(scene.photometric_web_profile(&light).is_some());
     }
 
     #[test]
@@ -7720,8 +8825,9 @@ fn edge_outline(name: String, points: Vec<[f64; 3]>, tint: [f32; 4], selected: b
 /// own outline, built once for every reference that shares its geometry, and
 /// a stub that moves it. The GPU draws such stubs as instances of the one
 /// outline, as it draws the references themselves, instead of each reference
-/// carrying a copy of every edge point (#1872). `None` when the solid is not
-/// a block's, or the reference turns, scales or mirrors it.
+/// carrying a copy of every edge point (#1872). A reference that turns,
+/// scales or mirrors the solid gives the stub that turn as well. `None` when
+/// the solid is not a block's, or its transform is not a placement.
 fn moved_edge_outline(
     set: &crate::scene::model::mesh_model::MeshLodSet,
     prototypes: &mut rustc_hash::FxHashMap<(usize, bool, Option<i32>), Arc<Vec<WireModel>>>,
@@ -7732,7 +8838,7 @@ fn moved_edge_outline(
     selected: bool,
 ) -> Option<WireModel> {
     let source = set.instance_source.as_ref()?;
-    let delta = translation_only(set.instance_transform.as_ref()?)?;
+    let (delta, linear) = placement(set.instance_transform.as_ref()?)?;
     if source.edge_verts.len() < 2 {
         return None;
     }
@@ -7744,35 +8850,50 @@ fn moved_edge_outline(
         .or_insert_with(|| {
             let points = placed_edge_points(&detail.edges(set, level), None);
             let mut outline = edge_outline(name.to_string(), points, tint, selected);
-            outline.render_instance = Some(crate::scene::model::instance_model::RenderInstance {
+            outline.render_instance = Some(Box::new(crate::scene::model::instance_model::RenderInstance {
                 source_id: crate::scene::model::instance_model::next_source_id(),
                 translation: [0.0; 3],
-            });
+            }));
             Arc::new(vec![outline])
         });
     let mut stub = WireModel::solid_f64(name.to_string(), Vec::new(), tint, selected);
     stub.line_weight_px = 2.0;
-    stub.stub = Some(Arc::new(
+    stub.set_stub(Some(Arc::new(
         crate::scene::model::instance_model::InstanceStub {
             prototype: Arc::clone(prototype),
             delta,
             depth_delta: 0.0,
+            linear,
         },
-    ));
+    )));
     Some(stub)
 }
 
-/// The move of a transform that only moves.
-fn translation_only(transform: &document::types::Transform) -> Option<[f64; 3]> {
+/// The move of a placement transform and its turn (scale, mirror) as rows,
+/// `None` for a plain move. `None` altogether for a projection or a transform
+/// that flattens.
+fn placement(transform: &document::types::Transform) -> Option<([f64; 3], Option<[[f64; 3]; 3]>)> {
     let m = &transform.matrix.m;
+    if m[3] != [0.0, 0.0, 0.0, 1.0] {
+        return None;
+    }
+    let delta = [m[0][3], m[1][3], m[2][3]];
+    let rows: [[f64; 3]; 3] =
+        std::array::from_fn(|row| std::array::from_fn(|column| m[row][column]));
+    if !delta.iter().chain(rows.iter().flatten()).all(|value| value.is_finite()) {
+        return None;
+    }
     let identity = (0..3).all(|row| {
         (0..3).all(|column| {
             let expected = if row == column { 1.0 } else { 0.0 };
-            (m[row][column] - expected).abs() <= 1e-12
+            (rows[row][column] - expected).abs() <= 1e-12
         })
-    }) && m[3] == [0.0, 0.0, 0.0, 1.0];
-    let delta = [m[0][3], m[1][3], m[2][3]];
-    (identity && delta.iter().all(|value| value.is_finite())).then_some(delta)
+    });
+    if identity {
+        return Some((delta, None));
+    }
+    let determinant = glam::DMat3::from_cols_array_2d(&rows).determinant();
+    (determinant.abs() > 1e-18).then_some((delta, Some(rows)))
 }
 
 /// `inners[slot]` to update, and the slot whose wire arena it draws when that
@@ -7793,6 +8914,13 @@ fn slot_and_owner(
         }
         _ => (&mut inners[slot], None),
     }
+}
+
+/// The key of a copy of the shared base's block, circle and ellipse
+/// placements with the objects of `hidden_sig` left out: the base and those
+/// objects alone set it, not the scale of the view drawing it.
+fn hidden_placements_key(arena_content: u64, depth_generation: u64, hidden_sig: u64) -> u64 {
+    arena_content ^ depth_generation.rotate_left(7) ^ 0xBA5E_0000 ^ hidden_sig.rotate_left(29) ^ 0xF00D_0000_0000
 }
 
 /// What a viewport's culls and level-of-detail passes depend on of its
@@ -7818,9 +8946,26 @@ impl Scene {
         inst: &crate::scene::ViewportInstance,
         all_wires: &Arc<Vec<WireModel>>,
         view_content: u64,
+        frozen: &rustc_hash::FxHashSet<Handle>,
+        restyle_overlay: bool,
     ) -> Option<ArenaBase> {
+        // Model tiles already share the complete resident set. Block Editor
+        // tiles draw the edited block and must never borrow the model arena.
+        if inst.tile_idx.is_some()
+            && (self.session.current_layout == "Model" || self.block_edit.block_edit_block.is_some())
+        {
+            return None;
+        }
         // First: it rebuilds a dropped dependency index the hidden set needs.
         let (base, gen, reached) = self.model_base_wires(None)?;
+        // A view whose set is left unstyled is compared with the unstyled
+        // base: a view that draws the base itself needs no overlay.
+        if restyle_overlay && (gen == view_content || Arc::ptr_eq(&base, all_wires)) {
+            return None;
+        }
+        // A sheet that displays its plot styles recolours what its views draw:
+        // the base too, once for every view.
+        let (base, gen) = self.display_styled_wires(base, gen);
         let mut frozen_view = None;
         if inst.tile_idx.is_none() {
             let viewport = (!inst.handle.is_null()).then_some(inst.handle)?;
@@ -7829,9 +8974,8 @@ impl Scene {
             } else {
                 Vec::new()
             };
-            let frozen = self.viewport_hidden_handles(viewport);
             if !frozen.is_empty() || !restyled.is_empty() {
-                frozen_view = Some(self.frozen_view_hidden(&frozen, &restyled)?);
+                frozen_view = Some(self.frozen_view_hidden(frozen, &restyled)?);
             }
         }
         let content_id = gen;
@@ -7878,40 +9022,62 @@ impl Scene {
         } else {
             (base, false)
         };
+        // A reference reached only through members whose complex linetype is
+        // walked stays in the base without those walks: each view draws them
+        // at its own scale, from its overlay, and not the whole reference.
+        let (base, walks_cut) = self.base_without_walks(base, gen, face_split);
         // Split, the arena's set is a copy: its index is rebuilt, not patched.
         let patch = self
             .model_wire_patch_for(gen)
-            .map(|(previous, patch)| match face_split {
-                true => (previous, patch.for_derived_set()),
-                false => (previous, patch),
+            .map(|(previous, patch)| match (face_split, walks_cut) {
+                (_, true) => (previous, patch.for_base_without_walks()),
+                (true, false) => (previous, patch.for_derived_set()),
+                (false, false) => (previous, patch),
             });
         let depth = self.draw_depth_side_generation(false);
         let hidden_sig = frozen_view.as_ref().map_or(0, |(_, _, sig)| *sig);
-        let overlay_id =
-            (view_content ^ content_id.rotate_left(23) ^ depth.rotate_left(47) ^ hidden_sig.rotate_left(11)) | 1;
+        // Hashed, not mixed by hand: content ids are small counters, and the
+        // low bit that keeps the id from 0 (no overlay) made two of them, one
+        // odd and the even one below, the same id. The viewports of those
+        // two sets then drew each other's walked linetypes from the cache.
+        let overlay_id = {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = rustc_hash::FxHasher::default();
+            (view_content, content_id, depth, hidden_sig).hash(&mut hasher);
+            hasher.finish() | 1
+        };
         let changed = frozen_view.as_ref().map(|(_, changed, _)| Arc::clone(changed));
-        let overlay = {
+        let (overlay, overlay_parts) = {
             let mut cache = self.caches.overlay_cache.borrow_mut();
             match cache.get(&overlay_id) {
-                Some(overlay) => Arc::clone(overlay),
+                Some((overlay, parts)) => (Arc::clone(overlay), Arc::clone(parts)),
                 None => {
-                    let overlay: Arc<Vec<WireModel>> = Arc::new(
+                    let overlay: Vec<WireModel> =
                         all_wires
                             .iter()
                             .filter(|wire| {
-                                Scene::handle_from_wire_name(&wire.name).is_some_and(|handle| {
-                                    reached.contains(&handle)
-                                        || changed.as_ref().is_some_and(|changed| changed.contains(&handle))
-                                })
+                                wire.follows_scale()
+                                    || Scene::handle_from_wire_name(&wire.name).is_some_and(|handle| {
+                                        reached.contains(&handle)
+                                            || changed.as_ref().is_some_and(|changed| changed.contains(&handle))
+                                    })
                             })
                             .cloned()
-                            .collect(),
-                    );
+                            .collect();
+                    // Taken from an unstyled set: recoloured here, the only
+                    // part of the view's set that it draws.
+                    let overlay = if restyle_overlay {
+                        self.display_styled_overlay(overlay)
+                    } else {
+                        overlay
+                    };
+                    let (overlay, parts) = self.share_overlay_parts(overlay);
+                    let (overlay, parts) = (Arc::new(overlay), Arc::new(parts));
                     if cache.len() > self.frame_wire_set_count() + 4 {
                         cache.clear();
                     }
-                    cache.insert(overlay_id, Arc::clone(&overlay));
-                    overlay
+                    cache.insert(overlay_id, (Arc::clone(&overlay), Arc::clone(&parts)));
+                    (overlay, parts)
                 }
             }
         };
@@ -7925,10 +9091,101 @@ impl Scene {
             patch,
             overlay,
             overlay_id,
+            overlay_parts,
             overlay_text: Arc::new(Vec::new()),
             hidden: frozen_view.map(|(hidden, _, _)| hidden),
             hidden_sig,
         })
+    }
+}
+
+/// A run of an overlay's wires that other views may draw alike, and the key of
+/// what it draws.
+#[derive(Clone, Debug)]
+pub(in crate::scene) struct OverlayPart {
+    pub(in crate::scene) key: u64,
+    pub(in crate::scene) range: std::ops::Range<usize>,
+}
+
+/// The least a layer's overlay wires weigh to be uploaded as a part of their
+/// own: below it, one more buffer for each view saves less than it costs.
+const SHARED_OVERLAY_PART_BYTES: usize = 256 << 10;
+
+impl Scene {
+    /// `overlay` reordered as its shared parts, then the view's own wires.
+    ///
+    /// A sheet's viewports at one scale draw the same objects the scale
+    /// reaches. Each froze other layers, though, so their overlays differ as a
+    /// whole and each was uploaded on its own: a fence linetype walked along
+    /// a site took 37 MB of video memory in each of 36 viewports. Cut by the
+    /// layer of the object that draws them, the overlays share their heavy
+    /// parts, which are uploaded once (`MultiPipeline::shared_overlays`). An
+    /// object's wires stay together and in their order.
+    fn share_overlay_parts(&self, overlay: Vec<WireModel>) -> (Vec<WireModel>, Vec<OverlayPart>) {
+        let document = &self.session.document;
+        let mut layer_of_handle: rustc_hash::FxHashMap<u64, usize> = Default::default();
+        let mut layers: rustc_hash::FxHashMap<&str, usize> = Default::default();
+        let mut groups: Vec<(usize, Vec<usize>)> = Vec::new();
+        for (index, wire) in overlay.iter().enumerate() {
+            let handle = Scene::handle_from_wire_name(&wire.name).map_or(0, |handle| handle.value());
+            let group = *layer_of_handle.entry(handle).or_insert_with(|| {
+                let layer = document
+                    .get_entity(Handle::new(handle))
+                    .map_or("", |entity| entity.common().layer.as_str());
+                let next = layers.len();
+                let group = *layers.entry(layer).or_insert(next);
+                if group == groups.len() {
+                    groups.push((0, Vec::new()));
+                }
+                group
+            });
+            groups[group].0 += wire.estimated_resident_bytes();
+            groups[group].1.push(index);
+        }
+        if groups.iter().all(|(bytes, _)| *bytes < SHARED_OVERLAY_PART_BYTES) {
+            return (overlay, Vec::new());
+        }
+        let mut slots: Vec<Option<WireModel>> = overlay.into_iter().map(Some).collect();
+        let mut ordered = Vec::with_capacity(slots.len());
+        let mut parts = Vec::new();
+        for (_, members) in groups.iter().filter(|(bytes, _)| *bytes >= SHARED_OVERLAY_PART_BYTES) {
+            let start = ordered.len();
+            ordered.extend(members.iter().filter_map(|&index| slots[index].take()));
+            let mut hasher = rustc_hash::FxHasher::default();
+            hash_overlay_part(&ordered[start..], &mut hasher);
+            parts.push(OverlayPart {
+                key: std::hash::Hasher::finish(&hasher) | 1,
+                range: start..ordered.len(),
+            });
+        }
+        ordered.extend(slots.into_iter().flatten());
+        (ordered, parts)
+    }
+
+    /// `base` without the wires walked along complex linetypes
+    /// ([`WireModel::follows_scale`]), kept for its content `gen`, and whether
+    /// anything was cut. A base that walks nothing is returned as it is.
+    fn base_without_walks(
+        &self,
+        base: Arc<Vec<WireModel>>,
+        gen: u64,
+        face_split: bool,
+    ) -> (Arc<Vec<WireModel>>, bool) {
+        let mut cache = self.caches.base_walk_cut.borrow_mut();
+        let cut = match cache.as_ref() {
+            Some((of, split, cut)) if *of == gen && *split == face_split => cut.clone(),
+            _ => {
+                let cut = base.iter().any(WireModel::follows_scale).then(|| {
+                    Arc::new(base.iter().filter(|wire| !wire.follows_scale()).cloned().collect::<Vec<_>>())
+                });
+                *cache = Some((gen, face_split, cut.clone()));
+                cut
+            }
+        };
+        match cut {
+            Some(cut) => (cut, true),
+            None => (base, false),
+        }
     }
 }
 
@@ -7937,3 +9194,11 @@ impl Scene {
 fn opaque([r, g, b, _]: [f32; 4]) -> [f32; 4] {
     [r, g, b, 1.0]
 }
+
+#[cfg(test)]
+#[path = "off_canvas_slot_tests.rs"]
+mod off_canvas_slot_tests;
+
+#[cfg(test)]
+#[path = "settle_frame_tests.rs"]
+mod settle_frame_tests;

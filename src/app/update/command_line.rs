@@ -203,6 +203,10 @@ impl OpenCADStudio {
                 {
                     return Task::none();
                 }
+                if self.tab_cycles_selection() {
+                    self.cycle_selection_highlight(true);
+                    return self.focus_cmd_input();
+                }
                 let (cycled, moved) = self.cycle_object_snap();
                 if cycled {
                     return Task::batch([moved, self.focus_cmd_input()]);
@@ -229,6 +233,10 @@ impl OpenCADStudio {
                     self.command_line.autocomplete_prev();
                     return self.focus_cmd_input();
                 }
+                if self.tab_cycles_selection() {
+                    self.cycle_selection_highlight(false);
+                    return self.focus_cmd_input();
+                }
                 let moved = self.cycle_object_snap_back();
                 Task::batch([moved, self.focus_cmd_input()])
             }
@@ -253,17 +261,21 @@ impl OpenCADStudio {
                     && self.command_line.has_contextual_suggestions()
                 {
                     self.command_line.input = value;
-                    self.command_line.autocomplete_cursor = None;
+                    self.command_line.reset_autocomplete();
                     return self.on_command_submit();
                 }
 
                 self.command_line.input.clear();
-                self.command_line.autocomplete_cursor = None;
+                self.command_line.reset_autocomplete();
                 self.dispatch_command(&value)
             }
             CommandLineMsg::ContentSuggestionPick(item) => {
                 self.command_line.close_history();
                 self.run_content_suggestion(item)
+            }
+            CommandLineMsg::ToggleSuggestionGroup(group) => {
+                self.command_line.toggle_suggestion_group(group, false);
+                self.focus_cmd_input()
             }
             CommandLineMsg::OptionPick(kw) => {
                 // Clicking an option button feeds its keyword to the active
@@ -353,6 +365,10 @@ impl OpenCADStudio {
                                     return Task::none();
                                 }
                             }
+                        }
+                        // Space at a hot grip steps to its next mode.
+                        if let Some(task) = self.grip_mode_space() {
+                            return task;
                         }
                         self.update(Message::CommandLine(CommandLineMsg::Finalize))
                     }

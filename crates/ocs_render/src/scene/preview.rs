@@ -100,7 +100,10 @@ impl Scene {
             return std::sync::Arc::new(Vec::new());
         }
         let selection_sig = self.selected_hatch_sig();
-        if selection_sig == 0 {
+        // A hovered fill rings like a selected one: its pattern or solid
+        // fill joins the halo mask, not its boundary alone.
+        let hovered = self.hover_highlight_handles();
+        if selection_sig == 0 && hovered.is_empty() {
             return std::sync::Arc::new(Vec::new());
         }
         // The same selection draws other fills on another layout.
@@ -108,8 +111,21 @@ impl Scene {
             use std::hash::{Hash, Hasher};
             let mut hasher = rustc_hash::FxHasher::default();
             (selection_sig, self.session.current_layout.as_str()).hash(&mut hasher);
+            if !hovered.is_empty() {
+                self.highlights.hover_generation.hash(&mut hasher);
+            }
+            // The halo colours are options of their own.
+            for value in [self.display_settings.selection_color, WireModel::hover()] {
+                value.map(f32::to_bits).hash(&mut hasher);
+            }
             hasher.finish()
         };
+        let halo_handles: rustc_hash::FxHashSet<Handle> = self
+            .session.selection_set.selected
+            .iter()
+            .copied()
+            .chain(hovered.iter().copied())
+            .collect();
         if let Some((epoch, sig, models)) = self.caches.selected_hatch_overlay_cache.borrow().as_ref() {
             if *epoch == self.epochs.geometry_epoch && *sig == selection_sig {
                 return std::sync::Arc::clone(models);
@@ -121,32 +137,44 @@ impl Scene {
         let target_block = self.content_render_block_handle();
         let annotation_scale = self.displayed_annotation_scale_handle();
         let all_visible = self.annotation_all_visible();
+        // The halo takes its colour from the mask: a selected fill rings in
+        // the selection colour, a hovered one in the hover colour (#5363).
+        let selected_rgb = self.display_settings.selection_color;
+        let hover_rgb = WireModel::hover();
+        let tint = |model: &mut HatchModel, handle: Handle| {
+            let rgb = if self.session.selection_set.selected.contains(&handle) {
+                selected_rgb
+            } else {
+                hover_rgb
+            };
+            model.color = [rgb[0], rgb[1], rgb[2], model.color[3]];
+        };
         // Same visibility and style sync as the resident set, so the tinted
         // copy lands exactly on the fill it covers.
-        let mut models: Vec<HatchModel> = self
-            .session.selection_set.selected
+        let mut models: Vec<HatchModel> = halo_handles
             .iter()
             .filter_map(|&handle| Some((handle, self.models.hatches.get(&handle)?)))
             .filter(|&(handle, _)| {
                 self.hatch_fill_shown(handle, target_block, None, annotation_scale, all_visible)
             })
             .map(|(handle, model)| {
-                self.synced_hatch_model(
+                let mut model = self.synced_hatch_model(
                     handle,
                     model,
                     annotation_scale,
                     None,
                     self.view_state.bg_color,
                     &depth_map,
-                    true,
+                    false,
                 )
-                .1
+                .1;
+                tint(&mut model, handle);
+                model
             })
             .collect();
         let own_ms = crate::perf::elapsed_ms(started);
         let own_models = models.len();
-        let selected_inserts: Vec<Handle> = self
-            .session.selection_set.selected
+        let selected_inserts: Vec<Handle> = halo_handles
             .iter()
             .copied()
             .filter(|&handle| {
@@ -160,17 +188,28 @@ impl Scene {
                     && !self.layer_hidden(&common.layer)
             })
             .collect();
-        models.extend(self.selected_insert_hatch_models(&selected_inserts));
+        let (picked_inserts, hovered_inserts): (Vec<Handle>, Vec<Handle>) = selected_inserts
+            .iter()
+            .partition(|handle| self.session.selection_set.selected.contains(handle));
+        for (inserts, rgb) in [(picked_inserts, selected_rgb), (hovered_inserts, hover_rgb)] {
+            models.extend(self.selected_insert_hatch_models(&inserts).into_iter().map(|mut model| {
+                model.color = [rgb[0], rgb[1], rgb[2], model.color[3]];
+                model
+            }));
+        }
         // Selected masks: their area into the halo mask, in the highlight
         // colour (the masks themselves stay the background).
-        let selected = &self.session.selection_set.selected;
+        let selected = &halo_handles;
         models.extend(
             self.wipeout_models_arc()
                 .iter()
                 .filter(|model| model.entity.is_some_and(|handle| selected.contains(&handle)))
                 .map(|model| {
                     let mut model = model.clone();
-                    model.color = [0.15, 0.55, 1.00, 1.0];
+                    model.color[3] = 1.0;
+                    if let Some(handle) = model.entity {
+                        tint(&mut model, handle);
+                    }
                     model
                 }),
         );
@@ -357,9 +396,13 @@ impl Scene {
     }
 
     fn append_preview_hatch(&self, handle: Handle, models: &mut Vec<HatchModel>) {
-        let Some(mut model) = self.models.hatches.get(&handle).cloned() else {
+        let Some(cached) = self.models.hatches.get(&handle) else {
             return;
         };
+        // A fill on the sheet is previewed as the sheet draws it.
+        let mut model = self
+            .sheet_drawn_hatch_model()(handle, cached)
+            .unwrap_or_else(|| cached.clone());
         let Some(entity) = self.session.document.get_entity(handle) else {
             return;
         };
@@ -455,7 +498,7 @@ impl Scene {
         })
     }
 
-    fn preview_wires_for_entity(
+    pub(super) fn preview_wires_for_entity(
         &self,
         context: &std::cell::OnceCell<TessellationContext>,
         handle: Handle,
@@ -479,6 +522,13 @@ impl Scene {
                     .get(handle)
                     .cloned()
                     .unwrap_or_else(|| self.wire_models_for(std::slice::from_ref(handle)))
+            })
+            .map(|mut wire| {
+                // A hidden frame shows while its object is edited.
+                if !wire.snap_only {
+                    wire.display_visible = true;
+                }
+                wire
             })
             .collect()
     }
@@ -533,10 +583,12 @@ impl Scene {
         (transform_preview_wires(plain), texts)
     }
 
-    /// Boundary wire for edit previews and selected hatches.
+    /// Boundary wire for edit previews and selected hatches, as the hatch is
+    /// drawn: on the sheet, at the scale the sheet stores.
     pub(super) fn hatch_outline_wire(&self, handle: Handle) -> Option<WireModel> {
         let m = self.models.hatches.get(&handle)?;
-        Self::hatch_model_outline_wire(handle, m)
+        let drawn = self.sheet_drawn_hatch_model()(handle, m);
+        Self::hatch_model_outline_wire(handle, drawn.as_ref().unwrap_or(m))
     }
 
     fn hatch_model_outline_wire(handle: Handle, m: &HatchModel) -> Option<WireModel> {
@@ -577,7 +629,7 @@ impl Scene {
                 .collect(),
             _ => Vec::new(),
         };
-        wires.into_iter().map(|wire| wire.into_halo(WireModel::HOVER)).collect()
+        wires.into_iter().map(|wire| wire.into_halo(WireModel::hover())).collect()
     }
 
     /// Highlight a MATCHPROP source while the command gathers its first target.
@@ -594,7 +646,7 @@ impl Scene {
 
     /// The hover halo around a MATCHPROP target's property preview.
     pub fn matchprop_target_glow_wires(&self, wires: &[WireModel]) -> Vec<WireModel> {
-        Self::halo_copies(wires, WireModel::HOVER)
+        Self::halo_copies(wires, WireModel::hover())
     }
 
     /// Halo copies of `wires` in `color`: the objects keep their own look.
@@ -820,6 +872,73 @@ mod tests {
     }
 
     #[test]
+    fn line_preview_does_not_build_the_block_cache() {
+        let mut scene = Scene::new();
+        let handle = scene.add_entity(line(0.0));
+        assert!(scene.caches.block_defn_cache.borrow().is_empty());
+        assert_eq!(scene.wire_models_for(&[handle]).len(), 1);
+        assert!(scene.caches.block_defn_cache.borrow().is_empty());
+    }
+
+    #[test]
+    fn changed_overlay_reuses_unchanged_runs_and_replaces_edited_geometry() {
+        let mut scene = Scene::new();
+        let base_epoch = scene.epochs.geometry_epoch;
+        let a = scene.add_entity(line(0.0));
+        let b = scene.add_entity(line(100.0));
+        let changes = scene.replay_interaction_changes_since(base_epoch).unwrap();
+        let first = scene.interaction_overlay_changed_index(base_epoch, &changes, None);
+        assert_eq!(first.wires.len(), 2);
+        let EntityType::Line(mut moved) = line(200.0) else { unreachable!() };
+        moved.common.handle = b;
+        assert!(scene.update_entity(EntityType::Line(moved)));
+        let changes = scene.replay_interaction_changes_since(base_epoch).unwrap();
+        let second = scene.interaction_overlay_changed_index(base_epoch, &changes, None);
+        assert_eq!(second.wires.len(), 2);
+        assert_eq!(second.wires[second.ranges[&a].start].aabb, first.wires[first.ranges[&a].start].aabb);
+        assert!(second.wires[second.ranges[&b].start].aabb[0] > 150.0);
+        assert!(!Arc::ptr_eq(&first, &second));
+        assert!(Arc::ptr_eq(&second, &scene.interaction_overlay_changed_index(base_epoch, &changes, None)));
+        scene.erase_entities(&[a]);
+        let changes = scene.replay_interaction_changes_since(base_epoch).unwrap();
+        let third = scene.interaction_overlay_changed_index(base_epoch, &changes, None);
+        assert!(!third.ranges.contains_key(&a));
+        assert_eq!(third.wires.len(), 1);
+    }
+
+    #[test]
+    fn changed_overlay_uses_geometry_from_the_current_resident_set() {
+        let mut scene = Scene::new();
+        let base_epoch = scene.epochs.geometry_epoch;
+        scene.add_entity(line(0.0));
+        let wires = scene.whole_hit_test_wires();
+        let changes = scene.replay_interaction_changes_since(base_epoch).unwrap();
+        let resolved = contexts_resolved(|| {
+            let overlay = scene.interaction_overlay_changed_index(base_epoch, &changes, Some(&wires));
+            assert_eq!(overlay.wires.len(), 1);
+        });
+        assert_eq!(resolved, 0, "current resident geometry needs no new tessellation context");
+    }
+
+    #[test]
+    fn background_index_can_become_the_base_after_an_intervening_edit() {
+        let mut scene = Scene::new();
+        scene.add_entity(line(0.0));
+        let wires = scene.whole_hit_test_wires();
+        let epoch = scene.epochs.geometry_epoch;
+        let space = scene.interaction_space_key();
+        let source = Arc::as_ptr(&wires) as usize;
+        let index = Arc::new(InteractionIndex::build(&wires));
+        let added = scene.add_entity(line(100.0));
+        assert!(scene.install_prepared_interaction_index_for_space(
+            epoch, source, Arc::downgrade(&wires), index, Some(space),
+        ));
+        let (base_epoch, _, changes) = scene.interaction_overlay_base().unwrap();
+        assert_eq!(base_epoch, epoch);
+        assert!(changes.iter().any(|&(handle, kind)| handle == added && matches!(kind, ChangeKind::Added)));
+    }
+
+    #[test]
     fn an_edit_preview_of_many_entities_equals_the_previews_of_each_one() {
         let mut s = Scene::new();
         let handles: Vec<_> = (0..5).map(|i| s.add_entity(line(i as f64))).collect();
@@ -986,6 +1105,10 @@ impl Scene {
                         hatches.push(model);
                     }
                 }
+            }
+            // The cell being typed in shows its own box, not the band.
+            if cell_edit {
+                continue;
             }
             for corners in &indicator.outlines {
                 // A band inside each edge of the range: a quarter of the
@@ -1211,7 +1334,8 @@ mod table_fill_cue_tests {
     }
 
     /// The cell editor hides the table behind its picture; the row and
-    /// column labels and the edited cell's band stay drawn.
+    /// column labels stay drawn, the edited cell's band does not: the typing
+    /// box takes its place.
     #[test]
     fn the_cell_editor_keeps_the_row_and_column_labels() {
         let mut scene = Scene::new();
@@ -1235,10 +1359,11 @@ mod table_fill_cue_tests {
         assert_eq!(picked(&scene), 0, "a command preview hides the labels");
 
         scene.table_edit.table_cell_editing = Some(handle);
-        assert!(picked(&scene) > 0, "the cell editor keeps them");
+        let typing = picked(&scene);
+        assert!(typing > 0, "the cell editor keeps them");
 
         scene.set_command_preview_hidden(&[]);
         scene.table_edit.table_cell_editing = None;
-        assert!(picked(&scene) > 0, "a shown table keeps them");
+        assert_eq!(picked(&scene), typing + 4, "a shown table has the cell's band too");
     }
 }

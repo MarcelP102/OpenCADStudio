@@ -38,7 +38,8 @@ fn device_px() -> f32 {
 // The view's background as packed by `pack_adapt_bg` in view_tone.z
 // (1 + 0xRRGGBB, 0 for none), and a colour resolved against it by its
 // background rule: 1 swaps pure white and black by the background's
-// luminance, 2 paints the background, bits 8-15 fade toward it. One GPU copy of a wire set then draws
+// luminance, 2 paints the background, bits 8-15 fade toward it, bits 16-20
+// name a screen palette entry. One GPU copy of a wire set then draws
 // right under the Model and the sheet background alike.
 fn resolve_bg(color: vec4<f32>, rule_value: f32) -> vec4<f32> {
     let rule = u32(rule_value);
@@ -60,6 +61,9 @@ fn resolve_bg(color: vec4<f32>, rule_value: f32) -> vec4<f32> {
             } else if all(rgb == vec3<f32>(0.0)) && luminance <= 0.5 {
                 rgb = vec3<f32>(1.0);
             }
+            // Bits 16-20: the screen palette entry of an index colour the
+            // background changes, 0 for none.
+            rgb = palette_for_entry((rule >> 16u) & 31u, rgb, luminance);
         }
         // Bits 8-15: percent faded toward the background after adapting
         // (locked layers, references), as `block_cache::fade` does.
@@ -118,9 +122,20 @@ struct VertexIn {
     @location(3) pos_b_low: vec3<f32>,
     @location(4) distances: vec2<f32>,
     @location(5) taper_bits: vec2<i32>,
+    // The line's rank in its block: it draws at `depth.x + rank * depth.y`.
+    @location(9) rank: f32,
     @location(6) translation: vec3<f32>,
     @location(7) translation_low: vec3<f32>,
     @location(8) depth: vec2<f32>,
+    // Rows of the turn applied to the block's points before `translation`
+    // (the identity for a plain move, which leaves every point exact).
+    @location(10) linear_x: vec3<f32>,
+    @location(11) linear_y: vec3<f32>,
+    @location(12) linear_z: vec3<f32>,
+}
+
+fn turned(in: VertexIn, point: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(dot(in.linear_x, point), dot(in.linear_y, point), dot(in.linear_z, point));
 }
 
 const MODEL_LINEWEIGHT_BOOST: f32 = 2.0;
@@ -277,8 +292,8 @@ fn vs_main(@builtin(vertex_index) vertex_index: u32, in: VertexIn) -> VertexOut 
     let which_end = which_end_arr[corner];
     let side = side_arr[corner];
 
-    let rel_a = marker_relative(in.pos_a, in.pos_a_low, in.translation, in.translation_low);
-    let rel_b = marker_relative(in.pos_b, in.pos_b_low, in.translation, in.translation_low);
+    let rel_a = marker_relative(turned(in, in.pos_a), turned(in, in.pos_a_low), in.translation, in.translation_low);
+    let rel_b = marker_relative(turned(in, in.pos_b), turned(in, in.pos_b_low), in.translation, in.translation_low);
     let is_tapered = wire_const.is_tapered > 0.5;
     let is_world = wire_const.world_half_width > 0.0;
 
@@ -289,6 +304,7 @@ fn vs_main(@builtin(vertex_index) vertex_index: u32, in: VertexIn) -> VertexOut 
     var out_dot: vec2<f32>;
 
     let taper_ratio = vec2<f32>(in.taper_bits) / 32767.0;
+    let order = in.depth.x + in.rank * in.depth.y;
     if is_world {
         // Wide polylines have physical world-unit width (world_half_width or taper > 0).
         // Expand the quad in 3D world space on the entity's plane (perpendicular to
@@ -332,7 +348,7 @@ fn vs_main(@builtin(vertex_index) vertex_index: u32, in: VertexIn) -> VertexOut 
         let world_pos = pos_rel + perp_world * (eff_hw * side) + world_dir * along;
         var clip_pos = u.view_rot * vec4<f32>(world_pos, 1.0);
         raw_depth = clip_pos.zw;
-        clip_pos = apply_draw_order(clip_pos, in.depth.x);
+        clip_pos = apply_draw_order(clip_pos, order);
 
         final_clip = clip_pos;
         out_dist = mix(in.distances.x, in.distances.y, which_end) + along * (in.distances.y - in.distances.x) / max(world_len, 1e-6);
@@ -372,7 +388,7 @@ fn vs_main(@builtin(vertex_index) vertex_index: u32, in: VertexIn) -> VertexOut 
         let ndc_offset = offset_px / (u.viewport_size * 0.5);
         var clip_pos_out = clip_position + vec4<f32>(ndc_offset * clip_position.w, 0.0, 0.0);
         raw_depth = clip_pos_out.zw;
-        clip_pos_out = apply_draw_order(clip_pos_out, in.depth.x);
+        clip_pos_out = apply_draw_order(clip_pos_out, order);
 
         final_clip = clip_pos_out;
         out_dist = mix(in.distances.x, in.distances.y, mix(t_a, 1.0 - t_b, which_end))

@@ -271,6 +271,22 @@ impl OpenCADStudio {
         }
     }
 
+    /// Whether the most recent undo entry created `handle` (and no redo entries
+    /// sit above it), so an asynchronous completion can fold into that same
+    /// creation step.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn top_undo_created_entity(&self, i: usize, handle: Handle) -> bool {
+        if !self.tabs[i].history.redo_stack.is_empty() {
+            return false;
+        }
+        let Some(HistorySnapshot::Delta(delta)) = self.tabs[i].history.last_undo() else {
+            return false;
+        };
+        delta.entities.iter().any(|(entry_handle, before, after)| {
+            *entry_handle == handle && before.is_none() && after.is_some()
+        })
+    }
+
     pub(super) fn finish_live_entity_history(&mut self, i: usize, handle: Handle) {
         let Some(after) = self.tabs[i].scene.session.document.get_entity_arc(handle) else {
             return;
@@ -385,6 +401,9 @@ impl OpenCADStudio {
         let Some(mut pending) = self.tabs[i].history.pending.take() else {
             return;
         };
+        // The step's edits may have resolved, reopened, added or removed a
+        // review note.
+        self.refresh_review_notes(i);
         self.tabs[i].scene.session.document.end_entity_change_recording();
         self.reconcile_block_edit_membership(i);
         let structure_after = self.tabs[i].scene.session.document.snapshot_structure();
@@ -2026,6 +2045,7 @@ impl OpenCADStudio {
         // every other group-derived cache must drop their stale epoch.
         self.tabs[i].scene.bump_groups_epoch();
         self.tabs[i].scene.bump_named_selections_epoch();
+        self.refresh_review_notes(i);
         self.traverse_after_history();
         if report {
             self.command_line
@@ -2136,6 +2156,7 @@ impl OpenCADStudio {
         );
         self.restore_history_view(i, step_view);
         self.tabs[i].scene.bump_groups_epoch();
+        self.refresh_review_notes(i);
         self.traverse_after_history();
         self.tabs[i].scene.bump_named_selections_epoch();
         self.command_line
@@ -2146,7 +2167,7 @@ impl OpenCADStudio {
 /// Collapse a step's entity changes to one kind per handle: an add followed
 /// by a remove never existed, a remove dominates a prior modify, and a
 /// re-add of a removed handle reads as a modify.
-fn net_entity_changes(
+pub(in crate::app) fn net_entity_changes(
     changes: &[(Handle, crate::scene::ChangeKind)],
 ) -> Vec<(Handle, crate::scene::ChangeKind)> {
     use crate::scene::ChangeKind::{Added, Modified, Removed};

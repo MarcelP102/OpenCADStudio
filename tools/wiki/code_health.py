@@ -252,6 +252,26 @@ def cleanup_tasks(cur, commit):
         if len(io_panics) > 10:
             out.append(f"- …and {len(io_panics) - 10} more (`python3 scripts/health.py measure` lists them all)")
         out.append("")
+    reads = d.get("direct_file_reads", [])
+    if reads:
+        by_file = {}
+        for x in reads:
+            by_file.setdefault(x["file"], []).append(x["line"])
+        out += ["### Move a file read to a worker", "",
+                f"{len(reads):,} direct file {'read' if len(reads) == 1 else 'reads'} in production code. A read on "
+                "the UI thread stops the window while it reads, and a panic in it closes the app. Find where the "
+                "read runs: if it reads a user's file on the UI thread, move it to `background_task` "
+                "(`src/app/update/file/mod.rs`) and add a test. A read that already runs on a worker, or reads a "
+                "small file once at start, can stay. *Size: one read and its result message.*", ""]
+        # By file, most reads first: a contributor moves one file's reads in one pull request.
+        ranked = sorted(by_file.items(), key=lambda kv: -len(kv[1]))
+        for f, lines in ranked[:10]:
+            out.append(f"- {link(f, commit, lines[0])}: {len(lines)} {'read' if len(lines) == 1 else 'reads'}")
+        if len(ranked) > 10:
+            rest = len(ranked) - 10
+            out.append(f"- …and {rest} more {'file' if rest == 1 else 'files'} "
+                       "(`python3 scripts/health.py measure` lists them all)")
+        out.append("")
     unsafe = d.get("unsafe_undocumented", [])
     if unsafe:
         by_file = {}
@@ -273,9 +293,20 @@ def cleanup_tasks(cur, commit):
     out += test_tasks(cur, commit)
     long_fns = d.get("long_functions", [])
     if long_fns:
-        out += ["### Discuss splitting a long function", "",
-                "Larger work: propose a split in a discussion first.", ""]
-        out += [f"- `{x['name']}` in {link(x['file'], commit, x['line'])}: {x['lines']:,} lines" for x in long_fns[:5]]
+        out += ["### Discuss splitting a long function", ""]
+        if any(x.get("landings_28d") is not None for x in long_fns):
+            # Ranked by traffic, not size: a split saves the most conflicts and
+            # review time where changes land most often (discussion #2874).
+            # The list comes longest first and the sort is stable, so equal
+            # counts stay in size order.
+            long_fns = sorted(long_fns, key=lambda x: -(x.get("landings_28d") or 0))
+            out += ["The long functions that changed most often in the last 28 days: a split here saves the most "
+                    "merge conflicts and review time. Larger work: propose a split in a discussion first.", ""]
+            out += [f"- `{x['name']}` in {link(x['file'], commit, x['line'])}: {x['lines']:,} lines, "
+                    f"{x.get('landings_28d') or 0:,} changes in 28 days" for x in long_fns[:5]]
+        else:
+            out += ["Larger work: propose a split in a discussion first.", ""]
+            out += [f"- `{x['name']}` in {link(x['file'], commit, x['line'])}: {x['lines']:,} lines" for x in long_fns[:5]]
         out.append("")
     return out
 

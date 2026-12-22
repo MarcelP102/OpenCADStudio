@@ -10,13 +10,13 @@ use iced::{Background, Border, Element, Fill, Length, Theme};
 use std::borrow::Cow;
 use std::sync::atomic::Ordering;
 
-use crate::ui::message::Message;
 use crate::io::{
     OPEN_PHASE_CACHING, OPEN_PHASE_FINALIZING, OPEN_PHASE_PARSING, OPEN_PHASE_READING,
     OPEN_PHASE_XREF,
 };
-use std::sync::Arc;
+use crate::ui::message::Message;
 use crate::ui::messages::FileOpenMsg;
+use std::sync::Arc;
 
 const CARD_WIDTH: f32 = 420.0;
 const BAR_TRACK_WIDTH: f32 = 380.0;
@@ -46,6 +46,50 @@ fn format_size(bytes: u64) -> String {
         format!("{:.1} KB", b / KB)
     } else {
         format!("{bytes} B")
+    }
+}
+
+struct SavedIfcCanvas<'a> {
+    open_id: u64,
+    lines: &'a [[[f32; 2]; 2]],
+}
+
+#[derive(Default)]
+struct SavedIfcCanvasState {
+    key: std::cell::Cell<Option<(u64, iced::Color)>>,
+    cache: iced::widget::canvas::Cache,
+}
+
+impl iced::widget::canvas::Program<Message> for SavedIfcCanvas<'_> {
+    type State = SavedIfcCanvasState;
+
+    fn draw(
+        &self,
+        state: &SavedIfcCanvasState,
+        renderer: &iced::Renderer,
+        theme: &Theme,
+        bounds: iced::Rectangle,
+        _cursor: iced::mouse::Cursor,
+    ) -> Vec<iced::widget::canvas::Geometry> {
+        use iced::widget::canvas::{Path, Stroke};
+        let ink = theme.palette().background.base.text;
+        let key = Some((self.open_id, ink));
+        if state.key.replace(key) != key {
+            state.cache.clear();
+        }
+        vec![state.cache.draw(renderer, bounds.size(), |frame| {
+            let size = (bounds.height.min(bounds.width) - 12.).max(0.);
+            let left = (bounds.width - size) * 0.5;
+            let top = (bounds.height - size) * 0.5;
+            let point = |[x, y]: [f32; 2]| iced::Point::new(left + size * x, top + size * y);
+            let lines = Path::new(|builder| {
+                for &[a, b] in self.lines {
+                    builder.move_to(point(a));
+                    builder.line_to(point(b));
+                }
+            });
+            frame.stroke(&lines, Stroke::default().with_width(0.65).with_color(ink));
+        })]
     }
 }
 
@@ -136,8 +180,22 @@ pub fn view<'a>(progress: &'a OpenProgress, _now: Instant) -> Element<'a, Messag
 
     let cancel_row: Element<'_, Message> = container(cancel_btn).align_right(Fill).into();
 
+    let mut content = column![title, name_line, bar_track, phase_line];
+    if let Some(preview) = progress.state.saved_ifc_preview.get() {
+        content = content
+            .push(text(t!("Saved IFC projection")).size(12))
+            .push(
+                iced::widget::canvas(SavedIfcCanvas {
+                    open_id: progress.id,
+                    lines: preview,
+                })
+                .width(Fill)
+                .height(Length::Fixed(144.)),
+            );
+    }
     let card = container(
-        column![title, name_line, bar_track, phase_line, cancel_row]
+        content
+            .push(cancel_row)
             .spacing(10)
             .width(Length::Fixed(CARD_WIDTH)),
     )
@@ -181,6 +239,72 @@ pub fn view<'a>(progress: &'a OpenProgress, _now: Instant) -> Element<'a, Messag
         .into();
 
     stack![backdrop, centered].width(Fill).height(Fill).into()
+}
+
+/// A small card in the drawing's corner while a save is writing: the
+/// drawing's name and a bar that keeps moving (the writer reports no
+/// fraction). It takes no clicks, so drafting goes on. (#5320)
+pub fn saving_view<'a>(names: &[String], now: Instant) -> Element<'a, Message> {
+    const TRACK: f32 = 220.0;
+    const SLIDER: f32 = 64.0;
+    static EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    let elapsed = now.saturating_duration_since(*EPOCH.get_or_init(|| now));
+    // Back and forth across the track once every 1.6 s.
+    let phase = (elapsed.as_secs_f32() / 1.6).fract();
+    let at = (1.0 - (phase * 2.0 - 1.0).abs()) * (TRACK - SLIDER);
+    let slider = container(Space::new().width(SLIDER).height(BAR_TRACK_HEIGHT)).style(
+        |theme: &Theme| container::Style {
+            background: Some(Background::Color(theme.palette().primary.base.color)),
+            border: Border {
+                radius: 3.0.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        },
+    );
+    let track = container(row![Space::new().width(at), slider])
+        .width(TRACK)
+        .height(BAR_TRACK_HEIGHT)
+        .style(|theme: &Theme| container::Style {
+            background: Some(Background::Color(theme.palette().background.strong.color)),
+            border: Border {
+                radius: 3.0.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+    let card = container(
+        column![
+            text(crate::tf!("Saving {}…", names.join(", ")))
+                .size(12)
+                .wrapping(iced::widget::text::Wrapping::None),
+            track,
+        ]
+        .spacing(8),
+    )
+    .padding([10, 14])
+    .style(|theme: &Theme| {
+        let palette = theme.palette();
+        container::Style {
+            background: Some(Background::Color(palette.background.weak.color)),
+            border: Border {
+                color: palette.background.neutral.color,
+                width: 1.0,
+                radius: 6.0.into(),
+            },
+            ..Default::default()
+        }
+    });
+    container(card)
+        .align_right(Fill)
+        .align_bottom(Fill)
+        .padding(iced::Padding {
+            top: 0.0,
+            right: 16.0,
+            bottom: 72.0,
+            left: 0.0,
+        })
+        .into()
 }
 
 #[derive(Debug, Clone)]

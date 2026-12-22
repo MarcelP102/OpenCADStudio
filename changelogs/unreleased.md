@@ -1,12 +1,8 @@
-# OpenCADStudio - Unreleased (2026-12-06 to Present)
+# OpenCADStudio - Unreleased (2026-12-21 to Present)
 
-> **Summary:** Added docked and floating toolbars, a menu bar and workspaces driven by customization (CUI) files, with the `CUI` Customize window and partial files.
+> **Summary:** Added docked and floating toolbars, a menu bar and workspaces driven by customization (CUI) files, with the `CUI` Customize window and partial files; Faster chaining of hatch boundary edges while preserving join order; DWG references load when duplicate dependency rows carry the same valid fingerprint; Faster repeat refreshes of the External References palette on large drawing sets; Ctrl+PageUp/PageDown from the numeric keypad with NumLock off switch layouts again; MCP commands and scripts are one undo step each, with fixes for templates, paragraph breaks, paper-space blocks and managed-mode files; multileader bounds include their text; XREF attributes keep their text style; plugin panels no longer drop after many scene updates; Plugin API v83 creates alignments with station equations; dynamic block Stretch actions carry other parameters and fire their chained actions; XREF fading reaches hatches and references inside blocks; a minimized ribbon's tool area stays open under a panel slide-out; the ribbon and menu name the orthographic views with their view names; the MTEXT editor pastes a copied line any number of times; menus stay put when a submenu opens; text style lists leave out shape files; recent documents without a preview show their file type; surface edits work on imported surfaces.
 
----
-
-### 🚀 New Features
-
-#### User Interface
+## Toolbars, menus and customization (CUI)
 
 * **Toolbars, Menus and Customization (CUI):** Toolbars dock in rows on any edge or float, with flyouts, controls (layer, colour, linetype, lineweight, styles, views, UCS, workspace and more), drag-to-dock, a right-click menu, `TOOLBUTTONSIZE` and `LOCKUI`; `TOOLBAR` shows, hides and places them from the command line. The menu bar, the Quick Access Toolbar and the idle right-click menu are read from the shipped customization file, and `WSCURRENT` switches between the ribbon and classic workspaces. The `CUI` Customize window edits toolbars (with a Toolbar Preview, and each flyout unfolding on the tools of the toolbar it opens), menus, the Quick Access Toolbar, the right-click menu and workspaces, with a searchable command list to drag from; `CUILOAD` and `CUIUNLOAD` add and remove partial customization files, on the desktop and the web. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
 * **A command list in CUI:** Customization files define each command once (name, macro, help and images); toolbar buttons, menu items, the Quick Access Toolbar and your ribbon panels refer to it, so a changed icon or macro shows everywhere it is used. The `CUI` window has a Command List to search, pick and drag from: a tree of the loaded files, their toolboxes (Draw, Modify, Dimensions, …) and their tools, with All commands at the end. Toolboxes are added, renamed and deleted when empty; tools are added through a dialog, dragged to another toolbox or place, and deleted when nothing uses them. A tool shows Used in and Revert for a changed shipped one. Menu items and ribbon buttons keep their own label. Customization files use the layout other DWG programs share, so their partial files load with `CUILOAD`: their macros (`^C^C_LINE`) run and their menu labels' DIESEL ticks and greys out items; what OCS does not use is kept and saved back. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
@@ -23,20 +19,55 @@
 * **Icons of their own:** 68 commands that borrowed another command's icon or had none have one of their own, among them Smart Dimension, Centerline and Center Mark, 3D Polyline, Block Editor, Clip PDF and Clip Image and the constraint Show All/Hide All buttons. A customization file from another DWG program that names these icons by its own IDs shows them on its buttons. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
 * **Workspace switching:** A Workspace Switching gear in the status bar and a workspace list in the Quick Access Toolbar switch workspaces and offer Save Current As… (`WSSAVE`), Workspace Settings… (`WSSETTINGS`) and Customize…; the gear can show the workspace's name. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
 * **Workspaces in CUI:** The `CUI` window's Workspaces page lists the workspaces and separators in the order of the switch lists, with the right-click menus and properties of the other pages: each workspace's ID, description, display, default, menu bar, ribbon, menus, toolbars, ribbon tabs (those that come with OCS too), palettes (open, closed or as they are; docked or floating, with place and size) and On Switch tools that run when you switch to it. A workspace shows its ribbon tabs in its own order and starts on the first one, and a double-click on one of its menus, toolbars or ribbon tabs opens it on its page. The `WORKSPACE` command makes current, saves, renames, deletes and lists workspaces, `WSAUTOSAVE` keeps how you left a workspace, `WSSAVE` keeps the palettes too, and File › Import workspace(s)… copies the workspaces you tick from another file with what they use. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
+* **More shipped workspaces and contextual tabs:** The main customization file has the Drafting & Annotation, 3D Basics and 3D Modeling workspaces, and the Hatch and Image tabs as contextual ribbon tabs (shown while a hatch is made or edited, or only images are selected), so Customize can change them like the other tabs. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
 * **DIESEL in menus:** A menu label's DIESEL ticks or greys out its item, and `getvar` in DIESEL (menu labels, `$M=` macros, `MODEMACRO`) reads the system variables OCS keeps, such as `GRIDMODE`, `TILEMODE` and `CMDACTIVE`, as well as the drawing's. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
 * **Customization over automation:** The `cui` read returns the customization files as XML, and the `cui_set` and `cui_main` actions put a file in place of your own or the main one, so an MCP client can change everything the Customize window does. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
 * **Snapping floating palettes:** A floating palette dragged near another floating palette or a floating toolbar snaps edge to edge, and lines up with its top or side. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
 
-#### Other
+## Hatch boundaries
 
-* **Images:** JPEG 2000 (`.jp2`) rasters can be attached (IMAGE, drag and drop) and embedded (IMAGEEMBED, stored as PNG). A GeoJP2's own georeference is used for placement, ahead of a `.j2w` world file, and a PixelIsPoint GeoJP2 is no longer placed half a pixel off. The decoder is pure Rust; its peak memory is billed against the decode budget, so an image too large for it is refused with a message.
+Hatches with long edge lists could take extra time to prepare. The renderer now skips edges that cannot improve the current match and stops at the first exact join. On a synthetic 4,096-edge boundary, median chaining time fell from 14.27 ms to 0.14 ms in order and from 14.68 ms to 5.51 ms after shuffling. The resulting points and directions matched on 1,000 generated inputs. Regression tests cover ties, reversals, gaps and empty edges.
 
-* **MCP & Automation:** `list_objects(class)` / `get_object(handle)` read ops over the Civil 3D dictionary families — point groups (name, membership, query, draw order, overrides), grading criteria and their criteria sets, grading groups, point styles and label styles — answering from the decoded records with the civil skip-semantics (an unknown class lists empty, a wrong handle misses by name); no synthetic scene entities.
-* **MCP & Automation:** `OpenCADStudio --mcp --headless` (or `OCS_MCP_HEADLESS=1`, also with `--http`) needs no display: when no editor runs, `ocs_sessions` starts a session without a window, which answers requests as the editor does — a long operation (opening a large drawing) replies `accepted` while polls and `ocs_sessions` are still answered, so a second MCP server attaches to it instead of starting another, empty one. `--read-only` makes it read-only, plugins are served between requests, tools that need the window answer `gui_required` (off-screen captures work), and it ends after 30 minutes without a request (#4457).
+## DWG references
 
-### ⚡ Performance
+An attachment could appear in the reference list without its geometry when more than one FileDepList entry identified the same drawing. Matching valid fingerprints are now accepted. Tests with a generated DWG verify loading and reloading, the warning for a different drawing, and preservation of existing geometry when a duplicate has a conflicting, missing or malformed fingerprint.
 
-* **Opening drawings with large xrefs:** the window no longer stalls for seconds once the drawing appears. The sheets an open prepares in the background ran their parallel work on the thread pool the UI thread uses, and that pool takes work from outside it only once its own is done, so the first frame waited for the background preparation to build every block definition (2.2 s gathering the glyphs of a 271-wire sheet). Background tasks and the file-open loader now run their parallel work on a pool of their own: a project drawing with ~20 xrefs, two of them cadastral maps, held the window for ~6 s after opening and now for ~4.5 s, with its first frame built in ~0.9 s instead of ~2.4 s.
-* **Save:** saving a drawing with large resolved xrefs (cadastral maps) no longer freezes the editor for seconds: dropping the xrefs' merged content from the save copy removed one entity at a time, and each removal swept every object of the drawing, so the cost grew with entities × objects (a drawing with two cadastral xrefs froze the editor for ~15 s on every save, now for about half a second). The saved file is unchanged.
-* **Opening and importing large drawings with text:** text no longer waits on one shared lock while the first view is tessellated on all cores: each worker keeps its own copy of the glyph atlas entries it has used and locks the atlas only to bake a new glyph, and the layer/style lookup and text styles are prepared on a thread of their own beside it. On a 180,000-object ČÚZK cadastral map the tessellation takes 0.44 s instead of 2.3 s, and opening it as DWG takes 4.8 s instead of 10.8 s.
-* **DGNIMPORT:** importing a large DGN into a new drawing no longer holds the window: the drawing is built and its first view prepared off the UI thread, as an open prepares them (a 180,000-object ČÚZK cadastral map: the UI was blocked 7.4 s, now 2.1 s, most of it drawing the first frame). The new drawing opens at once; if it is edited, saved or closed before the import is built, the import opens in another new drawing. An import into the current drawing adds its objects in one batch, and more objects added than the view's wire set holds rebuild that set instead of patching it object by object (with the faster text tessellation above, the UI is blocked 4.6 s instead of 7.2 s).
+## External References
+
+Editing a drawing with the palette open could trigger a reread of every referenced drawing after the scan cache reached 64 entries. OCS now evicts individual old scans and rechecks file stamps before reuse. With 65 synthetic DWG references, median list refresh time fell from 95.69 ms to 2.79 ms and repeat reads fell from 65 to zero. Changing one file caused one reread. Tests also cover missing and reappearing nested drawings.
+
+## Keyboard shortcuts
+
+With NumLock off, the keypad 9 and 3 keys are PageUp and PageDown again, so Ctrl with them switches to the previous or next layout (#5327). With NumLock on, Ctrl with a keypad digit is still the digit's shortcut (#5046).
+
+## Automation (MCP)
+
+A `command` call with handles is one undo step again: when nothing was selected beforehand, undo used to take back nothing and then the operation before (#5328). `script_run` keeps all of its lines in its one step. `new` with a template opens a drawing of its own instead of replacing the open file and keeping its edit lock (#5329). A newline or `\P` in a `text_replace` replacement is a paragraph break (#5331). `blocks` takes `layout` and lists paper-space inserts (#5332). Managed mode reads `entities_file` and `records_file` from the work folder and checks them like inline definitions (#5333). `records` warns about an unknown path, batch steps report what `entities_create` added, the bridge no longer logs a `plugin_commands` error after `new`, and a document's title follows its opened file (#5334). `sysvar` reads and sets `LAYOUTCREATEVIEWPORT`, `layout_create` takes `viewport`, `response_detail: summary` works for single operations, `block_import` runs on a background document, `save_verified` can be a batch step and `entities_create` takes `linetype_scale` (#5335).
+
+## Drawing data
+
+A multileader's bounds include its text, so block `local_bounds` cover leader text (#5330). Attributes of a block reference inside an attached drawing keep their text style, layer and linetype, and a dimension style's text style is renamed with the reference (#5338).
+
+## Plugins
+
+A panel plugin that republishes its scene no longer gets disconnected after about 10,000 scene elements in all: the decode budget is per message again (#5336). Plugin API v83 adds `CivilAlignmentCreateWithEquations`, an alignment with station equations in one undo step (#5341).
+
+## Dynamic blocks
+
+A Stretch action's selection can now take other parameters (point, linear and flip), by their markers, the selection window or `Parameter "name"`, as chained-action tutorials do. A carried parameter with Chain Actions set runs its own actions with the movement the Stretch gave it (#5344).
+
+## References and interface
+
+XDWGFADECTL now fades the hatches of an attached drawing and a reference attached inside a block of the host drawing, as it fades the reference's lines (#4793). With the ribbon minimized to tabs, a panel's slide-out keeps the tool area it opens from (#5324). The ribbon's Top, Front and Right tools and the menu bar's 3D Views entries take the view names, so a language can word them apart from margins and buttons (PR #5342).
+
+## Text, menus and Start page
+
+Text copied in the MTEXT editor and pasted back at the end of the text, a line with its break, no longer goes one formatting group deeper with every paste; the ninth paste was refused at the nesting limit (#5354). A submenu opened near the bottom of a long right-click menu no longer moves the whole menu up to stay on screen (#5355). The MTEXT editor's Style list and the table and dimension style dialogs no longer list the unnamed shape-file style loaded for complex linetypes (#5356). A recent document without a preview shows a larger icon with a badge naming its file type (#5353).
+
+## Surfaces
+
+SURFACEADDPOINT, SURFACEDELETEPOINT, SURFACESWAPEDGE and SURFACERAISE work on a surface imported from LandXML, made from stored triangles or copied: the rebuild starts from its stored triangles and applies the edits on top (#5340).
+
+## Updates and loading
+
+Install Update downloads in the background: the window stays usable, the notice shows a progress bar and the result, and the status bar carries the percentage once the notice is closed. A new release is offered two hours after it is published instead of one. The web app's loading screen shows how much of the program has arrived, also for returning visitors after an update.

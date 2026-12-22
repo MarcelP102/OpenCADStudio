@@ -92,7 +92,7 @@ impl CadCommand for AlignedDimensionCommand {
             };
         }
         if self.awaiting_angle {
-            return t!("DIMALIGNED  Specify text angle (degrees):").into_owned();
+            return t!("DIMALIGNED  Specify text angle:").into_owned();
         }
         if self.selecting_object {
             return t!("DIMALIGNED  Select object to dimension:").into_owned();
@@ -229,7 +229,7 @@ impl CadCommand for AlignedDimensionCommand {
             return CmdResult::NeedPoint;
         };
         let Some((p1, p2)) = super::linear_dim::dimension_source_points(&entity, point) else {
-            return CmdResult::NeedPoint;
+            return CmdResult::ReportMessage(crate::t!("Object selected is not a line, arc, circle, polyline or edge.").into_owned());
         };
         if p1.distance_squared(p2) <= 1e-24 {
             return CmdResult::NeedPoint;
@@ -323,10 +323,9 @@ impl crate::command::EntityPickOptions for AlignedDimensionCommand {
     }
 }
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["DIMALIGNED"],
-    start: || Box::new(AlignedDimensionCommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(&["DIMALIGNED"], || {
+    Box::new(AlignedDimensionCommand::new())
+}));
 
 impl crate::command::DimensionInput for AlignedDimensionCommand {
     /// Points and object picks may come through a paper-space viewport;

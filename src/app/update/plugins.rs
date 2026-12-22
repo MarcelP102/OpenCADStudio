@@ -9,6 +9,39 @@ use crate::ui::window::plugin_panel::PluginPanelMsg;
 // How the application handles `PluginMsg`, the messages of `crate::ui::messages`.
 
 impl OpenCADStudio {
+    /// What the Plugin Manager shows of the marketplace.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(in crate::app) fn plugin_market(
+        &self,
+    ) -> crate::ui::window::plugin_manager::MarketView<'_> {
+        crate::ui::window::plugin_manager::MarketView {
+            registry: &self.plugins.plugin_registry,
+            registry_loading: self.plugins.plugin_registry_loading,
+            registry_error: self.plugins.plugin_registry_error.as_deref(),
+            registry_error_details_open: self.plugins.plugin_registry_error_details_open,
+            input: &self.plugins.plugin_repo_input,
+            search: &self.plugins.plugin_search_input,
+            repos: &self.prefs.plugin_repos,
+            release_tags: &self.plugin_ui.repo_release_tags,
+            selected_tag: &self.plugin_ui.repo_selected_tag,
+            selected_repo: self.plugin_ui.selected_plugin_repo.as_deref(),
+            readmes: &self.plugins.plugin_readmes,
+            readme_loading: &self.plugins.plugin_readme_loading,
+            releases_loading: &self.plugins.plugin_releases_loading,
+            installing: &self.plugins.plugin_installing,
+            installed_now: &self.plugins.plugin_installed_now,
+            ai_tools: self
+                .plugins
+                .plugin_tools
+                .iter()
+                .map(|(id, tools)| (id.clone(), tools.iter().map(|t| t.name.clone()).collect()))
+                .collect(),
+            status: &self.plugin_ui.marketplace_status,
+            pending_approvals: &self.pending.pending_plugin_approvals,
+            lockfile_error: self.plugins.plugin_lockfile_error.as_deref(),
+        }
+    }
+
     pub(super) fn update_plugin(&mut self, msg: PluginMsg) -> Task<Message> {
         match msg {
             PluginMsg::FileDialogResult { command, path } => {
@@ -30,7 +63,10 @@ impl OpenCADStudio {
             // channel flowing without ever blocking the app loop on plugin
             // latency.
             #[cfg(not(target_arch = "wasm32"))]
-            PluginMsg::GripPump => self.pump_plugin_grips(),
+            PluginMsg::GripPump => {
+                self.plugins.plugin_grip_pump_armed = false;
+                self.pump_plugin_grips()
+            }
             PluginMsg::FrameDrawn => {
                 self.on_plugin_frame_drawn();
                 Task::none()
@@ -50,6 +86,7 @@ impl OpenCADStudio {
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 {
+                    self.plugins.plugin_list_keys.active = false;
                     // Refresh the on-disk external-plugin list each time the manager
                     // opens so newly dropped-in packages show up.
                     self.plugin_ui.external_plugins = crate::plugin::external::discover();
@@ -116,10 +153,12 @@ impl OpenCADStudio {
             }
             PluginMsg::RepoInput(s) => {
                 self.plugins.plugin_repo_input = s;
+                self.plugins.plugin_list_keys.active = false;
                 Task::none()
             }
             PluginMsg::SearchInput(s) => {
                 self.plugins.plugin_search_input = s;
+                self.plugins.plugin_list_keys.active = false;
                 Task::none()
             }
             PluginMsg::RepoAdd => {
@@ -293,6 +332,7 @@ impl OpenCADStudio {
                 Task::none()
             }
             PluginMsg::ReadmeSelect(repo) => {
+                self.plugins.plugin_list_keys.active = true;
                 self.plugin_ui.selected_plugin_repo = Some(repo.clone());
                 if self.plugins.plugin_readme_loading.contains(&repo) {
                     return Task::none();
@@ -405,7 +445,7 @@ impl OpenCADStudio {
                         .cloned()
                     {
                         match crate::plugin::external::approve_plugin(&plugin, &expected_sha256) {
-                            Ok(_) => {
+                            Ok(_) if self.plugin_ui.disabled_plugins.contains(&id) => {
                                 self.plugins.plugin_load_errors.remove(&id);
                                 self.plugin_ui.marketplace_status = crate::t!(
                                     "Approved '%{id}'. Restart to load.",
@@ -413,6 +453,22 @@ impl OpenCADStudio {
                                 )
                                 .into_owned();
                             }
+                            // Load the approved library now (#5195): a rebuilt
+                            // plugin replaces its running copy in place.
+                            Ok(_) => match crate::plugin::external::reload_plugin(&id, self) {
+                                Ok(loaded) => {
+                                    self.plugins.plugin_load_errors.remove(&loaded);
+                                    self.plugin_ui.loaded_plugin_ids.insert(loaded);
+                                    self.plugin_ui.marketplace_status.clear();
+                                    self.refresh_plugin_tools();
+                                    self.rebuild_ribbon_modules();
+                                }
+                                Err(e) => {
+                                    self.plugin_ui.marketplace_status =
+                                        crate::tf!("Plugin '{id}' failed to load: {e}").into_owned();
+                                    self.plugins.plugin_load_errors.insert(id.clone(), e);
+                                }
+                            },
                             Err(err) => {
                                 self.plugin_ui.marketplace_status = crate::t!(
                                     "Approval failed for '%{id}': %{error}",
@@ -494,6 +550,15 @@ impl OpenCADStudio {
         };
         match msg {
             PluginDialogMsg::ListSelect(id, idx) => {
+                let row = ocs_plugin_api::dialog::list_row_id(&id, idx);
+                if self
+                    .plugins
+                    .plugin_dialog_state
+                    .as_ref()
+                    .is_some_and(|state| state.disabled_controls.contains(&row))
+                {
+                    return Task::none();
+                }
                 let is_double_click = self.list_double_click(id.clone(), idx);
                 if let Some(state) = &mut self.plugins.plugin_dialog_state {
                     let is_multi = state.is_listbox_multi(&id);
@@ -769,6 +834,8 @@ impl OpenCADStudio {
                 self.on_plugin_dialog_submit()
             }
             PluginDialogMsg::Cancel => self.on_plugin_dialog_cancel(),
+            PluginDialogMsg::TableRowClick(id, row) => self.table_row_pressed(None, id, row),
+            PluginDialogMsg::HostPickerOpen(table) => self.host_picker_opened(None, table),
             // `PluginDialogState::edit` applied the rest, or no dialog is open.
             _ => Task::none(),
         }
@@ -877,7 +944,21 @@ impl OpenCADStudio {
                 );
                 Task::none()
             }
+            PluginPanelMsg::HostPickerOpen(panel_id, table) => {
+                self.host_picker_opened(Some(panel_id), table)
+            }
+            PluginPanelMsg::TableRowClick(panel_id, control_id, row) => {
+                self.table_row_pressed(Some(panel_id), control_id, row)
+            }
             PluginPanelMsg::ListSelect(panel_id, control_id, idx) => {
+                let row = ocs_plugin_api::dialog::list_row_id(&control_id, idx);
+                if self
+                    .plugin_panels
+                    .get(&panel_id)
+                    .is_some_and(|panel| panel.disabled_controls.contains(&row))
+                {
+                    return Task::none();
+                }
                 let is_double_click = self.list_double_click(format!("{panel_id}:{control_id}"), idx);
                 let value = if let Some(panel) = self.plugin_panels.get_mut(&panel_id) {
                     if panel.is_listbox_multi(&control_id) {
@@ -1126,6 +1207,85 @@ fn toggle_row(rows: &mut Vec<usize>, idx: usize) {
 }
 
 impl OpenCADStudio {
+    /// A press on row `row` of the plugin table `table` (API v58), in the
+    /// open dialog or, with `panel`, in that dock panel: the owner hears a
+    /// `select` action, or `activate` for the second press on the row within
+    /// the double-click window, as a host-paged table reports its rows. The
+    /// value names the row by its index in the rows the plugin sent.
+    pub(crate) fn table_row_pressed(
+        &mut self,
+        panel: Option<String>,
+        table: String,
+        row: usize,
+    ) -> Task<Message> {
+        use crate::ui::window::plugin_dialog::table_row_value;
+        let key = format!("table:{}:{table}", panel.as_deref().unwrap_or(""));
+        let action = if self.list_double_click(key, row) {
+            "activate"
+        } else {
+            "select"
+        };
+        match panel {
+            Some(panel) => {
+                let rows = self
+                    .plugin_panels
+                    .get(&panel)
+                    .and_then(|p| p.table_values.get(&table));
+                let value = table_row_value(rows, row);
+                crate::plugin::v4_support::publish_panel_action(
+                    panel,
+                    table,
+                    action.to_string(),
+                    value,
+                );
+                Task::none()
+            }
+            None => {
+                let rows = self
+                    .plugins
+                    .plugin_dialog_state
+                    .as_ref()
+                    .and_then(|state| state.table_values.get(&table));
+                let value = table_row_value(rows, row);
+                self.dispatch_plugin_dialog_action(table, action.to_string(), value)
+            }
+        }
+    }
+
+    /// A host name picker's list opens in the open dialog or, with
+    /// `panel`, in that dock panel (api v61): it lists the names of `table`
+    /// in the drawing the user works in now, read at every opening.
+    pub(crate) fn host_picker_opened(
+        &mut self,
+        panel: Option<String>,
+        table: ocs_plugin_api::dialog::HostTable,
+    ) -> Task<Message> {
+        use crate::ui::messages::StyleKind;
+        use ocs_plugin_api::dialog::HostTable;
+        let names = match table {
+            HostTable::Layer => crate::app::properties::property_layer_names(
+                &self.tabs[self.active_tab].scene.session.document,
+            ),
+            HostTable::Linetype => self.style_names(StyleKind::Linetype),
+            HostTable::TextStyle => self.style_names(StyleKind::Text),
+        };
+        let pickers = match panel {
+            Some(panel) => self
+                .plugin_panels
+                .get_mut(&panel)
+                .map(|p| &mut p.host_pickers),
+            None => self
+                .plugins
+                .plugin_dialog_state
+                .as_mut()
+                .map(|state| &mut state.host_pickers),
+        };
+        if let Some(pickers) = pickers {
+            pickers.set_names(table, names);
+        }
+        Task::none()
+    }
+
     /// Records a plugin list-box row click; true when it is the second click
     /// on the same row of the same control within 400 ms (a double click).
     pub(crate) fn list_double_click(&mut self, key: String, idx: usize) -> bool {

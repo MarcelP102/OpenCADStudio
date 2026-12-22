@@ -45,6 +45,12 @@ impl OpenCADStudio {
                 self.close_active_modal();
                 Task::none()
             }
+            OptionsMsg::PlanLockChanged(on) => {
+                // Open documents keep their own state: see `plan_lock.rs`.
+                self.prefs.plan_lock = on;
+                self.persist_settings_if_changed();
+                Task::none()
+            }
             OptionsMsg::TabChanged(tab) => {
                 // Picking a page from the search results shows that page.
                 self.options_dialog.search.clear();
@@ -126,6 +132,14 @@ impl OpenCADStudio {
                 let scale = self.prefs.lineweight_display_scale as f32 / 100.0;
                 for tab in &mut self.tabs {
                     tab.scene.display_settings.model_lineweight_scale = scale;
+                }
+                self.persist_settings_if_changed();
+                Task::none()
+            }
+            OptionsMsg::LineweightsAlwaysChanged(on) => {
+                self.prefs.lineweights_always = on;
+                for tab in &mut self.tabs {
+                    tab.scene.display_settings.lineweights_always = on;
                 }
                 self.persist_settings_if_changed();
                 Task::none()
@@ -257,6 +271,18 @@ impl OpenCADStudio {
                 self.persist_settings_if_changed();
                 Task::none()
             }
+            OptionsMsg::AutocompleteChanged(on) => {
+                self.prefs.autocomplete = on;
+                self.command_line.set_suggest_commands(on);
+                self.persist_settings_if_changed();
+                Task::none()
+            }
+            OptionsMsg::CommandDescriptionsChanged(on) => {
+                self.prefs.command_descriptions = on;
+                self.command_line.set_show_descriptions(on);
+                self.persist_settings_if_changed();
+                Task::none()
+            }
             OptionsMsg::ClipromptLinesChanged(lines) => {
                 let lines = crate::app::settings::clamp_clipromptlines(lines);
                 self.prefs.cliprompt_lines = lines;
@@ -292,6 +318,33 @@ impl OpenCADStudio {
                 // two never disagree about what the wheel is set to.
                 self.options_dialog.zoom_factor_input = self.prefs.zoom_factor.to_string();
                 self.persist_settings_if_changed();
+                Task::none()
+            }
+            OptionsMsg::AllowAllServersChanged(on) => {
+                self.prefs.allow_all_servers = on;
+                self.trusted_servers_changed();
+                Task::none()
+            }
+            OptionsMsg::ServerInputChanged(text) => {
+                self.options_dialog.server_input = text;
+                Task::none()
+            }
+            OptionsMsg::AddServer => {
+                let typed = &mut self.options_dialog.server_input;
+                if let Some(server) = crate::servers::entry(typed) {
+                    typed.clear();
+                    if !self.prefs.trusted_servers.contains(&server) {
+                        self.prefs.trusted_servers.push(server);
+                    }
+                    self.trusted_servers_changed();
+                }
+                Task::none()
+            }
+            OptionsMsg::RemoveServer(server) => {
+                self.prefs.trusted_servers.retain(|other| *other != server);
+                // Also an "Allow" of this session: the user takes it back.
+                crate::servers::forget(&server);
+                self.trusted_servers_changed();
                 Task::none()
             }
             OptionsMsg::ZoomFactorInputChanged(value) => {
@@ -406,6 +459,20 @@ impl OpenCADStudio {
                 self.persist_settings_if_changed();
                 Task::none()
             }
+            OptionsMsg::InsunitsDefSourceChanged(code) => {
+                crate::modules::draw::defaults::set_insunits_def_source(code);
+                self.prefs.insunits_def_source =
+                    crate::modules::draw::defaults::get_insunits_def_source();
+                self.persist_settings_if_changed();
+                Task::none()
+            }
+            OptionsMsg::InsunitsDefTargetChanged(code) => {
+                crate::modules::draw::defaults::set_insunits_def_target(code);
+                self.prefs.insunits_def_target =
+                    crate::modules::draw::defaults::get_insunits_def_target();
+                self.persist_settings_if_changed();
+                Task::none()
+            }
             OptionsMsg::ScalePickModeChanged(mode) => {
                 self.prefs.scale_pick_mode = mode;
                 crate::modules::draw::defaults::set_scale_pick_mode(mode);
@@ -423,6 +490,14 @@ impl OpenCADStudio {
                 self.theme.model_space.selection_window_color = 0;
                 self.theme.model_space.selection_crossing_color = 0;
                 self.theme.model_space.selection_highlight_color = 0;
+                self.theme.model_space.hover_highlight_color = 0;
+                self.theme.model_space.trim_highlight_color = 0;
+                self.theme.model_space.selection_highlight_rgb = None;
+                self.theme.model_space.hover_highlight_rgb = None;
+                self.theme.model_space.trim_highlight_rgb = None;
+                self.theme.model_space.grip_rgb = None;
+                self.theme.model_space.grip_hot_rgb = None;
+                self.theme.model_space.grip_hover_rgb = None;
                 self.theme.model_space.selection_highlight_opacity = 100;
                 self.theme.model_space.selection_highlight_widen = 0;
                 self.theme.model_space.selection_halo_width = 8;

@@ -35,7 +35,7 @@ impl OpenCADStudio {
             .and_then(|(_, values)| values.iter().find(|(c, _)| *c == code))
             .map(|(_, value)| value.clone());
         let current = match overridden {
-            Some(document::xdata::XDataValue::Real(v)) => format!("{v:.4}"),
+            Some(document::xdata::XDataValue::Real(v)) => ov::real_text(code, v),
             Some(document::xdata::XDataValue::Integer16(v)) => v.to_string(),
             Some(document::xdata::XDataValue::String(v)) => v,
             _ => style
@@ -61,10 +61,15 @@ impl OpenCADStudio {
             .annotation_edits.dim_overrides
             .get_or_insert_with(|| (style_name, Vec::new()));
         values.retain(|(c, _)| *c != code);
-        let style_value = style
-            .as_ref()
-            .and_then(|style| ov::style_value_text(style, code))
-            .and_then(|text| ov::parse_var_value(&name, kind, &text));
+        // A real compares with the number itself: its text is rounded.
+        let style_value = style.as_ref().and_then(|style| {
+            ov::style_real(style, code)
+                .map(document::xdata::XDataValue::Real)
+                .or_else(|| {
+                    ov::style_value_text(style, code)
+                        .and_then(|text| ov::parse_var_value(&name, kind, &text))
+                })
+        });
         if style_value.as_ref() != Some(&new) {
             values.push((code, new));
         }
@@ -151,6 +156,8 @@ impl OpenCADStudio {
                                 if matches!(
                                     name.as_str(),
                                     "ZOOMWHEEL"
+                                        | "PLANLOCK"
+                                        | "MBUTTONPAN"
                                         | "ZOOMFACTOR"
                                         | "SHORTCUTMENU"
                                         | "SHORTCUTMENUDURATION"
@@ -164,6 +171,8 @@ impl OpenCADStudio {
                                         | "PICKBOX"
                                         | "PICKDRAG"
                                         | "SCALEPICKMODE"
+                                        | "INSUNITSDEFSOURCE"
+                                        | "INSUNITSDEFTARGET"
                                         | "PICKFIRST"
                                         | "APERTURE"
                                         | "HPASSOC"
@@ -194,6 +203,8 @@ impl OpenCADStudio {
                                         | "CROSSINGAREACOLOR"
                                         | "SELECTIONPREVIEW"
                                         | "SELECTIONPREVIEWLIMIT"
+                                        | "PREVIEWFILTER"
+                                        | "BINDTYPE"
                                         | "GRIPSIZE"
                                         | "GRIPCOLOR"
                                         | "GRIPHOT"
@@ -265,12 +276,16 @@ impl OpenCADStudio {
                     if name == "PDMODE" || name == "PDSIZE" {
                         self.tabs[i].scene.invalidate_point_dependencies();
                     }
-                    if matches!(name.as_str(), "LUNITS" | "LUPREC" | "AUNITS" | "AUPREC") {
+                    if matches!(
+                        name.as_str(),
+                        "LUNITS" | "LUPREC" | "AUNITS" | "AUPREC" | "UNITMODE" | "MEASUREMENT"
+                    ) {
                         crate::entities::common::set_unit_context(
                             crate::entities::common::UnitContext::from_header(
                                 &self.tabs[i].scene.session.document.header,
                             ),
                         );
+                        self.tabs[i].scene.unit_format_changed();
                     }
                     // ORTHOMODE / OSMODE set the header directly; mirror them into
                     // the live Ortho / running OSNAP so the constraint + status
@@ -720,33 +735,29 @@ fn rename_symbol(doc: &mut document::Document, ty: &str, old: &str, new: &str) -
     }
 }
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["SETBYLAYERMODE"],
-    start: || Box::new(crate::modules::draw::modify::setbylayer::ModeCommand),
-});
+inventory::submit!(crate::command::CommandStart::new(
+    &["SETBYLAYERMODE"],
+    || Box::new(crate::modules::draw::modify::setbylayer::ModeCommand)
+));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["AUDIT"],
-    start: || {
-        use crate::command::KeywordCommand;
-        Box::new(KeywordCommand::new(
+inventory::submit!(crate::command::CommandStart::new(&["AUDIT"], || {
+    use crate::command::KeywordCommand;
+    Box::new(
+        KeywordCommand::new(
             "AUDIT",
             "AUDIT  Fix any errors detected? [Yes / No] <No>:",
             vec![("Yes", "YES", None), ("No", "NO", None)],
         )
-        .with_default("NO"))
-    },
-});
+        .with_default("NO"),
+    )
+}));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["LWEIGHT"],
-    start: || {
-        Box::new(crate::command::FreeTextValuePromptCommand::new(
+inventory::submit!(crate::command::CommandStart::new(&["LWEIGHT"], || {
+    Box::new(crate::command::FreeTextValuePromptCommand::new(
             "LWEIGHT",
             "LWEIGHT  default lineweight for new objects  [ByLayer / ByBlock / Default / 0.00-2.11 mm]:",
         ))
-    },
-});
+}));
 
 fn start_setbylayer(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     // Dash form: the current mask, the ByBlock and nested-block
@@ -755,10 +766,10 @@ fn start_setbylayer(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["-SETBYLAYER"],
-    start: start_setbylayer,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["-SETBYLAYER"],
+    start_setbylayer
+));
 
 /// OVERKILL gathers objects, exposes cleanup settings (dialog, or the
 /// command line for -OVERKILL), then applies one undo group.
@@ -786,10 +797,10 @@ fn start_overkill(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Opti
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["OVERKILL", "-OVERKILL"],
-    start: start_overkill,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["OVERKILL", "-OVERKILL"],
+    start_overkill
+));
 
 /// ── SNAPANG — bare form asks for a number or two points ─────
 /// The picked direction becomes the angle; `SNAPANG <value>` and
@@ -802,10 +813,10 @@ fn start_snapang(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["SNAPANG"],
-    start: start_snapang,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["SNAPANG"],
+    start_snapang
+));
 
 fn start_cetransparency_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
@@ -1589,10 +1600,10 @@ fn start_scriptcommands_args(app: &mut OpenCADStudio, command_text: &str, _i: us
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["SCRIPTCOMMANDS"],
-    start: start_scriptcommands_args,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["SCRIPTCOMMANDS"],
+    start_scriptcommands_args
+));
 
 inventory::submit!(crate::app::commands::AppCommandPrefix {
     prefix: "SCRIPTCOMMANDS ",
@@ -2000,10 +2011,10 @@ fn start_color(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["COLOR", "COLOUR", "CECOLOR", "DDCOLOR"],
-    start: start_color,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["COLOR", "COLOUR", "CECOLOR", "DDCOLOR"],
+    start_color
+));
 
 /// A bare LINETYPE in a script keeps its prompts.
 fn start_linetype_prompt(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
@@ -2026,10 +2037,10 @@ fn start_linetype_prompt(app: &mut OpenCADStudio, command_text: &str, i: usize) 
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["LINETYPE PROMPT"],
-    start: start_linetype_prompt,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["LINETYPE PROMPT"],
+    start_linetype_prompt
+));
 
 /// ── CHPROP — change entity properties from command line ───────
 fn start_chprop(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
@@ -2060,10 +2071,10 @@ fn start_chprop(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CHPROP"],
-    start: start_chprop,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["CHPROP"],
+    start_chprop
+));
 
 fn start_setbylayer_2(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let command = crate::modules::draw::modify::setbylayer::SetByLayerCommand::new(
@@ -2074,10 +2085,10 @@ fn start_setbylayer_2(app: &mut OpenCADStudio, command_text: &str, i: usize) -> 
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["SETBYLAYER"],
-    start: start_setbylayer_2,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["SETBYLAYER"],
+    start_setbylayer_2
+));
 
 /// ── FINDNONPURGEABLE — list named objects still in use ───────
 /// Every named item PURGE would not offer, by kind, so it is clear
@@ -2162,10 +2173,10 @@ fn start_findnonpurgeable(app: &mut OpenCADStudio, command_text: &str, i: usize)
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["FINDNONPURGEABLE"],
-    start: start_findnonpurgeable,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["FINDNONPURGEABLE"],
+    start_findnonpurgeable
+));
 
 /// ── AUDIT — report drawing-database integrity issues ─────────
 /// Read-only scan: flags entities on undefined layers and block
@@ -2190,10 +2201,10 @@ fn start_compare(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Op
     ))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["COMPARE"],
-    start: start_compare,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["COMPARE"],
+    start_compare
+));
 
 /// ── System variable getters/setters ──────────────────────────────────
 /// CLAYER [name]    — get or set current layer
@@ -2208,10 +2219,10 @@ fn start_clayer(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CLAYER"],
-    start: start_clayer,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["CLAYER"],
+    start_clayer
+));
 
 fn start_ltscale(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     use crate::command::ValuePromptCommand;
@@ -2228,10 +2239,10 @@ fn start_ltscale(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["LTSCALE"],
-    start: start_ltscale,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["LTSCALE"],
+    start_ltscale
+));
 
 fn start_pdmode(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     use crate::command::ValuePromptCommand;
@@ -2246,10 +2257,10 @@ fn start_pdmode(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["PDMODE"],
-    start: start_pdmode,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["PDMODE"],
+    start_pdmode
+));
 
 fn start_linetype_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;
@@ -2358,74 +2369,74 @@ fn start_linetype(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Op
     )
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["LINETYPE", "LT"],
-    start: start_linetype,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["LINETYPE", "LT"],
+    start_linetype
+));
 
 fn start_cetransparency(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
     app.dispatch_system_variable("SETVAR CETRANSPARENCY", i)
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["CETRANSPARENCY"],
-    start: start_cetransparency,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["CETRANSPARENCY"],
+    start_cetransparency
+));
 
 fn start_frames0(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
     app.dispatch_system_variable("SETVAR FRAME 0", i)
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["FRAMES0"],
-    start: start_frames0,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["FRAMES0"],
+    start_frames0
+));
 
 fn start_frames1(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
     app.dispatch_system_variable("SETVAR FRAME 1", i)
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["FRAMES1"],
-    start: start_frames1,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["FRAMES1"],
+    start_frames1
+));
 
 fn start_frames2(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
     app.dispatch_system_variable("SETVAR FRAME 2", i)
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["FRAMES2"],
-    start: start_frames2,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["FRAMES2"],
+    start_frames2
+));
 
 /// The mixed state is shown, never chosen.
 fn start_frames3(_app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     Some(Task::none())
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["FRAMES3"],
-    start: start_frames3,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["FRAMES3"],
+    start_frames3
+));
 
 fn start_uosnap0(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
     app.dispatch_system_variable("SETVAR UOSNAP 0", i)
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["UOSNAP0"],
-    start: start_uosnap0,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["UOSNAP0"],
+    start_uosnap0
+));
 
 fn start_uosnap1(app: &mut OpenCADStudio, _command_text: &str, i: usize) -> Option<Task<Message>> {
     app.dispatch_system_variable("SETVAR UOSNAP 1", i)
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["UOSNAP1"],
-    start: start_uosnap1,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["UOSNAP1"],
+    start_uosnap1
+));
 
 /// ── PURGE unused definitions ──────────────────────────────────
 /// Bare PURGE opens the Purge dialog (-PURGE asks on the command
@@ -2435,10 +2446,10 @@ fn start_purge(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["PURGE"],
-    start: start_purge,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["PURGE"],
+    start_purge
+));
 
 /// ── RENAME table entries ──────────────────────────────────────
 /// Bare RENAME prompts step by step (type → old → new); the argument
@@ -2449,10 +2460,10 @@ fn start_rename(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Optio
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["RENAME"],
-    start: start_rename,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["RENAME"],
+    start_rename
+));
 
 /// BYLAYER is an immediate shortcut (sets ByLayer without prompting);
 /// the `<name> <value>` forms and the bare-Enter getter route here too.
@@ -2503,10 +2514,10 @@ fn start_color_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Op
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["BYLAYER"],
-    start: start_color_args,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["BYLAYER"],
+    start_color_args
+));
 
 inventory::submit!(crate::app::commands::AppCommandPrefix {
     prefix: "COLOR ",
@@ -2533,10 +2544,10 @@ fn start_ddptype_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) ->
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["DDPTYPE", "PTYPE"],
-    start: start_ddptype_args,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["DDPTYPE", "PTYPE"],
+    start_ddptype_args
+));
 
 inventory::submit!(crate::app::commands::AppCommandFamily {
     order: 420,
@@ -2823,6 +2834,8 @@ mod tests {
         assert_eq!(app.theme.model_space.selection_halo_width, 2, "Options sets the halo width");
         let _ = app.update(crate::app::Message::Selection(SelectionMsg::HaloWidthChanged(40)));
         assert_eq!(app.theme.model_space.selection_halo_width, 14, "the halo width stops at 14 px");
+        let _ = app.update(crate::app::Message::Selection(SelectionMsg::HaloWidthChanged(0)));
+        assert_eq!(app.theme.model_space.selection_halo_width, 0, "the halo width can be 0, leaving the extra width alone");
         let _ = app.update(crate::app::Message::Options(crate::ui::window::options::OptionsMsg::RestoreSelectionVisualDefaults));
         assert_eq!(
             app.theme.model_space.selection_opacity, 12,
@@ -2877,6 +2890,54 @@ mod tests {
         assert_eq!(app.theme.model_space.grip_color, 0);
         assert_eq!(app.theme.model_space.grip_hot, 0);
         assert_eq!(app.theme.model_space.grip_hover, 0);
+    }
+
+    #[test]
+    fn highlight_and_grip_colours_take_a_true_colour_or_an_index() {
+        use crate::app::UiColor;
+        let mut app = fresh_app();
+        // A true colour from the Select Color panel is kept as RGB.
+        assert!(app.set_highlight_color(
+            UiColor::GripHot,
+            document::types::Color::Rgb { r: 10, g: 20, b: 30 }
+        ));
+        assert_eq!(app.theme.model_space.grip_hot_rgb, Some([10, 20, 30]));
+        assert_eq!(app.theme.model_space.grip_hot, 0);
+        // The system variable sets an index and drops the true colour.
+        let _ = app.run_command_line("GRIPHOT 3");
+        assert_eq!(app.theme.model_space.grip_hot, 3);
+        assert_eq!(app.theme.model_space.grip_hot_rgb, None);
+        // An index picked in the panel stays an index.
+        assert!(app.set_highlight_color(
+            UiColor::SelectionHighlight,
+            document::types::Color::Index(30)
+        ));
+        assert_eq!(app.theme.model_space.selection_highlight_color, 30);
+        assert_eq!(app.theme.model_space.selection_highlight_rgb, None);
+        assert!(app.set_highlight_color(
+            UiColor::HoverHighlight,
+            document::types::Color::Rgb { r: 0, g: 255, b: 128 }
+        ));
+        assert_eq!(app.theme.model_space.resolve_hover_rgb(), Some((0, 255, 128)));
+        // The quick list sets an index and drops the true colour.
+        let _ = app.update(crate::app::Message::Selection(
+            crate::ui::messages::SelectionMsg::HoverColorChanged(2),
+        ));
+        assert_eq!(app.theme.model_space.hover_highlight_rgb, None);
+        // Restore Defaults clears them all.
+        let _ = app.set_highlight_color(
+            UiColor::Grip,
+            document::types::Color::Rgb { r: 1, g: 1, b: 1 },
+        );
+        let _ = app.update(crate::app::Message::Options(
+            crate::ui::window::options::OptionsMsg::RestoreSelectionVisualDefaults,
+        ));
+        assert_eq!(app.theme.model_space.grip_rgb, None);
+        // Not a highlight colour: left to the interface colour path.
+        assert!(!app.set_highlight_color(
+            UiColor::Crosshair,
+            document::types::Color::Index(1)
+        ));
     }
 
     #[test]
@@ -3184,7 +3245,7 @@ impl OpenCADStudio {
         let h = &mut tab.scene.session.document.header;
         let current = match kind {
             'I' => int(h, slot).to_string(),
-            'R' => real(h, slot).to_string(),
+            'R' => crate::entities::prompt_values::decimal(*real(h, slot)),
             _ => tab.user_strings[slot].clone(),
         };
         let accepted = match value.map(str::trim).filter(|v| !v.is_empty()) {
@@ -3229,35 +3290,50 @@ impl OpenCADStudio {
     }
 }
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["COMMANDLINEFADETIME"],
-    start: || Box::new(crate::command::ValuePromptCommand::new("COMMANDLINEFADETIME", "COMMANDLINEFADETIME  overlay fade time in ms (0-60000, 0 = hide)  <Enter reports>:")),
-});
+inventory::submit!(crate::command::CommandStart::new(
+    &["COMMANDLINEFADETIME"],
+    || Box::new(crate::command::ValuePromptCommand::new(
+        "COMMANDLINEFADETIME",
+        "COMMANDLINEFADETIME  overlay fade time in ms (0-60000, 0 = hide)  <Enter reports>:"
+    ))
+));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["SETVAR"],
-    start: || Box::new(crate::command::TwoValuePromptCommand::new("SETVAR", "SETVAR  variable name:", "SETVAR  new value (blank to read):")),
-});
+inventory::submit!(crate::command::CommandStart::new(&["SETVAR"], || Box::new(
+    crate::command::TwoValuePromptCommand::new(
+        "SETVAR",
+        "SETVAR  variable name:",
+        "SETVAR  new value (blank to read):"
+    )
+)));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["CDIMSTY", "DIMCURRENT"],
-    start: || Box::new(crate::command::ValuePromptCommand::new("CDIMSTY", "CDIMSTY  new current dimension style name:")),
-});
+inventory::submit!(crate::command::CommandStart::new(
+    &["CDIMSTY", "DIMCURRENT"],
+    || Box::new(crate::command::ValuePromptCommand::new(
+        "CDIMSTY",
+        "CDIMSTY  new current dimension style name:"
+    ))
+));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["ISAVEBAK"],
-    start: || Box::new(crate::command::ValuePromptCommand::new("ISAVEBAK", "ISAVEBAK  write a .bak on save?  [1 / 0]:")),
-});
+inventory::submit!(crate::command::CommandStart::new(&["ISAVEBAK"], || {
+    Box::new(crate::command::ValuePromptCommand::new(
+        "ISAVEBAK",
+        "ISAVEBAK  write a .bak on save?  [1 / 0]:",
+    ))
+}));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["FILEASSOC"],
-    start: || Box::new(crate::command::ValuePromptCommand::new("FILEASSOC", "FILEASSOC  register as a .dwg/.dxf handler?  [1 / 0]:")),
-});
+inventory::submit!(crate::command::CommandStart::new(&["FILEASSOC"], || {
+    Box::new(crate::command::ValuePromptCommand::new(
+        "FILEASSOC",
+        "FILEASSOC  register as a .dwg/.dxf handler?  [1 / 0]:",
+    ))
+}));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["SAVETIME"],
-    start: || Box::new(crate::command::ValuePromptCommand::new("SAVETIME", "SAVETIME  autosave interval in minutes (0 = off):")),
-});
+inventory::submit!(crate::command::CommandStart::new(&["SAVETIME"], || {
+    Box::new(crate::command::ValuePromptCommand::new(
+        "SAVETIME",
+        "SAVETIME  autosave interval in minutes (0 = off):",
+    ))
+}));
 
 fn start_pdsize(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let c = crate::command::ValuePromptCommand::new(
@@ -3271,20 +3347,24 @@ fn start_pdsize(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option
     Some(app.finish_dispatch(command_text))
 }
 
-inventory::submit!(crate::app::commands::AppCommandStart {
-    names: &["PDSIZE"],
-    start: start_pdsize,
-});
+inventory::submit!(crate::app::commands::AppCommandStart::new(
+    &["PDSIZE"],
+    start_pdsize
+));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["LWDISPLAY"],
-    start: || Box::new(crate::command::ValuePromptCommand::new("LWDISPLAY", "LWDISPLAY  show lineweights?  [ON / OFF]:")),
-});
+inventory::submit!(crate::command::CommandStart::new(&["LWDISPLAY"], || {
+    Box::new(crate::command::ValuePromptCommand::new(
+        "LWDISPLAY",
+        "LWDISPLAY  show lineweights?  [ON / OFF]:",
+    ))
+}));
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["CELTSCALE"],
-    start: || Box::new(crate::command::ValuePromptCommand::new("CELTSCALE", "CELTSCALE  new current-object line-type scale:")),
-});
+inventory::submit!(crate::command::CommandStart::new(&["CELTSCALE"], || {
+    Box::new(crate::command::ValuePromptCommand::new(
+        "CELTSCALE",
+        "CELTSCALE  new current-object line-type scale:",
+    ))
+}));
 
 #[cfg(test)]
 mod typed_unit_tests {

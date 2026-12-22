@@ -105,7 +105,7 @@ impl CadCommand for RadiusDimensionCommand {
             return t!("DIMRADIUS  Enter dimension text (blank = measured value):").into_owned();
         }
         if self.awaiting_angle {
-            return t!("DIMRADIUS  Specify text angle (degrees):").into_owned();
+            return t!("DIMRADIUS  Specify text angle:").into_owned();
         }
         match self.step {
             Step::SelectObject => t!("DIMRADIUS  Select arc or circle:").into_owned(),
@@ -317,10 +317,9 @@ impl crate::command::EntityPickOptions for RadiusDimensionCommand {
     }
 }
 
-inventory::submit!(crate::command::CommandStart {
-    names: &["DIMRADIUS"],
-    start: || Box::new(RadiusDimensionCommand::new()),
-});
+inventory::submit!(crate::command::CommandStart::new(&["DIMRADIUS"], || {
+    Box::new(RadiusDimensionCommand::new())
+}));
 
 impl crate::command::TextEditing for RadiusDimensionCommand {
     fn on_editor_text(&mut self, value: String) {

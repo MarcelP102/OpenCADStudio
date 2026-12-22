@@ -129,6 +129,16 @@ pub enum PlotMsg {
     StylePanelSelectAci(u8),
     /// The panel's ACI list was scrolled.
     StyleListScrolled(crate::ui::list_keys::ListView),
+    /// Select a style of a named (STB) table in the panel.
+    StylePanelSelectNamed(String),
+    /// The name typed for a new named style.
+    StylePanelNewNameBuf(String),
+    /// Add a named style with the typed name, a copy of Normal.
+    StylePanelAddNamed,
+    /// Delete the selected named style.
+    StylePanelDeleteNamed,
+    /// Edit one property of the selected style.
+    StylePanelEntryEdit(crate::ui::style::plotstyle::PlotStyleEdit),
     /// Edit buffers changed.
     StylePanelColorBuf(String),
     StylePanelLwBuf(String),
@@ -260,6 +270,9 @@ pub enum PlotFlag {
     Lineweights,
     Transparency,
     PaperspaceLast,
+    /// Shaded viewports plot their solids' visible edges as vectors over
+    /// their raster.
+    VectorEdges,
     Stamp,
     /// SVG only: emit glyph paths instead of visible font-dependent text.
     TextAsOutlines,
@@ -268,6 +281,7 @@ pub enum PlotFlag {
     /// SVG only: tag each drawn item with its drawing layer (`data-layer`),
     /// letting SVG consumers toggle layers dynamically.
     LayerAttributes,
+    PdfLayers,
     /// PDF file only: register an orthographic model-space plot frame in ISO
     /// GeoPDF metadata. Never affects preview or ordinary printing.
     GeoPdf,
@@ -328,6 +342,8 @@ pub enum PlotDlgMsg {
     PreviewClose,
     /// Plot Preview: plot the sheet shown.
     PreviewPlot,
+    /// Plot Preview: fit the sheet back to the window after zooming.
+    PreviewFit,
     PrinterProperties,
     /// The driver options of a printer arrived (or failed to), for the
     /// in-line properties editor; carries the printer's name so a late
@@ -631,6 +647,8 @@ pub struct PlotDialogState {
     #[serde(default)]
     pub text_as_outlines: bool,
     pub layer_attributes: bool,
+    /// PDF-only: each drawing layer becomes a PDF layer; off plots a flat PDF.
+    pub pdf_layers: bool,
     /// PDF-only ISO geospatial metadata for an eligible model plot frame.
     #[serde(default)]
     pub geopdf: bool,
@@ -677,6 +695,12 @@ pub struct PlotDialogState {
     pub lineweights: bool,
     pub transparency: bool,
     pub paperspace_last: bool,
+    /// A shaded viewport, which plots as a raster, also plots the visible
+    /// edges of its solids as vectors over it, hidden by the depth of the
+    /// same render. Off by default. An app preference, not a page-setup
+    /// field.
+    #[serde(default = "vector_edges_default")]
+    pub vector_edges: bool,
     pub stamp: bool,
     /// Hidden-line removal for paper-space objects.
     pub hide_paperspace: bool,
@@ -759,6 +783,7 @@ impl Default for PlotDialogState {
             text_as_outlines: false,
             non_scaling_stroke: false,
             layer_attributes: false,
+            pdf_layers: true,
             geopdf: false,
             paper: paper_catalog::default_paper().canonical.to_string(),
             paper_width_mm: 297.0,
@@ -786,6 +811,7 @@ impl Default for PlotDialogState {
             lineweights: true,
             transparency: false,
             paperspace_last: false,
+            vector_edges: false,
             stamp: false,
             hide_paperspace: false,
             save_to_layout: true,
@@ -822,6 +848,7 @@ impl PlotDialogState {
         self.text_as_outlines = o.text_as_outlines;
         self.non_scaling_stroke = o.non_scaling_stroke;
         self.layer_attributes = o.layer_attributes;
+        self.pdf_layers = o.pdf_layers;
         self.geopdf = o.geopdf;
         self.paper = o.paper.clone();
         self.paper_width_mm = o.paper_width_mm;
@@ -847,6 +874,7 @@ impl PlotDialogState {
         self.lineweights = o.lineweights;
         self.transparency = o.transparency;
         self.paperspace_last = o.paperspace_last;
+        self.vector_edges = o.vector_edges;
         self.stamp = o.stamp;
         self.hide_paperspace = o.hide_paperspace;
         self.style_name = o.style_name.clone();
@@ -857,6 +885,10 @@ impl PlotDialogState {
 }
 
 fn legacy_fit_to_paper_default() -> bool {
+    false
+}
+
+fn vector_edges_default() -> bool {
     false
 }
 
@@ -1083,12 +1115,34 @@ fn custom_scale_row<'a>(s: &'a PlotDialogState, enabled: bool) -> Element<'a, Me
 }
 
 /// Why the selected plot style table is not loaded, under the Table row —
-/// the file's own problem, or where a copy would be found.
+/// the file's own problem, or where a copy would be found. Shown as a warning:
+/// the output will not use that table.
 fn style_note<'a>(s: &'a PlotDialogState) -> Element<'a, Message> {
     match &s.style_error {
-        Some(error) if s.style_missing => text(error.clone()).size(10).style(muted_style).into(),
+        Some(error) if s.style_missing => text(error.clone())
+            .size(10)
+            .style(crate::ui::style::editor_table::danger_text_style)
+            .into(),
         _ => Space::new().height(0).into(),
     }
+}
+
+/// The Table list: none, the installed tables, and the drawing's own table
+/// when it loaded from elsewhere. A table that is not available stays out of
+/// the list: the box still shows the drawing's name and the note under it
+/// says it is missing.
+fn style_choices(s: &PlotDialogState) -> Vec<PlotChoice> {
+    let mut options = vec![PlotChoice::localized(STYLE_NONE)];
+    options.extend(s.plot_styles.iter().cloned().map(PlotChoice::raw));
+    if !s.style_name.is_empty()
+        && !s.style_missing
+        && !options
+            .iter()
+            .any(|choice| choice.raw.eq_ignore_ascii_case(&s.style_name))
+    {
+        options.push(PlotChoice::raw(s.style_name.clone()));
+    }
+    options
 }
 
 fn panel<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
@@ -1873,15 +1927,7 @@ pub fn view_window(
     );
 
     // ── Style and shaded viewport settings ───────────────────────────────
-    let mut style_options = vec![PlotChoice::localized(STYLE_NONE)];
-    style_options.extend(s.plot_styles.iter().cloned().map(PlotChoice::raw));
-    if !s.style_name.is_empty()
-        && !style_options
-            .iter()
-            .any(|choice| choice.raw.eq_ignore_ascii_case(&s.style_name))
-    {
-        style_options.push(PlotChoice::raw(s.style_name.clone()));
-    }
+    let style_options = style_choices(s);
     let style_selected = if s.style_name.is_empty() {
         PlotChoice::localized(STYLE_NONE)
     } else {
@@ -1986,6 +2032,17 @@ pub fn view_window(
         } else {
             Space::new().height(0).into()
         };
+    let pdf_layers_option: Element<'_, Message> = if to_file
+        && (!(s.file_svg || s.file_dwf || s.file_image) || cfg!(target_arch = "wasm32"))
+    {
+        check(
+            crate::tr!("plot", "pdf-layers").into(),
+            s.pdf_layers,
+            PlotFlag::PdfLayers,
+        )
+    } else {
+        Space::new().height(0).into()
+    };
     let pdf_geopdf_option: Element<'_, Message> = if to_file
         && (!(s.file_svg || s.file_dwf || s.file_image) || cfg!(target_arch = "wasm32"))
         && !s.paper_space
@@ -2029,11 +2086,17 @@ pub fn view_window(
                         t!("Paper space last"),
                         PlotFlag::PaperspaceLast
                     ),
+                    paper_space_option(
+                        s.vector_edges,
+                        t!("Vector edges on shaded viewports"),
+                        PlotFlag::VectorEdges
+                    ),
                     check(
                         t!("Merge overlapping lines"),
                         s.merge_lines,
                         PlotFlag::MergeLines
                     ),
+                    pdf_layers_option,
                     pdf_geopdf_option,
                     svg_layer_option,
                     svg_text_option,
@@ -2298,25 +2361,28 @@ mod sidebar_layout_tests {
 }
 
 /// The Plot Preview window: the sheet as it will plot, fitted to the window,
-/// with Plot and Close (back to the Plot dialog).
+/// with Plot and Close (back to the Plot dialog). The wheel zooms about the
+/// cursor, dragging pans, and a double click or Fit (which raises
+/// `fit_epoch`) fits the sheet back.
 pub fn view_preview<'a>(
     page: &'a iced::widget::image::Handle,
+    fit_epoch: u64,
     sizing: crate::ui::modal::ModalSizing,
 ) -> Element<'a, Message> {
-    let picture = container(
-        iced::widget::image(page.clone())
-            .content_fit(iced::ContentFit::Contain)
-            .width(Length::Fill)
-            .height(Length::Fill),
-    )
-    .padding(8)
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .style(|theme: &Theme| container::Style {
-        background: Some(Background::Color(theme.palette().background.weak.color)),
-        ..Default::default()
-    });
+    let picture = container(crate::ui::zoom_image::zoom_image(page.clone(), fit_epoch))
+        .padding(8)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(|theme: &Theme| container::Style {
+            background: Some(Background::Color(theme.palette().background.weak.color)),
+            ..Default::default()
+        });
     let footer = row![
+        form::dialog_button_styled_opt(
+            t!("Fit"),
+            Some(Message::Plot(PlotMsg::Dlg(PlotDlgMsg::PreviewFit))),
+            button::secondary
+        ),
         Space::new().width(Length::Fill),
         form::dialog_button_styled_opt(
             t!("Close"),
@@ -2385,5 +2451,38 @@ mod typed_unit_tests {
             draft(false, "45d", "0").build().err(),
             Some(CustomPaperError::Size)
         );
+    }
+}
+
+#[cfg(test)]
+mod style_choice_tests {
+    use super::*;
+
+    fn dialog(name: &str, missing: bool) -> PlotDialogState {
+        PlotDialogState {
+            style_name: name.into(),
+            style_missing: missing,
+            plot_styles: vec!["monochrome.ctb".into()],
+            ..PlotDialogState::default()
+        }
+    }
+
+    fn listed(s: &PlotDialogState) -> Vec<String> {
+        style_choices(s)
+            .into_iter()
+            .map(|choice| choice.raw)
+            .collect()
+    }
+
+    #[test]
+    fn a_table_the_drawing_names_but_that_is_not_available_stays_off_the_list() {
+        let s = dialog("other-program.ctb", true);
+        assert!(!listed(&s).iter().any(|name| name == "other-program.ctb"));
+    }
+
+    #[test]
+    fn a_table_loaded_from_beside_the_drawing_is_listed() {
+        let s = dialog("beside-drawing.ctb", false);
+        assert!(listed(&s).iter().any(|name| name == "beside-drawing.ctb"));
     }
 }

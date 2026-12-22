@@ -268,7 +268,6 @@ impl CadCommand for MTextCommand {
     }
 
     fn prompt(&self) -> String {
-        let num = crate::modules::annotate::text::number_text;
         let text = match self.step {
             Step::FirstCorner => format!(
                 "{}\nMTEXT  {}",
@@ -276,13 +275,17 @@ impl CadCommand for MTextCommand {
                     "mtext-cmd",
                     "header",
                     style = self.style.clone(),
-                    height = num(self.height),
+                    height = crate::entities::prompt_values::length(self.height),
                     annotative = if self.annotative { t!("Yes") } else { t!("No") }.into_owned()
                 ),
                 crate::tr!("mtext-cmd", "first-corner")
             ),
             Step::OppositeCorner => crate::tr!("mtext-cmd", "opposite-corner"),
-            Step::Height => crate::tr!("mtext-cmd", "height", default = num(self.height)),
+            Step::Height => crate::tr!(
+                "mtext-cmd",
+                "height",
+                default = crate::entities::prompt_values::length(self.height)
+            ),
             Step::Justify => {
                 crate::tr!("mtext-cmd", "justify", default = self.attachment_label())
             }
@@ -297,12 +300,15 @@ impl CadCommand for MTextCommand {
             Step::LineSpacing => crate::tr!(
                 "mtext-cmd",
                 "spacing",
-                default = format!("{}x", num(self.line_spacing))
+                default = format!(
+                    "{}x",
+                    crate::entities::prompt_values::decimal(self.line_spacing)
+                )
             ),
             Step::Rotation => crate::tr!(
                 "mtext-cmd",
                 "rotation",
-                default = num(self.rotation.to_degrees())
+                default = crate::entities::prompt_values::direction(self.rotation)
             ),
             Step::Style => crate::tr!("mtext-cmd", "style", default = self.style.clone()),
             Step::Width => crate::tr!("mtext-cmd", "width"),
@@ -310,7 +316,8 @@ impl CadCommand for MTextCommand {
             Step::TotalWidth => crate::tr!(
                 "mtext-cmd",
                 "total-width",
-                default = num(self.column_default(Step::TotalWidth))
+                default =
+                    crate::entities::prompt_values::length(self.column_default(Step::TotalWidth))
             ),
             Step::ColumnCount => {
                 crate::tr!(
@@ -322,17 +329,20 @@ impl CadCommand for MTextCommand {
             Step::ColumnWidth => crate::tr!(
                 "mtext-cmd",
                 "column-width",
-                default = num(self.column_default(Step::ColumnWidth))
+                default =
+                    crate::entities::prompt_values::length(self.column_default(Step::ColumnWidth))
             ),
             Step::ColumnGutter => crate::tr!(
                 "mtext-cmd",
                 "gutter",
-                default = num(self.column_default(Step::ColumnGutter))
+                default =
+                    crate::entities::prompt_values::length(self.column_default(Step::ColumnGutter))
             ),
             Step::ColumnHeight => crate::tr!(
                 "mtext-cmd",
                 "column-height",
-                default = num(self.column_default(Step::ColumnHeight))
+                default =
+                    crate::entities::prompt_values::length(self.column_default(Step::ColumnHeight))
             ),
         };
         if text.starts_with("MTEXT  ") {
@@ -682,3 +692,7 @@ mod typed_unit_tests {
         assert_eq!(command.column_count, 2);
     }
 }
+
+#[cfg(test)]
+#[path = "mtext_prompt_units_tests.rs"]
+mod mtext_prompt_units_tests;

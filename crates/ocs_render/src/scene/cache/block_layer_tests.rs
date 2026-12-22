@@ -1,7 +1,5 @@
 //! Placement-specific layer attribution for cached block expansion.
 
-use std::collections::HashMap;
-
 use document::entities::{Insert, Line};
 use document::tables::{BlockRecord, Layer};
 use document::types::Vector3;
@@ -56,7 +54,7 @@ fn cache(document: &Document) -> BlockCache {
         true,
         [0.0, 0.0, 0.0, 1.0],
         None,
-        &HashMap::default(),
+        &crate::scene::slot_table::DrawDepthMap::default(),
         Default::default(),
     )
 }
@@ -106,8 +104,7 @@ fn expanded_layers(
             !wire.points.is_empty() || !wire.fill_tris.is_empty() || !wire.text_verts.is_empty()
         })
         .map(|wire| {
-            wire.effective_layer
-                .as_deref()
+            wire.effective_layer_str()
                 .expect("expanded geometry carries its effective layer")
                 .to_string()
         })

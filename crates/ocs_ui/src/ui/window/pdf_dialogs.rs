@@ -502,6 +502,43 @@ pub fn card<'a>(
     .into()
 }
 
+/// Cards side by side, each as tall as the tallest: the contents lay the
+/// row out and the card backgrounds fill it from below (a fill height has
+/// no size inside a scrolled page).
+pub(crate) fn card_row<'a>(
+    cards: Vec<(Option<String>, Element<'a, Message>)>,
+    spacing: f32,
+) -> Element<'a, Message> {
+    let backs = cards
+        .iter()
+        .map(|_| {
+            container(Space::new())
+                .width(Fill)
+                .height(Fill)
+                .style(card_style)
+                .into()
+        })
+        .collect::<Vec<Element<'a, Message>>>();
+    let bodies = cards
+        .into_iter()
+        .map(|(title, content)| {
+            let mut body = column![].spacing(8);
+            if let Some(title) = title {
+                body = body.push(text(title.to_uppercase()).size(10).style(accent_text));
+            }
+            container(body.push(content))
+                .padding([10, 12])
+                .width(Fill)
+                .into()
+        })
+        .collect::<Vec<Element<'a, Message>>>();
+    iced::widget::Stack::new()
+        .width(Fill)
+        .push(row(bodies).spacing(spacing))
+        .push_under(row(backs).spacing(spacing).height(Fill))
+        .into()
+}
+
 /// One choice out of a few, as joined buttons.
 fn segmented<'a, T: Copy + PartialEq + 'a>(
     options: Vec<(T, String)>,
@@ -2922,8 +2959,18 @@ pub struct BgPreview {
     pub handles: [image::Handle; 4],
 }
 
+/// Whether the background image is a file that the app may open. The path can
+/// come from the drawing.
+pub fn bg_image_exists(path: &str) -> bool {
+    let path = path.trim();
+    ocs_base::servers::allowed(path) && std::path::Path::new(path).is_file()
+}
+
 /// Loads a background image for the preview, at most 512 pixels a side.
 pub fn bg_preview(path: &str) -> Option<BgPreview> {
+    if !bg_image_exists(path) {
+        return None;
+    }
     let decoded = ::image::open(path.trim()).ok()?;
     let size = [decoded.width(), decoded.height()];
     let small = if size[0].max(size[1]) > 512 {
@@ -3049,7 +3096,7 @@ pub fn view_background<'a>(
                 .into()
         }
         BgKind::Image => {
-            if std::path::Path::new(state.image.trim()).is_file() {
+            if bg_image_exists(&state.image) {
                 let canvas = Background::Color(rgb(state.canvas));
                 if state.position == BgPosition::Stretch {
                     // Filling the view; keeping the aspect ratio it covers
