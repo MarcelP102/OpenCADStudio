@@ -296,29 +296,7 @@ impl<'a> TreeRow<'a> {
             }
             .into()
         } else {
-            let body = move |hovered: bool| {
-                move |theme: &Theme| {
-                    let mut style = row_style(selected, hovered && interactive)(theme);
-                    if selected && !active {
-                        style.background =
-                            Some(Background::Color(chrome::row_selected_inactive(theme)));
-                    }
-                    style
-                }
-            };
-            // Hover lights the whole row: the same row drawn lit under the
-            // pointer would need the cells twice, so the hover is a layer of
-            // its own under the content.
-            let hover_layer = iced::widget::hover(
-                container(Space::new())
-                    .width(Length::Fill)
-                    .height(Length::Fixed(km::ROW_H)),
-                container(Space::new())
-                    .width(Length::Fill)
-                    .height(Length::Fixed(km::ROW_H))
-                    .style(body(true)),
-            );
-            iced::widget::stack![hover_layer, row_box.style(body(false))].into()
+            flat_row(row_box, selected, active, interactive)
         };
         let mut area = mouse_area(drawn);
         if let Some(m) = self.on_press {
@@ -334,6 +312,38 @@ impl<'a> TreeRow<'a> {
         }
         area.into()
     }
+}
+
+/// A row of a list without tree guides: its background lights up under the
+/// pointer when it reacts to a press, and shows whether it is selected.
+fn flat_row<'a>(
+    row_box: container::Container<'a, Message>,
+    selected: bool,
+    active: bool,
+    interactive: bool,
+) -> Element<'a, Message> {
+    let body = move |hovered: bool| {
+        move |theme: &Theme| {
+            let mut style = row_style(selected, hovered && interactive)(theme);
+            if selected && !active {
+                style.background = Some(Background::Color(chrome::row_selected_inactive(theme)));
+            }
+            style
+        }
+    };
+    // Hover lights the whole row: the same row drawn lit under the
+    // pointer would need the cells twice, so the hover is a layer of
+    // its own under the content.
+    let hover_layer = iced::widget::hover(
+        container(Space::new())
+            .width(Length::Fill)
+            .height(Length::Fixed(km::ROW_H)),
+        container(Space::new())
+            .width(Length::Fill)
+            .height(Length::Fixed(km::ROW_H))
+            .style(body(true)),
+    );
+    iced::widget::stack![hover_layer, row_box.style(body(false))].into()
 }
 
 /// The background of a list or tree row: `row_selected` when selected,

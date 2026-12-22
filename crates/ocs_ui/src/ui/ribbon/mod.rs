@@ -2517,41 +2517,7 @@ impl Ribbon {
         if history == UNDO_HISTORY_ID || history == REDO_HISTORY_ID {
             let is_undo = history == UNDO_HISTORY_ID;
             let labels = if is_undo { undo_labels } else { redo_labels };
-            if labels.is_empty() {
-                return None;
-            }
-
-            use crate::ui::dropdown_list::{DropdownList, DropdownRow};
-            let rows: Vec<DropdownRow<Message>> = labels
-                .iter()
-                .enumerate()
-                .map(|(idx, label)| {
-                    let step = idx + 1;
-                    let msg = if is_undo {
-                        Message::History(HistoryMsg::UndoMany(step))
-                    } else {
-                        Message::History(HistoryMsg::RedoMany(step))
-                    };
-                    let btn = button(text(label.clone()).size(ui_text::UI))
-                        .on_press(msg.clone())
-                        .style(crate::ui::kit::dropdown_row_style)
-                        .width(Fill)
-                        .padding([5, 10]);
-                    DropdownRow::item(btn, label.clone(), msg)
-                })
-                .collect();
-
-            let list = DropdownList::new(rows)
-                .selected(Some(0))
-                .on_escape(Message::Panels(PanelsMsg::CloseRibbonDropdown));
-            let panel = container(list)
-                .style(crate::ui::kit::menu::frame_style)
-                .width(Length::Fixed(170.0));
-
-            let (align_right, h_pad, top) = self.dd_anchor(open_id, 170.0, win.0);
-            let positioned = position_ribbon_dropdown(panel.into(), align_right, h_pad, top);
-
-            return Some(dropdown_backdrop(positioned));
+            return self.history_overlay(open_id, is_undo, labels, win);
         }
 
         // A list on the Quick Access Toolbar opens its ribbon list's
@@ -2629,6 +2595,52 @@ impl Ribbon {
         }
 
         self.tool_dropdown_list(open_id, win)
+    }
+
+    /// The undo or redo history list under its split button: a press on a
+    /// row undoes or redoes every step down to it.
+    fn history_overlay(
+        &self,
+        open_id: &str,
+        is_undo: bool,
+        labels: &[String],
+        win: (f32, f32),
+    ) -> Option<Element<'_, Message>> {
+        if labels.is_empty() {
+            return None;
+        }
+
+        use crate::ui::dropdown_list::{DropdownList, DropdownRow};
+        let rows: Vec<DropdownRow<Message>> = labels
+            .iter()
+            .enumerate()
+            .map(|(idx, label)| {
+                let step = idx + 1;
+                let msg = if is_undo {
+                    Message::History(HistoryMsg::UndoMany(step))
+                } else {
+                    Message::History(HistoryMsg::RedoMany(step))
+                };
+                let btn = button(text(label.clone()).size(ui_text::UI))
+                    .on_press(msg.clone())
+                    .style(crate::ui::kit::dropdown_row_style)
+                    .width(Fill)
+                    .padding([5, 10]);
+                DropdownRow::item(btn, label.clone(), msg)
+            })
+            .collect();
+
+        let list = DropdownList::new(rows)
+            .selected(Some(0))
+            .on_escape(Message::Panels(PanelsMsg::CloseRibbonDropdown));
+        let panel = container(list)
+            .style(crate::ui::kit::menu::frame_style)
+            .width(Length::Fixed(170.0));
+
+        let (align_right, h_pad, top) = self.dd_anchor(open_id, 170.0, win.0);
+        let positioned = position_ribbon_dropdown(panel.into(), align_right, h_pad, top);
+
+        Some(dropdown_backdrop(positioned))
     }
 
     /// The list of the tool dropdown `open_id` of the tab on show or of a

@@ -8388,6 +8388,14 @@
           <CLICommand>CREATECOMPOSITESURFACE</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="surfaceexplorer">
+        <Macro>
+          <Name>Surface Explorer</Name>
+          <Command>^C^C_SURFACEEXPLORER</Command>
+          <Image ID="civil/surfaces/explorer"/>
+          <CLICommand>SURFACEEXPLORER</CLICommand>
+        </Macro>
+      </MenuMacro>
       <MenuMacro UID="surfacetie">
         <Macro>
           <Name>Surface Tie</Name>
@@ -17239,6 +17247,7 @@
                     <RibbonCommandButton MenuMacroID="createcropsurface"/>
                     <RibbonCommandButton MenuMacroID="dash_createsurface"/>
                     <RibbonCommandButton MenuMacroID="createcompositesurface"/>
+                    <RibbonCommandButton MenuMacroID="surfaceexplorer"/>
                     <RibbonCommandButton MenuMacroID="surfacetie"/>
                     <RibbonCommandButton MenuMacroID="surfaceintersect"/>
                     <RibbonCommandButton MenuMacroID="waterdrop"/>

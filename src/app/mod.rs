@@ -258,6 +258,8 @@ mod command_name_table_tests;
 mod update;
 #[cfg(test)]
 mod table_content_tests;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod plugin_dialog_owner_tests;
 mod view;
 #[cfg(test)]
 mod view_spacing_tests;
@@ -930,6 +932,9 @@ pub(crate) struct Lifecycle {
     update_notice_body: Option<String>,
     /// The release file this install can update itself from, when it can.
     update_notice_asset: Option<String>,
+    /// An add-on installed here has no release for the version above yet, so
+    /// the notice puts waiting first.
+    update_notice_wait: bool,
     /// Percent of the update downloaded; `None` when no install runs.
     update_progress: Option<std::sync::Arc<std::sync::atomic::AtomicU16>>,
     /// How the last install goes or ended, as the notice shows it.
@@ -1102,6 +1107,9 @@ pub(crate) struct Palettes {
     /// The Geometry Cleanup palette (GEOMETRYCLEANUPOPEN).
     pub(crate) geometry_cleanup: crate::ui::window::geometry_cleanup::GeometryCleanupPalette,
     pub(crate) quick_profile: crate::ui::window::quick_profile::QuickProfilePalette,
+    pub(crate) surface_explorer: crate::ui::window::surface_explorer::SurfaceExplorerPalette,
+    /// The surface numbers the Surface Explorer worked out.
+    pub(crate) surface_facts: std::collections::HashMap<u64, crate::scene::surface_explorer::FactsCache>,
     /// The Selection Sets palette (NAMEDSELOPEN).
     pub(crate) named_selections: crate::ui::window::named_selections::NamedSelectionsPalette,
     pub(crate) bricscad_visibility: crate::ui::window::bricscad_visibility::VisibilityPanel,
@@ -2855,6 +2863,10 @@ pub(crate) struct PluginHost {
     plugin_readme_loading: rustc_hash::FxHashSet<String>,
     /// Repositories whose release list is being fetched.
     plugin_releases_loading: rustc_hash::FxHashSet<String>,
+    /// Repositories of the add-ons this host refused at startup for their wire
+    /// schema, until their releases are in: a matching one is installed.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    plugin_updates_due: rustc_hash::FxHashSet<String>,
     /// Repositories whose install or update is downloading.
     plugin_installing: rustc_hash::FxHashSet<String>,
     /// Repositories installed in this session and waiting for a restart:
@@ -3069,6 +3081,7 @@ impl OpenCADStudio {
                 update_notice_version: None,
                 update_notice_body: None,
                 update_notice_asset: None,
+                update_notice_wait: false,
                 update_progress: None,
                 update_status: None,
                 exit_requested: false,
@@ -3145,6 +3158,8 @@ impl OpenCADStudio {
                 count_palette: Default::default(),
                 geometry_cleanup: Default::default(),
                 quick_profile: Default::default(),
+                surface_explorer: Default::default(),
+                surface_facts: Default::default(),
                 named_selections: Default::default(),
                 bricscad_visibility: Default::default(),
                 files_palette: Default::default(),
@@ -3951,6 +3966,7 @@ impl OpenCADStudio {
                 plugin_readmes: rustc_hash::FxHashMap::default(),
                 plugin_readme_loading: rustc_hash::FxHashSet::default(),
                 plugin_releases_loading: rustc_hash::FxHashSet::default(),
+                plugin_updates_due: rustc_hash::FxHashSet::default(),
                 plugin_installing: rustc_hash::FxHashSet::default(),
                 plugin_installed_now: rustc_hash::FxHashMap::default(),
                 plugin_frame: None,
@@ -4141,6 +4157,7 @@ impl OpenCADStudio {
                         }
                         ocs_plugin_api::dialog::DialogControl::Row { controls, .. }
                         | ocs_plugin_api::dialog::DialogControl::Column { controls, .. }
+                        | ocs_plugin_api::dialog::DialogControl::Sized { controls, .. }
                         | ocs_plugin_api::dialog::DialogControl::Fields { controls, .. }
                         | ocs_plugin_api::dialog::DialogControl::Tabs {
                             pages: controls, ..
@@ -4171,14 +4188,21 @@ impl OpenCADStudio {
         self.active_modal = Some(ModalKind::PluginDialog);
     }
 
-    /// Resolve the tab index that owns the currently open plugin dialog, falling back to `active_tab`.
-    pub(crate) fn dialog_target_tab_index(&self) -> usize {
-        if let Some(tid) = self.plugins.plugin_dialog_state.as_ref().and_then(|s| s.tab_id) {
-            if let Some(idx) = self.tabs.iter().position(|t| t.id == tid) {
-                return idx;
-            }
+    /// Only ownerless dialogs follow the active tab. A late reply for a
+    /// closed drawing must never be delivered to another drawing (#5441).
+    pub(crate) fn dialog_target_tab_index(&self) -> Option<usize> {
+        match self.plugins.plugin_dialog_state.as_ref()?.tab_id {
+            Some(id) => self.tabs.iter().position(|tab| tab.id == id),
+            None => Some(self.active_tab),
         }
-        self.active_tab
+    }
+
+    fn dialog_response_tab(&mut self) -> Option<usize> {
+        let target = self.dialog_target_tab_index();
+        if target.is_none() && self.active_modal == Some(ModalKind::PluginDialog) {
+            self.close_active_modal();
+        }
+        target
     }
 
     /// Apply queued `(panel_or_dialog_id, values)` updates from `take_pending_panel_updates`
@@ -4244,7 +4268,7 @@ impl OpenCADStudio {
         action: String,
         value: Option<ocs_plugin_api::dialog::DialogValue>,
     ) -> Task<Message> {
-        let tab_idx = self.dialog_target_tab_index();
+        let Some(tab_idx) = self.dialog_target_tab_index() else { return Task::none() };
         let (action_resp, panel_updates, fallback_notify) =
             if let Some(state) = &self.plugins.plugin_dialog_state {
                 let current_values = state.collect_response_map();
@@ -4330,7 +4354,7 @@ impl OpenCADStudio {
     }
 
     pub(crate) fn on_plugin_dialog_submit(&mut self) -> Task<Message> {
-        let tab_idx = self.dialog_target_tab_index();
+        let Some(tab_idx) = self.dialog_response_tab() else { return Task::none() };
         let owner_plugin_id = self
             .plugins.plugin_dialog_state
             .as_ref()
@@ -4341,6 +4365,13 @@ impl OpenCADStudio {
             ocs_plugin_api::dialog::DialogResponse::Cancelled
         };
         self.close_active_modal();
+        // The answer belongs to the dialog's drawing: bring it to the front so
+        // the step it returns runs there, not on the one in front (#5441).
+        let front = if tab_idx != self.active_tab {
+            self.update(Message::Tab(crate::ui::messages::TabMsg::Switch(tab_idx)))
+        } else {
+            Task::none()
+        };
 
         let (cmd_result, next_dialog, panel_updates) = if let Some(cmd) = self
             .tabs
@@ -4357,7 +4388,7 @@ impl OpenCADStudio {
                 res
             };
             let Some(cmd) = self.tabs.get_mut(tab_idx).and_then(|t| t.active_cmd.as_mut()) else {
-                return self.apply_cmd_result(res);
+                return Task::batch([front, self.apply_cmd_result(res)]);
             };
             let next = if matches!(
                 res,
@@ -4383,20 +4414,26 @@ impl OpenCADStudio {
             self.open_plugin_dialog_on_tab(tab_idx, def, owner_plugin_id);
         }
 
-        if let Some(res) = cmd_result {
-            self.apply_cmd_result(res)
-        } else {
-            Task::none()
+        match cmd_result {
+            Some(res) => Task::batch([front, self.apply_cmd_result(res)]),
+            None => front,
         }
     }
 
     pub(crate) fn on_plugin_dialog_cancel(&mut self) -> Task<Message> {
-        let tab_idx = self.dialog_target_tab_index();
+        let Some(tab_idx) = self.dialog_response_tab() else { return Task::none() };
         let owner_plugin_id = self
             .plugins.plugin_dialog_state
             .as_ref()
             .and_then(|s| s.plugin_id.clone());
         self.close_active_modal();
+        // The answer belongs to the dialog's drawing: bring it to the front so
+        // the step it returns runs there, not on the one in front (#5441).
+        let front = if tab_idx != self.active_tab {
+            self.update(Message::Tab(crate::ui::messages::TabMsg::Switch(tab_idx)))
+        } else {
+            Task::none()
+        };
 
         let (cmd_result, next_dialog, panel_updates) = if let Some(cmd) = self
             .tabs
@@ -4411,7 +4448,7 @@ impl OpenCADStudio {
                 res
             };
             let Some(cmd) = self.tabs.get_mut(tab_idx).and_then(|t| t.active_cmd.as_mut()) else {
-                return self.apply_cmd_result(res);
+                return Task::batch([front, self.apply_cmd_result(res)]);
             };
             let next = if matches!(
                 res,
@@ -4437,10 +4474,9 @@ impl OpenCADStudio {
             self.open_plugin_dialog_on_tab(tab_idx, def, owner_plugin_id);
         }
 
-        if let Some(res) = cmd_result {
-            self.apply_cmd_result(res)
-        } else {
-            Task::none()
+        match cmd_result {
+            Some(res) => Task::batch([front, self.apply_cmd_result(res)]),
+            None => front,
         }
     }
 
@@ -4557,7 +4593,7 @@ impl OpenCADStudio {
             Task::none()
         } else {
             Task::perform(
-                crate::io::update_check::check_for_update(),
+                update::check_for_update(s.disabled_addons()),
                 |v0| Message::Update(UpdateMsg::CheckResult(v0)),
             )
         };
@@ -4622,12 +4658,18 @@ impl OpenCADStudio {
                 .values()
                 .any(|e| !crate::plugin::external::is_consent_hold_error(e))
         {
+            // After an update of the program, whichever way it came, the
+            // add-ons it refuses get their release for it (#5337).
+            let updates = s.update_refused_plugins();
             if s.pending.pending_startup_modals.is_empty() {
-                Task::done(Message::Plugin(crate::ui::messages::PluginMsg::ManagerOpen))
+                Task::batch([
+                    updates,
+                    Task::done(Message::Plugin(crate::ui::messages::PluginMsg::ManagerOpen)),
+                ])
             } else {
                 // Behind the prompts already queued, one at a time.
                 s.pending.pending_startup_modals.push_back(ModalKind::PluginManager);
-                Task::none()
+                updates
             }
         } else {
             Task::none()

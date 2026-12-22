@@ -18,6 +18,24 @@ pub(super) fn reveal_picked_icon() -> Task<Message> {
     crate::ui::kit::reveal_picked(crate::ui::window::cui_editor::picture::PIC_GRID_ID)
 }
 
+/// The tool dialog's image button: the picture dialog opens on the tool's
+/// images, and goes back to the tool dialog when it closes.
+fn pick_tool_image(state: &mut crate::ui::window::cui_editor::State) {
+    if let Some(back @ (Dialog::Tool { .. } | Dialog::NewTool { .. })) = state.dialog.take() {
+        let (small, large) = match &back {
+            Dialog::Tool { draft, .. } | Dialog::NewTool { draft, .. } => {
+                (draft.small.clone(), draft.large_or_small().to_string())
+            }
+            _ => Default::default(),
+        };
+        state.dialog = Some(Dialog::Picture(Box::new(
+            crate::ui::window::cui_editor::picture::PicDraft::for_new_tool(&small, &large, back),
+        )));
+    } else {
+        state.dialog = None;
+    }
+}
+
 /// An edit of the open dialog: shown, moved by its head, or its fields.
 fn dialog_edit(state: &mut crate::ui::window::cui_editor::State, msg: Msg) {
     match msg {
@@ -951,25 +969,7 @@ impl OpenCADStudio {
                     return Ok(reveal_picked_icon());
                 }
             }
-            Msg::ToolImage => {
-                if let Some(back @ (Dialog::Tool { .. } | Dialog::NewTool { .. })) =
-                    state.dialog.take()
-                {
-                    let (small, large) = match &back {
-                        Dialog::Tool { draft, .. } | Dialog::NewTool { draft, .. } => {
-                            (draft.small.clone(), draft.large_or_small().to_string())
-                        }
-                        _ => Default::default(),
-                    };
-                    state.dialog = Some(Dialog::Picture(Box::new(
-                        crate::ui::window::cui_editor::picture::PicDraft::for_new_tool(
-                            &small, &large, back,
-                        ),
-                    )));
-                } else {
-                    state.dialog = None;
-                }
-            }
+            Msg::ToolImage => pick_tool_image(state),
             Msg::DialogOk => return Ok(self.cui_adding(Self::cui_dialog_ok)),
             Msg::FoldToolbox(name) => {
                 if !state.open_toolboxes.remove(&name) {
@@ -2104,6 +2104,8 @@ fn keeps_list_keys(msg: &Msg) -> bool {
             | Msg::FoldMenu(_)
             | Msg::ListScroll(..)
             | Msg::PressAt(..)
+            | Msg::TreeMenu(_)
+            | Msg::MoreMenu(..)
             | Msg::DragMove(_)
             | Msg::DragEnd
             | Msg::MenuClose

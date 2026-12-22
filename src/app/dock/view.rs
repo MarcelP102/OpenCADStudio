@@ -764,6 +764,9 @@ impl OpenCADStudio {
                 width,
                 chrome,
             ),
+            crate::ui::dock::PanelId::SurfaceExplorer => {
+                crate::ui::window::surface_explorer::view(&self.palettes.surface_explorer, tab.id, width, chrome)
+            }
             crate::ui::dock::PanelId::QuickProfile => {
                 crate::ui::window::quick_profile::view(&self.palettes.quick_profile, tab.id, width, chrome)
             }
@@ -1083,22 +1086,17 @@ impl OpenCADStudio {
         ))
     }
 
+    /// Whether pallet window `window` has the focus.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn pallet_window_active(&self, window: iced::window::Id) -> bool {
+        self.windows.focused_window == Some(window)
+    }
+
     /// The title bar of pallet `panel`'s window of its own `window`: the bar
     /// a floating pallet has, on the left. A press drags the window (back
     /// into the main window to dock or float there), a double-click floats
     /// the pallet in the main window and a right-click opens its menu.
     #[cfg(not(target_arch = "wasm32"))]
-    /// Whether pallet window `window` has the focus.
-    fn pallet_window_active(&self, window: iced::window::Id) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        return self.windows.focused_window == Some(window);
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = window;
-            true
-        }
-    }
-
     pub(in crate::app) fn pallet_window_bar(
         &self,
         window: iced::window::Id,
