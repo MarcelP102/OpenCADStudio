@@ -26,7 +26,7 @@ pub mod native;
 mod user_panel;
 mod user_tabs;
 pub use widgets::command_help;
-pub use user_panel::{command_verb, from_group, tab_module_id, tool_label, PanelPick};
+pub use user_panel::{command_verb, tab_module_id, tool_label, PanelPick};
 pub mod widgets;
 #[cfg(test)]
 mod main_cui_tests;
@@ -439,6 +439,8 @@ pub struct Ribbon {
     user_panels: Vec<crate::ui::cui::ribbon::RibbonPanelDef>,
     /// The user's own tabs on the ribbon, each holding at least one panel.
     user_tabs: Vec<crate::ui::cui::ribbon::RibbonTabDef>,
+    /// How each tab's panels give way in a narrow row (see `user_tabs`).
+    collapses: Collapses,
     /// Changes with every new set of user panels: their measured widths
     /// are kept until it does.
     user_generation: u64,
@@ -680,6 +682,10 @@ fn position_ribbon_dropdown<'a>(
 
 use crate::ui::cui::ribbon::ContextRule;
 
+/// By module id, then panel title: how the panel gives way.
+type Collapses =
+    std::collections::HashMap<String, std::collections::HashMap<String, crate::ui::cui::ribbon::Collapse>>;
+
 /// Key tip codes by (scope, target), see `keytips::cui_codes`.
 type CodeMap = HashMap<(String, String), String>;
 
@@ -749,6 +755,7 @@ impl Ribbon {
             last_cmd: HashMap::default(),
             user_panels: Vec::new(),
             user_tabs: Vec::new(),
+            collapses: Default::default(),
             user_generation: 0,
             user_names: Default::default(),
             no_follow: Default::default(),

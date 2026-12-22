@@ -278,7 +278,6 @@ pub fn view<'a>(draft: &PicDraft) -> Element<'a, Message> {
             look::btn(crate::tr!("cui", "cancel"), edit(PicEdit::Cancel)),
         ])),
         PICTURE_W,
-        Some(msg(Msg::DialogGrab)),
     )
 }
 

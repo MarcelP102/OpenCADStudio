@@ -6,7 +6,7 @@ use iced::Task;
 
 use crate::app::OpenCADStudio;
 use crate::ui::cui::edit_workspace::{self as ew, WsList};
-use crate::ui::cui::{Image, Tool, Tristate};
+use crate::ui::cui::Tristate;
 use crate::ui::message::Message;
 use crate::ui::window::cui_editor::workspaces::{
     entry_workspace, fold_key, keep_panels, picked_list, tool_dialog, WsEdit, WsField,
@@ -97,9 +97,7 @@ impl OpenCADStudio {
             WsEdit::MoveTo(from, to) => self.ws_move_row(from, to),
             WsEdit::Fold(key) => {
                 if let Some(state) = self.cui_editor.as_mut() {
-                    if !state.open_ws.remove(&key) {
-                        state.open_ws.insert(key);
-                    }
+                    super::cui_editor::toggle(&mut state.open_ws, key);
                 }
             }
             WsEdit::AddCopy(index) => {
@@ -386,14 +384,7 @@ impl OpenCADStudio {
         if draft.command.trim().is_empty() {
             return Task::none();
         }
-        let tool = Tool {
-            title: draft.title.clone(),
-            help: draft.help.clone(),
-            command: draft.command.trim().to_string(),
-            small: Image::from_attr(&draft.small),
-            large: Image::from_attr(draft.large_or_small()),
-            ..Tool::default()
-        };
+        let tool = draft.tool();
         let index = self.edit_cui(|user, resolved| {
             let id = ew::command_for(user, resolved, &tool);
             ew::insert_ref(user, resolved, &name, WsList::OnSwitch, at, &id)

@@ -50,15 +50,18 @@ pub fn alias_for(title: &str) -> String {
     alias.trim_end_matches('-').to_string()
 }
 
+/// The place above (`up`) or below `index` in a list of `len`, if any.
+pub(super) fn step(index: usize, up: bool, len: usize) -> Option<usize> {
+    if up {
+        index.checked_sub(1)
+    } else {
+        Some(index + 1).filter(|to| *to < len)
+    }
+}
+
 /// `base`, or `base-2`, `base-3`… whichever `taken` does not hold.
 pub fn unique(base: &str, taken: impl Fn(&str) -> bool) -> String {
-    if !taken(base) {
-        return base.to_string();
-    }
-    (2..)
-        .map(|n| format!("{base}-{n}"))
-        .find(|candidate| !taken(candidate))
-        .unwrap_or_else(|| base.to_string())
+    super::ids::numbered(base, "-", taken)
 }
 
 /// Every tool and flyout id of `file`.
@@ -206,13 +209,7 @@ pub fn move_item(
     if index >= len {
         return Err(EditError::Missing);
     }
-    let to = if up {
-        index.checked_sub(1).ok_or(EditError::Missing)?
-    } else if index + 1 < len {
-        index + 1
-    } else {
-        return Err(EditError::Missing);
-    };
+    let to = step(index, up, len).ok_or(EditError::Missing)?;
     toolbar.items.swap(index, to);
     Ok(to)
 }
@@ -349,7 +346,6 @@ fn own_menu<'u>(
     list.last_mut().ok_or(EditError::Missing)
 }
 
-/// A top menu in effect: a menu-bar menu, or a right-click menu.
 /// Whether `menu` or one of its submenus has ID `alias`.
 pub fn has_menu(menu: &super::Menu, alias: &str) -> bool {
     menu.alias.eq_ignore_ascii_case(alias)
@@ -359,6 +355,7 @@ pub fn has_menu(menu: &super::Menu, alias: &str) -> bool {
         })
 }
 
+/// A top menu in effect: a menu-bar menu, or a right-click menu.
 pub fn top_menu<'f>(resolved: &'f CuiFile, alias: &str) -> Option<&'f super::Menu> {
     resolved
         .menu(alias)
@@ -561,13 +558,7 @@ pub fn move_menu_entry(
 ) -> Result<MenuPath, EditError> {
     let menu = own_menu(user, resolved, &path.0)?;
     let (items, index) = menu_slot(menu, &path.1)?;
-    let to = if up {
-        index.checked_sub(1).ok_or(EditError::Missing)?
-    } else if index + 1 < items.len() {
-        index + 1
-    } else {
-        return Err(EditError::Missing);
-    };
+    let to = step(index, up, items.len()).ok_or(EditError::Missing)?;
     items.swap(index, to);
     let mut new_path = path.1.clone();
     if let Some(last) = new_path.last_mut() {
@@ -707,6 +698,18 @@ pub fn delete_qat(user: &mut CuiFile, resolved: &CuiFile, index: usize) -> Resul
     Ok(())
 }
 
+/// Put `item` in the place of QAT item `index`.
+pub fn replace_qat(
+    user: &mut CuiFile,
+    resolved: &CuiFile,
+    index: usize,
+    item: ToolbarItem,
+) -> Result<(), EditError> {
+    delete_qat(user, resolved, index)?;
+    insert_qat(user, resolved, index.checked_sub(1), item);
+    Ok(())
+}
+
 /// Move QAT item `index` up or down: its new index.
 pub fn move_qat(
     user: &mut CuiFile,
@@ -715,13 +718,7 @@ pub fn move_qat(
     up: bool,
 ) -> Result<usize, EditError> {
     let items = own_qat(user, resolved);
-    let to = if up {
-        index.checked_sub(1).ok_or(EditError::Missing)?
-    } else if index + 1 < items.len() {
-        index + 1
-    } else {
-        return Err(EditError::Missing);
-    };
+    let to = step(index, up, items.len()).ok_or(EditError::Missing)?;
     items.swap(index, to);
     Ok(to)
 }

@@ -112,17 +112,10 @@ impl OpenCADStudio {
     fn panel_tool(&self, alias: &str, draft: &ToolDraft) -> Tool {
         Tool {
             id: er::fresh_tool_id(self.cui.resolved(), alias, &draft.command),
-            title: draft.title.clone(),
-            help: draft.help.clone(),
-            command: draft.command.trim().to_string(),
-            small: Image::from_attr(&draft.small),
-            large: Image::from_attr(draft.large_or_small()),
-            ..Tool::default()
+            ..draft.tool()
         }
     }
 
-    /// Put `draft` into the picked panel or onto `target`: after an item,
-    /// at the end of a row, into a flyout's list.
     /// A control let go over a ribbon panel or one of its parts: after
     /// that part, or at the panel's end.
     pub(super) fn ribbon_drop_control(&mut self, kind: ControlKind, target: TreeTarget) {
@@ -132,19 +125,11 @@ impl OpenCADStudio {
         if matches!(part, Some(Part::Entry(..))) {
             return;
         }
-        if let Some(new) = self.edit_cui(|user, resolved| {
-            er::insert_item(
-                user,
-                resolved,
-                &alias,
-                part.as_ref(),
-                PanelItem::control(kind),
-            )
-        }) {
-            self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
-        }
+        self.insert_panel_item(alias, part.as_ref(), PanelItem::control(kind));
     }
 
+    /// Put `draft` into the picked panel or onto `target`: after an item,
+    /// at the end of a row, into a flyout's list.
     pub(super) fn ribbon_drop_tool(
         &mut self,
         draft: ToolDraft,
@@ -160,19 +145,7 @@ impl OpenCADStudio {
         // Onto an entry of a split button's list: after it.
         if let Some(Part::Entry(path, index, entry)) = &part {
             let (path, index, entry) = (path.clone(), *index, *entry);
-            if let Some(new) = self.edit_cui(|user, resolved| {
-                er::insert_entry(
-                    user,
-                    resolved,
-                    &alias,
-                    &path,
-                    index,
-                    Some(entry),
-                    SplitEntry::Tool(tool),
-                )
-            }) {
-                self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
-            }
+            self.insert_split_entry(alias, &path, index, Some(entry), SplitEntry::Tool(tool));
             return Task::none();
         }
         // Onto a split button: at the end of its list.
@@ -181,24 +154,11 @@ impl OpenCADStudio {
                 .cui
                 .resolved()
                 .ribbon_panel(&alias)
-                .and_then(|p| crate::ui::cui::ribbon::row_at(&p.rows, path))
-                .and_then(|row| row.items.get(*index))
+                .and_then(|p| p.item_at(path, *index))
                 .is_some_and(|item| matches!(item, PanelItem::Split(_)));
             if flyout {
                 let (path, index) = (path.clone(), *index);
-                if let Some(new) = self.edit_cui(|user, resolved| {
-                    er::insert_entry(
-                        user,
-                        resolved,
-                        &alias,
-                        &path,
-                        index,
-                        None,
-                        SplitEntry::Tool(tool),
-                    )
-                }) {
-                    self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
-                }
+                self.insert_split_entry(alias, &path, index, None, SplitEntry::Tool(tool));
                 return Task::none();
             }
         }
@@ -209,11 +169,7 @@ impl OpenCADStudio {
             _ => ButtonStyle::LargeVertical,
         };
         let item = PanelItem::Button { tool, style };
-        if let Some(new) = self
-            .edit_cui(|user, resolved| er::insert_item(user, resolved, &alias, part.as_ref(), item))
-        {
-            self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
-        }
+        self.insert_panel_item(alias, part.as_ref(), item);
         Task::none()
     }
 
@@ -288,8 +244,7 @@ impl OpenCADStudio {
                     .cui
                     .resolved()
                     .ribbon_panel(&from_alias)
-                    .and_then(|p| crate::ui::cui::ribbon::row_at(&p.rows, &path))
-                    .and_then(|row| row.items.get(index))
+                    .and_then(|p| p.item_at(&path, index))
                     .cloned()
                 else {
                     return;
@@ -357,15 +312,12 @@ impl OpenCADStudio {
                 }
                 Err(Msg::Node(node))
             }
-            Msg::AppendTool | Msg::AddCommand(_) => {
-                let command = match msg {
-                    Msg::AddCommand(command) => command,
-                    _ => self
-                        .cui_editor
-                        .as_ref()
-                        .map(|s| s.command_draft.clone())
-                        .unwrap_or_default(),
-                };
+            Msg::AppendTool => {
+                let command = self
+                    .cui_editor
+                    .as_ref()
+                    .map(|s| s.command_draft.clone())
+                    .unwrap_or_default();
                 let Some(target) = self.ribbon_pick() else {
                     return Ok(Task::none());
                 };
@@ -384,6 +336,33 @@ impl OpenCADStudio {
             Msg::Delete => Ok(self.ribbon_edit(RibbonEdit::Delete)),
             Msg::Move(up) => Ok(self.ribbon_edit(RibbonEdit::Move(up))),
             msg => Err(msg),
+        }
+    }
+
+    /// Put `item` into panel `alias` by `part` (see `insert_item`): picked.
+    fn insert_panel_item(&mut self, alias: String, part: Option<&Part>, item: PanelItem) {
+        let new =
+            self.edit_cui(|user, resolved| er::insert_item(user, resolved, &alias, part, item));
+        if let Some(new) = new {
+            self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
+        }
+    }
+
+    /// Put `entry` into the list of the split button that is item `index`
+    /// of row `path`, after entry `after` (else at its end): picked.
+    fn insert_split_entry(
+        &mut self,
+        alias: String,
+        path: &[usize],
+        index: usize,
+        after: Option<usize>,
+        entry: SplitEntry,
+    ) {
+        let new = self.edit_cui(|user, resolved| {
+            er::insert_entry(user, resolved, &alias, path, index, after, entry)
+        });
+        if let Some(new) = new {
+            self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
         }
     }
 
@@ -432,7 +411,6 @@ impl OpenCADStudio {
         }
     }
 
-    /// The tree's right-click menu and an open list close.
     /// A tool picked in the tool dialog opened by "Add … button…": after
     /// the picked part, as a button, a split button holding it, or a
     /// toggle button.
@@ -464,11 +442,7 @@ impl OpenCADStudio {
                 ..SplitDef::default()
             })
         };
-        if let Some(new) = self
-            .edit_cui(|user, resolved| er::insert_item(user, resolved, &alias, part.as_ref(), item))
-        {
-            self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
-        }
+        self.insert_panel_item(alias, part.as_ref(), item);
         Task::none()
     }
 
@@ -515,11 +489,7 @@ impl OpenCADStudio {
                     )
                 };
                 let made = self.edit_toolboxes(|files, resolved| {
-                    let file = files
-                        .partials
-                        .iter_mut()
-                        .find(|p| p.group.eq_ignore_ascii_case(&group))
-                        .ok_or(crate::ui::cui::edit::EditError::Missing)?;
+                    let file = files.partial(&group)?;
                     Ok(if tab {
                         er::new_tab(file, resolved, &title)
                     } else {
@@ -578,63 +548,26 @@ impl OpenCADStudio {
                 self.close_ribbon_menu();
                 if let Some(TreeTarget::PanelPart(alias, Part::Entry(path, index, entry))) = picked
                 {
-                    if let Some(new) = self.edit_cui(|user, resolved| {
-                        er::insert_entry(
-                            user,
-                            resolved,
-                            &alias,
-                            &path,
-                            index,
-                            Some(entry),
-                            SplitEntry::Separator,
-                        )
-                    }) {
-                        self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
-                    }
+                    self.insert_split_entry(
+                        alias,
+                        &path,
+                        index,
+                        Some(entry),
+                        SplitEntry::Separator,
+                    );
                 }
             }
-            RibbonEdit::NewSubPanel
-            | RibbonEdit::AddFlyout
-            | RibbonEdit::AddToggle
-            | RibbonEdit::AddControl
-            | RibbonEdit::AddSeparator => {
+            RibbonEdit::NewSubPanel | RibbonEdit::AddControl | RibbonEdit::AddSeparator => {
                 self.close_ribbon_menu();
-                let command = self
-                    .cui_editor
-                    .as_ref()
-                    .and_then(|s| s.command_pick.clone());
                 let Some((alias, part)) = picked_part(picked.as_ref()) else {
                     return;
                 };
                 let item = match edit {
                     RibbonEdit::NewSubPanel => PanelItem::sub(vec![PanelRow::default()]),
-                    RibbonEdit::AddFlyout => PanelItem::Split(SplitDef {
-                        id: er::fresh_tool_id(self.cui.resolved(), &alias, "split"),
-                        style: ButtonStyle::LargeVertical,
-                        ..SplitDef::default()
-                    }),
                     RibbonEdit::AddSeparator => PanelItem::Separator,
-                    RibbonEdit::AddToggle => {
-                        let Some(command) = command else {
-                            return;
-                        };
-                        PanelItem::Button {
-                            tool: Tool {
-                                id: er::fresh_tool_id(self.cui.resolved(), &alias, &command),
-                                cmd: command,
-                                toggle: Some(String::new()),
-                                ..Tool::default()
-                            },
-                            style: ButtonStyle::SmallWithText,
-                        }
-                    }
                     _ => PanelItem::control(ControlKind::Layer),
                 };
-                if let Some(new) = self.edit_cui(|user, resolved| {
-                    er::insert_item(user, resolved, &alias, part.as_ref(), item)
-                }) {
-                    self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
-                }
+                self.insert_panel_item(alias, part.as_ref(), item);
             }
             _ => {}
         }
@@ -692,8 +625,7 @@ impl OpenCADStudio {
                         .cui
                         .resolved()
                         .ribbon_panel(&alias)
-                        .and_then(|p| crate::ui::cui::ribbon::row_at(&p.rows, &path))
-                        .and_then(|row| row.items.get(index))
+                        .and_then(|p| p.item_at(&path, index))
                         .cloned()
                         .map(RibbonClip::Item),
                     _ => None,
@@ -741,7 +673,7 @@ impl OpenCADStudio {
     fn ribbon_delete(&mut self, picked: Option<TreeTarget>) {
         let others = self.other_cui_files();
         let others: Vec<&CuiFile> = others.iter().collect();
-        let done = match picked.clone() {
+        let done = match picked {
             Some(TreeTarget::TabRuleTab(key, index)) => self
                 .edit_cui(|user, resolved| {
                     let rule = crate::ui::cui::ribbon::ContextRule::from_key(&key);
@@ -796,11 +728,7 @@ impl OpenCADStudio {
             }
             (Some(RibbonClip::Item(item)), picked) => {
                 if let Some((alias, part)) = picked_part(picked.as_ref()) {
-                    if let Some(new) = self.edit_cui(|user, resolved| {
-                        er::insert_item(user, resolved, &alias, part.as_ref(), item)
-                    }) {
-                        self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
-                    }
+                    self.insert_panel_item(alias, part.as_ref(), item);
                 }
             }
             (None, _) => {}
@@ -861,9 +789,7 @@ impl OpenCADStudio {
             }
             RibbonEdit::Fold(key) => {
                 if let Some(state) = self.cui_editor.as_mut() {
-                    if !state.open_ribbon.remove(&key) {
-                        state.open_ribbon.insert(key);
-                    }
+                    super::cui_editor::toggle(&mut state.open_ribbon, key);
                 }
             }
             RibbonEdit::NewPanel
@@ -871,8 +797,6 @@ impl OpenCADStudio {
             | RibbonEdit::NewIn(..)
             | RibbonEdit::NewRow
             | RibbonEdit::NewSubPanel
-            | RibbonEdit::AddFlyout
-            | RibbonEdit::AddToggle
             | RibbonEdit::AddControl
             | RibbonEdit::AddSeparator => self.ribbon_add_edit(edit, picked),
             RibbonEdit::Delete
@@ -1617,8 +1541,7 @@ mod tests {
                 .expect("reads back");
             let kept = back
                 .ribbon_panel(&alias)
-                .and_then(|p| crate::ui::cui::ribbon::row_at(&p.rows, &path))
-                .and_then(|row| row.items.get(index))
+                .and_then(|p| p.item_at(&path, index))
                 .and_then(|item| match item {
                     PanelItem::Split(split) => split.image.clone(),
                     _ => None,
@@ -1629,8 +1552,8 @@ mod tests {
         }
     }
 
-    /// A toggle button for the command picked in the Command List, given
-    /// a state: the file keeps it, and the ribbon asks for its state.
+    /// A toggle button added with the tool dialog, given a state: the file
+    /// keeps it, and the ribbon asks for its state.
     #[test]
     fn a_toggle_button_is_added_with_its_state() {
         let _file = crate::app::update::customization_file_lock();
@@ -1643,11 +1566,17 @@ mod tests {
         let Some(TreeTarget::RibbonPanel(alias)) = pick(&app) else {
             panic!("the new panel is picked");
         };
-        let command = app.cui.resolved().commands[0].id.clone();
-        if let Some(state) = app.cui_editor.as_mut() {
-            state.command_pick = Some(command.clone());
-        }
-        ribbon(&mut app, RibbonEdit::AddToggle);
+        let circle = ToolDraft {
+            title: "Circle".into(),
+            command: "CIRCLE".into(),
+            ..ToolDraft::default()
+        };
+        let _ = app.with_cui_draft(|app| {
+            app.ribbon_add_tool(
+                circle,
+                crate::ui::window::cui_editor::ribbon::AddKind::Toggle,
+            )
+        });
         assert!(matches!(
             pick(&app),
             Some(TreeTarget::PanelPart(_, Part::Item(..)))

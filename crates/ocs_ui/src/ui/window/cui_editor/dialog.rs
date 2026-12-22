@@ -146,13 +146,13 @@ fn change_rows<'a>(
     }
 }
 
-/// "Manage your customizations…": the user's changes by category as a
-/// tree, each element with what changed inside it, each checked to keep or
-/// unchecked to put back on OK, the picked one's properties beside them.
 /// A value longer than this (in characters) shows on lines of its own in
 /// Manage's details.
 const LONG_VALUE: usize = 40;
 
+/// "Manage your customizations…": the user's changes by category as a
+/// tree, each element with what changed inside it, each checked to keep or
+/// unchecked to put back on OK, the picked one's properties beside them.
 fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     use iced::widget::{row, text};
     ctx.new_tree();
@@ -292,7 +292,6 @@ fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             ],
         )),
         MANAGE_W,
-        Some(msg(Msg::DialogGrab)),
     )
 }
 
@@ -307,21 +306,15 @@ const TOOL_W: f32 = 560.0;
 /// A picture's tile in the "Add tool" form.
 const TILE: f32 = 32.0;
 
-/// A field of the "Add tool" form, typed into for `field`; the code
-/// font for a command.
-/// A field of the new tool's form; `placeholder` shows greyed while empty.
+/// A field of the "Add tool" form, typed into for `field`, in the code font
+/// when `mono` (a command); `placeholder` shows greyed while empty.
 fn tool_input<'a>(
     value: &str,
     field: ToolField,
     mono: bool,
     placeholder: &str,
 ) -> Element<'a, Message> {
-    let input = text_input(placeholder, value)
-        .size(ui_text::UI)
-        .padding([5, 8])
-        .style(field_style)
-        .on_input(move |s| msg(Msg::DialogField(field, s)))
-        .on_submit(msg(Msg::DialogOk));
+    let input = input(placeholder, value, move |s| Msg::DialogField(field, s));
     if mono {
         input.font(iced::Font::MONOSPACE).into()
     } else {
@@ -330,13 +323,21 @@ fn tool_input<'a>(
 }
 
 fn field<'a>(value: &str, on_input: impl Fn(String) -> Msg + 'a) -> Element<'a, Message> {
-    text_input("", value)
+    input("", value, on_input).into()
+}
+
+/// A field of a dialog: Enter is its OK.
+fn input<'a>(
+    placeholder: &str,
+    value: &str,
+    on_input: impl Fn(String) -> Msg + 'a,
+) -> iced::widget::TextInput<'a, Message> {
+    text_input(placeholder, value)
         .on_input(move |s| msg(on_input(s)))
         .on_submit(msg(Msg::DialogOk))
         .size(ui_text::UI)
         .padding([5, 8])
         .style(field_style)
-        .into()
 }
 
 fn ok_cancel<'a>(ok: bool) -> Element<'a, Message> {
@@ -364,7 +365,7 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
             };
             popover(
                 heading,
-                close.clone(),
+                close,
                 kit::form::rows(vec![kit::form::row(label, field(title, Msg::DialogTitle))]),
                 Some(ok_cancel(!title.trim().is_empty())),
             )
@@ -376,7 +377,7 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
             ..
         } => tool_dialog(ctx, *create, picked.as_ref(), draft, None),
         Dialog::Manage => manage_dialog(ctx),
-        Dialog::ContextMenu(draft) => super::context_menu::view(ctx, draft),
+        Dialog::ContextMenu(draft) => super::context_menu::view(draft),
         Dialog::Picture(draft) => super::picture::view(draft),
         Dialog::NewTool {
             into,
@@ -391,7 +392,7 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
             kit::form::rows(vec![kit::form::hint(text.clone(), false)]),
             Some(look::footer(vec![look::btn(
                 crate::tr!("cui", "ok"),
-                close.clone(),
+                close,
             )])),
         ),
         Dialog::ConfirmToolbox(name) => confirm_dialog(
@@ -505,23 +506,12 @@ fn tool_dialog<'a>(
         tool_form(ctx, draft, into)
     } else {
         // The search as the box's top row, as in the Command List.
-        let rows = super::tools::pick_rows(ctx, picked, true);
-        let list = container(column![
-            pl::search_row(
-                &crate::tr!("cui", "search"),
-                &ctx.state.dialog_search,
-                |s| msg(Msg::DialogSearch(s)),
-                None,
-            ),
-            scrollable(column(rows))
-                .direction(iced::widget::scrollable::Direction::Vertical(pl::side_bar()))
-                .style(pl::scroll_style)
-                .height(Length::Fill),
-        ])
-        .height(Length::Fill)
-        .width(Length::Fill)
-        .padding(4)
-        .style(super::well_style);
+        let rows = super::tools::pick_rows(ctx, picked);
+        let list = look::search_list(
+            &ctx.state.dialog_search,
+            |s| msg(Msg::DialogSearch(s)),
+            scrollable(column(rows)),
+        );
         match picked {
             Some(tool) => column![list, look::tool_summary(tool)].spacing(10).into(),
             None => list.into(),
@@ -556,7 +546,6 @@ fn tool_dialog<'a>(
             look::btn(crate::tr!("cui", "cancel"), close),
         ])),
         TOOL_W,
-        Some(msg(Msg::DialogGrab)),
     )
 }
 
@@ -805,12 +794,5 @@ fn popover<'a>(
     body: impl Into<Element<'a, Message>>,
     footer: Option<Element<'a, Message>>,
 ) -> Element<'a, Message> {
-    look::popover(
-        title,
-        on_close,
-        body,
-        footer,
-        km::FORM_W,
-        Some(msg(Msg::DialogGrab)),
-    )
+    look::popover(title, on_close, body, footer, km::FORM_W)
 }

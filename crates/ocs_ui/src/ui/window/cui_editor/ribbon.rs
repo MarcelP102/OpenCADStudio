@@ -9,8 +9,7 @@ use iced::Element;
 use super::props::{prop_head, prop_head_edited, prop_note, prop_row, Prop};
 use super::{msg, Ctx, Msg, Node, TreeTarget};
 use crate::ui::cui::ribbon::{
-    row_at, ButtonStyle, ContextRule, PanelItem, PanelRow, Part, RibbonPanelDef, SplitEntry,
-    MY_TOOLS,
+    ButtonStyle, ContextRule, PanelItem, PanelRow, Part, RibbonPanelDef, SplitEntry, MY_TOOLS,
 };
 use crate::ui::cui::ControlKind;
 use crate::ui::kit::menu::Item;
@@ -30,7 +29,6 @@ pub enum RibbonEdit {
     NewIn(String, bool),
     NewRow,
     NewSubPanel,
-    AddFlyout,
     AddControl,
     Delete,
     /// A tab or panel of the files below the user's back as they have it.
@@ -53,8 +51,6 @@ pub enum RibbonEdit {
     LauncherKeyTip(String),
     /// The picked toggle button's state (DIESEL).
     State(String),
-    /// A toggle button for the command picked in the Command List.
-    AddToggle,
     /// "Add command/split/toggle button…": a tool picked in the tool
     /// dialog goes in after the picked part, as that kind of button.
     AddPick(AddKind),
@@ -249,13 +245,7 @@ fn item_icon<'a>(item: &PanelItem) -> Element<'a, Message> {
 /// Whether ribbon tab or panel `alias` (as resolved) comes from the
 /// partial file of `group`, or (`None`) from no partial file.
 fn from_group(ctx: &Ctx<'_>, alias: &str, group: Option<&str>) -> bool {
-    let owner = ctx.partials.iter().find(|g| {
-        let prefix = format!("{g}:");
-        alias
-            .get(..prefix.len())
-            .is_some_and(|start| start.eq_ignore_ascii_case(&prefix))
-    });
-    owner.map(String::as_str) == group
+    super::tools::owner(&ctx.partials, alias) == group
 }
 
 /// The panels in effect of `group` (see [`from_group`]).
@@ -735,7 +725,6 @@ fn style_select<'a>(current: ButtonStyle) -> Prop<'a> {
     )
 }
 
-/// The properties of a tool of a split button's list.
 /// A button's own label, then its command's properties, each taking
 /// effect on Enter.
 fn tool_props<'a>(ctx: &Ctx<'a>, tool: &crate::ui::cui::Tool) -> Vec<Prop<'a>> {
@@ -853,7 +842,7 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Prop<'a>> {
         } => {
             let kinds = ControlKind::ALL
                 .into_iter()
-                .filter(|k| !matches!(k, ControlKind::SwitchWindows | ControlKind::UserInterface))
+                .filter(|k| !k.qat_only())
                 .map(|k| (k, super::tree::control_name(k)))
                 .collect();
             let mut out = vec![
@@ -1083,18 +1072,15 @@ pub(super) fn props<'a>(ctx: &Ctx<'a>) -> Vec<Prop<'a>> {
                 Part::Slideout => out.push(prop_note(crate::tr!("cui", "slideout-hint"), false)),
                 Part::Row(_) => out.push(prop_note(crate::tr!("cui", "row-hint"), false)),
                 Part::Item(path, index) => {
-                    if let Some(item) =
-                        row_at(&panel.rows, path).and_then(|row| row.items.get(*index))
-                    {
+                    if let Some(item) = panel.item_at(path, *index) {
                         out.extend(item_props(ctx, item));
                     }
                 }
                 Part::Entry(path, index, entry) => {
-                    let entry =
-                        match row_at(&panel.rows, path).and_then(|row| row.items.get(*index)) {
-                            Some(PanelItem::Split(split)) => split.entries().get(*entry).cloned(),
-                            _ => None,
-                        };
+                    let entry = match panel.item_at(path, *index) {
+                        Some(PanelItem::Split(split)) => split.entries().get(*entry).cloned(),
+                        _ => None,
+                    };
                     match entry {
                         Some(SplitEntry::Tool(tool)) => out.extend(tool_props(ctx, &tool)),
                         Some(SplitEntry::Separator) => {

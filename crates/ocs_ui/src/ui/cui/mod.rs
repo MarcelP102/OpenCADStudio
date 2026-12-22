@@ -393,8 +393,6 @@ impl CuiFile {
         out
     }
 
-    /// The workspace used when none is current: the one marked default,
-    /// else the first.
     /// The workspace with ID `id`.
     pub fn workspace_by_id(&self, id: &str) -> Option<&Workspace> {
         self.workspaces
@@ -402,6 +400,8 @@ impl CuiFile {
             .find(|w| w.uid().eq_ignore_ascii_case(id))
     }
 
+    /// The workspace used when none is current: the one marked default,
+    /// else the first.
     pub fn default_workspace(&self) -> Option<&Workspace> {
         self.workspaces
             .iter()
@@ -739,6 +739,14 @@ impl ControlKind {
         )
     }
 
+    /// Whether the control belongs to the Quick Access Toolbar only.
+    pub fn qat_only(self) -> bool {
+        matches!(
+            self,
+            ControlKind::SwitchWindows | ControlKind::UserInterface
+        )
+    }
+
     pub fn from_key(key: &str) -> Option<ControlKind> {
         Self::ALL
             .into_iter()
@@ -949,14 +957,6 @@ impl Workspace {
         self.ribbon_tabs
             .as_ref()
             .is_none_or(|tabs| tabs.iter().any(|t| t.id.eq_ignore_ascii_case(alias)))
-    }
-
-    /// Whether the workspace shows ribbon tab `alias`.
-    pub fn shows_ribbon_tab(&self, alias: &str) -> bool {
-        self.ribbon_tabs.as_ref().is_none_or(|tabs| {
-            tabs.iter()
-                .any(|t| t.display && t.id.eq_ignore_ascii_case(alias))
-        })
     }
 
     /// The menus its menu bar shows, in order; `None` for all of them.

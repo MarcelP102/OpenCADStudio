@@ -52,16 +52,12 @@ pub fn list_kind(builtin: QatBuiltin) -> Option<ControlKind> {
         | QatBuiltin::Redo
         | QatBuiltin::SwitchWindows
         | QatBuiltin::UserInterface => None,
-        builtin => Some(control(builtin)),
+        builtin => Some(control_of(builtin)),
     }
 }
 
 /// The control `builtin` stands for.
 pub fn control_of(builtin: QatBuiltin) -> ControlKind {
-    control(builtin)
-}
-
-fn control(builtin: QatBuiltin) -> ControlKind {
     match builtin {
         QatBuiltin::Undo => ControlKind::UndoList,
         QatBuiltin::Redo => ControlKind::RedoList,
@@ -142,12 +138,7 @@ pub fn from_ribbon(items: &[QatItem]) -> QatDef {
                     .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
                     .collect();
                 let base = format!("qat.{}", base.trim_matches('-'));
-                let mut id = base.clone();
-                let mut n = 1;
-                while ids.contains(&id) {
-                    n += 1;
-                    id = format!("{base}-{n}");
-                }
+                let id = super::edit::unique(&base, |id| ids.iter().any(|known| known == id));
                 ids.push(id.clone());
                 ToolbarItem::Tool(Tool {
                     id,
@@ -156,7 +147,7 @@ pub fn from_ribbon(items: &[QatItem]) -> QatDef {
                     ..Tool::default()
                 })
             }
-            QatItem::Builtin(b) => ToolbarItem::Control(control(*b), None),
+            QatItem::Builtin(b) => ToolbarItem::Control(control_of(*b), None),
             QatItem::Separator => ToolbarItem::Separator,
         })
         .collect();
@@ -184,7 +175,7 @@ mod tests {
             // The text and block editor controls stay on their own tab.
             assert!(!(kind.ribbon_only() && shows(kind)), "{kind:?}");
             if let Some(b) = builtin(kind) {
-                assert_eq!(control(b), kind);
+                assert_eq!(control_of(b), kind);
                 items.push(QatItem::Builtin(b));
             }
         }

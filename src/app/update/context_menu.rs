@@ -352,7 +352,9 @@ impl OpenCADStudio {
             let task = self.open_customize_at(crate::ui::window::cui_editor::Node::ShortcutMenus);
             if let Some(state) = self.cui_editor.as_mut() {
                 state.menu = Some((alias.to_string(), Vec::new()));
-                state.open_menus.insert(format!("{alias}/"));
+                state
+                    .open_menus
+                    .insert(crate::ui::window::cui_editor::tree::menu_key(alias, &[]));
             }
             return task;
         }

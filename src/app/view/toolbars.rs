@@ -50,24 +50,7 @@ impl OpenCADStudio {
         }
         let controls =
             |kind, width, alias: &str, vertical| self.toolbar_control(kind, width, alias, vertical);
-        let ctx = Ctx {
-            cui: self.cui.resolved(),
-            layout: &layout,
-            size: self.toolbar_button_size(),
-            flyout_last: &self.prefs.flyout_last,
-            tint: self
-                .toolbars_ui
-                .gesture
-                .as_ref()
-                .and_then(|g| g.dock_side()),
-            controls: &controls,
-            held_rows: self
-                .toolbars_ui
-                .gesture
-                .as_ref()
-                .map_or([0; 4], |g| g.held_rows()),
-            busy_flyout: self.busy_flyout(),
-        };
+        let ctx = self.toolbar_ctx(&layout, &controls);
         // The bands run along the drawing area, inside the docked pallets;
         // the side bands between the top and bottom ones, as a drop
         // measures them.
@@ -95,6 +78,35 @@ impl OpenCADStudio {
             ],
             center,
         )
+    }
+
+    /// What the toolbar views read.
+    fn toolbar_ctx<'a, 'l>(
+        &'a self,
+        layout: &'l crate::ui::toolbars::ToolbarLayout,
+        controls: &'l crate::ui::toolbars::controls::ControlView<'a>,
+    ) -> Ctx<'a, 'l>
+    where
+        'a: 'l,
+    {
+        Ctx {
+            cui: self.cui.resolved(),
+            layout,
+            size: self.toolbar_button_size(),
+            flyout_last: &self.prefs.flyout_last,
+            tint: self
+                .toolbars_ui
+                .gesture
+                .as_ref()
+                .and_then(|g| g.dock_side()),
+            controls,
+            held_rows: self
+                .toolbars_ui
+                .gesture
+                .as_ref()
+                .map_or([0; 4], |g| g.held_rows()),
+            busy_flyout: self.busy_flyout(),
+        }
     }
 
     /// The flyout button held down, else the one whose list is open.
@@ -126,24 +138,7 @@ impl OpenCADStudio {
         let layout = self.toolbar_layout();
         let controls =
             |kind, width, alias: &str, vertical| self.toolbar_control(kind, width, alias, vertical);
-        let ctx = Ctx {
-            cui: self.cui.resolved(),
-            layout: &layout,
-            size: self.toolbar_button_size(),
-            flyout_last: &self.prefs.flyout_last,
-            tint: self
-                .toolbars_ui
-                .gesture
-                .as_ref()
-                .and_then(|g| g.dock_side()),
-            controls: &controls,
-            held_rows: self
-                .toolbars_ui
-                .gesture
-                .as_ref()
-                .map_or([0; 4], |g| g.held_rows()),
-            busy_flyout: self.busy_flyout(),
-        };
+        let ctx = self.toolbar_ctx(&layout, &controls);
         let window = iced::Rectangle::new(
             iced::Point::ORIGIN,
             iced::Size::new(self.win_size.0, self.win_size.1),

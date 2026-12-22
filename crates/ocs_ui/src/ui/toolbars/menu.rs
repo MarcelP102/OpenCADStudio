@@ -53,12 +53,6 @@ pub struct MenuState {
     pub lockui: i16,
 }
 
-/// The submenus, in the order the menu lists them (`ToolbarMenu::sub`).
-pub const SUB_PANELS: usize = 0;
-pub const SUB_TOOLBARS: usize = 1;
-pub const SUB_SIZE: usize = 2;
-pub const SUB_WORKSPACES: usize = 3;
-
 /// The first word of a toolbar's title: toolbars that share it are
 /// bundled under it.
 fn first_word(title: &str) -> String {
@@ -114,7 +108,7 @@ fn bundled(list: Vec<(String, String)>, toggle: &dyn Fn(String, String) -> Item)
 }
 
 /// The menu's items, on `toolbar` (`None`: an empty band); `open` holds the
-/// open submenus level by level (the first one of the `SUB_` indices), and
+/// open submenus level by level (from the menu's own rows), and
 /// no list is longer than `max_rows` (the rest goes under More).
 pub fn items(
     groups: Vec<(String, Vec<(String, String)>)>,
@@ -126,8 +120,7 @@ pub fn items(
 ) -> Vec<Item> {
     let msg = |m: Msg| Message::Toolbars(m);
     // Opened and shown by `wire` below.
-    let submenu =
-        |label: String, _index: usize, rows: Vec<Item>| Item::submenu(label, Message::Noop, rows);
+    let submenu = |label: String, rows: Vec<Item>| Item::submenu(label, Message::Noop, rows);
     let panels = state
         .panels
         .iter()
@@ -199,20 +192,12 @@ pub fn items(
         })
         .collect();
     // The lock shows as ticks in Lock toolbars, not as an icon here.
-    let toolbars_row = submenu(
-        crate::tr!("toolbar", "menu-toolbars"),
-        SUB_TOOLBARS,
-        toolbars,
-    );
+    let toolbars_row = submenu(crate::tr!("toolbar", "menu-toolbars"), toolbars);
     let items = vec![
-        submenu(crate::tr!("toolbar", "menu-panels"), SUB_PANELS, panels),
+        submenu(crate::tr!("toolbar", "menu-panels"), panels),
         toolbars_row,
-        submenu(crate::tr!("toolbar", "menu-size"), SUB_SIZE, sizes),
-        submenu(
-            crate::tr!("toolbar", "menu-workspaces"),
-            SUB_WORKSPACES,
-            workspaces,
-        ),
+        submenu(crate::tr!("toolbar", "menu-size"), sizes),
+        submenu(crate::tr!("toolbar", "menu-workspaces"), workspaces),
         Item::Separator,
         Item::new(
             crate::tr!("toolbar", "menu-menu-bar"),
@@ -255,7 +240,7 @@ pub fn popup<'a>(items: Vec<Item>, at: Point, area: Size) -> Element<'a, Message
     let y = at.y.min((area.height - height).max(0.0));
     let catcher = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
         .on_press(close.clone())
-        .on_right_press(close.clone());
+        .on_right_press(close);
     let room = area.height - y;
     // Coming onto another row closes the submenu open from its level,
     // not the menu.

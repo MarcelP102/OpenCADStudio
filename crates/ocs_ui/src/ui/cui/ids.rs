@@ -137,7 +137,7 @@ pub fn shortcut_menu_id(alias: &str) -> String {
 }
 
 /// `base`, or `base` + `sep` + `2`, `3`… whichever `taken` does not hold.
-fn numbered(base: &str, sep: &str, taken: impl Fn(&str) -> bool) -> String {
+pub(super) fn numbered(base: &str, sep: &str, taken: impl Fn(&str) -> bool) -> String {
     if !taken(base) {
         return base.to_string();
     }

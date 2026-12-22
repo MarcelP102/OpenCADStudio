@@ -412,10 +412,7 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Prop<'a>> {
         ToolbarItem::Control(kind, width) => {
             let kinds = ControlKind::ALL
                 .into_iter()
-                .filter(|k| {
-                    !k.ribbon_only()
-                        && !matches!(k, ControlKind::SwitchWindows | ControlKind::UserInterface)
-                })
+                .filter(|k| !k.ribbon_only() && !k.qat_only())
                 .map(|k| (k, super::tree::control_name(k)))
                 .collect();
             vec![
@@ -585,8 +582,6 @@ fn group_props<'a>(ctx: &Ctx<'a>) -> Vec<Prop<'a>> {
     ]
 }
 
-/// A row whose value is shown, not edited.
-/// The ID the file keeps an element by (`tbDraw`, `mnFile`), not edited.
 /// A whole right-click menu: its title, ID and the aliases it shows for,
 /// with "…" to change them.
 fn shortcut_menu_props<'a>(ctx: &Ctx<'a>, menu: &crate::ui::cui::Menu) -> Vec<Prop<'a>> {

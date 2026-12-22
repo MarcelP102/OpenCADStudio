@@ -98,10 +98,8 @@ impl OpenCADStudio {
         {
             draft.cui.set_main(main.clone());
         }
-        if let Err(error) = crate::ui::cui::store::save_main(main.as_ref()) {
-            self.command_line
-                .push_error(&crate::tr!("cui", "save-failed", error = error));
-        }
+        let saved = crate::ui::cui::store::save_main(main.as_ref());
+        self.note_cui_save(saved);
         let restored = main.is_none();
         self.cui.set_main(main);
         self.cui_changed();
@@ -123,10 +121,8 @@ impl OpenCADStudio {
         }
         self.cui.set_user(user);
         self.cui_changed();
-        if let Err(error) = crate::ui::cui::store::save_user(self.cui.user()) {
-            self.command_line
-                .push_error(&crate::tr!("cui", "save-failed", error = error));
-        }
+        let saved = crate::ui::cui::store::save_user(self.cui.user());
+        self.note_cui_save(saved);
     }
 
     /// Read the user's customization file and the partial files, reporting
@@ -290,10 +286,8 @@ impl OpenCADStudio {
             });
         }
         // They work this session even when the file cannot be written.
-        if let Err(error) = crate::ui::cui::store::save_user(&user) {
-            self.command_line
-                .push_error(&crate::tr!("cui", "save-failed", error = error));
-        }
+        let saved = crate::ui::cui::store::save_user(&user);
+        self.note_cui_save(saved);
         self.cui.set_user(user);
         self.save_config();
     }
@@ -347,10 +341,8 @@ impl OpenCADStudio {
         }
         let mut user = self.cui.user().clone();
         user.qat = Some(crate::ui::cui::qat::from_ribbon(&shown));
-        if let Err(error) = crate::ui::cui::store::save_user(&user) {
-            self.command_line
-                .push_error(&crate::tr!("cui", "save-failed", error = error));
-        }
+        let saved = crate::ui::cui::store::save_user(&user);
+        self.note_cui_save(saved);
         self.cui.set_user(user);
         let workspace = self.workspace_name();
         self.ribbon.menu_set = self

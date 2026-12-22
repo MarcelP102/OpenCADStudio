@@ -123,6 +123,33 @@ impl<'a> Widget<Message, Theme, Renderer> for RedrawThrough<'a> {
     }
 }
 
+/// Run `update` with a shell of its own and take all it asks for but the
+/// capture, which would keep the event from the widgets below. True when
+/// the layout must be made again.
+pub(super) fn pass(
+    shell: &mut Shell<'_, Message>,
+    update: impl FnOnce(&mut Shell<'_, Message>),
+) -> bool {
+    let mut messages = Vec::new();
+    let mut local = shell.local(&mut messages);
+    update(&mut local);
+    let invalid = local.is_layout_invalid();
+    if let Some(diff) = invalid {
+        shell.invalidate_layout_with(diff);
+    }
+    if local.are_widgets_invalid() {
+        shell.invalidate_widgets();
+    }
+    shell.request_redraw_at(local.redraw_request());
+    shell.input_method_mut().merge(local.input_method());
+    shell.clipboard_mut().merge(local.clipboard_mut());
+    drop(local);
+    for message in messages {
+        shell.publish(message);
+    }
+    invalid.is_some()
+}
+
 /// The content's overlay, unchanged but for the redraw event.
 struct Through<'a> {
     inner: overlay::Element<'a, Message, Theme, Renderer>,
@@ -168,24 +195,11 @@ impl<'a> overlay::Overlay<Message, Theme, Renderer> for Through<'a> {
         }
         // Everything the overlay asks for goes through except the capture,
         // so the widgets under it see the redraw too.
-        let mut messages = Vec::new();
-        let mut local = shell.local(&mut messages);
-        self.inner
-            .as_overlay_mut()
-            .update(event, layout, cursor, renderer, &mut local);
-        if let Some(diff) = local.is_layout_invalid() {
-            shell.invalidate_layout_with(diff);
-        }
-        if local.are_widgets_invalid() {
-            shell.invalidate_widgets();
-        }
-        shell.request_redraw_at(local.redraw_request());
-        shell.input_method_mut().merge(local.input_method());
-        shell.clipboard_mut().merge(local.clipboard_mut());
-        drop(local);
-        for message in messages {
-            shell.publish(message);
-        }
+        pass(shell, |local| {
+            self.inner
+                .as_overlay_mut()
+                .update(event, layout, cursor, renderer, local)
+        });
     }
 
     fn mouse_interaction(

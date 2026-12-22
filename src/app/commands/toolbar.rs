@@ -7,24 +7,25 @@ use crate::app::OpenCADStudio;
 use crate::ui::cui;
 use crate::ui::message::Message;
 
-/// A CUILOAD reader: the file's customization, or why it cannot be read.
-pub(in crate::app) fn read_partial(path: &str) -> Result<cui::CuiFile, String> {
+/// The bytes of a customization file on disk, one too large refused unread.
+fn read_bytes(path: &str) -> Result<Vec<u8>, String> {
     let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     if size > cui::store::MAX_PARTIAL_BYTES as u64 {
         return Err(crate::tr!("cui", "too-large"));
     }
-    parse_partial(std::fs::read(path).map_err(|e| e.to_string())?)
+    std::fs::read(path).map_err(|e| e.to_string())
+}
+
+/// A CUILOAD reader: the file's customization, or why it cannot be read.
+pub(in crate::app) fn read_partial(path: &str) -> Result<cui::CuiFile, String> {
+    parse_partial(read_bytes(path)?)
 }
 
 /// A customization file read from disk: what it holds, or why it cannot be
 /// read.
 #[cfg(not(target_arch = "wasm32"))]
 pub(in crate::app) fn read_cui(path: &str) -> Result<cui::CuiFile, String> {
-    let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
-    if size > cui::store::MAX_PARTIAL_BYTES as u64 {
-        return Err(crate::tr!("cui", "too-large"));
-    }
-    parse_cui(std::fs::read(path).map_err(|e| e.to_string())?)
+    parse_cui(read_bytes(path)?)
 }
 
 /// A customization file from its bytes: a file read from disk, or one
@@ -76,10 +77,8 @@ impl OpenCADStudio {
                 let group = file.group.clone();
                 self.cui.load_partial(file);
                 self.cui_changed();
-                if let Err(error) = cui::store::save_partials(self.cui.partials()) {
-                    self.command_line
-                        .push_error(&crate::tr!("cui", "save-failed", error = error));
-                }
+                let saved = cui::store::save_partials(self.cui.partials());
+                self.note_cui_save(saved);
                 self.command_line.push_output(&crate::tr!(
                     "cui",
                     "loaded",
@@ -170,10 +169,8 @@ fn start_cuiunload(
     }
     if app.cui.unload_partial(&group) {
         app.cui_changed();
-        if let Err(error) = cui::store::save_partials(app.cui.partials()) {
-            app.command_line
-                .push_error(&crate::tr!("cui", "save-failed", error = error));
-        }
+        let saved = cui::store::save_partials(app.cui.partials());
+        app.note_cui_save(saved);
         app.command_line
             .push_output(&crate::tr!("cui", "unloaded", group = group));
     } else {

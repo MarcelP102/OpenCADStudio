@@ -175,6 +175,16 @@ fn names_of(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// Says which workspace is current, and `names`.
+pub(super) fn list_workspaces(app: &mut OpenCADStudio, names: &[String]) {
+    app.command_line.push_output(&crate::tr!(
+        "toolbar",
+        "workspace-list",
+        current = crate::ui::cui::workspace_title(&app.workspace_name()),
+        names = names.join(", ")
+    ));
+}
+
 /// `WORKSPACE <option> <names>`, as the prompt sends it or as typed.
 fn start_workspace_args(
     app: &mut OpenCADStudio,
@@ -195,12 +205,7 @@ fn start_workspace_args(
                 .filter(|w| !w.is_separator())
                 .map(|w| w.title)
                 .collect();
-            app.command_line.push_output(&crate::tr!(
-                "toolbar",
-                "workspace-list",
-                current = crate::ui::cui::workspace_title(&app.workspace_name()),
-                names = names.join(", ")
-            ));
+            list_workspaces(app, &names);
             Some(Task::none())
         }
         Some("SE") => super::display::start_wssettings(app, "WSSETTINGS", i),

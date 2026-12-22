@@ -75,23 +75,18 @@ pub(super) fn button_if<'a>(
 }
 
 /// A dialog `width` wide: its title with a close button (a press on the
-/// title sends `grab`, so it moves), its body, then the footer.
+/// title moves it), its body, then the footer.
 pub(super) fn popover<'a>(
     title: impl Into<String>,
     on_close: Message,
     body: impl Into<Element<'a, Message>>,
     footer: Option<Element<'a, Message>>,
     width: f32,
-    grab: Option<Message>,
 ) -> Element<'a, Message> {
     let title = text(title.into()).size(16).width(Length::Fill);
-    let title: Element<'a, Message> = match grab {
-        Some(grab) => mouse_area(container(title).width(Length::Fill))
-            .on_press(grab)
-            .interaction(iced::mouse::Interaction::Grab)
-            .into(),
-        None => title.into(),
-    };
+    let title = mouse_area(container(title).width(Length::Fill))
+        .on_press(super::msg(super::Msg::DialogGrab))
+        .interaction(iced::mouse::Interaction::Grab);
     let head = row![
         title,
         pl::icon_button(pl::art::CLOSE, crate::tr!("cui", "cancel"), Some(on_close)),
@@ -166,4 +161,23 @@ pub(super) fn tool_summary<'a>(tool: &super::ToolDraft) -> Element<'a, Message> 
         .width(Length::Fill)
         .style(pl::card_style)
         .into()
+}
+
+/// A box with the search as its top row, as the Command List has, over
+/// `list`, which scrolls.
+pub(super) fn search_list<'a>(
+    value: &str,
+    on: impl Fn(String) -> Message + 'a,
+    list: iced::widget::Scrollable<'a, Message>,
+) -> iced::widget::Container<'a, Message> {
+    container(column![
+        pl::search_row(&crate::tr!("cui", "search"), value, on, None),
+        list.direction(iced::widget::scrollable::Direction::Vertical(pl::side_bar()))
+            .style(pl::scroll_style)
+            .height(Length::Fill),
+    ])
+    .height(Length::Fill)
+    .width(Length::Fill)
+    .padding(4)
+    .style(pl::well_style)
 }

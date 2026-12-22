@@ -151,7 +151,7 @@ impl OpenCADStudio {
         }
         if hidden_changed {
             self.lifecycle.ribbon_hidden_synced = Some((name.clone(), hidden.clone()));
-            let mut changed = workspace.clone();
+            let mut changed = workspace;
             self.set_ribbon_hidden(&mut changed, &hidden.0, &hidden.1);
             let _ =
                 crate::ui::cui::edit::edit_workspace(&mut user, resolved, &name, |w| *w = changed);

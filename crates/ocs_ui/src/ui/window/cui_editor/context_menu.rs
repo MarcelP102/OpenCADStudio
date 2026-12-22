@@ -11,7 +11,7 @@ use iced::widget::{column, scrollable, text_input};
 use iced::{Element, Length};
 
 use super::look;
-use super::{msg, Ctx, Msg};
+use super::{msg, Msg};
 use crate::ui::cui::shortcut::{self, object_alias, OBJECT_KINDS};
 use crate::ui::kit;
 use crate::ui::message::Message;
@@ -235,8 +235,7 @@ fn edit(e: CtxEdit) -> Message {
 
 /// The window: the list of aliases and its buttons, or the step that adds
 /// some.
-pub fn view<'a>(ctx: &Ctx<'a>, draft: &CtxDraft) -> Element<'a, Message> {
-    let _ = ctx;
+pub fn view<'a>(draft: &CtxDraft) -> Element<'a, Message> {
     match &draft.add {
         Some(add) => add_view(add),
         None => main_view(draft),
@@ -341,7 +340,6 @@ fn main_view<'a>(draft: &CtxDraft) -> Element<'a, Message> {
             look::btn(crate::tr!("cui", "cancel"), msg(Msg::Dialog(None))),
         ])),
         km::FORM_W,
-        Some(msg(Msg::DialogGrab)),
     )
 }
 
@@ -423,7 +421,6 @@ fn add_view<'a>(add: &CtxAdd) -> Element<'a, Message> {
             look::btn(crate::tr!("cui", "cancel"), edit(CtxEdit::AddBack)),
         ])),
         km::FORM_W,
-        Some(msg(Msg::DialogGrab)),
     )
 }
 

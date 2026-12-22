@@ -196,6 +196,13 @@ fn edit_list<T>(
     Ok(out)
 }
 
+/// Whether a workspace of `file` has the ID `id`.
+fn has_id(file: &CuiFile, id: &str) -> bool {
+    file.workspaces
+        .iter()
+        .any(|w| w.uid().eq_ignore_ascii_case(id))
+}
+
 /// A name no workspace has yet, from `base`.
 pub fn free_name(resolved: &CuiFile, base: &str) -> String {
     unique(base.trim(), |name| resolved.workspace(name).is_some())
@@ -205,12 +212,7 @@ pub fn free_name(resolved: &CuiFile, base: &str) -> String {
 /// and ribbon tabs (all of them when it lists none), `panels` left as they
 /// are, and nothing run on a switch.
 pub fn new_workspace(resolved: &CuiFile, name: &str, panels: Vec<WsPanel>) -> Workspace {
-    let id = new_workspace_id(name, |id| {
-        resolved
-            .workspaces
-            .iter()
-            .any(|w| w.uid().eq_ignore_ascii_case(id))
-    });
+    let id = new_workspace_id(name, |id| has_id(resolved, id));
     let base = resolved.default_workspace();
     let menus = match base.and_then(|w| w.menus.clone()) {
         Some(menus) => menus,
@@ -264,12 +266,7 @@ pub fn copy_workspace(
 ) -> Result<usize, EditError> {
     let from = resolved.workspace(name).ok_or(EditError::Missing)?;
     let title = free_name(resolved, &format!("{} copy", from.name));
-    let id = new_workspace_id(&title, |id| {
-        resolved
-            .workspaces
-            .iter()
-            .any(|w| w.uid().eq_ignore_ascii_case(id))
-    });
+    let id = new_workspace_id(&title, |id| has_id(resolved, id));
     let copy = Workspace {
         name: title,
         id,
@@ -646,11 +643,7 @@ pub fn command_for(user: &mut CuiFile, resolved: &CuiFile, tool: &Tool) -> Strin
         }
     }
     let id = command::id_for(macro_, |id| {
-        resolved
-            .commands
-            .iter()
-            .any(|c| c.id.eq_ignore_ascii_case(id))
-            || user.commands.iter().any(|c| c.id.eq_ignore_ascii_case(id))
+        resolved.command(id).is_some() || user.command(id).is_some()
     });
     user.commands.push(CommandDef::of(tool, id.clone()));
     id
@@ -678,11 +671,6 @@ pub fn import_workspaces(
         };
         let mut workspace = source.clone();
         workspace.default = false;
-        let taken = |work: &CuiFile, id: &str| {
-            work.workspaces
-                .iter()
-                .any(|w| w.uid().eq_ignore_ascii_case(id))
-        };
         match work.workspace(&workspace.name).cloned() {
             Some(old) if replace => {
                 workspace.name = old.name.clone();
@@ -695,10 +683,10 @@ pub fn import_workspaces(
             }
             Some(_) => {
                 workspace.name = free_name(&work, &workspace.name);
-                workspace.id = new_workspace_id(&workspace.name, |id| taken(&work, id));
+                workspace.id = new_workspace_id(&workspace.name, |id| has_id(&work, id));
             }
-            None if workspace.id.is_empty() || taken(&work, &workspace.id) => {
-                workspace.id = new_workspace_id(&workspace.name, |id| taken(&work, id));
+            None if workspace.id.is_empty() || has_id(&work, &workspace.id) => {
+                workspace.id = new_workspace_id(&workspace.name, |id| has_id(&work, id));
             }
             None => {}
         }
@@ -738,7 +726,7 @@ pub fn import_workspaces(
         }
         copied.workspaces.push(workspace.clone());
         work.workspaces.push(workspace.clone());
-        added.push(workspace.name.clone());
+        added.push(workspace.name);
     }
     if added.is_empty() {
         return Ok(added);
@@ -822,15 +810,14 @@ pub fn panels_of(workspace: &Workspace) -> Vec<WsPanel> {
 /// Entry `index` of the Panels list of `workspace`, made one of its own
 /// entries first when it is one it leaves as it is.
 pub fn panel_mut(workspace: &mut Workspace, index: usize) -> Option<&mut WsPanel> {
-    let id = panels_of(workspace).get(index)?.id.clone();
+    let panel = panels_of(workspace).into_iter().nth(index)?;
     let at = match workspace
         .panels
         .iter()
-        .position(|p| p.id.eq_ignore_ascii_case(&id))
+        .position(|p| p.id.eq_ignore_ascii_case(&panel.id))
     {
         Some(at) => at,
         None => {
-            let panel = panels_of(workspace).get(index)?.clone();
             workspace.panels.push(panel);
             workspace.panels.len() - 1
         }

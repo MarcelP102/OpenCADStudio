@@ -3,7 +3,7 @@
 //! a partial file's) is copied into the user's file whole the first time
 //! it is edited, and changed there.
 
-use super::edit::{alias_for, unique, EditError};
+use super::edit::{alias_for, step, unique, EditError};
 use super::ids::{new_id, IdKind};
 use super::ribbon::{
     items_deep, row_at, row_at_mut, rows_of_mut, ButtonStyle, PanelItem, PanelRow, Part,
@@ -349,6 +349,25 @@ fn place_for(panel: &mut RibbonPanelDef, part: Option<&Part>) -> (RowPath, usize
     }
 }
 
+/// The slideout line after a row came in at `index`: one put above it
+/// moves it down.
+fn row_added(panel: &mut RibbonPanelDef, index: usize) {
+    if let Some(from) = &mut panel.slideout_from {
+        if index < *from {
+            *from += 1;
+        }
+    }
+}
+
+/// The slideout line after row `index` went.
+fn row_removed(panel: &mut RibbonPanelDef, index: usize) {
+    if let Some(from) = &mut panel.slideout_from {
+        if index < *from {
+            *from -= 1;
+        }
+    }
+}
+
 /// The end of the last row always shown, made when there is none.
 fn last_row(panel: &mut RibbonPanelDef) -> (RowPath, usize) {
     let main = panel.main_rows().len();
@@ -380,8 +399,7 @@ pub fn insert_item(
     Ok(Part::Item(path, at))
 }
 
-/// A button running `command`, Large with text when it is the first of
-/// its row, else Small with text.
+/// A button running `command`, Large with text.
 pub fn new_button(resolved: &CuiFile, alias: &str, title: &str, command: &str) -> PanelItem {
     PanelItem::Button {
         tool: Tool {
@@ -428,11 +446,7 @@ pub fn new_row(
     let at = (index + 1).min(rows.len());
     rows.insert(at, PanelRow::default());
     if top {
-        if let Some(from) = &mut panel.slideout_from {
-            if index < *from {
-                *from += 1;
-            }
-        }
+        row_added(panel, index);
     }
     let mut new_path = path;
     if let Some(last) = new_path.last_mut() {
@@ -454,11 +468,7 @@ pub fn insert_row(
     let index = index.min(rows.len());
     rows.insert(index, PanelRow::default());
     if path.len() == 1 {
-        if let Some(from) = &mut panel.slideout_from {
-            if index < *from {
-                *from += 1;
-            }
-        }
+        row_added(panel, index);
     }
     Ok(Part::Row(path.to_vec()))
 }
@@ -500,11 +510,7 @@ pub fn delete_part(
             }
             rows.remove(index);
             if top {
-                if let Some(from) = &mut panel.slideout_from {
-                    if index < *from {
-                        *from -= 1;
-                    }
-                }
+                row_removed(panel, index);
             }
         }
     }
@@ -525,12 +531,7 @@ pub fn move_part(
     match part {
         Part::Item(path, index) => {
             let row = row_at_mut(&mut panel.rows, path).ok_or(EditError::Missing)?;
-            let to = if up {
-                index.checked_sub(1)
-            } else {
-                Some(index + 1).filter(|to| *to < row.items.len())
-            };
-            let to = to.ok_or(EditError::Missing)?;
+            let to = step(*index, up, row.items.len()).ok_or(EditError::Missing)?;
             row.items.swap(*index, to);
             Ok(Part::Item(path.clone(), to))
         }
@@ -550,23 +551,13 @@ pub fn move_part(
                     return Ok(part.clone());
                 }
             }
-            let to = if up {
-                index.checked_sub(1)
-            } else {
-                Some(index + 1).filter(|to| *to < panel.rows.len())
-            };
-            let to = to.ok_or(EditError::Missing)?;
+            let to = step(index, up, panel.rows.len()).ok_or(EditError::Missing)?;
             panel.rows.swap(index, to);
             Ok(Part::Row(vec![to]))
         }
         Part::Row(path) => {
             let (rows, index) = rows_of_mut(&mut panel.rows, path).ok_or(EditError::Missing)?;
-            let to = if up {
-                index.checked_sub(1)
-            } else {
-                Some(index + 1).filter(|to| *to < rows.len())
-            };
-            let to = to.ok_or(EditError::Missing)?;
+            let to = step(index, up, rows.len()).ok_or(EditError::Missing)?;
             rows.swap(index, to);
             let mut new_path = path.clone();
             if let Some(last) = new_path.last_mut() {
@@ -576,11 +567,7 @@ pub fn move_part(
         }
         Part::Entry(path, index, entry) => {
             let to = split_mut(panel, path, *index)?.with_entries(|entries| {
-                let to = if up {
-                    entry.checked_sub(1)
-                } else {
-                    Some(entry + 1).filter(|to| *to < entries.len())
-                }?;
+                let to = step(*entry, up, entries.len())?;
                 entries.swap(*entry, to);
                 Some(to)
             });
@@ -758,11 +745,7 @@ pub fn move_row(
         }
         let row = rows.remove(index);
         if from.len() == 1 {
-            if let Some(line) = &mut panel.slideout_from {
-                if index < *line {
-                    *line -= 1;
-                }
-            }
+            row_removed(panel, index);
         }
         row
     };
@@ -785,11 +768,7 @@ pub fn move_row(
             let index = index.min(rows.len());
             rows.insert(index, row);
             if path.len() == 1 {
-                if let Some(line) = &mut panel.slideout_from {
-                    if index < *line {
-                        *line += 1;
-                    }
-                }
+                row_added(panel, index);
             }
             let mut path = path.clone();
             if let Some(last) = path.last_mut() {

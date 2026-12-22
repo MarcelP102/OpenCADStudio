@@ -40,10 +40,7 @@ pub fn control_len(kind: ControlKind, width: Option<u16>, size: ButtonSize, vert
         return tm::button(size);
     }
     // The toolbar's own controls belong to the Quick Access Toolbar.
-    if matches!(
-        kind,
-        ControlKind::SwitchWindows | ControlKind::UserInterface
-    ) {
+    if kind.qat_only() {
         return 0.0;
     }
     if let Some(width) = width {
@@ -53,8 +50,6 @@ pub fn control_len(kind: ControlKind, width: Option<u16>, size: ButtonSize, vert
         ControlKind::Layer => tm::LAYER_CONTROL_W,
         // The history lists are split buttons.
         ControlKind::UndoList | ControlKind::RedoList => tm::HISTORY_CONTROL_W,
-        // The toolbar's own controls belong to the Quick Access Toolbar.
-        ControlKind::SwitchWindows | ControlKind::UserInterface => 0.0,
         _ => tm::CONTROL_W,
     }
 }

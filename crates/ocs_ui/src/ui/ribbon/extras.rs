@@ -7,7 +7,7 @@
 pub use crate::modules::panel_extras::*;
 
 /// Every shipped panel's extras, in tab order.
-fn shipped() -> impl Iterator<Item = &'static PanelExtras> {
+pub fn all() -> impl Iterator<Item = &'static PanelExtras> {
     super::native::shipped()
         .iter()
         .filter(|panel| panel.on_shipped_tab)
@@ -16,12 +16,7 @@ fn shipped() -> impl Iterator<Item = &'static PanelExtras> {
 
 /// The extras of the panel `key` (`module/title`), if it has any.
 pub fn for_panel(key: &str) -> Option<&'static PanelExtras> {
-    shipped().find(|extras| extras.key == key)
-}
-
-/// Every panel's extras.
-pub fn all() -> impl Iterator<Item = &'static PanelExtras> {
-    shipped()
+    all().find(|extras| extras.key == key)
 }
 
 #[cfg(test)]

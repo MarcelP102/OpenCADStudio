@@ -757,14 +757,23 @@ fn workspace_props<'a>(
 /// The list an entry is picked from: every menu, toolbar or tab by its
 /// title, giving the ID it is kept by; the current one first, by its ID,
 /// when the file lacks it.
-fn pick_select<'a>(current: &str, options: Vec<(String, String)>) -> Element<'a, Message> {
-    let mut options = options;
+fn pick_select<'a>(current: &str, mut options: Vec<(String, String)>) -> Element<'a, Message> {
     if !options
         .iter()
         .any(|(id, _)| id.eq_ignore_ascii_case(current))
     {
         options.insert(0, (current.to_string(), current.to_string()));
     }
+    id_select(current, options, WsEdit::RefId)
+}
+
+/// A list of `options` (ID and label) with `current` picked, the first
+/// when it is not among them; `on` takes the ID picked.
+fn id_select<'a>(
+    current: &str,
+    options: Vec<(String, String)>,
+    on: impl Fn(String) -> WsEdit + 'a,
+) -> Element<'a, Message> {
     let at = options
         .iter()
         .position(|(id, _)| id.eq_ignore_ascii_case(current))
@@ -776,7 +785,7 @@ fn pick_select<'a>(current: &str, options: Vec<(String, String)>) -> Element<'a,
         .map(|(i, (_, label))| (i, label))
         .collect();
     select(at, labeled, move |i| {
-        WsEdit::RefId(ids.get(i).cloned().unwrap_or_default())
+        on(ids.get(i).cloned().unwrap_or_default())
     })
 }
 
@@ -937,16 +946,6 @@ fn side_props<'a>(workspace: &Workspace, side: PaletteSide) -> Vec<Prop<'a>> {
         .map(|p| (p.id.clone(), panel_label(p).0))
         .collect();
     palettes.sort_by_key(|(_, label)| label.to_lowercase());
-    let at = palettes
-        .iter()
-        .position(|(id, _)| id.eq_ignore_ascii_case(&active))
-        .unwrap_or(0);
-    let ids: Vec<String> = palettes.iter().map(|(id, _)| id.clone()).collect();
-    let labeled = palettes
-        .into_iter()
-        .enumerate()
-        .map(|(i, (_, label))| (i, label))
-        .collect();
     let folds = vec![
         (SideFold::Open, crate::tr!("cui", "ws-fold-open")),
         (SideFold::Folded, crate::tr!("cui", "ws-fold-folded")),
@@ -957,9 +956,7 @@ fn side_props<'a>(workspace: &Workspace, side: PaletteSide) -> Vec<Prop<'a>> {
         grey(crate::tr!("cui", "ws-prop-id"), stack),
         prop_row(
             crate::tr!("cui", "ws-side-front"),
-            select(at, labeled, move |i| {
-                WsEdit::SideFront(ids.get(i).cloned().unwrap_or_default())
-            }),
+            id_select(&active, palettes, WsEdit::SideFront),
         ),
         prop_row(
             crate::tr!("cui", "ws-side-fold"),

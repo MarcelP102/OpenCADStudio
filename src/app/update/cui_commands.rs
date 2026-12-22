@@ -8,7 +8,7 @@ use crate::app::OpenCADStudio;
 use crate::ui::cui::command::CommandDef;
 use crate::ui::cui::edit::{self, EditError};
 use crate::ui::cui::edit_command;
-use crate::ui::cui::ribbon::{row_at, PanelItem, Part, SplitEntry};
+use crate::ui::cui::ribbon::{PanelItem, Part, SplitEntry};
 use crate::ui::cui::{Image, Tool, ToolbarItem};
 use crate::ui::message::Message;
 use crate::ui::window::cui_editor::{Dialog, Msg, Node, TreeTarget};
@@ -195,15 +195,13 @@ impl OpenCADStudio {
             Node::Qat => tool(resolved.qat.as_ref()?.items.get(state.qat_item?)?),
             Node::RibbonTabs | Node::RibbonPanels => match self.ribbon_pick()? {
                 TreeTarget::PanelPart(alias, Part::Item(path, index)) => {
-                    let panel = resolved.ribbon_panel(&alias)?;
-                    match row_at(&panel.rows, &path)?.items.get(index)? {
+                    match resolved.ribbon_panel(&alias)?.item_at(&path, index)? {
                         PanelItem::Button { tool, .. } => Some(tool.clone()),
                         _ => None,
                     }
                 }
                 TreeTarget::PanelPart(alias, Part::Entry(path, index, entry)) => {
-                    let panel = resolved.ribbon_panel(&alias)?;
-                    match row_at(&panel.rows, &path)?.items.get(index)? {
+                    match resolved.ribbon_panel(&alias)?.item_at(&path, index)? {
                         PanelItem::Split(split) => match split.entries().get(entry)? {
                             SplitEntry::Tool(tool) => Some(tool.clone()),
                             SplitEntry::Separator => None,
@@ -266,11 +264,7 @@ impl OpenCADStudio {
                 if let ToolbarItem::Tool(tool) = &mut item {
                     change(tool);
                 }
-                self.edit_cui(|user, resolved| {
-                    edit::delete_qat(user, resolved, index)?;
-                    edit::insert_qat(user, resolved, index.checked_sub(1), item);
-                    Ok(())
-                });
+                self.edit_cui(|user, resolved| edit::replace_qat(user, resolved, index, item));
             }
             Node::RibbonTabs | Node::RibbonPanels => self.edit_picked_tool(change, None),
             Node::Workspaces | Node::Keyboard | Node::Aliases => {}
@@ -305,11 +299,7 @@ impl OpenCADStudio {
                 .map(|()| key.clone()),
             None => self.edit_toolboxes(|files, resolved| {
                 let file = match &draft.file {
-                    Some(group) => files
-                        .partials
-                        .iter_mut()
-                        .find(|p| p.group.eq_ignore_ascii_case(group))
-                        .ok_or(EditError::Missing)?,
+                    Some(group) => files.partial(group)?,
                     None => files.user,
                 };
                 edit::append_context_menu(file, resolved, &draft.title, draft.shown())

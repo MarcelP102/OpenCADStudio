@@ -10,7 +10,6 @@
 //! keep them in the user's customization file; Cancel, ✕ or Esc with
 //! changes not applied asks whether to apply them first.
 
-pub mod commands;
 pub mod context_menu;
 mod dialog;
 mod layout;
@@ -295,6 +294,19 @@ impl ToolDraft {
         }
     }
 
+    /// The tool it makes, without an id.
+    pub fn tool(&self) -> crate::ui::cui::Tool {
+        use crate::ui::cui::{Image, Tool};
+        Tool {
+            title: self.title.clone(),
+            help: self.help.clone(),
+            command: self.command.trim().to_string(),
+            small: Image::from_attr(&self.small),
+            large: Image::from_attr(self.large_or_small()),
+            ..Tool::default()
+        }
+    }
+
     /// The large picture as typed: the small one unless it has its own.
     pub fn large_or_small(&self) -> &str {
         if self.large.trim().is_empty() {
@@ -533,9 +545,8 @@ pub struct State {
     pub error: Option<String>,
     /// The open list (position, control kind, flyout target, File menu).
     pub list: Option<&'static str>,
-    /// The command search, and the match F3 is on.
+    /// The command search.
     pub search: String,
-    pub hit: usize,
     /// The search in a dialog's list of tools (Add tool), apart from the
     /// window's.
     pub dialog_search: String,
@@ -694,11 +705,7 @@ pub enum Msg {
     SelectToolbar(String),
     SelectItem(String, usize),
     Fold(String),
-    /// The title a new toolbar gets, as typed.
-    ToolbarDraft(String),
     AppendToolbar,
-    /// The command a new tool runs, as typed.
-    CommandDraft(String),
     AppendTool,
     AppendFlyout,
     AppendControl,
@@ -750,7 +757,6 @@ pub enum Msg {
     DeleteTool(String),
     /// The answer to a delete question: yes or no.
     DeleteAnswer(bool),
-    /// A right-click menu of the user's for objects of a kind (its key).
     /// An edit of "Append context menu…" / "Edit menu aliases".
     Ctx(context_menu::CtxEdit),
     /// An edit of "Tool Image".
@@ -794,12 +800,8 @@ pub enum Msg {
     Search(String),
     /// A dialog's tool search, as typed.
     DialogSearch(String),
-    /// F3 (forward) or Shift+F3: the next or previous match.
-    FindNext(bool),
     /// Add what the message adds before the picked row, not after it.
     InsertBefore(Box<Msg>),
-    /// A command goes after the picked row.
-    AddCommand(String),
     /// Let go over a tree row: a dragged tool goes there (after an item, at
     /// the end of a toolbar or into a submenu), a dragged row takes its
     /// place.
@@ -811,14 +813,12 @@ pub enum Msg {
     // Menus.
     SelectMenu(crate::ui::cui::edit::MenuPath),
     FoldMenu(String),
-    MenuDraft(String),
     AppendMenu,
     AppendSubmenu,
     AppendMenuSeparator,
     MenuTitle(String),
     // Quick Access Toolbar.
     SelectQat(usize),
-    // Right-click menu.
     /// An edit on the Workspaces page.
     Ws(workspaces::WsEdit),
 }
@@ -1019,7 +1019,4 @@ fn preview_style(theme: &iced::Theme) -> container::Style {
     }
 }
 
-/// A framed, inset area (a tree, a list): the Options window's well.
-fn well_style(theme: &iced::Theme) -> container::Style {
-    crate::ui::style::panel_look::well_style(theme)
-}
+use crate::ui::style::panel_look::well_style;

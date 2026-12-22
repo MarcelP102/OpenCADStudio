@@ -31,6 +31,14 @@ pub struct Ctx<'a, 'l> {
     pub busy_flyout: Option<&'l super::FlyoutKey>,
 }
 
+impl Ctx<'_, '_> {
+    /// Whether flyout `flyout` of `toolbar` is the busy one.
+    pub fn is_busy(&self, toolbar: &str, flyout: &str) -> bool {
+        self.busy_flyout
+            .is_some_and(|key| key.toolbar == toolbar && key.flyout == flyout)
+    }
+}
+
 /// The id a toolbar reports its bounds under.
 pub fn bounds_id(alias: &str) -> String {
     format!("toolbar:{alias}")
@@ -138,9 +146,7 @@ pub fn docked_toolbar<'a>(
                         face,
                         ctx.size,
                         tip,
-                        ctx.busy_flyout.is_some_and(|key| {
-                            key.toolbar == toolbar.alias && key.flyout == flyout.id
-                        }),
+                        ctx.is_busy(&toolbar.alias, &flyout.id),
                     ));
                 }
             }
@@ -162,13 +168,17 @@ pub fn docked_toolbar<'a>(
     super::menu::RightPress::new(Some(toolbar.alias.clone()), body).into()
 }
 
+/// A dot of the line between buttons, to stretch across or down.
+pub(super) fn thin_line() -> iced::widget::Container<'static, Message> {
+    container(Space::new().width(1.0).height(1.0)).style(|theme: &Theme| container::Style {
+        background: Some(Background::Color(chrome::border(theme))),
+        ..Default::default()
+    })
+}
+
 /// A thin line between two groups of buttons.
 fn separator(side: Side) -> Element<'static, Message> {
-    let line =
-        container(Space::new().width(1.0).height(1.0)).style(|theme: &Theme| container::Style {
-            background: Some(Background::Color(chrome::border(theme))),
-            ..Default::default()
-        });
+    let line = thin_line();
     if side.horizontal() {
         container(line.height(Length::Fill))
             .center_x(Length::Fixed(tm::SEPARATOR))

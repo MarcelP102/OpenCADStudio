@@ -449,6 +449,11 @@ fn tree_title<'s>(name: &'s str, label: &'s str) -> &'s str {
 }
 
 impl RibbonPanelDef {
+    /// Item `index` of row `path`.
+    pub fn item_at(&self, path: &[usize], index: usize) -> Option<&PanelItem> {
+        row_at(&self.rows, path)?.items.get(index)
+    }
+
     /// Its title in the Customize tree.
     pub fn tree_title(&self) -> &str {
         tree_title(&self.tree_name, &self.title)

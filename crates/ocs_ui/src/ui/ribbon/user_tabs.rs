@@ -8,35 +8,15 @@ use crate::modules::{CadModule, RibbonGroup, RibbonItem};
 use crate::ui::cui::ribbon::{PanelItem, RibbonPanelDef, RibbonTabDef};
 use crate::ui::message::Message;
 
-/// The module of one of the user's tabs.
-struct UserTabModule {
+/// The module of a tab of the customization: one that comes with OCS, or
+/// one of the user's.
+struct TabModule {
     id: &'static str,
     title: &'static str,
     groups: Vec<RibbonGroup>,
 }
 
-impl CadModule for UserTabModule {
-    fn id(&self) -> &'static str {
-        self.id
-    }
-
-    fn title(&self) -> &'static str {
-        self.title
-    }
-
-    fn ribbon_groups(&self) -> &[RibbonGroup] {
-        &self.groups
-    }
-}
-
-/// A tab that comes with OCS, its panels read from the customization.
-struct ShippedTabModule {
-    id: &'static str,
-    title: &'static str,
-    groups: Vec<RibbonGroup>,
-}
-
-impl CadModule for ShippedTabModule {
+impl CadModule for TabModule {
     fn id(&self) -> &'static str {
         self.id
     }
@@ -98,6 +78,7 @@ impl Ribbon {
             })
             .cloned()
             .collect();
+        self.read_collapses();
         self.push_user_modules();
         self.user_generation = self.user_generation.wrapping_add(1);
         match active_id.and_then(|id| self.modules.iter().position(|m| m.id() == id)) {
@@ -115,26 +96,41 @@ impl Ribbon {
         module: &str,
         title: &str,
     ) -> crate::ui::cui::ribbon::Collapse {
-        let tab = self
+        self.collapses
+            .get(module)
+            .and_then(|panels| panels.get(title))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// What [`Self::panel_collapse`] answers, worked out from the tabs and
+    /// panels in use: again whenever these are set.
+    fn read_collapses(&mut self) {
+        let shipped = self
             .shipped_cui
             .iter()
-            .find(|tab| shipped_module(&tab.alias).as_deref() == Some(module))
-            .or_else(|| {
-                self.user_tabs
-                    .iter()
-                    .find(|tab| super::user_panel::tab_module_id(&tab.alias) == module)
-            });
-        let Some(tab) = tab else {
-            return Default::default();
-        };
-        tab.panels
+            .filter_map(|tab| Some((shipped_module(&tab.alias)?, tab)));
+        let own = self
+            .user_tabs
             .iter()
-            .find(|alias| {
-                self.user_panels
-                    .iter()
-                    .any(|p| p.alias.eq_ignore_ascii_case(alias) && p.title == title)
-            })
-            .map_or_else(Default::default, |alias| tab.collapse_of(alias))
+            .map(|tab| (tab_module_id(&tab.alias), tab));
+        let mut out: super::Collapses = Default::default();
+        for (module, tab) in shipped.chain(own) {
+            if out.contains_key(&module) {
+                continue;
+            }
+            let panels = out.entry(module).or_default();
+            for alias in &tab.panels {
+                for panel in &self.user_panels {
+                    if panel.alias.eq_ignore_ascii_case(alias) {
+                        panels
+                            .entry(panel.title.clone())
+                            .or_insert_with(|| tab.collapse_of(alias));
+                    }
+                }
+            }
+        }
+        self.collapses = out;
     }
 
     /// Bring up the first tab of the tab row, as a workspace switch does.
@@ -186,8 +182,7 @@ impl Ribbon {
                 groups.push(panel.group.clone());
                 built.push((id, panel));
             }
-            self.modules
-                .push(Box::new(UserTabModule { id, title, groups }));
+            self.modules.push(Box::new(TabModule { id, title, groups }));
         }
         self.user_built = built;
         if self.active >= self.modules.len() {
@@ -248,7 +243,7 @@ impl Ribbon {
                     }
                 }
             }
-            out.push(Box::new(ShippedTabModule { id, title, groups }));
+            out.push(Box::new(TabModule { id, title, groups }));
         }
         // The host's modules: a tab the customization holds wins over a
         // module of the same id.

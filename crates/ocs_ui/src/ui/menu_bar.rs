@@ -52,6 +52,8 @@ pub struct MenuSet {
     toolbars: Vec<(String, String)>,
     /// The first key of each command (by its id, lower case).
     keys: rustc_hash::FxHashMap<String, String>,
+    /// The labels with DIESEL in them (see [`diesel_labels`]).
+    diesel: Vec<String>,
     /// Counts the changes, so cached rows are rebuilt.
     generation: u64,
 }
@@ -76,6 +78,7 @@ impl MenuSet {
         keys.entry("close".to_string())
             .or_insert_with(|| CLOSE_KEY.to_string());
         Self {
+            diesel: diesel_labels(&file.menus),
             menus: file.menus.clone(),
             toolbars: listable_toolbars(file),
             keys,
@@ -97,6 +100,7 @@ impl MenuSet {
                 .into_iter()
                 .filter_map(|id| file.menu(id).cloned())
                 .collect();
+            set.diesel = diesel_labels(&set.menus);
         }
         set
     }
@@ -104,6 +108,12 @@ impl MenuSet {
     /// The pull-down menus, in menu-bar order.
     pub fn menus(&self) -> &[cui::Menu] {
         &self.menus
+    }
+
+    /// The menus' labels with DIESEL in them, each once: the app evaluates
+    /// them for [`MenuContext::diesel`].
+    pub fn diesel(&self) -> &[String] {
+        &self.diesel
     }
 
     /// The key a menu row of command `id` shows, if it has one.
@@ -146,8 +156,8 @@ pub fn access_letter(title: &str, shown: &str) -> Option<char> {
 }
 
 /// The labels of `menus` with DIESEL in them (`$(if,$(getvar,GRIDMODE),!.)&Grid`),
-/// each once: the app evaluates them for [`MenuContext::diesel`].
-pub fn diesel_labels(menus: &[cui::Menu]) -> Vec<String> {
+/// each once.
+fn diesel_labels(menus: &[cui::Menu]) -> Vec<String> {
     fn walk(items: &[cui::MenuItem], out: &mut Vec<String>) {
         for item in items {
             let title = match item {

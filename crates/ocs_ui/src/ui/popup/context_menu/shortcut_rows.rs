@@ -46,13 +46,7 @@ pub fn rows(
     if menus.is_empty() {
         return Vec::new();
     }
-    let mut items: Vec<&cui::MenuItem> = Vec::new();
-    for (n, menu) in menus.iter().enumerate() {
-        if n > 0 {
-            items.push(&cui::MenuItem::Separator);
-        }
-        items.extend(&menu.items);
-    }
+    let items = joined(&menus);
     let build = Build {
         cui,
         ctx,
@@ -150,14 +144,7 @@ impl Build<'_> {
                     if !objects.is_empty() {
                         // Their rows with their separators (a submenu in
                         // one shows its items in line), one after the other.
-                        let mut items: Vec<&cui::MenuItem> = Vec::new();
-                        for (n, object) in objects.iter().enumerate() {
-                            if n > 0 {
-                                items.push(&cui::MenuItem::Separator);
-                            }
-                            items.extend(&object.items);
-                        }
-                        for item in items {
+                        for item in joined(&objects) {
                             match item {
                                 cui::MenuItem::Item(tool) => {
                                     rows.extend(self.item(tool).map(MenuRow::Item))
@@ -501,14 +488,23 @@ fn snap_of(upper: &str) -> Option<SnapType> {
     })
 }
 
+/// The items of `menus`, one menu after the other, a separator between.
+fn joined<'m>(menus: &[&'m cui::Menu]) -> Vec<&'m cui::MenuItem> {
+    let mut items: Vec<&cui::MenuItem> = Vec::new();
+    for (n, menu) in menus.iter().enumerate() {
+        if n > 0 {
+            items.push(&cui::MenuItem::Separator);
+        }
+        items.extend(&menu.items);
+    }
+    items
+}
+
 /// The command a macro starts: its first word, without `^C^C`, `_`, `-`
 /// or `'`, in capitals.
 fn verb_of(macro_: &str) -> String {
-    let mut text = macro_.trim();
-    while let Some(rest) = text.strip_prefix("^C").or_else(|| text.strip_prefix("^c")) {
-        text = rest;
-    }
-    text.trim_start_matches(['_', '\'', '-'])
+    cui::xml::without_cancels(macro_)
+        .trim_start_matches(['_', '\'', '-'])
         .split([' ', ';'])
         .next()
         .unwrap_or_default()

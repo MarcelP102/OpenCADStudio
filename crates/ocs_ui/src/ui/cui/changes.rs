@@ -649,7 +649,6 @@ fn toolbox_changes(cui: &Cui, out: &mut Vec<Change>) {
     }
 }
 
-/// The commands of the Command List.
 /// The commands the user's file gives other keys than the files below.
 fn key_changes(cui: &Cui, out: &mut Vec<Change>) {
     let (below, user) = (cui.below_user(), cui.user());
@@ -829,6 +828,15 @@ pub fn revert(user: &mut CuiFile, below: &CuiFile, part: &Part) {
     }
 }
 
+/// The right-click menus of `file` (`shortcut`), or its pull-down menus.
+fn menus_of(file: &CuiFile, shortcut: bool) -> &[super::Menu] {
+    if shortcut {
+        &file.shortcut_menus
+    } else {
+        &file.menus
+    }
+}
+
 /// The changes inside the element `part` names: its entries added,
 /// changed or taken out, against the main and partial files.
 fn children(cui: &Cui, part: &Part) -> Vec<Change> {
@@ -851,12 +859,8 @@ fn children(cui: &Cui, part: &Part) -> Vec<Change> {
         Part::Menu(alias) | Part::ShortcutMenu(alias) => {
             let shortcut = matches!(part, Part::ShortcutMenu(_));
             let find = |file: &'_ CuiFile| -> Option<Vec<super::MenuItem>> {
-                let list = if shortcut {
-                    &file.shortcut_menus
-                } else {
-                    &file.menus
-                };
-                list.iter()
+                menus_of(file, shortcut)
+                    .iter()
                     .find(|m| same(&m.alias, alias) && !m.deleted)
                     .map(|m| m.items.clone())
             };
@@ -1363,12 +1367,8 @@ fn revert_child(user: &mut CuiFile, below: &CuiFile, parent: &Part, id: &str) {
         Part::Menu(alias) | Part::ShortcutMenu(alias) => {
             let shortcut = matches!(parent, Part::ShortcutMenu(_));
             let list_of = |file: &CuiFile| -> Vec<super::MenuItem> {
-                let list = if shortcut {
-                    &file.shortcut_menus
-                } else {
-                    &file.menus
-                };
-                list.iter()
+                menus_of(file, shortcut)
+                    .iter()
                     .find(|m| same(&m.alias, alias))
                     .map(|m| m.items.clone())
                     .unwrap_or_default()
@@ -1803,34 +1803,31 @@ fn revert_entry<T: Clone>(now: &mut Vec<T>, before: &[T], entry: &str, key: impl
             .nth(n)
             .map(|(i, _)| i)
     };
+    // Where entry `j` of `before` goes back: after the nearest entry before
+    // it that is still there.
+    let place = |now: &[T], j: usize| {
+        (0..j)
+            .rev()
+            .find_map(|b| {
+                let k = key(&before[b]);
+                let occurrence = before[..b].iter().filter(|t| key(t) == k).count();
+                nth(now, &k, occurrence).map(|p| p + 1)
+            })
+            .unwrap_or(0)
+    };
     if let Some(k) = k.strip_prefix('-') {
         let Some(j) = nth(before, k, n) else {
             return;
         };
-        // After the nearest entry before it that is still there.
-        let at = (0..j)
-            .rev()
-            .find_map(|i| {
-                let ki = key(&before[i]);
-                let occurrence = before[..i].iter().filter(|t| key(t) == ki).count();
-                nth(now, &ki, occurrence).map(|p| p + 1)
-            })
-            .unwrap_or(0);
-        now.insert(at.min(now.len()), before[j].clone());
+        let at = place(now, j);
+        now.insert(at, before[j].clone());
     } else if let Some(i) = nth(now, k, n) {
         match nth(before, k, n) {
             // A moved one goes back after the entry it followed.
             Some(j) if moved[i] => {
                 now.remove(i);
-                let at = (0..j)
-                    .rev()
-                    .find_map(|b| {
-                        let kb = key(&before[b]);
-                        let occurrence = before[..b].iter().filter(|t| key(t) == kb).count();
-                        nth(now, &kb, occurrence).map(|p| p + 1)
-                    })
-                    .unwrap_or(0);
-                now.insert(at.min(now.len()), before[j].clone());
+                let at = place(now, j);
+                now.insert(at, before[j].clone());
             }
             Some(j) => now[i] = before[j].clone(),
             None => {

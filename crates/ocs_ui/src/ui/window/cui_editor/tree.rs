@@ -169,7 +169,7 @@ fn flyout_rows<'a>(ctx: &Ctx<'a>, target: &'a Toolbar, out: &mut Vec<Element<'a,
 }
 
 /// While a tool or a row is dragged, a row takes it when it is let go
-/// there. Always wrapped, so the row keeps its state as a drag starts.
+/// there.
 pub(super) fn drop_target<'a>(
     ctx: &Ctx<'a>,
     row: Element<'a, Message>,
@@ -307,29 +307,26 @@ fn partial_files<'a, 'c>(ctx: &'c Ctx<'a>) -> impl DoubleEndedIterator<Item = &'
 pub(super) fn owner<'a>(ctx: &Ctx<'a>, node: Node, key: &str) -> Option<&'a str> {
     partial_files(ctx)
         .rev()
-        .find(|partial| {
-            let prefix = format!("{}:", partial.group);
-            match node {
-                Node::Toolbars | Node::Menus | Node::RibbonTabs | Node::RibbonPanels => key
-                    .get(..prefix.len())
-                    .is_some_and(|start| start.eq_ignore_ascii_case(&prefix)),
-                Node::ShortcutMenus => partial.shortcut_menu(key).is_some(),
-                Node::Workspaces => partial
-                    .workspaces
-                    .iter()
-                    .any(|w| w.name.eq_ignore_ascii_case(key)),
-                _ => false,
+        .find(|partial| match node {
+            Node::Toolbars | Node::Menus | Node::RibbonTabs | Node::RibbonPanels => {
+                crate::ui::cui::merge::without_group(&partial.group, key).is_some()
             }
+            Node::ShortcutMenus => partial.shortcut_menu(key).is_some(),
+            Node::Workspaces => partial
+                .workspaces
+                .iter()
+                .any(|w| w.name.eq_ignore_ascii_case(key)),
+            _ => false,
         })
         .map(|partial| partial.group.as_str())
 }
 
-/// The tree: the main file's group with the page's nodes under it, then
-/// each loaded partial file that adds something to the page, with what it
-/// adds under the same nodes.
 /// The widget id of the tree's scrollable.
 pub const TREE_ID: &str = "cui-tree";
 
+/// The tree: the main file's group with the page's nodes under it, then
+/// each loaded partial file that adds something to the page, with what it
+/// adds under the same nodes.
 pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     ctx.new_keyed_tree(super::KeyList::Tree);
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
@@ -357,20 +354,13 @@ fn nothing_picked(ctx: &Ctx<'_>, node: Node) -> bool {
 
 /// One group's rows: its name, then the page's nodes with the elements in
 /// effect that come from it. A partial file's group shows on the pages of
-/// what a file holds, and elsewhere only when it adds something.
+/// what a file holds.
 fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<'a, Message>>) {
     let mine = |node: Node, key: &str| owner(ctx, node, key) == group;
     let nodes = ctx.state.node.tab().nodes();
     if group.is_some() {
-        let adds = nodes.iter().any(|&node| match node {
-            Node::Toolbars => ctx.cui.toolbars.iter().any(|t| mine(node, &t.alias)),
-            Node::Menus => ctx.cui.menus.iter().any(|m| mine(node, &m.alias)),
-            Node::ShortcutMenus => ctx.cui.shortcut_menus.iter().any(|m| mine(node, &m.alias)),
-            Node::Workspaces => false,
-            _ => false,
-        });
         // A file holds toolbars, menus and right-click menus: on their
-        // pages it shows while still empty, as a file just made does.
+        // pages it shows, also while still empty, as a file just made is.
         let holds = nodes.iter().any(|n| {
             matches!(
                 n,
@@ -382,7 +372,7 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
                     | Node::Workspaces
             )
         });
-        if !adds && !holds {
+        if !holds {
             return;
         }
     }
@@ -422,11 +412,11 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
         if !single {
             // The Ribbon's Tabs and Panels make new ones, in their file.
             let menu = match node {
-                Node::Workspaces => Some(TreeTarget::WsRoot),
+                Node::Workspaces => TreeTarget::WsRoot,
                 Node::RibbonTabs | Node::RibbonPanels => {
-                    Some(TreeTarget::RibbonNode(node, group.map(str::to_string)))
+                    TreeTarget::RibbonNode(node, group.map(str::to_string))
                 }
-                _ => Some(target.clone()),
+                _ => target.clone(),
             };
             let row = ctx
                 .row(node.label())
@@ -434,11 +424,9 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
                 .fold(node_open, msg(Msg::FoldTree(node_key)))
                 .selected(group.is_none() && nothing_picked(ctx, node))
                 .active(ctx.active)
-                .on_press(msg(Msg::Node(node)));
-            rows.push(match menu {
-                Some(menu) => row.menu(ctx.row_menu(menu)).view(),
-                None => row.view(),
-            });
+                .on_press(msg(Msg::Node(node)))
+                .menu(ctx.row_menu(menu));
+            rows.push(row.view());
             if !node_open {
                 // The states come after Panels, also while it is folded.
                 if node == Node::RibbonPanels && group.is_none() {
@@ -527,37 +515,33 @@ pub fn shortcut_menus(cui: &CuiFile) -> Vec<&crate::ui::cui::Menu> {
 /// A right-click menu's shown name.
 pub fn shortcut_title(menu: &crate::ui::cui::Menu) -> String {
     use crate::ui::cui::shortcut::{self, kind_name, object_kind};
-    let key = match menu.alias.to_ascii_uppercase().as_str() {
-        shortcut::DEFAULT => "shortcut-default",
-        shortcut::EDIT => "shortcut-edit",
-        shortcut::COMMAND => "shortcut-command",
-        shortcut::GRIPS => "shortcut-grips",
-        shortcut::SNAP => "shortcut-snap",
+    match menu.alias.to_ascii_uppercase().as_str() {
+        shortcut::DEFAULT => crate::tr!("cui", "shortcut-default"),
+        shortcut::EDIT => crate::tr!("cui", "shortcut-edit"),
+        shortcut::COMMAND => crate::tr!("cui", "shortcut-command"),
+        shortcut::GRIPS => crate::tr!("cui", "shortcut-grips"),
+        shortcut::SNAP => crate::tr!("cui", "shortcut-snap"),
         _ => match object_kind(&menu.alias) {
-            Some((kind, false)) => {
-                return crate::tr!(
-                    "cui",
-                    "object-menu",
-                    kind = crate::t!(kind_name(kind)).into_owned()
-                )
-            }
-            Some((kind, true)) => {
-                return crate::tr!(
-                    "cui",
-                    "objects-menu",
-                    kind = crate::t!(kind_name(kind)).into_owned()
-                )
-            }
-            None => return crate::ui::menu_bar::shown_title(&menu.title),
+            Some((kind, false)) => crate::tr!(
+                "cui",
+                "object-menu",
+                kind = crate::t!(kind_name(kind)).into_owned()
+            ),
+            Some((kind, true)) => crate::tr!(
+                "cui",
+                "objects-menu",
+                kind = crate::t!(kind_name(kind)).into_owned()
+            ),
+            None => crate::ui::menu_bar::shown_title(&menu.title),
         },
-    };
-    match key {
-        "shortcut-default" => crate::tr!("cui", "shortcut-default"),
-        "shortcut-edit" => crate::tr!("cui", "shortcut-edit"),
-        "shortcut-command" => crate::tr!("cui", "shortcut-command"),
-        "shortcut-grips" => crate::tr!("cui", "shortcut-grips"),
-        _ => crate::tr!("cui", "shortcut-snap"),
     }
+}
+
+/// The key the fold of the menu, or submenu, at `path` of `top` is kept
+/// under in `State::open_menus`.
+pub fn menu_key(top: &str, path: &[usize]) -> String {
+    let rows: Vec<String> = path.iter().map(usize::to_string).collect();
+    format!("{top}/{}", rows.join("/"))
 }
 
 /// A menu's (or submenu's) row and, folded open, its entries.
@@ -570,13 +554,7 @@ fn menu_rows<'a>(
     out: &mut Vec<Element<'a, Message>>,
 ) {
     use crate::ui::cui::MenuItem;
-    let key = format!(
-        "{top}/{}",
-        path.iter()
-            .map(usize::to_string)
-            .collect::<Vec<_>>()
-            .join("/")
-    );
+    let key = menu_key(top, &path);
     let open = ctx.state.open_menus.contains(&key);
     let picked = ctx
         .state

@@ -102,6 +102,17 @@ pub fn tool_button(
     size: ButtonSize,
     tip: TipPosition,
 ) -> Element<'static, Message> {
+    square_button(tool, own, size, run_message(&tool.id, &tool.command), tip)
+}
+
+/// A square button with `tool`'s picture that sends `press`.
+fn square_button(
+    tool: &Tool,
+    own: Option<&Image>,
+    size: ButtonSize,
+    press: Message,
+    tip: TipPosition,
+) -> Element<'static, Message> {
     let side = tm::button(size);
     let btn = button(
         container(face(tool, own, size))
@@ -111,7 +122,7 @@ pub fn tool_button(
     .padding(0)
     .width(Length::Fixed(side))
     .height(Length::Fixed(side))
-    .on_press(run_message(&tool.id, &tool.command))
+    .on_press(press)
     .style(flat_button_style(false));
     self::tip(btn, title(&tool.title), tip)
 }
@@ -212,7 +223,6 @@ pub fn flyout_strip<'a>(
     } else {
         TipPosition::Right
     };
-    let side = tm::button(size);
     let tools: Vec<Element<'a, Message>> = cui
         .toolbar(&flyout.target)?
         .items
@@ -229,17 +239,7 @@ pub fn flyout_strip<'a>(
                     command: tool.command.clone(),
                 },
             ));
-            let btn = button(
-                container(face(tool, None, size))
-                    .center_x(Length::Fill)
-                    .center_y(Length::Fill),
-            )
-            .padding(0)
-            .width(Length::Fixed(side))
-            .height(Length::Fixed(side))
-            .on_press(pick)
-            .style(flat_button_style(false));
-            self::tip(btn, title(&tool.title), tip)
+            square_button(tool, None, size, pick, tip)
         })
         .collect();
     let strip: Element<'a, Message> = if horizontal {

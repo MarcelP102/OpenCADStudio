@@ -6,7 +6,7 @@
 use iced::widget::{column, container, mouse_area, pin, row, stack, Space};
 use iced::{Background, Element, Length, Padding, Point, Rectangle, Size, Theme};
 
-use super::band::{bounds_id, dots, item_len, Ctx};
+use super::band::{bounds_id, dots, item_len, thin_line, Ctx};
 use super::button::{flyout_button, flyout_face, title, tool_button};
 use super::layout::{clamp_floating, lines_size, reflow, Cell, Placement};
 use super::{Edge, Msg};
@@ -121,7 +121,7 @@ fn look<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, M
         tm::FLOAT_CLOSE_ICON,
     ))
     .padding(0)
-    .on_press(Message::Toolbars(Msg::Close(alias.clone())))
+    .on_press(Message::Toolbars(Msg::Close(alias)))
     .style(crate::ui::kit::flat_button_style(false));
     let close = container(close)
         .center_x(Length::Fixed(tm::FLOAT_CLOSE_W))
@@ -159,9 +159,7 @@ fn buttons<'a>(
                             face,
                             ctx.size,
                             tip,
-                            ctx.busy_flyout.is_some_and(|key| {
-                                key.toolbar == toolbar.alias && key.flyout == flyout.id
-                            }),
+                            ctx.is_busy(&toolbar.alias, &flyout.id),
                         )
                     })
                 }
@@ -291,13 +289,7 @@ fn frame<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, 
 }
 
 fn vertical_rule(size: ButtonSize) -> Element<'static, Message> {
-    let line = container(Space::new().width(1.0).height(Length::Fill)).style(|theme: &Theme| {
-        container::Style {
-            background: Some(Background::Color(chrome::border(theme))),
-            ..Default::default()
-        }
-    });
-    container(line)
+    container(thin_line().height(Length::Fill))
         .center_x(Length::Fixed(tm::SEPARATOR))
         .height(tm::button(size))
         .padding([3, 0])

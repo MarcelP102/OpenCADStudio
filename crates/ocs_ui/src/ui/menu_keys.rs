@@ -14,6 +14,7 @@ use iced::keyboard::{self, key::Named, Key as KeyCode};
 use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector};
 
 use crate::ui::message::Message;
+use crate::ui::redraw_through::pass;
 
 /// One row of a menu, for the keyboard.
 #[derive(Clone, Debug, PartialEq)]
@@ -142,31 +143,6 @@ fn over_menus(layout: Layout<'_>, p: Point) -> bool {
                 .is_some_and(|rows| rows.bounds().contains(p))
         })
     })
-}
-
-/// Run `update` with a shell of its own and take all it asks for but the
-/// capture: events made up here must not keep the real one from the
-/// widgets under the menus.
-/// True when the layout must be made again.
-fn pass(shell: &mut Shell<'_, Message>, update: impl FnOnce(&mut Shell<'_, Message>)) -> bool {
-    let mut messages = Vec::new();
-    let mut local = shell.local(&mut messages);
-    update(&mut local);
-    let invalid = local.is_layout_invalid();
-    if let Some(diff) = invalid {
-        shell.invalidate_layout_with(diff);
-    }
-    if local.are_widgets_invalid() {
-        shell.invalidate_widgets();
-    }
-    shell.request_redraw_at(local.redraw_request());
-    shell.input_method_mut().merge(local.input_method());
-    shell.clipboard_mut().merge(local.clipboard_mut());
-    drop(local);
-    for message in messages {
-        shell.publish(message);
-    }
-    invalid.is_some()
 }
 
 fn moved(position: Point) -> Event {

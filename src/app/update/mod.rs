@@ -1309,20 +1309,12 @@ impl OpenCADStudio {
         if let Some(task) = self.modal_list_arrow(&msg) {
             return task;
         }
-        // F3 and Shift+F3 step through the Customize window's command search.
-        if self.active_modal == Some(super::ModalKind::Cui) {
-            if let Message::Shortcut(ShortcutMsg::Pressed(key)) = &msg {
-                let forward = match key.as_str() {
-                    "F3" => Some(true),
-                    "SHIFT+F3" => Some(false),
-                    _ => None,
-                };
-                if let Some(forward) = forward {
-                    return self.update_cui_editor(
-                        crate::ui::window::cui_editor::Msg::FindNext(forward),
-                    );
-                }
-            }
+        // F3 and Shift+F3 do nothing while the Customize window is open.
+        if self.active_modal == Some(super::ModalKind::Cui)
+            && matches!(&msg, Message::Shortcut(ShortcutMsg::Pressed(key))
+                if matches!(key.as_str(), "F3" | "SHIFT+F3"))
+        {
+            return Task::none();
         }
         // Esc while a toolbar is dragged puts it back where it was, and
         // closes an open flyout.

@@ -37,40 +37,30 @@ include!(concat!(env!("OUT_DIR"), "/icon_names.rs"));
 /// another folder), and by the ID another CAD program's file uses for it
 /// (see `other_ids`).
 pub fn builtin_icon(name: &str) -> Option<&'static [u8]> {
+    find_icon(name, icon_named)
+}
+
+/// What `find` has for the icon `name` stands for: by its path, a path it
+/// had before it was renamed, another program's ID for it, else its file
+/// name alone, in whatever folder it now is.
+fn find_icon<T>(name: &str, find: impl Fn(&str) -> Option<T>) -> Option<T> {
     let name = name.trim().trim_end_matches(".svg");
-    if let Some(bytes) = icon_named(name) {
-        return Some(bytes);
-    }
-    // A path it had before it was renamed.
-    if let Some(bytes) = lookup(RENAMED, name).and_then(icon_named) {
-        return Some(bytes);
-    }
-    // Another program's ID for it.
-    if let Some(bytes) = lookup(other_ids::OTHER_IDS, name).and_then(icon_named) {
-        return Some(bytes);
-    }
-    // Its file name alone, in whatever folder it now is.
     let leaf = name.rsplit('/').next().unwrap_or(name);
-    lookup(ICON_LEAVES, leaf).and_then(icon_named)
+    find(name)
+        .or_else(|| lookup(RENAMED, name).and_then(&find))
+        .or_else(|| lookup(other_ids::OTHER_IDS, name).and_then(&find))
+        .or_else(|| lookup(ICON_LEAVES, leaf).and_then(&find))
 }
 
 /// The path below `assets/icons` of the built-in icon `name` stands for
 /// (`ui/folder_open` for `folder_open`), as [`builtin_icon`] finds it.
 pub fn icon_path(name: &str) -> Option<&'static str> {
-    let name = name.trim().trim_end_matches(".svg");
-    let exact = |name: &str| {
+    find_icon(name, |name| {
         ICON_NAMES
             .binary_search_by(|(known, _)| (*known).cmp(name))
             .ok()
             .map(|index| ICON_NAMES[index].0)
-    };
-    exact(name)
-        .or_else(|| lookup(RENAMED, name).and_then(exact))
-        .or_else(|| lookup(other_ids::OTHER_IDS, name).and_then(exact))
-        .or_else(|| {
-            let leaf = name.rsplit('/').next().unwrap_or(name);
-            lookup(ICON_LEAVES, leaf).and_then(exact)
-        })
+    })
 }
 
 /// The shortest name that finds the built-in icon at path `name`: its

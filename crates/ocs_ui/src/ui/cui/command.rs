@@ -87,11 +87,7 @@ pub fn plain_name(title: &str) -> String {
 /// A new command id made from `macro_`, not one `taken` answers for:
 /// `^C^C_ZOOM _E` gives `zoom_e`, then `zoom_e_2`.
 pub fn id_for(macro_: &str, taken: impl Fn(&str) -> bool) -> String {
-    let mut text = macro_.trim();
-    while let Some(rest) = text.strip_prefix("^C").or_else(|| text.strip_prefix("^c")) {
-        text = rest;
-    }
-    super::ids::new_command_id(text, taken)
+    super::ids::new_command_id(super::xml::without_cancels(macro_), taken)
 }
 
 /// Every place of `file`, in file order: the toolbars, the Quick Access
@@ -143,10 +139,16 @@ pub fn for_each_tool(file: &mut CuiFile, f: &mut dyn FnMut(&mut Tool)) {
 /// (its own label, else the command's name), macro, help and pictures. A
 /// place whose command is missing shows its command id.
 pub fn resolve(file: &mut CuiFile) {
-    let by_id: HashMap<String, CommandDef> = file
-        .commands
+    resolve_with(file, &[]);
+}
+
+/// [`resolve`] with `base`'s commands under `file`'s own.
+fn resolve_with(file: &mut CuiFile, base: &[CommandDef]) {
+    let own = std::mem::take(&mut file.commands);
+    let by_id: HashMap<String, &CommandDef> = base
         .iter()
-        .map(|c| (c.id.to_ascii_lowercase(), c.clone()))
+        .chain(&own)
+        .map(|c| (c.id.to_ascii_lowercase(), c))
         .collect();
     for_each_tool(file, &mut |tool| {
         if tool.cmd.is_empty() {
@@ -163,6 +165,7 @@ pub fn resolve(file: &mut CuiFile) {
             }
         }
     });
+    file.commands = own;
 }
 
 /// `tool` as `command` shows it.
@@ -298,24 +301,6 @@ pub fn adopt(file: &mut CuiFile, base: &[CommandDef]) -> Vec<Kept> {
     file.commands = own;
     resolve_with(file, base);
     kept
-}
-
-/// [`resolve`] with `base`'s commands under `file`'s own.
-fn resolve_with(file: &mut CuiFile, base: &[CommandDef]) {
-    let own = file.commands.clone();
-    let mut all: Vec<CommandDef> = base.to_vec();
-    for command in own.iter().cloned() {
-        match all
-            .iter_mut()
-            .find(|c| c.id.eq_ignore_ascii_case(&command.id))
-        {
-            Some(slot) => *slot = command,
-            None => all.push(command),
-        }
-    }
-    file.commands = all;
-    resolve(file);
-    file.commands = own;
 }
 
 /// What kind of place uses a command.
@@ -494,9 +479,5 @@ pub fn user_commands(file: &CuiFile) -> Vec<crate::ui::user_commands::UserComman
 /// A macro as the lines a typed name runs: without the `^C^C` that cancels
 /// what runs first.
 fn run_text(macro_: &str) -> String {
-    let mut text = macro_.trim();
-    while let Some(rest) = text.strip_prefix("^C").or_else(|| text.strip_prefix("^c")) {
-        text = rest;
-    }
-    text.to_string()
+    super::xml::without_cancels(macro_).to_string()
 }

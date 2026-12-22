@@ -419,22 +419,8 @@ fn the_reference_programs_default_file_loads() {
         return;
     };
     let text = std::fs::read_to_string(path).expect("the file");
-    let start = std::time::Instant::now();
-    let file = read(&text).expect("reads");
-    let took = start.elapsed();
-    eprintln!(
-        "read in {took:?}: {} commands, {} menus, {} right-click menus, {} toolbars, {} panels, {} tabs, {} workspaces, {} kept",
-        file.commands.len(),
-        file.menus.len(),
-        file.shortcut_menus.len(),
-        file.toolbars.len(),
-        file.ribbon_panels.len(),
-        file.ribbon_tabs.len(),
-        file.workspaces.len(),
-        file.extra.len()
-    );
+    let mut file = read(&text).expect("reads");
     let mut back = read(&write(&file)).expect("reads back");
-    let mut file = file;
     back.extra.sort();
     file.extra.sort();
     assert_eq!(back, file);

@@ -300,7 +300,6 @@ fn write_workspace(out: &mut String, file: &CuiFile, workspace: &Workspace, dept
     close(out, depth, "Workspace");
 }
 
-/// The ribbon's display and the panels a workspace places.
 /// A palette's position or size, in whole pixels.
 fn px(value: f32) -> String {
     if value.is_finite() {
@@ -310,6 +309,7 @@ fn px(value: f32) -> String {
     }
 }
 
+/// The ribbon's display and the panels a workspace places.
 fn write_panels(out: &mut String, workspace: &Workspace, depth: usize) {
     open(out, depth, "WSESWRoot", &[], false);
     if workspace.ribbon != Tristate::Keep {

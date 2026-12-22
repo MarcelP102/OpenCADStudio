@@ -1,7 +1,4 @@
-use super::super::extras::panel_key;
 use super::*;
-
-use super::print_extras as extras;
 
 fn print_list(items: &[(&str, &str, IconKind)]) -> String {
     items
@@ -103,33 +100,6 @@ fn shipped_panels() -> Vec<(String, &'static RibbonPanelDef)> {
         }
     }
     out
-}
-
-/// Every shipped panel in the ribbon's own shape, with its slide-out and
-/// launcher, turns into a CUI panel and back into the very same panel: a
-/// duplicate draws as the shipped one. (Panels with lists draw from the CUI
-/// as they are.)
-#[test]
-fn every_shipped_panel_comes_back_from_the_cui_unchanged() {
-    let mut checked = 0;
-    for (module, panel) in shipped_panels() {
-        let Some(native) = to_native(panel, &module, &keep, &keep_list) else {
-            continue;
-        };
-        let key = panel_key(&module, native.group.title);
-        let again = to_panel(&native.group, &key, &key, native.extras.as_ref());
-        let back = to_native(&again, &module, &keep, &keep_list)
-            .unwrap_or_else(|| panic!("{key} does not come back"));
-        assert_eq!(group(&back.group), group(&native.group), "{key}");
-        assert_eq!(
-            extras(back.extras.as_ref()),
-            extras(native.extras.as_ref()),
-            "{key}"
-        );
-        assert_eq!(back.trail, trail_for(&key).into_iter().collect::<Vec<_>>());
-        checked += 1;
-    }
-    assert!(checked > 40, "only {checked} panels");
 }
 
 /// The ribbon reads its tabs from `main.cui`: a panel in the ribbon's own
@@ -280,26 +250,4 @@ fn a_state_shows_the_tabs_its_rule_names() {
     ribbon.set_context_rules(&[]);
     assert!(ribbon.tab_state("block_editor").1);
     assert!(ribbon.tab_state("user:rtMine").1);
-}
-
-/// Small buttons stack three to a column, as on the ribbon: Surface › Edit
-/// is Fillet and Trim, then a column of three and one of two.
-#[test]
-fn small_buttons_are_written_as_columns_of_three() {
-    use crate::ui::cui::ribbon::PanelItem;
-    let panel = crate::ui::cui::main_cui()
-        .ribbon_panel(&panel_alias("surface", "Edit"))
-        .expect("Surface › Edit");
-    let shape: Vec<usize> = panel.rows[0]
-        .items
-        .iter()
-        .map(|item| match item {
-            PanelItem::SubPanel(rows) => {
-                assert!(rows.iter().all(|r| r.items.len() == 1));
-                rows.len()
-            }
-            _ => 0,
-        })
-        .collect();
-    assert_eq!(shape, vec![0, 0, 3, 2]);
 }

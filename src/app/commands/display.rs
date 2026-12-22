@@ -2333,12 +2333,7 @@ pub(super) fn start_wscurrent_args(
                 .iter()
                 .map(|w| crate::ui::cui::workspace_title(&w.name))
                 .collect();
-            app.command_line.push_output(&crate::tr!(
-                "toolbar",
-                "workspace-list",
-                current = crate::ui::cui::workspace_title(&app.workspace_name()),
-                names = names.join(", ")
-            ));
+            super::workspace_cmd::list_workspaces(app, &names);
         }
         Some(wanted) => match app.find_workspace(&wanted) {
             Some(name) => {

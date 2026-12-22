@@ -196,7 +196,7 @@ impl ToolbarLayout {
     /// Show `alias` at `placement`, or move it there.
     pub fn show(&mut self, alias: &str, placement: Placement) {
         self.place(alias, placement);
-        self.compact();
+        self.tidy();
     }
 
     /// [`show`](Self::show), leaving the rows as they are numbered: while a
@@ -219,10 +219,8 @@ impl ToolbarLayout {
     /// Hide `alias`. Answers whether it was shown.
     pub fn hide(&mut self, alias: &str) -> bool {
         let before = self.shown.len();
-        self.shown
-            .retain(|(known, _)| !known.eq_ignore_ascii_case(alias));
-        self.z.retain(|known| !known.eq_ignore_ascii_case(alias));
-        self.compact();
+        self.lift(alias);
+        self.tidy();
         before != self.shown.len()
     }
 
@@ -232,11 +230,6 @@ impl ToolbarLayout {
         self.shown
             .retain(|(known, _)| !known.eq_ignore_ascii_case(alias));
         self.z.retain(|known| !known.eq_ignore_ascii_case(alias));
-    }
-
-    /// Close up the empty rows a drag left.
-    pub fn tidy(&mut self) {
-        self.compact();
     }
 
     /// Bring a floating toolbar to the top.
@@ -339,8 +332,9 @@ impl ToolbarLayout {
         }
     }
 
-    /// Number the rows of every side 0, 1, 2… with no empty ones between.
-    fn compact(&mut self) {
+    /// Number the rows of every side 0, 1, 2… with no empty ones between,
+    /// such as a drag left.
+    pub fn tidy(&mut self) {
         for side in Side::ALL {
             let mut used: Vec<u16> = self
                 .shown

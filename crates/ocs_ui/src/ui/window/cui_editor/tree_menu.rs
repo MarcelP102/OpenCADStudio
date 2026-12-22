@@ -2,17 +2,12 @@
 //! start a partial file and add a toolbar or menu; on a toolbar or a menu,
 //! add what goes in it; on an item, add after it, move it, delete it.
 
-use super::{msg, Ctx, Dialog, Msg, Node, TitleFor, ToolDraft, TreeTarget};
+use super::{msg, Ctx, Dialog, Msg, Node, TitleFor, TreeTarget};
 use crate::ui::kit::menu::Item;
 use crate::ui::message::Message;
 
 fn add_tool() -> Msg {
-    Msg::Dialog(Some(Dialog::Tool {
-        create: false,
-        picked: None,
-        toolbox: String::new(),
-        draft: ToolDraft::default(),
-    }))
+    Msg::Dialog(Some(super::workspaces::tool_dialog()))
 }
 
 /// "Append context menu…" into the user's file or partial file `file`.
@@ -65,10 +60,7 @@ fn partial_items() -> Vec<Item> {
 fn tools_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
     match target {
         TreeTarget::FileGroup(group) => {
-            let mut out = vec![
-                item!("load-partial", Msg::LoadPartial),
-                item!("new-partial", Msg::NewPartial),
-            ];
+            let mut out = partial_items();
             if let Some(group) = group {
                 out.push(Item::new(
                     crate::tr!("cui", "unload-group", group = group.clone()),

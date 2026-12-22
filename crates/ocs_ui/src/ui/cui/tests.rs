@@ -326,18 +326,16 @@ fn a_slideout_after_the_last_row_survives_a_round_trip() {
 }
 
 #[test]
-fn a_workspace_without_a_tab_list_shows_every_tab_and_an_empty_one_none() {
+fn a_workspace_without_a_tab_list_is_told_from_an_empty_one() {
     let all = read(
         r#"<CustSection><Header><WorkspaceRoot><Workspace UID="w"><Name>w</Name></Workspace></WorkspaceRoot></Header></CustSection>"#,
     )
     .expect("reads");
     assert_eq!(all.workspaces[0].ribbon_tabs, None);
-    assert!(all.workspaces[0].shows_ribbon_tab("anything"));
     let mut none = all.clone();
     none.workspaces[0].ribbon_tabs = Some(Vec::new());
     let back = read(&write(&none)).expect("reads back");
     assert_eq!(back.workspaces[0].ribbon_tabs, Some(Vec::new()));
-    assert!(!back.workspaces[0].shows_ribbon_tab("MyTools"));
 }
 
 #[test]

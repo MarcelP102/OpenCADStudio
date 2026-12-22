@@ -1,11 +1,9 @@
-//! The ribbon's own panels as CUI panels, and back, without loss.
+//! A panel of the CUI as one of the ribbon's own.
 //!
-//! A shipped panel ([`RibbonGroup`], with the extras the host keeps for it:
-//! slide-out, launcher) becomes a [`RibbonPanelDef`] that the CUI file holds.
-//! A CUI panel in that shape turns back into the very same group and
-//! extras, so the ribbon draws it with its own code, exactly as before. A
-//! panel the user reshaped beyond that is drawn as one of the user's
-//! (`user_panel`).
+//! A CUI panel ([`RibbonPanelDef`]) in one of the shapes below becomes a
+//! [`RibbonGroup`], with the extras the host keeps for it (slide-out,
+//! launcher), so the ribbon draws it with its own code. A panel the user
+//! reshaped beyond that is drawn as one of the user's (`user_panel`).
 //!
 //! The shapes, item by item, in the panel's first row:
 //!
@@ -14,9 +12,6 @@
 //! | `Tool` / `LabeledTool` / `LargeTool` | button, small without / with text, large |
 //! | `Dropdown` / `LabeledDropdown` / `LargeDropdown` | split button, small without / with text, large |
 //! | `ToolGrid` | sub-panel of rows of small buttons (the columns read across) |
-//! | `LayerComboGroup` | sub-panel: the Layer control, then its two rows |
-//! | `PropertiesGroup` | sub-panel: a large button, then Color, Linetype, Lineweight |
-//! | `StyleComboGroup` | sub-panel: the style control, then its rows |
 //!
 //! The slide-out is one row per group of extra tools, titled; a tool with a
 //! submenu is a split button. A last row holding one of the special
@@ -115,50 +110,6 @@ pub fn trail_for(key: &str) -> Option<ControlKind> {
     }
 }
 
-// ── To the CUI ──────────────────────────────────────────────────────────
-
-/// Shipped panel `group` with its `extras`, aliased `alias`, as a CUI panel.
-pub fn to_panel(
-    group: &RibbonGroup,
-    alias: &str,
-    key: &str,
-    extras: Option<&PanelExtras>,
-) -> RibbonPanelDef {
-    let mut items = columns_of(&group.tools);
-    if let Some(kind) = trail_for(key) {
-        items.push(PanelItem::control(kind));
-    }
-    let mut panel = RibbonPanelDef {
-        alias: alias.to_string(),
-        title: group.title.to_string(),
-        rows: vec![PanelRow {
-            items,
-            title: String::new(),
-        }],
-        ..RibbonPanelDef::default()
-    };
-    if let Some(extras) = extras {
-        panel.launcher = extras.dialog.map(str::to_string);
-        panel.launcher_label = extras.dialog_label.to_string();
-        panel.launcher_anchor = extras.launcher.to_string();
-        panel.slide_id = extras.id.to_string();
-        panel.slideout_from = Some(1);
-        for more in &extras.more {
-            panel.rows.push(PanelRow {
-                title: more.title.to_string(),
-                items: more.tools.iter().map(more_to_cui).collect(),
-            });
-        }
-        if let Some(kind) = layout_control(extras.layout) {
-            panel.rows.push(PanelRow {
-                items: vec![PanelItem::control(kind)],
-                title: String::new(),
-            });
-        }
-    }
-    panel
-}
-
 fn layout_control(layout: Layout) -> Option<ControlKind> {
     match layout {
         Layout::Grid => None,
@@ -180,84 +131,8 @@ fn control_layout(kind: ControlKind) -> Option<Layout> {
     .find(|layout| layout_control(*layout) == Some(kind))
 }
 
-/// A picture the CUI can name: a built-in icon, or the characters drawn.
-pub fn icon_image(icon: IconKind) -> Option<Image> {
-    match icon {
-        IconKind::Svg(bytes) => {
-            crate::ui::icons::builtin_icon_name(bytes).map(|name| Image::Builtin(name.to_string()))
-        }
-        IconKind::Glyph(text) => Some(Image::Glyph(text.to_string())),
-    }
-}
-
-/// The command line a ribbon tool runs.
-fn event_command(event: &ModuleEvent) -> String {
-    match event {
-        ModuleEvent::Command(command) => command.clone(),
-        // The one other event a core tab sends.
-        ModuleEvent::ClearModels => CLEAR_MODELS.to_string(),
-        _ => String::new(),
-    }
-}
-
 /// What the CUI calls the Clear Models button's event.
 const CLEAR_MODELS: &str = "_OCSCLEARMODELS";
-
-fn def_tool(def: &ToolDef) -> Tool {
-    let command = event_command(&def.event);
-    Tool {
-        title: def.label.to_string(),
-        label: def.label.to_string(),
-        ribbon_id: if def.id == command {
-            String::new()
-        } else {
-            def.id.to_string()
-        },
-        command,
-        small: icon_image(def.icon),
-        ..Tool::default()
-    }
-}
-
-fn listed_tool(command: &str, label: &str, icon: IconKind) -> Tool {
-    Tool {
-        title: label.to_string(),
-        label: label.to_string(),
-        command: command.to_string(),
-        small: icon_image(icon),
-        ..Tool::default()
-    }
-}
-
-fn button(def: &ToolDef, style: ButtonStyle) -> PanelItem {
-    PanelItem::Button {
-        tool: def_tool(def),
-        style,
-    }
-}
-
-fn row(items: Vec<PanelItem>) -> PanelRow {
-    PanelRow {
-        items,
-        title: String::new(),
-    }
-}
-
-fn small_row(defs: &[ToolDef]) -> PanelRow {
-    row(defs
-        .iter()
-        .map(|def| button(def, ButtonStyle::SmallWithoutText))
-        .collect())
-}
-
-fn style_control(key: StyleKey) -> ControlKind {
-    match key {
-        StyleKey::TextStyle => ControlKind::TextStyle,
-        StyleKey::DimStyle => ControlKind::DimStyle,
-        StyleKey::MLeaderStyle => ControlKind::MleaderStyle,
-        StyleKey::TableStyle => ControlKind::TableStyle,
-    }
-}
 
 /// A style list's own id and the command its manager button runs.
 pub(super) fn style_combo(kind: ControlKind) -> Option<(StyleKey, &'static str, &'static str)> {
@@ -274,33 +149,6 @@ pub(super) fn style_combo(kind: ControlKind) -> Option<(StyleKey, &'static str, 
     })
 }
 
-fn split(
-    id: &str,
-    title: &str,
-    icon: IconKind,
-    items: &[(&str, &str, IconKind)],
-    default: &str,
-    style: ButtonStyle,
-    behavior: SplitBehavior,
-) -> PanelItem {
-    PanelItem::Split(SplitDef {
-        keytip: String::new(),
-        id: id.to_string(),
-        title: title.to_string(),
-        tools: items
-            .iter()
-            .map(|(command, label, icon)| listed_tool(command, label, *icon))
-            .collect(),
-        breaks: Vec::new(),
-        style,
-        behavior,
-        image: icon_image(icon),
-        default: default.to_string(),
-    })
-}
-
-/// Whether the ribbon stacks `item` with the small items beside it, three
-/// to a column.
 fn is_small(item: &RibbonItem) -> bool {
     matches!(
         item,
@@ -311,78 +159,7 @@ fn is_small(item: &RibbonItem) -> bool {
     )
 }
 
-/// `tools` as a CUI row as the ribbon lays them out: each run of small
-/// items in columns of up to three, a column a sub-panel with one item per
-/// row; the other items as they are.
-fn columns_of(tools: &[RibbonItem]) -> Vec<PanelItem> {
-    let mut out = Vec::new();
-    let mut column: Vec<PanelRow> = Vec::new();
-    let flush = |column: &mut Vec<PanelRow>, out: &mut Vec<PanelItem>| {
-        if !column.is_empty() {
-            out.push(PanelItem::sub(std::mem::take(column)));
-        }
-    };
-    for item in tools {
-        if is_small(item) {
-            column.push(PanelRow {
-                items: vec![item_to_cui(item)],
-                title: String::new(),
-            });
-            if column.len() == 3 {
-                flush(&mut column, &mut out);
-            }
-        } else if let RibbonItem::PropertiesGroup { match_prop } = item {
-            // As the reference has it: the match button, then a row per
-            // list, each led by its property's command.
-            flush(&mut column, &mut out);
-            out.push(button(match_prop, ButtonStyle::LargeVertical));
-            out.push(PanelItem::sub(
-                PROPERTY_ROWS
-                    .iter()
-                    .map(|&(command, label, kind, icon)| {
-                        row(vec![
-                            PanelItem::Button {
-                                tool: listed_tool(command, label, IconKind::Svg(icon)),
-                                style: ButtonStyle::SmallWithoutText,
-                            },
-                            PanelItem::control(kind),
-                        ])
-                    })
-                    .collect(),
-            ));
-        } else {
-            flush(&mut column, &mut out);
-            out.push(item_to_cui(item));
-        }
-    }
-    flush(&mut column, &mut out);
-    out
-}
-
-/// The rows of the Properties panel's lists: each list's command, its
-/// name, the list and the picture its button shows.
-const PROPERTY_ROWS: [(&str, &str, ControlKind, &[u8]); 3] = [
-    (
-        "COLOR",
-        "Color...",
-        ControlKind::Color,
-        super::widgets::PROP_COLOR_ICON,
-    ),
-    (
-        "LINETYPE",
-        "Linetype...",
-        ControlKind::Linetype,
-        super::widgets::PROP_LINETYPE_ICON,
-    ),
-    (
-        "LWEIGHT",
-        "Lineweight...",
-        ControlKind::Lineweight,
-        super::widgets::PROP_LW_ICON,
-    ),
-];
-
-/// A column of small items (see [`columns_of`]) as the ribbon's items.
+/// A column of up to three small items as the ribbon's items.
 fn column_items(rows: &[PanelRow], intern: Intern<'_>) -> Option<Vec<RibbonItem>> {
     if rows.is_empty() || rows.len() > 3 {
         return None;
@@ -394,138 +171,6 @@ fn column_items(rows: &[PanelRow], intern: Intern<'_>) -> Option<Vec<RibbonItem>
         })
         .collect()
 }
-
-fn item_to_cui(item: &RibbonItem) -> PanelItem {
-    match item {
-        RibbonItem::Tool(def) => button(def, ButtonStyle::SmallWithoutText),
-        RibbonItem::LabeledTool(def) => button(def, ButtonStyle::SmallWithText),
-        RibbonItem::LargeTool(def) => button(def, ButtonStyle::LargeVertical),
-        RibbonItem::Dropdown {
-            id,
-            icon,
-            items,
-            default,
-        } => split(
-            id,
-            "",
-            *icon,
-            items,
-            default,
-            ButtonStyle::SmallWithoutText,
-            follow(default),
-        ),
-        RibbonItem::LabeledDropdown {
-            id,
-            label,
-            icon,
-            items,
-            default,
-        } => split(
-            id,
-            label,
-            *icon,
-            items,
-            default,
-            ButtonStyle::SmallWithText,
-            follow(default),
-        ),
-        RibbonItem::LargeDropdown {
-            id,
-            label,
-            icon,
-            items,
-            default,
-        } => {
-            let (title, behavior) = if *label == FOLLOW_CHOSEN {
-                ("", SplitBehavior::Follow)
-            } else {
-                (*label, follow(default))
-            };
-            split(
-                id,
-                title,
-                *icon,
-                items,
-                default,
-                ButtonStyle::LargeVertical,
-                behavior,
-            )
-        }
-        RibbonItem::ToolGrid { columns } => {
-            let depth = columns.iter().map(Vec::len).max().unwrap_or(0);
-            let rows = (0..depth)
-                .map(|n| {
-                    row(columns
-                        .iter()
-                        .filter_map(|column| column.get(n))
-                        .map(|def| button(def, ButtonStyle::SmallWithoutText))
-                        .collect())
-                })
-                .collect();
-            PanelItem::sub(rows)
-        }
-        RibbonItem::LayerComboGroup { row2, row3 } => PanelItem::sub(vec![
-            row(vec![PanelItem::control(ControlKind::Layer)]),
-            small_row(row2),
-            small_row(row3),
-        ]),
-        RibbonItem::PropertiesGroup { match_prop } => PanelItem::sub(vec![
-            row(vec![button(match_prop, ButtonStyle::LargeVertical)]),
-            row(vec![PanelItem::control(ControlKind::Color)]),
-            row(vec![PanelItem::control(ControlKind::Linetype)]),
-            row(vec![PanelItem::control(ControlKind::Lineweight)]),
-        ]),
-        RibbonItem::StyleComboGroup {
-            style_key, rows, ..
-        } => {
-            let mut sub = vec![row(vec![PanelItem::control(style_control(*style_key))])];
-            sub.extend(rows.iter().map(|r| small_row(r)));
-            PanelItem::sub(sub)
-        }
-    }
-}
-
-/// A list's face follows the pick unless it starts with none.
-fn follow(default: &str) -> SplitBehavior {
-    if default.is_empty() {
-        SplitBehavior::NoFollow
-    } else {
-        SplitBehavior::FollowStaticText
-    }
-}
-
-fn more_to_cui(more: &MoreTool) -> PanelItem {
-    let style = if more.labelled {
-        ButtonStyle::SmallWithText
-    } else {
-        ButtonStyle::SmallWithoutText
-    };
-    if more.options.is_empty() {
-        return button(&more.tool, style);
-    }
-    let mut tools = vec![def_tool(&more.tool)];
-    tools.extend(
-        more.options
-            .iter()
-            .map(|(command, label)| listed_tool(command, label, IconKind::Glyph(""))),
-    );
-    for tool in tools.iter_mut().skip(1) {
-        tool.small = None;
-    }
-    PanelItem::Split(SplitDef {
-        keytip: String::new(),
-        id: String::new(),
-        title: String::new(),
-        tools,
-        breaks: Vec::new(),
-        style,
-        behavior: SplitBehavior::NoFollow,
-        image: None,
-        default: String::new(),
-    })
-}
-
-// ── Back to the ribbon ──────────────────────────────────────────────────
 
 fn image_icon(image: Option<&Image>, intern: Intern<'_>) -> Option<IconKind> {
     match image? {
@@ -808,12 +453,16 @@ pub fn to_native(
             {
                 trail.push(*kind)
             }
-            PanelItem::SubPanel(rows)
-                if rows.top_justify && column_items(rows, intern).is_some() =>
-            {
-                tools.extend(column_items(rows, intern)?)
+            item => {
+                let column = match item {
+                    PanelItem::SubPanel(rows) if rows.top_justify => column_items(rows, intern),
+                    _ => None,
+                };
+                match column {
+                    Some(column) => tools.extend(column),
+                    None => tools.push(item_to_ribbon(item, intern)?),
+                }
             }
-            item => tools.push(item_to_ribbon(item, intern)?),
         }
     }
     let extras = if panel.slide_id.is_empty() {

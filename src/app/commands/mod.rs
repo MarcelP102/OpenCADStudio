@@ -361,11 +361,6 @@ fn families() -> &'static [&'static AppCommandFamily] {
     })
 }
 
-/// A point modifier a toolbar button sends (`_ENDP`, `_FROM`, ...): only
-/// these macro words, so a button running INSERT or INTERSECT stays a command.
-/// Whether command line `line` starts something OCS has: a command or app
-/// command among `names` (see [`command_names`]), an app command prefix, a
-/// ribbon command, or a point modifier.
 /// The names of every command and app command, in capitals.
 pub(crate) fn command_name_set() -> std::collections::HashSet<String> {
     crate::command::all_registered_command_names()
@@ -379,6 +374,9 @@ pub(crate) fn command_name_set() -> std::collections::HashSet<String> {
         .collect()
 }
 
+/// Whether command line `line` starts something OCS has: a command or app
+/// command among `names` (see [`command_name_set`]), an app command prefix, a
+/// ribbon command, or a point modifier.
 pub(crate) fn starts_something(names: &std::collections::HashSet<String>, line: &str) -> bool {
     // As written (after a leading `^C^C`), and without its `_`, `-` or `'`
     // prefix: either may be what a command, the ribbon or a point modifier
@@ -386,11 +384,7 @@ pub(crate) fn starts_something(names: &std::collections::HashSet<String>, line: 
     // A macro as the command line it stands for (`^C^C_MESH;_BOX` →
     // `MESH BOX`).
     let plain = crate::ui::cui::xml::macro_as_line(line).unwrap_or_default();
-    let mut text = line.trim();
-    while let Some(rest) = text.strip_prefix("^C").or_else(|| text.strip_prefix("^c")) {
-        text = rest;
-    }
-    let raw = text.trim_start_matches('\'').to_ascii_uppercase();
+    let raw = crate::ui::cui::xml::without_cancels(line).trim_start_matches('\'').to_ascii_uppercase();
     let bare = raw.trim_start_matches(['_', '\'', '-']).to_string();
     let plain = plain.trim_start_matches('\'').to_ascii_uppercase();
     [raw, bare, plain].iter().filter(|upper| !upper.is_empty()).any(|upper| {
@@ -407,6 +401,8 @@ pub(crate) fn starts_something(names: &std::collections::HashSet<String>, line: 
     })
 }
 
+/// A point modifier a toolbar button sends (`_ENDP`, `_FROM`, ...): only
+/// these macro words, so a button running INSERT or INTERSECT stays a command.
 pub(crate) fn is_point_modifier_token(cmd: &str) -> bool {
     const WORDS: [&str; 17] = [
         "_ENDP", "_MID", "_INT", "_APPINT", "_EXT", "_CEN", "_GCEN", "_QUA", "_TAN", "_PER",

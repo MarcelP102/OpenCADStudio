@@ -8,13 +8,23 @@
 
 use super::command::{places_of, CommandDef};
 use super::edit::EditError;
-use super::merge::group_alias;
+use super::merge::{group_alias, without_group};
 use super::{CuiFile, Image, Toolbox};
 
 /// The files an edit may change: the user's and the loaded partial files.
 pub struct Files<'a> {
     pub user: &'a mut CuiFile,
     pub partials: &'a mut [CuiFile],
+}
+
+impl<'a> Files<'a> {
+    /// The partial file of `group`.
+    pub fn partial(self, group: &str) -> Result<&'a mut CuiFile, EditError> {
+        self.partials
+            .iter_mut()
+            .find(|p| p.group.eq_ignore_ascii_case(group))
+            .ok_or(EditError::Missing)
+    }
 }
 
 /// A new tool's fields, as typed in the dialog.
@@ -36,10 +46,7 @@ fn same(a: &str, b: &str) -> bool {
 /// to, and `name` as that file has it.
 fn partial_of<'n>(partials: &[CuiFile], name: &'n str) -> Option<(usize, &'n str)> {
     partials.iter().enumerate().find_map(|(index, partial)| {
-        let prefix = format!("{}:", partial.group);
-        let start = name.get(..prefix.len())?;
-        (!partial.group.is_empty() && start.eq_ignore_ascii_case(&prefix))
-            .then(|| (index, &name[prefix.len()..]))
+        without_group(&partial.group, name).map(|own| (index, own))
     })
 }
 
@@ -79,11 +86,13 @@ fn order_with(resolved: &CuiFile, name: &str, id: &str, at: Option<usize>) -> Ve
 
 /// Without the group in front, for a partial file's own copy.
 fn local(group: &str, id: &str) -> String {
-    let prefix = format!("{group}:");
-    match id.get(..prefix.len()) {
-        Some(start) if start.eq_ignore_ascii_case(&prefix) => id[prefix.len()..].to_string(),
-        _ => id.to_string(),
-    }
+    without_group(group, id).unwrap_or(id).to_string()
+}
+
+/// [`set_order`] of a partial file's toolbox, from the resolved `order`.
+fn set_partial_order(partial: &mut CuiFile, name: &str, order: &[String]) {
+    let order = order.iter().map(|id| local(&partial.group, id)).collect();
+    set_order(partial, name, order);
 }
 
 /// Add an empty toolbox `name` to the main file's group (`group` `None`,
@@ -270,11 +279,7 @@ pub fn add_tool(
             });
             let id = group_alias(&group, &own);
             partial.commands.push(command(own, local_box.clone()));
-            let order = order_with(resolved, toolbox, &id, at)
-                .iter()
-                .map(|id| local(&group, id))
-                .collect();
-            set_order(partial, &local_box, order);
+            set_partial_order(partial, &local_box, &order_with(resolved, toolbox, &id, at));
             Ok(id)
         }
         None => {
@@ -318,11 +323,7 @@ pub fn move_tool(
                 if let Some(c) = partial.commands.iter_mut().find(|c| same(&c.id, &own)) {
                     c.group = local_box.clone();
                 }
-                let order = order_with(resolved, to, id, at)
-                    .iter()
-                    .map(|id| local(&group, id))
-                    .collect();
-                set_order(partial, &local_box, order);
+                set_partial_order(partial, &local_box, &order_with(resolved, to, id, at));
                 id.to_string()
             }
             None => {
@@ -363,13 +364,9 @@ pub fn move_tool(
             partial.commands.push(CommandDef {
                 id: own,
                 group: local_box.clone(),
-                ..command.clone()
+                ..command
             });
-            let order = order_with(resolved, to, &landed, at)
-                .iter()
-                .map(|id| local(&group, id))
-                .collect();
-            set_order(partial, &local_box, order);
+            set_partial_order(partial, &local_box, &order_with(resolved, to, &landed, at));
             landed
         }
         None => {
@@ -384,7 +381,7 @@ pub fn move_tool(
             user.commands.push(CommandDef {
                 id: landed.clone(),
                 group: to.trim().to_string(),
-                ..command.clone()
+                ..command
             });
             set_order(user, to, order_with(resolved, to, &landed, at));
             landed

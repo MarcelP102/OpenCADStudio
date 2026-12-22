@@ -14,7 +14,7 @@ pub fn is_shipped(base: &[CommandDef], id: &str) -> bool {
 
 /// Whether the user's file changes the shipped or partial command `id`.
 pub fn is_edited(user: &CuiFile, base: &[CommandDef], id: &str) -> bool {
-    is_shipped(base, id) && user.command(id).is_some()
+    user.command(id).is_some() && is_shipped(base, id)
 }
 
 /// Change command `id` with `change`: the user's own, or the user's

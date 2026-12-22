@@ -14,6 +14,10 @@ pub const MAX_PARTIAL_BYTES: usize = 8 << 20;
 #[cfg(target_arch = "wasm32")]
 pub const MAX_PARTIAL_BYTES: usize = 1 << 20;
 
+/// The user's file and the main file the user loaded.
+const USER: &str = "user.cui";
+const MAIN: &str = "main.cui";
+
 /// What was read, and what could not be.
 pub struct Loaded {
     pub cui: Cui,
@@ -25,14 +29,14 @@ pub struct Loaded {
 /// Read the user's file and the partial files, on top of the shipped one.
 pub fn load() -> Loaded {
     let mut problems = Vec::new();
-    let user = match read_user_text() {
+    let user = match read_text(USER) {
         None => CuiFile::default(),
         Some(text) => match xml::read(&text) {
             Ok(file) => file,
             Err(err) => {
                 // Kept aside before the next edit writes over it (a file of
                 // a later version, say).
-                keep_unread("user.cui", &text);
+                keep_unread(USER, &text);
                 problems.push(format!("user.cui: {err}"));
                 CuiFile::default()
             }
@@ -50,11 +54,11 @@ pub fn load() -> Loaded {
     }
     let mut cui = Cui::new(main_cui().clone(), partials, user);
     // A main file the user loaded in place of the shipped one.
-    if let Some(text) = read_main_text() {
+    if let Some(text) = read_text(MAIN) {
         match xml::read(&text) {
             Ok(main) => cui.set_main(Some(main)),
             Err(err) => {
-                keep_unread("main.cui", &text);
+                keep_unread(MAIN, &text);
                 problems.push(format!("main.cui: {err}"));
             }
         }
@@ -65,13 +69,13 @@ pub fn load() -> Loaded {
 /// Keep the main file the user loaded, or drop it (`None`): the one that
 /// comes with OCS is used again.
 pub fn save_main(main: Option<&CuiFile>) -> Result<(), String> {
-    write_main_text(main.map(xml::write).as_deref())
+    write_text(MAIN, main.map(xml::write).as_deref())
 }
 
 /// Where the user's file is kept, as shown: its path on the desktop.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn user_file() -> Option<std::path::PathBuf> {
-    disk::folder().map(|folder| folder.join("user.cui"))
+    disk::folder().map(|folder| folder.join(USER))
 }
 
 /// Where the user's file is kept: the browser's storage.
@@ -82,7 +86,15 @@ pub fn user_file() -> Option<std::path::PathBuf> {
 
 /// Save the user's file. An empty file is removed instead.
 pub fn save_user(user: &CuiFile) -> Result<(), String> {
-    let empty = user.commands.is_empty()
+    write_text(
+        USER,
+        holds_changes(user).then(|| xml::write(user)).as_deref(),
+    )
+}
+
+/// Whether the user's file `user` holds anything to keep.
+fn holds_changes(user: &CuiFile) -> bool {
+    !(user.commands.is_empty()
         && user.toolboxes.is_empty()
         && user.toolbars.is_empty()
         && user.menus.is_empty()
@@ -92,10 +104,9 @@ pub fn save_user(user: &CuiFile) -> Result<(), String> {
         && user.workspace_list.is_none()
         && user.ribbon_panels.is_empty()
         && user.ribbon_tabs.is_empty()
+        && user.tab_rules.is_empty()
         && user.accelerators.is_empty()
-        && user.extra.is_empty();
-    let text = (!empty).then(|| xml::write(user));
-    write_user_text(text.as_deref())
+        && user.extra.is_empty())
 }
 
 /// Where the copy of the partial file of group `group` is kept, as shown:
@@ -165,35 +176,15 @@ fn keep_unread(name: &str, text: &str) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn read_user_text() -> Option<String> {
-    std::fs::read_to_string(disk::folder()?.join("user.cui")).ok()
+fn read_text(file: &str) -> Option<String> {
+    std::fs::read_to_string(disk::folder()?.join(file)).ok()
 }
 
+/// Write `file`, or remove it (`None`).
 #[cfg(not(target_arch = "wasm32"))]
-fn write_user_text(text: Option<&str>) -> Result<(), String> {
+fn write_text(file: &str, text: Option<&str>) -> Result<(), String> {
     let folder = disk::folder().ok_or("no config folder")?;
-    let path = folder.join("user.cui");
-    match text {
-        Some(text) => {
-            std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-            std::fs::write(&path, text).map_err(|e| e.to_string())
-        }
-        None => match std::fs::remove_file(&path) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
-            _ => Ok(()),
-        },
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn read_main_text() -> Option<String> {
-    std::fs::read_to_string(disk::folder()?.join("main.cui")).ok()
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn write_main_text(text: Option<&str>) -> Result<(), String> {
-    let folder = disk::folder().ok_or("no config folder")?;
-    let path = folder.join("main.cui");
+    let path = folder.join(file);
     match text {
         Some(text) => {
             std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
@@ -260,9 +251,12 @@ fn write_partial_texts(texts: &[(String, String)]) -> Result<(), String> {
 
 #[cfg(target_arch = "wasm32")]
 mod web {
-    pub const USER_KEY: &str = "opencadstudio.cui.user";
     pub const PARTIALS_KEY: &str = "opencadstudio.cui.partials";
-    pub const MAIN_KEY: &str = "opencadstudio.cui.main";
+
+    /// The key `file` (`user.cui`) is kept under: `opencadstudio.cui.user`.
+    pub fn key(file: &str) -> String {
+        format!("opencadstudio.cui.{}", file.trim_end_matches(".cui"))
+    }
 
     pub fn storage() -> Option<web_sys::Storage> {
         web_sys::window().and_then(|window| window.local_storage().ok().flatten())
@@ -279,31 +273,16 @@ fn keep_unread(name: &str, text: &str) {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn read_user_text() -> Option<String> {
-    web::storage()?.get_item(web::USER_KEY).ok().flatten()
+fn read_text(file: &str) -> Option<String> {
+    web::storage()?.get_item(&web::key(file)).ok().flatten()
 }
 
 #[cfg(target_arch = "wasm32")]
-fn write_user_text(text: Option<&str>) -> Result<(), String> {
+fn write_text(file: &str, text: Option<&str>) -> Result<(), String> {
     let storage = web::storage().ok_or("no browser storage")?;
     let done = match text {
-        Some(text) => storage.set_item(web::USER_KEY, text),
-        None => storage.remove_item(web::USER_KEY),
-    };
-    done.map_err(|_| "the browser storage is full".to_string())
-}
-
-#[cfg(target_arch = "wasm32")]
-fn read_main_text() -> Option<String> {
-    web::storage()?.get_item(web::MAIN_KEY).ok().flatten()
-}
-
-#[cfg(target_arch = "wasm32")]
-fn write_main_text(text: Option<&str>) -> Result<(), String> {
-    let storage = web::storage().ok_or("no browser storage")?;
-    let done = match text {
-        Some(text) => storage.set_item(web::MAIN_KEY, text),
-        None => storage.remove_item(web::MAIN_KEY),
+        Some(text) => storage.set_item(&web::key(file), text),
+        None => storage.remove_item(&web::key(file)),
     };
     done.map_err(|_| "the browser storage is full".to_string())
 }
@@ -333,5 +312,23 @@ mod tests {
     fn group_names_become_safe_file_names() {
         assert_eq!(file_stem("ET Tools/1"), "ET_Tools_1");
         assert_eq!(file_stem(""), "partial");
+    }
+
+    /// A tab shown while something happens is a change to keep, also when
+    /// it is the only one: the file was removed instead of written.
+    #[test]
+    fn a_tab_rule_alone_is_kept() {
+        use crate::ui::cui::ribbon::{ContextRule, TabRule};
+        assert!(!holds_changes(&CuiFile::default()));
+        let user = CuiFile {
+            tab_rules: vec![TabRule {
+                rule: ContextRule::TextEdit,
+                tabs: vec!["rtMine".to_string()],
+            }],
+            ..CuiFile::default()
+        };
+        assert!(holds_changes(&user));
+        let back = xml::read(&xml::write(&user)).expect("the file");
+        assert_eq!(back.tab_rules, user.tab_rules);
     }
 }

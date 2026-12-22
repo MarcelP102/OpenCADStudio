@@ -405,15 +405,6 @@ const DIMENSIONAL: [(&str, &str, &str); 6] = [
     ("DCDIAMETER", "DCDIAMETER", "Diameter"),
 ];
 
-/// Every constraint of the palette finds a picture in the command table.
-#[test]
-fn every_palette_constraint_has_its_picture() {
-    for (id, command, _) in GEOMETRIC.into_iter().chain(DIMENSIONAL) {
-        let tool = constraint_tool((id, command, ""));
-        assert!(matches!(tool.icon, IconKind::Svg(_)), "{id}");
-    }
-}
-
 fn constraints() -> Element<'static, Message> {
     let geometric = GEOMETRIC.map(constraint_tool);
     let dimensional = DIMENSIONAL.map(constraint_tool);

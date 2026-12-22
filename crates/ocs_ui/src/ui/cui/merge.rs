@@ -12,6 +12,9 @@
 //! taken into the command list (see [`super::command::adopt`]) as the file
 //! is added: what it kept apart is in [`Cui::kept_apart`].
 
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
+
 use super::command::{self, CommandDef, Kept};
 use super::{CuiFile, Menu, MenuItem, ToolbarItem};
 use crate::ui::popup::context_menu::MenuCustomization;
@@ -28,9 +31,6 @@ pub struct Cui {
     /// command list kept apart, by file (its group, or empty for the
     /// user's): shown once in the Customize window.
     kept_apart: Vec<(String, Kept)>,
-    /// The commands of the shipped and partial files, kept up to date by
-    /// `resolve` (the Customize window asks on every frame).
-    base: Vec<CommandDef>,
     /// The shipped and partial files merged, without the user's: what a
     /// revert goes back to.
     below_user: CuiFile,
@@ -49,7 +49,6 @@ impl Cui {
             user: CuiFile::default(),
             resolved: CuiFile::default(),
             kept_apart: Vec::new(),
-            base: Vec::new(),
             below_user: CuiFile::default(),
             replaced: false,
             shipped_tabs: Vec::new(),
@@ -72,7 +71,7 @@ impl Cui {
     /// The commands under the user's file: the shipped and partial ones.
     /// A command among them is reverted, never deleted.
     pub fn base_commands(&self) -> &[CommandDef] {
-        &self.base
+        &self.below_user.commands
     }
 
     /// The shipped and partial files merged, without the user's.
@@ -238,9 +237,7 @@ impl Cui {
             .collect();
         for partial in &self.partials {
             let partial = prefixed(partial);
-            for command in partial.commands {
-                put(&mut out.commands, command, |c| &c.id);
-            }
+            put_commands(&mut out.commands, partial.commands);
             out.toolboxes.extend(partial.toolboxes);
             for toolbar in partial.toolbars {
                 put(&mut out.toolbars, toolbar, |t| &t.alias);
@@ -276,13 +273,10 @@ impl Cui {
             }
         }
         out.accelerators.retain(|a| !a.key.is_empty());
-        self.base = out.commands.clone();
         self.below_user = out.clone();
         let user = self.user.clone();
         let user_list = self.user.workspace_list.as_ref();
-        for command in user.commands {
-            put(&mut out.commands, command, |c| &c.id);
-        }
+        put_commands(&mut out.commands, user.commands);
         user_toolboxes(&mut out, &user.toolboxes, &self.partials);
         for toolbar in user.toolbars {
             put(&mut out.toolbars, toolbar, |t| &t.alias);
@@ -389,22 +383,45 @@ fn put<T>(list: &mut Vec<T>, item: T, key: impl Fn(&T) -> &String) {
     }
 }
 
-/// The alias `alias` of group `group`: `group:alias`, once.
-pub fn group_alias(group: &str, alias: &str) -> String {
-    let prefix = format!("{group}:");
-    if group.is_empty()
-        || alias
-            .get(..prefix.len())
-            .is_some_and(|start| start.eq_ignore_ascii_case(&prefix))
-    {
-        alias.to_string()
-    } else {
-        format!("{prefix}{alias}")
+/// [`put`] for each of `commands`: the list is long, so what is in it is
+/// looked up by id.
+fn put_commands(list: &mut Vec<CommandDef>, commands: Vec<CommandDef>) {
+    if commands.is_empty() {
+        return;
+    }
+    let mut at: HashMap<String, usize> = HashMap::with_capacity(list.len());
+    for (index, command) in list.iter().enumerate() {
+        at.entry(command.id.to_ascii_lowercase()).or_insert(index);
+    }
+    for command in commands {
+        match at.entry(command.id.to_ascii_lowercase()) {
+            Entry::Occupied(known) => list[*known.get()] = command,
+            Entry::Vacant(new) => {
+                new.insert(list.len());
+                list.push(command);
+            }
+        }
     }
 }
 
-/// A partial file with its group name in front of every alias it defines
-/// and every alias it refers to among its own toolbars: as it is in effect.
+/// `alias` without `group` in front (`ET:Blocks` → `Blocks`); `None` when
+/// it is not of that group.
+pub fn without_group<'a>(group: &str, alias: &'a str) -> Option<&'a str> {
+    let start = alias.get(..group.len())?;
+    (!group.is_empty() && start.eq_ignore_ascii_case(group))
+        .then(|| alias[group.len()..].strip_prefix(':'))
+        .flatten()
+}
+
+/// The alias `alias` of group `group`: `group:alias`, once.
+pub fn group_alias(group: &str, alias: &str) -> String {
+    if group.is_empty() || without_group(group, alias).is_some() {
+        alias.to_string()
+    } else {
+        format!("{group}:{alias}")
+    }
+}
+
 /// `over`'s keyboard shortcuts over those in `out`: a command `over` gives
 /// keys (or takes them away, with an empty key) has only those, and a key
 /// `over` gives runs only its command.
@@ -422,6 +439,8 @@ fn keys_over(out: &mut Vec<super::Accelerator>, over: &[super::Accelerator]) {
     out.extend(over.iter().cloned());
 }
 
+/// A partial file with its group name in front of every alias it defines
+/// and every alias it refers to among its own toolbars: as it is in effect.
 pub fn prefixed(partial: &CuiFile) -> CuiFile {
     let group = partial.group.as_str();
     let own = |alias: &str| {
@@ -431,12 +450,12 @@ pub fn prefixed(partial: &CuiFile) -> CuiFile {
             .any(|toolbar| toolbar.alias.eq_ignore_ascii_case(alias))
     };
     let mut out = partial.clone();
-    let own_command = |id: &str| {
-        partial
-            .commands
-            .iter()
-            .any(|c| c.id.eq_ignore_ascii_case(id))
-    };
+    let commands: HashSet<String> = partial
+        .commands
+        .iter()
+        .map(|c| c.id.to_ascii_lowercase())
+        .collect();
+    let own_command = |id: &str| commands.contains(&id.to_ascii_lowercase());
     for command in &mut out.commands {
         command.id = group_alias(group, &command.id);
         command.group = group_alias(group, &command.group);
@@ -685,13 +704,9 @@ fn user_toolboxes(out: &mut CuiFile, user: &[super::Toolbox], partials: &[CuiFil
 
 /// Whether `alias` has the group of one of `partials` in front.
 fn from_partial(partials: &[CuiFile], alias: &str) -> bool {
-    partials.iter().any(|partial| {
-        let prefix = format!("{}:", partial.group);
-        !partial.group.is_empty()
-            && alias
-                .get(..prefix.len())
-                .is_some_and(|start| start.eq_ignore_ascii_case(&prefix))
-    })
+    partials
+        .iter()
+        .any(|partial| without_group(&partial.group, alias).is_some())
 }
 
 /// A workspace of the main or the user's file that shows every menu shows
@@ -725,12 +740,12 @@ fn add_newer_entries(out: &mut CuiFile, partials: &[CuiFile]) {
     // A partial file's menus and tabs are its own workspaces' business.
     let theirs: Vec<String> = partials
         .iter()
-        .map(prefixed)
         .flat_map(|p| {
             p.menus
-                .into_iter()
-                .map(|m| m.alias)
-                .chain(p.ribbon_tabs.into_iter().map(|t| t.alias))
+                .iter()
+                .map(|m| &m.alias)
+                .chain(p.ribbon_tabs.iter().map(|t| &t.alias))
+                .map(|alias| group_alias(&p.group, alias))
         })
         .collect();
     let ours = |alias: &String| !has(&theirs, alias);

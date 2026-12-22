@@ -56,13 +56,19 @@ pub fn is_shortcut_menu_alias(alias: &str) -> bool {
         || shortcut::object_kind(&alias.to_ascii_uppercase()).is_some()
 }
 
-/// The command a macro starts: `^C^C_ZOOM _E` → `ZOOM`.
-pub fn cli_command(macro_: &str) -> String {
+/// A macro without the `^C^C` in front.
+pub fn without_cancels(macro_: &str) -> &str {
     let mut text = macro_.trim();
     while let Some(rest) = text.strip_prefix("^C").or_else(|| text.strip_prefix("^c")) {
         text = rest;
     }
-    text.trim_start_matches(['_', '.', '\'', '-', '+', ' '])
+    text
+}
+
+/// The command a macro starts: `^C^C_ZOOM _E` → `ZOOM`.
+pub fn cli_command(macro_: &str) -> String {
+    without_cancels(macro_)
+        .trim_start_matches(['_', '.', '\'', '-', '+', ' '])
         .split([' ', ';'])
         .next()
         .unwrap_or_default()

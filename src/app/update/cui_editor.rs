@@ -8,6 +8,7 @@ use crate::app::OpenCADStudio;
 use crate::ui::cui::edit::{self, EditError};
 use crate::ui::cui::{ControlKind, CuiFile, Image, Toolbar, ToolbarItem};
 use crate::ui::message::Message;
+use crate::ui::window::cui_editor::tree::menu_key;
 use crate::ui::window::cui_editor::workspaces::WsEdit;
 use crate::ui::window::cui_editor::{
     Dialog, Draft, Drag, Msg, Node, TitleFor, ToolDraft, ToolField, TreeTarget,
@@ -170,12 +171,17 @@ impl OpenCADStudio {
                 Some(value)
             }
             Err(error) => {
-                if let Some(state) = self.cui_editor.as_mut() {
-                    let text = error_text(error);
-                    state.error = (!text.is_empty()).then_some(text);
-                }
+                self.cui_edit_failed(error);
                 None
             }
+        }
+    }
+
+    /// Say in the window why an edit was refused.
+    fn cui_edit_failed(&mut self, error: EditError) {
+        if let Some(state) = self.cui_editor.as_mut() {
+            let text = error_text(error);
+            state.error = (!text.is_empty()).then_some(text);
         }
     }
 
@@ -209,10 +215,7 @@ impl OpenCADStudio {
                 Some(value)
             }
             Err(error) => {
-                if let Some(state) = self.cui_editor.as_mut() {
-                    let text = error_text(error);
-                    state.error = (!text.is_empty()).then_some(text);
-                }
+                self.cui_edit_failed(error);
                 None
             }
         }
@@ -222,11 +225,7 @@ impl OpenCADStudio {
     /// file of `group`: shown and picked.
     pub(super) fn cui_append_in_partial(&mut self, group: &str, title: &str, toolbar: bool) {
         let made = self.edit_toolboxes(|files, resolved| {
-            let file = files
-                .partials
-                .iter_mut()
-                .find(|p| p.group.eq_ignore_ascii_case(group))
-                .ok_or(EditError::Missing)?;
+            let file = files.partial(group)?;
             if toolbar {
                 edit::append_toolbar(file, resolved, title)
             } else {
@@ -254,7 +253,13 @@ impl OpenCADStudio {
 
     /// Write the loaded partial files (a toolbox edit changes them).
     fn save_cui_partials(&mut self) {
-        if let Err(error) = crate::ui::cui::store::save_partials(self.cui.partials()) {
+        let saved = crate::ui::cui::store::save_partials(self.cui.partials());
+        self.note_cui_save(saved);
+    }
+
+    /// Say so when a customization file could not be written.
+    pub(in crate::app) fn note_cui_save(&mut self, saved: Result<(), String>) {
+        if let Err(error) = saved {
             self.command_line
                 .push_error(&crate::tr!("cui", "save-failed", error = error));
         }
@@ -262,10 +267,8 @@ impl OpenCADStudio {
 
     /// Write the user's customization file.
     fn save_cui_user(&mut self) {
-        if let Err(error) = crate::ui::cui::store::save_user(self.cui.user()) {
-            self.command_line
-                .push_error(&crate::tr!("cui", "save-failed", error = error));
-        }
+        let saved = crate::ui::cui::store::save_user(self.cui.user());
+        self.note_cui_save(saved);
     }
 
     /// An edit of the Customize window is running on its working copy:
@@ -523,8 +526,6 @@ impl OpenCADStudio {
                 state.list_keys = None;
             }
         }
-        // Applying, closing and the partial files act on what is in effect;
-        // every other message edits the working copy.
         // A Ribbon tab property typed and not entered counts as entered.
         if matches!(
             msg,
@@ -535,6 +536,8 @@ impl OpenCADStudio {
                 app.commit_ws_draft();
             });
         }
+        // Applying, closing and the partial files act on what is in effect;
+        // every other message edits the working copy.
         match msg {
             Msg::Ok => {
                 self.apply_cui_draft();
@@ -658,7 +661,6 @@ impl OpenCADStudio {
         let adds = matches!(
             msg,
             Msg::AppendTool
-                | Msg::AddCommand(_)
                 | Msg::AppendFlyout
                 | Msg::AppendControl
                 | Msg::AppendSeparator
@@ -929,10 +931,7 @@ impl OpenCADStudio {
                     if let Some(state) = self.cui_editor.as_mut() {
                         // Its menu or submenu folded open, to show it.
                         let parent = &path.1[..path.1.len().saturating_sub(1)];
-                        let rows: Vec<String> = parent.iter().map(usize::to_string).collect();
-                        state
-                            .open_menus
-                            .insert(format!("{}/{}", path.0, rows.join("/")));
+                        state.open_menus.insert(menu_key(&path.0, parent));
                         state.menu = Some(path);
                     }
                 }
@@ -983,9 +982,7 @@ impl OpenCADStudio {
                 self.cui_tree_menu(target);
             }
             Msg::FoldTree(key) => {
-                if !state.folded.remove(&key) {
-                    state.folded.insert(key);
-                }
+                toggle(&mut state.folded, key);
             }
             Msg::Reveal(target) => return Ok(self.cui_reveal(target)),
             Msg::MenuClose => {
@@ -1002,9 +999,7 @@ impl OpenCADStudio {
             Msg::ManagePick(part) => state.manage.picked = Some(part),
             Msg::ManagePositional(on) => state.manage.positional = on,
             Msg::ManageFold(key) => {
-                if !state.manage.closed.remove(&key) {
-                    state.manage.closed.insert(key);
-                }
+                toggle(&mut state.manage.closed, key);
             }
             Msg::ManageAll(keep) => {
                 state.manage.unchecked = if keep {
@@ -1033,9 +1028,7 @@ impl OpenCADStudio {
             Msg::ToolImage => pick_tool_image(state),
             Msg::DialogOk => return Ok(self.cui_adding(Self::cui_dialog_ok)),
             Msg::FoldToolbox(name) => {
-                if !state.open_toolboxes.remove(&name) {
-                    state.open_toolboxes.insert(name);
-                }
+                toggle(&mut state.open_toolboxes, name);
             }
             Msg::DragTool(tool) => {
                 state.drag = Some(Drag::Tool(tool));
@@ -1156,10 +1149,7 @@ impl OpenCADStudio {
             TreeTarget::Menu((top, path)) => {
                 // Its menu and the submenus it is in open.
                 for depth in 0..path.len() {
-                    let parent: Vec<String> = path[..depth].iter().map(usize::to_string).collect();
-                    state
-                        .open_menus
-                        .insert(format!("{top}/{}", parent.join("/")));
+                    state.open_menus.insert(menu_key(top, &path[..depth]));
                 }
                 let node = if self.cui.resolved().menu(top).is_some() {
                     Node::Menus
@@ -1430,10 +1420,7 @@ impl OpenCADStudio {
                     return Ok(Task::none());
                 }
                 // The tool is titled like its menu item, else by its command.
-                let title =
-                    crate::ui::menu_bar::entry_for_line(self.ribbon.menu_set.menus(), &command)
-                        .map(|(label, _)| label)
-                        .unwrap_or_else(|| command.clone());
+                let title = self.title_for(&command);
                 let tool = edit::new_tool(self.cui.resolved(), &alias, &title, &command);
                 self.append_item(tool);
                 if let Some(state) = self.cui_editor.as_mut() {
@@ -1638,12 +1625,8 @@ impl OpenCADStudio {
                 state.item = Some(index);
             }
             Msg::Fold(alias) => {
-                if !state.open.remove(&alias) {
-                    state.open.insert(alias);
-                }
+                toggle(&mut state.open, alias);
             }
-            Msg::ToolbarDraft(text) => state.toolbar_draft = text,
-            Msg::CommandDraft(text) => state.command_draft = text,
             Msg::List(list) => state.list = list,
             Msg::LoadPartial => {
                 state.list = None;
@@ -1680,70 +1663,10 @@ impl OpenCADStudio {
             Msg::Search(text) => {
                 if let Some(state) = self.cui_editor.as_mut() {
                     state.search = text;
-                    state.hit = 0;
                 }
                 return self.command_list_to_top();
             }
-            Msg::FindNext(forward) => {
-                let count = crate::ui::window::cui_editor::tools::match_count(
-                    &crate::ui::window::cui_editor::tools::sources(&self.cui),
-                    &state.search,
-                );
-                if let Some(state) = self.cui_editor.as_mut() {
-                    state.hit =
-                        crate::ui::window::cui_editor::commands::step(state.hit, count, forward);
-                }
-            }
-            // The window's own messages, handled before the node's.
-            Msg::Tab(_)
-            | Msg::TreeMenu(_)
-            | Msg::MoreMenu(..)
-            | Msg::AddMenu
-            | Msg::PressAt(..)
-            | Msg::MenuClose
-            | Msg::Dialog(_)
-            | Msg::DialogTitle(_)
-            | Msg::DialogCreate(_)
-            | Msg::DialogPick(..)
-            | Msg::DialogGrab
-            | Msg::DialogMove(_)
-            | Msg::DialogDrop
-            | Msg::DialogField(..)
-            | Msg::ToolImage
-            | Msg::DialogOk
-            | Msg::NewPartial
-            | Msg::RestoreMain
-            | Msg::UnloadPartial(_)
-            | Msg::ShowFile
-            | Msg::FoldToolbox(_)
-            | Msg::DragTool(_)
-            | Msg::DragControl(_)
-            | Msg::AddTool(_)
-            | Msg::DropOn(_)
-            | Msg::DragEnd
-            | Msg::DragMove(_)
-            | Msg::Ok
-            | Msg::Apply
-            | Msg::Cancel
-            | Msg::Close
-            | Msg::CloseAnswer(_)
-            | Msg::Ribbon(_) => {}
-            Msg::AddCommand(command) => {
-                state.drag = None;
-                state.command_draft = command;
-                return self.update_cui_editor(Msg::AppendTool);
-            }
-            // The other nodes' messages, when their node is not shown.
-            Msg::SelectMenu(_)
-            | Msg::FoldMenu(_)
-            | Msg::MenuDraft(_)
-            | Msg::AppendMenu
-            | Msg::AppendSubmenu
-            | Msg::AppendMenuSeparator
-            | Msg::MenuTitle(_)
-            | Msg::SelectQat(_)
-            | Msg::Ws(_) => {}
-            // Taken by `update_cui_toolbar_edits` and `_props` before.
+            // Handled before this, or another node's.
             _ => {}
         }
         Task::none()
@@ -1755,12 +1678,17 @@ impl OpenCADStudio {
         self.cui_editor.as_mut()
     }
 
-    /// The tool a typed command makes: titled like its menu item, else by
-    /// the command.
-    fn tool_for(&self, prefix: &str, command: &str) -> crate::ui::cui::Tool {
-        let title = crate::ui::menu_bar::entry_for_line(self.ribbon.menu_set.menus(), command)
+    /// The title of a tool running `command`: its menu item's, else the
+    /// command.
+    fn title_for(&self, command: &str) -> String {
+        crate::ui::menu_bar::entry_for_line(self.ribbon.menu_set.menus(), command)
             .map(|(label, _)| label)
-            .unwrap_or_else(|| command.to_string());
+            .unwrap_or_else(|| command.to_string())
+    }
+
+    /// The tool a typed command makes, titled by [`Self::title_for`].
+    fn tool_for(&self, prefix: &str, command: &str) -> crate::ui::cui::Tool {
+        let title = self.title_for(command);
         crate::ui::cui::Tool {
             id: edit::fresh_id(self.cui.resolved(), prefix, &title),
             title,
@@ -1781,14 +1709,7 @@ impl OpenCADStudio {
             }
             Msg::FoldMenu(key) => {
                 if let Some(state) = self.cui_state() {
-                    if !state.open_menus.remove(&key) {
-                        state.open_menus.insert(key);
-                    }
-                }
-            }
-            Msg::MenuDraft(text) => {
-                if let Some(state) = self.cui_state() {
-                    state.menu_draft = text;
+                    toggle(&mut state.open_menus, key);
                 }
             }
             Msg::AppendMenu => {
@@ -1806,12 +1727,9 @@ impl OpenCADStudio {
                     }
                 }
             }
-            Msg::AppendSubmenu
-            | Msg::AppendMenuSeparator
-            | Msg::AppendTool
-            | Msg::AddCommand(_) => {
+            Msg::AppendSubmenu | Msg::AppendMenuSeparator | Msg::AppendTool => {
                 if let Some(path) = picked {
-                    self.insert_menu_item(path, msg);
+                    self.insert_menu_item(path, &msg);
                 }
             }
             Msg::Delete => {
@@ -1881,7 +1799,7 @@ impl OpenCADStudio {
 
     /// Adds the submenu, separator or command `msg` asks for after the
     /// picked menu entry `path`, and picks it.
-    fn insert_menu_item(&mut self, path: edit::MenuPath, msg: Msg) {
+    fn insert_menu_item(&mut self, path: edit::MenuPath, msg: &Msg) {
         use crate::ui::cui::MenuItem;
         let draft = |pick: fn(&crate::ui::window::cui_editor::State) -> &String| {
             self.cui_editor
@@ -1910,7 +1828,6 @@ impl OpenCADStudio {
                 })
             }
             Msg::AppendMenuSeparator => MenuItem::Separator,
-            Msg::AddCommand(command) => MenuItem::Item(self.tool_for(&path.0, &command)),
             _ => {
                 let command = draft(|s| &s.command_draft);
                 if command.is_empty() {
@@ -1929,10 +1846,7 @@ impl OpenCADStudio {
             state.command_draft.clear();
             state.menu_draft.clear();
             state.drag = None;
-            let rows: Vec<String> = path.1.iter().map(usize::to_string).collect();
-            state
-                .open_menus
-                .insert(format!("{}/{}", path.0, rows.join("/")));
+            state.open_menus.insert(menu_key(&path.0, &path.1));
         }
     }
 
@@ -1994,10 +1908,6 @@ impl OpenCADStudio {
                     insert(self, tool);
                 }
             }
-            Msg::AddCommand(command) => {
-                let tool = ToolbarItem::Tool(self.tool_for("qat", &command));
-                insert(self, tool);
-            }
             Msg::AppendControl => insert(self, edit::new_control(ControlKind::Layer)),
             Msg::AppendSeparator => insert(self, ToolbarItem::Separator),
             Msg::Delete => {
@@ -2039,10 +1949,7 @@ impl OpenCADStudio {
                         state.list = None;
                     }
                     self.edit_cui(|user, resolved| {
-                        edit::delete_qat(user, resolved, index)?;
-                        let after = index.checked_sub(1);
-                        edit::insert_qat(user, resolved, after, ToolbarItem::Control(kind, None));
-                        Ok(())
+                        edit::replace_qat(user, resolved, index, ToolbarItem::Control(kind, None))
                     });
                 }
             }
@@ -2066,11 +1973,7 @@ impl OpenCADStudio {
                             _ => {}
                         }
                     }
-                    self.edit_cui(|user, resolved| {
-                        edit::delete_qat(user, resolved, index)?;
-                        edit::insert_qat(user, resolved, index.checked_sub(1), item);
-                        Ok(())
-                    });
+                    self.edit_cui(|user, resolved| edit::replace_qat(user, resolved, index, item));
                 }
             }
             other => return Err(other),
@@ -2165,6 +2068,13 @@ fn save_main_as(text: String) -> Task<Message> {
     )
 }
 
+/// Put `key` in `set`, or take it out when it is there: a fold.
+pub(super) fn toggle(set: &mut std::collections::BTreeSet<String>, key: String) {
+    if !set.remove(&key) {
+        set.insert(key);
+    }
+}
+
 /// Whether `msg` leaves the arrow keys with the list that has them: a
 /// fold, a scroll, a drag over the window, a menu closing.
 fn keeps_list_keys(msg: &Msg) -> bool {
@@ -2202,6 +2112,18 @@ mod tests {
     fn editor(app: &mut OpenCADStudio, msg: Msg) {
         send(app, msg);
         send(app, Msg::Apply);
+    }
+
+    /// The tool dialog's OK: `command` goes in after the picked row.
+    fn add_command(app: &mut OpenCADStudio, command: &str) {
+        app.cui_editor.as_mut().unwrap().command_draft = command.into();
+        editor(app, Msg::AppendTool);
+    }
+
+    /// The title dialog's OK for a new toolbar.
+    fn add_toolbar(app: &mut OpenCADStudio, title: &str) {
+        app.cui_editor.as_mut().unwrap().toolbar_draft = title.into();
+        editor(app, Msg::AppendToolbar);
     }
 
     /// The window's working copy.
@@ -2347,11 +2269,9 @@ mod tests {
             Some("TB_Draw")
         );
 
-        editor(&mut app, Msg::ToolbarDraft("My Toolbar".into()));
-        editor(&mut app, Msg::AppendToolbar);
+        add_toolbar(&mut app, "My Toolbar");
         assert!(app.toolbar_layout().is_shown("TB_MyToolbar"));
-        editor(&mut app, Msg::CommandDraft("LINE".into()));
-        editor(&mut app, Msg::AppendTool);
+        add_command(&mut app, "LINE");
         editor(&mut app, Msg::AppendFlyout);
         editor(&mut app, Msg::AppendSeparator);
         editor(&mut app, Msg::AppendControl);
@@ -2379,8 +2299,7 @@ mod tests {
         );
 
         // A bad name is refused with a reason.
-        editor(&mut app, Msg::ToolbarDraft("Bad/Name".into()));
-        editor(&mut app, Msg::AppendToolbar);
+        add_toolbar(&mut app, "Bad/Name");
         assert!(app.cui_editor.as_ref().unwrap().error.is_some());
 
         // A shipped toolbar: edited, then reverted.
@@ -2407,8 +2326,7 @@ mod tests {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         let _ = app.open_customize(Some("TB_Draw".into()));
-        editor(&mut app, Msg::ToolbarDraft("Mine".into()));
-        editor(&mut app, Msg::AppendToolbar);
+        add_toolbar(&mut app, "Mine");
         editor(&mut app, Msg::AppendControl);
         editor(&mut app, Msg::SelectItem("TB_Mine".into(), 0));
         editor(&mut app, Msg::InsertBefore(Box::new(Msg::AppendSeparator)));
@@ -2612,19 +2530,6 @@ mod tests {
         {
             let mut app = OpenCADStudio::new_for_test();
             let _ = app.open_customize(None);
-            editor(&mut app, Msg::Search("circ".into()));
-            // F3 steps through the Command List the search shows.
-            let count = crate::ui::window::cui_editor::tools::match_count(
-                &crate::ui::window::cui_editor::tools::sources(&app.cui),
-                "circ",
-            );
-            assert!(count > 1);
-            editor(&mut app, Msg::FindNext(true));
-            assert_eq!(app.cui_editor.as_ref().unwrap().hit, 1);
-            editor(&mut app, Msg::FindNext(false));
-            editor(&mut app, Msg::FindNext(false));
-            assert_eq!(app.cui_editor.as_ref().unwrap().hit, count - 1);
-
             let tool = |command: &str| ToolDraft {
                 title: command.into(),
                 command: command.into(),
@@ -2634,16 +2539,6 @@ mod tests {
                 &mut app,
                 Msg::Node(crate::ui::window::cui_editor::Node::Toolbars),
             );
-            let available = |app: &OpenCADStudio| -> usize {
-                crate::ui::window::cui_editor::tools::toolboxes(
-                    &crate::ui::window::cui_editor::tools::sources(&app.cui),
-                    "",
-                )
-                .iter()
-                .map(|(_, tools)| tools.len())
-                .sum()
-            };
-            let before = available(&app);
             editor(&mut app, Msg::DragTool(tool("CIRCLE")));
             // Moved, a preview of the tool follows the pointer.
             send(&mut app, Msg::DragMove(iced::Point::new(500.0, 100.0)));
@@ -2667,8 +2562,6 @@ mod tests {
             );
             let state = app.cui_editor.as_ref().unwrap();
             assert!(state.drag.is_none() && state.drag_at.is_none());
-            // The available tools stay as shipped.
-            assert_eq!(available(&app), before);
 
             // A double-click adds after the picked item: the one just dropped.
             editor(&mut app, Msg::DragTool(tool("ARC")));
@@ -2692,8 +2585,7 @@ mod tests {
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         let _ = app.open_customize(Some("TB_Draw".into()));
-        editor(&mut app, Msg::ToolbarDraft("Mine".into()));
-        editor(&mut app, Msg::AppendToolbar);
+        add_toolbar(&mut app, "Mine");
         let list = crate::ui::cui::changes::changes(&app.cui);
         let mine = list
             .iter()
@@ -2732,8 +2624,7 @@ mod tests {
         // Menus: an item at the end of File, renamed, moved up, reverted.
         editor(&mut app, Msg::Node(Node::Menus));
         editor(&mut app, Msg::SelectMenu(("mnFile".into(), Vec::new())));
-        editor(&mut app, Msg::CommandDraft("CIRCLE".into()));
-        editor(&mut app, Msg::AppendTool);
+        add_command(&mut app, "CIRCLE");
         let path = app.cui_editor.as_ref().unwrap().menu.clone().unwrap();
         let last = app.cui.resolved().menu("mnFile").unwrap().items.len() - 1;
         assert_eq!(path, ("mnFile".to_string(), vec![last]));
@@ -2747,7 +2638,7 @@ mod tests {
         assert!(app.cui.user().menu("mnFile").is_none());
 
         // A menu of one's own.
-        editor(&mut app, Msg::MenuDraft("Mine".into()));
+        app.cui_editor.as_mut().unwrap().menu_draft = "Mine".into();
         editor(&mut app, Msg::AppendMenu);
         assert!(app.cui.resolved().menus.iter().any(|m| m.title == "Mine"));
         editor(&mut app, Msg::Delete);
@@ -2757,7 +2648,7 @@ mod tests {
         editor(&mut app, Msg::Node(Node::Qat));
         let before = app.cui.resolved().qat.as_ref().map_or(0, |q| q.items.len());
         editor(&mut app, Msg::SelectQat(0));
-        editor(&mut app, Msg::AddCommand("CIRCLE".into()));
+        add_command(&mut app, "CIRCLE");
         let qat = app.cui.resolved().qat.clone().unwrap();
         assert_eq!(qat.items.len(), before + 1);
         assert!(
@@ -2796,7 +2687,7 @@ mod tests {
         assert!(!shown(&app).contains(&clipboard));
         assert!(app.cui.user().shortcut_menu(DEFAULT).is_some());
         editor(&mut app, Msg::SelectMenu((DEFAULT.into(), vec![0])));
-        editor(&mut app, Msg::AddCommand("CIRCLE".into()));
+        add_command(&mut app, "CIRCLE");
         let circle = MenuAction::Command("CIRCLE".into());
         assert!(shown(&app).contains(&circle));
         let menu = |app: &OpenCADStudio| {

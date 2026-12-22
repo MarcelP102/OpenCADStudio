@@ -364,7 +364,7 @@ pub fn radio<'a>(
 ) -> Element<'a, Message> {
     let dot = iced::widget::radio("", (), selected.then_some(()), {
         let on_select = on_select.clone();
-        move |_| on_select.clone()
+        move |_| on_select
     })
     .size(km::FORM_CHECK)
     .spacing(0)

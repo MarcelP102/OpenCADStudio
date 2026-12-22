@@ -331,17 +331,17 @@ pub(super) fn made_code(title: &str, taken: &[String]) -> String {
     }
     candidates.extend((1..=9).map(|n| format!("{first}{n}")));
     candidates.extend((1..).take(99).map(|n| format!("U{n}")));
-    let free = |code: &String| {
-        !taken.iter().any(|t| {
-            t.eq_ignore_ascii_case(code)
-                || t.starts_with(code.as_str())
-                || code.starts_with(t.as_str())
-        })
-    };
     candidates
         .into_iter()
-        .find(free)
+        .find(|code| is_free(code, taken))
         .unwrap_or_else(|| format!("{first}0"))
+}
+
+/// Whether no code in `taken` is `code`, starts it or starts with it.
+fn is_free(code: &str, taken: &[String]) -> bool {
+    !taken.iter().any(|t| {
+        t.eq_ignore_ascii_case(code) || t.starts_with(code) || code.starts_with(t.as_str())
+    })
 }
 
 /// Quick-access buttons with the number the reference toolbar gives the same
@@ -447,13 +447,6 @@ pub(super) fn cui_codes(
     out: &mut super::CodeMap,
 ) {
     use crate::ui::cui::ribbon::{PanelItem, PanelRow};
-    fn put(out: &mut super::CodeMap, scope: &str, target: &str, code: &str) {
-        let code = code.trim();
-        if !code.is_empty() {
-            out.entry((scope.to_string(), target.to_string()))
-                .or_insert_with(|| code.to_uppercase());
-        }
-    }
     fn tool_id(tool: &crate::ui::cui::Tool) -> &str {
         if tool.ribbon_id.is_empty() {
             super::native::run_line(tool)
@@ -504,9 +497,14 @@ pub(super) fn cui_codes(
 
 /// Keeps the code shipped tab `module` has in the CUI file.
 pub(super) fn tab_code_into(out: &mut super::CodeMap, module: &str, keytip: &str) {
-    let code = keytip.trim();
+    put(out, TAB_SCOPE, module, keytip);
+}
+
+/// Keeps `code` for `target` in `scope`, unless it has one.
+fn put(out: &mut super::CodeMap, scope: &str, target: &str, code: &str) {
+    let code = code.trim();
     if !code.is_empty() {
-        out.entry((TAB_SCOPE.to_string(), module.to_string()))
+        out.entry((scope.to_string(), target.to_string()))
             .or_insert_with(|| code.to_uppercase());
     }
 }
@@ -681,11 +679,6 @@ impl Ribbon {
     /// that letter with another of its title, else another free code.
     fn menu_tips(&self, others: &[Tip]) -> Vec<Tip> {
         let mut taken: Vec<String> = others.iter().filter_map(|t| t.code.clone()).collect();
-        let free = |code: &str, taken: &[String]| {
-            !taken
-                .iter()
-                .any(|t| t == code || t.starts_with(code) || code.starts_with(t.as_str()))
-        };
         let mut tips = Vec::new();
         for (index, menu) in self.menu_set.menus().iter().enumerate() {
             let shown = crate::ui::menu_bar::shown_title(&menu.title).to_uppercase();
@@ -704,7 +697,7 @@ impl Ribbon {
             );
             let code = candidates
                 .into_iter()
-                .find(|c| free(c, &taken))
+                .find(|c| is_free(c, &taken))
                 .unwrap_or_else(|| made_code(&shown, &taken));
             taken.push(code.clone());
             tips.push(Tip {

@@ -9,7 +9,9 @@ use iced::Element;
 
 use super::{msg, Ctx, Msg, State, ToolDraft, TreeTarget};
 use crate::ui::cui::command::CommandDef;
-use crate::ui::cui::{CuiFile, Tool, ToolbarItem};
+use crate::ui::cui::edit_command::is_edited;
+use crate::ui::cui::merge::without_group;
+use crate::ui::cui::CuiFile;
 use crate::ui::message::Message;
 use crate::ui::style::kit_metrics as km;
 
@@ -19,34 +21,6 @@ pub fn sources(cui: &crate::ui::cui::merge::Cui) -> Vec<&CuiFile> {
     std::iter::once(cui.main()).chain(cui.partials()).collect()
 }
 
-/// The toolboxes: each toolbar's title and its tools, those that match
-/// `search` (title or command, any case) when there is one.
-pub fn toolboxes<'a>(files: &[&'a CuiFile], search: &str) -> Vec<(String, Vec<&'a Tool>)> {
-    let needle = search.trim().to_lowercase();
-    files
-        .iter()
-        .flat_map(|file| file.toolbars.iter())
-        .filter_map(|toolbar| {
-            let tools: Vec<&Tool> = toolbar
-                .items
-                .iter()
-                .filter_map(|item| match item {
-                    ToolbarItem::Tool(tool) => Some(tool),
-                    _ => None,
-                })
-                .filter(|tool| {
-                    needle.is_empty()
-                        || crate::ui::toolbars::button::title(&tool.title)
-                            .to_lowercase()
-                            .contains(&needle)
-                        || tool.command.to_lowercase().contains(&needle)
-                })
-                .collect();
-            (!tools.is_empty()).then(|| (crate::ui::toolbars::button::title(&toolbar.title), tools))
-        })
-        .collect()
-}
-
 /// A dragged tool's picture: its image, else its command's icon, else the
 /// placeholder.
 pub fn draft_picture(tool: &ToolDraft) -> &'static [u8] {
@@ -54,17 +28,6 @@ pub fn draft_picture(tool: &ToolDraft) -> &'static [u8] {
         .and_then(|image| image.picture())
         .or_else(|| crate::ui::cui::command_icon(&tool.command))
         .unwrap_or_else(crate::ui::toolbars::button::placeholder_icon)
-}
-
-/// How many tools the search shows (for F3).
-pub fn match_count(files: &[&CuiFile], search: &str) -> usize {
-    if search.trim().is_empty() {
-        return 0;
-    }
-    toolboxes(files, search)
-        .iter()
-        .map(|(_, tools)| tools.len())
-        .sum::<usize>()
 }
 
 /// The key that folds a file group of the Add tool dialog's list (kept
@@ -80,13 +43,8 @@ fn pick_box_key(name: &str) -> String {
 
 /// The Add tool dialog's list to pick from: the same files and toolboxes
 /// as the Command List, then the commands its search finds. A press picks
-/// a tool (`picked` is lit); greyed and still while the dialog makes a
-/// new tool (`enabled` off).
-pub fn pick_rows<'a>(
-    ctx: &Ctx<'a>,
-    picked: Option<&ToolDraft>,
-    enabled: bool,
-) -> Vec<Element<'a, Message>> {
+/// a tool (`picked` is lit).
+pub fn pick_rows<'a>(ctx: &Ctx<'a>, picked: Option<&ToolDraft>) -> Vec<Element<'a, Message>> {
     ctx.new_tree();
     let state = ctx.state;
     let needle = state.dialog_search.trim().to_lowercase();
@@ -109,12 +67,8 @@ pub fn pick_rows<'a>(
                         .color(crate::ui::style::panel_look::FAINT()),
                 )
                 .selected(lit)
-                .active(true);
-            let row = if enabled {
-                row.on_press(msg(Msg::DialogPick(draft, toolbox.to_string())))
-            } else {
-                row.muted(true)
-            };
+                .active(true)
+                .on_press(msg(Msg::DialogPick(draft, toolbox.to_string())));
             out.push(row.view());
         };
     let toolboxes = ctx.cui.toolboxes_with_tools();
@@ -230,14 +184,14 @@ fn new_tool_box(ctx: &Ctx<'_>) -> Option<String> {
     })
 }
 
-/// The search at the top of the Command List: it filters the list; Enter
-/// goes to the next match.
+/// The search at the top of the Command List: it filters the list as
+/// one types; Enter stays with it.
 pub fn search<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     crate::ui::style::panel_look::search_submit(
         &crate::tr!("cui", "search"),
         &ctx.state.search,
         |s| msg(Msg::Search(s)),
-        msg(Msg::FindNext(true)),
+        Message::Noop,
     )
 }
 
@@ -269,11 +223,7 @@ enum Entry<'b> {
 pub fn owner<'p>(partials: &'p [String], name: &str) -> Option<&'p str> {
     partials
         .iter()
-        .find(|group| {
-            let prefix = format!("{group}:");
-            name.get(..prefix.len())
-                .is_some_and(|start| start.eq_ignore_ascii_case(&prefix))
-        })
+        .find(|group| without_group(group, name).is_some())
         .map(String::as_str)
 }
 
@@ -391,22 +341,9 @@ fn controls(node: super::Node) -> Vec<crate::ui::cui::ControlKind> {
             .collect(),
         // The text and block editor controls work on their own tab only.
         Node::Toolbars => all
-            .filter(|kind| {
-                !kind.ribbon_only()
-                    && !matches!(
-                        kind,
-                        ControlKind::SwitchWindows | ControlKind::UserInterface
-                    )
-            })
+            .filter(|kind| !kind.ribbon_only() && !kind.qat_only())
             .collect(),
-        Node::RibbonPanels | Node::RibbonTabs => all
-            .filter(|kind| {
-                !matches!(
-                    kind,
-                    ControlKind::SwitchWindows | ControlKind::UserInterface
-                )
-            })
-            .collect(),
+        Node::RibbonPanels | Node::RibbonTabs => all.filter(|kind| !kind.qat_only()).collect(),
         _ => Vec::new(),
     }
 }
@@ -447,13 +384,6 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     let shown = (view_h / km::TREE_ROW_H).ceil() as usize + 2 * OVERSCAN;
     let first = first.min(entries.len());
     let last = (first + shown).min(entries.len());
-    let edited: std::collections::HashSet<&str> = ctx
-        .user
-        .commands
-        .iter()
-        .filter(|c| crate::ui::cui::edit_command::is_shipped(ctx.base, &c.id))
-        .map(|c| c.id.as_str())
-        .collect();
     let edited_mark = crate::tr!("cui", "edited");
     let picked = |target: TreeTarget| state.tools_pick.as_ref() == Some(&target);
     let mut out: Vec<Element<'a, Message>> = Vec::with_capacity(last - first + 2);
@@ -531,7 +461,7 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 .view(),
             Entry::Command(command) => {
                 let mut title = crate::ui::toolbars::button::title(&command.name);
-                if edited.contains(command.id.as_str()) {
+                if is_edited(ctx.user, ctx.base, &command.id) {
                     title = format!("{title}  ({edited_mark})");
                 }
                 let draft = command_draft(command);

@@ -30,12 +30,9 @@ impl OpenCADStudio {
 
     /// The menu labels with DIESEL and their values now, for the menu bar.
     pub(in crate::app) fn menu_diesel(&self) -> Vec<(String, String)> {
-        crate::ui::menu_bar::diesel_labels(self.ribbon.menu_set.menus())
-            .into_iter()
-            .map(|label| {
-                let value = self.diesel(&label);
-                (label, value)
-            })
+        let labels = self.ribbon.menu_set.diesel().iter();
+        labels
+            .map(|label| (label.clone(), self.diesel(label)))
             .collect()
     }
 

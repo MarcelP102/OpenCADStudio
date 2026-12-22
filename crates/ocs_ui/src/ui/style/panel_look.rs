@@ -839,9 +839,7 @@ pub fn rail_grouped<'a, M: 'a>(
         column![
             body,
             Space::new().height(Length::Fill),
-            container(Space::new().height(1))
-                .width(Length::Fill)
-                .style(|_: &Theme| fill(DIVIDER())),
+            rule(),
             foot,
         ]
         .spacing(8)
@@ -935,9 +933,7 @@ pub fn search_row<'a, M: Clone + 'a>(
     }
     column![
         search_around(field.into()),
-        container(Space::new().height(1))
-            .width(Length::Fill)
-            .style(|_: &Theme| fill(DIVIDER())),
+        rule(),
     ]
     .into()
 }
@@ -1128,9 +1124,7 @@ pub fn page_card<'a, M: 'a>(
     let body = column![
         search,
         container(captions).padding([8, 6]),
-        container(Space::new().height(1))
-            .width(Length::Fill)
-            .style(|_: &Theme| fill(DIVIDER())),
+        rule(),
         rows,
         container(foot).padding([8, 16]),
     ]
@@ -1684,13 +1678,7 @@ pub fn setting_at<'a, M: 'a>(
 
 /// The thin line between two rows of a card.
 pub fn card_divider<'a, M: 'a>() -> Element<'a, M> {
-    container(
-        container(Space::new().height(1))
-            .width(Length::Fill)
-            .style(|_: &Theme| fill(DIVIDER())),
-    )
-    .padding([0, 16])
-    .into()
+    container(rule()).padding([0, 16]).into()
 }
 
 /// The framed body of a card, without its heading.

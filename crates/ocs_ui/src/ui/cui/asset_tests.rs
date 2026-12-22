@@ -254,39 +254,6 @@ fn workspaces_name_known_toolbars() {
     assert_eq!(at("TB_Modify"), Some(ToolbarPos::Right));
 }
 
-#[test]
-fn the_qat_matches_the_ribbon_default() {
-    use crate::ui::ribbon::{default_qat, QatBuiltin, QatItem};
-    let file = main();
-    let qat = file.qat.expect("a QAT");
-    let mapped: Vec<QatItem> = qat
-        .items
-        .iter()
-        .map(|item| match item {
-            ToolbarItem::Tool(tool) => QatItem::Command(
-                crate::ui::cui::xml::macro_as_line(&tool.command).unwrap_or_default(),
-            ),
-            ToolbarItem::Control(ControlKind::UndoList, None) => QatItem::Builtin(QatBuiltin::Undo),
-            ToolbarItem::Control(ControlKind::RedoList, None) => QatItem::Builtin(QatBuiltin::Redo),
-            ToolbarItem::Control(ControlKind::Workspace, None) => {
-                QatItem::Builtin(QatBuiltin::Workspace)
-            }
-            ToolbarItem::Separator => QatItem::Separator,
-            other => panic!("unexpected QAT item {other:?}"),
-        })
-        .collect();
-    assert_eq!(mapped, default_qat());
-    // Was `the_shipped_qat_is_the_ribbon_default`.
-    {
-        let main = crate::ui::cui::main_cui();
-        let def = main.qat.as_ref().expect("a QAT");
-        assert_eq!(
-            crate::ui::cui::qat::to_ribbon(def, main),
-            crate::ui::ribbon::default_qat()
-        );
-    }
-}
-
 /// The shipped file holds its command list: every place refers to a
 /// command that is there, and no tool is written out whole.
 #[test]

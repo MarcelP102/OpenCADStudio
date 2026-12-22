@@ -656,10 +656,8 @@ impl OpenCADStudio {
         }
         let mut user = self.cui.user().clone();
         user.accelerators = accelerators;
-        if let Err(error) = crate::ui::cui::store::save_user(&user) {
-            self.command_line
-                .push_error(&crate::tr!("cui", "save-failed", error = error));
-        }
+        let saved = crate::ui::cui::store::save_user(&user);
+        self.note_cui_save(saved);
         self.cui.set_user(user);
         self.cui_changed();
     }
@@ -694,14 +692,7 @@ impl OpenCADStudio {
             let Some(id) = by_action.get(action) else {
                 continue;
             };
-            if !accelerators.iter().any(|a| a.command.eq_ignore_ascii_case(id)) {
-                accelerators.extend(below.keys_of(id).iter().map(|k| {
-                    crate::ui::cui::Accelerator {
-                        key: k.to_string(),
-                        command: id.clone(),
-                    }
-                }));
-            }
+            keep_keys_below(&mut accelerators, below, id);
             accelerators.retain(|a| {
                 !(a.command.eq_ignore_ascii_case(id) && same_key(&a.key, &text))
             });
@@ -720,14 +711,7 @@ impl OpenCADStudio {
                 continue;
             }
             // The first own key of a command keeps the ones it had.
-            if !accelerators.iter().any(|a| a.command.eq_ignore_ascii_case(id)) {
-                accelerators.extend(below.keys_of(id).iter().map(|k| {
-                    crate::ui::cui::Accelerator {
-                        key: k.to_string(),
-                        command: id.clone(),
-                    }
-                }));
-            }
+            keep_keys_below(&mut accelerators, below, id);
             accelerators.push(crate::ui::cui::Accelerator {
                 key: text,
                 command: id.clone(),
@@ -959,6 +943,30 @@ impl OpenCADStudio {
 
         self.update(message)
     }
+}
+
+/// Command `id`'s keys in the files below the user's into `accelerators`,
+/// unless these already say its keys: the user's keys replace them all.
+fn keep_keys_below(
+    accelerators: &mut Vec<crate::ui::cui::Accelerator>,
+    below: &crate::ui::cui::CuiFile,
+    id: &str,
+) {
+    if accelerators
+        .iter()
+        .any(|a| a.command.eq_ignore_ascii_case(id))
+    {
+        return;
+    }
+    accelerators.extend(
+        below
+            .keys_of(id)
+            .iter()
+            .map(|key| crate::ui::cui::Accelerator {
+                key: key.to_string(),
+                command: id.to_string(),
+            }),
+    );
 }
 
 #[cfg(test)]
