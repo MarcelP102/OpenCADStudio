@@ -2112,7 +2112,7 @@ pub(super) fn layer_combo<'a>(
                 )),
                 12.0,
             ),
-            swatch.into(),
+            swatch,
         ],
         crate::ui::kit::one_line_middle(text(label)).size(ui_text::UI),
         open,

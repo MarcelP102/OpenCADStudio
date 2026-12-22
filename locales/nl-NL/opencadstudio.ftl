@@ -12729,7 +12729,6 @@ cui =
     .place-menu = { $name } (menu)
     .place-shortcut-menu = { $name } (snelmenu)
     .command-missing = Geen opdracht met ID { $id }.
-    .new-command-name = Nieuwe opdracht
     .command-list = Opdrachtenlijst
     .filter-cui = Opdrachten van de aanpassingen
     .filter-all = Alle opdrachten

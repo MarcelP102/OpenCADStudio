@@ -139,22 +139,6 @@ pub fn for_each_tool(file: &mut CuiFile, f: &mut dyn FnMut(&mut Tool)) {
     }
 }
 
-/// Run `f` on every menu item, of the pull-down and the right-click menus.
-pub fn for_each_menu_tool(file: &mut CuiFile, f: &mut dyn FnMut(&mut Tool)) {
-    fn menu(items: &mut [MenuItem], f: &mut dyn FnMut(&mut Tool)) {
-        for item in items {
-            match item {
-                MenuItem::Item(tool) => f(tool),
-                MenuItem::Sub(sub) => menu(&mut sub.items, f),
-                MenuItem::Separator | MenuItem::Kept(_) => {}
-            }
-        }
-    }
-    for m in file.menus.iter_mut().chain(file.shortcut_menus.iter_mut()) {
-        menu(&mut m.items, f);
-    }
-}
-
 /// Fill every place of `file` from the command it refers to: its title
 /// (its own label, else the command's name), macro, help and pictures. A
 /// place whose command is missing shows its command id.

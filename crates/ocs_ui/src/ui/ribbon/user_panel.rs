@@ -1286,13 +1286,7 @@ mod tests {
     use super::*;
 
     fn count(rows: &[PanelRow]) -> usize {
-        rows.iter()
-            .flat_map(|r| r.items.iter())
-            .map(|item| match item {
-                PanelItem::SubPanel(rows) => count(rows),
-                _ => 1,
-            })
-            .sum()
+        crate::ui::cui::ribbon::items_deep(rows).count()
     }
 
     /// Every shipped panel can be duplicated: each of its items comes

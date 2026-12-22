@@ -247,13 +247,7 @@ impl ToolbarLayout {
         }
     }
 
-    /// Put a toolbar where a drop lands.
-    pub fn apply_drop(&mut self, alias: &str, target: DropTarget) {
-        self.apply_drop_held(alias, target);
-        self.compact();
-    }
-
-    /// [`apply_drop`](Self::apply_drop) while the drag goes on: the rows
+    /// Put a toolbar where a drop lands while the drag goes on: the rows
     /// keep their numbers, an empty one included.
     pub fn apply_drop_held(&mut self, alias: &str, target: DropTarget) {
         let placement = match target {

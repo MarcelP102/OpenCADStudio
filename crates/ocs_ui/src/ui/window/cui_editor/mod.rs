@@ -756,8 +756,6 @@ pub enum Msg {
     LargeImage(String),
     /// Pick row `n` of the Keyboard Shortcuts.
     SelectKey(usize),
-    /// Browse… for command `id`'s small or large (`true`) picture.
-    BrowsePicture(String, bool),
     /// The picture file picked for command `id` (its bytes), or why it
     /// could not be read; `None` when none was picked.
     PicturePicked(String, bool, Option<Result<Vec<u8>, String>>),

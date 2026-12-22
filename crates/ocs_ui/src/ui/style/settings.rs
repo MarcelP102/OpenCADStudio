@@ -348,23 +348,6 @@ pub fn card<'a>(
     headed_card(container(head), rows)
 }
 
-/// A [`card`] beside columns whose headings have buttons: its heading is
-/// as high as theirs ([`pl::HEAD_H`]), with a `tag` right after it
-/// (Customize's "edited" pill, see [`pl::tag_pill`]).
-pub fn card_tagged<'a>(
-    heading: String,
-    tag: Option<Element<'a, Message>>,
-    rows: Vec<Setting<'a>>,
-) -> Element<'a, Message> {
-    let mut head = row![text(heading).size(13).color(pl::MUTED())]
-        .spacing(10)
-        .align_y(Alignment::Center);
-    if let Some(tag) = tag {
-        head = head.push(tag);
-    }
-    headed_card(container(head).center_y(Length::Fixed(pl::HEAD_H)), rows)
-}
-
 /// A section of a surface: its heading as high as the columns' beside it
 /// ([`pl::HEAD_H`]) with a `tag` after it, a line, then the rows with lines
 /// between them, without a box (the Customize properties). Without a

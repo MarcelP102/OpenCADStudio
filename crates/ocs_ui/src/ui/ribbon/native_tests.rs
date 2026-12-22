@@ -1,7 +1,91 @@
 use super::super::extras::panel_key;
 use super::*;
 
-use super::{print_extras as extras, print_group as group};
+use super::print_extras as extras;
+
+fn print_list(items: &[(&str, &str, IconKind)]) -> String {
+    items
+        .iter()
+        .map(|(c, l, i)| format!("{c}|{l}|{}", print_icon(i)))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn print_defs(defs: &[ToolDef]) -> String {
+    defs.iter().map(print_def).collect::<Vec<_>>().join("; ")
+}
+
+/// What a ribbon item is, written out: equal text, equal item.
+fn print_item(item: &RibbonItem) -> String {
+    match item {
+        RibbonItem::Tool(d) => format!("Tool {}", print_def(d)),
+        RibbonItem::LabeledTool(d) => format!("LabeledTool {}", print_def(d)),
+        RibbonItem::LargeTool(d) => format!("LargeTool {}", print_def(d)),
+        RibbonItem::Dropdown {
+            id,
+            icon: i,
+            items,
+            default,
+        } => format!(
+            "Dropdown {id} {} [{}] {default}",
+            print_icon(i),
+            print_list(items)
+        ),
+        RibbonItem::LabeledDropdown {
+            id,
+            label,
+            icon: i,
+            items,
+            default,
+        } => format!(
+            "LabeledDropdown {id} {label:?} {} [{}] {default}",
+            print_icon(i),
+            print_list(items)
+        ),
+        RibbonItem::LargeDropdown {
+            id,
+            label,
+            icon: i,
+            items,
+            default,
+        } => format!(
+            "LargeDropdown {id} {label:?} {} [{}] {default}",
+            print_icon(i),
+            print_list(items)
+        ),
+        RibbonItem::ToolGrid { columns } => format!(
+            "ToolGrid {}",
+            columns
+                .iter()
+                .map(|c| format!("[{}]", print_defs(c)))
+                .collect::<String>()
+        ),
+        RibbonItem::LayerComboGroup { row2, row3 } => {
+            format!("Layers [{}] [{}]", print_defs(row2), print_defs(row3))
+        }
+        RibbonItem::PropertiesGroup { match_prop } => {
+            format!("Properties {}", print_def(match_prop))
+        }
+        RibbonItem::StyleComboGroup {
+            style_key,
+            combo_id,
+            manager_cmd,
+            rows,
+        } => format!(
+            "Style {style_key:?} {combo_id} {manager_cmd:?} {}",
+            rows.iter()
+                .map(|r| format!("[{}]", print_defs(r)))
+                .collect::<String>()
+        ),
+    }
+}
+
+/// What a panel is, written out: equal text, equal panel.
+fn group(group: &RibbonGroup) -> Vec<String> {
+    let mut out = vec![format!("title {}", group.title)];
+    out.extend(group.tools.iter().map(print_item));
+    out
+}
 
 /// The panels of the tabs that come with OCS, read from `main.cui`: tab
 /// module and panel, in the ribbon's order.

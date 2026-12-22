@@ -72,7 +72,6 @@ impl OpenCADStudio {
                     _ => {}
                 });
             }
-            Msg::BrowsePicture(id, large) => return Ok(browse_picture(id, large)),
             Msg::Pic(change) => return Ok(self.picture_edit(change)),
             Msg::PicturePicked(id, large, picked) => self.take_picture(&id, large, picked),
             // A row of the tree picked: its properties show, not the
@@ -415,6 +414,42 @@ impl OpenCADStudio {
     }
 }
 
+/// Ask for a picture file for command `id`'s small or `large` picture.
+#[cfg(not(target_arch = "wasm32"))]
+fn browse_picture(id: String, large: bool) -> Task<Message> {
+    use crate::ui::user_icons;
+    Task::perform(
+        async {
+            let handle = crate::sys::file_dialog()
+                .add_filter(
+                    crate::i18n::plain(crate::tr!("user-commands", "pictures")),
+                    user_icons::TYPES,
+                )
+                .pick_file()
+                .await?;
+            let path = crate::sys::handle_path(&handle);
+            // The size first: a file that is far too big is not read.
+            let size = std::fs::metadata(&path).map_or(0, |data| data.len());
+            if size > user_icons::MAX_BYTES as u64 {
+                return Some(Err(crate::i18n::plain(user_icons::Refused::TooBig.text())));
+            }
+            Some(std::fs::read(path).map_err(|error| error.to_string()))
+        },
+        move |picked| {
+            Message::Cui(crate::ui::cui::Msg::Editor(Msg::PicturePicked(
+                id.clone(),
+                large,
+                picked,
+            )))
+        },
+    )
+}
+
+#[cfg(target_arch = "wasm32")]
+fn browse_picture(_id: String, _large: bool) -> Task<Message> {
+    Task::none()
+}
+
 #[cfg(test)]
 mod tests {
     use crate::app::OpenCADStudio;
@@ -637,40 +672,4 @@ mod tests {
         editor(&mut app, Msg::SelectItem("TB_Draw".into(), 0));
         assert!(app.cui_editor.as_ref().unwrap().command_pick.is_none());
     }
-}
-
-/// Ask for a picture file for command `id`'s small or `large` picture.
-#[cfg(not(target_arch = "wasm32"))]
-fn browse_picture(id: String, large: bool) -> Task<Message> {
-    use crate::ui::user_icons;
-    Task::perform(
-        async {
-            let handle = crate::sys::file_dialog()
-                .add_filter(
-                    crate::i18n::plain(crate::tr!("user-commands", "pictures")),
-                    user_icons::TYPES,
-                )
-                .pick_file()
-                .await?;
-            let path = crate::sys::handle_path(&handle);
-            // The size first: a file that is far too big is not read.
-            let size = std::fs::metadata(&path).map_or(0, |data| data.len());
-            if size > user_icons::MAX_BYTES as u64 {
-                return Some(Err(crate::i18n::plain(user_icons::Refused::TooBig.text())));
-            }
-            Some(std::fs::read(path).map_err(|error| error.to_string()))
-        },
-        move |picked| {
-            Message::Cui(crate::ui::cui::Msg::Editor(Msg::PicturePicked(
-                id.clone(),
-                large,
-                picked,
-            )))
-        },
-    )
-}
-
-#[cfg(target_arch = "wasm32")]
-fn browse_picture(_id: String, _large: bool) -> Task<Message> {
-    Task::none()
 }

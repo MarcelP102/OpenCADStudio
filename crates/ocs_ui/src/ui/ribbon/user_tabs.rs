@@ -5,7 +5,7 @@
 use super::user_panel::tab_module_id;
 use super::Ribbon;
 use crate::modules::{CadModule, RibbonGroup, RibbonItem};
-use crate::ui::cui::ribbon::{PanelItem, PanelRow, RibbonPanelDef, RibbonTabDef};
+use crate::ui::cui::ribbon::{PanelItem, RibbonPanelDef, RibbonTabDef};
 use crate::ui::message::Message;
 
 /// The module of one of the user's tabs.
@@ -308,16 +308,10 @@ impl Ribbon {
 
     /// Whether a panel of the user's holds list `kind`.
     pub fn my_tools_has_control(&self, kind: crate::ui::cui::ControlKind) -> bool {
-        fn holds(rows: &[PanelRow], kind: crate::ui::cui::ControlKind) -> bool {
-            rows.iter()
-                .flat_map(|row| &row.items)
-                .any(|item| match item {
-                    PanelItem::Control { kind: held, .. } => *held == kind,
-                    PanelItem::SubPanel(rows) => holds(rows, kind),
-                    _ => false,
-                })
-        }
-        self.own_panels().any(|panel| holds(&panel.rows, kind))
+        self.own_panels().any(|panel| {
+            crate::ui::cui::ribbon::items_deep(&panel.rows)
+                .any(|item| matches!(item, PanelItem::Control { kind: held, .. } if *held == kind))
+        })
     }
 
     /// Whether a panel of the user's has a button running `command`.
@@ -447,29 +441,26 @@ impl Ribbon {
     /// The key tips the user's panel `title` gives its buttons (by the
     /// command they start) and split buttons (by the end of their id).
     fn own_keytips(&self, title: &str) -> Vec<(String, String)> {
-        use crate::ui::cui::ribbon::PanelRow;
-        fn walk(alias: &str, rows: &[PanelRow], out: &mut Vec<(String, String)>) {
-            for item in rows.iter().flat_map(|row| &row.items) {
-                match item {
-                    PanelItem::Button { tool, .. } if !tool.keytip.is_empty() => out.push((
-                        super::user_panel::run_line(&tool.command).to_string(),
-                        tool.keytip.clone(),
-                    )),
-                    PanelItem::Split(split) if !split.keytip.is_empty() => {
-                        out.push((format!("/{alias}/{}", split.id), split.keytip.clone()))
-                    }
-                    PanelItem::SubPanel(rows) => walk(alias, rows, out),
-                    _ => {}
-                }
-            }
-        }
         let mut out = Vec::new();
-        if let Some(panel) = self
+        let Some(panel) = self
             .user_panels
             .iter()
             .find(|panel| panel.title == title || panel.alias == title)
-        {
-            walk(&panel.alias, &panel.rows, &mut out);
+        else {
+            return out;
+        };
+        let alias = &panel.alias;
+        for item in crate::ui::cui::ribbon::items_deep(&panel.rows) {
+            match item {
+                PanelItem::Button { tool, .. } if !tool.keytip.is_empty() => out.push((
+                    super::user_panel::run_line(&tool.command).to_string(),
+                    tool.keytip.clone(),
+                )),
+                PanelItem::Split(split) if !split.keytip.is_empty() => {
+                    out.push((format!("/{alias}/{}", split.id), split.keytip.clone()))
+                }
+                _ => {}
+            }
         }
         out
     }
@@ -512,7 +503,7 @@ impl Ribbon {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::cui::ribbon::{ButtonStyle, PanelItem};
+    use crate::ui::cui::ribbon::{ButtonStyle, PanelItem, PanelRow};
     use crate::ui::cui::Tool;
     use crate::ui::ribbon::CollapseMode;
 

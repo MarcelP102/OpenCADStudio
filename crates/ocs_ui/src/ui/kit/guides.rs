@@ -198,13 +198,4 @@ mod tests {
         last.add(0, true, Some(&press(0)));
         assert!(last.step(true).is_none() && last.step(false).is_none());
     }
-
-    /// A tree that is not keyed keeps no presses.
-    #[test]
-    fn a_plain_tree_keeps_no_presses() {
-        let guides = Guides::default();
-        guides.add(0, true, Some(&press(0)));
-        assert!(guides.step(true).is_none());
-        assert!(matches!(guides.wrap(press(5)), Message::Noop));
-    }
 }

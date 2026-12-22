@@ -6,8 +6,8 @@
 use super::edit::{alias_for, unique, EditError};
 use super::ids::{new_id, IdKind};
 use super::ribbon::{
-    row_at, row_at_mut, rows_of_mut, ButtonStyle, PanelItem, PanelRow, Part, RibbonPanelDef,
-    RibbonTabDef, RowPath, SplitDef, SplitEntry, MY_TOOLS,
+    items_deep, row_at, row_at_mut, rows_of_mut, ButtonStyle, PanelItem, PanelRow, Part,
+    RibbonPanelDef, RibbonTabDef, RowPath, SplitDef, SplitEntry, MY_TOOLS,
 };
 use super::ribbon::{ContextRule, TabRule};
 use super::{CuiFile, Tool};
@@ -89,22 +89,20 @@ pub fn fresh_alias(resolved: &CuiFile, user: &CuiFile, title: &str, kind: IdKind
 
 /// Every tool and flyout id of the panels in effect.
 fn ids(resolved: &CuiFile) -> Vec<String> {
-    fn walk(rows: &[PanelRow], out: &mut Vec<String>) {
-        for item in rows.iter().flat_map(|r| r.items.iter()) {
-            match item {
-                PanelItem::Button { tool, .. } => out.push(tool.id.clone()),
-                PanelItem::Split(flyout) => {
-                    out.push(flyout.id.clone());
-                    out.extend(flyout.tools.iter().map(|t| t.id.clone()));
-                }
-                PanelItem::SubPanel(rows) => walk(rows, out),
-                PanelItem::Control { .. } | PanelItem::Separator | PanelItem::Kept(_) => {}
-            }
-        }
-    }
     let mut out = Vec::new();
-    for panel in &resolved.ribbon_panels {
-        walk(&panel.rows, &mut out);
+    for item in resolved
+        .ribbon_panels
+        .iter()
+        .flat_map(|panel| items_deep(&panel.rows))
+    {
+        match item {
+            PanelItem::Button { tool, .. } => out.push(tool.id.clone()),
+            PanelItem::Split(flyout) => {
+                out.push(flyout.id.clone());
+                out.extend(flyout.tools.iter().map(|t| t.id.clone()));
+            }
+            _ => {}
+        }
     }
     out
 }
@@ -880,14 +878,6 @@ fn toggle_on_my_tools(
     same: &dyn Fn(&PanelItem) -> bool,
     make: &dyn Fn(&CuiFile, &str) -> PanelItem,
 ) -> Result<bool, EditError> {
-    fn holds(rows: &[PanelRow], same: &dyn Fn(&PanelItem) -> bool) -> bool {
-        rows.iter()
-            .flat_map(|r| r.items.iter())
-            .any(|item| match item {
-                PanelItem::SubPanel(rows) => holds(rows, same),
-                item => same(item),
-            })
-    }
     fn strip(rows: &mut [PanelRow], same: &dyn Fn(&PanelItem) -> bool) {
         for row in rows.iter_mut() {
             row.items.retain(|item| !same(item));
@@ -907,7 +897,7 @@ fn toggle_on_my_tools(
         .ribbon_panels
         .iter()
         .filter(|p| mine.iter().any(|a| a.eq_ignore_ascii_case(&p.alias)))
-        .filter(|p| holds(&p.rows, same))
+        .filter(|p| items_deep(&p.rows).any(same))
         .map(|p| p.alias.clone())
         .collect();
     if !holding.is_empty() {

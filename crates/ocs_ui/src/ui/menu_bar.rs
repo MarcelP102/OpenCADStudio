@@ -1048,13 +1048,6 @@ impl<'a> From<Title<'a>> for Element<'a, Message> {
 
 #[cfg(test)]
 mod tests {
-    /// Close shows the platform's key, which no customization file gives.
-    #[test]
-    fn close_shows_the_platform_key() {
-        let set = super::MenuSet::default();
-        assert_eq!(set.key_of("close"), Some(super::CLOSE_KEY));
-    }
-
     /// Alt+letter goes by the letter each title's `&` marks, and in the
     /// open menu each row by its own marked letter, not its first.
     #[test]

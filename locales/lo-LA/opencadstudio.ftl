@@ -12722,7 +12722,6 @@ cui =
     .place-menu = { $name } (menu)
     .place-shortcut-menu = { $name } (shortcut menu)
     .command-missing = No command with the ID { $id }.
-    .new-command-name = New Command
     .command-list = Command List
     .filter-cui = Customization commands
     .filter-all = All commands

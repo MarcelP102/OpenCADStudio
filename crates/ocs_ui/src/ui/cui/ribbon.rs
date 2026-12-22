@@ -391,6 +391,19 @@ impl<'a> IntoIterator for &'a mut SubRows {
     }
 }
 
+/// Every item of `rows`, depth first: a sub-panel gives its own items in
+/// its place (the sub-panel itself is not one of them).
+pub fn items_deep<'a>(rows: &'a [PanelRow]) -> Box<dyn Iterator<Item = &'a PanelItem> + 'a> {
+    Box::new(rows.iter().flat_map(|row| &row.items).flat_map(
+        |item| -> Box<dyn Iterator<Item = &'a PanelItem> + 'a> {
+            match item {
+                PanelItem::SubPanel(rows) => items_deep(rows),
+                item => Box::new(std::iter::once(item)),
+            }
+        },
+    ))
+}
+
 /// A row of a panel or of a sub-panel.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PanelRow {
@@ -461,20 +474,14 @@ impl RibbonPanelDef {
 
     /// Every button's and flyout's tool, depth first.
     pub fn tools(&self) -> Vec<&Tool> {
-        fn walk<'a>(rows: &'a [PanelRow], out: &mut Vec<&'a Tool>) {
-            for row in rows {
-                for item in &row.items {
-                    match item {
-                        PanelItem::Button { tool, .. } => out.push(tool),
-                        PanelItem::Split(flyout) => out.extend(flyout.tools.iter()),
-                        PanelItem::SubPanel(rows) => walk(rows, out),
-                        PanelItem::Control { .. } | PanelItem::Separator | PanelItem::Kept(_) => {}
-                    }
-                }
+        let mut out = Vec::new();
+        for item in items_deep(&self.rows) {
+            match item {
+                PanelItem::Button { tool, .. } => out.push(tool),
+                PanelItem::Split(flyout) => out.extend(flyout.tools.iter()),
+                _ => {}
             }
         }
-        let mut out = Vec::new();
-        walk(&self.rows, &mut out);
         out
     }
 }
