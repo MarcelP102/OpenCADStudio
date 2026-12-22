@@ -10,7 +10,9 @@ use crate::ui::kit;
 use crate::ui::message::Message;
 use crate::ui::style::kit_metrics as km;
 use crate::ui::style::panel_look as pl;
+use crate::ui::style::ribbon_metrics as rm;
 use crate::ui::style::settings as ss;
+use crate::ui::style::toolbar_metrics as tm;
 
 /// The Customization files menu.
 const FILE_MENU_W: f32 = 260.0;
@@ -105,7 +107,7 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
             .is_some()
             .then_some(iced::mouse::Interaction::Grabbing),
     );
-    let body = kit::right_press_at(catcher, |at, size| msg(Msg::RightAt(at, size)));
+    let body = kit::press_at(catcher, |at, size| msg(Msg::PressAt(at, size)));
     let none = || -> Element<'a, Message> { Space::new().width(0).height(0).into() };
     // A row with nothing to offer (a palette of a workspace) opens no menu.
     let items = match (&state.tree_menu, state.menu_at) {
@@ -113,7 +115,11 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
         _ => None,
     };
     let menu = match items {
-        Some((items, at)) if !items.is_empty() => {
+        Some((items, mut at)) if !items.is_empty() => {
+            // Under a row's ⋯ button: its right edge on the button's.
+            if state.menu_below {
+                at.x = (at.x - kit::menu::width(&items)).max(0.0);
+            }
             kit::menu::popup_at(items, at, state.area, msg(Msg::MenuClose))
         }
         _ => none(),
@@ -134,7 +140,7 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
 }
 
 /// The pages in groups, the picked one lit; at the foot the Customization
-/// files menu and Manage changes with the number of changes.
+/// files menu and Manage changes.
 fn rail<'a>(ctx: &Ctx<'a>, tab: Tab) -> Element<'a, Message> {
     let groups = groups()
         .into_iter()
@@ -153,11 +159,9 @@ fn rail<'a>(ctx: &Ctx<'a>, tab: Tab) -> Element<'a, Message> {
             (caption, items)
         })
         .collect();
-    let count = ctx.state.change_count;
     let manage = pl::nav_text_item(
         pl::art::EDIT,
         crate::tr!("cui", "manage-changes"),
-        (count > 0).then(|| count.to_string()),
         msg(Msg::Dialog(Some(Dialog::Manage))),
     );
     let manage = iced::widget::tooltip(
@@ -175,14 +179,7 @@ fn rail<'a>(ctx: &Ctx<'a>, tab: Tab) -> Element<'a, Message> {
 /// A narrow window's page list in place of the rail, as Options has.
 fn page_list<'a>(tab: Tab) -> Element<'a, Message> {
     let choices: Vec<(Tab, String)> = Tab::ALL.iter().map(|t| (*t, t.label())).collect();
-    let current = choices.iter().find(|(t, _)| *t == tab).cloned();
-    let pick = crate::ui::dropdown_list::pick_list(current, choices, |choice| choice.1.clone())
-        .style(pl::choice_style)
-        .menu_style(pl::choice_menu)
-        .text_size(pl::CHOICE_TEXT)
-        .padding(pl::CHOICE_PADDING)
-        .on_select(|choice| msg(Msg::Tab(choice.0)))
-        .width(Length::Fill);
+    let pick = pl::choice_of(choices, &tab, |tab| msg(Msg::Tab(tab)));
     container(pick)
         .width(Length::Fill)
         .padding([12, 16])
@@ -300,8 +297,10 @@ fn columns<'a>(ctx: &Ctx<'a>, narrow: bool) -> Element<'a, Message> {
         .height(Length::Fill)
         .into();
     }
+    // The scroll bar runs in the gap to the Command List, so both gaps are
+    // as wide.
     let props = scrollable(container(props::view(ctx)).padding(iced::Padding {
-        right: 12.0,
+        right: km::CUI_COLUMN_GAP,
         bottom: 12.0,
         ..Default::default()
     }))
@@ -311,10 +310,10 @@ fn columns<'a>(ctx: &Ctx<'a>, narrow: bool) -> Element<'a, Message> {
     .height(Length::Fill);
     let three = row![
         container(tree).width(Length::Fixed(km::CUI_TREE_W)),
+        Space::new().width(km::CUI_COLUMN_GAP),
         props,
         container(list).width(Length::Fixed(km::CUI_LIST_W)),
     ]
-    .spacing(km::CUI_COLUMN_GAP)
     .height(Length::Fill);
     match preview {
         Some(preview) => column![preview, three]
@@ -358,18 +357,24 @@ fn tree_head<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
         ),
     ]
     .spacing(2)
+    .padding(iced::Padding::ZERO.left(4))
     .align_y(iced::Center)
-    .height(Length::Fixed(28.0))
+    .height(Length::Fixed(pl::HEAD_H))
     .into()
 }
 
 /// The preview box of the page: the picked toolbar, the picked ribbon tab
 /// or panel, or the Quick Access Toolbar, as the app draws them, in a box
-/// of a fixed height that scrolls inside (picking a row never moves the
+/// as high as one of them that scrolls inside (picking a row never moves the
 /// page). The pages without one get none.
 fn preview<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
     let faint =
         |words: String| -> Element<'a, Message> { text(words).size(13).color(pl::FAINT()).into() };
+    let size = ctx
+        .toolbar_look
+        .as_ref()
+        .map(|look| look.size)
+        .unwrap_or_default();
     let (content, height) = match ctx.state.node {
         Node::Toolbars => (
             ctx.state
@@ -378,12 +383,13 @@ fn preview<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
                 .and_then(|alias| ctx.cui.toolbar(alias))
                 .and_then(|toolbar| props::toolbar_preview(ctx, toolbar))
                 .unwrap_or_else(|| faint(crate::tr!("cui", "preview-pick-toolbar"))),
-            km::CUI_PREVIEW_STRIP_H,
+            tm::button(size) + 2.0 * tm::FLOAT_BORDER,
         ),
         Node::RibbonTabs | Node::RibbonPanels => (
             super::ribbon::preview(ctx)
                 .unwrap_or_else(|| faint(crate::tr!("cui", "preview-pick-ribbon"))),
-            km::CUI_PREVIEW_RIBBON_H,
+            // A panel with its title, and the lines round it.
+            rm::TOOL_AREA_H + 2.0 * crate::ui::icons::hairline(),
         ),
         Node::Qat => {
             let ribbon = ctx.ribbon?;
@@ -395,7 +401,7 @@ fn preview<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
                 .unwrap_or_default();
             (
                 ribbon.qat_preview(&items, |index| msg(Msg::SelectQat(index))),
-                km::CUI_PREVIEW_STRIP_H,
+                rm::QAT_BUTTON + 8.0,
             )
         }
         _ => return None,
@@ -446,7 +452,6 @@ fn file_menu<'a>(state: &super::State, main_replaced: bool) -> Element<'a, Messa
     let head = pl::nav_text_item(
         pl::art::FILE,
         crate::tr!("cui", "files"),
-        None,
         msg(Msg::List((!open).then_some(ID))),
     );
     kit::dropdown(

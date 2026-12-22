@@ -536,7 +536,7 @@ mod tests {
         assert_eq!(draw_line(&app).title, "Line");
     }
 
-    /// A menu item picked selects its command in the Available tools:
+    /// A menu item picked selects its command in the Command List:
     /// the toolbox it is in opens, and a search that hid it is cleared.
     #[test]
     fn a_picked_menu_item_selects_its_command_in_the_tools() {

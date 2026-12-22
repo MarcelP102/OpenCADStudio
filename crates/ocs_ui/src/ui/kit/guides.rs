@@ -1,6 +1,6 @@
 //! The indent guides of a tree: a thin vertical line per level, under
-//! each parent's caret and down past its children. The picked row's own
-//! level (the line its siblings share) is drawn brighter.
+//! each parent's caret and down past its children. The line the picked
+//! row and its siblings share, its parent's, is drawn brighter.
 //!
 //! A row can't tell on its own how far its siblings run, so the rows of
 //! one tree share a [`Guides`]: each row adds its depth as it is built,
@@ -9,9 +9,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use iced::advanced::widget::{self, tree};
-use iced::advanced::{layout, mouse, renderer, Layout, Widget};
-use iced::{Background, Border, Element, Length, Point, Rectangle, Renderer, Shadow, Size, Theme};
+use iced::advanced::renderer;
+use iced::{Background, Border, Point, Rectangle, Renderer, Shadow, Size, Theme};
 
 use crate::ui::style::{chrome, kit_metrics as km};
 
@@ -43,14 +42,15 @@ impl Guides {
     }
 
     /// Count a row at `depth` that is not built (off screen in a list that
-    /// builds only the rows in view), so the lines run past it.
-    pub fn skip(&self, depth: u16) {
-        let _ = self.add(depth, false);
+    /// builds only the rows in view), `picked` or not, so the lines run
+    /// past it.
+    pub fn skip(&self, depth: u16, picked: bool) {
+        self.add(depth, picked);
     }
 
     /// The level of row `index`'s line drawn bright, if any: the picked
-    /// row's level, on the rows from its parent's first child to its last.
-    pub(crate) fn bright(&self, index: usize) -> Option<u16> {
+    /// row's parent's, on the rows from its first child to its last.
+    fn bright(&self, index: usize) -> Option<u16> {
         let mut lines = self.0.borrow_mut();
         if lines.bright.is_none() {
             let run = lines.picked.and_then(|picked| {
@@ -68,80 +68,40 @@ impl Guides {
                     .take_while(inside)
                     .last()
                     .unwrap_or(picked);
-                Some((first, last, depth))
+                Some((first, last, depth - 1))
             });
             lines.bright = Some(run);
         }
         match lines.bright {
-            Some(Some((first, last, depth))) if (first..=last).contains(&index) => Some(depth),
+            Some(Some((first, last, level))) if (first..=last).contains(&index) => Some(level),
             _ => None,
         }
     }
-}
-
-/// The lines of one row, drawn under it.
-pub(super) struct RowLines {
-    pub guides: Guides,
-    pub index: usize,
-    pub depth: u16,
-}
-
-pub(super) fn row_lines<'a, M: 'a>(lines: RowLines) -> Element<'a, M> {
-    Element::new(lines)
-}
-
-impl<M> Widget<M, Theme, Renderer> for RowLines {
-    fn tag(&self) -> tree::Tag {
-        tree::Tag::stateless()
-    }
-
-    fn size(&self) -> Size<Length> {
-        Size::new(Length::Fill, Length::Fixed(km::ROW_H))
-    }
-
-    fn layout(
-        &mut self,
-        _tree: &mut widget::Tree,
-        _renderer: &Renderer,
-        limits: &layout::Limits,
-    ) -> layout::Node {
-        layout::Node::new(limits.resolve(Length::Fill, Length::Fixed(km::ROW_H), Size::ZERO))
-    }
-
-    fn draw(
+    /// Draw the lines of row `index`, `depth` deep, over its whole height
+    /// in `bounds`, so the rows' lines meet: one per level the row sits in.
+    pub(super) fn draw(
         &self,
-        _tree: &widget::Tree,
         renderer: &mut Renderer,
         theme: &Theme,
-        _style: &renderer::Style,
-        layout: Layout<'_>,
-        _cursor: mouse::Cursor,
-        _viewport: &Rectangle,
+        bounds: Rectangle,
+        index: usize,
+        depth: u16,
     ) {
         use iced::advanced::Renderer as _;
-        if self.depth == 0 {
-            return;
-        }
-        let r = layout.bounds();
-        let bright = self.guides.bright(self.index);
-        let line = |level: u16| {
-            let x = (r.x + km::CELL_PAD_X + (f32::from(level) - 0.5) * km::INDENT).floor();
+        let bright = self.bright(index);
+        for level in 0..depth {
+            let caret = f32::from(level) * km::TREE_INDENT + km::TREE_CARET_W / 2.0;
+            let x = (bounds.x + km::CELL_PAD_X + caret).floor();
             let color = if bright == Some(level) {
                 chrome::hover_border(theme)
             } else {
                 chrome::border(theme)
             };
-            (x, color)
-        };
-        // One line per level the row sits in, the whole row high, so the
-        // rows' lines meet.
-        for level in 1..=self.depth {
-            let (x, color) = line(level);
             renderer.fill_quad(
                 renderer::Quad {
                     bounds: Rectangle::new(
-                        Point::new(x, r.y.floor()),
-                        Size::new(1.0, r.height.ceil()),
+                        Point::new(x, bounds.y),
+                        Size::new(km::line(), bounds.height),
                     ),
                     border: Border::default(),
                     shadow: Shadow::default(),
@@ -152,3 +112,4 @@ impl<M> Widget<M, Theme, Renderer> for RowLines {
         }
     }
 }
+

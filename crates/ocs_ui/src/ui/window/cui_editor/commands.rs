@@ -1,4 +1,4 @@
-//! The command search: the commands it finds join the available tools
+//! The command search: the commands it finds join the Command List
 //! (see [`super::tools`]); F3 and Shift+F3 step through the matches.
 
 /// Most commands the search lists.

@@ -23,7 +23,6 @@ use crate::ui::cui::ribbon::{
 };
 use crate::ui::cui::{ControlKind, Tool};
 use crate::ui::message::Message;
-use crate::ui::messages::PanelsMsg;
 use crate::ui::style::{chrome, ribbon_metrics as metrics};
 use crate::ui::wrap_bar::{recent_bounds, PosReport};
 use ocs_plugin_api::ribbon::FOLLOW_CHOSEN;
@@ -771,7 +770,6 @@ impl Ribbon {
         &'a self,
         built: &Built,
         width: f32,
-        preview: bool,
         pinned: bool,
     ) -> Element<'a, Message> {
         let style_ctx = self.style_context();
@@ -779,17 +777,11 @@ impl Ribbon {
         let tools = container(self.user_rows(&built.slide, &ctx, false))
             .padding(metrics::CONTENT_PAD_SIDE)
             .width(iced::Fill);
-        let slide = built.slide_id.unwrap_or_default();
-        let toggle = if preview {
-            Message::Panels(PanelsMsg::ToggleRibbonDropdown(slide.to_string()))
-        } else {
-            Message::RibbonSlideOut(draw_panel::SlideOutMsg::Collapse(built.key))
-        };
         let footer = draw_panel::footer_row(
             FooterParts {
                 key: built.key,
                 title: crate::ui::toolbars::button::title(built.group.title),
-                toggle,
+                toggle: Message::RibbonSlideOut(draw_panel::SlideOutMsg::Collapse(built.key)),
                 launcher: built.launcher.map(|(command, anchor)| {
                     draw_panel::launcher_button(
                         command,
@@ -799,7 +791,7 @@ impl Ribbon {
                     )
                 }),
             },
-            !preview && self.slide.footer == Some(built.key),
+            self.slide.footer == Some(built.key),
             pinned,
         );
         draw_panel::slide_frame(tools.into(), footer, width, pinned)
@@ -830,7 +822,7 @@ impl Ribbon {
     ) -> Option<Element<'a, Message>> {
         built.slide_id?;
         let (left, top, width) = self.user_slide_place(built)?;
-        let frame = self.user_slide_frame(built, width, false, true);
+        let frame = self.user_slide_frame(built, width, true);
         Some(position_ribbon_dropdown(
             frame,
             false,
@@ -854,7 +846,7 @@ impl Ribbon {
         // A pinned slide-out shows on its own layer.
         if !self.layout.pinned_slideouts.contains(built.key) {
             let (left, top, width) = self.user_slide_place(built)?;
-            let frame = self.user_slide_frame(built, width, false, false);
+            let frame = self.user_slide_frame(built, width, false);
             layers.push(dropdown_backdrop(position_ribbon_dropdown(
                 frame,
                 false,
@@ -874,27 +866,13 @@ impl Ribbon {
     }
 
     /// Panel `def` as the Customize window previews it, drawn as the ribbon
-    /// draws it, its slide-out open; nothing in it runs.
+    /// draws it, its slide-out closed; nothing in it runs.
     pub fn user_panel_preview<'a>(&'a self, def: &RibbonPanelDef) -> Element<'a, Message> {
         let built = self.build_user_panel(def, "preview", "preview");
         let style_ctx = self.style_context();
         let ctx = self.render_ctx(self.toggle_state(false), &style_ctx, false);
         let key = format!("preview/{}", def.alias);
-        let anchor = format!("upreview:{}", def.alias);
-        let panel: Element<'a, Message> = if built.slide.is_empty() {
-            self.user_group(&built, &key, false, Strip::Titled, SlideLook::Closed, &ctx)
-        } else {
-            // Open: the tools, then the slide-out over the title strip.
-            let width = recent_bounds(&anchor).map_or(200.0, |b| b.width);
-            column![
-                PosReport::owned(
-                    anchor,
-                    self.user_group(&built, &key, false, Strip::Bare, SlideLook::Open, &ctx)
-                ),
-                self.user_slide_frame(&built, width, true, false),
-            ]
-            .into()
-        };
+        let panel = self.user_group(&built, &key, false, Strip::Titled, SlideLook::Closed, &ctx);
         // On the ribbon's tool area: its background, the dividers left and
         // right of a panel, the line under the tab row above it and the one
         // under the area.

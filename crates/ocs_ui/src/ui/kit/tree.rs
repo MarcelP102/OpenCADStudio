@@ -1,5 +1,7 @@
 //! Rows of a tree or a plain list: indent, fold caret, icon, label and a
 //! trailing control (a switch, a count), 18 px high like the grid's rows.
+//! A row with [`TreeRow::guides`] is a roomier one, 28 px high, with lines
+//! that show its parents and a ⋯ button for its menu ([`TreeRow::menu`]).
 
 use crate::ui::message::Message;
 use crate::ui::style::{chrome, kit_metrics as km, text};
@@ -24,6 +26,25 @@ pub struct TreeRow<'a> {
     on_double_click: Option<Message>,
     on_right_press: Option<Message>,
     guides: Option<super::Guides>,
+    more: Option<RowMore<'a>>,
+}
+
+/// A row's menu: what a right-click on the row sends, and the ⋯ button
+/// that opens it too, for a row whose menu has something in it.
+pub struct RowMenu<'a> {
+    pub on_right_press: Message,
+    pub more: Option<RowMore<'a>>,
+}
+
+/// The ⋯ button at the end of a row that has a menu.
+pub struct RowMore<'a> {
+    /// What the button does, given the row's label (its tooltip).
+    pub tip: fn(&str) -> String,
+    /// The row's menu is open.
+    pub open: bool,
+    /// Opens the menu, given how far the button's bottom right corner is
+    /// from the pointer.
+    pub on_press: Box<dyn Fn(iced::Vector) -> Message + 'a>,
 }
 
 /// A row named `label`.
@@ -44,6 +65,7 @@ pub fn tree_row<'a>(label: impl Into<String>) -> TreeRow<'a> {
         on_double_click: None,
         on_right_press: None,
         guides: None,
+        more: None,
     }
 }
 
@@ -131,27 +153,34 @@ impl<'a> TreeRow<'a> {
         self
     }
 
-    /// Draw the tree's dotted lines to the row; `guides` is shared by the
-    /// rows of one tree, which are viewed in the order they show.
+    /// Draw the tree's lines in the row, and the row 28 px high; `guides`
+    /// is shared by the rows of one tree, which are viewed in the order
+    /// they show.
     pub fn guides(mut self, guides: &super::Guides) -> Self {
         self.guides = Some(guides.clone());
         self
     }
 
+    /// The row's menu, opened by a right-click and, in a row with
+    /// [`TreeRow::guides`], by the ⋯ button at its end.
+    pub fn menu(mut self, menu: RowMenu<'a>) -> Self {
+        self.on_right_press = Some(menu.on_right_press);
+        self.more = menu.more;
+        self
+    }
+
     /// The row.
     pub fn view(self) -> Element<'a, Message> {
-        use super::guides::{row_lines, RowLines};
-        let lines = self.guides.as_ref().map(|guides| {
-            row_lines(RowLines {
-                index: guides.add(self.depth, self.selected),
-                guides: guides.clone(),
-                depth: self.depth,
-            })
-        });
+        let (row_h, indent, caret_w) = if self.guides.is_some() {
+            (km::TREE_ROW_H, km::TREE_INDENT, km::TREE_CARET_W)
+        } else {
+            (km::ROW_H, km::INDENT, km::INDENT)
+        };
+        let tip = self.more.as_ref().map(|more| (more.tip)(&self.label));
         let double_click = self
             .on_double_click
             .or_else(|| self.fold.as_ref().map(|(_, toggle)| toggle.clone()));
-        let mut cells = row![Space::new().width(f32::from(self.depth) * km::INDENT)]
+        let mut cells = row![Space::new().width(f32::from(self.depth) * indent)]
             .spacing(0)
             .align_y(iced::Center)
             .height(Length::Fill);
@@ -164,13 +193,13 @@ impl<'a> TreeRow<'a> {
             cells = cells.push(
                 button(container(caret).center(Length::Fill))
                     .on_press(toggle)
-                    .width(Length::Fixed(km::INDENT))
-                    .height(Length::Fixed(km::ROW_H))
+                    .width(Length::Fixed(caret_w))
+                    .height(Length::Fixed(row_h))
                     .padding(0)
                     .style(|_: &Theme, _| button::Style::default()),
             );
         } else if self.caret_room {
-            cells = cells.push(Space::new().width(km::INDENT));
+            cells = cells.push(Space::new().width(caret_w));
         }
         if let Some(icon) = self.icon {
             cells = cells.push(container(icon).padding(Padding::ZERO.right(km::TOOL_GAP)));
@@ -201,20 +230,14 @@ impl<'a> TreeRow<'a> {
         if let Some(trailing) = self.trailing {
             cells = cells.push(trailing);
         }
+        if self.more.is_some() {
+            // The button's room, kept while it is hidden.
+            cells = cells.push(Space::new().width(km::MORE_BUTTON + km::TOOL_GAP));
+        }
         let selected = self.selected;
         let active = self.active;
         // A row that opens on a double click lights up like one that picks.
         let interactive = self.on_press.is_some() || double_click.is_some();
-        let body = move |hovered: bool| {
-            move |theme: &Theme| {
-                let mut style = row_style(selected, hovered && interactive)(theme);
-                if selected && !active {
-                    style.background =
-                        Some(Background::Color(chrome::row_selected_inactive(theme)));
-                }
-                style
-            }
-        };
         let mut row_box = container(cells);
         if self.selected {
             // Found by `reveal_picked` to scroll it into view.
@@ -222,26 +245,58 @@ impl<'a> TreeRow<'a> {
         }
         let row_box = row_box
             .width(Length::Fill)
-            .height(Length::Fixed(km::ROW_H))
-            .padding(Padding::ZERO.left(km::CELL_PAD_X).right(km::CELL_PAD_X))
-            .style(body(false));
-        // Hover lights the whole row: the same row drawn lit under the
-        // pointer would need the cells twice, so the hover is a layer of
-        // its own under the content.
-        let hover_layer = iced::widget::hover(
-            container(Space::new())
-                .width(Length::Fill)
-                .height(Length::Fixed(km::ROW_H)),
-            container(Space::new())
-                .width(Length::Fill)
-                .height(Length::Fixed(km::ROW_H))
-                .style(body(true)),
-        );
-        let stacked = match lines {
-            Some(lines) => iced::widget::stack![hover_layer, lines, row_box],
-            None => iced::widget::stack![hover_layer, row_box],
+            .height(Length::Fixed(row_h))
+            .padding(Padding::ZERO.left(km::CELL_PAD_X).right(km::CELL_PAD_X));
+        let drawn: Element<'a, Message> = if let Some(guides) = self.guides {
+            let lit = self.more.as_ref().is_some_and(|more| more.open);
+            let mut children = vec![row_box.into()];
+            children.extend(tip.map(|tip| {
+                let dots = include_bytes!("../../../../../assets/icons/ui/more.svg");
+                super::tooltip(
+                    container(crate::ui::icons::tinted(dots, km::MORE_ICON, chrome::muted))
+                        .center(Length::Fixed(km::MORE_BUTTON)),
+                    tip,
+                    super::TipPosition::Top,
+                )
+            }));
+            super::tree_frame::RowFrame {
+                children,
+                on_more: self.more.map(|more| more.on_press),
+                index: guides.add(self.depth, selected),
+                guides,
+                depth: self.depth,
+                selected,
+                active,
+                lit,
+                interactive,
+            }
+            .into()
+        } else {
+            let body = move |hovered: bool| {
+                move |theme: &Theme| {
+                    let mut style = row_style(selected, hovered && interactive)(theme);
+                    if selected && !active {
+                        style.background =
+                            Some(Background::Color(chrome::row_selected_inactive(theme)));
+                    }
+                    style
+                }
+            };
+            // Hover lights the whole row: the same row drawn lit under the
+            // pointer would need the cells twice, so the hover is a layer of
+            // its own under the content.
+            let hover_layer = iced::widget::hover(
+                container(Space::new())
+                    .width(Length::Fill)
+                    .height(Length::Fixed(km::ROW_H)),
+                container(Space::new())
+                    .width(Length::Fill)
+                    .height(Length::Fixed(km::ROW_H))
+                    .style(body(true)),
+            );
+            iced::widget::stack![hover_layer, row_box.style(body(false))].into()
         };
-        let mut area = mouse_area(stacked);
+        let mut area = mouse_area(drawn);
         if let Some(m) = self.on_press {
             area = area
                 .on_press(m)

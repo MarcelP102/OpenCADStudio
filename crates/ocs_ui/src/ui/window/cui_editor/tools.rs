@@ -91,10 +91,7 @@ pub fn pick_rows<'a>(
     let state = ctx.state;
     let needle = state.dialog_search.trim().to_lowercase();
     let searching = !needle.is_empty();
-    let mut out: Vec<Element<'a, Message>> = vec![ctx
-        .row(crate::tr!("cui", "available-tools"))
-        .muted(true)
-        .view()];
+    let mut out: Vec<Element<'a, Message>> = Vec::new();
     let tool_row =
         |draft: ToolDraft, toolbox: &str, depth: u16, out: &mut Vec<Element<'a, Message>>| {
             let lit = picked.is_some_and(|p| *p == draft);
@@ -121,12 +118,7 @@ pub fn pick_rows<'a>(
             Some(group) => group.to_string(),
             None => super::tree::group_name(ctx.main),
         };
-        out.push(
-            ctx.row(name)
-                .depth(1)
-                .fold(open, msg(Msg::FoldToolbox(key)))
-                .view(),
-        );
+        out.push(ctx.row(name).fold(open, msg(Msg::FoldToolbox(key))).view());
         if !open {
             continue;
         }
@@ -146,14 +138,14 @@ pub fn pick_rows<'a>(
             let open = searching || state.open_toolboxes.contains(&key);
             out.push(
                 ctx.row(toolbox_title(&ctx.partials, name))
-                    .depth(2)
+                    .depth(1)
                     .fold(open, msg(Msg::FoldToolbox(key)))
                     .view(),
             );
             if open {
                 let title = toolbox_title(&ctx.partials, name);
                 for command in tools {
-                    tool_row(command_draft(command), &title, 3, &mut out);
+                    tool_row(command_draft(command), &title, 2, &mut out);
                 }
             }
         }
@@ -202,8 +194,9 @@ pub fn head<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
         iced::widget::Space::new().width(iced::Length::Fill),
         pl::icon_button(pl::art::PLUS, crate::tr!("cui", "new-tool-tip"), new_tool),
     ]
+    .padding(iced::Padding::ZERO.left(4))
     .align_y(iced::Center)
-    .height(iced::Length::Fixed(28.0))
+    .height(iced::Length::Fixed(pl::HEAD_H))
     .into()
 }
 
@@ -257,7 +250,6 @@ pub fn group_key(group: Option<&str>) -> String {
 
 /// A row of the tree.
 enum Entry<'b> {
-    Root,
     Group(Option<&'b str>, bool),
     Toolbox(String, bool),
     Command(&'b CommandDef),
@@ -297,7 +289,7 @@ fn entries_of<'c>(cui: &'c CuiFile, partials: &'c [String], state: &State) -> Ve
     let needle = state.search.trim().to_lowercase();
     let searching = !needle.is_empty();
     let toolboxes = cui.toolboxes_with_tools();
-    let mut out = vec![Entry::Root];
+    let mut out = Vec::new();
     let groups = std::iter::once(None).chain(partials.iter().map(|g| Some(g.as_str())));
     for group in groups {
         let open = searching || !state.folded.contains(&group_key(group));
@@ -342,7 +334,7 @@ fn entries_of<'c>(cui: &'c CuiFile, partials: &'c [String], state: &State) -> Ve
     out
 }
 
-/// Shows command `id` in the Available tools, lit: the toolbox it is in
+/// Shows command `id` in the Command List, lit: the toolbox it is in
 /// (the first, in several) and its file fold open, and a search that
 /// hides it cleared. Gives the offset to scroll the list to when the row
 /// is out of view; `None` when it is in view or not in any toolbox.
@@ -364,16 +356,16 @@ pub fn reveal(state: &mut State, cui: &CuiFile, partials: &[String], id: &str) -
     let row = entries_of(cui, partials, state)
         .iter()
         .position(|e| matches!(e, Entry::Command(c) if std::ptr::eq(*c, command)))?;
-    let top = row as f32 * km::ROW_H;
+    let top = row as f32 * km::TREE_ROW_H;
     let (offset, view_h) = state.list_view;
     let view_h = if view_h > 0.0 {
         view_h
     } else {
         km::LIST_FIRST_VIEW_H
     };
-    let shown = top >= offset && top + km::ROW_H <= offset + view_h;
+    let shown = top >= offset && top + km::TREE_ROW_H <= offset + view_h;
     // Out of view: scrolled to the middle.
-    (!shown).then(|| (top - (view_h - km::ROW_H) / 2.0).max(0.0))
+    (!shown).then(|| (top - (view_h - km::TREE_ROW_H) / 2.0).max(0.0))
 }
 
 /// The key the Controls node's fold is kept under.
@@ -419,7 +411,7 @@ pub fn group_title(group: &str) -> String {
     }
 }
 
-/// The Available tools tree: only the rows in view are built.
+/// The Command List's rows: only the rows in view are built.
 pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     ctx.new_tree();
     let state = ctx.state;
@@ -430,8 +422,8 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     } else {
         km::LIST_FIRST_VIEW_H
     };
-    let first = ((offset.max(0.0) / km::ROW_H) as usize).saturating_sub(OVERSCAN);
-    let shown = (view_h / km::ROW_H).ceil() as usize + 2 * OVERSCAN;
+    let first = ((offset.max(0.0) / km::TREE_ROW_H) as usize).saturating_sub(OVERSCAN);
+    let shown = (view_h / km::TREE_ROW_H).ceil() as usize + 2 * OVERSCAN;
     let first = first.min(entries.len());
     let last = (first + shown).min(entries.len());
     let edited: std::collections::HashSet<&str> = ctx
@@ -446,26 +438,28 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     let mut out: Vec<Element<'a, Message>> = Vec::with_capacity(last - first + 2);
     out.push(
         iced::widget::Space::new()
-            .height(first as f32 * km::ROW_H)
+            .height(first as f32 * km::TREE_ROW_H)
             .into(),
     );
-    // The rows off screen count for the lines of those on it.
     let depth = |entry: &Entry| match entry {
-        Entry::Root => 0,
-        Entry::Group(..) | Entry::ControlsHead(_) => 1,
-        Entry::Toolbox(..) => 2,
-        Entry::Control(_) => 2,
-        Entry::Command(_) => 3,
+        Entry::Group(..) | Entry::ControlsHead(_) => 0,
+        Entry::Toolbox(..) | Entry::Control(_) => 1,
+        Entry::Command(_) => 2,
     };
-    for entry in &entries[..first] {
-        ctx.guides.borrow().skip(depth(entry));
-    }
+    let lit = |entry: &Entry| match entry {
+        Entry::Group(group, _) => picked(TreeTarget::FileGroup(group.map(str::to_string))),
+        Entry::Toolbox(name, _) => picked(TreeTarget::Toolbox(name.clone())),
+        Entry::ControlsHead(_) | Entry::Control(_) => false,
+        Entry::Command(command) => match &state.command_pick {
+            Some(picked) => *picked == command.id,
+            None => state.command_shown.as_deref() == Some(command.id.as_str()),
+        },
+    };
+    // The rows off screen count for the lines of those on it.
+    let skip = |entry: &Entry| ctx.guides.borrow().skip(depth(entry), lit(entry));
+    entries[..first].iter().for_each(skip);
     for entry in &entries[first..last] {
         out.push(match entry {
-            Entry::Root => ctx
-                .row(crate::tr!("cui", "available-tools"))
-                .muted(true)
-                .view(),
             Entry::Group(group, open) => {
                 let name = match group {
                     Some(group) => group.to_string(),
@@ -473,36 +467,36 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 };
                 let target = TreeTarget::FileGroup(group.map(str::to_string));
                 ctx.row(name)
-                    .depth(1)
+                    .depth(depth(entry))
                     .fold(*open, msg(Msg::FoldTree(group_key(*group))))
-                    .selected(picked(target.clone()))
+                    .selected(lit(entry))
                     .active(ctx.active)
                     .on_press(msg(Msg::PickTools(target.clone())))
-                    .on_right_press(msg(Msg::TreeMenu(target)))
+                    .menu(ctx.row_menu(target))
                     .view()
             }
             Entry::Toolbox(name, open) => {
                 let target = TreeTarget::Toolbox(name.clone());
                 let row = ctx
                     .row(toolbox_title(&ctx.partials, name))
-                    .depth(2)
+                    .depth(depth(entry))
                     .fold(*open, msg(Msg::FoldToolbox(box_key(name))))
-                    .selected(picked(target.clone()))
+                    .selected(lit(entry))
                     .active(ctx.active)
                     .on_press(msg(Msg::PickTools(target.clone())))
-                    .on_right_press(msg(Msg::TreeMenu(target.clone())))
+                    .menu(ctx.row_menu(target.clone()))
                     .view();
                 // A tool let go here goes to its end.
                 super::tree::drop_target(ctx, row, target)
             }
             Entry::ControlsHead(open) => ctx
                 .row(crate::tr!("cui", "controls"))
-                .depth(1)
+                .depth(depth(entry))
                 .fold(*open, msg(Msg::FoldToolbox(CONTROLS_KEY.to_string())))
                 .view(),
             Entry::Control(kind) => ctx
                 .row(super::tree::control_name(*kind))
-                .depth(2)
+                .depth(depth(entry))
                 .caret_room()
                 .icon(super::tree::control_icon())
                 .active(ctx.active)
@@ -517,29 +511,24 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 let target = TreeTarget::Tool(command.id.clone());
                 let row = ctx
                     .row(title)
-                    .depth(3)
+                    .depth(depth(entry))
                     .caret_room()
                     .icon(crate::ui::icons::tool(draft_picture(&draft), km::ROW_ICON))
-                    .selected(match &state.command_pick {
-                        Some(picked) => *picked == command.id,
-                        None => state.command_shown.as_deref() == Some(command.id.as_str()),
-                    })
+                    .selected(lit(entry))
                     .active(ctx.active)
                     .on_press(msg(Msg::PickCommand(Some(command.id.clone()))))
                     .on_double_click(msg(Msg::AddTool(draft)))
-                    .on_right_press(msg(Msg::TreeMenu(target.clone())))
+                    .menu(ctx.row_menu(target.clone()))
                     .view();
                 // A tool let go here takes its place.
                 super::tree::drop_target(ctx, row, target)
             }
         });
     }
-    for entry in &entries[last..] {
-        ctx.guides.borrow().skip(depth(entry));
-    }
+    entries[last..].iter().for_each(skip);
     out.push(
         iced::widget::Space::new()
-            .height((entries.len() - last) as f32 * km::ROW_H)
+            .height((entries.len() - last) as f32 * km::TREE_ROW_H)
             .into(),
     );
     column(out).into()

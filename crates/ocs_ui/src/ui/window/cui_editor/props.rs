@@ -7,8 +7,6 @@ use iced::{Element, Length};
 
 use super::{msg, Ctx, Msg, Node, TreeTarget};
 use crate::ui::cui::{ControlKind, Image, Toolbar, ToolbarItem, ToolbarPos};
-use crate::ui::dropdown_list::DropdownList;
-use crate::ui::kit;
 use crate::ui::message::Message;
 use crate::ui::style::kit_metrics as km;
 use crate::ui::style::panel_look as pl;
@@ -100,9 +98,9 @@ pub(super) fn prop_check<'a>(label: String, on: bool, toggle: Option<Message>) -
     Prop::Row(Setting::new(label, switch))
 }
 
-/// The parts as cards, one per heading, 22 px apart as in Options; rows
-/// before any heading go in a card of their own without one, and a card of
-/// only notes without a heading shows them bare.
+/// The parts as cards, one per heading, the first heading and box level
+/// with the columns beside them; rows before any heading go in a card of
+/// their own without one.
 fn cards<'a>(parts: Vec<Prop<'a>>) -> Element<'a, Message> {
     let mut out: Vec<Element<'a, Message>> = Vec::new();
     let mut title: Option<(String, Option<Element<'a, Message>>)> = None;
@@ -111,14 +109,9 @@ fn cards<'a>(parts: Vec<Prop<'a>>) -> Element<'a, Message> {
                  rows: Vec<Setting<'a>>,
                  out: &mut Vec<Element<'a, Message>>| {
         match title {
-            Some((heading, tag)) => out.push(ss::card_tagged(heading, tag, None, None, rows)),
+            Some((heading, tag)) => out.push(ss::card_tagged(heading, tag, rows)),
             None if rows.is_empty() => {}
-            None if rows.iter().all(|r| matches!(r.kind, ss::Kind::Note)) => {
-                for row in rows {
-                    out.push(ss::setting_row(row));
-                }
-            }
-            None => out.push(ss::card_tagged(String::new(), None, None, None, rows)),
+            None => out.push(ss::card_tagged(String::new(), None, rows)),
         }
     };
     for part in parts {
@@ -132,7 +125,8 @@ fn cards<'a>(parts: Vec<Prop<'a>>) -> Element<'a, Message> {
     }
     flush(title, rows, &mut out);
     iced::widget::Column::with_children(out)
-        .spacing(22)
+        // With the headings' height, the 22 px Options has between cards.
+        .spacing(12)
         .width(Length::Fill)
         .into()
 }
@@ -293,35 +287,14 @@ pub(super) fn position_name(pos: ToolbarPos) -> String {
     }
 }
 
-/// A list of `options` (value, label); picking sends `pick(value)`.
+/// A drop-down of `options` (value, label), the Options window's; picking
+/// sends `pick(value)`.
 pub(super) fn select<'a, T: Copy + PartialEq + 'a>(
-    ctx: &Ctx<'a>,
-    id: &'static str,
     current: T,
     options: Vec<(T, String)>,
-    pick: impl Fn(T) -> Msg,
+    pick: impl Fn(T) -> Msg + 'a,
 ) -> Element<'a, Message> {
-    let open = ctx.state.list == Some(id);
-    let shown = options
-        .iter()
-        .find(|(value, _)| *value == current)
-        .map(|(_, label)| label.clone())
-        .unwrap_or_default();
-    let width = kit::dropdown_width(options.iter().map(|(_, l)| l.as_str()), 200.0);
-    let rows = options
-        .into_iter()
-        .map(|(value, label)| {
-            kit::dropdown_option(label.clone(), label, msg(pick(value)), value == current)
-        })
-        .collect();
-    kit::form::select(
-        shown,
-        open,
-        msg(Msg::List((!open).then_some(id))),
-        DropdownList::new(rows).on_escape(msg(Msg::List(None))),
-        width,
-        false,
-    )
+    pl::choice_of(options, &current, move |value| msg(pick(value)))
 }
 
 fn toolbar_props<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Vec<Prop<'a>> {
@@ -363,7 +336,7 @@ fn toolbar_props<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Vec<Prop<'a>> {
         prop_row(crate::tr!("cui", "prop-alias"), alias_field.into()),
         prop_marked(
             crate::tr!("cui", "prop-position"),
-            select(ctx, "position", toolbar.pos, positions, Msg::Position),
+            select(toolbar.pos, positions, Msg::Position),
             changed(&|t| t.pos == toolbar.pos),
         ),
         prop_check(
@@ -411,7 +384,7 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Prop<'a>> {
                 prop_head(crate::tr!("cui", "flyout-props")),
                 prop_row(
                     crate::tr!("cui", "prop-target"),
-                    select(ctx, "target", current, targets, move |i| {
+                    select(current, targets, move |i| {
                         Msg::FlyoutTarget(aliases.get(i).cloned().unwrap_or_default())
                     }),
                 ),
@@ -435,7 +408,7 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Prop<'a>> {
                 prop_head(crate::tr!("cui", "control-props")),
                 prop_row(
                     crate::tr!("cui", "prop-control"),
-                    select(ctx, "control", *kind, kinds, Msg::Control),
+                    select(*kind, kinds, Msg::Control),
                 ),
                 // Empty: its own width.
                 prop_row(
@@ -540,7 +513,7 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     cards(parts)
 }
 
-/// A file's or a toolbox's properties, picked in the Available tools.
+/// A file's or a toolbox's properties, picked in the Command List.
 fn tools_props<'a>(ctx: &Ctx<'a>, target: &TreeTarget) -> Vec<Prop<'a>> {
     match target {
         TreeTarget::FileGroup(None) | TreeTarget::Group => group_props(ctx),

@@ -276,10 +276,16 @@ mod tests {
 /// widths (the properties take the rest).
 pub const CUI_TREE_W: f32 = 290.0;
 pub const CUI_LIST_W: f32 = 270.0;
-/// The Customize preview's height: one toolbar strip (the toolbars and the
-/// Quick Access Toolbar) or one ribbon panel with its slide-out open, each
-/// with room for the box's padding and its scroll bar.
-pub const CUI_PREVIEW_STRIP_H: f32 = 104.0;
-pub const CUI_PREVIEW_RIBBON_H: f32 = 250.0;
 /// The gap between the Customize window's columns.
 pub const CUI_COLUMN_GAP: f32 = 16.0;
+
+/// A row of a tree with indent guides: its height and corners, the indent
+/// per level and the width of a fold caret's cell.
+pub const TREE_ROW_H: f32 = 28.0;
+pub const TREE_ROW_RADIUS: f32 = 6.0;
+pub const TREE_INDENT: f32 = 16.0;
+pub const TREE_CARET_W: f32 = 18.0;
+/// The ⋯ button at such a row's end: its side, corners and icon.
+pub const MORE_BUTTON: f32 = 22.0;
+pub const MORE_RADIUS: f32 = 4.0;
+pub const MORE_ICON: f32 = 14.0;

@@ -17,9 +17,10 @@ Changes show in the window first. **Apply** puts them in effect and keeps them i
 ## Command List
 Each command is defined once: its name, macro, help and images. Toolbar buttons, menu items, the Quick Access Toolbar and your ribbon panels refer to it, so a change to the command shows everywhere it is used.
 
-- The list is a tree, **Available tools**: the main file (OCS) and each partial file you loaded, with their **toolboxes** (Draw, Modify, Dimensions, …) and the tools in each. A shipped tool you changed is marked *edited*. **All commands** at the end lists every command OCS knows. Each row folds by its caret; the search above narrows the tree and opens what it finds.
+- The **Command List** is a tree: the main file (OCS) and each partial file you loaded, with their **toolboxes** (Draw, Modify, Dimensions, …) and the tools in each. A shipped tool you changed is marked *edited*. **All commands** at the end lists every command OCS knows. Each row folds by its caret; the search above narrows the tree and opens what it finds.
 - Click a tool to see its properties. Drag it into the tree of the page, or double-click it to add it after the picked row; the new button or menu item refers to that tool.
 - Click a file to see its name and where it is kept; click a toolbox to rename it (type the name, press Enter).
+- A row's right-click menu also opens from the **⋯** button at its end, shown while the pointer is on the row or the row is picked.
 - Right-click a file to load or create a partial file, unload it, or **Append toolbox**. Right-click a toolbox for **Add tool…** (title, help, command and image) or **Delete**; right-click a tool for **Insert tool…** before it, or **Delete**. A toolbox is only deleted when it is empty, and a tool only when no menu, toolbar or shortcut uses it and it did not come with OCS; otherwise a message says why.
 - Drag a tool onto another toolbox to move it there (the toolbox opens), or onto a tool to put it in that place.
 - Changes to the main file's toolboxes are kept in your customization file; a partial file's toolboxes are saved in that file on Apply or OK.

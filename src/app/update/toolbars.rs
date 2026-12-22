@@ -475,7 +475,6 @@ impl OpenCADStudio {
             }
         }
         self.cui_editor = Some(state);
-        self.count_cui_changes();
         self.active_modal = Some(crate::app::ModalKind::Cui);
         iced::Task::none()
     }

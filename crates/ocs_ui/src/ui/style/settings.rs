@@ -330,16 +330,38 @@ pub fn card<'a>(
     action: Option<Element<'a, Message>>,
     rows: Vec<Setting<'a>>,
 ) -> Element<'a, Message> {
-    card_tagged(heading, None, note, action, rows)
+    let mut head = row![text(heading).size(13).color(pl::MUTED())]
+        .spacing(10)
+        .align_y(Alignment::Center);
+    if let Some(note) = note {
+        head = head.push(text(note).size(12).color(pl::FAINT()));
+    }
+    if let Some(action) = action {
+        head = head.push(Space::new().width(Length::Fill)).push(action);
+    }
+    headed_card(container(head), rows)
 }
 
-/// [`card`] with a `tag` right after the heading (Customize's "edited"
-/// pill, see [`pl::tag_pill`]).
+/// A [`card`] beside columns whose headings have buttons: its heading is
+/// as high as theirs ([`pl::HEAD_H`]), with a `tag` right after it
+/// (Customize's "edited" pill, see [`pl::tag_pill`]).
 pub fn card_tagged<'a>(
     heading: String,
     tag: Option<Element<'a, Message>>,
-    note: Option<String>,
-    action: Option<Element<'a, Message>>,
+    rows: Vec<Setting<'a>>,
+) -> Element<'a, Message> {
+    let mut head = row![text(heading).size(13).color(pl::MUTED())]
+        .spacing(10)
+        .align_y(Alignment::Center);
+    if let Some(tag) = tag {
+        head = head.push(tag);
+    }
+    headed_card(container(head).center_y(Length::Fixed(pl::HEAD_H)), rows)
+}
+
+/// The box of a card under its `head`.
+fn headed_card<'a>(
+    head: container::Container<'a, Message>,
     rows: Vec<Setting<'a>>,
 ) -> Element<'a, Message> {
     let count = rows.len();
@@ -350,20 +372,8 @@ pub fn card_tagged<'a>(
             body = body.push(pl::card_divider());
         }
     }
-    let mut head = row![text(heading).size(13).color(pl::MUTED())]
-        .spacing(10)
-        .align_y(Alignment::Center);
-    if let Some(tag) = tag {
-        head = head.push(tag);
-    }
-    if let Some(note) = note {
-        head = head.push(text(note).size(12).color(pl::FAINT()));
-    }
-    if let Some(action) = action {
-        head = head.push(Space::new().width(Length::Fill)).push(action);
-    }
     column![
-        container(head).padding([0, 4]),
+        head.padding([0, 4]),
         container(body).width(Length::Fill).style(pl::card_style),
     ]
     .spacing(8)

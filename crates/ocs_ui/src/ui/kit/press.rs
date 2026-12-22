@@ -11,7 +11,8 @@ use iced::{Element, Event, Length, Rectangle, Size, Theme, Vector};
 
 struct PressFirst<'a> {
     content: Element<'a, Message>,
-    button: mouse::Button,
+    /// The button it hears; `None` for the left and the right one.
+    button: Option<mouse::Button>,
     message: Sent<'a>,
 }
 
@@ -30,21 +31,21 @@ pub fn press_first<'a>(
 ) -> Element<'a, Message> {
     Element::new(PressFirst {
         content: content.into(),
-        button,
+        button: Some(button),
         message: Sent::Fixed(message),
     })
 }
 
-/// `content`, sending `at(point, size)` on a right-press over it, before
-/// `content` handles the press: the point inside `content` and its size,
-/// for a context menu that `content` opens over itself.
-pub fn right_press_at<'a>(
+/// `content`, sending `at(point, size)` on a left or right press over it,
+/// before `content` handles the press: the point inside `content` and its
+/// size, for a menu that `content` opens over itself.
+pub fn press_at<'a>(
     content: impl Into<Element<'a, Message>>,
     at: impl Fn(iced::Point, Size) -> Message + 'a,
 ) -> Element<'a, Message> {
     Element::new(PressFirst {
         content: content.into(),
-        button: mouse::Button::Right,
+        button: None,
         message: Sent::At(Box::new(at)),
     })
 }
@@ -85,7 +86,11 @@ impl Widget<Message, Theme, iced::Renderer> for PressFirst<'_> {
     ) {
         if let Event::Mouse(mouse::Event::ButtonPressed(button)) = event {
             let bounds = layout.bounds();
-            if let Some(p) = cursor.position_over(bounds).filter(|_| *button == self.button) {
+            let heard = match self.button {
+                Some(heard) => *button == heard,
+                None => matches!(button, mouse::Button::Left | mouse::Button::Right),
+            };
+            if let Some(p) = cursor.position_over(bounds).filter(|_| heard) {
                 shell.publish(match &self.message {
                     Sent::Fixed(message) => message.clone(),
                     Sent::At(at) => at(

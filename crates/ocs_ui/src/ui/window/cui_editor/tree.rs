@@ -98,7 +98,7 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
             .selected(picked && state.item.is_none())
             .active(ctx.active)
             .on_press(msg(Msg::SelectToolbar(alias.clone())))
-            .on_right_press(msg(Msg::TreeMenu(TreeTarget::Toolbar(alias.clone()))))
+            .menu(ctx.row_menu(TreeTarget::Toolbar(alias.clone())))
             .view(),
         TreeTarget::Toolbar(alias.clone()),
     ));
@@ -128,10 +128,7 @@ fn toolbar_rows<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar, out: &mut Vec<Element<'
                 .selected(picked && state.item == Some(index))
                 .active(ctx.active)
                 .on_press(msg(Msg::SelectItem(alias.clone(), index)))
-                .on_right_press(msg(Msg::TreeMenu(TreeTarget::ToolbarItem(
-                    alias.clone(),
-                    index,
-                ))))
+                .menu(ctx.row_menu(TreeTarget::ToolbarItem(alias.clone(), index)))
                 .view(),
             TreeTarget::ToolbarItem(alias.clone(), index),
         ));
@@ -164,10 +161,7 @@ fn flyout_rows<'a>(ctx: &Ctx<'a>, target: &'a Toolbar, out: &mut Vec<Element<'a,
                 .selected(picked && state.item == Some(index))
                 .active(ctx.active)
                 .on_press(msg(Msg::SelectItem(alias.clone(), index)))
-                .on_right_press(msg(Msg::TreeMenu(TreeTarget::ToolbarItem(
-                    alias.clone(),
-                    index,
-                ))))
+                .menu(ctx.row_menu(TreeTarget::ToolbarItem(alias.clone(), index)))
                 .view(),
             TreeTarget::ToolbarItem(alias.clone(), index),
         ));
@@ -244,7 +238,7 @@ pub(super) fn drag_look(drag: Option<&Drag>, target: &TreeTarget) -> Option<bool
     })
 }
 
-/// A control's picture in the trees and the Available tools list.
+/// A control's picture in the trees and the Command List.
 pub(super) fn control_icon<'a>() -> Element<'a, Message> {
     crate::ui::icons::tool(
         include_bytes!("../../../../../../assets/icons/ui/cui_control.svg"),
@@ -412,7 +406,7 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
         .selected(ctx.state.tools_pick.as_ref() == Some(&target))
         .active(ctx.active)
         .on_press(msg(Msg::PickTools(target.clone())))
-        .on_right_press(msg(Msg::TreeMenu(menu_target)));
+        .menu(ctx.row_menu(menu_target));
     rows.push(head.view());
     if !group_open {
         return;
@@ -442,7 +436,7 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
                 .active(ctx.active)
                 .on_press(msg(Msg::Node(node)));
             rows.push(match menu {
-                Some(menu) => row.on_right_press(msg(Msg::TreeMenu(menu))).view(),
+                Some(menu) => row.menu(ctx.row_menu(menu)).view(),
                 None => row.view(),
             });
             if !node_open {
@@ -489,7 +483,7 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
                             .selected(ctx.state.qat_item == Some(index))
                             .active(ctx.active)
                             .on_press(msg(Msg::SelectQat(index)))
-                            .on_right_press(msg(Msg::TreeMenu(TreeTarget::QatItem(index))))
+                            .menu(ctx.row_menu(TreeTarget::QatItem(index)))
                             .view(),
                         TreeTarget::QatItem(index),
                     ));
@@ -609,10 +603,7 @@ fn menu_rows<'a>(
             .selected(picked)
             .active(ctx.active)
             .on_press(msg(Msg::SelectMenu((top.to_string(), path.clone()))))
-            .on_right_press(msg(Msg::TreeMenu(TreeTarget::Menu((
-                top.to_string(),
-                path.clone(),
-            )))))
+            .menu(ctx.row_menu(TreeTarget::Menu((top.to_string(), path.clone()))))
             .view(),
         TreeTarget::Menu((top.to_string(), path.clone())),
     ));
@@ -632,10 +623,7 @@ fn menu_rows<'a>(
                         .caret_room(),
                     tool,
                 )
-                .on_right_press(msg(Msg::TreeMenu(TreeTarget::Menu((
-                    top.to_string(),
-                    child.clone(),
-                )))))
+                .menu(ctx.row_menu(TreeTarget::Menu((top.to_string(), child.clone()))))
                 .selected(
                     ctx.state
                         .menu
@@ -655,10 +643,7 @@ fn menu_rows<'a>(
                 })
                 .depth(ctx.indent(depth + 1))
                 .caret_room()
-                .on_right_press(msg(Msg::TreeMenu(TreeTarget::Menu((
-                    top.to_string(),
-                    child.clone(),
-                )))))
+                .menu(ctx.row_menu(TreeTarget::Menu((top.to_string(), child.clone()))))
                 .selected(
                     ctx.state
                         .menu

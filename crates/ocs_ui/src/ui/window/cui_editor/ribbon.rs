@@ -13,8 +13,6 @@ use crate::ui::cui::ribbon::{
     MY_TOOLS,
 };
 use crate::ui::cui::ControlKind;
-use crate::ui::dropdown_list::DropdownList;
-use crate::ui::kit;
 use crate::ui::kit::menu::Item;
 use crate::ui::message::Message;
 use crate::ui::style::panel_look as pl;
@@ -283,7 +281,7 @@ fn row_line<'a>(
         .selected(ctx.state.ribbon_pick.as_ref() == Some(&target))
         .active(ctx.active)
         .on_press(edit(RibbonEdit::Select(target.clone())))
-        .on_right_press(msg(Msg::TreeMenu(target)))
+        .menu(ctx.row_menu(target))
 }
 
 /// The rows `rows` of panel `alias` (numbered from `first`), their items
@@ -649,33 +647,11 @@ fn field<'a>(ctx: &Ctx<'a>, which: Field, value: &str) -> Element<'a, Message> {
 
 /// A list of `options`; picking sends `pick(value)`.
 fn select<'a, T: Copy + PartialEq + 'a>(
-    ctx: &Ctx<'a>,
-    id: &'static str,
     current: T,
     options: Vec<(T, String)>,
-    pick: impl Fn(T) -> RibbonEdit,
+    pick: impl Fn(T) -> RibbonEdit + 'a,
 ) -> Element<'a, Message> {
-    let open = ctx.state.list == Some(id);
-    let shown = options
-        .iter()
-        .find(|(value, _)| *value == current)
-        .map(|(_, label)| label.clone())
-        .unwrap_or_default();
-    let width = kit::dropdown_width(options.iter().map(|(_, l)| l.as_str()), 200.0);
-    let rows = options
-        .into_iter()
-        .map(|(value, label)| {
-            kit::dropdown_option(label.clone(), label, edit(pick(value)), value == current)
-        })
-        .collect();
-    kit::form::select(
-        shown,
-        open,
-        msg(Msg::List((!open).then_some(id))),
-        DropdownList::new(rows).on_escape(msg(Msg::List(None))),
-        width,
-        false,
-    )
+    super::props::select(current, options, move |v| Msg::Ribbon(pick(v)))
 }
 
 /// The properties of panel `alias` on `tab`: its id, how it collapses
@@ -696,13 +672,7 @@ fn tab_panel_props<'a>(
         .collect();
     out.push(prop_row(
         crate::tr!("cui", "prop-collapse"),
-        select(
-            ctx,
-            "collapse",
-            tab.collapse_of(alias),
-            options,
-            RibbonEdit::Collapse,
-        ),
+        select(tab.collapse_of(alias), options, RibbonEdit::Collapse),
     ));
     if let Some(panel) = ctx.cui.ribbon_panel(alias) {
         out.push(super::props::read_only(
@@ -731,14 +701,14 @@ pub fn collapse_name(how: crate::ui::cui::ribbon::Collapse) -> String {
     }
 }
 
-fn style_select<'a>(ctx: &Ctx<'a>, current: ButtonStyle) -> Prop<'a> {
+fn style_select<'a>(current: ButtonStyle) -> Prop<'a> {
     let styles = ButtonStyle::ALL
         .into_iter()
         .map(|style| (style, style_name(style)))
         .collect();
     prop_row(
         crate::tr!("cui", "button-style"),
-        select(ctx, "button-style", current, styles, RibbonEdit::Style),
+        select(current, styles, RibbonEdit::Style),
     )
 }
 
@@ -820,14 +790,14 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Prop<'a>> {
                 ));
                 out.push(prop_note(crate::tr!("cui", "toggle-hint"), false));
             }
-            out.push(style_select(ctx, *style));
+            out.push(style_select(*style));
             out.extend(tool_props(ctx, tool));
             out
         }
         PanelItem::Split(flyout) => {
             let mut out = vec![
                 prop_head(crate::tr!("cui", "flyout-props")),
-                style_select(ctx, flyout.style),
+                style_select(flyout.style),
                 prop_row(
                     crate::tr!("cui", "prop-title"),
                     field(ctx, Field::ToolTitle, &flyout.title),
@@ -840,8 +810,6 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Prop<'a>> {
                 prop_row(
                     crate::tr!("cui", "split-behavior"),
                     select(
-                        ctx,
-                        "split-behavior",
                         flyout.behavior,
                         crate::ui::cui::ribbon::SplitBehavior::ALL
                             .into_iter()
@@ -869,7 +837,7 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Prop<'a>> {
                 prop_head(crate::tr!("cui", "control-props")),
                 prop_row(
                     crate::tr!("cui", "prop-control"),
-                    select(ctx, "ribbon-control", *kind, kinds, RibbonEdit::Control),
+                    select(*kind, kinds, RibbonEdit::Control),
                 ),
                 prop_row(
                     crate::tr!("cui", "keytip"),
@@ -893,8 +861,6 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a PanelItem) -> Vec<Prop<'a>> {
             prop_row(
                 crate::tr!("cui", "justify-top"),
                 select(
-                    ctx,
-                    "ribbon-top-justify",
                     sub.top_justify,
                     vec![
                         (true, crate::tr!("cui", "ws-yes")),

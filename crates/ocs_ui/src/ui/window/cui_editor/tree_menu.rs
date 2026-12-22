@@ -60,7 +60,7 @@ fn partial_items() -> Vec<Item> {
     ]
 }
 
-/// The right-click menu of a row of the Available tools: a file, a toolbox
+/// The right-click menu of a row of the Command List: a file, a toolbox
 /// or a tool.
 fn tools_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
     match target {
@@ -129,6 +129,17 @@ fn append_items(ctx: &Ctx<'_>, into: Option<String>, out: &mut Vec<Item>) {
     }
 }
 
+/// Whether row `target` has a right-click menu. Asked for every row, so
+/// the menu itself is made only where it can be empty.
+pub fn has_items(ctx: &Ctx<'_>, target: &TreeTarget) -> bool {
+    match target {
+        TreeTarget::WsSide(..) | TreeTarget::WsNode(..) | TreeTarget::WsItem(..) => {
+            !items(ctx, target).is_empty()
+        }
+        _ => true,
+    }
+}
+
 pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
     let page = super::ribbon::menu_items(ctx, target)
         .or_else(|| super::workspaces::menu_items(ctx, target));
@@ -145,7 +156,7 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
         return out;
     }
     match target {
-        // The Available tools' rows (see `tools`).
+        // The Command List's rows (see `tools`).
         TreeTarget::FileGroup(_) | TreeTarget::Toolbox(_) | TreeTarget::Tool(_) => {
             tools_items(ctx, target)
         }

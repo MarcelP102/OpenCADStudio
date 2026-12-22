@@ -440,38 +440,6 @@ impl OpenCADStudio {
     }
 
     pub(in crate::app) fn update_cui_editor(&mut self, msg: Msg) -> Task<Message> {
-        // What only moves, scrolls or types a search changes nothing Manage
-        // lists: the rest is counted again for the badge in the rail.
-        let recount = !matches!(
-            msg,
-            Msg::DragMove(_)
-                | Msg::DialogMove(_)
-                | Msg::ListScroll(..)
-                | Msg::RightAt(..)
-                | Msg::Search(_)
-                | Msg::DialogSearch(_)
-                | Msg::MenuClose
-                | Msg::List(_)
-        );
-        let task = self.update_cui_editor_msg(msg);
-        if recount {
-            self.count_cui_changes();
-        }
-        task
-    }
-
-    /// Count the working copy's changes again, for "Manage changes".
-    pub(in crate::app) fn count_cui_changes(&mut self) {
-        let count = match self.cui_editor.as_ref().and_then(|s| s.draft.as_ref()) {
-            Some(draft) => crate::ui::cui::changes::count(&draft.cui),
-            None => crate::ui::cui::changes::count(&self.cui),
-        };
-        if let Some(state) = self.cui_editor.as_mut() {
-            state.change_count = count;
-        }
-    }
-
-    fn update_cui_editor_msg(&mut self, msg: Msg) -> Task<Message> {
         // Applying, closing and the partial files act on what is in effect;
         // every other message edits the working copy.
         // A Ribbon tab property typed and not entered counts as entered.
@@ -771,7 +739,7 @@ impl OpenCADStudio {
         task
     }
 
-    /// A tool dragged from the available tools, let go over `target`: it
+    /// A tool dragged from the Command List, let go over `target`: it
     /// goes after that item (into a submenu, at a toolbar's end), with its
     /// title, help and image.
     fn drop_tool(&mut self, tool: ToolDraft, target: TreeTarget) -> Task<Message> {
@@ -805,7 +773,7 @@ impl OpenCADStudio {
         self.add_tool_draft(tool)
     }
 
-    /// A control dragged from the Available tools, let go over `target`:
+    /// A control dragged from the Command List, let go over `target`:
     /// it goes after that item of a toolbar or the Quick Access Toolbar,
     /// or into the ribbon panel part.
     fn drop_control(&mut self, kind: ControlKind, target: TreeTarget) {
@@ -912,12 +880,18 @@ impl OpenCADStudio {
                     return Ok(self.update_cui_node(Msg::Node(node)));
                 }
             }
-            Msg::RightAt(at, area) => {
+            Msg::PressAt(at, area) => {
                 state.menu_at = Some(at);
+                state.menu_below = false;
                 state.area = area;
                 state.tree_menu = None;
             }
             Msg::TreeMenu(target) => self.cui_tree_menu(target),
+            Msg::MoreMenu(target, to_corner) => {
+                state.menu_at = state.menu_at.map(|at| at + to_corner);
+                state.menu_below = true;
+                self.cui_tree_menu(target);
+            }
             Msg::FoldTree(key) => {
                 if !state.folded.remove(&key) {
                     state.folded.insert(key);
@@ -1067,7 +1041,7 @@ impl OpenCADStudio {
             TreeTarget::WsEntry(_) | TreeTarget::WsNode(..) | TreeTarget::WsItem(..) => {
                 Some(Msg::Ws(WsEdit::Select(target.clone())))
             }
-            // The Available tools' rows: picked there, not dragged.
+            // The Command List's rows: picked there, not dragged.
             TreeTarget::FileGroup(_) | TreeTarget::Toolbox(_) => {
                 state.tools_pick = Some(target.clone());
                 state.toolbox_draft = None;
@@ -1638,7 +1612,8 @@ impl OpenCADStudio {
             // The window's own messages, handled before the node's.
             Msg::Tab(_)
             | Msg::TreeMenu(_)
-            | Msg::RightAt(..)
+            | Msg::MoreMenu(..)
+            | Msg::PressAt(..)
             | Msg::MenuClose
             | Msg::Dialog(_)
             | Msg::DialogTitle(_)
@@ -2279,7 +2254,7 @@ mod tests {
         assert!(matches!(&toolbar.items[1], ToolbarItem::Flyout(f) if f.target == "TB_FlyZoom"));
         assert!(matches!(toolbar.items[2], ToolbarItem::Separator));
         assert!(matches!(toolbar.items[3], ToolbarItem::Control(..)));
-        // A control dragged from the Available tools goes after the row it
+        // A control dragged from the Command List goes after the row it
         // is let go on.
         editor(
             &mut app,
@@ -2365,7 +2340,7 @@ mod tests {
     }
 
     /// The window's tabs, the tree's right-click menu, its dialogs, a tool
-    /// dragged from the available tools, and Cancel, which takes it all
+    /// dragged from the Command List, and Cancel, which takes it all
     /// back.
     #[test]
     fn the_tree_menu_and_dialogs_add_and_cancel_takes_them_back() {
@@ -2389,7 +2364,7 @@ mod tests {
         // pointer is.
         send(
             &mut app,
-            Msg::RightAt(iced::Point::new(40.0, 120.0), iced::Size::new(700.0, 600.0)),
+            Msg::PressAt(iced::Point::new(40.0, 120.0), iced::Size::new(700.0, 600.0)),
         );
         send(
             &mut app,
@@ -2492,7 +2467,7 @@ mod tests {
             .iter()
             .any(|t| t.title == "Mine"));
 
-        // A tool dragged from the available tools keeps its title.
+        // A tool dragged from the Command List keeps its title.
         let line = ToolDraft {
             title: "My Line".into(),
             command: "LINE".into(),
@@ -2530,7 +2505,7 @@ mod tests {
             let mut app = OpenCADStudio::new_for_test();
             let _ = app.open_customize(None);
             editor(&mut app, Msg::Search("circ".into()));
-            // F3 steps through the available tools the search shows.
+            // F3 steps through the Command List the search shows.
             let count = crate::ui::window::cui_editor::tools::match_count(
                 &crate::ui::window::cui_editor::tools::sources(&app.cui),
                 "circ",

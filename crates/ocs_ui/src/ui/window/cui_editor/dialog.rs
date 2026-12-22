@@ -296,8 +296,8 @@ fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     )
 }
 
-/// The pick list's height in the "Add tool" dialog.
-const PICK_H: f32 = 220.0;
+/// The pick list's height in the "Add tool" dialog, its search included.
+const PICK_H: f32 = 270.0;
 /// The "Add tool" dialog's width: room for a tool's help and command.
 const TOOL_W: f32 = 520.0;
 
@@ -567,23 +567,27 @@ fn tool_dialog<'a>(
             tool_input(&shown.small, Some(ToolField::Image)),
         ));
     }
-    // The tools to pick from, still while a new one is made.
-    parts.push(
-        kit::search_field(
-            &crate::tr!("cui", "search"),
-            &ctx.state.dialog_search,
-            |s| msg(Msg::DialogSearch(s)),
-        )
-        .into(),
-    );
+    // The tools to pick from, still while a new one is made; the search
+    // stays put above them, as in the Command List.
     let rows = super::tools::pick_rows(ctx, picked, !create);
     parts.push(
-        container(scrollable(column(rows)).height(Length::Fill))
-            .height(Length::Fixed(PICK_H))
-            .width(Length::Fill)
-            .padding(km::line())
-            .style(super::well_style)
-            .into(),
+        container(column![
+            pl::search_row(
+                &crate::tr!("cui", "search"),
+                &ctx.state.dialog_search,
+                |s| msg(Msg::DialogSearch(s)),
+                None,
+            ),
+            scrollable(column(rows))
+                .direction(iced::widget::scrollable::Direction::Vertical(pl::thin_bar()))
+                .style(pl::scroll_style)
+                .height(Length::Fill),
+        ])
+        .height(Length::Fixed(PICK_H))
+        .width(Length::Fill)
+        .padding(4)
+        .style(super::well_style)
+        .into(),
     );
     let ok = if create {
         !draft.command.trim().is_empty()

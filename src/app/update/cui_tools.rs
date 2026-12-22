@@ -1,4 +1,4 @@
-//! The Customize window's Available tools: picking a file or toolbox,
+//! The Customize window's Command List: picking a file or toolbox,
 //! renaming a toolbox, and the right-click menus' toolbox and tool edits
 //! with their questions (see `ui::cui::edit_toolbox`).
 
@@ -11,7 +11,7 @@ use crate::ui::window::cui_editor::{tools, Dialog, Msg, TitleFor, ToolDraft, Tre
 
 impl OpenCADStudio {
     /// The command of the row picked in the tree, selected in the
-    /// Available tools and scrolled into view (nothing lit for a row that
+    /// Command List and scrolled into view (nothing lit for a row that
     /// is no command).
     pub(super) fn reveal_tool(&mut self) -> Task<Message> {
         let id = self.picked_command_id();
@@ -40,7 +40,7 @@ impl OpenCADStudio {
         }
     }
 
-    /// The Available tools' messages, on the working copy. `Err` gives
+    /// The Command List's messages, on the working copy. `Err` gives
     /// back a message they do not handle.
     pub(super) fn update_cui_tools(&mut self, msg: Msg) -> Result<Task<Message>, Msg> {
         match msg {

@@ -787,33 +787,18 @@ pub fn rail_grouped<'a, M: 'a>(
 }
 
 /// A muted text row at the foot of the rail (a link to another window),
-/// with an icon and, when there is one, a badge on the right.
+/// with an icon.
 pub fn nav_text_item<'a, M: Clone + 'a>(
     icon: &'static [u8],
     label: impl IntoFragment<'a>,
-    badge: Option<String>,
     m: M,
 ) -> Element<'a, M> {
-    let mut line = row![
+    let line = row![
         ui_icon(icon, 15.0, MUTED()),
         text(label).size(13).color(MUTED()),
-        Space::new().width(Length::Fill),
     ]
     .spacing(10)
     .align_y(Alignment::Center);
-    if let Some(badge) = badge {
-        line = line.push(
-            container(text(badge).size(11).color(ON_ACCENT()))
-                .padding([1, 7])
-                .style(|_: &Theme| container::Style {
-                    border: Border {
-                        radius: 9.0.into(),
-                        ..Default::default()
-                    },
-                    ..fill(ACCENT())
-                }),
-        );
-    }
     button(line)
         .width(Length::Fill)
         .padding([7, 11])
@@ -889,12 +874,19 @@ pub fn search_row<'a, M: Clone + 'a>(
     .into()
 }
 
-/// A well of a fixed `height` that scrolls its content both ways inside
-/// it: the Customize preview, which never moves the page.
-pub fn preview_well<'a, M: 'a>(content: impl Into<Element<'a, M>>, height: f32) -> Element<'a, M> {
+/// A well that scrolls its content both ways inside it, high enough for
+/// content `content_h` high: the Customize preview, which never moves the
+/// page.
+pub fn preview_well<'a, M: 'a>(
+    content: impl Into<Element<'a, M>>,
+    content_h: f32,
+) -> Element<'a, M> {
+    // The scroll bar along the bottom lies in the content's padding.
+    const CONTENT_PAD: f32 = 10.0;
+    const WELL_PAD: f32 = 4.0;
     let bar = thin_bar();
     container(
-        iced::widget::scrollable(container(content).padding(10))
+        iced::widget::scrollable(container(content).padding(CONTENT_PAD))
             .direction(iced::widget::scrollable::Direction::Both {
                 vertical: bar,
                 horizontal: bar,
@@ -903,9 +895,9 @@ pub fn preview_well<'a, M: 'a>(content: impl Into<Element<'a, M>>, height: f32) 
             .width(Length::Fill)
             .height(Length::Fill),
     )
-    .padding(4)
+    .padding(WELL_PAD)
     .width(Length::Fill)
-    .height(Length::Fixed(height))
+    .height(Length::Fixed(content_h + 2.0 * (CONTENT_PAD + WELL_PAD)))
     .style(well_style)
     .into()
 }
@@ -923,6 +915,9 @@ pub fn card_list<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Element<'a, M
     .height(Length::Fill)
     .into()
 }
+
+/// The height of a heading with buttons over a card or a column.
+pub const HEAD_H: f32 = 28.0;
 
 /// A page that is one card as high as there is room: its heading with the
 /// page's buttons on the right, then in the card the search row, the
@@ -956,7 +951,9 @@ pub fn page_card<'a, M: 'a>(
     ]
     .height(Length::Fill);
     column![
-        container(head).padding([0, 4]).height(Length::Fixed(28.0)),
+        container(head)
+            .padding([0, 4])
+            .height(Length::Fixed(HEAD_H)),
         container(body)
             .width(Length::Fill)
             .height(Length::Fill)
@@ -1328,6 +1325,24 @@ pub fn choice<'a, M: Clone + 'a>(
         .text_size(CHOICE_TEXT)
         .padding(CHOICE_PADDING)
         .width(Length::Fixed(CHOICE_W))
+        .style(choice_style)
+        .menu_style(choice_menu)
+        .into()
+}
+
+/// [`choice`] of `options` (value, label), `current` the chosen one, as
+/// wide as its place.
+pub fn choice_of<'a, T: Clone + PartialEq + 'a, M: Clone + 'a>(
+    options: Vec<(T, String)>,
+    current: &T,
+    f: impl Fn(T) -> M + 'a,
+) -> Element<'a, M> {
+    let shown = options.iter().find(|(value, _)| value == current).cloned();
+    crate::ui::dropdown_list::pick_list(shown, options, |(_, label)| label.clone())
+        .on_select(move |(value, _)| f(value))
+        .text_size(CHOICE_TEXT)
+        .padding(CHOICE_PADDING)
+        .width(Length::Fill)
         .style(choice_style)
         .menu_style(choice_menu)
         .into()

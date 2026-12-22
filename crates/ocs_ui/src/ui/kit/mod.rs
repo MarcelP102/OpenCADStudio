@@ -64,6 +64,7 @@ mod tabs;
 mod toolbar;
 mod tooltip;
 mod tree;
+mod tree_frame;
 
 pub use dashed::*;
 pub use dropdown::*;

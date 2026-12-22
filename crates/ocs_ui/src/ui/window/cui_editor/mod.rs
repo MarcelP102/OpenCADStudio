@@ -237,16 +237,16 @@ pub enum TreeTarget {
     WsSide(String, crate::ui::cui::edit_workspace::PaletteSide),
     /// Entry `n` of a list of workspace `name`.
     WsItem(String, crate::ui::cui::edit_workspace::WsList, usize),
-    /// A file of the Available tools: the main file (`None`) or a loaded
+    /// A file of the Command List: the main file (`None`) or a loaded
     /// partial file, by its group.
     FileGroup(Option<String>),
-    /// A toolbox of the Available tools, by its resolved name.
+    /// A toolbox of the Command List, by its resolved name.
     Toolbox(String),
-    /// A tool of the Available tools, by its command id.
+    /// A tool of the Command List, by its command id.
     Tool(String),
 }
 
-/// A tool as the "Add tool" dialog and a drag from the available tools
+/// A tool as the "Add tool" dialog and a drag from the Command List
 /// carry it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ToolDraft {
@@ -315,7 +315,7 @@ pub enum Drag {
     Tool(ToolDraft),
     /// A row of the tree, to another place in it.
     Row(TreeTarget),
-    /// A control of the Available tools, onto a toolbar, the Quick Access
+    /// A control of the Command List, onto a toolbar, the Quick Access
     /// Toolbar or a ribbon panel.
     Control(crate::ui::cui::ControlKind),
 }
@@ -332,7 +332,7 @@ pub enum TitleFor {
     /// A new workspace, at that place in the switch list (the end when
     /// `None`).
     Workspace(Option<usize>),
-    /// A new toolbox of the Available tools, in the main file (`None`)
+    /// A new toolbox of the Command List, in the main file (`None`)
     /// or the partial file of that group.
     Toolbox(Option<String>),
 }
@@ -481,6 +481,8 @@ pub struct State {
     /// The right-click menu: its row, and where (inside the window).
     pub tree_menu: Option<TreeTarget>,
     pub menu_at: Option<iced::Point>,
+    /// It opened from the row's ⋯ button: `menu_at` is its top right corner.
+    pub menu_below: bool,
     /// The window's size, for keeping the menu inside it.
     pub area: iced::Size,
     /// The open dialog.
@@ -489,15 +491,15 @@ pub struct State {
     /// it is moved, where the pointer last was (none before it moves).
     pub dialog_at: iced::Vector,
     pub dialog_grab: Option<Option<iced::Point>>,
-    /// Toolboxes folded open in the available tools.
+    /// Toolboxes folded open in the Command List.
     pub open_toolboxes: BTreeSet<String>,
     /// The command picked in the Command List; its properties show until
     /// a row of the tree is picked.
     pub command_pick: Option<String>,
-    /// The command of the row picked in the tree, lit in the Available
-    /// tools while nothing there is picked.
+    /// The command of the row picked in the tree, lit in the
+    /// Command List while nothing there is picked.
     pub command_shown: Option<String>,
-    /// The file or toolbox picked in the Available tools; its properties
+    /// The file or toolbox picked in the Command List; its properties
     /// show until another row is picked.
     pub tools_pick: Option<TreeTarget>,
     /// The picked toolbox's name as typed, before Enter.
@@ -572,9 +574,6 @@ pub struct State {
     /// The tree's groups (the main file and each partial file) and the
     /// Ribbon's Tabs and Panels folded shut (see `tree::fold_key`).
     pub folded: BTreeSet<String>,
-    /// How many changes "Manage changes" lists, counted when the working
-    /// copy changes (its badge in the rail).
-    pub change_count: usize,
 }
 
 /// What happens in the window.
@@ -590,8 +589,12 @@ pub enum Msg {
     Reveal(TreeTarget),
     /// A right-click on a tree row: it is picked and its menu opens.
     TreeMenu(TreeTarget),
-    /// Where the last right-click was, and the window's size.
-    RightAt(iced::Point, iced::Size),
+    /// A press on a tree row's ⋯ button: as a right-click on the row, the
+    /// menu under the button, whose bottom right corner is this far from
+    /// the pointer.
+    MoreMenu(TreeTarget, iced::Vector),
+    /// Where the last press was, and the window's size.
+    PressAt(iced::Point, iced::Size),
     MenuClose,
     /// Open a dialog, or close the one open.
     Dialog(Option<Dialog>),
@@ -674,7 +677,7 @@ pub enum Msg {
     Label(String),
     /// Pick a command of the Command List (none: the tree's pick again).
     PickCommand(Option<String>),
-    /// Pick a file or toolbox of the Available tools.
+    /// Pick a file or toolbox of the Command List.
     PickTools(TreeTarget),
     /// Rename the toolbox (resolved name) to the name typed.
     RenameToolbox(String, String),
@@ -804,7 +807,7 @@ pub struct Ctx<'a> {
     pub main: &'a CuiFile,
     /// The user's file: what was changed.
     pub user: &'a CuiFile,
-    /// The files the available tools come from (see `tools::sources`).
+    /// The files the Command List comes from (see `tools::sources`).
     pub toolboxes: Vec<&'a CuiFile>,
     /// The loaded partial files' groups.
     pub partials: Vec<String>,
@@ -842,8 +845,8 @@ pub struct Ctx<'a> {
     pub aliases: Option<super::alias_editor::AliasView<'a>>,
     /// What a command does, for the Keyboard Shortcuts.
     pub does: Option<Box<dyn Fn(&str) -> String + 'a>>,
-    /// The dotted lines of the tree being built: [`Ctx::new_tree`] starts
-    /// a tree's own.
+    /// The lines of the tree being built: [`Ctx::new_tree`] starts a tree's
+    /// own.
     pub guides: std::cell::RefCell<kit::Guides>,
 }
 
@@ -853,9 +856,26 @@ impl Ctx<'_> {
         self.guides.replace(kit::Guides::default());
     }
 
-    /// A row of the tree being built, with its dotted lines.
+    /// A row of the tree being built, with its lines.
     pub fn row<'r>(&self, label: impl Into<String>) -> kit::TreeRow<'r> {
         kit::tree_row(label).guides(&self.guides.borrow())
+    }
+
+    /// The right-click menu of row `target`, opened by its ⋯ button too;
+    /// a row with nothing to offer has no button, a right-click picks it.
+    pub fn row_menu<'r>(&self, target: TreeTarget) -> kit::RowMenu<'r> {
+        let more = tree_menu::has_items(self, &target).then(|| {
+            let row = target.clone();
+            kit::RowMore {
+                tip: |label| crate::tr!("cui", "more-for", name = label.to_string()),
+                open: self.state.tree_menu.as_ref() == Some(&target),
+                on_press: Box::new(move |to| msg(Msg::MoreMenu(row.clone(), to))),
+            }
+        });
+        kit::RowMenu {
+            on_right_press: msg(Msg::TreeMenu(target)),
+            more,
+        }
     }
 }
 

@@ -1193,7 +1193,7 @@ mod tests {
             let Some(TreeTarget::RibbonPanel(alias)) = pick(&app) else {
                 panic!("the new panel is picked");
             };
-            // CIRCLE dragged from the available tools onto the panel.
+            // CIRCLE dragged from the Command List onto the panel.
             if let Some(state) = app.cui_editor.as_mut() {
                 state.drag = Some(Drag::Tool(ToolDraft {
                     title: "Circle".into(),

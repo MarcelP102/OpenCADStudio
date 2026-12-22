@@ -279,7 +279,7 @@ fn row_line<'a>(ctx: &Ctx<'a>, label: String, depth: u16, target: TreeTarget) ->
         .selected(ctx.state.ws_pick.as_ref() == Some(&target))
         .active(ctx.active)
         .on_press(edit(WsEdit::Select(target.clone())))
-        .on_right_press(msg(Msg::TreeMenu(target)))
+        .menu(ctx.row_menu(target))
 }
 
 /// The tree's rows under Workspaces.
@@ -589,13 +589,11 @@ fn on_off_keep() -> Vec<(Tristate, String)> {
 
 /// A list property; picking sends `pick(value)`.
 fn select<'a, T: Copy + PartialEq + 'a>(
-    ctx: &Ctx<'a>,
-    id: &'static str,
     current: T,
     options: Vec<(T, String)>,
-    pick: impl Fn(T) -> WsEdit,
+    pick: impl Fn(T) -> WsEdit + 'a,
 ) -> Element<'a, Message> {
-    super::props::select(ctx, id, current, options, move |v| Msg::Ws(pick(v)))
+    super::props::select(current, options, move |v| Msg::Ws(pick(v)))
 }
 
 /// A row, marked when its value differs from what is in effect.
@@ -611,7 +609,7 @@ pub(super) fn props<'a>(ctx: &Ctx<'a>) -> Vec<Prop<'a>> {
     let list = ctx.cui.switch_list();
     match ctx.state.ws_pick.as_ref() {
         Some(TreeTarget::WsEntry(index)) => match list.get(*index) {
-            Some(entry) if entry.is_separator() => separator_props(ctx, entry),
+            Some(entry) if entry.is_separator() => separator_props(entry),
             Some(entry) => match ctx.cui.workspace(&entry.name) {
                 Some(workspace) => workspace_props(ctx, entry, workspace),
                 None => Vec::new(),
@@ -619,7 +617,7 @@ pub(super) fn props<'a>(ctx: &Ctx<'a>) -> Vec<Prop<'a>> {
             None => Vec::new(),
         },
         Some(TreeTarget::WsSide(name, side)) => match ctx.cui.workspace(name) {
-            Some(workspace) => side_props(ctx, workspace, *side),
+            Some(workspace) => side_props(workspace, *side),
             None => Vec::new(),
         },
         Some(TreeTarget::WsNode(_, WsList::Panels)) => {
@@ -636,13 +634,13 @@ pub(super) fn props<'a>(ctx: &Ctx<'a>) -> Vec<Prop<'a>> {
     }
 }
 
-fn separator_props<'a>(ctx: &Ctx<'a>, entry: &WsListEntry) -> Vec<Prop<'a>> {
+fn separator_props<'a>(entry: &WsListEntry) -> Vec<Prop<'a>> {
     vec![
         prop_head(crate::tr!("cui", "ws-head-separator")),
         grey(crate::tr!("cui", "ws-prop-name"), &entry.name),
         prop_row(
             crate::tr!("cui", "ws-prop-display"),
-            select(ctx, "ws-display", entry.display, yes_no(), WsEdit::Display),
+            select(entry.display, yes_no(), WsEdit::Display),
         ),
     ]
 }
@@ -688,7 +686,7 @@ fn workspace_props<'a>(
         ),
         marked(
             crate::tr!("cui", "ws-prop-display"),
-            select(ctx, "ws-display", entry.display, yes_no(), WsEdit::Display),
+            select(entry.display, yes_no(), WsEdit::Display),
             was_entry.is_none_or(|e| e.display != entry.display),
         ),
         marked(
@@ -699,46 +697,28 @@ fn workspace_props<'a>(
         grey(crate::tr!("cui", "ws-prop-id"), workspace.uid()),
         marked(
             crate::tr!("cui", "ws-prop-menubar"),
-            select(
-                ctx,
-                "ws-menubar",
-                workspace.menubar,
-                on_off_keep(),
-                WsEdit::Menubar,
-            ),
+            select(workspace.menubar, on_off_keep(), WsEdit::Menubar),
             changed(&|w| w.menubar != workspace.menubar),
         ),
         marked(
             crate::tr!("cui", "ws-prop-ribbon"),
-            select(
-                ctx,
-                "ws-ribbon",
-                workspace.ribbon,
-                on_off_keep(),
-                WsEdit::Ribbon,
-            ),
+            select(workspace.ribbon, on_off_keep(), WsEdit::Ribbon),
             changed(&|w| w.ribbon != workspace.ribbon),
         ),
         marked(
             crate::tr!("cui", "ws-prop-default"),
-            select(
-                ctx,
-                "ws-default",
-                workspace.default,
-                yes_no(),
-                WsEdit::Default,
-            ),
+            select(workspace.default, yes_no(), WsEdit::Default),
             changed(&|w| w.default != workspace.default),
         ),
         prop_note(crate::tr!("cui", "ws-default-hint"), false),
         marked(
             crate::tr!("cui", "ws-prop-qat"),
-            select(ctx, "ws-qat", workspace.qat_position, qats, WsEdit::Qat),
+            select(workspace.qat_position, qats, WsEdit::Qat),
             changed(&|w| w.qat_position != workspace.qat_position),
         ),
         marked(
             crate::tr!("toolbar", "menu-size"),
-            select(ctx, "ws-size", workspace.button_size, sizes, WsEdit::Size),
+            select(workspace.button_size, sizes, WsEdit::Size),
             changed(&|w| w.button_size != workspace.button_size),
         ),
     ]
@@ -747,11 +727,7 @@ fn workspace_props<'a>(
 /// The list an entry is picked from: every menu, toolbar or tab by its
 /// title, giving the ID it is kept by; the current one first, by its ID,
 /// when the file lacks it.
-fn pick_select<'a>(
-    ctx: &Ctx<'a>,
-    current: &str,
-    options: Vec<(String, String)>,
-) -> Element<'a, Message> {
+fn pick_select<'a>(current: &str, options: Vec<(String, String)>) -> Element<'a, Message> {
     let mut options = options;
     if !options
         .iter()
@@ -769,7 +745,7 @@ fn pick_select<'a>(
         .enumerate()
         .map(|(i, (_, label))| (i, label))
         .collect();
-    select(ctx, "ws-ref", at, labeled, move |i| {
+    select(at, labeled, move |i| {
         WsEdit::RefId(ids.get(i).cloned().unwrap_or_default())
     })
 }
@@ -785,10 +761,10 @@ fn item_props<'a>(
     index: usize,
 ) -> Vec<Prop<'a>> {
     let shown = ref_shown(ctx.cui, workspace, which, index);
-    let display = |ctx: &Ctx<'a>| {
+    let display = || {
         prop_row(
             crate::tr!("cui", "ws-prop-display"),
-            select(ctx, "ws-display", shown, yes_no(), WsEdit::Display),
+            select(shown, yes_no(), WsEdit::Display),
         )
     };
     match which {
@@ -807,12 +783,9 @@ fn item_props<'a>(
             vec![
                 prop_head(crate::tr!("cui", "ws-head-menu")),
                 grey(crate::tr!("cui", "ws-prop-menu-group"), &group(ctx)),
-                prop_row(
-                    crate::tr!("cui", "ws-prop-title"),
-                    pick_select(ctx, &id, menus),
-                ),
+                prop_row(crate::tr!("cui", "ws-prop-title"), pick_select(&id, menus)),
                 grey(crate::tr!("cui", "ws-prop-id"), &id),
-                display(ctx),
+                display(),
                 grey(crate::tr!("cui", "ws-prop-diesel"), ""),
             ]
         }
@@ -840,13 +813,13 @@ fn item_props<'a>(
                 grey(crate::tr!("cui", "ws-prop-menu-group"), &group(ctx)),
                 prop_row(
                     crate::tr!("cui", "ws-prop-title"),
-                    pick_select(ctx, &bar.alias, toolbars),
+                    pick_select(&bar.alias, toolbars),
                 ),
                 grey(crate::tr!("cui", "ws-prop-id"), id),
-                display(ctx),
+                display(),
                 prop_row(
                     crate::tr!("cui", "ws-prop-position"),
-                    select(ctx, "ws-pos", bar.pos, positions, WsEdit::ToolbarPos),
+                    select(bar.pos, positions, WsEdit::ToolbarPos),
                 ),
             ];
             if bar.pos == ToolbarPos::Floating {
@@ -888,10 +861,10 @@ fn item_props<'a>(
                 grey(crate::tr!("cui", "ws-prop-menu-group"), &group(ctx)),
                 prop_row(
                     crate::tr!("cui", "ws-prop-title"),
-                    pick_select(ctx, &id, all_tabs(ctx)),
+                    pick_select(&id, all_tabs(ctx)),
                 ),
                 grey(crate::tr!("cui", "ws-prop-id"), &id),
-                display(ctx),
+                display(),
                 grey(crate::tr!("cui", "ws-prop-label"), &title),
                 grey(
                     crate::tr!("cui", "ws-prop-key-tip"),
@@ -916,7 +889,7 @@ fn item_props<'a>(
 }
 
 /// A docked side's settings: the palette in front and how it shows.
-fn side_props<'a>(ctx: &Ctx<'a>, workspace: &Workspace, side: PaletteSide) -> Vec<Prop<'a>> {
+fn side_props<'a>(workspace: &Workspace, side: PaletteSide) -> Vec<Prop<'a>> {
     let Some(stack) = side.stack() else {
         return Vec::new();
     };
@@ -954,13 +927,13 @@ fn side_props<'a>(ctx: &Ctx<'a>, workspace: &Workspace, side: PaletteSide) -> Ve
         grey(crate::tr!("cui", "ws-prop-id"), stack),
         prop_row(
             crate::tr!("cui", "ws-side-front"),
-            select(ctx, "ws-side-front", at, labeled, move |i| {
+            select(at, labeled, move |i| {
                 WsEdit::SideFront(ids.get(i).cloned().unwrap_or_default())
             }),
         ),
         prop_row(
             crate::tr!("cui", "ws-side-fold"),
-            select(ctx, "ws-side-fold", fold, folds, WsEdit::SideFold),
+            select(fold, folds, WsEdit::SideFold),
         ),
     ]
 }
@@ -1004,17 +977,11 @@ fn panel_props<'a>(ctx: &Ctx<'a>, workspace: &Workspace, panel: &WsPanel) -> Vec
         grey(crate::tr!("cui", "ws-prop-title"), &title),
         prop_row(
             crate::tr!("cui", "ws-prop-display"),
-            select(
-                ctx,
-                "ws-pdisplay",
-                panel.display,
-                displays,
-                WsEdit::PanelDisplay,
-            ),
+            select(panel.display, displays, WsEdit::PanelDisplay),
         ),
         prop_row(
             crate::tr!("cui", "ws-state"),
-            select(ctx, "ws-pstate", panel.state, states, WsEdit::PanelState),
+            select(panel.state, states, WsEdit::PanelState),
         ),
     ];
     let row = |key: String, which: WsField, value: String| prop_row(key, field(ctx, which, &value));
