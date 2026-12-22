@@ -102,44 +102,10 @@ fn line<'a>(width: Length, height: Length) -> Element<'a, Message> {
 }
 
 /// How a floating toolbar looks, `cols` buttons per line: its grip, its
-/// buttons and close strip in the dark contour with its shadow. The live
-/// frame and the Customize window's preview both draw this.
+/// buttons and close strip in the dark contour with its shadow.
 fn look<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, Message> {
     let alias = toolbar.alias.clone();
-    let (cells, index) = cells(toolbar, ctx.size);
-    let cols = if toolbar.has_control() { 0 } else { cols };
-    let tip = TipPosition::Bottom;
-    let mut lines: Vec<Element<'a, Message>> = Vec::new();
-    for line in reflow(&cells, cols) {
-        let mut parts: Vec<Element<'a, Message>> = Vec::new();
-        for i in line {
-            match &toolbar.items[index[i]] {
-                ToolbarItem::Tool(tool) => parts.push(tool_button(tool, None, ctx.size, tip)),
-                ToolbarItem::Flyout(flyout) => {
-                    if let Some(face) = flyout_face(ctx.cui, flyout, ctx.flyout_last) {
-                        parts.push(flyout_button(
-                            &toolbar.alias,
-                            flyout,
-                            face,
-                            ctx.size,
-                            tip,
-                            ctx.busy_flyout.is_some_and(|key| {
-                                key.toolbar == toolbar.alias && key.flyout == flyout.id
-                            }),
-                        ));
-                    }
-                }
-                ToolbarItem::Separator => parts.push(vertical_rule(ctx.size)),
-                ToolbarItem::Control(kind, width) => {
-                    let alias = super::controls::copy_alias(toolbar, index[i]);
-                    parts.push((ctx.controls)(*kind, *width, &alias, false))
-                }
-                ToolbarItem::Kept(_) => {}
-            }
-        }
-        lines.push(row(parts).height(tm::button(ctx.size)).into());
-    }
-    let body = column(lines);
+    let body = buttons(ctx, toolbar, cols, None);
 
     let grip = container(dots(false))
         .center_x(Length::Fixed(tm::FLOAT_GRIP_W))
@@ -165,6 +131,69 @@ fn look<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, M
         .style(strip_style);
 
     let inner = row![grip, strip_line(), body, strip_line(), close].height(Length::Shrink);
+    contour(inner)
+}
+
+/// A floating toolbar's buttons, `cols` per line; with a `pick` (a
+/// preview), each a target to pick.
+fn buttons<'a>(
+    ctx: &Ctx<'a, '_>,
+    toolbar: &Toolbar,
+    cols: u16,
+    pick: Option<&ItemPick<'_>>,
+) -> Element<'a, Message> {
+    let (cells, index) = cells(toolbar, ctx.size);
+    let cols = if toolbar.has_control() { 0 } else { cols };
+    let tip = TipPosition::Bottom;
+    let mut lines: Vec<Element<'a, Message>> = Vec::new();
+    for line in reflow(&cells, cols) {
+        let mut parts: Vec<Element<'a, Message>> = Vec::new();
+        for i in line {
+            let element = match &toolbar.items[index[i]] {
+                ToolbarItem::Tool(tool) => Some(tool_button(tool, None, ctx.size, tip)),
+                ToolbarItem::Flyout(flyout) => {
+                    flyout_face(ctx.cui, flyout, ctx.flyout_last).map(|face| {
+                        flyout_button(
+                            &toolbar.alias,
+                            flyout,
+                            face,
+                            ctx.size,
+                            tip,
+                            ctx.busy_flyout.is_some_and(|key| {
+                                key.toolbar == toolbar.alias && key.flyout == flyout.id
+                            }),
+                        )
+                    })
+                }
+                ToolbarItem::Separator => Some(vertical_rule(ctx.size)),
+                ToolbarItem::Control(kind, width) => {
+                    let alias = super::controls::copy_alias(toolbar, index[i]);
+                    Some((ctx.controls)(*kind, *width, &alias, false))
+                }
+                ToolbarItem::Kept(_) => None,
+            };
+            let Some(element) = element else {
+                continue;
+            };
+            parts.push(match pick {
+                Some(pick) => crate::ui::kit::pick_target(
+                    element,
+                    (pick.on_pick)(index[i]),
+                    pick.picked == Some(index[i]),
+                ),
+                None => element,
+            });
+        }
+        lines.push(row(parts).height(tm::button(ctx.size)).into());
+    }
+    column(lines).into()
+}
+
+/// `inner` in a floating toolbar's dark 1 px contour, on its background,
+/// with its shadow: the live frame, and the Customize window's previews
+/// of a toolbar and of the Quick Access Toolbar.
+pub(crate) fn contour<'a>(inner: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
+    let inner = inner.into();
     // As a floating palette: its background, and the dark 1 px contour
     // with its shadow. The sides frame the row; the top and bottom lie
     // over it in a layer the row's size, so they run its full width.
@@ -197,12 +226,28 @@ fn look<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar, cols: u16) -> Element<'a, M
         .into()
 }
 
-/// The Customize window's preview of `toolbar`: the floating frame with
-/// its default rows, drawn as on screen but never running what it shows.
-pub fn preview<'a>(ctx: &Ctx<'a, '_>, toolbar: &'a Toolbar) -> Element<'a, Message> {
+/// What a toolbar preview's buttons do when picked: the item picked now,
+/// and the message a press on an item (its place on the toolbar) sends.
+pub struct ItemPick<'p> {
+    pub picked: Option<usize>,
+    pub on_pick: &'p dyn Fn(usize) -> Message,
+}
+
+/// The Customize window's preview of `toolbar`: its buttons in the
+/// floating frame's contour and shadow with its default rows, without the
+/// grip and the ✕, drawn as on screen but never running what it shows;
+/// with a `pick` its buttons are targets to pick, the picked one outlined.
+pub fn preview<'a>(
+    ctx: &Ctx<'a, '_>,
+    toolbar: &Toolbar,
+    pick: Option<ItemPick<'_>>,
+) -> Element<'a, Message> {
     let (cells, _) = cells(toolbar, ctx.size);
     let cols = super::layout::cols_for_rows(&cells, u16::from(toolbar.rows.max(1)));
-    crate::ui::kit::inert(look(ctx, toolbar, cols))
+    match pick {
+        Some(pick) => contour(buttons(ctx, toolbar, cols, Some(&pick))),
+        None => crate::ui::kit::inert(contour(buttons(ctx, toolbar, cols, None))),
+    }
 }
 
 /// One floating toolbar's frame.

@@ -14,7 +14,16 @@ use crate::ui::style::settings::{self as ss, Setting};
 use crate::ui::style::text as ui_text;
 
 fn field<'a>(value: &str, on_input: impl Fn(String) -> Msg + 'a) -> Element<'a, Message> {
-    text_input("", value)
+    hinted_field(value, "", on_input)
+}
+
+/// [`field`] showing `hint` greyed while it is empty.
+fn hinted_field<'a>(
+    value: &str,
+    hint: &str,
+    on_input: impl Fn(String) -> Msg + 'a,
+) -> Element<'a, Message> {
+    text_input(hint, value)
         .on_input(move |s| msg(on_input(s)))
         .size(13)
         .padding(FIELD_PAD)
@@ -155,7 +164,7 @@ pub(super) enum CmdField {
 }
 
 /// A command's property field that changes it as it is typed.
-pub(super) fn instant_field<'a>(which: CmdField, value: &str) -> Element<'a, Message> {
+pub(super) fn instant_field<'a>(which: CmdField, value: &str, hint: &str) -> Element<'a, Message> {
     let to: fn(String) -> Msg = match which {
         CmdField::Name => Msg::ToolTitle,
         CmdField::Macro => Msg::Command,
@@ -164,17 +173,17 @@ pub(super) fn instant_field<'a>(which: CmdField, value: &str) -> Element<'a, Mes
         CmdField::Small => Msg::SmallImage,
         CmdField::Large => Msg::LargeImage,
     };
-    field(value, to)
+    hinted_field(value, hint, to)
 }
 
 /// The properties of command `id`, shared by every place that uses it:
 /// its name, id, macro, help and pictures, where it is used, and Revert
 /// (a changed shipped command) or Delete (one of the user's). `field`
-/// draws an editable property.
+/// draws an editable property: its value, and a hint shown while empty.
 pub(super) fn command_props<'a>(
     ctx: &Ctx<'a>,
     id: &str,
-    field: &dyn Fn(CmdField, &str) -> Element<'a, Message>,
+    field: &dyn Fn(CmdField, &str, &str) -> Element<'a, Message>,
 ) -> Vec<Prop<'a>> {
     use crate::ui::cui::edit_command::{is_edited, is_shipped};
     let Some(command) = ctx.cui.command(id) else {
@@ -195,18 +204,24 @@ pub(super) fn command_props<'a>(
         ),
         prop_marked(
             crate::tr!("cui", "prop-name"),
-            field(CmdField::Name, &command.name),
+            field(CmdField::Name, &command.name, ""),
             changed(&command.name, |c| c.name.clone()),
         ),
         read_only(crate::tr!("cui", "prop-command-id"), &command.id),
         prop_marked(
             crate::tr!("cui", "prop-command"),
-            field(CmdField::Macro, &command.macro_),
+            field(CmdField::Macro, &command.macro_, ""),
             changed(&command.macro_, |c| c.macro_.clone()),
         ),
         prop_marked(
             crate::tr!("cui", "prop-help"),
-            field(CmdField::Help, &command.help),
+            // Without a help of its own, the text its tooltip shows,
+            // greyed in the box.
+            field(
+                CmdField::Help,
+                &command.help,
+                &crate::ui::ribbon::command_help(&command.macro_).unwrap_or_default(),
+            ),
             changed(&command.help, |c| c.help.clone()),
         ),
     ];
@@ -217,18 +232,18 @@ pub(super) fn command_props<'a>(
         let one = if small.is_empty() { &large } else { &small };
         out.push(prop_marked(
             crate::tr!("cui", "prop-image"),
-            with_picker(field(CmdField::Image, one), command),
+            with_picker(field(CmdField::Image, one, ""), command),
             then.is_none_or(|c| image_text(&c.small) != small || image_text(&c.large) != large),
         ));
     } else {
         out.push(prop_marked(
             crate::tr!("cui", "prop-image-small"),
-            with_picker(field(CmdField::Small, &small), command),
+            with_picker(field(CmdField::Small, &small, ""), command),
             changed(&small, |c| image_text(&c.small)),
         ));
         out.push(prop_marked(
             crate::tr!("cui", "prop-image-large"),
-            with_picker(field(CmdField::Large, &large), command),
+            with_picker(field(CmdField::Large, &large, ""), command),
             changed(&large, |c| image_text(&c.large)),
         ));
     }
@@ -428,7 +443,8 @@ fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Prop<'a>> {
 /// picked), as it floats: the toolbars' own frame, but inert.
 pub(super) fn toolbar_preview<'a>(
     ctx: &Ctx<'a>,
-    toolbar: &'a Toolbar,
+    toolbar: &Toolbar,
+    pick: crate::ui::toolbars::floating::ItemPick<'_>,
 ) -> Option<Element<'a, Message>> {
     let look = ctx.toolbar_look.as_ref()?;
     let layout = crate::ui::toolbars::layout::ToolbarLayout::default();
@@ -442,7 +458,11 @@ pub(super) fn toolbar_preview<'a>(
         held_rows: [0; 4],
         busy_flyout: None,
     };
-    Some(crate::ui::toolbars::floating::preview(&toolbars, toolbar))
+    Some(crate::ui::toolbars::floating::preview(
+        &toolbars,
+        toolbar,
+        Some(pick),
+    ))
 }
 
 pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {

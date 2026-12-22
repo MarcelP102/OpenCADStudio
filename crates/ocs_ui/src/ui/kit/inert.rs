@@ -17,6 +17,48 @@ pub fn inert<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Messag
     })
 }
 
+/// `content` drawn [`inert`] as one target to pick in a preview: a press
+/// sends `on_press`, and while `picked` an accent outline lies over it.
+pub fn pick_target<'a>(
+    content: impl Into<Element<'a, Message>>,
+    on_press: Message,
+    picked: bool,
+) -> Element<'a, Message> {
+    pick_target_opening(content, on_press, None, picked)
+}
+
+/// [`pick_target`] that a double click opens: it sends `on_open` too.
+pub fn pick_target_opening<'a>(
+    content: impl Into<Element<'a, Message>>,
+    on_press: Message,
+    on_open: Option<Message>,
+    picked: bool,
+) -> Element<'a, Message> {
+    use crate::ui::style::kit_metrics as km;
+    let outline = iced::widget::container(iced::widget::Space::new())
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .style(move |theme: &Theme| iced::widget::container::Style {
+            border: iced::Border {
+                color: if picked {
+                    crate::ui::style::chrome::accent(theme)
+                } else {
+                    iced::Color::TRANSPARENT
+                },
+                width: km::PICK_OUTLINE,
+                radius: km::PICK_RADIUS.into(),
+            },
+            ..Default::default()
+        });
+    let area = iced::widget::mouse_area(iced::widget::stack![inert(content), outline])
+        .on_press(on_press)
+        .interaction(iced::mouse::Interaction::Pointer);
+    match on_open {
+        Some(open) => area.on_double_click(open).into(),
+        None => area.into(),
+    }
+}
+
 /// Shows its content but passes no input on.
 struct Inert<'a> {
     content: Element<'a, Message>,

@@ -255,14 +255,10 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
     }
 }
 
-/// What the buttons above the tree do for the picked row: add (by the
-/// page), a separator, up, down and delete. Separator, up, down and delete
-/// are the right-click menu's own rows for that row, enabled as there, so
-/// the bar and the menu always agree.
+/// What the buttons above the tree do for the picked row: up, down and
+/// delete, the right-click menu's own rows for that row, enabled as there,
+/// so the bar and the menu always agree.
 pub struct Actions {
-    /// What + adds on the page, as its tip and message.
-    pub add: Option<(String, Message)>,
-    pub separator: Option<Message>,
     pub up: Option<Message>,
     pub down: Option<Message>,
     pub delete: Option<Message>,
@@ -302,12 +298,6 @@ pub fn actions(ctx: &Ctx<'_>) -> Actions {
         })?
     };
     Actions {
-        add: add_action(ctx, &target),
-        separator: find(vec![
-            crate::tr!("cui", "append-separator"),
-            crate::tr!("cui", "ws-insert-separator"),
-            crate::tr!("cui", "ws-append-separator"),
-        ]),
         up: find(vec![crate::tr!("cui", "move-up")]),
         down: find(vec![crate::tr!("cui", "move-down")]),
         delete: find(vec![
@@ -319,6 +309,73 @@ pub fn actions(ctx: &Ctx<'_>) -> Actions {
             crate::tr!("cui", "remove-from-state"),
         ]),
     }
+}
+
+/// The menu + opens: what the picked row's right-click menu adds (new,
+/// append and insert rows, a separator among them), or what the page adds
+/// when that menu adds nothing.
+pub fn add_items(ctx: &Ctx<'_>) -> Vec<Item> {
+    const ADDS: &[&str] = &[
+        "add-panel",
+        "insert-panel",
+        "new-panel",
+        "new-tab",
+        "new-row",
+        "new-sub-panel",
+        "insert-row",
+        "append-command",
+        "append-context-menu",
+        "append-control",
+        "append-flyout",
+        "append-item",
+        "append-menu",
+        "append-separator",
+        "append-split",
+        "append-submenu",
+        "append-toggle",
+        "append-tool",
+        "append-toolbar",
+        "append-toolbox",
+        "insert-control",
+        "insert-flyout",
+        "insert-item",
+        "insert-separator",
+        "insert-submenu",
+        "insert-tool",
+        "ws-append-menu",
+        "ws-append-separator",
+        "ws-append-tab",
+        "ws-append-tool",
+        "ws-append-toolbar",
+        "ws-append-workspace",
+        "ws-insert-copy",
+        "ws-insert-menu",
+        "ws-insert-separator",
+        "ws-insert-tab",
+        "ws-insert-tool",
+        "ws-insert-toolbar",
+        "ws-insert-workspace",
+    ];
+    let adds: Vec<String> = ADDS
+        .iter()
+        .map(|key| crate::i18n::loader().get_attr("cui", key))
+        .collect();
+    // A label without the "…" of a row that opens a dialog.
+    let bare = |label: &str| label.trim_end_matches('…').to_string();
+    let target = picked(ctx);
+    let mut out: Vec<Item> = items(ctx, &target)
+        .into_iter()
+        .filter(|item| match item {
+            Item::Action { label, .. } => adds.contains(&bare(label)),
+            _ => false,
+        })
+        .collect();
+    if out.is_empty() {
+        if let Some((tip, m)) = add_action(ctx, &target) {
+            out.push(Item::new(tip, m));
+        }
+    }
+    out
 }
 
 /// What + adds on the page shown: a workspace, a ribbon tab or panel (by

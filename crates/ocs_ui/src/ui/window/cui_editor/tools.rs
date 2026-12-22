@@ -95,11 +95,19 @@ pub fn pick_rows<'a>(
     let tool_row =
         |draft: ToolDraft, toolbox: &str, depth: u16, out: &mut Vec<Element<'a, Message>>| {
             let lit = picked.is_some_and(|p| *p == draft);
+            // Its command, right-aligned in the code font.
+            let id = crate::ui::cui::xml::macro_command(&draft.command).unwrap_or_default();
             let row = ctx
                 .row(crate::ui::toolbars::button::title(&draft.title))
                 .depth(depth)
                 .caret_room()
                 .icon(crate::ui::icons::tool(draft_picture(&draft), km::ROW_ICON))
+                .trailing(
+                    iced::widget::text(id)
+                        .size(11)
+                        .font(iced::Font::MONOSPACE)
+                        .color(crate::ui::style::panel_look::FAINT()),
+                )
                 .selected(lit)
                 .active(true);
             let row = if enabled {

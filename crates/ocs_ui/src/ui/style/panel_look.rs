@@ -286,6 +286,12 @@ pub fn thin_bar() -> iced::widget::scrollable::Scrollbar {
         .margin(0)
 }
 
+/// [`thin_bar`] in room of its own beside the rows, so a row and its
+/// hover end before it. It takes that room only while the list scrolls.
+pub fn side_bar() -> iced::widget::scrollable::Scrollbar {
+    thin_bar().spacing(crate::ui::style::kit_metrics::SCROLL_SIDE_GAP)
+}
+
 /// The scroll bar: iced's own dark or light one, after the palette.
 pub fn scroll_style(
     _: &Theme,
@@ -631,6 +637,51 @@ pub fn secondary_button<'a, M: Clone + 'a>(
         .into()
 }
 
+/// A switch of equal parts side by side, part `active` lit: a
+/// field-coloured track whose parts are buttons, each sending its message.
+pub fn segmented<'a, M: Clone + 'a>(items: Vec<(String, M)>, active: usize) -> Element<'a, M> {
+    let parts = items
+        .into_iter()
+        .enumerate()
+        .map(|(index, (label, message))| {
+            let on = index == active;
+            button(container(text(label).size(13)).center_x(Length::Fill))
+                .width(Length::Fill)
+                .padding([5, 10])
+                .on_press(message)
+                .style(move |_: &Theme, status| button::Style {
+                    background: if on {
+                        Some(Background::Color(SELECTED()))
+                    } else if matches!(status, button::Status::Hovered | button::Status::Pressed) {
+                        Some(Background::Color(HOVER()))
+                    } else {
+                        None
+                    },
+                    text_color: if on { TEXT() } else { MUTED() },
+                    border: if on {
+                        border(BORDER(), 5.0)
+                    } else {
+                        Border {
+                            radius: 5.0.into(),
+                            ..Default::default()
+                        }
+                    },
+                    shadow: Shadow::default(),
+                    snap: true,
+                    focus_ring: None,
+                })
+                .into()
+        });
+    container(row(parts).spacing(3))
+        .padding(3)
+        .width(Length::Fill)
+        .style(|_: &Theme| container::Style {
+            border: border(BORDER(), 7.0),
+            ..fill(FIELD())
+        })
+        .into()
+}
+
 /// Square toolbar button with an icon and a hover tip; greyed out without a message.
 pub fn icon_button<'a, M: Clone + 'a>(
     icon: &'static [u8],
@@ -891,42 +942,86 @@ pub fn search_row<'a, M: Clone + 'a>(
     .into()
 }
 
+/// How a [`preview_free`] scrolls: its widget id, whether it is scrolled
+/// away from its start (its left edge fades too), what it sends when it
+/// scrolls (its offset) and what the wheel asks (pixels to move sideways).
+pub struct PreviewScroll<'a, M> {
+    pub id: &'static str,
+    pub scrolled: bool,
+    pub on_scroll: Box<dyn Fn(f32) -> M + 'a>,
+    pub on_wheel: Box<dyn Fn(f32) -> M + 'a>,
+}
+
 /// A preview that stands free on the window: no box, as high as its
 /// content (`content_h`) and the room under it for a shadow, scrolling
-/// sideways (Shift and the wheel) without a bar, faded out at its right
-/// edge into `background`. `left` is the room left of the content, for its
-/// shadow.
-pub fn preview_free<'a, M: 'a>(
+/// sideways with the wheel (no bar), faded out into `background` at its
+/// right edge, and at its left edge once scrolled. `left` is the room
+/// left of the content, for its shadow.
+pub fn preview_free<'a, M: Clone + 'a>(
     content: impl Into<Element<'a, M>>,
     content_h: f32,
     left: f32,
     shadow_room: f32,
     fade_w: f32,
     background: Color,
+    scroll: PreviewScroll<'a, M>,
 ) -> Element<'a, M> {
-    let hidden = iced::widget::scrollable::Scrollbar::new()
-        .width(0)
-        .scroller_width(0);
+    let PreviewScroll {
+        id,
+        scrolled,
+        on_scroll,
+        on_wheel,
+    } = scroll;
     let strip = iced::widget::scrollable(container(content).padding(iced::Padding {
         left,
         right: fade_w,
         bottom: shadow_room,
         top: shadow_room / 3.0,
     }))
-    .direction(iced::widget::scrollable::Direction::Horizontal(hidden))
+    .id(iced::widget::Id::new(id))
+    .on_scroll(move |viewport| on_scroll(viewport.absolute_offset().x))
+    // No bar: the fades show there is more.
+    .direction(iced::widget::scrollable::Direction::Horizontal(
+        iced::widget::scrollable::Scrollbar::new().width(0).scroller_width(0),
+    ))
     .width(Length::Fill)
     .height(Length::Fixed(content_h + shadow_room * 4.0 / 3.0));
-    let fade = iced::gradient::Linear::new(iced::Radians(std::f32::consts::FRAC_PI_2))
-        .add_stop(0.0, Color { a: 0.0, ..background })
-        .add_stop(1.0, background);
-    let fade = container(
+    // The plain wheel scrolls it sideways (the list takes Shift and the
+    // wheel, and a sideways swipe, itself).
+    let strip = iced::widget::mouse_area(strip).on_scroll(move |delta| {
+        let (x, y) = match delta {
+            iced::mouse::ScrollDelta::Lines { x, y } => (x * 60.0, y * 60.0),
+            iced::mouse::ScrollDelta::Pixels { x, y } => (x, y),
+        };
+        on_wheel(-if y != 0.0 { y } else { x })
+    });
+    // Clear to `background` toward the edge: rightward on the right
+    // (a quarter turn), leftward on the left (three quarters).
+    let fade_to = |turn: f32| {
+        iced::gradient::Linear::new(iced::Radians(turn * std::f32::consts::FRAC_PI_2))
+            .add_stop(
+                0.0,
+                Color {
+                    a: 0.0,
+                    ..background
+                },
+            )
+            .add_stop(1.0, background)
+    };
+    let band = move |gradient: iced::gradient::Linear| {
         container(Space::new())
             .width(Length::Fixed(fade_w))
             .height(Length::Fill)
-            .style(move |_: &Theme| fill_with(Background::Gradient(fade.into()))),
-    )
-    .align_right(Length::Fill);
-    iced::widget::stack![strip, fade].into()
+            .style(move |_: &Theme| fill_with(Background::Gradient(gradient.into())))
+    };
+    let right = container(band(fade_to(1.0))).align_right(Length::Fill);
+    // Always in the stack, so the list keeps its scroll as it shows.
+    let left_fade: Element<'a, M> = if scrolled {
+        band(fade_to(3.0)).into()
+    } else {
+        Space::new().width(0).height(0).into()
+    };
+    iced::widget::stack![strip, right, left_fade].into()
 }
 
 /// A container style of just `background`.
@@ -972,16 +1067,7 @@ pub fn search_submit<'a, M: Clone + 'a>(
 
 /// Rows that scroll inside a [`page_card`], the bar in its own lane.
 pub fn card_list<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Element<'a, M> {
-    iced::widget::scrollable(container(content).padding(iced::Padding {
-        top: 4.0,
-        bottom: 4.0,
-        left: 6.0,
-        right: 12.0,
-    }))
-    .direction(iced::widget::scrollable::Direction::Vertical(thin_bar()))
-    .style(scroll_style)
-    .height(Length::Fill)
-    .into()
+    card_scroll(content, None)
 }
 
 /// [`card_list`] that can be scrolled from outside, by `id`.
@@ -989,17 +1075,30 @@ pub fn card_list_id<'a, M: 'a>(
     content: impl Into<Element<'a, M>>,
     id: &'static str,
 ) -> Element<'a, M> {
-    iced::widget::scrollable(container(content).padding(iced::Padding {
+    card_scroll(content, Some(id))
+}
+
+/// The card's rows scrolling, the bar as far in from the card's edge as
+/// a column's bar is from its line.
+fn card_scroll<'a, M: 'a>(
+    content: impl Into<Element<'a, M>>,
+    id: Option<&'static str>,
+) -> Element<'a, M> {
+    let mut list = iced::widget::scrollable(container(content).padding(iced::Padding {
         top: 4.0,
         bottom: 4.0,
         left: 6.0,
         right: 12.0,
     }))
-    .id(iced::widget::Id::new(id))
     .direction(iced::widget::scrollable::Direction::Vertical(thin_bar()))
     .style(scroll_style)
-    .height(Length::Fill)
-    .into()
+    .height(Length::Fill);
+    if let Some(id) = id {
+        list = list.id(iced::widget::Id::new(id));
+    }
+    container(list)
+        .padding(iced::Padding::ZERO.right(super::kit_metrics::SCROLL_SIDE_GAP))
+        .into()
 }
 
 /// The height of a heading with buttons over a card or a column.

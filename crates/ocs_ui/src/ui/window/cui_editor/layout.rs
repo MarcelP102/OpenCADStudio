@@ -5,7 +5,7 @@
 use iced::widget::{column, container, row, scrollable, text, Space};
 use iced::{Element, Length};
 
-use super::{msg, props, tools, tree, tree_menu, Ctx, Dialog, Msg, Node, Tab};
+use super::{msg, props, tools, tree, tree_menu, Ctx, Dialog, Msg, Node, Tab, TreeTarget};
 use crate::ui::kit;
 use crate::ui::message::Message;
 use crate::ui::style::kit_metrics as km;
@@ -13,6 +13,7 @@ use crate::ui::style::panel_look as pl;
 use crate::ui::style::ribbon_metrics as rm;
 use crate::ui::style::settings as ss;
 use crate::ui::style::toolbar_metrics as tm;
+use crate::ui::toolbars::floating::ItemPick;
 
 /// The Customization files menu.
 const FILE_MENU_W: f32 = 260.0;
@@ -115,6 +116,7 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
     // A row with nothing to offer (a palette of a workspace) opens no menu.
     let items = match (&state.tree_menu, state.menu_at) {
         (Some(target), Some(at)) => Some((tree_menu::items(&ctx, target), at)),
+        (None, Some(at)) if state.add_menu => Some((tree_menu::add_items(&ctx), at)),
         _ => None,
     };
     let menu = match items {
@@ -264,7 +266,7 @@ fn columns<'a>(ctx: &Ctx<'a>, narrow: bool, margin: f32) -> Element<'a, Message>
         tree_head(ctx),
         scrollable(tree::view(ctx))
             .id(iced::widget::Id::new(tree::TREE_ID))
-            .direction(scrollable::Direction::Vertical(pl::thin_bar()))
+            .direction(scrollable::Direction::Vertical(pl::side_bar()))
             .style(pl::scroll_style)
             .height(Length::Fill),
     ]
@@ -280,7 +282,7 @@ fn columns<'a>(ctx: &Ctx<'a>, narrow: bool, margin: f32) -> Element<'a, Message>
                 viewport.bounds().height,
             ))
         })
-        .direction(scrollable::Direction::Vertical(pl::thin_bar()))
+        .direction(scrollable::Direction::Vertical(pl::side_bar()))
         .style(pl::scroll_style)
         .height(Length::Fill);
     let list = column![
@@ -355,15 +357,12 @@ fn columns<'a>(ctx: &Ctx<'a>, narrow: bool, margin: f32) -> Element<'a, Message>
     }
 }
 
-/// The tree's heading: the page's name, then + (what the page adds), and
-/// separator, up, down and delete for the picked row, each enabled as the
-/// row's right-click menu has it.
+/// The tree's heading: the page's name, then + (a menu of what can be
+/// added), and up, down and delete for the picked row, each enabled as
+/// the row's right-click menu has it.
 fn tree_head<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     let actions = tree_menu::actions(ctx);
-    let (add_tip, add) = match actions.add {
-        Some((tip, m)) => (tip, Some(m)),
-        None => (String::new(), None),
-    };
+    let add = (!tree_menu::add_items(ctx).is_empty()).then(|| msg(Msg::AddMenu));
     let rule = container(Space::new().width(1).height(16))
         .style(|_: &iced::Theme| pl::fill(pl::DIVIDER()));
     row![
@@ -371,13 +370,8 @@ fn tree_head<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
             .size(13)
             .color(pl::MUTED()),
         Space::new().width(Length::Fill),
-        pl::icon_button(pl::art::PLUS, add_tip, add),
+        pl::icon_button(pl::art::PLUS, crate::tr!("cui", "add-menu"), add),
         container(rule).padding([0, 2]),
-        pl::icon_button(
-            pl::art::MINUS,
-            crate::tr!("cui", "append-separator"),
-            actions.separator,
-        ),
         pl::icon_button(pl::art::UP, crate::tr!("cui", "move-up"), actions.up),
         pl::icon_button(pl::art::DOWN, crate::tr!("cui", "move-down"), actions.down),
         pl::icon_button_tinted(
@@ -415,7 +409,19 @@ fn preview<'a>(ctx: &Ctx<'a>, margin: f32) -> Option<(Element<'a, Message>, f32)
                 .toolbar
                 .as_deref()
                 .and_then(|alias| ctx.cui.toolbar(alias))
-                .and_then(|toolbar| props::toolbar_preview(ctx, toolbar))
+                .and_then(|toolbar| {
+                    // Its buttons picked here are picked in the tree, and
+                    // the other way.
+                    let alias = toolbar.alias.clone();
+                    let on_pick = move |index| {
+                        msg(Msg::Reveal(TreeTarget::ToolbarItem(alias.clone(), index)))
+                    };
+                    let pick = ItemPick {
+                        picked: ctx.state.item,
+                        on_pick: &on_pick,
+                    };
+                    props::toolbar_preview(ctx, toolbar, pick)
+                })
                 .unwrap_or_else(|| faint(crate::tr!("cui", "preview-pick-toolbar"))),
             tm::button(size) + 2.0 * tm::FLOAT_BORDER,
         ),
@@ -431,16 +437,29 @@ fn preview<'a>(ctx: &Ctx<'a>, margin: f32) -> Option<(Element<'a, Message>, f32)
             rm::TOOL_AREA_H + 2.0 * crate::ui::icons::hairline(),
         ),
         Node::Qat => {
-            let ribbon = ctx.ribbon?;
-            let items = ctx
-                .cui
-                .qat
-                .as_ref()
-                .map(|qat| crate::ui::cui::qat::to_ribbon_placed(qat, ctx.cui))
-                .unwrap_or_default();
+            // Drawn as the toolbar previews are: its items as a toolbar of
+            // one row.
+            let qat = crate::ui::cui::Toolbar {
+                alias: "QAT".into(),
+                items: ctx
+                    .cui
+                    .qat
+                    .as_ref()
+                    .map(|qat| qat.items.clone())
+                    .unwrap_or_default(),
+                ..Default::default()
+            };
             (
-                ribbon.qat_preview(&items, |index| msg(Msg::SelectQat(index))),
-                rm::QAT_BUTTON + 8.0,
+                props::toolbar_preview(
+                    ctx,
+                    &qat,
+                    ItemPick {
+                        picked: ctx.state.qat_item,
+                        on_pick: &|index| msg(Msg::Reveal(TreeTarget::QatItem(index))),
+                    },
+                )
+                .unwrap_or_else(|| Space::new().width(0).height(0).into()),
+                tm::button(size) + 2.0 * tm::FLOAT_BORDER,
             )
         }
         _ => return None,
@@ -456,7 +475,21 @@ fn preview<'a>(ctx: &Ctx<'a>, margin: f32) -> Option<(Element<'a, Message>, f32)
         });
         return Some((layer.into(), reserved));
     }
-    let free = pl::preview_free(content, height, margin, room, km::CUI_FADE_W, pl::WINDOW());
+    let scroll = pl::PreviewScroll {
+        id: super::PREVIEW_ID,
+        scrolled: ctx.state.preview_x > 0.5,
+        on_scroll: Box::new(|x| msg(Msg::PreviewScroll(x))),
+        on_wheel: Box::new(|dx| msg(Msg::PreviewWheel(dx))),
+    };
+    let free = pl::preview_free(
+        content,
+        height,
+        margin,
+        room,
+        km::CUI_FADE_W,
+        pl::WINDOW(),
+        scroll,
+    );
     Some((free, reserved))
 }
 

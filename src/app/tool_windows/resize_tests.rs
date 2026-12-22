@@ -8,10 +8,12 @@ fn the_dialog_with_the_keyboard_is_the_active_one() {
     let _file = crate::app::update::customization_file_lock();
     let mut app = OpenCADStudio::new_for_test();
     app.automation_op(r#"{"op":"new"}"#);
+    // Opened before there is a main window, so it stays a frame over the
+    // drawing (as on Android) rather than a window of its own.
+    let _ = app.open_customize(None);
     let main = iced::window::Id::unique();
     app.windows.main_window = Some(main);
     app.windows.focused_window = Some(main);
-    let _ = app.open_customize(None);
     let _ = app.update_root(Message::Noop);
     assert!(app.tool_active(ModalKind::Cui));
     let _ = app.update_root(Message::Viewport(ViewportMsg::LeftPress));

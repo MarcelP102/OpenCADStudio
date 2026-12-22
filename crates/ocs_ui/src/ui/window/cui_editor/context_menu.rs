@@ -245,11 +245,18 @@ pub fn view<'a>(ctx: &Ctx<'a>, draft: &CtxDraft) -> Element<'a, Message> {
 
 /// A list of `rows` in a frame of its own, `height` high.
 fn list<'a>(rows: Vec<Element<'a, Message>>, height: f32) -> Element<'a, Message> {
-    iced::widget::container(scrollable(column(rows)).height(Length::Fixed(height)))
-        .padding(km::line())
-        .style(super::well_style)
-        .width(Length::Fill)
-        .into()
+    iced::widget::container(
+        scrollable(column(rows))
+            .direction(iced::widget::scrollable::Direction::Vertical(
+                crate::ui::style::panel_look::side_bar(),
+            ))
+            .style(crate::ui::style::panel_look::scroll_style)
+            .height(Length::Fixed(height)),
+    )
+    .padding(km::line())
+    .style(super::well_style)
+    .width(Length::Fill)
+    .into()
 }
 
 fn main_view<'a>(draft: &CtxDraft) -> Element<'a, Message> {

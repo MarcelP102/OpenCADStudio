@@ -850,23 +850,7 @@ pub(super) fn muted_text_style(theme: &Theme) -> iced::widget::text::Style {
 /// A tool's tooltip: its name, its description when one is known, and the
 /// command it runs.
 pub(super) fn tool_tip_text(label: &str, id: &str) -> String {
-    // A CUI macro shows the command line it types (`^C^C_ZOOM;_P` is
-    // `ZOOM P`, `^C^C_LAYON` is `LAYON`), as the shipped panels' buttons
-    // hold it; the button still runs the whole macro.
-    let line = crate::ui::cui::xml::macro_as_line(id)
-        .unwrap_or_else(|| crate::ui::cui::xml::plain_line(id).to_string());
-    // A macro (`PDFIMPORT;FILE`) shows the command it starts.
-    let id = line.split(';').next().unwrap_or(&line);
-    // A command with an option (`ZOOM WINDOW`) or a ribbon token (`ARC_3P`)
-    // falls back to its command's summary.
-    let summary = if crate::ui::user_commands::exists(id) {
-        crate::ui::user_commands::tooltip(id)
-    } else {
-        crate::command::command_summary(id)
-            .or_else(|| crate::command::command_summary(id.split_whitespace().next()?))
-            .or_else(|| crate::command::command_summary(id.split('_').next()?))
-            .map(|summary| summary.to_string())
-    };
+    let (id, summary) = command_line_summary(id);
     match summary {
         Some(description) => {
             // Broken at word ends so a long summary stays a narrow tip.
@@ -887,6 +871,35 @@ pub(super) fn tool_tip_text(label: &str, id: &str) -> String {
         }
         None => format!("{label}\n{} {id}", t!("Command:")),
     }
+}
+
+/// The command line macro `id` types, and the description its tooltip
+/// shows: the command's summary, or the user command's tip.
+fn command_line_summary(id: &str) -> (String, Option<String>) {
+    // A CUI macro shows the command line it types (`^C^C_ZOOM;_P` is
+    // `ZOOM P`, `^C^C_LAYON` is `LAYON`), as the shipped panels' buttons
+    // hold it; the button still runs the whole macro.
+    let line = crate::ui::cui::xml::macro_as_line(id)
+        .unwrap_or_else(|| crate::ui::cui::xml::plain_line(id).to_string());
+    // A macro (`PDFIMPORT;FILE`) shows the command it starts.
+    let id = line.split(';').next().unwrap_or(&line).to_string();
+    // A command with an option (`ZOOM WINDOW`) or a ribbon token (`ARC_3P`)
+    // falls back to its command's summary.
+    let summary = if crate::ui::user_commands::exists(&id) {
+        crate::ui::user_commands::tooltip(&id)
+    } else {
+        crate::command::command_summary(&id)
+            .or_else(|| crate::command::command_summary(id.split_whitespace().next()?))
+            .or_else(|| crate::command::command_summary(id.split('_').next()?))
+            .map(|summary| summary.to_string())
+    };
+    (id, summary)
+}
+
+/// What a tool running `macro_` does, as its tooltip says it: for a help
+/// text where the tool has none of its own.
+pub fn command_help(macro_: &str) -> Option<String> {
+    command_line_summary(macro_).1
 }
 
 /// The command a tool's tooltip names: what its button runs, so the tip

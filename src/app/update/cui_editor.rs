@@ -458,6 +458,36 @@ impl OpenCADStudio {
     }
 
     pub(in crate::app) fn update_cui_editor(&mut self, msg: Msg) -> Task<Message> {
+        // Another page or row picked shows another preview: it starts at its
+        // left end, without the left fade (a preview that fits reports no
+        // scroll, so the old offset would keep it).
+        let shown = |app: &Self| {
+            app.cui_editor
+                .as_ref()
+                .map(|state| (state.node, state.ribbon_pick.clone(), state.toolbar.clone()))
+        };
+        let before = shown(self);
+        let task = self.update_cui_editor_msg(msg);
+        if shown(self) == before {
+            return task;
+        }
+        let Some(state) = self.cui_editor.as_mut() else {
+            return task;
+        };
+        state.preview_x = 0.0;
+        Task::batch([
+            task,
+            iced::widget::operation::scroll_to(
+                iced::widget::Id::new(crate::ui::window::cui_editor::PREVIEW_ID),
+                iced::widget::scrollable::AbsoluteOffset {
+                    x: Some(0.0),
+                    y: None,
+                },
+            ),
+        ])
+    }
+
+    fn update_cui_editor_msg(&mut self, msg: Msg) -> Task<Message> {
         // A press on a row gives its list the arrow keys; anything else
         // clicked or typed in the window takes them away again.
         if let Msg::Keyed(list, press) = msg {
@@ -467,8 +497,29 @@ impl OpenCADStudio {
             }
             return task;
         }
-        if !keeps_list_keys(&msg) {
-            if let Some(state) = self.cui_editor.as_mut() {
+        if let Some(state) = self.cui_editor.as_mut() {
+            // A row of a menu (a row's right-click or ⋯ menu, or the + menu)
+            // picked closes it, as anything else done in the window does.
+            if !matches!(
+                msg,
+                Msg::AddMenu
+                    | Msg::TreeMenu(_)
+                    | Msg::MoreMenu(..)
+                    | Msg::PressAt(..)
+                    | Msg::DragMove(_)
+                    | Msg::ListScroll(..)
+                    | Msg::PreviewScroll(_)
+            ) {
+                state.add_menu = false;
+                state.tree_menu = None;
+            }
+            // A click let go on the row it pressed is no drop: the row
+            // keeps the keys its press gave its list.
+            let back_home = matches!(
+                (&msg, &state.drag),
+                (Msg::DropOn(on), Some(Drag::Row(from))) if on == from
+            );
+            if !back_home && !keeps_list_keys(&msg) {
                 state.list_keys = None;
             }
         }
@@ -917,6 +968,13 @@ impl OpenCADStudio {
                 state.menu_below = false;
                 state.area = area;
                 state.tree_menu = None;
+                state.add_menu = false;
+            }
+            Msg::AddMenu => {
+                state.tree_menu = None;
+                state.add_menu = true;
+                // Its right edge on the pointer, as under a row's ⋯.
+                state.menu_below = true;
             }
             Msg::TreeMenu(target) => self.cui_tree_menu(target),
             Msg::MoreMenu(target, to_corner) => {
@@ -930,7 +988,10 @@ impl OpenCADStudio {
                 }
             }
             Msg::Reveal(target) => return Ok(self.cui_reveal(target)),
-            Msg::MenuClose => state.tree_menu = None,
+            Msg::MenuClose => {
+                state.tree_menu = None;
+                state.add_menu = false;
+            }
             Msg::ManageCheck(part, keep) => {
                 if keep {
                     state.manage.unchecked.remove(&part);
@@ -1107,7 +1168,7 @@ impl OpenCADStudio {
                 };
                 (node, Msg::SelectMenu((top.clone(), path.clone())))
             }
-            TreeTarget::RibbonTab(_) => (
+            TreeTarget::RibbonTab(_) | TreeTarget::RibbonTabPanel(..) => (
                 Node::RibbonTabs,
                 Msg::Ribbon(RibbonEdit::Select(target.clone())),
             ),
@@ -1142,7 +1203,9 @@ impl OpenCADStudio {
         // Revealed, a tab or panel opens too (a click only picks it).
         use crate::ui::window::cui_editor::ribbon::{panel_key, tab_key};
         let own = match &target {
-            TreeTarget::RibbonTab(alias) => Some(tab_key(alias)),
+            TreeTarget::RibbonTab(alias) | TreeTarget::RibbonTabPanel(alias, _) => {
+                Some(tab_key(alias))
+            }
             TreeTarget::RibbonPanel(alias) | TreeTarget::PanelPart(alias, _) => {
                 Some(panel_key(alias))
             }
@@ -1152,7 +1215,15 @@ impl OpenCADStudio {
             state.open_ribbon.insert(key);
         }
         // The opened row may be below the tree's view.
-        crate::ui::kit::reveal_picked(crate::ui::window::cui_editor::tree::TREE_ID)
+        let tree = crate::ui::kit::reveal_picked(crate::ui::window::cui_editor::tree::TREE_ID);
+        // An item's tool shows in the Command List, as a click on its row
+        // shows it.
+        match target {
+            TreeTarget::ToolbarItem(..) | TreeTarget::QatItem(_) | TreeTarget::PanelPart(..) => {
+                Task::batch([tree, self.reveal_tool()])
+            }
+            _ => tree,
+        }
     }
 
     /// OK in a tree dialog: the title or tool it asked for is added; an
@@ -1627,6 +1698,7 @@ impl OpenCADStudio {
             Msg::Tab(_)
             | Msg::TreeMenu(_)
             | Msg::MoreMenu(..)
+            | Msg::AddMenu
             | Msg::PressAt(..)
             | Msg::MenuClose
             | Msg::Dialog(_)
@@ -2103,9 +2175,12 @@ fn keeps_list_keys(msg: &Msg) -> bool {
             | Msg::FoldToolbox(_)
             | Msg::FoldMenu(_)
             | Msg::ListScroll(..)
+            | Msg::PreviewScroll(_)
+            | Msg::PreviewWheel(_)
             | Msg::PressAt(..)
             | Msg::TreeMenu(_)
             | Msg::MoreMenu(..)
+            | Msg::AddMenu
             | Msg::DragMove(_)
             | Msg::DragEnd
             | Msg::MenuClose

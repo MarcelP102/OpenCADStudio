@@ -150,7 +150,7 @@ impl Guides {
             let caret = f32::from(level) * km::TREE_INDENT + km::TREE_CARET_W / 2.0;
             let x = (bounds.x + km::CELL_PAD_X + caret).floor();
             let color = if bright == Some(level) {
-                chrome::hover_border(theme)
+                chrome::guide_lit(theme)
             } else {
                 chrome::border(theme)
             };

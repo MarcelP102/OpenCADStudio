@@ -23,6 +23,9 @@ use crate::ui::style::panel_look as pl;
 pub enum WsEdit {
     /// A row of the tree was pressed: it is picked, and may be dragged.
     Select(TreeTarget),
+    /// Move up or Move down: the first row takes the second's place, as
+    /// when dragged onto it.
+    MoveTo(TreeTarget, TreeTarget),
     /// Fold a workspace or one of its lists open or shut.
     Fold(String),
     /// A copy of the workspace at that entry, put before it.
@@ -452,7 +455,20 @@ pub fn tool_dialog() -> Dialog {
 
 /// The right-click menu of a Workspaces row; `None` when `target` is none.
 pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
-    Some(match target {
+    // Move up and Move down for a row that can be dragged within its list
+    // of `len` rows: it takes the place of the one above or below.
+    let moves = |index: usize, len: usize, to: &dyn Fn(usize) -> TreeTarget| {
+        let step = |key: String, at: Option<usize>| match at.filter(|at| *at < len) {
+            Some(at) => Item::new(key, edit(WsEdit::MoveTo(to(index), to(at)))),
+            None => Item::new(key, Message::Noop).enabled(false),
+        };
+        [
+            Item::Separator,
+            step(crate::tr!("cui", "move-up"), index.checked_sub(1)),
+            step(crate::tr!("cui", "move-down"), Some(index + 1)),
+        ]
+    };
+    let mut out = match target {
         TreeTarget::WsRoot => vec![
             item!(dialog "ws-append-workspace", name_dialog(None)),
             item!("ws-append-separator", WsEdit::AddSeparator(None)),
@@ -481,6 +497,9 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
                 item!("ws-delete", WsEdit::Delete(*index))
                     .enabled(crate::ui::cui::edit_workspace::can_remove(ctx.cui, *index)),
             ]
+            .into_iter()
+            .chain(moves(*index, list.len(), &TreeTarget::WsEntry))
+            .collect()
         }
         TreeTarget::WsNode(name, which) => {
             let name = name.clone();
@@ -543,7 +562,19 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
             }
         }
         _ => return None,
-    })
+    };
+    if let TreeTarget::WsItem(name, which, index) = target {
+        let len = ctx.cui.workspace(name).map_or(0, |w| {
+            crate::ui::cui::edit_workspace::list_len(ctx.cui, w, *which)
+        });
+        if !out.is_empty() {
+            let (name, which) = (name.clone(), *which);
+            out.extend(moves(*index, len, &|at| {
+                TreeTarget::WsItem(name.clone(), which, at)
+            }));
+        }
+    }
+    Some(out)
 }
 
 // ── Properties ───────────────────────────────────────────────────────────
@@ -710,7 +741,6 @@ fn workspace_props<'a>(
             select(workspace.default, yes_no(), WsEdit::Default),
             changed(&|w| w.default != workspace.default),
         ),
-        prop_note(crate::tr!("cui", "ws-default-hint"), false),
         marked(
             crate::tr!("cui", "ws-prop-qat"),
             select(workspace.qat_position, qats, WsEdit::Qat),

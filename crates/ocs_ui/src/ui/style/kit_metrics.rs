@@ -9,6 +9,9 @@
 /// A 1 px line: edges, grid lines, dividers. For sizes that count a line
 /// in; a line as drawn is [`line`].
 pub const LINE: f32 = 1.0;
+/// The outline round what is picked in a preview, and its corners.
+pub const PICK_OUTLINE: f32 = 2.0;
+pub const PICK_RADIUS: f32 = 3.0;
 
 /// A drawn line (an edge, a grid line, a border, a divider): one physical
 /// pixel at any scale, as the ribbon's hairlines, so it stays thin at
@@ -90,6 +93,10 @@ pub const GRID_INSET_L: f32 = 8.0;
 pub const GRID_INSET_R: f32 = 10.0;
 /// Width of the scrollbar gutter.
 pub const SCROLLBAR_W: f32 = 10.0;
+/// Gap between a list's rows and a scroll bar that sits beside them
+/// (`panel_look::side_bar`): the room the Customize columns leave right
+/// of the bar, so it sits in the middle.
+pub const SCROLL_SIDE_GAP: f32 = CUI_COLUMN_PAD[1];
 /// Width of the scrollbar thumb, centred in the gutter.
 pub const SCROLL_THUMB_W: f32 = 6.0;
 /// Horizontal padding of text in a grid cell.
@@ -279,9 +286,8 @@ pub const CUI_LIST_W: f32 = 270.0;
 /// The room inside each column of the Customize window's surface: left
 /// and top, right and bottom.
 pub const CUI_COLUMN_PAD: [f32; 2] = [8.0, 6.0];
-/// The Customize preview: the gap between ribbon panels, the room round
-/// it for their shadow, and how wide it fades out at the window's edge.
-pub const CUI_PREVIEW_GAP: f32 = 6.0;
+/// The Customize preview: the room round it for its shadow, and how wide
+/// it fades out at its edges.
 pub const CUI_SHADOW_ROOM: f32 = 12.0;
 pub const CUI_FADE_W: f32 = 72.0;
 

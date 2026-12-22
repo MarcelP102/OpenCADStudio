@@ -109,3 +109,61 @@ pub(super) fn popover<'a>(
         .style(pl::popup_style);
     mouse_area(framed).on_press(Message::Noop).into()
 }
+
+/// Width of the field column of a [`form_surface`].
+const FORM_FIELD_W: f32 = 290.0;
+
+/// Labelled rows on one surface with thin lines between them: the label
+/// left, its field right.
+pub(super) fn form_surface<'a>(rows: Vec<(String, Element<'a, Message>)>) -> Element<'a, Message> {
+    let count = rows.len();
+    let mut surface = column![];
+    for (index, (label, field)) in rows.into_iter().enumerate() {
+        surface = surface.push(
+            row![
+                text(label).size(13).width(Length::Fill),
+                container(field).width(Length::Fixed(FORM_FIELD_W)),
+            ]
+            .spacing(12)
+            .align_y(iced::Center)
+            .padding([8, 16]),
+        );
+        if index + 1 < count {
+            surface = surface.push(pl::card_divider());
+        }
+    }
+    container(surface)
+        .width(Length::Fill)
+        .style(pl::card_style)
+        .into()
+}
+
+/// The picked tool under the pick list: its picture, name, macro and help.
+pub(super) fn tool_summary<'a>(tool: &super::ToolDraft) -> Element<'a, Message> {
+    let picture = crate::ui::icons::tool(super::tools::draft_picture(tool), 32.0);
+    let mut lines = column![text(crate::ui::toolbars::button::title(&tool.title)).size(14)]
+        .spacing(3)
+        .width(Length::Fill);
+    if !tool.command.trim().is_empty() {
+        lines = lines.push(
+            text(tool.command.clone())
+                .size(12)
+                .font(iced::Font::MONOSPACE)
+                .color(pl::MUTED()),
+        );
+    }
+    // Without a help of its own, the text its tooltip shows.
+    let help = if tool.help.trim().is_empty() {
+        crate::ui::ribbon::command_help(&tool.command)
+    } else {
+        Some(tool.help.clone())
+    };
+    if let Some(help) = help {
+        lines = lines.push(text(help).size(12).color(pl::FAINT()));
+    }
+    container(row![picture, lines].spacing(12))
+        .padding([10, 12])
+        .width(Length::Fill)
+        .style(pl::card_style)
+        .into()
+}

@@ -94,6 +94,7 @@ impl OpenCADStudio {
     fn ws_edit(&mut self, edit: WsEdit) -> Task<Message> {
         match edit {
             WsEdit::Select(target) => self.set_ws_pick(Some(target)),
+            WsEdit::MoveTo(from, to) => self.ws_move_row(from, to),
             WsEdit::Fold(key) => {
                 if let Some(state) = self.cui_editor.as_mut() {
                     if !state.open_ws.remove(&key) {

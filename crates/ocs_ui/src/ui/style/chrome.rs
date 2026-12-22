@@ -74,6 +74,11 @@ pub fn hover_border(theme: &Theme) -> Color {
     step(theme, 0.199)
 }
 
+/// The indent guide of the picked row's branch.
+pub fn guide_lit(theme: &Theme) -> Color {
+    step(theme, 0.33)
+}
+
 /// Section labels, shortcut text.
 pub fn muted(theme: &Theme) -> Color {
     super::readable::at_least_muted(token(theme, 0.652), theme)

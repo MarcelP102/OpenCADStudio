@@ -19,7 +19,7 @@ use super::widgets::{self, RenderCtx, LARGE_H, ROW_GAP, ROW_H, SMALL_W};
 use super::{dropdown_backdrop, position_ribbon_dropdown, Ribbon, Strip};
 use crate::modules::{IconKind, ModuleEvent, RibbonGroup, RibbonItem, ToolDef};
 use crate::ui::cui::ribbon::{
-    ButtonStyle, PanelItem, PanelRow, RibbonPanelDef, SplitBehavior, SplitDef,
+    ButtonStyle, PanelItem, PanelRow, RibbonPanelDef, RowPath, SplitBehavior, SplitDef,
 };
 use crate::ui::cui::{ControlKind, Tool};
 use crate::ui::message::Message;
@@ -417,83 +417,111 @@ impl Ribbon {
     }
 
     /// `rows` laid out: rows above one another, each item drawn by the
-    /// ribbon's own widgets; `compact` draws large items small.
+    /// ribbon's own widgets; `compact` draws large items small. With a
+    /// `pick` (a preview), each item is a target to pick, its rows counted
+    /// from the panel's row `first`.
     fn user_rows<'a>(
         &'a self,
         rows: &[Vec<Part>],
         ctx: &RenderCtx<'_>,
         compact: bool,
+        pick: Option<(&PanelPick<'_>, usize)>,
     ) -> Element<'a, Message> {
         if rows.iter().all(Vec::is_empty) {
             return Space::new().width(SMALL_W).height(ROW_H).into();
         }
-        column(
-            rows.iter()
-                .map(|parts| self.user_row(parts, ctx, compact, 0)),
-        )
+        column(rows.iter().enumerate().map(|(index, parts)| {
+            let pick = pick.map(|(pick, first)| (pick, vec![first + index]));
+            self.user_row(parts, ctx, compact, 0, pick)
+        }))
         .spacing(ROW_GAP)
         .into()
     }
 
+    /// One row of `parts`; with a `pick`, the row's path in the panel.
     fn user_row<'a>(
         &'a self,
         parts: &[Part],
         ctx: &RenderCtx<'_>,
         compact: bool,
         depth: usize,
+        pick: Option<(&PanelPick<'_>, RowPath)>,
     ) -> Element<'a, Message> {
-        let items = parts.iter().map(|part| -> Element<'a, Message> {
-            match part {
-                Part::Item { item, large } if *large && !compact && depth == 0 => {
-                    widgets::render_large(item, ctx)
-                }
-                Part::Item { item, .. } => small_part(item, ctx),
-                Part::Wide(tool) if !compact && depth == 0 => {
-                    widgets::render_large_horizontal(tool, ctx)
-                }
-                // In a sub-panel or a narrow panel: a row with its name.
-                Part::Wide(tool) => small_part(&RibbonItem::LabeledTool(tool.clone()), ctx),
-                Part::Control(kind, width) => self.user_control(*kind, *width, ctx),
-                // Rows of one icon button each stack as the shipped panels
-                // stack them: all as wide as the widest.
-                Part::SubPanel(rows, true)
-                    if rows.iter().all(|parts| {
-                        matches!(
-                            parts.as_slice(),
-                            [Part::Item {
-                                item: RibbonItem::Tool(_) | RibbonItem::Dropdown { .. },
-                                ..
-                            }]
-                        )
-                    }) =>
-                {
-                    super::stretch_column::StretchColumn::new(
-                        rows.iter()
-                            .map(|parts| self.user_row(parts, ctx, compact, depth + 1))
-                            .collect(),
-                        ROW_GAP,
-                    )
-                    .into()
-                }
-                Part::SubPanel(rows, top) => {
-                    let stack = column(
-                        rows.iter()
-                            .map(|parts| self.user_row(parts, ctx, compact, depth + 1)),
-                    )
-                    .spacing(ROW_GAP);
-                    if *top || depth > 0 {
-                        stack.into()
-                    } else {
-                        // Centred in the height of the panel's rows.
-                        container(stack)
-                            .height(LARGE_H)
-                            .align_y(iced::Center)
-                            .into()
+        // A sub-panel's `row`th row: its path below item `item`.
+        let sub = |item: usize, row: usize| {
+            pick.as_ref().map(|(pick, path)| {
+                let mut path = path.clone();
+                path.extend([item, row]);
+                (*pick, path)
+            })
+        };
+        let items = parts
+            .iter()
+            .enumerate()
+            .map(|(item, part)| -> Element<'a, Message> {
+                let element: Element<'a, Message> = match part {
+                    Part::Item { item, large } if *large && !compact && depth == 0 => {
+                        widgets::render_large(item, ctx)
                     }
+                    Part::Item { item, .. } => small_part(item, ctx),
+                    Part::Wide(tool) if !compact && depth == 0 => {
+                        widgets::render_large_horizontal(tool, ctx)
+                    }
+                    // In a sub-panel or a narrow panel: a row with its name.
+                    Part::Wide(tool) => small_part(&RibbonItem::LabeledTool(tool.clone()), ctx),
+                    Part::Control(kind, width) => self.user_control(*kind, *width, ctx),
+                    // Rows of one icon button each stack as the shipped panels
+                    // stack them: all as wide as the widest.
+                    Part::SubPanel(rows, true)
+                        if rows.iter().all(|parts| {
+                            matches!(
+                                parts.as_slice(),
+                                [Part::Item {
+                                    item: RibbonItem::Tool(_) | RibbonItem::Dropdown { .. },
+                                    ..
+                                }]
+                            )
+                        }) =>
+                    {
+                        return super::stretch_column::StretchColumn::new(
+                            rows.iter()
+                                .enumerate()
+                                .map(|(row, parts)| {
+                                    self.user_row(parts, ctx, compact, depth + 1, sub(item, row))
+                                })
+                                .collect(),
+                            ROW_GAP,
+                        )
+                        .into();
+                    }
+                    Part::SubPanel(rows, top) => {
+                        let stack = column(rows.iter().enumerate().map(|(row, parts)| {
+                            self.user_row(parts, ctx, compact, depth + 1, sub(item, row))
+                        }))
+                        .spacing(ROW_GAP);
+                        return if *top || depth > 0 {
+                            stack.into()
+                        } else {
+                            // Centred in the height of the panel's rows.
+                            container(stack)
+                                .height(LARGE_H)
+                                .align_y(iced::Center)
+                                .into()
+                        };
+                    }
+                    Part::Separator => separator(if depth == 0 { LARGE_H } else { ROW_H }),
+                };
+                // In a preview each item is a target to pick (a sub-panel's
+                // items are, not the sub-panel).
+                match &pick {
+                    Some((pick, path)) => {
+                        let part = crate::ui::cui::ribbon::Part::Item(path.clone(), item);
+                        let picked = pick.picked == Some(&part);
+                        crate::ui::kit::pick_target(element, (pick.on_pick)(part), picked)
+                    }
+                    None => element,
                 }
-                Part::Separator => separator(if depth == 0 { LARGE_H } else { ROW_H }),
-            }
-        });
+            });
         row(items).spacing(2).align_y(iced::Top).into()
     }
 
@@ -619,6 +647,7 @@ impl Ribbon {
 
     /// The panel `built` (key `key`) with its title strip, as the ribbon
     /// draws a panel; `compact` draws its large buttons small.
+    #[allow(clippy::too_many_arguments)]
     fn user_group<'a>(
         &'a self,
         built: &Built,
@@ -627,8 +656,9 @@ impl Ribbon {
         strip: Strip,
         look: SlideLook,
         ctx: &RenderCtx<'_>,
+        pick: Option<&PanelPick<'_>>,
     ) -> Element<'a, Message> {
-        let body = container(self.user_rows(&built.main, ctx, compact))
+        let body = container(self.user_rows(&built.main, ctx, compact, pick.map(|p| (p, 0))))
             .padding(Padding {
                 top: metrics::CONTENT_PAD_TOP,
                 right: metrics::CONTENT_PAD_SIDE,
@@ -653,11 +683,22 @@ impl Ribbon {
         } else {
             (None, None, None)
         };
+        // In a preview the title strip and its launcher do nothing.
+        let (title, launcher, press) = if pick.is_some() {
+            (
+                title.map(crate::ui::kit::inert),
+                launcher.map(crate::ui::kit::inert),
+                None,
+            )
+        } else {
+            (title, launcher, press)
+        };
         let panel = super::panel_frame::PanelFrame::new(body.into(), strip_h, launcher)
             .title(title)
             .lit(look == SlideLook::Open)
             .on_press(press);
-        if matches!(strip, Strip::Peek | Strip::Bare) || built.slide_id.is_none() {
+        if matches!(strip, Strip::Peek | Strip::Bare) || built.slide_id.is_none() || pick.is_some()
+        {
             return panel.into();
         }
         // While its slide-out is open the panel is lit like it.
@@ -711,9 +752,15 @@ impl Ribbon {
                 compact: level != Level::Full,
             };
             let element = match level {
-                Level::Full | Level::Compact => {
-                    self.user_group(built, &key, level == Level::Compact, strip, look, &ctx)
-                }
+                Level::Full | Level::Compact => self.user_group(
+                    built,
+                    &key,
+                    level == Level::Compact,
+                    strip,
+                    look,
+                    &ctx,
+                    None,
+                ),
                 Level::Collapsed | Level::Tight => super::collapsed_button(
                     group.title,
                     super::first_tool_icon(group),
@@ -740,7 +787,15 @@ impl Ribbon {
         let style_ctx = self.style_context();
         let ctx = self.render_ctx(state, &style_ctx, false);
         let key = super::extras::panel_key(module, built.group.title);
-        self.user_group(built, &key, false, Strip::Peek, SlideLook::Closed, &ctx)
+        self.user_group(
+            built,
+            &key,
+            false,
+            Strip::Peek,
+            SlideLook::Closed,
+            &ctx,
+            None,
+        )
     }
 
     fn render_ctx<'c>(
@@ -771,10 +826,13 @@ impl Ribbon {
         built: &Built,
         width: f32,
         pinned: bool,
+        pick: Option<&PanelPick<'_>>,
     ) -> Element<'a, Message> {
         let style_ctx = self.style_context();
         let ctx = self.render_ctx(self.toggle_state(false), &style_ctx, false);
-        let tools = container(self.user_rows(&built.slide, &ctx, false))
+        // Its rows follow the panel's.
+        let pick = pick.map(|p| (p, built.main.len()));
+        let tools = container(self.user_rows(&built.slide, &ctx, false, pick))
             .padding(metrics::CONTENT_PAD_SIDE)
             .width(iced::Fill);
         let footer = draw_panel::footer_row(
@@ -794,6 +852,12 @@ impl Ribbon {
             self.slide.footer == Some(built.key),
             pinned,
         );
+        // In a preview the footer and its launcher do nothing.
+        let footer = if pick.is_some() {
+            crate::ui::kit::inert(footer)
+        } else {
+            footer
+        };
         draw_panel::slide_frame(tools.into(), footer, width, pinned)
     }
 
@@ -822,7 +886,7 @@ impl Ribbon {
     ) -> Option<Element<'a, Message>> {
         built.slide_id?;
         let (left, top, width) = self.user_slide_place(built)?;
-        let frame = self.user_slide_frame(built, width, true);
+        let frame = self.user_slide_frame(built, width, true, None);
         Some(position_ribbon_dropdown(
             frame,
             false,
@@ -846,7 +910,7 @@ impl Ribbon {
         // A pinned slide-out shows on its own layer.
         if !self.layout.pinned_slideouts.contains(built.key) {
             let (left, top, width) = self.user_slide_place(built)?;
-            let frame = self.user_slide_frame(built, width, false);
+            let frame = self.user_slide_frame(built, width, false, None);
             layers.push(dropdown_backdrop(position_ribbon_dropdown(
                 frame,
                 false,
@@ -867,19 +931,32 @@ impl Ribbon {
 
     /// Panel `def` as the Customize window previews it, drawn as the ribbon
     /// draws it, its slide-out open when `slide_open` (and it has one);
-    /// standing free, with a shadow. Nothing in it runs.
+    /// standing free, with a shadow of its own when `shadow` (a tab's
+    /// panels share the tab's). Nothing in it runs; with a `pick` its
+    /// items are targets to pick, the picked one outlined.
     pub fn user_panel_preview<'a>(
         &'a self,
         def: &RibbonPanelDef,
         slide_open: bool,
+        shadow: bool,
+        pick: Option<PanelPick<'_>>,
     ) -> Element<'a, Message> {
+        let pick = pick.as_ref();
         let built = self.build_user_panel(def, "preview", "preview");
         let style_ctx = self.style_context();
         let ctx = self.render_ctx(self.toggle_state(false), &style_ctx, false);
         let key = format!("preview/{}", def.alias);
         let anchor = format!("upreview:{}", def.alias);
         let panel: Element<'a, Message> = if !slide_open || built.slide.is_empty() {
-            self.user_group(&built, &key, false, Strip::Titled, SlideLook::Closed, &ctx)
+            self.user_group(
+                &built,
+                &key,
+                false,
+                Strip::Titled,
+                SlideLook::Closed,
+                &ctx,
+                pick,
+            )
         } else {
             // Open: the tools, then the slide-out over the title strip, as
             // wide as the panel was last drawn.
@@ -887,9 +964,17 @@ impl Ribbon {
             column![
                 PosReport::owned(
                     anchor,
-                    self.user_group(&built, &key, false, Strip::Bare, SlideLook::Open, &ctx)
+                    self.user_group(
+                        &built,
+                        &key,
+                        false,
+                        Strip::Bare,
+                        SlideLook::Open,
+                        &ctx,
+                        pick,
+                    )
                 ),
-                self.user_slide_frame(&built, width, false),
+                self.user_slide_frame(&built, width, false, pick),
             ]
             .into()
         };
@@ -898,18 +983,33 @@ impl Ribbon {
         // under the area.
         let panel = container(panel)
             .padding(crate::ui::icons::hairline())
-            .style(|theme: &Theme| container::Style {
+            .style(move |theme: &Theme| container::Style {
                 background: Some(iced::Background::Color(chrome::panel(theme))),
                 border: iced::Border {
                     color: chrome::page(theme),
                     width: crate::ui::icons::hairline(),
                     radius: 0.0.into(),
                 },
-                shadow: chrome::shadow(theme),
+                shadow: if shadow {
+                    chrome::shadow(theme)
+                } else {
+                    iced::Shadow::default()
+                },
                 ..Default::default()
             });
-        crate::ui::kit::inert(panel)
+        // Picking, its items are inert targets each; else all of it is.
+        match pick {
+            Some(_) => panel.into(),
+            None => crate::ui::kit::inert(panel),
+        }
     }
+}
+
+/// What a panel preview's items do when picked: the item picked now, and
+/// the message a press on an item sends.
+pub struct PanelPick<'p> {
+    pub picked: Option<&'p crate::ui::cui::ribbon::Part>,
+    pub on_pick: &'p dyn Fn(crate::ui::cui::ribbon::Part) -> Message,
 }
 
 /// Whether the list `open` is a split button in `built`'s slide-out.

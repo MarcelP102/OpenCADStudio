@@ -467,40 +467,6 @@ impl Ribbon {
             .collect()
     }
 
-    /// The Quick Access Toolbar holding `items` (each with its place in
-    /// the customization) as the title bar draws it, for the Customize
-    /// window's preview: nothing in it runs, a press on an item sends
-    /// `on_pick` with its place.
-    pub fn qat_preview<'a>(
-        &'a self,
-        items: &[(usize, QatItem)],
-        on_pick: impl Fn(usize) -> Message,
-    ) -> Element<'a, Message> {
-        let list: Vec<QatItem> = items.iter().map(|(_, item)| item.clone()).collect();
-        let cells: Vec<Element<'a, Message>> = self
-            .qat_item_views(&list, 0, 0)
-            .into_iter()
-            .zip(items)
-            .map(|(view, (index, _))| {
-                iced::widget::mouse_area(crate::ui::kit::inert(view))
-                    .on_press(on_pick(*index))
-                    .interaction(iced::mouse::Interaction::Pointer)
-                    .into()
-            })
-            .collect();
-        container(
-            iced::widget::Row::with_children(cells)
-                .spacing(TOP_HIST_GAP)
-                .align_y(iced::Center),
-        )
-        .padding([4, 8])
-        .style(|theme: &Theme| container::Style {
-            background: Some(Background::Color(chrome::bar(theme))),
-            ..Default::default()
-        })
-        .into()
-    }
-
     /// The views of `qat`'s items, left to right, without their right-click.
     fn qat_item_views(
         &self,

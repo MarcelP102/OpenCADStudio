@@ -482,6 +482,8 @@ pub struct State {
     pub drafting: bool,
     /// The right-click menu: its row, and where (inside the window).
     pub tree_menu: Option<TreeTarget>,
+    /// The menu of what + above the tree adds is open.
+    pub add_menu: bool,
     pub menu_at: Option<iced::Point>,
     /// It opened from the row's ⋯ button: `menu_at` is its top right corner.
     pub menu_below: bool,
@@ -509,6 +511,9 @@ pub struct State {
     /// Where the Command List is scrolled to and how high its visible part
     /// is: only the rows there are built.
     pub list_view: (f32, f32),
+    /// How far the preview is scrolled sideways: past its start, its left
+    /// edge fades out too.
+    pub preview_x: f32,
     /// Said once, at the top of the window: the tools of a file read that
     /// got a command of their own.
     pub note: Option<String>,
@@ -632,6 +637,8 @@ pub enum Msg {
     /// menu under the button, whose bottom right corner is this far from
     /// the pointer.
     MoreMenu(TreeTarget, iced::Vector),
+    /// + above the tree: the menu of what can be added to the picked row.
+    AddMenu,
     /// Where the last press was, and the window's size.
     PressAt(iced::Point, iced::Size),
     MenuClose,
@@ -724,6 +731,10 @@ pub enum Msg {
     ToolboxDraft(String),
     /// The Command List scrolled: its offset and visible height.
     ListScroll(f32, f32),
+    /// The preview scrolled sideways, to this offset.
+    PreviewScroll(f32),
+    /// The wheel over the preview: move it this far sideways.
+    PreviewWheel(f32),
     /// Put the shipped command back.
     RevertCommand(String),
     /// Ask for a new toolbox's name, for the main file (`None`) or the
@@ -934,8 +945,12 @@ pub struct ToolbarLook<'a> {
     pub controls: Box<crate::ui::toolbars::controls::ControlView<'a>>,
 }
 
-/// The open dialog (Add tool, a title, Manage) over the whole main window,
-/// not only over this one: it can be moved past this window's edges.
+/// The widget id of the preview's sideways scroll.
+pub const PREVIEW_ID: &str = "cui-preview";
+
+/// The open dialog (Add tool, a title, Manage): over Customize's window of
+/// its own, or where Customize is a frame in the main window (Android, the
+/// web) over the whole main window, so it can be moved past the frame.
 pub fn dialog_view<'a>(ctx: Ctx<'a>) -> Option<Element<'a, Message>> {
     let dialog = ctx.state.dialog.as_ref()?;
     Some(dialog::view(&ctx, dialog))

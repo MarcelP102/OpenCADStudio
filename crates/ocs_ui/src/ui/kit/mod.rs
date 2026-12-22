@@ -71,7 +71,7 @@ pub use dropdown::*;
 pub use field::*;
 pub use frame::*;
 pub use grid::*;
-pub use inert::inert;
+pub use inert::{inert, pick_target, pick_target_opening};
 pub use list::*;
 pub use look::*;
 pub use press::*;

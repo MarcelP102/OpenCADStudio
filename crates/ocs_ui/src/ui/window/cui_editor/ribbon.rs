@@ -560,13 +560,31 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
             )]
         }
         TreeTarget::TabRuleTab(..) => vec![item!("remove-from-state", RibbonEdit::Delete)],
-        TreeTarget::RibbonTabPanel(_, index) => vec![
-            item!("insert-panel", RibbonEdit::PickPanel(Some(*index))),
-            Item::Separator,
-            item!("move-up", RibbonEdit::Move(true)),
-            item!("move-down", RibbonEdit::Move(false)),
-            item!("remove", RibbonEdit::Delete),
-        ],
+        TreeTarget::RibbonTabPanel(tab, index) => {
+            // Edit panel…: the panel itself, picked in the Panels list.
+            let panel = ctx
+                .cui
+                .ribbon_tab(tab)
+                .and_then(|tab| tab.panels.get(*index))
+                .cloned();
+            let edit_panel = match panel {
+                Some(alias) => Item::new(
+                    crate::tr!("cui", "edit-panel"),
+                    msg(Msg::Reveal(TreeTarget::RibbonPanel(alias))),
+                ),
+                None => {
+                    Item::new(crate::tr!("cui", "edit-panel"), msg(Msg::MenuClose)).enabled(false)
+                }
+            };
+            vec![
+                item!("insert-panel", RibbonEdit::PickPanel(Some(*index))),
+                edit_panel,
+                Item::Separator,
+                item!("move-up", RibbonEdit::Move(true)),
+                item!("move-down", RibbonEdit::Move(false)),
+                item!("remove", RibbonEdit::Delete),
+            ]
+        }
         TreeTarget::RibbonPanel(alias) => {
             let shipped = ctx.below_user.ribbon_panel(alias).is_some();
             vec![
@@ -632,11 +650,16 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
 /// A text field of the properties. What is typed waits as a draft and
 /// takes effect on Enter (or when another row is picked, or on Apply).
 fn field<'a>(ctx: &Ctx<'a>, which: Field, value: &str) -> Element<'a, Message> {
+    hinted_field(ctx, which, value, "")
+}
+
+/// [`field`] showing `hint` greyed while it is empty.
+fn hinted_field<'a>(ctx: &Ctx<'a>, which: Field, value: &str, hint: &str) -> Element<'a, Message> {
     let shown = match &ctx.state.ribbon_draft {
         Some((field, text)) if *field == which => text.as_str(),
         _ => value,
     };
-    text_input("", shown)
+    text_input(hint, shown)
         .on_input(move |s| edit(RibbonEdit::Draft(which, s)))
         .on_submit(edit(RibbonEdit::Commit))
         .size(13)
@@ -729,7 +752,7 @@ fn tool_props<'a>(ctx: &Ctx<'a>, tool: &crate::ui::cui::Tool) -> Vec<Prop<'a>> {
             field(ctx, Field::ItemKeyTip, &tool.keytip),
         ),
     ];
-    let draft = |which: CmdField, value: &str| {
+    let draft = |which: CmdField, value: &str, hint: &str| {
         let which = match which {
             CmdField::Name => Field::Name,
             CmdField::Macro => Field::Command,
@@ -738,7 +761,7 @@ fn tool_props<'a>(ctx: &Ctx<'a>, tool: &crate::ui::cui::Tool) -> Vec<Prop<'a>> {
             CmdField::Small => Field::SmallImage,
             CmdField::Large => Field::LargeImage,
         };
-        field(ctx, which, value)
+        hinted_field(ctx, which, value, hint)
     };
     out.extend(super::props::command_props(ctx, &tool.cmd, &draft));
     out
@@ -908,26 +931,67 @@ pub fn preview<'a>(ctx: &Ctx<'a>) -> Option<(Element<'a, Message>, bool)> {
     }
     let panel = picked_panel(ctx)?;
     let open = panel.slideout_from.is_some();
-    Some((ribbon.user_panel_preview(panel, open), open))
+    // Its items picked here are picked in the tree, and the other way.
+    let picked = match ctx.state.ribbon_pick.as_ref() {
+        Some(TreeTarget::PanelPart(_, part)) => Some(part),
+        _ => None,
+    };
+    let alias = panel.alias.clone();
+    let on_pick = move |part| super::msg(Msg::Reveal(TreeTarget::PanelPart(alias.clone(), part)));
+    let pick = crate::ui::ribbon::PanelPick {
+        picked,
+        on_pick: &on_pick,
+    };
+    Some((
+        ribbon.user_panel_preview(panel, open, true, Some(pick)),
+        open,
+    ))
 }
 
 /// Tab `tab` as the ribbon draws it: each of its panels of the working
-/// copy, side by side.
+/// copy, side by side and touching as on the ribbon, one shadow round
+/// them all.
 fn tab_preview<'a>(
     ctx: &Ctx<'a>,
     ribbon: &'a crate::ui::ribbon::Ribbon,
     tab: &crate::ui::cui::ribbon::RibbonTabDef,
 ) -> Element<'a, Message> {
+    // A panel picked here is picked in the tree, and the other way.
+    let picked = match ctx.state.ribbon_pick.as_ref() {
+        Some(TreeTarget::RibbonTabPanel(_, index)) => Some(*index),
+        _ => None,
+    };
     let panels: Vec<Element<'a, Message>> = tab
         .panels
         .iter()
-        .filter_map(|alias| ctx.cui.ribbon_panel(alias))
-        .map(|panel| ribbon.user_panel_preview(panel, false))
+        .enumerate()
+        .filter_map(|(index, alias)| Some((index, ctx.cui.ribbon_panel(alias)?)))
+        .map(|(index, panel)| {
+            // A double click opens the panel itself, as Edit panel… does.
+            crate::ui::kit::pick_target_opening(
+                ribbon.user_panel_preview(panel, false, false, None),
+                super::msg(Msg::Reveal(TreeTarget::RibbonTabPanel(
+                    tab.alias.clone(),
+                    index,
+                ))),
+                Some(super::msg(Msg::Reveal(TreeTarget::RibbonPanel(
+                    panel.alias.clone(),
+                )))),
+                picked == Some(index),
+            )
+        })
         .collect();
-    iced::widget::Row::with_children(panels)
-        .spacing(crate::ui::style::kit_metrics::CUI_PREVIEW_GAP)
-        .align_y(iced::Alignment::Start)
-        .into()
+    iced::widget::container(
+        iced::widget::Row::with_children(panels).align_y(iced::Alignment::Start),
+    )
+    .style(|theme: &iced::Theme| iced::widget::container::Style {
+        background: Some(iced::Background::Color(crate::ui::style::chrome::panel(
+            theme,
+        ))),
+        shadow: crate::ui::style::chrome::shadow(theme),
+        ..Default::default()
+    })
+    .into()
 }
 
 /// The properties of the picked row on the Ribbon tab.

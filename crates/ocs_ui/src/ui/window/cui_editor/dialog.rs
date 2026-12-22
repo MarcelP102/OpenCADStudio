@@ -297,36 +297,36 @@ fn manage_dialog<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
 }
 
 /// The pick list's height in the "Add tool" dialog, its search included.
-const PICK_H: f32 = 270.0;
+const PICK_H: f32 = 300.0;
+/// The Add tool dialog's body in both modes: the pick list with room
+/// under it for the picked tool's summary, so switching modes or picking
+/// a tool leaves the dialog the same height and its top in place.
+const TOOL_BODY_H: f32 = PICK_H + 100.0;
 /// The "Add tool" dialog's width: room for a tool's help and command.
-const TOOL_W: f32 = 520.0;
+const TOOL_W: f32 = 560.0;
+/// A picture's tile in the "Add tool" form.
+const TILE: f32 = 32.0;
 
-/// A field of the "Add tool" dialog: typed into for `field`, else the
-/// picked tool's value, greyed.
-fn tool_input<'a>(value: &str, field: Option<ToolField>) -> Element<'a, Message> {
-    let input = text_input("", value)
+/// A field of the "Add tool" form, typed into for `field`; the code
+/// font for a command.
+/// A field of the new tool's form; `placeholder` shows greyed while empty.
+fn tool_input<'a>(
+    value: &str,
+    field: ToolField,
+    mono: bool,
+    placeholder: &str,
+) -> Element<'a, Message> {
+    let input = text_input(placeholder, value)
         .size(ui_text::UI)
         .padding([5, 8])
-        .style(tool_field_style);
-    match field {
-        Some(field) => input
-            .on_input(move |s| msg(Msg::DialogField(field, s)))
-            .on_submit(msg(Msg::DialogOk))
-            .into(),
-        None => input.into(),
+        .style(field_style)
+        .on_input(move |s| msg(Msg::DialogField(field, s)))
+        .on_submit(msg(Msg::DialogOk));
+    if mono {
+        input.font(iced::Font::MONOSPACE).into()
+    } else {
+        input.into()
     }
-}
-
-/// The form's field, its text greyed while it only shows a value.
-fn tool_field_style(
-    theme: &iced::Theme,
-    status: iced::widget::text_input::Status,
-) -> iced::widget::text_input::Style {
-    let mut style = field_style(theme, status);
-    if matches!(status, iced::widget::text_input::Status::Disabled) {
-        style.value = crate::ui::style::chrome::muted(theme);
-    }
-    style
 }
 
 fn field<'a>(value: &str, on_input: impl Fn(String) -> Msg + 'a) -> Element<'a, Message> {
@@ -372,9 +372,9 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
         Dialog::Tool {
             create,
             picked,
-            toolbox,
             draft,
-        } => tool_dialog(ctx, *create, picked.as_ref(), toolbox, draft, None),
+            ..
+        } => tool_dialog(ctx, *create, picked.as_ref(), draft, None),
         Dialog::Manage => manage_dialog(ctx),
         Dialog::ContextMenu(draft) => super::context_menu::view(ctx, draft),
         Dialog::Picture(draft) => super::picture::view(draft),
@@ -384,7 +384,7 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
             picked,
             draft,
             ..
-        } => tool_dialog(ctx, *create, picked.as_ref(), "", draft, Some(into)),
+        } => tool_dialog(ctx, *create, picked.as_ref(), draft, Some(into)),
         Dialog::Notice(heading, text) => popover(
             heading.clone(),
             close.clone(),
@@ -440,9 +440,12 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
             )
         }
     };
-    // Over the window, which a press outside the dialog does not reach.
-    let catcher =
-        mouse_area(Space::new().width(Length::Fill).height(Length::Fill)).on_press(Message::Noop);
+    // Over the window, which a press outside the dialog does not reach,
+    // nor the pointer: the rows under the dialog do not light up as it
+    // moves over the dialog's own.
+    let catcher = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
+        .on_press(Message::Noop)
+        .interaction(iced::mouse::Interaction::Idle);
     // In the middle, moved as far as its head was dragged.
     let at = ctx.state.dialog_at;
     let placed = container(popover)
@@ -473,105 +476,37 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
     )
 }
 
-/// "Add tool…": an available tool, or a new one typed into the fields.
+/// "Add tool…": a switch between picking an available tool, from one box
+/// holding the search and the tools with the picked one summed up under
+/// it, and making a new one in a short form. The main button names what
+/// it does.
 fn tool_dialog<'a>(
     ctx: &Ctx<'a>,
     create: bool,
     picked: Option<&ToolDraft>,
-    toolbox: &str,
     draft: &ToolDraft,
     into: Option<&str>,
 ) -> Element<'a, Message> {
     let close = msg(Msg::Dialog(None));
-    // Which: an available tool, or a new one, in a framed group.
-    let choice = container(column![
-        kit::form::radio(
-            crate::tr!("cui", "select-tool"),
-            !create,
-            msg(Msg::DialogCreate(false)),
-        ),
-        kit::form::radio(
-            crate::tr!("cui", "create-tool"),
-            create,
-            msg(Msg::DialogCreate(true)),
-        ),
-    ])
-    .width(Length::Fill)
-    .padding(km::line())
-    .style(super::well_style);
-    // The fields show the picked tool, greyed; for a new tool they
-    // are typed into.
-    let empty = super::ToolDraft::default();
-    let shown = if create {
-        draft
+    let mode = pl::segmented(
+        vec![
+            (
+                crate::tr!("cui", "mode-pick"),
+                msg(Msg::DialogCreate(false)),
+            ),
+            (
+                crate::tr!("cui", "mode-create"),
+                msg(Msg::DialogCreate(true)),
+            ),
+        ],
+        usize::from(create),
+    );
+    let body: Element<'a, Message> = if create {
+        tool_form(ctx, draft, into)
     } else {
-        picked.unwrap_or(&empty)
-    };
-    let tool_field = |name: String, value: &str, field: ToolField| {
-        kit::form::row(name, tool_input(value, create.then_some(field)))
-    };
-    let mut parts = vec![
-        choice.into(),
-        // The toolbox it goes into (Command List), else the one the
-        // picked tool comes from.
-        kit::form::row(
-            crate::tr!("cui", "prop-toolbox"),
-            match into {
-                Some(into) => tool_input(&super::tools::toolbox_title(&ctx.partials, into), None),
-                None => tool_input(if create { "" } else { toolbox }, None),
-            },
-        ),
-        tool_field(
-            crate::tr!("cui", "prop-title"),
-            &shown.title,
-            ToolField::Title,
-        ),
-        tool_field(crate::tr!("cui", "prop-help"), &shown.help, ToolField::Help),
-        tool_field(
-            crate::tr!("cui", "prop-command"),
-            &shown.command,
-            ToolField::Command,
-        ),
-    ];
-    // A picked tool shows its picture's name; "…" waits for a new tool,
-    // which has one Image field until its small and large pictures differ.
-    let image_row = |name: String, input: Element<'a, Message>| {
-        kit::form::row(
-            name,
-            iced::widget::row![
-                iced::widget::container(input).width(Length::Fill),
-                look::button_if("…", msg(Msg::ToolImage), create),
-            ]
-            .spacing(km::FORM_BUTTON_GAP)
-            .align_y(iced::Center)
-            .into(),
-        )
-    };
-    if !create {
-        parts.push(image_row(
-            crate::tr!("cui", "prop-image"),
-            tool_input(&super::tools::shown_image(shown), None),
-        ));
-    } else if shown.two_pictures() {
-        parts.push(image_row(
-            crate::tr!("cui", "prop-image-small"),
-            tool_input(&shown.small, Some(ToolField::SmallImage)),
-        ));
-        parts.push(image_row(
-            crate::tr!("cui", "prop-image-large"),
-            tool_input(&shown.large, Some(ToolField::LargeImage)),
-        ));
-    } else {
-        parts.push(image_row(
-            crate::tr!("cui", "prop-image"),
-            tool_input(&shown.small, Some(ToolField::Image)),
-        ));
-    }
-    // The tools to pick from, still while a new one is made; the search
-    // stays put above them, as in the Command List.
-    let rows = super::tools::pick_rows(ctx, picked, !create);
-    parts.push(
-        container(column![
+        // The search as the box's top row, as in the Command List.
+        let rows = super::tools::pick_rows(ctx, picked, true);
+        let list = container(column![
             pl::search_row(
                 &crate::tr!("cui", "search"),
                 &ctx.state.dialog_search,
@@ -579,20 +514,28 @@ fn tool_dialog<'a>(
                 None,
             ),
             scrollable(column(rows))
-                .direction(iced::widget::scrollable::Direction::Vertical(pl::thin_bar()))
+                .direction(iced::widget::scrollable::Direction::Vertical(pl::side_bar()))
                 .style(pl::scroll_style)
                 .height(Length::Fill),
         ])
-        .height(Length::Fixed(PICK_H))
+        .height(Length::Fill)
         .width(Length::Fill)
         .padding(4)
-        .style(super::well_style)
-        .into(),
-    );
-    let ok = if create {
-        !draft.command.trim().is_empty()
+        .style(super::well_style);
+        match picked {
+            Some(tool) => column![list, look::tool_summary(tool)].spacing(10).into(),
+            None => list.into(),
+        }
+    };
+    let (ok, label) = if create {
+        (
+            !draft.command.trim().is_empty(),
+            crate::tr!("cui", "create-and-add"),
+        )
+    } else if ctx.state.insert_before {
+        (picked.is_some(), crate::tr!("cui", "insert"))
     } else {
-        picked.is_some()
+        (picked.is_some(), crate::tr!("cui", "add"))
     };
     look::popover(
         if ctx.state.node == super::Node::Workspaces {
@@ -601,11 +544,90 @@ fn tool_dialog<'a>(
             crate::tr!("cui", "append-tool")
         },
         close.clone(),
-        kit::form::rows(parts),
-        Some(ok_cancel(ok)),
+        column![
+            mode,
+            container(body)
+                .height(Length::Fixed(TOOL_BODY_H))
+                .align_y(iced::Top)
+        ]
+        .spacing(12),
+        Some(look::footer(vec![
+            look::btn_if(label, msg(Msg::DialogOk), ok),
+            look::btn(crate::tr!("cui", "cancel"), close),
+        ])),
         TOOL_W,
         Some(msg(Msg::DialogGrab)),
     )
+}
+
+/// The "Add tool" form for a new tool: where it is kept, then its name,
+/// command, help and picture, on one surface.
+fn tool_form<'a>(ctx: &Ctx<'a>, draft: &ToolDraft, into: Option<&str>) -> Element<'a, Message> {
+    let kept = match into {
+        Some(into) => super::tools::toolbox_title(&ctx.partials, into),
+        None => crate::tr!("cui", "tool-kept-user"),
+    };
+    let mut rows: Vec<(String, Element<'a, Message>)> = vec![
+        (
+            crate::tr!("cui", "prop-toolbox"),
+            iced::widget::text(kept)
+                .size(ui_text::UI)
+                .color(pl::MUTED())
+                .into(),
+        ),
+        (
+            crate::tr!("cui", "prop-title"),
+            tool_input(&draft.title, ToolField::Title, false, ""),
+        ),
+        (
+            crate::tr!("cui", "prop-command"),
+            tool_input(&draft.command, ToolField::Command, true, ""),
+        ),
+        (
+            crate::tr!("cui", "prop-help"),
+            tool_input(
+                &draft.help,
+                ToolField::Help,
+                false,
+                // Empty, the text its tooltip shows.
+                &crate::ui::ribbon::command_help(&draft.command).unwrap_or_default(),
+            ),
+        ),
+    ];
+    // The picture itself with its name, and Choose… (Tool Image); both
+    // pictures when the small and large ones differ.
+    let tile = |picture: &str| -> Element<'a, Message> {
+        let art = crate::ui::cui::Image::from_attr(picture)
+            .and_then(|image| image.picture())
+            .unwrap_or_else(|| super::tools::draft_picture(draft));
+        container(crate::ui::icons::tool(art, km::ROW_ICON))
+            .center_x(Length::Fixed(TILE))
+            .center_y(Length::Fixed(TILE))
+            .style(super::well_style)
+            .into()
+    };
+    let mut pictures = iced::widget::row![tile(&draft.small)]
+        .spacing(6)
+        .align_y(iced::Center);
+    if draft.two_pictures() {
+        pictures = pictures.push(tile(&draft.large));
+    }
+    let name = super::tools::shown_image(draft);
+    rows.push((
+        crate::tr!("cui", "prop-image"),
+        iced::widget::row![
+            pictures,
+            iced::widget::text(name)
+                .size(ui_text::UI)
+                .color(pl::MUTED())
+                .width(Length::Fill),
+            look::button(crate::tr!("cui", "image-choose"), msg(Msg::ToolImage)),
+        ]
+        .spacing(10)
+        .align_y(iced::Center)
+        .into(),
+    ));
+    look::form_surface(rows)
 }
 
 /// A question to delete a toolbox or a tool: Delete or Cancel.
@@ -642,6 +664,8 @@ fn pick_tab_dialog<'a>(ctx: &Ctx<'a>, picked: Option<&str>) -> Element<'a, Messa
         crate::tr!("cui", "ws-select-tab"),
         back,
         kit::form::rows(vec![iced::widget::scrollable(iced::widget::column(list))
+            .direction(iced::widget::scrollable::Direction::Vertical(pl::side_bar()))
+            .style(pl::scroll_style)
             .height(Length::Fixed(km::FORM_PICK_LIST_H))
             .into()]),
         Some(ok_cancel(picked.is_some())),
@@ -678,6 +702,8 @@ fn pick_panel_dialog<'a>(ctx: &Ctx<'a>, picked: Option<&str>) -> Element<'a, Mes
         crate::tr!("cui", "pick-panel"),
         back,
         kit::form::rows(vec![iced::widget::scrollable(iced::widget::column(list))
+            .direction(iced::widget::scrollable::Direction::Vertical(pl::side_bar()))
+            .style(pl::scroll_style)
             .height(Length::Fixed(km::FORM_PICK_LIST_H))
             .into()]),
         Some(ok_cancel(picked.is_some())),
@@ -740,6 +766,8 @@ fn import_dialog<'a>(ctx: &Ctx<'a>, import: &super::WsImport) -> Element<'a, Mes
     let mut rows = vec![
         kit::form::hint(crate::tr!("cui", "ws-import-hint"), false),
         iced::widget::scrollable(iced::widget::column(list))
+            .direction(iced::widget::scrollable::Direction::Vertical(pl::side_bar()))
+            .style(pl::scroll_style)
             .height(Length::Fixed(km::FORM_PICK_LIST_H))
             .into(),
     ];

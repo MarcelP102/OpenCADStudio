@@ -514,13 +514,11 @@ impl OpenCADStudio {
                 // it was opened from (swapped in for the message), so it is
                 // measured afresh and opens at its own size, not that one's.
                 let offset = Vector::new(CASCADE * cascade, CASCADE * cascade);
-                // Desktop: a dialog opens in a window of its own; Customize
-                // stays in the main window, in the kit's frame. Android has
+                // Desktop: a dialog opens in a window of its own. Android has
                 // one window, so there it stays a frame in it.
                 #[cfg(not(target_arch = "wasm32"))]
-                let wants_window = self.windows.main_window.is_some()
-                    && !cfg!(target_os = "android")
-                    && kind != ModalKind::Cui;
+                let wants_window =
+                    self.windows.main_window.is_some() && !cfg!(target_os = "android");
                 #[cfg(not(target_arch = "wasm32"))]
                 let opener = self.dialog_opener();
                 // A dialog that just opened has the keyboard, as a modal had.
@@ -1492,9 +1490,12 @@ impl OpenCADStudio {
                     let w = natural_w + resize.x;
                     let h = natural_h + resize.y;
                     let (w, h) = if fills_its_window(kind) && known {
-                        // Laid out to fill whatever it gets: no bigger than
-                        // most of the main window, so its frame and the
-                        // taskbar leave it whole on a small screen (#4766).
+                        // Laid out to fill whatever it gets: first at the
+                        // size it was made for, no bigger than most of the
+                        // main window, so its frame and the taskbar leave it
+                        // whole on a small screen (#4766).
+                        let (w, h) =
+                            opening_size(kind).map_or((w, h), |(ow, oh)| (w.max(ow), h.max(oh)));
                         (w.min(main_w * 0.85), h.min(main_h * 0.85))
                     } else if fits(w, h) {
                         (w, h)
@@ -1675,6 +1676,21 @@ impl OpenCADStudio {
                     .padding(if frame > 0.0 { WINDOW_PAD } else { 0.0 })
                     .center_x(Fill)
                     .into();
+                // Customize's own dialog (Add tool, a title, Manage) over its
+                // window; always a stack, so the tree keeps its scroll as one
+                // opens.
+                let body: Element<'_, Message> = if kind == ModalKind::Cui {
+                    let dialog = self
+                        .cui_ctx(crate::ui::modal::ModalSizing::FILL)
+                        .and_then(crate::ui::window::cui_editor::dialog_view)
+                        .map(|dialog| {
+                            dialog.map(|msg| Message::ToolWindow(ModalKind::Cui, Box::new(msg)))
+                        })
+                        .unwrap_or_else(|| Space::new().width(0).height(0).into());
+                    iced::widget::Stack::with_children([body, dialog]).width(Fill).height(Fill).into()
+                } else {
+                    body
+                };
                 // The colour picker a dialog opened is drawn over that dialog.
                 match self.colors.color_picker.as_ref() {
                     Some(picker)
@@ -1870,13 +1886,21 @@ fn fills_its_window(kind: ModalKind) -> bool {
     kind == ModalKind::Cui
 }
 
+/// The size a dialog that fills its window opens at the first time, when
+/// its content measures smaller: Customize at the size it was made for.
+#[cfg(not(target_arch = "wasm32"))]
+fn opening_size(kind: ModalKind) -> Option<(f32, f32)> {
+    use crate::ui::window::cui_editor::{HEIGHT, WIDTH};
+    (kind == ModalKind::Cui).then_some((WIDTH, HEIGHT))
+}
+
 /// What a dialog's window adds around its content: padding and slack, or
 /// nothing for the dialogs that draw their own edge to edge (Customize User
 /// Interface and Options fill their window like the approved prototypes).
 #[cfg(not(target_arch = "wasm32"))]
 fn window_frame(kind: ModalKind) -> f32 {
     match kind {
-        ModalKind::Options => 0.0,
+        ModalKind::Options | ModalKind::Cui => 0.0,
         _ => 2.0 * WINDOW_PAD + WINDOW_SLACK,
     }
 }

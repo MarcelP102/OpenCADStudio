@@ -653,7 +653,7 @@ mod tests {
         ] {
             let _ = ribbon.tool_area(false, false, false, None, mode);
         }
-        let _ = ribbon.user_panel_preview(&panels[0], true);
+        let _ = ribbon.user_panel_preview(&panels[0], true, true, None);
         // Key tips: the tab gets one from its title, the button and the
         // folded panel one each, all different.
         let tab = super::super::keytips::made_code("MyTools", &[]);
