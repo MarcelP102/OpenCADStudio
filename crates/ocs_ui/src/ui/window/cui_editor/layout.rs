@@ -240,7 +240,9 @@ fn page<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
             let keys = ctx.keys.as_ref()?;
             let none = |_: &str| String::new();
             let does: &dyn Fn(&str) -> String = ctx.does.as_deref().unwrap_or(&none);
-            super::super::shortcuts::page(keys, does, |n| msg(Msg::SelectKey(n)))
+            super::super::shortcuts::page(keys, does, |n| {
+                super::keyed(super::KeyList::Keys, msg(Msg::SelectKey(n)))
+            })
         }
         Node::Aliases => super::super::alias_editor::page(ctx.aliases.as_ref()?),
         _ => return None,

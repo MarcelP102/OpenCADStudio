@@ -1725,6 +1725,15 @@ impl OpenCADStudio {
 
 impl OpenCADStudio {
     pub(super) fn update_shortcut(&mut self, msg: ShortcutMsg) -> Task<Message> {
+        // Typing in the keys table takes the arrow keys from its rows.
+        if matches!(
+            msg,
+            ShortcutMsg::EditorInput { .. } | ShortcutMsg::EditorFilter(_)
+        ) {
+            if let Some(state) = self.cui_editor.as_mut() {
+                state.list_keys = None;
+            }
+        }
         let task = self.update_shortcut_effect(msg);
         self.autosave_cui_keys();
         task

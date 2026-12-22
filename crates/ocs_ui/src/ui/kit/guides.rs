@@ -12,11 +12,21 @@ use std::rc::Rc;
 use iced::advanced::renderer;
 use iced::{Background, Border, Point, Rectangle, Renderer, Shadow, Size, Theme};
 
+use crate::ui::message::Message;
 use crate::ui::style::{chrome, kit_metrics as km};
 
 /// The rows of one tree, for their guide lines. Make one per tree.
 #[derive(Clone, Default)]
 pub struct Guides(Rc<RefCell<Lines>>);
+
+impl std::fmt::Debug for Guides {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Guides")
+    }
+}
+
+/// What a press on a row of a keyed tree sends, given what the row sends.
+type Wrap = Rc<dyn Fn(Message) -> Message>;
 
 #[derive(Default)]
 struct Lines {
@@ -26,14 +36,33 @@ struct Lines {
     /// The rows whose line at the picked row's level is the picked row's
     /// branch, and that level (worked out once, when first drawn).
     bright: Option<Option<(usize, usize, u16)>>,
+    /// In a keyed tree ([`Guides::keyed`]), how a press is sent ...
+    wrap: Option<Wrap>,
+    /// ... and what a press on each row sends, for Up and Down.
+    presses: Vec<Option<Message>>,
 }
 
 impl Guides {
-    /// Add a row at `depth`, `picked` or not; its place in the tree.
-    pub(super) fn add(&self, depth: u16, picked: bool) -> usize {
+    /// The lines of a tree whose rows Up and Down step through: a press on
+    /// a row sends `wrap` of what the row sends (so the window can tell
+    /// the click was in this tree), and [`Guides::step`] gives what the
+    /// row above or below the picked one sends.
+    pub fn keyed(wrap: impl Fn(Message) -> Message + 'static) -> Guides {
+        Guides(Rc::new(RefCell::new(Lines {
+            wrap: Some(Rc::new(wrap)),
+            ..Lines::default()
+        })))
+    }
+
+    /// Add a row at `depth`, `picked` or not, that sends `press`; its place
+    /// in the tree.
+    pub(super) fn add(&self, depth: u16, picked: bool, press: Option<&Message>) -> usize {
         let mut lines = self.0.borrow_mut();
         lines.bright = None;
         lines.depths.push(depth);
+        if lines.wrap.is_some() {
+            lines.presses.push(press.cloned());
+        }
         let index = lines.depths.len() - 1;
         if picked {
             lines.picked = Some(index);
@@ -41,11 +70,39 @@ impl Guides {
         index
     }
 
+    /// What a press on a row sends: `press` itself, or in a keyed tree
+    /// `press` wrapped.
+    pub(super) fn wrap(&self, press: Message) -> Message {
+        let wrap = self.0.borrow().wrap.clone();
+        match wrap {
+            Some(wrap) => wrap(press),
+            None => press,
+        }
+    }
+
     /// Count a row at `depth` that is not built (off screen in a list that
     /// builds only the rows in view), `picked` or not, so the lines run
-    /// past it.
-    pub fn skip(&self, depth: u16, picked: bool) {
-        self.add(depth, picked);
+    /// past it. In a keyed tree `press` gives what a press on it sends.
+    pub fn skip(&self, depth: u16, picked: bool, press: impl FnOnce() -> Option<Message>) {
+        let keyed = self.0.borrow().wrap.is_some();
+        let press = if keyed { press() } else { None };
+        self.add(depth, picked, press.as_ref());
+    }
+
+    /// Up or Down in a keyed tree: the row after the picked one (`forward`)
+    /// or before it that can be pressed, with its place and the number of
+    /// rows; with none picked, the first. `None` past either end.
+    pub fn step(&self, forward: bool) -> Option<(Message, usize, usize)> {
+        let lines = self.0.borrow();
+        let count = lines.presses.len();
+        let pressable = |i: &usize| lines.presses[*i].is_some();
+        let to = match lines.picked {
+            None => (0..count).find(pressable),
+            Some(at) if forward => (at + 1..count).find(pressable),
+            Some(at) => (0..at.min(count)).rev().find(pressable),
+        }?;
+        let press = lines.presses[to].clone()?;
+        Some((press, to, count))
     }
 
     /// The level of row `index`'s line drawn bright, if any: the picked
@@ -113,3 +170,41 @@ impl Guides {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn press(_: usize) -> Message {
+        Message::Noop
+    }
+
+    /// Up and Down pass over the rows that can't be pressed and stop at
+    /// either end; with none picked, they pick the first row.
+    #[test]
+    fn step_passes_rows_without_a_press() {
+        let guides = Guides::keyed(|m| m);
+        guides.add(0, false, Some(&press(0)));
+        guides.add(1, true, None.as_ref());
+        guides.skip(1, false, || None);
+        guides.skip(2, false, || Some(press(3)));
+        let name = |step: Option<(Message, usize, usize)>| step.map(|(_, at, count)| (at, count));
+        assert_eq!(name(guides.step(true)), Some((3, 4)));
+        assert_eq!(name(guides.step(false)), Some((0, 4)));
+        let fresh = Guides::keyed(|m| m);
+        fresh.add(0, false, None.as_ref());
+        fresh.add(0, false, Some(&press(1)));
+        assert_eq!(name(fresh.step(true)), Some((1, 2)));
+        let last = Guides::keyed(|m| m);
+        last.add(0, true, Some(&press(0)));
+        assert!(last.step(true).is_none() && last.step(false).is_none());
+    }
+
+    /// A tree that is not keyed keeps no presses.
+    #[test]
+    fn a_plain_tree_keeps_no_presses() {
+        let guides = Guides::default();
+        guides.add(0, true, Some(&press(0)));
+        assert!(guides.step(true).is_none());
+        assert!(matches!(guides.wrap(press(5)), Message::Noop));
+    }
+}

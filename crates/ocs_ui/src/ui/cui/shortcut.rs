@@ -40,6 +40,7 @@ pub const OBJECT_KINDS: &[(&str, &str)] = &[
     ("ATTDEF", "Attribute Definition"),
     ("BLOCKREF", "Block"),
     ("CIRCLE", "Circle"),
+    ("COMPOSITE_SURFACE", "Composite Surface"),
     ("DIMENSION", "Dimension"),
     ("ELLIPSE", "Ellipse"),
     ("HATCH", "Hatch"),

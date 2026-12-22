@@ -440,6 +440,20 @@ impl OpenCADStudio {
     }
 
     pub(in crate::app) fn update_cui_editor(&mut self, msg: Msg) -> Task<Message> {
+        // A press on a row gives its list the arrow keys; anything else
+        // clicked or typed in the window takes them away again.
+        if let Msg::Keyed(list, press) = msg {
+            let task = self.update(*press);
+            if let Some(state) = self.cui_editor.as_mut() {
+                state.list_keys = Some(list);
+            }
+            return task;
+        }
+        if !keeps_list_keys(&msg) {
+            if let Some(state) = self.cui_editor.as_mut() {
+                state.list_keys = None;
+            }
+        }
         // Applying, closing and the partial files act on what is in effect;
         // every other message edits the working copy.
         // A Ribbon tab property typed and not entered counts as entered.
@@ -2076,6 +2090,23 @@ fn save_main_as(text: String) -> Task<Message> {
             std::fs::write(&path, text).ok()
         },
         |_| Message::Noop,
+    )
+}
+
+/// Whether `msg` leaves the arrow keys with the list that has them: a
+/// fold, a scroll, a drag over the window, a menu closing.
+fn keeps_list_keys(msg: &Msg) -> bool {
+    matches!(
+        msg,
+        Msg::Fold(_)
+            | Msg::FoldTree(_)
+            | Msg::FoldToolbox(_)
+            | Msg::FoldMenu(_)
+            | Msg::ListScroll(..)
+            | Msg::PressAt(..)
+            | Msg::DragMove(_)
+            | Msg::DragEnd
+            | Msg::MenuClose
     )
 }
 

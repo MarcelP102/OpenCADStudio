@@ -1,5 +1,6 @@
 //! Up and Down in the lists of Find and Replace, the Plugin Manager, Point
-//! Group Properties, Check Spelling and the surface list, after a click in the list.
+//! Group Properties, Check Spelling, the surface list and Customize User
+//! Interface, after a click in the list.
 
 use crate::app::{ArrowKey, Message, ModalKind, OpenCADStudio};
 use crate::ui::list_keys::ListKeys;
@@ -509,4 +510,55 @@ mod plugins {
         down(&mut app);
         assert_eq!(selected(&app), Some("owner/trees"), "typed");
     }
+}
+
+/// Customize User Interface: after a click in the tree, Down picks the row
+/// under the picked one and Up the one above, as a click would; typing in
+/// the search takes the keys away. The Command List steps the same way.
+#[test]
+fn customize_lists_step_after_a_click() {
+    use crate::ui::window::cui_editor::{KeyList, Msg};
+    let _file = crate::app::update::customization_file_lock();
+    let mut app = OpenCADStudio::new_for_test();
+    app.automation_op(r#"{"op":"new"}"#);
+    let _ = app.open_customize(Some("TB_Draw".into()));
+    let cui = |m: Msg| Message::Cui(crate::ui::cui::Msg::Editor(m));
+    let picked = |app: &OpenCADStudio| {
+        let state = app.cui_editor.as_ref().expect("open");
+        (state.toolbar.clone(), state.item)
+    };
+    let _ = app.update_cui_editor(Msg::Keyed(
+        KeyList::Tree,
+        Box::new(cui(Msg::SelectToolbar("TB_Draw".into()))),
+    ));
+    frame(&mut app, |_| {});
+    let at = picked(&app);
+    assert_eq!(at, (Some("TB_Draw".to_string()), None));
+    down(&mut app);
+    assert_ne!(picked(&app), at, "Down picks the next row");
+    frame(&mut app, |_| {});
+    up(&mut app);
+    assert_eq!(picked(&app), at, "Up picks the toolbar again");
+
+    let _ = app.update_cui_editor(Msg::Search("li".into()));
+    frame(&mut app, |_| {});
+    down(&mut app);
+    assert_eq!(picked(&app), at, "typing takes the keys away");
+
+    let _ = app.update_cui_editor(Msg::Search(String::new()));
+    let group = crate::ui::window::cui_editor::TreeTarget::FileGroup(None);
+    let _ = app.update_cui_editor(Msg::Keyed(
+        KeyList::Commands,
+        Box::new(cui(Msg::PickTools(group.clone()))),
+    ));
+    frame(&mut app, |_| {});
+    let tools = |app: &OpenCADStudio| {
+        let state = app.cui_editor.as_ref().expect("open");
+        (state.tools_pick.clone(), state.command_pick.clone())
+    };
+    let first = tools(&app);
+    assert_eq!(first.0, Some(group));
+    down(&mut app);
+    assert_ne!(tools(&app), first, "Down steps the Command List");
+    let _ = app.update_cui_editor(Msg::Close);
 }

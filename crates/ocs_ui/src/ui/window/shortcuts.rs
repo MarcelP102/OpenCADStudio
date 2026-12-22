@@ -495,6 +495,10 @@ pub struct KeysView<'a> {
 /// Width of the Key and Command columns of the page.
 const PAGE_COLUMN: f32 = 160.0;
 
+/// The widget id of the page's rows, scrolled to show the row Up or Down
+/// reached.
+pub const PAGE_LIST_ID: &str = "shortcuts-page-list";
+
 /// The Keyboard shortcuts page: a search, the keys as caps with their
 /// command and what it does, and the editor's buttons under the list.
 /// `does` tells what a command does; `select` picks a row.
@@ -612,13 +616,17 @@ pub fn page<'a>(
             if nth > 0 {
                 list = list.push(pl::card_divider());
             }
-            list = list.push(
-                button(cells)
-                    .width(Length::Fill)
-                    .padding([6, 10])
-                    .on_press(select(idx))
-                    .style(move |_, st| pl::row_style(picked, st)),
-            );
+            let row = button(cells)
+                .width(Length::Fill)
+                .padding([6, 10])
+                .on_press(select(idx))
+                .style(move |_, st| pl::row_style(picked, st));
+            // Found by `kit::reveal_picked` after Up or Down.
+            let row = match picked {
+                true => container(row).id(crate::ui::kit::picked_row_id()),
+                false => container(row),
+            };
+            list = list.push(row);
             if view.suggest_row == Some(idx) && !view.suggestions.is_empty() {
                 let offered = view.suggestions.iter().take(6).fold(
                     column![].spacing(1),
@@ -644,7 +652,7 @@ pub fn page<'a>(
                 );
             }
         }
-        pl::card_list(list)
+        pl::card_list_id(list, PAGE_LIST_ID)
     };
 
     let mut problems = column![].spacing(2);

@@ -11711,6 +11711,16 @@
             </MenuItem>
           </PopMenuItem>
         </PopMenu>
+        <PopMenu UID="cmObjectCompositeSurface">
+          <Alias>OBJECT_COMPOSITE_SURFACE</Alias>
+          <Name>Composite Surface</Name>
+          <PopMenuItem>
+            <NameRef>Edit Composite Surface...</NameRef>
+            <MenuItem>
+              <MacroRef MenuMacroID="createcompositesurface"/>
+            </MenuItem>
+          </PopMenuItem>
+        </PopMenu>
         <PopMenu UID="cmObjectText">
           <Alias>OBJECT_TEXT</Alias>
           <Name>Text Object</Name>

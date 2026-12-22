@@ -280,7 +280,9 @@ impl ToolDraft {
         large: Option<&crate::ui::cui::Image>,
     ) -> ToolDraft {
         let attr = |image: Option<&crate::ui::cui::Image>| {
-            image.map(crate::ui::cui::Image::to_attr).unwrap_or_default()
+            image
+                .map(crate::ui::cui::Image::to_attr)
+                .unwrap_or_default()
         };
         let (small, large) = (attr(small), attr(large));
         let large = if large == small { String::new() } else { large };
@@ -574,11 +576,48 @@ pub struct State {
     /// The tree's groups (the main file and each partial file) and the
     /// Ribbon's Tabs and Panels folded shut (see `tree::fold_key`).
     pub folded: BTreeSet<String>,
+    /// The list Up and Down step through: the one last clicked in, until
+    /// something else is clicked or typed.
+    pub list_keys: Option<KeyList>,
+    /// The rows of the tree and of the Command List as last shown, for
+    /// Up and Down (see `kit::Guides::keyed`).
+    pub key_rows: std::cell::RefCell<[kit::Guides; 2]>,
+}
+
+/// The lists of the window that Up and Down step through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyList {
+    /// The tree of customizations on the left.
+    Tree,
+    /// The Command List.
+    Commands,
+    /// The Keyboard Shortcuts rows.
+    Keys,
+}
+
+impl State {
+    /// The rows of `list` as last shown (`None` for the Keyboard
+    /// Shortcuts, which step through their own rows).
+    pub fn key_rows(&self, list: KeyList) -> Option<kit::Guides> {
+        let slot = match list {
+            KeyList::Tree => 0,
+            KeyList::Commands => 1,
+            KeyList::Keys => return None,
+        };
+        Some(self.key_rows.borrow()[slot].clone())
+    }
+}
+
+/// A press in `list`: it sends `press` and gives `list` the arrow keys.
+pub fn keyed(list: KeyList, press: Message) -> Message {
+    msg(Msg::Keyed(list, Box::new(press)))
 }
 
 /// What happens in the window.
 #[derive(Clone, Debug)]
 pub enum Msg {
+    /// A press on a row of `list`, which then takes Up and Down.
+    Keyed(KeyList, Box<Message>),
     Node(Node),
     Tab(Tab),
     /// Fold a group of the tree, or the Ribbon's Tabs or Panels, open or
@@ -856,6 +895,14 @@ impl Ctx<'_> {
         self.guides.replace(kit::Guides::default());
     }
 
+    /// Start the lines of `list`, a tree Up and Down step through.
+    pub fn new_keyed_tree(&self, list: KeyList) {
+        let guides = kit::Guides::keyed(move |press| keyed(list, press));
+        let slot = if list == KeyList::Commands { 1 } else { 0 };
+        self.state.key_rows.borrow_mut()[slot] = guides.clone();
+        self.guides.replace(guides);
+    }
+
     /// A row of the tree being built, with its lines.
     pub fn row<'r>(&self, label: impl Into<String>) -> kit::TreeRow<'r> {
         kit::tree_row(label).guides(&self.guides.borrow())
@@ -921,8 +968,8 @@ fn drag_preview<'a>(state: &State) -> Option<Element<'a, Message>> {
     };
     let chip = container(
         row![picture, text(title).size(ui_text::UI),]
-        .spacing(km::FORM_BUTTON_GAP)
-        .align_y(iced::Center),
+            .spacing(km::FORM_BUTTON_GAP)
+            .align_y(iced::Center),
     )
     .padding([km::line() * 2.0, km::CELL_PAD_X])
     .style(preview_style);

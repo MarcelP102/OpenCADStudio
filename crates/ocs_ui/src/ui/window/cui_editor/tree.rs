@@ -331,7 +331,7 @@ pub(super) fn owner<'a>(ctx: &Ctx<'a>, node: Node, key: &str) -> Option<&'a str>
 pub const TREE_ID: &str = "cui-tree";
 
 pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
-    ctx.new_tree();
+    ctx.new_keyed_tree(super::KeyList::Tree);
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
     group_rows(ctx, None, &mut rows);
     for partial in partial_files(ctx) {

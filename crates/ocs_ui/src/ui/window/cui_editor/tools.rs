@@ -411,9 +411,22 @@ pub fn group_title(group: &str) -> String {
     }
 }
 
+/// What a press on the Command List's row `entry` sends, as the row sends
+/// it: the toolboxes and commands pick, the rest has nothing to pick.
+fn entry_press(entry: &Entry) -> Option<Message> {
+    match entry {
+        Entry::Group(group, _) => Some(msg(Msg::PickTools(TreeTarget::FileGroup(
+            group.map(str::to_string),
+        )))),
+        Entry::Toolbox(name, _) => Some(msg(Msg::PickTools(TreeTarget::Toolbox(name.clone())))),
+        Entry::Command(command) => Some(msg(Msg::PickCommand(Some(command.id.clone())))),
+        Entry::ControlsHead(_) | Entry::Control(_) => None,
+    }
+}
+
 /// The Command List's rows: only the rows in view are built.
 pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
-    ctx.new_tree();
+    ctx.new_keyed_tree(super::KeyList::Commands);
     let state = ctx.state;
     let entries = entries(ctx);
     let (offset, view_h) = state.list_view;
@@ -456,7 +469,12 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
         },
     };
     // The rows off screen count for the lines of those on it.
-    let skip = |entry: &Entry| ctx.guides.borrow().skip(depth(entry), lit(entry));
+    // Only while the list has the arrow keys is what they press worked out.
+    let keyed = state.list_keys == Some(super::KeyList::Commands);
+    let skip = |entry: &Entry| {
+        let press = || keyed.then(|| entry_press(entry)).flatten();
+        ctx.guides.borrow().skip(depth(entry), lit(entry), press)
+    };
     entries[..first].iter().for_each(skip);
     for entry in &entries[first..last] {
         out.push(match entry {
@@ -501,6 +519,7 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                 .icon(super::tree::control_icon())
                 .active(ctx.active)
                 .on_press(msg(Msg::DragControl(*kind)))
+                .no_step()
                 .view(),
             Entry::Command(command) => {
                 let mut title = crate::ui::toolbars::button::title(&command.name);

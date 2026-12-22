@@ -206,10 +206,14 @@ impl OpenCADStudio {
             several = true;
         }
         if several {
-            vec![object_alias(first, true), object_alias(first, false)]
-        } else {
-            vec![object_alias(first, false)]
+            return vec![object_alias(first, true), object_alias(first, false)];
         }
+        let mut menus = vec![object_alias(first, false)];
+        // A composite surface is a surface with a menu of its own besides.
+        if crate::app::commands::composite_surface::selected_composite(&tab.scene).is_some() {
+            menus.push(object_alias("COMPOSITE_SURFACE", false));
+        }
+        menus
     }
 
     /// Alt+letter with the menu bar shown: that menu of the bar opens,

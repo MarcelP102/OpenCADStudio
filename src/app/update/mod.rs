@@ -1225,6 +1225,7 @@ impl OpenCADStudio {
             }
             (
                 kind @ (super::ModalKind::FindReplace
+                | super::ModalKind::Cui
                 | super::ModalKind::PluginManager
                 | super::ModalKind::PointGroup
                 | super::ModalKind::Spell

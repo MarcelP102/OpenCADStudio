@@ -34,6 +34,14 @@ pub enum MenuBarPosition {
     OwnRow,
 }
 
+/// The key that closes the active drawing, a key of the platform's rather
+/// than of the customization (`PLATFORM_BINDINGS`).
+pub const CLOSE_KEY: &str = if cfg!(target_os = "macos") {
+    "Cmd+W"
+} else {
+    "Ctrl+F4"
+};
+
 /// The menus in effect and the toolbars the generated Toolbars submenu
 /// lists. The app keeps it (in the ribbon) and makes a new one when the
 /// customization changes.
@@ -64,6 +72,9 @@ impl MenuSet {
             keys.entry(accelerator.command.to_ascii_lowercase())
                 .or_insert_with(|| accelerator.key.clone());
         }
+        // Close shows the platform's key unless the file gives it one.
+        keys.entry("close".to_string())
+            .or_insert_with(|| CLOSE_KEY.to_string());
         Self {
             menus: file.menus.clone(),
             toolbars: listable_toolbars(file),
@@ -1037,6 +1048,13 @@ impl<'a> From<Title<'a>> for Element<'a, Message> {
 
 #[cfg(test)]
 mod tests {
+    /// Close shows the platform's key, which no customization file gives.
+    #[test]
+    fn close_shows_the_platform_key() {
+        let set = super::MenuSet::default();
+        assert_eq!(set.key_of("close"), Some(super::CLOSE_KEY));
+    }
+
     /// Alt+letter goes by the letter each title's `&` marks, and in the
     /// open menu each row by its own marked letter, not its first.
     #[test]

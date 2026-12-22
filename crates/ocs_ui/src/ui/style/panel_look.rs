@@ -984,6 +984,24 @@ pub fn card_list<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Element<'a, M
     .into()
 }
 
+/// [`card_list`] that can be scrolled from outside, by `id`.
+pub fn card_list_id<'a, M: 'a>(
+    content: impl Into<Element<'a, M>>,
+    id: &'static str,
+) -> Element<'a, M> {
+    iced::widget::scrollable(container(content).padding(iced::Padding {
+        top: 4.0,
+        bottom: 4.0,
+        left: 6.0,
+        right: 12.0,
+    }))
+    .id(iced::widget::Id::new(id))
+    .direction(iced::widget::scrollable::Direction::Vertical(thin_bar()))
+    .style(scroll_style)
+    .height(Length::Fill)
+    .into()
+}
+
 /// The height of a heading with buttons over a card or a column.
 pub const HEAD_H: f32 = 28.0;
 

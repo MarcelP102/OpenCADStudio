@@ -27,6 +27,8 @@ pub struct TreeRow<'a> {
     on_right_press: Option<Message>,
     guides: Option<super::Guides>,
     more: Option<RowMore<'a>>,
+    /// Up and Down stop on the row (in a keyed tree).
+    steps: bool,
 }
 
 /// A row's menu: what a right-click on the row sends, and the ⋯ button
@@ -66,6 +68,7 @@ pub fn tree_row<'a>(label: impl Into<String>) -> TreeRow<'a> {
         on_right_press: None,
         guides: None,
         more: None,
+        steps: true,
     }
 }
 
@@ -140,6 +143,13 @@ impl<'a> TreeRow<'a> {
         self
     }
 
+    /// Up and Down pass over the row: a press on it does more than pick
+    /// (it starts a drag).
+    pub fn no_step(mut self) -> Self {
+        self.steps = false;
+        self
+    }
+
     /// Send `message` on a double-click; without one, a double-click on a
     /// row with a fold caret folds it.
     pub fn on_double_click(mut self, message: Message) -> Self {
@@ -170,7 +180,19 @@ impl<'a> TreeRow<'a> {
     }
 
     /// The row.
-    pub fn view(self) -> Element<'a, Message> {
+    pub fn view(mut self) -> Element<'a, Message> {
+        // The row's place among the tree's, and in a keyed tree a press
+        // that says it came from there.
+        let index = self.guides.as_ref().map(|guides| {
+            guides.add(
+                self.depth,
+                self.selected,
+                self.on_press.as_ref().filter(|_| self.steps),
+            )
+        });
+        if let Some(guides) = self.guides.as_ref() {
+            self.on_press = self.on_press.map(|press| guides.wrap(press));
+        }
         let (row_h, indent, caret_w) = if self.guides.is_some() {
             (km::TREE_ROW_H, km::TREE_INDENT, km::TREE_CARET_W)
         } else {
@@ -264,7 +286,7 @@ impl<'a> TreeRow<'a> {
             super::tree_frame::RowFrame {
                 children,
                 on_more: self.more.map(|more| more.on_press),
-                index: guides.add(self.depth, selected),
+                index: index.unwrap_or_default(),
                 guides,
                 depth: self.depth,
                 selected,

@@ -679,9 +679,10 @@ pub(super) fn layer_combo_face<'a>(
     let ll = info.map(|l| l.locked).unwrap_or(false);
 
     // Each state icon and the swatch sit in a cell as wide as the layer
-    // list's buttons, so the closed combo's columns line up with the list's
-    // (#5080).
-    let cell = |icon: Element<'a, Message>| container(icon).padding([0, 4]);
+    // list's buttons, side by side as there, so the closed combo's columns
+    // line up with the list's (#5080): the box's padding stands for the
+    // list's room before its first button.
+    let cell = |icon: Element<'a, Message>| container(icon).padding(Padding::ZERO.right(8.0));
     let vis_icon = cell(icons::tool(icons::layer_visible(lv), SMALL_ICON));
     let freeze_icon = cell(icons::tool(icons::layer_freeze(lf), SMALL_ICON));
     let lock_icon = cell(icons::tool(icons::layer_lock(ll), SMALL_ICON));
@@ -700,7 +701,7 @@ pub(super) fn layer_combo_face<'a>(
             .height(12))
         .center(Length::Fixed(SMALL_ICON)),
     )
-    .padding(0)
+    .padding(Padding::ZERO.right(8.0))
     .on_press(Message::Panels(PanelsMsg::ToggleRibbonDropdown(format!(
         "LAYER_COLOR:{id}"
     ))))
@@ -718,12 +719,9 @@ pub(super) fn layer_combo_face<'a>(
     };
 
     let combo_btn = list_box(
-        vec![
-            vis_icon.into(),
-            freeze_icon.into(),
-            lock_icon.into(),
-            swatch.into(),
-        ],
+        vec![row![vis_icon, freeze_icon, lock_icon, swatch]
+            .align_y(iced::Center)
+            .into()],
         label,
         is_open,
         width,
