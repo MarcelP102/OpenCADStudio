@@ -874,32 +874,83 @@ pub fn search_row<'a, M: Clone + 'a>(
     .into()
 }
 
-/// A well that scrolls its content both ways inside it, high enough for
-/// content `content_h` high: the Customize preview, which never moves the
-/// page.
-pub fn preview_well<'a, M: 'a>(
+/// A preview that stands free on the window: no box, as high as its
+/// content (`content_h`) and the room under it for a shadow, scrolling
+/// sideways (Shift and the wheel) without a bar, faded out at its right
+/// edge into `background`. `left` is the room left of the content, for its
+/// shadow.
+pub fn preview_free<'a, M: 'a>(
     content: impl Into<Element<'a, M>>,
     content_h: f32,
+    left: f32,
+    shadow_room: f32,
+    fade_w: f32,
+    background: Color,
 ) -> Element<'a, M> {
-    // The scroll bar along the bottom lies in the content's padding.
-    const CONTENT_PAD: f32 = 10.0;
-    const WELL_PAD: f32 = 4.0;
-    let bar = thin_bar();
-    container(
-        iced::widget::scrollable(container(content).padding(CONTENT_PAD))
-            .direction(iced::widget::scrollable::Direction::Both {
-                vertical: bar,
-                horizontal: bar,
-            })
-            .style(scroll_style)
-            .width(Length::Fill)
-            .height(Length::Fill),
-    )
-    .padding(WELL_PAD)
+    let hidden = iced::widget::scrollable::Scrollbar::new()
+        .width(0)
+        .scroller_width(0);
+    let strip = iced::widget::scrollable(container(content).padding(iced::Padding {
+        left,
+        right: fade_w,
+        bottom: shadow_room,
+        top: shadow_room / 3.0,
+    }))
+    .direction(iced::widget::scrollable::Direction::Horizontal(hidden))
     .width(Length::Fill)
-    .height(Length::Fixed(content_h + 2.0 * (CONTENT_PAD + WELL_PAD)))
-    .style(well_style)
-    .into()
+    .height(Length::Fixed(content_h + shadow_room * 4.0 / 3.0));
+    let fade = iced::gradient::Linear::new(iced::Radians(std::f32::consts::FRAC_PI_2))
+        .add_stop(0.0, Color { a: 0.0, ..background })
+        .add_stop(1.0, background);
+    let fade = container(
+        container(Space::new())
+            .width(Length::Fixed(fade_w))
+            .height(Length::Fill)
+            .style(move |_: &Theme| fill_with(Background::Gradient(fade.into()))),
+    )
+    .align_right(Length::Fill);
+    iced::widget::stack![strip, fade].into()
+}
+
+/// A container style of just `background`.
+fn fill_with(background: Background) -> container::Style {
+    container::Style {
+        background: Some(background),
+        ..Default::default()
+    }
+}
+
+/// A thin line down between two columns (of a surface, a card).
+pub fn vertical_rule<'a, M: 'a>() -> Element<'a, M> {
+    container(Space::new().width(1).height(Length::Fill))
+        .style(|_: &Theme| fill(DIVIDER()))
+        .into()
+}
+
+/// A thin line across, edge to edge.
+pub fn rule<'a, M: 'a>() -> Element<'a, M> {
+    container(Space::new().height(1))
+        .width(Length::Fill)
+        .style(|_: &Theme| fill(DIVIDER()))
+        .into()
+}
+
+/// [`search`] that sends `submit` on Enter.
+pub fn search_submit<'a, M: Clone + 'a>(
+    placeholder: &str,
+    value: &str,
+    on: impl Fn(String) -> M + 'a,
+    submit: M,
+) -> Element<'a, M> {
+    search_around(
+        text_input(placeholder, value)
+            .on_input(on)
+            .on_submit(submit)
+            .size(13)
+            .padding(SEARCH_PADDING)
+            .style(input_style)
+            .into(),
+    )
 }
 
 /// Rows that scroll inside a [`page_card`], the bar in its own lane.
@@ -1455,6 +1506,17 @@ pub fn setting<'a, M: 'a>(
     desc: Option<String>,
     control: Element<'a, M>,
 ) -> Element<'a, M> {
+    setting_at(name, sysvar, desc, control, 16.0)
+}
+
+/// [`setting`] with `pad_x` either side (none in a flat section).
+pub fn setting_at<'a, M: 'a>(
+    name: impl IntoFragment<'a>,
+    sysvar: Option<String>,
+    desc: Option<String>,
+    control: Element<'a, M>,
+    pad_x: f32,
+) -> Element<'a, M> {
     let mut title = row![text(name).size(13)]
         .spacing(8)
         .align_y(Alignment::Center);
@@ -1468,7 +1530,7 @@ pub fn setting<'a, M: 'a>(
     row![left, control]
         .spacing(24)
         .align_y(Alignment::Center)
-        .padding([10, 16])
+        .padding(iced::Padding::from([10.0, pad_x]))
         .into()
 }
 

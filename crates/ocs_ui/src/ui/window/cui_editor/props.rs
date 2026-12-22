@@ -98,10 +98,10 @@ pub(super) fn prop_check<'a>(label: String, on: bool, toggle: Option<Message>) -
     Prop::Row(Setting::new(label, switch))
 }
 
-/// The parts as cards, one per heading, the first heading and box level
-/// with the columns beside them; rows before any heading go in a card of
-/// their own without one.
-fn cards<'a>(parts: Vec<Prop<'a>>) -> Element<'a, Message> {
+/// The parts as flat sections, one per heading, the first heading level
+/// with the columns beside it; rows before any heading go first, without
+/// one.
+fn sections<'a>(parts: Vec<Prop<'a>>) -> Element<'a, Message> {
     let mut out: Vec<Element<'a, Message>> = Vec::new();
     let mut title: Option<(String, Option<Element<'a, Message>>)> = None;
     let mut rows: Vec<Setting<'a>> = Vec::new();
@@ -109,9 +109,9 @@ fn cards<'a>(parts: Vec<Prop<'a>>) -> Element<'a, Message> {
                  rows: Vec<Setting<'a>>,
                  out: &mut Vec<Element<'a, Message>>| {
         match title {
-            Some((heading, tag)) => out.push(ss::card_tagged(heading, tag, rows)),
+            Some((heading, tag)) => out.push(ss::section_tagged(heading, tag, rows)),
             None if rows.is_empty() => {}
-            None => out.push(ss::card_tagged(String::new(), None, rows)),
+            None => out.push(ss::section_tagged(String::new(), None, rows)),
         }
     };
     for part in parts {
@@ -125,8 +125,7 @@ fn cards<'a>(parts: Vec<Prop<'a>>) -> Element<'a, Message> {
     }
     flush(title, rows, &mut out);
     iced::widget::Column::with_children(out)
-        // With the headings' height, the 22 px Options has between cards.
-        .spacing(12)
+        .spacing(22)
         .width(Length::Fill)
         .into()
 }
@@ -453,12 +452,12 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     // is picked.
     if let Some(id) = &state.command_pick {
         parts.extend(command_props(ctx, id, &instant_field));
-        return cards(parts);
+        return sections(parts);
     }
     // So does a file or toolbox picked there.
     if let Some(target) = &state.tools_pick {
         parts.extend(tools_props(ctx, target));
-        return cards(parts);
+        return sections(parts);
     }
     match state.node {
         // Pages of rows of their own, without a tree.
@@ -510,7 +509,7 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
         },
         Node::Workspaces => parts.extend(super::workspaces::props(ctx)),
     }
-    cards(parts)
+    sections(parts)
 }
 
 /// A file's or a toolbox's properties, picked in the Command List.

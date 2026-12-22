@@ -276,8 +276,14 @@ mod tests {
 /// widths (the properties take the rest).
 pub const CUI_TREE_W: f32 = 290.0;
 pub const CUI_LIST_W: f32 = 270.0;
-/// The gap between the Customize window's columns.
-pub const CUI_COLUMN_GAP: f32 = 16.0;
+/// The room inside each column of the Customize window's surface: left
+/// and top, right and bottom.
+pub const CUI_COLUMN_PAD: [f32; 2] = [8.0, 6.0];
+/// The Customize preview: the gap between ribbon panels, the room round
+/// it for their shadow, and how wide it fades out at the window's edge.
+pub const CUI_PREVIEW_GAP: f32 = 6.0;
+pub const CUI_SHADOW_ROOM: f32 = 12.0;
+pub const CUI_FADE_W: f32 = 72.0;
 
 /// A row of a tree with indent guides: its height and corners, the indent
 /// per level and the width of a fold caret's cell.

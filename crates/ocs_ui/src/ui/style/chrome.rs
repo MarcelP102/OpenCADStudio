@@ -117,6 +117,19 @@ pub fn warning(theme: &Theme) -> Color {
     theme.palette().warning.base.color
 }
 
+/// The soft shadow under something that stands free over the page (the
+/// Customize window's ribbon panels): stronger in a dark theme.
+pub fn shadow(theme: &Theme) -> iced::Shadow {
+    iced::Shadow {
+        color: Color {
+            a: if is_dark(theme) { 0.35 } else { 0.12 },
+            ..Color::BLACK
+        },
+        offset: iced::Vector::new(0.0, 6.0),
+        blur_radius: 18.0,
+    }
+}
+
 /// Whether the theme is a dark one (light text on a dark background).
 pub fn is_dark(theme: &Theme) -> bool {
     let c = theme.palette().background.base.color;

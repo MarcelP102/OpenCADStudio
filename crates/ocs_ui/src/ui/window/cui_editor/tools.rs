@@ -222,14 +222,14 @@ fn new_tool_box(ctx: &Ctx<'_>) -> Option<String> {
     })
 }
 
-/// The search at the top of the Command List's box: it filters the list;
-/// Enter goes to the next match.
+/// The search at the top of the Command List: it filters the list; Enter
+/// goes to the next match.
 pub fn search<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
-    crate::ui::style::panel_look::search_row(
+    crate::ui::style::panel_look::search_submit(
         &crate::tr!("cui", "search"),
         &ctx.state.search,
         |s| msg(Msg::Search(s)),
-        Some(msg(Msg::FindNext(true))),
+        msg(Msg::FindNext(true)),
     )
 }
 

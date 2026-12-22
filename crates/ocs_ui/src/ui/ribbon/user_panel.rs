@@ -866,13 +866,33 @@ impl Ribbon {
     }
 
     /// Panel `def` as the Customize window previews it, drawn as the ribbon
-    /// draws it, its slide-out closed; nothing in it runs.
-    pub fn user_panel_preview<'a>(&'a self, def: &RibbonPanelDef) -> Element<'a, Message> {
+    /// draws it, its slide-out open when `slide_open` (and it has one);
+    /// standing free, with a shadow. Nothing in it runs.
+    pub fn user_panel_preview<'a>(
+        &'a self,
+        def: &RibbonPanelDef,
+        slide_open: bool,
+    ) -> Element<'a, Message> {
         let built = self.build_user_panel(def, "preview", "preview");
         let style_ctx = self.style_context();
         let ctx = self.render_ctx(self.toggle_state(false), &style_ctx, false);
         let key = format!("preview/{}", def.alias);
-        let panel = self.user_group(&built, &key, false, Strip::Titled, SlideLook::Closed, &ctx);
+        let anchor = format!("upreview:{}", def.alias);
+        let panel: Element<'a, Message> = if !slide_open || built.slide.is_empty() {
+            self.user_group(&built, &key, false, Strip::Titled, SlideLook::Closed, &ctx)
+        } else {
+            // Open: the tools, then the slide-out over the title strip, as
+            // wide as the panel was last drawn.
+            let width = recent_bounds(&anchor).map_or(200.0, |b| b.width);
+            column![
+                PosReport::owned(
+                    anchor,
+                    self.user_group(&built, &key, false, Strip::Bare, SlideLook::Open, &ctx)
+                ),
+                self.user_slide_frame(&built, width, false),
+            ]
+            .into()
+        };
         // On the ribbon's tool area: its background, the dividers left and
         // right of a panel, the line under the tab row above it and the one
         // under the area.
@@ -885,6 +905,7 @@ impl Ribbon {
                     width: crate::ui::icons::hairline(),
                     radius: 0.0.into(),
                 },
+                shadow: chrome::shadow(theme),
                 ..Default::default()
             });
         crate::ui::kit::inert(panel)

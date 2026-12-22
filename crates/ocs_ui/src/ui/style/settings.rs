@@ -258,6 +258,12 @@ pub fn row_button<'a>(
 
 /// One row of a card.
 pub fn setting_row<'a>(setting: Setting<'a>) -> Element<'a, Message> {
+    setting_row_at(setting, 16.0)
+}
+
+/// [`setting_row`] with `pad_x` either side.
+fn setting_row_at<'a>(setting: Setting<'a>, pad_x: f32) -> Element<'a, Message> {
+    let pad = iced::Padding::from([10.0, pad_x]);
     let Setting {
         label,
         sysvar,
@@ -270,12 +276,14 @@ pub fn setting_row<'a>(setting: Setting<'a>) -> Element<'a, Message> {
             strip_sysvar(&label, sysvar),
             desc.map(|d| strip_sysvar(&d, sysvar)),
             control,
+            pad,
         ),
-        Kind::Control(control) => pl::setting(
+        Kind::Control(control) => pl::setting_at(
             strip_sysvar(&label, sysvar),
             sysvar.map(str::to_string),
             desc.map(|d| strip_sysvar(&d, sysvar)),
             control,
+            pad_x,
         ),
         Kind::Note => container(
             text(desc.unwrap_or_default())
@@ -283,12 +291,9 @@ pub fn setting_row<'a>(setting: Setting<'a>) -> Element<'a, Message> {
                 .color(pl::MUTED())
                 .width(Length::Fill),
         )
-        .padding([10, 16])
+        .padding(pad)
         .into(),
-        Kind::Block(content) => container(content)
-            .padding([10, 16])
-            .width(Length::Fill)
-            .into(),
+        Kind::Block(content) => container(content).padding(pad).width(Length::Fill).into(),
     }
 }
 
@@ -298,6 +303,7 @@ fn changed_setting<'a>(
     label: String,
     desc: Option<String>,
     control: Element<'a, Message>,
+    pad: iced::Padding,
 ) -> Element<'a, Message> {
     let dot = container(Space::new().width(6).height(6)).style(|_: &Theme| container::Style {
         background: Some(iced::Background::Color(pl::ACCENT())),
@@ -317,7 +323,7 @@ fn changed_setting<'a>(
     row![left, control]
         .spacing(24)
         .align_y(Alignment::Center)
-        .padding([10, 16])
+        .padding(pad)
         .into()
 }
 
@@ -357,6 +363,37 @@ pub fn card_tagged<'a>(
         head = head.push(tag);
     }
     headed_card(container(head).center_y(Length::Fixed(pl::HEAD_H)), rows)
+}
+
+/// A section of a surface: its heading as high as the columns' beside it
+/// ([`pl::HEAD_H`]) with a `tag` after it, a line, then the rows with lines
+/// between them, without a box (the Customize properties). Without a
+/// heading only the rows.
+pub fn section_tagged<'a>(
+    heading: String,
+    tag: Option<Element<'a, Message>>,
+    rows: Vec<Setting<'a>>,
+) -> Element<'a, Message> {
+    let mut out = column![];
+    if !heading.is_empty() || tag.is_some() {
+        let mut head = row![text(heading).size(13).color(pl::MUTED())]
+            .spacing(10)
+            .align_y(Alignment::Center);
+        if let Some(tag) = tag {
+            head = head.push(tag);
+        }
+        out = out
+            .push(container(head).center_y(Length::Fixed(pl::HEAD_H)))
+            .push(pl::rule());
+    }
+    let count = rows.len();
+    for (index, setting) in rows.into_iter().enumerate() {
+        out = out.push(setting_row_at(setting, 0.0));
+        if index + 1 < count {
+            out = out.push(pl::rule());
+        }
+    }
+    out.width(Length::Fill).into()
 }
 
 /// The box of a card under its `head`.

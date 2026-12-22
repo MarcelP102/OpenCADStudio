@@ -892,9 +892,10 @@ fn picked_panel<'a>(ctx: &Ctx<'a>) -> Option<&'a RibbonPanelDef> {
 }
 
 /// The preview of the picked row, as the ribbon draws it: a panel or a
-/// part of one shows that panel with its slide-out open; a tab, or a
-/// panel picked on a tab, shows the whole tab, its panels in a row.
-pub fn preview<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
+/// part of one shows that panel with its slide-out open (and says so: it
+/// drops over what is below); a tab, or a panel picked on a tab, shows the
+/// whole tab, its panels in a row.
+pub fn preview<'a>(ctx: &Ctx<'a>) -> Option<(Element<'a, Message>, bool)> {
     let ribbon = ctx.ribbon?;
     let tab = match ctx.state.ribbon_pick.as_ref()? {
         TreeTarget::RibbonTab(alias) | TreeTarget::RibbonTabPanel(alias, _) => {
@@ -903,9 +904,11 @@ pub fn preview<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
         _ => None,
     };
     if let Some(tab) = tab {
-        return Some(tab_preview(ctx, ribbon, tab));
+        return Some((tab_preview(ctx, ribbon, tab), false));
     }
-    Some(ribbon.user_panel_preview(picked_panel(ctx)?))
+    let panel = picked_panel(ctx)?;
+    let open = panel.slideout_from.is_some();
+    Some((ribbon.user_panel_preview(panel, open), open))
 }
 
 /// Tab `tab` as the ribbon draws it: each of its panels of the working
@@ -919,9 +922,10 @@ fn tab_preview<'a>(
         .panels
         .iter()
         .filter_map(|alias| ctx.cui.ribbon_panel(alias))
-        .map(|panel| ribbon.user_panel_preview(panel))
+        .map(|panel| ribbon.user_panel_preview(panel, false))
         .collect();
     iced::widget::Row::with_children(panels)
+        .spacing(crate::ui::style::kit_metrics::CUI_PREVIEW_GAP)
         .align_y(iced::Alignment::Start)
         .into()
 }

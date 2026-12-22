@@ -50,19 +50,22 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
     } else {
         rail(&ctx, tab)
     };
+    // The page's room either side; the preview alone runs on to the
+    // window's right edge.
+    let margin = if narrow { 16.0 } else { 28.0 };
     let content = match page(&ctx) {
         // The keys and the aliases: a card of rows in place of the columns.
-        Some(page) => page,
-        None => columns(&ctx, narrow),
+        Some(page) => container(page).padding([0.0, margin]).into(),
+        None => columns(&ctx, narrow, margin),
     };
+    let header = container(pl::page_header(tab.label(), tab.hint())).padding([0.0, margin]);
     let pane = column![
-        column![pl::page_header(tab.label(), tab.hint()), content]
+        column![header, content]
             .spacing(18)
             .padding(iced::Padding {
                 top: 18.0,
                 bottom: 8.0,
-                left: if narrow { 16.0 } else { 28.0 },
-                right: if narrow { 16.0 } else { 28.0 },
+                ..Default::default()
             })
             .height(Length::Fill),
         footer(&ctx, narrow),
@@ -245,9 +248,11 @@ fn page<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
     Some(container(page).height(Length::Fill).into())
 }
 
-/// The preview on top, on the pages with one, then the tree, the
-/// properties and the Command List side by side (stacked when narrow).
-fn columns<'a>(ctx: &Ctx<'a>, narrow: bool) -> Element<'a, Message> {
+/// The preview on top, on the pages with one, standing free; under it one
+/// surface with the tree, the properties and the Command List side by side
+/// (stacked when narrow), split by thin lines. `margin` is the room either
+/// side of the page.
+fn columns<'a>(ctx: &Ctx<'a>, narrow: bool, margin: f32) -> Element<'a, Message> {
     let list_h = if narrow {
         Length::Fixed(NARROW_LIST_H)
     } else {
@@ -255,18 +260,16 @@ fn columns<'a>(ctx: &Ctx<'a>, narrow: bool) -> Element<'a, Message> {
     };
     let tree = column![
         tree_head(ctx),
-        well(
-            scrollable(tree::view(ctx))
-                .id(iced::widget::Id::new(tree::TREE_ID))
-                .direction(scrollable::Direction::Vertical(pl::thin_bar()))
-                .style(pl::scroll_style)
-                .height(Length::Fill),
-        ),
+        scrollable(tree::view(ctx))
+            .id(iced::widget::Id::new(tree::TREE_ID))
+            .direction(scrollable::Direction::Vertical(pl::thin_bar()))
+            .style(pl::scroll_style)
+            .height(Length::Fill),
     ]
     .spacing(8)
     .height(list_h);
-    // The Command List's search stays put at the top of its box; its rows
-    // scroll, and only those in view are built (see `tools::list`).
+    // The Command List's search stays put at its top; its rows scroll, and
+    // only those in view are built (see `tools::list`).
     let rows = scrollable(tools::list(ctx))
         .id(iced::widget::Id::new(tools::LIST_ID))
         .on_scroll(|viewport| {
@@ -278,49 +281,75 @@ fn columns<'a>(ctx: &Ctx<'a>, narrow: bool) -> Element<'a, Message> {
         .direction(scrollable::Direction::Vertical(pl::thin_bar()))
         .style(pl::scroll_style)
         .height(Length::Fill);
-    let list = column![tools::head(ctx), well(column![tools::search(ctx), rows]),]
-        .spacing(8)
-        .height(list_h);
-    let preview = preview(ctx);
+    let list = column![
+        tools::head(ctx),
+        column![tools::search(ctx), rows].spacing(6)
+    ]
+    .spacing(8)
+    .height(list_h);
+    let [pad, pad_end] = km::CUI_COLUMN_PAD;
+    let column_box = |content: Element<'a, Message>| {
+        container(content).padding(iced::Padding {
+            top: pad,
+            left: pad,
+            right: pad_end,
+            bottom: pad_end,
+        })
+    };
+    let preview = preview(ctx, margin);
     if narrow {
-        let stacked = column![tree, props::view(ctx), list].spacing(km::CUI_COLUMN_GAP);
+        let surface = container(column![
+            column_box(tree.into()),
+            pl::rule(),
+            column_box(props::view(ctx)),
+            pl::rule(),
+            column_box(list.into()),
+        ])
+        .style(pl::card_style);
+        let stacked = container(surface).padding([0.0, margin]);
         let stacked = match preview {
-            Some(preview) => column![preview, stacked].spacing(km::CUI_COLUMN_GAP),
+            Some((preview, _)) => column![preview, stacked],
             None => column![stacked],
         };
-        return scrollable(container(stacked).padding(iced::Padding {
-            right: 12.0,
-            ..Default::default()
-        }))
-        .direction(scrollable::Direction::Vertical(pl::thin_bar()))
-        .style(pl::scroll_style)
-        .height(Length::Fill)
-        .into();
+        return scrollable(stacked)
+            .direction(scrollable::Direction::Vertical(pl::thin_bar()))
+            .style(pl::scroll_style)
+            .height(Length::Fill)
+            .into();
     }
-    // The scroll bar runs in the gap to the Command List, so both gaps are
-    // as wide.
+    // The scroll bar runs in the column's right room.
     let props = scrollable(container(props::view(ctx)).padding(iced::Padding {
-        right: km::CUI_COLUMN_GAP,
-        bottom: 12.0,
+        right: 10.0,
+        bottom: 6.0,
         ..Default::default()
     }))
     .direction(scrollable::Direction::Vertical(pl::thin_bar()))
     .style(pl::scroll_style)
     .width(Length::Fill)
     .height(Length::Fill);
-    let three = row![
-        container(tree).width(Length::Fixed(km::CUI_TREE_W)),
-        Space::new().width(km::CUI_COLUMN_GAP),
-        props,
-        container(list).width(Length::Fixed(km::CUI_LIST_W)),
-    ]
+    let surface = container(
+        row![
+            column_box(tree.into()).width(Length::Fixed(km::CUI_TREE_W)),
+            pl::vertical_rule(),
+            column_box(props.into()).width(Length::Fill),
+            pl::vertical_rule(),
+            column_box(list.into()).width(Length::Fixed(km::CUI_LIST_W)),
+        ]
+        .height(Length::Fill),
+    )
+    .style(pl::card_style)
+    .width(Length::Fill)
     .height(Length::Fill);
+    let surface = container(surface).padding([0.0, margin]);
     match preview {
-        Some(preview) => column![preview, three]
-            .spacing(km::CUI_COLUMN_GAP)
-            .height(Length::Fill)
-            .into(),
-        None => three.into(),
+        // The preview over the surface: an open slide-out drops over the
+        // columns' tops; elsewhere the preview lets the pointer through.
+        Some((preview, reserved)) => iced::widget::stack![
+            column![Space::new().height(reserved), surface].height(Length::Fill),
+            preview,
+        ]
+        .into(),
+        None => surface.into(),
     }
 }
 
@@ -363,11 +392,13 @@ fn tree_head<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     .into()
 }
 
-/// The preview box of the page: the picked toolbar, the picked ribbon tab
-/// or panel, or the Quick Access Toolbar, as the app draws them, in a box
-/// as high as one of them that scrolls inside (picking a row never moves the
-/// page). The pages without one get none.
-fn preview<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
+/// The preview of the page: the picked toolbar, the picked ribbon tab or
+/// panel, or the Quick Access Toolbar, as the app draws them, standing free
+/// from `margin` on, in a row as high as one of them that scrolls sideways
+/// (picking a row never moves the page), and the height it takes above
+/// the columns. A panel with its slide-out open drops over them. The pages
+/// without one get none.
+fn preview<'a>(ctx: &Ctx<'a>, margin: f32) -> Option<(Element<'a, Message>, f32)> {
     let faint =
         |words: String| -> Element<'a, Message> { text(words).size(13).color(pl::FAINT()).into() };
     let size = ctx
@@ -375,6 +406,7 @@ fn preview<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
         .as_ref()
         .map(|look| look.size)
         .unwrap_or_default();
+    let mut open = false;
     let (content, height) = match ctx.state.node {
         Node::Toolbars => (
             ctx.state
@@ -386,8 +418,13 @@ fn preview<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
             tm::button(size) + 2.0 * tm::FLOAT_BORDER,
         ),
         Node::RibbonTabs | Node::RibbonPanels => (
-            super::ribbon::preview(ctx)
-                .unwrap_or_else(|| faint(crate::tr!("cui", "preview-pick-ribbon"))),
+            match super::ribbon::preview(ctx) {
+                Some((panels, slide_open)) => {
+                    open = slide_open;
+                    panels
+                }
+                None => faint(crate::tr!("cui", "preview-pick-ribbon")),
+            },
             // A panel with its title, and the lines round it.
             rm::TOOL_AREA_H + 2.0 * crate::ui::icons::hairline(),
         ),
@@ -406,17 +443,19 @@ fn preview<'a>(ctx: &Ctx<'a>) -> Option<Element<'a, Message>> {
         }
         _ => return None,
     };
-    Some(pl::preview_well(content, height))
-}
-
-/// A framed, inset area filling its column: a tree, a list.
-fn well<'a>(content: impl Into<Element<'a, Message>>) -> Element<'a, Message> {
-    container(content)
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(4)
-        .style(pl::well_style)
-        .into()
+    let room = km::CUI_SHADOW_ROOM;
+    let reserved = height + room * 4.0 / 3.0;
+    if open {
+        // Not clipped to its row, and taking the presses it covers.
+        let layer = container(iced::widget::opaque(content)).padding(iced::Padding {
+            top: room / 3.0,
+            left: margin,
+            ..Default::default()
+        });
+        return Some((layer.into(), reserved));
+    }
+    let free = pl::preview_free(content, height, margin, room, km::CUI_FADE_W, pl::WINDOW());
+    Some((free, reserved))
 }
 
 /// The Customization files menu at the rail's foot: load the main file or
