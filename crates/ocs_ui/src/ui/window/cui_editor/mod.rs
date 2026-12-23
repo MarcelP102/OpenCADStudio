@@ -499,6 +499,9 @@ pub struct State {
     pub menu_at: Option<iced::Point>,
     /// It opened from the row's ⋯ button: `menu_at` is its top right corner.
     pub menu_below: bool,
+    /// The Customization files button's top left corner in the window, as
+    /// its last press showed it: the files menu opens above it.
+    pub files_at: Option<iced::Point>,
     /// The window's size, for keeping the menu inside it.
     pub area: iced::Size,
     /// The open dialog.
@@ -652,6 +655,9 @@ pub enum Msg {
     AddMenu,
     /// Where the last press was, and the window's size.
     PressAt(iced::Point, iced::Size),
+    /// A press on the Customization files button, this far into it (after
+    /// the window's [`Msg::PressAt`] for the same press).
+    FilesAt(iced::Point),
     MenuClose,
     /// Open a dialog, or close the one open.
     Dialog(Option<Dialog>),

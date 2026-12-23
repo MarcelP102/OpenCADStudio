@@ -509,12 +509,19 @@ impl OpenCADStudio {
                     | Msg::TreeMenu(_)
                     | Msg::MoreMenu(..)
                     | Msg::PressAt(..)
+                    | Msg::FilesAt(_)
                     | Msg::DragMove(_)
                     | Msg::ListScroll(..)
                     | Msg::PreviewScroll(_)
             ) {
                 state.add_menu = false;
                 state.tree_menu = None;
+            }
+            // A row of the files menu picked closes it too.
+            if state.list == Some("file")
+                && !matches!(msg, Msg::List(_) | Msg::PressAt(..) | Msg::FilesAt(_))
+            {
+                state.list = None;
             }
             // A click let go on the row it pressed is no drop: the row
             // keeps the keys its press gave its list.
@@ -968,6 +975,11 @@ impl OpenCADStudio {
                 state.area = area;
                 state.tree_menu = None;
                 state.add_menu = false;
+            }
+            Msg::FilesAt(inside) => {
+                state.files_at = state
+                    .menu_at
+                    .map(|at| at - iced::Vector::new(inside.x, inside.y));
             }
             Msg::AddMenu => {
                 state.tree_menu = None;
@@ -2088,6 +2100,7 @@ fn keeps_list_keys(msg: &Msg) -> bool {
             | Msg::PreviewScroll(_)
             | Msg::PreviewWheel(_)
             | Msg::PressAt(..)
+            | Msg::FilesAt(_)
             | Msg::TreeMenu(_)
             | Msg::MoreMenu(..)
             | Msg::AddMenu

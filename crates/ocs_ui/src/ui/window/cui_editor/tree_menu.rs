@@ -307,49 +307,17 @@ pub fn actions(ctx: &Ctx<'_>) -> Actions {
 /// append and insert rows, a separator among them), or what the page adds
 /// when that menu adds nothing.
 pub fn add_items(ctx: &Ctx<'_>) -> Vec<Item> {
-    const ADDS: &[&str] = &[
-        "add-panel",
-        "insert-panel",
-        "new-panel",
-        "new-tab",
-        "new-row",
-        "new-sub-panel",
-        "insert-row",
-        "append-command",
-        "append-context-menu",
-        "append-control",
-        "append-flyout",
-        "append-item",
-        "append-menu",
-        "append-separator",
-        "append-split",
-        "append-submenu",
-        "append-toggle",
-        "append-tool",
-        "append-toolbar",
-        "append-toolbox",
-        "insert-control",
-        "insert-flyout",
-        "insert-item",
-        "insert-separator",
-        "insert-submenu",
-        "insert-tool",
-        "ws-append-menu",
-        "ws-append-separator",
-        "ws-append-tab",
-        "ws-append-tool",
-        "ws-append-toolbar",
-        "ws-append-workspace",
-        "ws-insert-copy",
-        "ws-insert-menu",
-        "ws-insert-separator",
-        "ws-insert-tab",
-        "ws-insert-tool",
-        "ws-insert-toolbar",
-        "ws-insert-workspace",
-    ];
-    let adds: Vec<String> = ADDS
+    // `new-partial` makes a file, not a part of one.
+    let is_add = |key: &&&str| {
+        let key = key.strip_prefix("ws-").unwrap_or(key);
+        key != "new-partial"
+            && ["add-", "append-", "insert-", "new-"]
+                .iter()
+                .any(|start| key.starts_with(start))
+    };
+    let adds: Vec<String> = ROW_KEYS
         .iter()
+        .filter(is_add)
         .map(|key| crate::i18n::loader().get_attr("cui", key))
         .collect();
     // A label without the "…" of a row that opens a dialog.
@@ -419,4 +387,143 @@ fn add_action(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<(String, Message)> {
         ),
         Node::Keyboard | Node::Aliases => return None,
     })
+}
+
+/// The icon of a menu row labelled by `cui` key `key`: a plus on what adds,
+/// arrows on the moves, a bin or a minus on what deletes or removes; none
+/// where no icon says it plainly.
+pub(super) fn icon_of(key: &str) -> Option<&'static [u8]> {
+    use crate::ui::style::panel_look::art;
+    Some(match key {
+        "move-up" => art::UP,
+        "move-down" => art::DOWN,
+        "copy" | "duplicate" | "ws-insert-copy" => art::COPY,
+        "revert" | "restore-main" => art::ROTATE,
+        "load-main" | "load-partial" => art::FOLDER,
+        "new-partial" => art::FILE,
+        "save-main-as" => art::SAVE,
+        "import-workspaces" => art::DOWNLOAD,
+        "show-file" => art::EXTERNAL,
+        "edit-panel" => art::EDIT,
+        "add-panel" | "insert-panel" => art::PANELS,
+        "delete" | "ws-delete" | "ws-delete-tool" => art::TRASH,
+        "remove" | "ws-remove" | "remove-from-state" => art::MINUS,
+        _ if ["new-", "append-", "insert-", "ws-append-", "ws-insert-"]
+            .iter()
+            .any(|head| key.starts_with(head)) =>
+        {
+            art::PLUS
+        }
+        _ => return None,
+    })
+}
+
+/// Whether the row of `cui` key `key` destroys something.
+fn is_danger(key: &str) -> bool {
+    matches!(
+        key,
+        "delete" | "ws-delete" | "ws-delete-tool" | "remove" | "ws-remove" | "remove-from-state"
+    )
+}
+
+/// Every `cui` key a tree menu row is labelled by, for [`decorate`].
+const ROW_KEYS: &[&str] = &[
+    "add-panel",
+    "append-command",
+    "append-context-menu",
+    "append-control",
+    "append-flyout",
+    "append-item",
+    "append-menu",
+    "append-separator",
+    "append-split",
+    "append-submenu",
+    "append-toggle",
+    "append-tool",
+    "append-toolbar",
+    "append-toolbox",
+    "copy",
+    "delete",
+    "duplicate",
+    "edit-panel",
+    "insert-control",
+    "insert-flyout",
+    "insert-item",
+    "insert-panel",
+    "insert-row",
+    "insert-separator",
+    "insert-submenu",
+    "insert-tool",
+    "load-partial",
+    "move-down",
+    "move-up",
+    "new-panel",
+    "new-partial",
+    "new-row",
+    "new-sub-panel",
+    "new-tab",
+    "remove",
+    "remove-from-state",
+    "revert",
+    "ws-append-menu",
+    "ws-append-separator",
+    "ws-append-tab",
+    "ws-append-tool",
+    "ws-append-toolbar",
+    "ws-append-workspace",
+    "ws-delete",
+    "ws-delete-tool",
+    "ws-insert-copy",
+    "ws-insert-menu",
+    "ws-insert-separator",
+    "ws-insert-tab",
+    "ws-insert-tool",
+    "ws-insert-toolbar",
+    "ws-insert-workspace",
+    "ws-remove",
+];
+
+/// A tree menu as it opens: each row with its icon, and the rows that
+/// destroy something red and last, after a separator. Made only for the
+/// open menu (it looks every label up).
+pub fn decorate(items: Vec<Item>) -> Vec<Item> {
+    let keys: Vec<(&str, String)> = ROW_KEYS
+        .iter()
+        .map(|key| (*key, crate::i18n::loader().get_attr("cui", key)))
+        .collect();
+    let key_of = |item: &Item| match item {
+        Item::Action { label, .. } => {
+            let bare = label.trim_end_matches('…');
+            keys.iter()
+                .find(|(_, text)| text == bare)
+                .map(|(key, _)| *key)
+        }
+        _ => None,
+    };
+    let (mut out, mut last) = (Vec::new(), Vec::new());
+    for item in items {
+        let Some(key) = key_of(&item) else {
+            out.push(item);
+            continue;
+        };
+        let item = match icon_of(key) {
+            Some(art) => item.icon(art),
+            None => item,
+        };
+        if is_danger(key) {
+            last.push(item.danger(true));
+        } else {
+            out.push(item);
+        }
+    }
+    // No separator left at the end, or two in a row, by the move.
+    out.dedup_by(|b, a| matches!((a, b), (Item::Separator, Item::Separator)));
+    while matches!(out.last(), Some(Item::Separator)) {
+        out.pop();
+    }
+    if !out.is_empty() && !last.is_empty() {
+        out.push(Item::Separator);
+    }
+    out.extend(last);
+    out
 }

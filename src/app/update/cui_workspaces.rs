@@ -177,6 +177,15 @@ impl OpenCADStudio {
                 }
             }
             WsEdit::Draft(field, text) => {
+                // Typing in another field takes the first one's draft in.
+                let other = self
+                    .cui_editor
+                    .as_ref()
+                    .and_then(|state| state.ws_draft.as_ref())
+                    .is_some_and(|(was, _)| *was != field);
+                if other {
+                    self.commit_ws_draft();
+                }
                 if let Some(state) = self.cui_editor.as_mut() {
                     state.ws_draft = Some((field, text));
                 }

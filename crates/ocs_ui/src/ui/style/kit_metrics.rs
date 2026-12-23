@@ -160,6 +160,30 @@ pub const MENU_PAD_Y: f32 = 0.0;
 pub const MENU_SEPARATOR_H: f32 = 7.0;
 /// Width of a menu.
 pub const MENU_W: f32 = 220.0;
+
+// ── Menus in a window's look (the Customize window's) ────────────────────
+
+/// Height of an item.
+pub const MENU_ITEM_H_WINDOW: f32 = 28.0;
+/// Height of a group caption ("MAIN FILE").
+pub const MENU_HEADING_H_WINDOW: f32 = 24.0;
+/// Height of a separator (a 1 px line in it).
+pub const MENU_SEPARATOR_H_WINDOW: f32 = 9.0;
+/// How far a separator's line stays from the rows' edges.
+pub const MENU_SEP_INSET: f32 = 6.0;
+/// The frame's padding round its rows.
+pub const MENU_PAD_WINDOW: f32 = 4.0;
+/// Rounding of the frame and of a lit row.
+pub const MENU_RADIUS_WINDOW: f32 = 8.0;
+pub const MENU_ROW_RADIUS: f32 = 5.0;
+/// A row's room before its icon column and after its label.
+pub const MENU_ROW_PAD_L: f32 = 8.0;
+pub const MENU_ROW_PAD_R: f32 = 12.0;
+/// The icon column (icons and ticks) and the gap after it.
+pub const MENU_ICON_COL: f32 = 16.0;
+pub const MENU_ICON_GAP: f32 = 8.0;
+/// The narrowest a menu in a window's look gets.
+pub const MENU_MIN_W_WINDOW: f32 = 140.0;
 /// A dropdown option's side padding, and the frame's padding around a
 /// dropdown list.
 pub const DROPDOWN_ITEM_PAD_X: f32 = 6.0;

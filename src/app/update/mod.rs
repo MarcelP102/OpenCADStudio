@@ -1405,8 +1405,10 @@ impl OpenCADStudio {
                     if let Some(state) = self.cui_editor.as_ref() {
                         let close = if state.dialog.is_some() {
                             Some(crate::ui::window::cui_editor::Msg::Dialog(None))
-                        } else if state.tree_menu.is_some() {
+                        } else if state.tree_menu.is_some() || state.add_menu {
                             Some(crate::ui::window::cui_editor::Msg::MenuClose)
+                        } else if state.list.is_some() {
+                            Some(crate::ui::window::cui_editor::Msg::List(None))
                         } else {
                             None
                         };

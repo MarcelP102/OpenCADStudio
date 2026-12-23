@@ -1,4 +1,4 @@
-//! "Tool Image": a command's picture, from the "…" by its Image property.
+//! "Tool image": a command's picture, from the "…" by its Image property.
 //! A built-in icon (searched for in a grid), a picture file (one, or a
 //! small and a large one), 1 to 3 letters, or none (then its command's
 //! icon shows, if it has one).
@@ -11,23 +11,25 @@ use super::{msg, Msg};
 use crate::ui::cui::{abbrev, Image};
 use crate::ui::kit;
 use crate::ui::message::Message;
-use crate::ui::style::chrome;
 use crate::ui::style::kit_metrics as km;
+use crate::ui::style::panel_look as pl;
 use crate::ui::style::panel_look::input_style as field_style;
 use crate::ui::style::text as ui_text;
 
-/// The window's width, its body's height, and the grid's cells.
+/// The window's width, the height of the page under the switch (four
+/// full rows of the grid, with room under the last names), and the grid.
 const PICTURE_W: f32 = 640.0;
-const BODY_H: f32 = 300.0;
-const KINDS_W: f32 = 130.0;
-const CELL_W: f32 = 116.0;
-const CELL_H: f32 = 52.0;
-const CELL_ICON: f32 = 24.0;
-const COLUMNS: usize = 4;
-/// The grid's scrollable, scrolled to the picked icon when it opens.
+const BODY_H: f32 = 314.0;
+const CELL_H: f32 = 60.0;
+const CELL_ICON: f32 = 32.0;
+const CELL_RADIUS: f32 = 6.0;
+const COLUMNS: usize = 5;
+/// The room between the grid's cells, and round the grid in its box.
+const GRID_GAP: f32 = 2.0;
+/// A file row's field: its folder icon and rounding.
+const FIELD_ICON: f32 = 14.0;
+const FIELD_RADIUS: f32 = 6.0;
 pub const PIC_GRID_ID: &str = "cui-picture-grid";
-/// The letters' preview, large.
-const PREVIEW: f32 = 32.0;
 
 /// What the picture is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -223,56 +225,49 @@ pub fn found(search: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// The window.
+/// The window: the kinds as a switch under the title, then the kind's
+/// page, one height for all four.
 pub fn view<'a>(draft: &PicDraft) -> Element<'a, Message> {
-    let kinds = container(column![
-        text(crate::tr!("cui", "pic-image"))
-            .size(ui_text::UI)
-            .style(|theme: &Theme| text::Style {
-                color: Some(chrome::muted(theme)),
-            }),
-        kit::form::radio(
-            crate::tr!("cui", "pic-builtin"),
-            draft.kind == PicKind::Builtin,
-            edit(PicEdit::Kind(PicKind::Builtin)),
-        ),
-        kit::form::radio(
-            crate::tr!("cui", "pic-file"),
-            draft.kind == PicKind::File,
-            edit(PicEdit::Kind(PicKind::File)),
-        ),
-        kit::form::radio(
-            crate::tr!("cui", "pic-text"),
-            draft.kind == PicKind::Text,
-            edit(PicEdit::Kind(PicKind::Text)),
-        ),
-        kit::form::radio(
-            crate::tr!("cui", "pic-none"),
-            draft.kind == PicKind::None,
-            edit(PicEdit::Kind(PicKind::None)),
-        ),
-    ])
-    .width(Length::Fixed(KINDS_W))
-    .height(Length::Fill)
-    .padding(km::line())
-    .style(super::well_style);
+    let kinds = [
+        (PicKind::Builtin, "pic-builtin"),
+        (PicKind::File, "pic-file"),
+        (PicKind::Text, "pic-text"),
+        (PicKind::None, "pic-none"),
+    ];
+    let active = kinds
+        .iter()
+        .position(|(kind, _)| *kind == draft.kind)
+        .unwrap_or(0);
+    let switch = pl::segmented(
+        kinds
+            .iter()
+            .map(|(kind, key)| {
+                (
+                    crate::i18n::loader().get_attr("cui", key),
+                    edit(PicEdit::Kind(*kind)),
+                )
+            })
+            .collect(),
+        active,
+    );
     let body = match draft.kind {
         PicKind::Builtin => builtin_view(draft),
         PicKind::File => file_view(draft),
         PicKind::Text => text_view(draft),
-        PicKind::None => kit::form::hint(crate::tr!("cui", "pic-none-hint"), false),
+        PicKind::None => note(crate::tr!("cui", "pic-none-hint"), false),
     };
-    let content = row![
-        kinds,
-        container(body).width(Length::Fill).height(Length::Fill)
-    ]
-    .spacing(km::FORM_ROW_GAP)
-    .height(Length::Fixed(BODY_H));
     let ready = draft.images().is_some();
     look::popover(
         crate::tr!("cui", "pic-title"),
         edit(PicEdit::Cancel),
-        kit::form::rows(vec![content.into()]),
+        column![
+            switch,
+            container(body)
+                .width(Length::Fill)
+                .height(Length::Fixed(BODY_H))
+                .align_y(iced::Top),
+        ]
+        .spacing(12),
         Some(look::footer(vec![
             look::btn_if(crate::tr!("cui", "ok"), edit(PicEdit::Ok), ready),
             look::btn(crate::tr!("cui", "cancel"), edit(PicEdit::Cancel)),
@@ -281,35 +276,37 @@ pub fn view<'a>(draft: &PicDraft) -> Element<'a, Message> {
     )
 }
 
-/// A search box over a grid of the built-in icons with their names.
+/// One line of muted text (red for what went wrong), outside a surface.
+fn note<'a>(line: String, wrong: bool) -> Element<'a, Message> {
+    text(line)
+        .size(12)
+        .color(if wrong { pl::DANGER() } else { pl::MUTED() })
+        .into()
+}
+
+/// The built-in icons in a grid with their names, the search as the
+/// box's top row, as in the Command List.
 fn builtin_view<'a>(draft: &PicDraft) -> Element<'a, Message> {
     let names = found(&draft.search);
-    let cells: Vec<Element<'a, Message>> = names
-        .into_iter()
-        .map(|name| cell(name, draft.builtin.as_deref() == Some(name)))
-        .collect();
-    let mut grid = column![].spacing(km::FORM_TILE_GAP);
-    let mut cells = cells.into_iter().peekable();
-    while cells.peek().is_some() {
-        let line: Vec<Element<'a, Message>> = cells.by_ref().take(COLUMNS).collect();
-        grid = grid.push(row(line).spacing(km::FORM_TILE_GAP));
+    let picked = draft.builtin.as_deref();
+    let mut grid = column![].spacing(GRID_GAP);
+    for line in names.chunks(COLUMNS) {
+        let mut cells: Vec<Element<'a, Message>> = line
+            .iter()
+            .map(|name| cell(name, picked == Some(*name)))
+            .collect();
+        // A short last row keeps the columns' widths.
+        while cells.len() < COLUMNS {
+            cells.push(Space::new().width(Length::Fill).into());
+        }
+        grid = grid.push(row(cells).spacing(GRID_GAP));
     }
-    let parts: Vec<Element<'a, Message>> = vec![
-        kit::search_field(&crate::tr!("cui", "search"), &draft.search, |s| {
-            edit(PicEdit::Search(s))
-        })
-        .into(),
-        container(
-            scrollable(container(grid).padding(km::line()))
-                .id(iced::widget::Id::new(PIC_GRID_ID))
-                .height(Length::Fill),
-        )
-        .height(Length::Fill)
-        .width(Length::Fill)
-        .style(super::well_style)
-        .into(),
-    ];
-    column(parts).spacing(km::FORM_ROW_GAP).into()
+    look::search_list(
+        &draft.search,
+        |s| edit(PicEdit::Search(s)),
+        scrollable(container(grid).padding(GRID_GAP)).id(iced::widget::Id::new(PIC_GRID_ID)),
+    )
+    .into()
 }
 
 /// A built-in icon's cell: the icon over its name; the picked one lit.
@@ -329,127 +326,121 @@ fn cell<'a>(name: &'static str, on: bool) -> Element<'a, Message> {
         .spacing(2),
     )
     .on_press(edit(PicEdit::Pick(name.to_string())))
-    .width(Length::Fixed(CELL_W))
+    .width(Length::Fill)
     .height(Length::Fixed(CELL_H))
-    .padding(2)
-    .style(move |theme: &Theme, status| {
+    .padding(1)
+    .style(move |_: &Theme, status| {
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
         let fill = if on {
-            Some(
-                chrome::accent(theme).scale_alpha(if chrome::is_dark(theme) {
-                    km::FORM_TILE_FILL_DARK
-                } else {
-                    km::FORM_TILE_FILL_LIGHT
-                }),
-            )
+            Some(pl::SELECTED())
         } else if hovered {
-            Some(chrome::hover(theme))
+            Some(pl::HOVER())
         } else {
             None
         };
         button::Style {
             background: fill.map(Background::Color),
-            text_color: chrome::text(theme),
+            text_color: pl::TEXT(),
             border: Border {
                 color: if on {
-                    chrome::accent(theme)
+                    pl::ACCENT()
                 } else {
                     iced::Color::TRANSPARENT
                 },
                 width: km::line(),
-                radius: 0.0.into(),
+                radius: CELL_RADIUS.into(),
             },
             ..Default::default()
         }
     });
     // The picked one is found to scroll it into view.
-    let mut tile = container(tile);
+    let mut tile = container(tile).width(Length::Fill);
     if on {
         tile = tile.id(kit::picked_row_id());
     }
     tile.into()
 }
 
-/// One picture file for both sizes, or a small and a large one, each with
-/// its preview and "…".
+/// One picture file for both sizes, or a small and a large one, as rows
+/// of one surface; what went wrong in a line under it.
 fn file_view<'a>(draft: &PicDraft) -> Element<'a, Message> {
-    let refused = || draft.refused.clone().map(|why| kit::form::hint(why, true));
-    let mut parts: Vec<Element<'a, Message>> = vec![
-        kit::form::radio(
-            crate::tr!("cui", "pic-one-file"),
-            !draft.two,
-            edit(PicEdit::Two(false)),
-        ),
-        kit::form::radio(
-            crate::tr!("cui", "pic-two-files"),
-            draft.two,
-            edit(PicEdit::Two(true)),
-        ),
-    ];
+    let files = pl::segmented(
+        vec![
+            (crate::tr!("cui", "pic-one"), edit(PicEdit::Two(false))),
+            (crate::tr!("cui", "pic-two"), edit(PicEdit::Two(true))),
+        ],
+        usize::from(draft.two),
+    );
+    let mut rows = vec![(crate::tr!("cui", "pic-files"), files)];
     if draft.two {
-        parts.push(kit::form::hint(crate::tr!("cui", "pic-small"), false));
-        parts.push(file_row(&draft.small, false));
-        parts.push(kit::form::hint(crate::tr!("cui", "pic-large"), false));
-        parts.push(file_row(&draft.large, true));
+        rows.push((
+            crate::tr!("cui", "pic-small-row"),
+            file_row(&draft.small, false),
+        ));
+        rows.push((
+            crate::tr!("cui", "pic-large-row"),
+            file_row(&draft.large, true),
+        ));
     } else {
-        parts.push(file_row(&draft.small, false));
+        rows.push((
+            crate::tr!("cui", "pic-picture"),
+            file_row(&draft.small, false),
+        ));
     }
-    parts.extend(refused());
+    let mut parts = vec![look::form_surface(rows)];
+    if let Some(why) = draft.refused.clone() {
+        parts.push(note(why, true));
+    }
     if cfg!(target_arch = "wasm32") {
-        parts.push(kit::form::hint(crate::tr!("cui", "pic-no-files"), true));
+        parts.push(note(crate::tr!("cui", "pic-no-files"), true));
     }
-    column(parts).spacing(km::FORM_ROW_GAP).into()
+    column(parts).spacing(8).into()
 }
 
-/// A picture file's row: its preview, its name, and "…" to pick one.
+/// A picture file's row: its path in a field with a folder, and
+/// "Choose…" to pick one.
 fn file_row<'a>(file: &str, large: bool) -> Element<'a, Message> {
-    let preview: Element<'a, Message> = match crate::ui::user_commands::art_for_picture(file) {
-        Some(bytes) if !file.is_empty() => crate::ui::icons::tool(bytes, km::ROW_ICON),
-        _ => Space::new().width(km::ROW_ICON).height(km::ROW_ICON).into(),
-    };
-    let mut line = row![
-        preview,
-        text_input("", file)
-            .size(ui_text::UI)
-            .padding([5, 8])
-            .style(field_style)
-            .width(Length::Fill),
-    ]
-    .spacing(km::FORM_BUTTON_GAP)
-    .align_y(iced::Center);
+    let field = container(
+        row![
+            pl::ui_icon(pl::art::FOLDER, FIELD_ICON, pl::MUTED()),
+            kit::one_line_middle(text(file.to_string()))
+                .size(13)
+                .color(pl::TEXT())
+                .width(Length::Fill),
+        ]
+        .spacing(6)
+        .align_y(iced::Center),
+    )
+    .padding([5, 8])
+    .width(Length::Fill)
+    .style(|_: &Theme| container::Style {
+        border: pl::border(pl::BORDER(), FIELD_RADIUS),
+        ..pl::fill(pl::FIELD())
+    });
+    let mut line = row![field].spacing(6).align_y(iced::Center);
     if !cfg!(target_arch = "wasm32") {
-        line = line.push(look::button("…", edit(PicEdit::Browse(large))));
+        line = line.push(look::button(
+            crate::tr!("cui", "pic-choose"),
+            edit(PicEdit::Browse(large)),
+        ));
     }
     line.into()
 }
 
-/// The letters typed, and how they look small and large.
+/// The letters typed, with what they may be under the field.
 fn text_view<'a>(draft: &PicDraft) -> Element<'a, Message> {
-    let preview: Element<'a, Message> = match abbrev::picture(&draft.text) {
-        Some(bytes) => row![
-            crate::ui::icons::tool(bytes, km::ROW_ICON),
-            crate::ui::icons::tool(bytes, PREVIEW),
-        ]
-        .spacing(km::FORM_ROW_GAP)
-        .align_y(iced::Center)
-        .into(),
-        None => Space::new().height(PREVIEW).into(),
-    };
-    column![
-        kit::form::row(
-            crate::tr!("cui", "pic-text-field"),
-            text_input("", &draft.text)
-                .on_input(|t| edit(PicEdit::Text(t)))
-                .size(ui_text::UI)
-                .padding([5, 8])
-                .style(field_style)
-                .into(),
-        ),
-        kit::form::hint(crate::tr!("cui", "pic-text-hint"), false),
-        container(preview).padding(km::line()),
+    let field = column![
+        text_input("", &draft.text)
+            .on_input(|t| edit(PicEdit::Text(t)))
+            .size(13)
+            .padding([5, 8])
+            .style(field_style),
+        text(crate::tr!("cui", "pic-text-hint"))
+            .size(12)
+            .color(pl::MUTED()),
     ]
-    .spacing(km::FORM_ROW_GAP)
-    .into()
+    .spacing(4);
+    look::form_surface(vec![(crate::tr!("cui", "pic-text-row"), field.into())])
 }
 
 #[cfg(test)]

@@ -859,6 +859,16 @@ pub fn nav_text_item<'a, M: Clone + 'a>(
     label: impl IntoFragment<'a>,
     m: M,
 ) -> Element<'a, M> {
+    nav_text_item_lit(icon, label, false, m)
+}
+
+/// [`nav_text_item`], lit as when hovered while `lit` (its menu is open).
+pub fn nav_text_item_lit<'a, M: Clone + 'a>(
+    icon: &'static [u8],
+    label: impl IntoFragment<'a>,
+    lit: bool,
+    m: M,
+) -> Element<'a, M> {
     let line = row![
         ui_icon(icon, 15.0, MUTED()),
         text(label).size(13).color(MUTED()),
@@ -869,7 +879,7 @@ pub fn nav_text_item<'a, M: Clone + 'a>(
         .width(Length::Fill)
         .padding([7, 11])
         .on_press(m)
-        .style(|_, st| row_style(false, st))
+        .style(move |_, st| row_style(false, if lit { button::Status::Hovered } else { st }))
         .into()
 }
 

@@ -661,10 +661,11 @@ fn pick_tab_dialog<'a>(ctx: &Ctx<'a>, picked: Option<&str>) -> Element<'a, Messa
     )
 }
 
-/// "Add panel…": every panel, by its title; a double-click takes it.
+/// "Add panel…": every panel by its title, in a box with the search as
+/// its top row, as in Add tool; a double-click takes one.
 fn pick_panel_dialog<'a>(ctx: &Ctx<'a>, picked: Option<&str>) -> Element<'a, Message> {
     use super::ribbon::RibbonEdit;
-    let back = msg(Msg::Dialog(None));
+    let needle = ctx.state.dialog_search.trim().to_lowercase();
     let mut panels: Vec<(String, String)> = ctx
         .cui
         .ribbon_panels
@@ -673,9 +674,10 @@ fn pick_panel_dialog<'a>(ctx: &Ctx<'a>, picked: Option<&str>) -> Element<'a, Mes
             let title = crate::ui::toolbars::button::title(p.tree_title());
             (title, p.alias.clone())
         })
+        .filter(|(title, _)| needle.is_empty() || title.to_lowercase().contains(&needle))
         .collect();
     panels.sort_by_key(|(title, _)| title.to_lowercase());
-    let list: Vec<Element<'a, Message>> = panels
+    let rows: Vec<Element<'a, Message>> = panels
         .into_iter()
         .map(|(title, alias)| {
             let on = picked.is_some_and(|p| p.eq_ignore_ascii_case(&alias));
@@ -687,14 +689,16 @@ fn pick_panel_dialog<'a>(ctx: &Ctx<'a>, picked: Option<&str>) -> Element<'a, Mes
                 .view()
         })
         .collect();
+    let list = look::search_list(
+        &ctx.state.dialog_search,
+        |s| msg(Msg::DialogSearch(s)),
+        iced::widget::scrollable(iced::widget::column(rows)),
+    )
+    .height(Length::Fixed(PICK_H));
     popover(
         crate::tr!("cui", "pick-panel"),
-        back,
-        kit::form::rows(vec![iced::widget::scrollable(iced::widget::column(list))
-            .direction(iced::widget::scrollable::Direction::Vertical(pl::side_bar()))
-            .style(pl::scroll_style)
-            .height(Length::Fixed(km::FORM_PICK_LIST_H))
-            .into()]),
+        msg(Msg::Dialog(None)),
+        list,
         Some(ok_cancel(picked.is_some())),
     )
 }

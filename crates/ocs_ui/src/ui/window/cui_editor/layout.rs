@@ -15,8 +15,8 @@ use crate::ui::style::settings as ss;
 use crate::ui::style::toolbar_metrics as tm;
 use crate::ui::toolbars::floating::ItemPick;
 
-/// The Customization files menu.
-const FILE_MENU_W: f32 = 260.0;
+/// The room between the files menu and its button.
+const FILES_MENU_GAP: f32 = 4.0;
 /// The tree's and the Command List's height in a narrow window, where the
 /// columns stack.
 const NARROW_LIST_H: f32 = 300.0;
@@ -121,13 +121,15 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
     };
     let menu = match items {
         Some((items, mut at)) if !items.is_empty() => {
+            let items = tree_menu::decorate(items);
             // Under a row's ⋯ button: its right edge on the button's.
+            let look = kit::menu::Look::Window;
             if state.menu_below {
-                at.x = (at.x - kit::menu::width(&items)).max(0.0);
+                at.x = (at.x - kit::menu::width_look(&items, look)).max(0.0);
             }
-            kit::menu::popup_at(items, at, state.area, msg(Msg::MenuClose))
+            kit::menu::popup_at_look(items, at, state.area, msg(Msg::MenuClose), look)
         }
-        _ => none(),
+        _ => files_menu(state, ctx.main_replaced).unwrap_or_else(none),
     };
     let preview = super::drag_preview(state).unwrap_or_else(none);
     // Reset all keys or aliases? over the window.
@@ -175,10 +177,7 @@ fn rail<'a>(ctx: &Ctx<'a>, tab: Tab) -> Element<'a, Message> {
         iced::widget::tooltip::Position::Right,
     )
     .gap(4);
-    pl::rail_grouped(
-        groups,
-        vec![file_menu(ctx.state, ctx.main_replaced), manage.into()],
-    )
+    pl::rail_grouped(groups, vec![files_button(ctx.state), manage.into()])
 }
 
 /// A narrow window's page list in place of the rail, as Options has.
@@ -493,46 +492,64 @@ fn preview<'a>(ctx: &Ctx<'a>, margin: f32) -> Option<(Element<'a, Message>, f32)
     Some((free, reserved))
 }
 
-/// The Customization files menu at the rail's foot: load the main file or
-/// save it as a copy, take the shipped one back, load or start a partial
-/// file, import workspaces, show the file in its folder.
-fn file_menu<'a>(state: &super::State, main_replaced: bool) -> Element<'a, Message> {
-    use crate::ui::dropdown_list::DropdownList;
-    const ID: &str = "file";
-    let open = state.list == Some(ID);
-    let option =
-        |label: String, key: &'static str, m: Msg| kit::dropdown_option(label, key, msg(m), false);
-    let mut rows = vec![
-        option(crate::tr!("cui", "load-main"), "main", Msg::LoadMain),
-        option(crate::tr!("cui", "save-main-as"), "save", Msg::SaveMainAs),
-    ];
-    if main_replaced {
-        rows.push(option(
-            crate::tr!("cui", "restore-main"),
-            "shipped",
-            Msg::RestoreMain,
-        ));
-    }
-    rows.extend([
-        option(crate::tr!("cui", "load-partial"), "load", Msg::LoadPartial),
-        option(crate::tr!("cui", "new-partial"), "new", Msg::NewPartial),
-        option(
-            crate::tr!("cui", "import-workspaces"),
-            "workspaces",
-            Msg::ImportWorkspaces,
-        ),
-        option(crate::tr!("cui", "show-file"), "folder", Msg::ShowFile),
-    ]);
-    let head = pl::nav_text_item(
+/// The `list` key of the open Customization files menu.
+const FILES: &str = "file";
+
+/// The Customization files button at the rail's foot, lit while its menu
+/// is open; a press tells the window where the button is (see
+/// [`files_menu`]).
+fn files_button<'a>(state: &super::State) -> Element<'a, Message> {
+    let open = state.list == Some(FILES);
+    let head = pl::nav_text_item_lit(
         pl::art::FILE,
         crate::tr!("cui", "files"),
-        msg(Msg::List((!open).then_some(ID))),
-    );
-    kit::dropdown(
-        head,
-        DropdownList::new(rows).on_escape(msg(Msg::List(None))),
-        FILE_MENU_W,
-        msg(Msg::List(None)),
         open,
-    )
+        msg(Msg::List((!open).then_some(FILES))),
+    );
+    kit::press_at(head, |inside, _| msg(Msg::FilesAt(inside)))
+}
+
+/// The Customization files menu: load the main file or save it as a
+/// copy, take the shipped one back, load or start a partial file, import
+/// workspaces, show the file in its folder.
+fn files_items(main_replaced: bool) -> Vec<kit::menu::Item> {
+    use kit::menu::Item;
+    let item = |key: &str, m: Msg| {
+        let label = crate::i18n::loader().get_attr("cui", key);
+        let item = Item::new(label, msg(m));
+        match tree_menu::icon_of(key) {
+            Some(art) => item.icon(art),
+            None => item,
+        }
+    };
+    vec![
+        Item::Heading(crate::tr!("cui", "files-main")),
+        item("load-main", Msg::LoadMain),
+        item("save-main-as", Msg::SaveMainAs),
+        item("restore-main", Msg::RestoreMain).enabled(main_replaced),
+        Item::Separator,
+        Item::Heading(crate::tr!("cui", "files-partial")),
+        item("load-partial", Msg::LoadPartial),
+        item("new-partial", Msg::NewPartial),
+        Item::Separator,
+        item("import-workspaces", Msg::ImportWorkspaces),
+        item("show-file", Msg::ShowFile),
+    ]
+}
+
+/// The open Customization files menu, above its button with the left
+/// edges in line.
+fn files_menu<'a>(state: &super::State, main_replaced: bool) -> Option<Element<'a, Message>> {
+    let corner = state.files_at.filter(|_| state.list == Some(FILES))?;
+    let look = kit::menu::Look::Window;
+    let items = files_items(main_replaced);
+    let up = kit::menu::height_look(&items, look) + FILES_MENU_GAP;
+    let at = iced::Point::new(corner.x, (corner.y - up).max(0.0));
+    Some(kit::menu::popup_at_look(
+        items,
+        at,
+        state.area,
+        msg(Msg::List(None)),
+        look,
+    ))
 }

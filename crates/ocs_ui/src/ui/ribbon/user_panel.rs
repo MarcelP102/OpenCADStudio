@@ -915,6 +915,33 @@ impl Ribbon {
         )
     }
 
+    /// The slide-out rows of panel `def` on their own, framed as the
+    /// panel is in [`Ribbon::user_panel_preview`], for a preview that shows
+    /// them beside the panel; `None` when it has none. Its items are picked
+    /// as the slide-out's rows of the panel.
+    pub fn user_slide_preview<'a>(
+        &'a self,
+        def: &RibbonPanelDef,
+        pick: Option<PanelPick<'_>>,
+    ) -> Option<Element<'a, Message>> {
+        let built = self.build_user_panel(def, "preview", "preview");
+        if built.slide.iter().all(Vec::is_empty) {
+            return None;
+        }
+        let style_ctx = self.style_context();
+        let ctx = self.render_ctx(self.toggle_state(false), &style_ctx, false);
+        let pick = pick.as_ref().map(|p| (p, built.main.len()));
+        let rows = container(self.user_rows(&built.slide, &ctx, false, pick))
+            .padding(metrics::CONTENT_PAD_SIDE);
+        let framed = container(rows)
+            .padding(crate::ui::icons::hairline())
+            .style(|theme: &Theme| framed_style(theme, true));
+        Some(match pick {
+            Some(_) => framed.into(),
+            None => crate::ui::kit::inert(framed),
+        })
+    }
+
     /// Panel `def` as the Customize window previews it, drawn as the ribbon
     /// draws it, its slide-out open when `slide_open` (and it has one);
     /// standing free, with a shadow of its own when `shadow` (a tab's

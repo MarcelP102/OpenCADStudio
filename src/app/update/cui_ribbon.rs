@@ -738,6 +738,16 @@ impl OpenCADStudio {
     fn ribbon_edit(&mut self, edit: RibbonEdit) -> Task<Message> {
         match edit {
             RibbonEdit::Draft(field, text) => {
+                // Typing in another field takes the first one's draft in,
+                // as leaving the row would.
+                let other = self
+                    .cui_editor
+                    .as_ref()
+                    .and_then(|state| state.ribbon_draft.as_ref())
+                    .is_some_and(|(was, _)| *was != field);
+                if other {
+                    self.commit_ribbon_draft();
+                }
                 if let Some(state) = self.cui_editor.as_mut() {
                     state.ribbon_draft = Some((field, text));
                 }
@@ -986,6 +996,7 @@ impl OpenCADStudio {
                 };
                 if let Some(state) = self.cui_editor.as_mut() {
                     state.dialog = Some(Dialog::PickPanel(tab, at, None));
+                    state.dialog_search.clear();
                 }
             }
             RibbonEdit::PanelPicked(alias) => {

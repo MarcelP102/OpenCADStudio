@@ -904,8 +904,8 @@ fn picked_panel<'a>(ctx: &Ctx<'a>) -> Option<&'a RibbonPanelDef> {
 }
 
 /// The preview of the picked row, as the ribbon draws it: a panel or a
-/// part of one shows that panel with its slide-out open (and says so: it
-/// drops over what is below); a tab, or a panel picked on a tab, shows the
+/// part of one shows that panel with its slide-out beside it (and says so:
+/// it may drop over what is below); a tab, or a panel picked on a tab, shows the
 /// whole tab, its panels in a row.
 pub fn preview<'a>(ctx: &Ctx<'a>) -> Option<(Element<'a, Message>, bool)> {
     let ribbon = ctx.ribbon?;
@@ -919,7 +919,6 @@ pub fn preview<'a>(ctx: &Ctx<'a>) -> Option<(Element<'a, Message>, bool)> {
         return Some((tab_preview(ctx, ribbon, tab), false));
     }
     let panel = picked_panel(ctx)?;
-    let open = panel.slideout_from.is_some();
     // Its items picked here are picked in the tree, and the other way.
     let picked = match ctx.state.ribbon_pick.as_ref() {
         Some(TreeTarget::PanelPart(_, part)) => Some(part),
@@ -927,15 +926,38 @@ pub fn preview<'a>(ctx: &Ctx<'a>) -> Option<(Element<'a, Message>, bool)> {
     };
     let alias = panel.alias.clone();
     let on_pick = move |part| super::msg(Msg::Reveal(TreeTarget::PanelPart(alias.clone(), part)));
-    let pick = crate::ui::ribbon::PanelPick {
+    let pick = || crate::ui::ribbon::PanelPick {
         picked,
         on_pick: &on_pick,
     };
+    let body = ribbon.user_panel_preview(panel, false, true, Some(pick()));
+    // The slide-out beside the panel under its own heading; it may be
+    // taller than the row, so it drops over what is below.
+    let slide = panel
+        .slideout_from
+        .is_some()
+        .then(|| ribbon.user_slide_preview(panel, Some(pick())))
+        .flatten();
+    let Some(slide) = slide else {
+        return Some((body, false));
+    };
+    let heading = iced::widget::text(crate::tr!("cui", "preview-slideout"))
+        .size(11)
+        .color(crate::ui::style::panel_look::MUTED());
+    let beside = iced::widget::column![heading, slide].spacing(SLIDE_HEADING_GAP);
     Some((
-        ribbon.user_panel_preview(panel, open, true, Some(pick)),
-        open,
+        iced::widget::row![body, beside]
+            .spacing(SLIDE_GAP)
+            .align_y(iced::Alignment::Start)
+            .into(),
+        true,
     ))
 }
+
+/// The room between a panel and its slide-out in the preview, and under
+/// the slide-out's heading.
+const SLIDE_GAP: f32 = 16.0;
+const SLIDE_HEADING_GAP: f32 = 4.0;
 
 /// Tab `tab` as the ribbon draws it: each of its panels of the working
 /// copy, side by side and touching as on the ribbon, one shadow round
