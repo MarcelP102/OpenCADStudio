@@ -477,6 +477,38 @@ fn a_file_with_values_of_other_programs_reads() {
     );
 }
 
+/// Lists and toggle buttons other programs name in their own way are the
+/// ones OCS has; every command named for a toggle comes with OCS.
+#[test]
+fn lists_and_toggles_under_other_names_are_ocss_own() {
+    for (id, command) in super::names::TOGGLES {
+        assert!(
+            crate::ui::cui::main_cui().command(command).is_some(),
+            "{id}: no command {command}"
+        );
+    }
+    let text = REFERENCE.replace(
+        r#"<RibbonControl Id="TextStyleControl" Text="Text Style"/>"#,
+        r#"<RibbonGalleryControl Id="AcTextStyleCombo" Text="Styles"/>
+           <RibbonToggleButton Id="AcLayerCommandToggleButton" Text="Layers"/>
+           <RibbonToggleButton Id="SomethingElse" Text="Other"/>"#,
+    );
+    let file = read(&text).expect("reads");
+    let row = &file.ribbon_panels[0].rows[1].items;
+    assert!(matches!(
+        &row[0],
+        PanelItem::Control {
+            kind: ControlKind::TextStyle,
+            ..
+        }
+    ));
+    assert!(matches!(
+        &row[1],
+        PanelItem::Button { tool, .. } if tool.cmd == "layer" && tool.toggle.is_none()
+    ));
+    assert!(matches!(&row[2], PanelItem::Kept(_)));
+}
+
 /// The reference program's own default file, when one is at hand: it
 /// reads, and saving it loses nothing OCS reads. Run by hand with
 /// `OCS_REFERENCE_CUI` set to its path.

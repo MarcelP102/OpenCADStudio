@@ -2,7 +2,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::names::{cli_command, control_from_name, is_shortcut_menu_alias, KeyCombo};
+use super::names::{
+    cli_command, control_from_name, is_shortcut_menu_alias, toggle_command, KeyCombo,
+};
 use super::{attr, child_text, yes, CuiError, Node, Reader};
 use crate::ui::cui::command::CommandDef;
 use crate::ui::cui::ids::shortcut_menu_id;
@@ -410,18 +412,20 @@ impl<'a, 'input> Reader<'a, 'input> {
                     PanelItem::Split(split)
                 }
                 "RibbonSeparator" => PanelItem::Separator,
-                "RibbonControl" => match control_from_name(attr(child, "Id")) {
-                    Some(kind) => PanelItem::Control {
-                        kind,
-                        keytip: attr(child, "KeyTip").to_string(),
-                        part_keytip: attr(child, "OcsPartKeyTip").to_string(),
-                        width: crate::ui::cui::ribbon::ControlWidth {
-                            min: attr(child, "MinWidth").trim().parse().ok(),
-                            max: attr(child, "MaxWidth").trim().parse().ok(),
+                "RibbonControl" | "RibbonGalleryControl" => {
+                    match control_from_name(attr(child, "Id")) {
+                        Some(kind) => PanelItem::Control {
+                            kind,
+                            keytip: attr(child, "KeyTip").to_string(),
+                            part_keytip: attr(child, "OcsPartKeyTip").to_string(),
+                            width: crate::ui::cui::ribbon::ControlWidth {
+                                min: attr(child, "MinWidth").trim().parse().ok(),
+                                max: attr(child, "MaxWidth").trim().parse().ok(),
+                            },
                         },
-                    },
-                    None => PanelItem::Kept(self.raw(child)),
-                },
+                        None => PanelItem::Kept(self.raw(child)),
+                    }
+                }
                 "RibbonRowPanel" => {
                     let mut rows = Vec::new();
                     for sub in child.children().filter(|c| c.has_tag_name("RibbonRow")) {
@@ -933,10 +937,12 @@ fn place(node: Node<'_, '_>, label: &str) -> Option<Tool> {
 
 /// A ribbon button's command and its own text.
 fn ribbon_tool(node: Node<'_, '_>) -> Option<Tool> {
-    let cmd = node.attribute("MenuMacroID")?.trim();
-    if cmd.is_empty() {
-        return None;
-    }
+    let own = attr(node, "MenuMacroID").trim();
+    let cmd = if own.is_empty() {
+        toggle_command(attr(node, "Id"))?
+    } else {
+        own
+    };
     let label = attr(node, "Text").to_string();
     Some(Tool {
         title: label.clone(),
@@ -944,7 +950,8 @@ fn ribbon_tool(node: Node<'_, '_>) -> Option<Tool> {
         label,
         keytip: attr(node, "KeyTip").to_string(),
         ribbon_id: attr(node, "OcsId").to_string(),
-        toggle: (node.tag_name().name() == "RibbonToggleButton")
+        // One named by what it toggles is a button that runs OCS's command.
+        toggle: (!own.is_empty() && node.tag_name().name() == "RibbonToggleButton")
             .then(|| child_text(node, "State").trim().to_string()),
         ..Tool::default()
     })

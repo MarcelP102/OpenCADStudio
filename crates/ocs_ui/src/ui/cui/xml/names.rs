@@ -44,6 +44,63 @@ pub fn control_from_name(name: &str) -> Option<ControlKind> {
     ControlKind::ALL
         .into_iter()
         .find(|kind| control_name(*kind).eq_ignore_ascii_case(name))
+        .or_else(|| {
+            OTHER_CONTROLS
+                .iter()
+                .find(|(other, _)| other.eq_ignore_ascii_case(name))
+                .map(|(_, kind)| *kind)
+        })
+}
+
+/// Other names files give a control OCS has.
+pub(super) const OTHER_CONTROLS: &[(&str, ControlKind)] = &[
+    ("AcDimensionStyleCombo", ControlKind::DimStyle),
+    ("AcDimLayerCombo", ControlKind::DimLayer),
+    ("AcMultiLeaderStyleCombo", ControlKind::MleaderStyle),
+    ("AcNamedUcsCombo", ControlKind::Ucs),
+    ("AcNamedViewControl", ControlKind::NamedView),
+    ("AcRibbonFindTextControl", ControlKind::TextFind),
+    ("AcTableStyleCombo", ControlKind::TableStyle),
+    ("AcTextLayerCombo", ControlKind::TextLayer),
+    ("AcTextStyleCombo", ControlKind::TextStyle),
+    ("AcTFontSizeCombo", ControlKind::TextHeight),
+    ("AcVisualStyleGalleryControl", ControlKind::VisualStyle),
+    ("AcXDwgFadingSlider", ControlKind::XrefFade),
+];
+
+/// Toggle buttons files name by what they toggle instead of by a command,
+/// and the OCS command that does it.
+pub(super) const TOGGLES: &[(&str, &str)] = &[
+    (
+        "AcExternalReferencesCommandToggleButton",
+        "externalreferences",
+    ),
+    ("AcFileTabToggleButton", "filetab"),
+    ("AcLayerCommandToggleButton", "layer"),
+    ("AcLayoutTabToggleButton", "layouttab"),
+    ("AcQuickCalcCommandToggleButton", "quickcalc"),
+    ("AcUcsiconToggleButton", "ucsicon_toggle"),
+    ("AcViewCubeToggleButton", "navvcube"),
+    ("AeccCommandLineCommandToggleButton", "commandlinetoggle"),
+    ("AeccDesignCenterCommandToggleButton", "adcenter"),
+    (
+        "AeccExternalReferencesCommandToggleButton",
+        "externalreferences",
+    ),
+    ("AeccLayerCommandToggleButton", "layer"),
+    ("AeccMarkupCommandToggleButton", "markup"),
+    ("AeccPropertiesCommandToggleButton", "properties"),
+    ("AeccQuickCalcCommandToggleButton", "quickcalc"),
+    ("AeccSheetSetCommandToggleButton", "sheetset"),
+    ("AeccToolPaletteCommandToggleButton", "toolpalettes"),
+];
+
+/// The OCS command a toggle button named `id` runs, if it has one.
+pub(super) fn toggle_command(id: &str) -> Option<&'static str> {
+    TOGGLES
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case(id.trim()))
+        .map(|(_, command)| *command)
 }
 
 /// Whether `alias` names a right-click menu rather than a pull-down one.
