@@ -267,7 +267,7 @@ impl Cui {
             for tab in partial.ribbon_tabs {
                 put(&mut out.ribbon_tabs, tab, |t| &t.alias);
             }
-            keys_over(&mut out.accelerators, &partial.accelerators);
+            free_keys(&mut out.accelerators, &partial.accelerators);
             // A partial file's rule adds its tabs to the rule.
             for rule in partial.tab_rules {
                 match out.tab_rules.iter_mut().find(|r| r.rule == rule.rule) {
@@ -433,14 +433,26 @@ pub fn group_alias(group: &str, alias: &str) -> String {
     }
 }
 
+/// Whether `a` and `b` are one key, however it is written.
+fn same_key(a: &str, b: &str) -> bool {
+    let plain = |k: &str| k.replace(' ', "").to_ascii_lowercase();
+    plain(a) == plain(b)
+}
+
+/// A partial file's keyboard shortcuts, those on a key nothing in `out`
+/// has: loading a file takes no key away.
+fn free_keys(out: &mut Vec<super::Accelerator>, partial: &[super::Accelerator]) {
+    for accelerator in partial {
+        if !accelerator.key.is_empty() && !out.iter().any(|a| same_key(&a.key, &accelerator.key)) {
+            out.push(accelerator.clone());
+        }
+    }
+}
+
 /// `over`'s keyboard shortcuts over those in `out`: a command `over` gives
 /// keys (or takes them away, with an empty key) has only those, and a key
 /// `over` gives runs only its command.
 fn keys_over(out: &mut Vec<super::Accelerator>, over: &[super::Accelerator]) {
-    let same_key = |a: &str, b: &str| {
-        let plain = |k: &str| k.replace(' ', "").to_ascii_lowercase();
-        plain(a) == plain(b)
-    };
     out.retain(|have| {
         !over.iter().any(|a| {
             a.command.eq_ignore_ascii_case(&have.command)

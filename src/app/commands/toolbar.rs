@@ -244,6 +244,63 @@ mod tests {
         let _ = std::fs::remove_file(path);
     }
 
+    /// CUILOAD takes a `.cuix` too. Its keys that are free work; the ones
+    /// OCS has, in its customization file (Ctrl+C) or built in (Ctrl+R),
+    /// keep doing what they did.
+    #[test]
+    fn cuiload_reads_a_cuix_and_leaves_keys_in_use_alone() {
+        use std::io::Write as _;
+        let _file = crate::app::update::customization_file_lock();
+        let key = |key: &str| {
+            format!(
+                "<MenuAccelerator><Accelerator><KeyCombo accKeys=\"CTRL\" AccelChar=\"{key}\"/>\
+                 <MenuItem><MacroRef MenuMacroID=\"go\"/></MenuItem></Accelerator></MenuAccelerator>"
+            )
+        };
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, text) in [
+            (
+                "MenuGroup.cui",
+                "<MenuGroup Name=\"XTEST\"><MacroGroup Name=\"Go\"><MenuMacro UID=\"go\"><Macro>\
+                 <Name>Go</Name><Command>^C^C_circle</Command></Macro></MenuMacro></MacroGroup></MenuGroup>"
+                    .to_string(),
+            ),
+            (
+                "AcceleratorRoot.cui",
+                format!(
+                    "<AcceleratorRoot>{}{}{}</AcceleratorRoot>",
+                    key("C"),
+                    key("R"),
+                    key("J")
+                ),
+            ),
+        ] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(text.as_bytes()).unwrap();
+        }
+        let path = std::env::temp_dir().join(format!("ocs-cuiload-{}.cuix", std::process::id()));
+        std::fs::write(&path, zip.finish().unwrap().into_inner()).unwrap();
+
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        app.cui_changed();
+        let bound = |app: &OpenCADStudio, key: &str| {
+            app.shortcut_editor.shortcut_bindings.get(key).cloned()
+        };
+        let before = [bound(&app, "CTRL+C"), bound(&app, "CTRL+R")];
+        assert!(before.iter().all(Option::is_some), "{before:?}");
+        assert_eq!(bound(&app, "CTRL+J"), None);
+        let task = app.dispatch_command(&format!("CUILOAD {}", path.display()));
+        app.drive_headless_task(task).expect("the read task");
+        assert!(app.cui.partials().iter().any(|p| p.group == "XTEST"));
+        assert_eq!([bound(&app, "CTRL+C"), bound(&app, "CTRL+R")], before);
+        assert_eq!(bound(&app, "CTRL+J").as_deref(), Some("CIRCLE"));
+        let _ = app.dispatch_command("CUIUNLOAD XTEST");
+        assert_eq!(bound(&app, "CTRL+J"), None);
+        let _ = std::fs::remove_file(path);
+    }
+
     #[test]
     fn a_broken_partial_file_is_reported() {
         let _file = crate::app::update::customization_file_lock();

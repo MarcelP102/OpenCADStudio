@@ -1657,3 +1657,30 @@ fn tool_icon_borrows_the_same_commands_picture() {
         }
     }
 }
+
+/// A partial file gets the keys that are still free; those of the main
+/// file and of a file loaded before it stay as they were.
+#[test]
+fn a_partial_file_takes_no_key_in_use() {
+    let key = |key: &str, command: &str| Accelerator {
+        key: key.into(),
+        command: command.into(),
+    };
+    let partial = |group: &str, keys: Vec<Accelerator>| CuiFile {
+        group: group.into(),
+        commands: vec![command_def("go", "Go", "^C^C_line", "Tools")],
+        accelerators: keys,
+        ..CuiFile::default()
+    };
+    let mut cui = merge::Cui::shipped();
+    let before = cui.resolved().accelerators.clone();
+    assert!(before.iter().any(|a| a.key == "Ctrl+C"));
+    cui.load_partial(partial(
+        "ONE",
+        vec![key("ctrl + c", "go"), key("Ctrl+J", "go")],
+    ));
+    cui.load_partial(partial("TWO", vec![key("Ctrl+J", "go")]));
+    let now = &cui.resolved().accelerators;
+    assert_eq!(now[..before.len()], before[..]);
+    assert_eq!(now[before.len()..], [key("Ctrl+J", "ONE:go")]);
+}
