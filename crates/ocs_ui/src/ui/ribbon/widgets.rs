@@ -1169,16 +1169,24 @@ fn small_dropdown<'a>(
             .any(|(cmd, _, _)| active_tool.as_deref() == Some(*cmd));
     let dd_open = open_dd.as_deref() == Some(*id);
     let last = last_cmd.get(id).copied().unwrap_or(*default);
+    // No default: the face opens the list and keeps its own icon.
+    let follows = !default.is_empty();
     let cur_icon = last_cmd
         .get(id)
         .copied()
+        .filter(|_| follows)
         .and_then(|cmd| {
             items
                 .iter()
                 .find(|(c, _, _)| *c == cmd)
                 .map(|(_, _, ik)| *ik)
         })
-        .or_else(|| items.first().map(|(_, _, ik)| *ik))
+        .or_else(|| {
+            items
+                .first()
+                .filter(|_| follows)
+                .map(|(_, _, ik)| *ik)
+        })
         .map_or(*icon, |item| drawn_or(item, *icon));
 
     let cur_label = last_cmd
@@ -1195,10 +1203,14 @@ fn small_dropdown<'a>(
     let tip_text = tool_tip_text(&t!(cur_label), last);
 
     let icon_btn = button(make_icon(cur_icon, SMALL_ICON))
-        .on_press(Message::Ribbon(RibbonMsg::ToolClick {
-            tool_id: last.to_string(),
-            event: ModuleEvent::Command(last.to_string()),
-        }))
+        .on_press(if follows {
+            Message::Ribbon(RibbonMsg::ToolClick {
+                tool_id: last.to_string(),
+                event: ModuleEvent::Command(last.to_string()),
+            })
+        } else {
+            Message::Panels(PanelsMsg::ToggleRibbonDropdown(id.to_string()))
+        })
         .style(move |theme: &Theme, status| split_part_style(theme, active, status))
         .width(Fill)
         .height(ROW_H)

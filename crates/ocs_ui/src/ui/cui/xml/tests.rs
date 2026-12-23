@@ -409,6 +409,74 @@ fn a_reference_file_keeps_what_ocs_does_not_use() {
     assert_eq!(write(&back), saved);
 }
 
+/// The values files of other programs use that OCS's own does not: buttons
+/// that open their list, an unknown style, a dialog launcher, version
+/// stamps, `Show` for `Display`. None refuses the file, and it reads back
+/// the same.
+#[test]
+fn a_file_with_values_of_other_programs_reads() {
+    use crate::ui::cui::ribbon::{ButtonStyle, SplitBehavior};
+    let swap = |text: String, from: &str, to: &str| {
+        assert!(text.contains(from), "{from} is in the sample");
+        text.replace(from, to)
+    };
+    let text = swap(
+        REFERENCE.to_string(),
+        r#"Behavior="SplitFollow">"#,
+        r#"Behavior="DropDownNoFollow"><ModifiedRev MajorVersion="18"/>"#,
+    );
+    let text = swap(text, r#"TopJustify="false""#, r#"TopJustify="False""#);
+    let text = swap(text, r#""SmallWithText""#, r#""Enormous""#);
+    let text = swap(
+        text,
+        "<RibbonPanelBreak/>",
+        r#"<RibbonPanelBreak/><ModifiedRev MajorVersion="18"/>
+           <DialogBoxLauncher UID="dl" CommandID="ACLINE" CommandType="Macro" KeyTip="LN"/>"#,
+    );
+    let text = swap(
+        text,
+        r#"TabId="rtMine"/>"#,
+        r#"TabId="rtMine" Show="false"/>"#,
+    );
+    let text = swap(
+        text,
+        "<Name>More</Name>",
+        r#"<Name>More</Name><Description>About it</Description><ModifiedRev MajorVersion="18"/>"#,
+    );
+    let file = read(&text).expect("reads");
+    let panel = &file.ribbon_panels[0];
+    assert_eq!(panel.launcher.as_deref(), Some("^c^c_line"));
+    assert_eq!(panel.launcher_keytip, "LN");
+    let PanelItem::Split(split) = &panel.rows[0].items[0] else {
+        panic!("a split button: {:?}", panel.rows[0].items[0]);
+    };
+    assert_eq!(split.behavior, SplitBehavior::DropDown);
+    let PanelItem::SubPanel(sub) = &panel.rows[0].items[1] else {
+        panic!("a sub-panel: {:?}", panel.rows[0].items[1]);
+    };
+    assert!(!sub.top_justify);
+    assert!(matches!(
+        &sub.rows[0].items[0],
+        PanelItem::Button {
+            style: ButtonStyle::SmallWithText,
+            ..
+        }
+    ));
+    let tabs = file.workspaces[0].ribbon_tabs.as_ref().expect("tabs");
+    assert!(!tabs[0].display);
+    let saved = write(&file);
+    assert!(!saved.contains("ModifiedRev"));
+    assert!(saved.contains("About it"));
+    let sorted = |mut f: crate::ui::cui::CuiFile| {
+        f.extra.sort();
+        f
+    };
+    assert_eq!(
+        sorted(read(&saved).expect("reads back")),
+        sorted(file.clone())
+    );
+}
+
 /// The reference program's own default file, when one is at hand: it
 /// reads, and saving it loses nothing OCS reads. Run by hand with
 /// `OCS_REFERENCE_CUI` set to its path.

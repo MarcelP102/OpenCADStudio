@@ -38,7 +38,7 @@ impl<'a, 'input> Reader<'a, 'input> {
         }
         let mut file = CuiFile::default();
         let mut got = Gathered::default();
-        for node in root.children().filter(Node::is_element) {
+        for node in elements(root) {
             match node.tag_name().name() {
                 // Written anew.
                 "FileVersion" => {}
@@ -83,14 +83,15 @@ impl<'a, 'input> Reader<'a, 'input> {
             file.workspace_list = None;
         }
         self.shortcut_keys(&mut file, &got);
+        read_launchers(&mut file);
         name_places(&mut file);
         Ok(file)
     }
 
     fn header(&self, node: Node<'a, 'input>, file: &mut CuiFile, got: &mut Gathered<'a, 'input>) {
-        for child in node.children().filter(Node::is_element) {
+        for child in elements(node) {
             if child.has_tag_name("WorkspaceRoot") {
-                for ws in child.children().filter(Node::is_element) {
+                for ws in elements(child) {
                     match ws.tag_name().name() {
                         "Workspace" => got.workspaces.push(ws),
                         "WorkspaceConfigRoot" => {
@@ -112,7 +113,7 @@ impl<'a, 'input> Reader<'a, 'input> {
         file: &mut CuiFile,
         got: &mut Gathered<'a, 'input>,
     ) -> Result<(), CuiError> {
-        for child in node.children().filter(Node::is_element) {
+        for child in elements(node) {
             match child.tag_name().name() {
                 "MacroGroup" => {
                     // The group commands without one are written under.
@@ -166,13 +167,16 @@ impl<'a, 'input> Reader<'a, 'input> {
         } else {
             cli
         };
+        let small = image("Image", "ID").or_else(|| image("SmallImage", "Name"));
+        // One picture for both sizes is said once.
+        let large = image("LargeImage", "Name").filter(|large| Some(large) != small.as_ref());
         Ok(CommandDef {
             id,
             name: child_text(m, "Name"),
             macro_,
             help: child_text(m, "HelpString"),
-            small: image("Image", "ID").or_else(|| image("SmallImage", "Name")),
-            large: image("LargeImage", "Name"),
+            small,
+            large,
             group: group.to_string(),
             cli,
         })
@@ -184,10 +188,10 @@ impl<'a, 'input> Reader<'a, 'input> {
         file: &mut CuiFile,
         got: &mut Gathered<'a, 'input>,
     ) -> Result<(), CuiError> {
-        for root in node.children().filter(Node::is_element) {
+        for root in elements(node) {
             match root.tag_name().name() {
                 "PopMenuRoot" => {
-                    for menu in root.children().filter(Node::is_element) {
+                    for menu in elements(root) {
                         if menu.has_tag_name("PopMenu") {
                             got.menus.push(menu);
                         } else {
@@ -196,7 +200,7 @@ impl<'a, 'input> Reader<'a, 'input> {
                     }
                 }
                 "ToolbarRoot" => {
-                    for toolbar in root.children().filter(Node::is_element) {
+                    for toolbar in elements(root) {
                         if toolbar.has_tag_name("Toolbar") {
                             file.toolbars.push(self.toolbar(toolbar)?);
                         } else {
@@ -244,7 +248,7 @@ impl<'a, 'input> Reader<'a, 'input> {
     /// The items of a toolbar or of the Quick Access Toolbar.
     fn toolbar_items(&self, parent: Node<'a, 'input>) -> Vec<ToolbarItem> {
         let mut items = Vec::new();
-        for node in parent.children().filter(Node::is_element) {
+        for node in elements(parent) {
             let item = match node.tag_name().name() {
                 // Read by the toolbar.
                 "Alias" | "Name" => continue,
@@ -256,8 +260,8 @@ impl<'a, 'input> Reader<'a, 'input> {
                 "ToolbarFlyout" => {
                     let image = node
                         .children()
-                        .find(|c| c.has_tag_name("Image"))
-                        .and_then(|c| c.attribute("ID"))
+                        .find(|c| c.has_tag_name("Image") || c.has_tag_name("SmallImage"))
+                        .and_then(|c| c.attribute("ID").or_else(|| c.attribute("Name")))
                         .and_then(Image::from_attr);
                     ToolbarItem::Flyout(Flyout {
                         id: String::new(),
@@ -280,10 +284,10 @@ impl<'a, 'input> Reader<'a, 'input> {
     }
 
     fn ribbon_root(&self, node: Node<'a, 'input>, file: &mut CuiFile) -> Result<(), CuiError> {
-        for child in node.children().filter(Node::is_element) {
+        for child in elements(node) {
             match child.tag_name().name() {
                 "RibbonPanelSourceCollection" => {
-                    for panel in child.children().filter(Node::is_element) {
+                    for panel in elements(child) {
                         if panel.has_tag_name("RibbonPanelSource") {
                             file.ribbon_panels.push(self.ribbon_panel(panel)?);
                         } else {
@@ -292,7 +296,7 @@ impl<'a, 'input> Reader<'a, 'input> {
                     }
                 }
                 "RibbonTabSourceCollection" => {
-                    for tab in child.children().filter(Node::is_element) {
+                    for tab in elements(child) {
                         if tab.has_tag_name("RibbonTabSource") {
                             file.ribbon_tabs.push(self.ribbon_tab(tab)?);
                         } else {
@@ -301,7 +305,7 @@ impl<'a, 'input> Reader<'a, 'input> {
                     }
                 }
                 "RibbonTabSelectors" => {
-                    for selector in child.children().filter(Node::is_element) {
+                    for selector in elements(child) {
                         if !selector.has_tag_name("RibbonTabSelector") {
                             continue;
                         }
@@ -351,7 +355,7 @@ impl<'a, 'input> Reader<'a, 'input> {
             slide_id: attr(node, "OcsSlideId").to_string(),
             ..RibbonPanelDef::default()
         };
-        for child in node.children().filter(Node::is_element) {
+        for child in elements(node) {
             match child.tag_name().name() {
                 "Name" => {}
                 "RibbonRow" => panel.rows.push(self.panel_row(child)?),
@@ -371,33 +375,30 @@ impl<'a, 'input> Reader<'a, 'input> {
             title: attr(node, "OcsTitle").to_string(),
             ..PanelRow::default()
         };
-        for child in node.children().filter(Node::is_element) {
+        for child in elements(node) {
             let item = match child.tag_name().name() {
                 "RibbonCommandButton" | "RibbonToggleButton" => match ribbon_tool(child) {
                     Some(tool) => PanelItem::Button {
                         tool,
-                        style: self.style_attr(child)?,
+                        style: style_attr(child),
                     },
                     None => PanelItem::Kept(self.raw(child)),
                 },
                 "RibbonSplitButton" => {
-                    let behavior = match child.attribute("Behavior") {
-                        Some(text) => SplitBehavior::from_key(text).ok_or_else(|| {
-                            self.error(child, format!("unknown split behavior: {text}"))
-                        })?,
-                        None => SplitBehavior::default(),
-                    };
+                    // One OCS does not know is no reason to refuse the file.
+                    let behavior =
+                        SplitBehavior::from_key(attr(child, "Behavior")).unwrap_or_default();
                     let mut split = SplitDef {
                         id: attr(child, "OcsId").to_string(),
                         title: attr(child, "Text").to_string(),
-                        style: self.style_attr(child)?,
+                        style: style_attr(child),
                         behavior,
                         image: Image::from_attr(attr(child, "OcsImage")),
                         default: attr(child, "OcsDefault").to_string(),
                         keytip: attr(child, "KeyTip").to_string(),
                         ..SplitDef::default()
                     };
-                    for entry in child.children().filter(Node::is_element) {
+                    for entry in elements(child) {
                         match entry.tag_name().name() {
                             "RibbonCommandButton" | "RibbonToggleButton" => {
                                 split.tools.extend(ribbon_tool(entry))
@@ -428,7 +429,9 @@ impl<'a, 'input> Reader<'a, 'input> {
                     }
                     PanelItem::SubPanel(SubRows {
                         rows,
-                        top_justify: attr(child, "TopJustify") != "false",
+                        top_justify: !attr(child, "TopJustify")
+                            .trim()
+                            .eq_ignore_ascii_case("false"),
                     })
                 }
                 _ => PanelItem::Kept(self.raw(child)),
@@ -436,15 +439,6 @@ impl<'a, 'input> Reader<'a, 'input> {
             row.items.push(item);
         }
         Ok(row)
-    }
-
-    fn style_attr(&self, node: Node<'a, 'input>) -> Result<ButtonStyle, CuiError> {
-        match node.attribute("ButtonStyle") {
-            // Without a style a button is small, without text.
-            None => Ok(ButtonStyle::SmallWithoutText),
-            Some(text) => ButtonStyle::from_key(text)
-                .ok_or_else(|| self.error(node, format!("unknown button style: {text}"))),
-        }
     }
 
     fn ribbon_tab(&self, node: Node<'a, 'input>) -> Result<RibbonTabDef, CuiError> {
@@ -456,7 +450,7 @@ impl<'a, 'input> Reader<'a, 'input> {
             keytip: attr(node, "KeyTip").to_string(),
             ..RibbonTabDef::default()
         };
-        for child in node.children().filter(Node::is_element) {
+        for child in elements(node) {
             match child.tag_name().name() {
                 "Name" => {}
                 "RibbonPanelSourceReference" => {
@@ -510,7 +504,7 @@ impl<'a, 'input> Reader<'a, 'input> {
         {
             workspace.button_size = size;
         }
-        for child in node.children().filter(Node::is_element) {
+        for child in elements(node) {
             match child.tag_name().name() {
                 "Name" | "Description" => {}
                 "WSPopRoot" => {
@@ -561,19 +555,19 @@ impl<'a, 'input> Reader<'a, 'input> {
                         {
                             panels.push(WsRef {
                                 id: self.required(panel, "PanelId")?,
-                                display: shown(attr(panel, "Display")),
+                                display: ref_shown(panel),
                                 panels: Vec::new(),
                             });
                         }
                         tabs.push(WsRef {
                             id: self.required(tab, "TabId")?,
-                            display: shown(attr(tab, "Display")),
+                            display: ref_shown(tab),
                             panels,
                         });
                     }
                 }
                 "WSESWRoot" => {
-                    for panel in child.children().filter(Node::is_element) {
+                    for panel in elements(child) {
                         match panel.tag_name().name() {
                             "WSESW" if attr(panel, "ClassName").eq_ignore_ascii_case("RIBBON") => {
                                 workspace.ribbon = Tristate::from_key(attr(panel, "Display"));
@@ -693,9 +687,14 @@ impl<'a, 'input> Reader<'a, 'input> {
             deleted: attr(node, "OcsDeleted") == "1",
             ..Menu::default()
         };
-        for child in node.children().filter(Node::is_element) {
+        for child in elements(node) {
             let item = match child.tag_name().name() {
                 "Alias" | "Name" => continue,
+                // About the menu, not a line of it.
+                "Description" => {
+                    menu.extra.push(self.raw(child));
+                    continue;
+                }
                 "PopMenuItem" if yes(attr(child, "IsSeparator")) => MenuItem::Separator,
                 "PopMenuItem" => match place(child, "NameRef").or_else(|| place(child, "Name")) {
                     Some(tool) => MenuItem::Item(tool),
@@ -725,6 +724,73 @@ impl<'a, 'input> Reader<'a, 'input> {
                 Some((command, key)) => file.accelerators.push(Accelerator { key, command }),
                 None => file.extra.push(self.raw(*node)),
             }
+        }
+    }
+}
+
+/// A ribbon button's style. Without one it is small, without text; one OCS
+/// does not know shows its text.
+fn style_attr(node: Node<'_, '_>) -> ButtonStyle {
+    match node.attribute("ButtonStyle") {
+        None => ButtonStyle::SmallWithoutText,
+        Some(text) => ButtonStyle::from_key(text).unwrap_or(ButtonStyle::SmallWithText),
+    }
+}
+
+/// The elements in `node`, without the version stamps (`ModifiedRev`)
+/// other programs put in each of them.
+fn elements<'a, 'input: 'a>(node: Node<'a, 'input>) -> impl Iterator<Item = Node<'a, 'input>> + 'a {
+    node.children()
+        .filter(|c| c.is_element() && !c.has_tag_name("ModifiedRev"))
+}
+
+/// Whether a workspace shows the tab or panel `node` refers to: files say
+/// it as `Display` or as `Show`.
+fn ref_shown(node: Node<'_, '_>) -> bool {
+    node.attribute("Display")
+        .or_else(|| node.attribute("Show"))
+        .is_none_or(shown)
+}
+
+/// The command of a panel's `DialogBoxLauncher` and its key tip, when it
+/// is one of `commands`.
+fn dialog_launcher<'f>(
+    raw: &str,
+    commands: &'f HashMap<String, String>,
+) -> Option<(&'f str, String)> {
+    let doc = roxmltree::Document::parse(raw).ok()?;
+    let node = doc.root_element();
+    let macro_ = commands.get(&attr(node, "CommandID").trim().to_ascii_lowercase())?;
+    Some((macro_.as_str(), attr(node, "KeyTip").to_string()))
+}
+
+/// Each panel's kept `DialogBoxLauncher` becomes its launcher. One whose
+/// command is not in the file stays kept.
+fn read_launchers(file: &mut CuiFile) {
+    let is_launcher = |raw: &String| super::tag_of(raw) == "DialogBoxLauncher";
+    if !file
+        .ribbon_panels
+        .iter()
+        .any(|p| p.extra.iter().any(is_launcher))
+    {
+        return;
+    }
+    let commands: HashMap<String, String> = file
+        .commands
+        .iter()
+        .map(|c| (c.id.to_ascii_lowercase(), c.macro_.clone()))
+        .collect();
+    for panel in &mut file.ribbon_panels {
+        if panel.launcher.is_some() {
+            continue;
+        }
+        let Some(at) = panel.extra.iter().position(is_launcher) else {
+            continue;
+        };
+        if let Some((command, keytip)) = dialog_launcher(&panel.extra[at], &commands) {
+            panel.launcher = Some(command.trim().to_string());
+            panel.launcher_keytip = keytip;
+            panel.extra.remove(at);
         }
     }
 }

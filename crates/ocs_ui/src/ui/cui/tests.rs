@@ -463,8 +463,8 @@ fn a_broken_file_reports_its_line() {
         read("<CustSection>\n<MenuGroup Name=\"a\">\n</CustSection>").expect_err("unbalanced");
     assert!(err.line >= 2, "{err}");
 
-    let err = read("<CustSection><MenuGroup><MenuRoot><RibbonRoot>\n<RibbonPanelSourceCollection>\n<RibbonPanelSource UID=\"p\"><RibbonRow><RibbonCommandButton MenuMacroID=\"a\" ButtonStyle=\"Huge\"/></RibbonRow></RibbonPanelSource>\n</RibbonPanelSourceCollection></RibbonRoot></MenuRoot></MenuGroup></CustSection>")
-        .expect_err("unknown button style");
+    let err = read("<CustSection><MenuGroup><MenuRoot><RibbonRoot>\n<RibbonPanelSourceCollection>\n<RibbonPanelSource Text=\"p\"/>\n</RibbonPanelSourceCollection></RibbonRoot></MenuRoot></MenuGroup></CustSection>")
+        .expect_err("a panel needs an id");
     assert_eq!(err.line, 3);
 
     assert!(read("<colorBook/>").is_err());

@@ -194,6 +194,8 @@ pub fn behavior_name(behavior: crate::ui::cui::ribbon::SplitBehavior) -> String 
         SplitBehavior::Follow => crate::tr!("cui", "split-follow"),
         SplitBehavior::FollowStaticText => crate::tr!("cui", "split-follow-static"),
         SplitBehavior::NoFollow => crate::tr!("cui", "split-no-follow"),
+        SplitBehavior::DropDown => crate::tr!("cui", "split-list"),
+        SplitBehavior::DropDownFollow => crate::tr!("cui", "split-list-follow"),
     }
 }
 

@@ -305,7 +305,7 @@ fn split_to_item(split: &SplitDef, intern: Intern<'_>) -> Option<RibbonItem> {
         .or_else(|| items.first().map(|(_, _, icon)| *icon))?;
     let id = intern(&split.id);
     let default = match split.behavior {
-        SplitBehavior::NoFollow => "",
+        SplitBehavior::NoFollow | SplitBehavior::DropDown | SplitBehavior::DropDownFollow => "",
         _ if split.default.is_empty() => items.first().map_or("", |(c, _, _)| *c),
         _ => intern(&split.default),
     };
@@ -325,7 +325,7 @@ fn split_to_item(split: &SplitDef, intern: Intern<'_>) -> Option<RibbonItem> {
         },
         _ => RibbonItem::LargeDropdown {
             id,
-            label: if split.behavior == SplitBehavior::Follow {
+            label: if split.behavior.names_pick() {
                 FOLLOW_CHOSEN
             } else {
                 intern(&split.title)

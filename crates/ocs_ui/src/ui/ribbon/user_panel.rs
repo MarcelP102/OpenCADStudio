@@ -228,7 +228,7 @@ impl Ribbon {
         } else {
             self.name(&split.title)
         };
-        if split.behavior == SplitBehavior::NoFollow {
+        if !split.behavior.follows() {
             self.no_follow.borrow_mut().insert(id);
         }
         match split.style {
@@ -236,7 +236,11 @@ impl Ribbon {
                 id,
                 icon,
                 items,
-                default: first,
+                default: if split.behavior.opens_list() {
+                    ""
+                } else {
+                    first
+                },
             },
             ButtonStyle::SmallWithText => RibbonItem::LabeledDropdown {
                 id,
@@ -244,7 +248,8 @@ impl Ribbon {
                 icon,
                 items,
                 // No default: the face opens the list and keeps its picture.
-                default: if split.behavior == SplitBehavior::NoFollow {
+                default: if split.behavior == SplitBehavior::NoFollow || split.behavior.opens_list()
+                {
                     ""
                 } else {
                     first
@@ -254,12 +259,16 @@ impl Ribbon {
                 id,
                 label: match (split.style, split.behavior) {
                     (ButtonStyle::LargeWithoutText, _) => "",
-                    (_, SplitBehavior::Follow) => FOLLOW_CHOSEN,
+                    (_, behavior) if behavior.names_pick() => FOLLOW_CHOSEN,
                     _ => text,
                 },
                 icon,
                 items,
-                default: first,
+                default: if split.behavior.opens_list() {
+                    ""
+                } else {
+                    first
+                },
             },
         }
     }

@@ -176,13 +176,20 @@ pub enum SplitBehavior {
     FollowStaticText,
     /// The face stays the first tool.
     NoFollow,
+    /// The whole button opens the list, and looks the same after a pick.
+    DropDown,
+    /// The whole button opens the list; a large one takes the name of the
+    /// tool picked.
+    DropDownFollow,
 }
 
 impl SplitBehavior {
-    pub const ALL: [SplitBehavior; 3] = [
+    pub const ALL: [SplitBehavior; 5] = [
         SplitBehavior::Follow,
         SplitBehavior::FollowStaticText,
         SplitBehavior::NoFollow,
+        SplitBehavior::DropDown,
+        SplitBehavior::DropDownFollow,
     ];
 
     /// The name the customization files give the behaviour.
@@ -191,7 +198,28 @@ impl SplitBehavior {
             SplitBehavior::Follow => "SplitFollow",
             SplitBehavior::FollowStaticText => "SplitFollowStaticText",
             SplitBehavior::NoFollow => "SplitNoFollow",
+            SplitBehavior::DropDown => "DropDownNoFollow",
+            SplitBehavior::DropDownFollow => "DropDownFollow",
         }
+    }
+
+    /// Whether the whole button opens the list, instead of its face
+    /// running a tool.
+    pub fn opens_list(self) -> bool {
+        matches!(
+            self,
+            SplitBehavior::DropDown | SplitBehavior::DropDownFollow
+        )
+    }
+
+    /// Whether the face shows the tool picked from the list.
+    pub fn follows(self) -> bool {
+        !matches!(self, SplitBehavior::NoFollow | SplitBehavior::DropDown)
+    }
+
+    /// Whether a large face takes the name of the tool picked.
+    pub fn names_pick(self) -> bool {
+        matches!(self, SplitBehavior::Follow | SplitBehavior::DropDownFollow)
     }
 
     pub fn from_key(key: &str) -> Option<SplitBehavior> {
