@@ -758,18 +758,30 @@ impl OpenCADStudio {
         }
     }
 
-    /// Whether dialog `kind` over the drawing is the active window: it has
-    /// the keyboard, and (desktop) the main window has the focus.
+    /// Whether dialog `kind` is the active window: its own window has the
+    /// focus, or it is over the drawing, has the keyboard, and (desktop) the
+    /// main window has the focus.
     pub(crate) fn tool_active(&self, kind: ModalKind) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        let main_focused = self.windows.focused_window.is_some()
-            && self.windows.focused_window == self.windows.main_window;
-        #[cfg(target_arch = "wasm32")]
-        let main_focused = true;
         // Customize with a dialog of its own open: that dialog is active.
-        let covered = kind == ModalKind::Cui
-            && self.cui_editor.as_ref().is_some_and(|state| state.dialog.is_some());
-        main_focused && self.windows.keyboard_tool == Some(kind) && !covered
+        if kind == ModalKind::Cui
+            && self.cui_editor.as_ref().is_some_and(|state| state.dialog.is_some())
+        {
+            return false;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let Some(focused) = self.windows.focused_window else {
+                return false;
+            };
+            let mut tools = self.tool_ui.tool_windows.iter();
+            if let Some(own) = tools.find(|tool| tool.kind == kind).and_then(|tool| tool.window) {
+                return focused == own;
+            }
+            if self.windows.main_window != Some(focused) {
+                return false;
+            }
+        }
+        self.windows.keyboard_tool == Some(kind)
     }
 
     pub(crate) fn on_tool_grab(

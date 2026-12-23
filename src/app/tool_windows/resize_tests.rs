@@ -11,6 +11,7 @@ fn the_dialog_with_the_keyboard_is_the_active_one() {
     // Opened before there is a main window, so it stays a frame over the
     // drawing (as on Android) rather than a window of its own.
     let _ = app.open_customize(None);
+    let _ = app.settle_tool_windows();
     let main = iced::window::Id::unique();
     app.windows.main_window = Some(main);
     app.windows.focused_window = Some(main);
@@ -24,6 +25,25 @@ fn the_dialog_with_the_keyboard_is_the_active_one() {
     assert!(app.tool_active(ModalKind::Cui));
     // Another window of the app has the focus.
     app.windows.focused_window = Some(iced::window::Id::unique());
+    assert!(!app.tool_active(ModalKind::Cui));
+}
+
+/// A dialog in a window of its own is the active one while that window has
+/// the focus, and not while the main window has it.
+#[test]
+fn a_dialog_in_its_own_window_is_active_while_that_has_the_focus() {
+    let _file = crate::app::update::customization_file_lock();
+    let mut app = OpenCADStudio::new_for_test();
+    app.automation_op(r#"{"op":"new"}"#);
+    let main = iced::window::Id::unique();
+    app.windows.main_window = Some(main);
+    let _ = app.open_customize(None);
+    let _ = app.settle_tool_windows();
+    let own = iced::window::Id::unique();
+    app.tool_ui.tool_windows[0].window = Some(own);
+    app.windows.focused_window = Some(own);
+    assert!(app.tool_active(ModalKind::Cui));
+    app.windows.focused_window = Some(main);
     assert!(!app.tool_active(ModalKind::Cui));
 }
 
