@@ -258,7 +258,10 @@ impl Cui {
             for menu in partial.shortcut_menus {
                 put(&mut out.shortcut_menus, menu, |m| &m.alias);
             }
-            for workspace in partial.workspaces {
+            for mut workspace in partial.workspaces {
+                // The workspace OCS starts in is the user's to say, not a
+                // loaded file's.
+                workspace.default = false;
                 put(&mut out.workspaces, keyed(workspace), |w| &w.id);
             }
             for panel in partial.ribbon_panels {

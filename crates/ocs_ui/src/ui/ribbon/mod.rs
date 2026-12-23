@@ -1026,9 +1026,12 @@ impl Ribbon {
             return;
         }
         if let Some(index) = self.modules.iter().position(|module| {
-            !hidden(module.as_ref()) && !matches!(module.id(), "layout" | "block_editor")
+            !hidden(module.as_ref())
+                && !matches!(module.id(), "layout" | "block_editor")
+                && !self.is_contextual(module.id())
         }) {
             self.active = index;
+            self.show_first_tab();
         }
     }
 

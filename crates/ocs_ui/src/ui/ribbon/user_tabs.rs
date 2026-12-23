@@ -82,7 +82,12 @@ impl Ribbon {
         self.push_user_modules();
         self.user_generation = self.user_generation.wrapping_add(1);
         match active_id.and_then(|id| self.modules.iter().position(|m| m.id() == id)) {
-            Some(index) => self.active = index,
+            // One the workspace leaves out gives way, now that the tabs the
+            // workspace does list are here.
+            Some(index) => {
+                self.active = index;
+                self.show_a_visible_tab();
+            }
             // The tab on show went: the first tab comes up, never whatever
             // module slid into its place (a contextual one, say).
             None => self.show_first_tab(),

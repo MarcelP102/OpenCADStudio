@@ -498,6 +498,47 @@ mod tests {
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
+    /// Loading a file leaves the workspace in use alone, also when the file
+    /// marks one of its own as the default. Its workspace, once in use,
+    /// comes up at start on the first of its tabs.
+    #[test]
+    fn a_partial_files_workspace_waits_to_be_picked() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = app();
+        let _ = app.set_workspace("Ribbon");
+        // As in a first session: no workspace picked yet.
+        app.prefs.workspace.clear();
+        let before = app.workspace_name();
+        let file = crate::ui::cui::xml::read(
+            "<CustSection><Header><WorkspaceRoot>\
+             <Workspace UID=\"wsAcme\" DefaultWorkspace=\"1\"><Name>Acme</Name><WSRibbonRoot>\
+             <WSRibbonTabSourceReference MenuGroup=\"ACME\" TabId=\"rtAcme\"/></WSRibbonRoot>\
+             </Workspace></WorkspaceRoot></Header>\
+             <MenuGroup Name=\"ACME\"><MacroGroup Name=\"Go\"><MenuMacro UID=\"go\"><Macro>\
+             <Name>Go</Name><Command>^C^C_LINE</Command></Macro></MenuMacro></MacroGroup>\
+             <MenuRoot><RibbonRoot><RibbonPanelSourceCollection>\
+             <RibbonPanelSource UID=\"rpAcme\" Text=\"Acme\"><RibbonRow>\
+             <RibbonCommandButton MenuMacroID=\"go\"/></RibbonRow></RibbonPanelSource>\
+             </RibbonPanelSourceCollection><RibbonTabSourceCollection>\
+             <RibbonTabSource UID=\"rtAcme\" Text=\"Acme\">\
+             <RibbonPanelSourceReference PanelId=\"rpAcme\"/></RibbonTabSource>\
+             </RibbonTabSourceCollection></RibbonRoot></MenuRoot></MenuGroup></CustSection>",
+        )
+        .expect("reads");
+        assert!(file.workspaces[0].default);
+        app.finish_partial_load("acme.cui", Ok(file));
+        assert_eq!(app.workspace_name(), before);
+        app.start_in_default_workspace();
+        assert_eq!(app.workspace_name(), before);
+
+        let _ = app.set_workspace("Acme");
+        assert_eq!(app.workspace_name(), "Acme");
+        let shown = app.ribbon.tab_state("").0;
+        assert!(shown.to_ascii_lowercase().contains("rtacme"), "{shown}");
+        let _ = app.dispatch_command("CUIUNLOAD ACME");
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
+
     #[test]
     fn the_menu_bar_shows_the_workspace_menus_in_order() {
         let _file = crate::app::update::customization_file_lock();

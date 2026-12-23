@@ -16,6 +16,7 @@ You can also give the path directly: `CUILOAD C:\path\tools.cui`.
 - A copy of the file is kept with your settings, so it stays loaded after a restart, even if the original moves.
 - Loading a file whose group is already loaded replaces it.
 - A `.cuix` file is a zip with the same content cut into parts. OCS reads it and keeps its copy as a `.cui`; it does not write `.cuix` files.
+- OCS stays in the workspace you are in, now and at the next start, also when the file marks one of its own as the default.
 - Its keyboard shortcuts work where the key is still free. A key OCS, you or a file loaded earlier already use keeps doing what it did.
 - Files larger than 8 MB (1 MB in the web app) are not loaded; for a `.cuix`, the size unpacked counts.
 - A file that cannot be read is reported with the line where it went wrong, and for a `.cuix` the part it is in.
