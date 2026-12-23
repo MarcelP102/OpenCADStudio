@@ -2002,7 +2002,7 @@ fn new_partial() -> Task<Message> {
         Task::none()
     }
     #[cfg(not(target_arch = "wasm32"))]
-    let filter = crate::ui::cui::file_filter();
+    let filter = crate::ui::cui::save_filter();
     #[cfg(not(target_arch = "wasm32"))]
     Task::perform(
         async move {
@@ -2034,11 +2034,11 @@ fn new_partial() -> Task<Message> {
 /// File ▸ Load main customization file… and Import workspace(s)…: a
 /// customization file picked and read, handed to `done` with its path.
 fn pick_cui(done: fn(String, Result<CuiFile, String>) -> Message) -> Task<Message> {
-    let filter = crate::ui::cui::file_filter();
+    let filter = crate::ui::cui::open_filter();
     Task::perform(
         async move {
             let handle = crate::sys::file_dialog()
-                .add_filter(filter.as_str(), &["cui", "xml"])
+                .add_filter(filter.as_str(), crate::ui::cui::READ_TYPES)
                 .pick_file()
                 .await?;
             let path = crate::sys::handle_path(&handle).display().to_string();
@@ -2064,7 +2064,7 @@ fn save_main_as(text: String) -> Task<Message> {
         Task::none()
     }
     #[cfg(not(target_arch = "wasm32"))]
-    let filter = crate::ui::cui::file_filter();
+    let filter = crate::ui::cui::save_filter();
     #[cfg(not(target_arch = "wasm32"))]
     Task::perform(
         async move {

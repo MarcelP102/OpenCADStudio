@@ -11,7 +11,7 @@ use crate::ui::message::Message;
 fn read_bytes(path: &str) -> Result<Vec<u8>, String> {
     let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     if size > cui::store::MAX_PARTIAL_BYTES as u64 {
-        return Err(crate::tr!("cui", "too-large"));
+        return Err(cui::store::too_large());
     }
     std::fs::read(path).map_err(|e| e.to_string())
 }
@@ -32,7 +32,10 @@ pub(in crate::app) fn read_cui(path: &str) -> Result<cui::CuiFile, String> {
 /// picked in the browser.
 pub(in crate::app) fn parse_cui(bytes: Vec<u8>) -> Result<cui::CuiFile, String> {
     if bytes.len() > cui::store::MAX_PARTIAL_BYTES {
-        return Err(crate::tr!("cui", "too-large"));
+        return Err(cui::store::too_large());
+    }
+    if cui::cuix::is_cuix(&bytes) {
+        return cui::cuix::read(&bytes).map_err(|e| e.to_string());
     }
     let text = String::from_utf8(bytes).map_err(|e| e.to_string())?;
     cui::xml::read(&text).map_err(|e| e.to_string())
@@ -109,11 +112,11 @@ fn start_cuiload(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Opti
         app.list_partial_groups();
         // Desktop reads the picked path; the browser has only the file's
         // bytes.
-        let filter = crate::ui::cui::file_filter();
+        let filter = crate::ui::cui::open_filter();
         return Some(Task::perform(
             async move {
                 let handle = crate::sys::file_dialog()
-                    .add_filter(filter.as_str(), &["cui", "xml"])
+                    .add_filter(filter.as_str(), crate::ui::cui::READ_TYPES)
                     .pick_file()
                     .await?;
                 let path = crate::sys::handle_path(&handle).display().to_string();

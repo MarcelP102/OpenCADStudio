@@ -9,6 +9,7 @@
 pub mod abbrev;
 pub mod changes;
 pub mod command;
+pub mod cuix;
 pub mod edit;
 pub mod edit_command;
 pub mod edit_ribbon;
@@ -812,9 +813,17 @@ pub struct QatDef {
     pub items: Vec<ToolbarItem>,
 }
 
-/// The file dialogs' filter name for customization files.
-pub fn file_filter() -> String {
-    crate::tr!("cui", "file-filter")
+/// The endings of the customization files OCS reads.
+pub const READ_TYPES: &[&str] = &["cui", "cuix", "xml"];
+
+/// The filter name of the dialogs that open a customization file.
+pub fn open_filter() -> String {
+    crate::tr!("cui", "file-filter", types = "*.cui, *.cuix".to_string())
+}
+
+/// The filter name of the dialogs that save one.
+pub fn save_filter() -> String {
+    crate::tr!("cui", "file-filter", types = "*.cui".to_string())
 }
 
 /// The ID of the shipped Ribbon workspace, the Interface Settings' Ribbon

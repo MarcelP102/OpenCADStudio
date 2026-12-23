@@ -80,6 +80,8 @@ const MAX_XML_DEPTH: usize = 64;
 /// A file that could not be read, with the line where it went wrong.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CuiError {
+    /// The file inside a `.cuix` it is in; empty for a `.cui`.
+    pub part: String,
     /// 1-based; 0 when the error is not tied to a line.
     pub line: u32,
     pub message: String,
@@ -87,10 +89,11 @@ pub struct CuiError {
 
 impl fmt::Display for CuiError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.line > 0 {
-            write!(f, "line {}: {}", self.line, self.message)
-        } else {
-            f.write_str(&self.message)
+        match (self.part.as_str(), self.line) {
+            ("", 0) => f.write_str(&self.message),
+            ("", line) => write!(f, "line {line}: {}", self.message),
+            (part, 0) => write!(f, "{part}: {}", self.message),
+            (part, line) => write!(f, "{part}, line {line}: {}", self.message),
         }
     }
 }
@@ -102,18 +105,25 @@ type Node<'a, 'input> = roxmltree::Node<'a, 'input>;
 /// Read a customization file's text.
 pub fn read(text: &str) -> Result<super::CuiFile, CuiError> {
     let text = text.trim_start_matches('\u{feff}');
+    let doc = parse(text)?;
+    let reader = Reader { doc: &doc, text };
+    reader.file(doc.root_element())
+}
+
+/// The XML of `text`, refused when it nests too deeply.
+pub(super) fn parse(text: &str) -> Result<roxmltree::Document<'_>, CuiError> {
     if !crate::xml_depth::within(text, MAX_XML_DEPTH) {
         return Err(CuiError {
+            part: String::new(),
             line: 0,
             message: format!("the file nests deeper than {MAX_XML_DEPTH} levels"),
         });
     }
-    let doc = roxmltree::Document::parse(text).map_err(|e| CuiError {
+    roxmltree::Document::parse(text).map_err(|e| CuiError {
+        part: String::new(),
         line: e.pos().row,
         message: e.to_string(),
-    })?;
-    let reader = Reader { doc: &doc, text };
-    reader.file(doc.root_element())
+    })
 }
 
 struct Reader<'a, 'input> {
@@ -124,6 +134,7 @@ struct Reader<'a, 'input> {
 impl<'a, 'input> Reader<'a, 'input> {
     fn error(&self, node: Node<'a, 'input>, message: impl Into<String>) -> CuiError {
         CuiError {
+            part: String::new(),
             line: self.doc.text_pos_at(node.range().start).row,
             message: message.into(),
         }

@@ -14,6 +14,15 @@ pub const MAX_PARTIAL_BYTES: usize = 8 << 20;
 #[cfg(target_arch = "wasm32")]
 pub const MAX_PARTIAL_BYTES: usize = 1 << 20;
 
+/// The message for a file over [`MAX_PARTIAL_BYTES`].
+pub fn too_large() -> String {
+    crate::tr!(
+        "cui",
+        "too-large",
+        size = (MAX_PARTIAL_BYTES >> 20).to_string()
+    )
+}
+
 /// The user's file and the main file the user loaded.
 const USER: &str = "user.cui";
 const MAIN: &str = "main.cui";
