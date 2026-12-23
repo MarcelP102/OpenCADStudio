@@ -132,11 +132,16 @@ fn listable_toolbars(file: &cui::CuiFile) -> Vec<(String, String)> {
 /// A menu's or item's title as shown: a shipped one translated, without the
 /// `&` that marks its mnemonic.
 pub fn shown_title(title: &str) -> String {
-    let plain = cui::xml::without_diesel(title)
+    crate::t!(&plain_title(title)).into_owned()
+}
+
+/// `title` without its DIESEL and the `&` that marks its mnemonic: the
+/// English text it is translated by.
+pub fn plain_title(title: &str) -> String {
+    cui::xml::without_diesel(title)
         .replace("&&", "\u{1}")
         .replace('&', "")
-        .replace('\u{1}', "&");
-    crate::t!(&plain).into_owned()
+        .replace('\u{1}', "&")
 }
 
 /// The letter the `&` in `title` marks, upper case, when `shown` (the title

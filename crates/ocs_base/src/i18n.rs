@@ -393,6 +393,12 @@ fn catalog_ids(source: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
+/// Whether the catalogs have a key for the English text `source`, so that a
+/// language can translate it.
+pub fn in_catalog(source: &str) -> bool {
+    catalog_ids(source).is_some()
+}
+
 /// Translate an application-facing source label from the complete UI catalog.
 ///
 /// Stable semantic ids remain preferable for new code. This compatibility

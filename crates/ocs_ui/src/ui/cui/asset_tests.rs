@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use super::ribbon::{PanelItem, PanelRow};
 use super::*;
 
 /// The shipped file with its places filled from their commands.
@@ -38,6 +39,74 @@ fn the_shipped_file_reads_and_writes_back_unchanged() {
     assert!(raw.extra.is_empty(), "unknown elements: {:?}", raw.extra);
     assert_eq!(xml::read(&xml::write(&raw)).expect("reads back"), raw);
     assert_eq!(*main_cui(), main());
+}
+
+/// Every title the shipped file shows has a key in the locale catalogs, or
+/// it stays English in every language. A new title needs an entry in
+/// `crates/ocs_base/src/locale_catalog.rs` and in each
+/// `locales/<tag>/opencadstudio.ftl` (see the Translating wiki page).
+#[test]
+fn every_title_can_be_translated() {
+    fn menu(item: &MenuItem, titles: &mut BTreeSet<String>) {
+        match item {
+            MenuItem::Item(tool) => {
+                titles.insert(crate::ui::menu_bar::plain_title(&tool.title));
+            }
+            MenuItem::Sub(sub) => {
+                titles.insert(crate::ui::menu_bar::plain_title(&sub.title));
+                sub.items.iter().for_each(|item| menu(item, titles));
+            }
+            MenuItem::Separator | MenuItem::Kept(_) => {}
+        }
+    }
+    fn rows(list: &[PanelRow], titles: &mut BTreeSet<String>) {
+        for item in list.iter().flat_map(|row| &row.items) {
+            match item {
+                PanelItem::Button { tool, .. } => {
+                    titles.extend([tool.title.clone(), tool.label.clone()]);
+                }
+                PanelItem::Split(split) => {
+                    titles.insert(split.title.clone());
+                    for tool in &split.tools {
+                        titles.extend([tool.title.clone(), tool.label.clone()]);
+                    }
+                }
+                PanelItem::SubPanel(sub) => rows(sub, titles),
+                PanelItem::Control { .. } | PanelItem::Separator | PanelItem::Kept(_) => {}
+            }
+        }
+    }
+    let file = main();
+    let mut titles: BTreeSet<String> = file.commands.iter().map(|c| c.name.clone()).collect();
+    for toolbar in &file.toolbars {
+        titles.insert(toolbar.title.clone());
+        for item in &toolbar.items {
+            if let ToolbarItem::Flyout(flyout) = item {
+                titles.insert(flyout.title.clone());
+            }
+        }
+    }
+    titles.extend(
+        every_tool(&file)
+            .into_iter()
+            .map(|(_, tool)| tool.title.clone()),
+    );
+    for m in file.menus.iter().chain(&file.shortcut_menus) {
+        titles.insert(crate::ui::menu_bar::plain_title(&m.title));
+        m.items.iter().for_each(|item| menu(item, &mut titles));
+    }
+    for tab in &file.ribbon_tabs {
+        titles.extend([tab.title.clone(), tab.tree_title().to_string()]);
+    }
+    for panel in &file.ribbon_panels {
+        titles.extend([panel.title.clone(), panel.tree_title().to_string()]);
+        rows(&panel.rows, &mut titles);
+    }
+    let missing: Vec<&String> = titles
+        .iter()
+        .filter(|title| !title.trim().is_empty() && !ocs_base::i18n::in_catalog(title))
+        .collect();
+    assert!(missing.is_empty(), "titles without a key: {missing:#?}");
 }
 
 #[test]
