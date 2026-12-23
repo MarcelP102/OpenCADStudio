@@ -436,9 +436,26 @@ pub fn group_alias(group: &str, alias: &str) -> String {
     }
 }
 
-/// Whether `a` and `b` are one key, however it is written.
+/// Whether `a` and `b` are one key, however it is written (`SHIFT+CTRL+S`
+/// is `Ctrl+Shift+S`).
 fn same_key(a: &str, b: &str) -> bool {
-    let plain = |k: &str| k.replace(' ', "").to_ascii_lowercase();
+    let plain = |k: &str| {
+        let k = k.replace(' ', "").to_ascii_lowercase();
+        // The key itself is last (`Ctrl++` is Ctrl and the plus).
+        let at = k
+            .char_indices()
+            .rev()
+            .skip(1)
+            .find(|(_, c)| *c == '+')
+            .map_or(0, |(at, _)| at + 1);
+        let mut held: Vec<String> = k[..at]
+            .split('+')
+            .filter(|part| !part.is_empty())
+            .map(str::to_string)
+            .collect();
+        held.sort_unstable();
+        (held, k[at..].to_string())
+    };
     plain(a) == plain(b)
 }
 
@@ -737,14 +754,20 @@ fn from_partial(partials: &[CuiFile], alias: &str) -> bool {
 
 /// A workspace of the main or the user's file that shows every menu shows
 /// those of OCS and the user's own: with a partial file loaded it lists
-/// them, so the partial's menus stay with the partial's workspaces.
+/// them, so the partial's menus stay with the partial's workspaces. One of
+/// a partial file shows that file's menus alone, or those of OCS when the
+/// file has none.
 fn own_menus_for_all(out: &mut CuiFile, partials: &[CuiFile]) {
     if partials.is_empty() {
         return;
     }
-    let theirs: Vec<String> = partials
+    let theirs: Vec<(String, &str)> = partials
         .iter()
-        .flat_map(|p| p.workspaces.iter().map(|w| keyed(w.clone()).id))
+        .flat_map(|p| {
+            p.workspaces
+                .iter()
+                .map(|w| (keyed(w.clone()).id, p.group.as_str()))
+        })
         .collect();
     let ours: Vec<super::WsRef> = out
         .menus
@@ -752,9 +775,25 @@ fn own_menus_for_all(out: &mut CuiFile, partials: &[CuiFile]) {
         .filter(|m| !from_partial(partials, &m.alias))
         .map(|m| super::WsRef::new(m.alias.clone()))
         .collect();
-    for workspace in &mut out.workspaces {
-        if workspace.menus.is_none() && !has(&theirs, &workspace.id) {
-            workspace.menus = Some(ours.clone());
+    // The last file loaded with a workspace of that id is the one in effect.
+    let own = |id: &str| -> Vec<super::WsRef> {
+        let Some((_, group)) = theirs
+            .iter()
+            .rev()
+            .find(|(w, _)| w.eq_ignore_ascii_case(id))
+        else {
+            return Vec::new();
+        };
+        out.menus
+            .iter()
+            .filter(|m| without_group(group, &m.alias).is_some())
+            .map(|m| super::WsRef::new(m.alias.clone()))
+            .collect()
+    };
+    let lists: Vec<Vec<super::WsRef>> = out.workspaces.iter().map(|w| own(&w.id)).collect();
+    for (workspace, own) in out.workspaces.iter_mut().zip(lists) {
+        if workspace.menus.is_none() {
+            workspace.menus = Some(if own.is_empty() { ours.clone() } else { own });
         }
     }
 }

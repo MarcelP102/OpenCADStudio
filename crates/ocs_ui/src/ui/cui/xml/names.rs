@@ -144,6 +144,7 @@ pub const OTHER_COMMANDS: &[(&str, &str)] = &[
     ("GEOGRAPHICLOCATION B", "GEOGRAPHICLOCATION"),
     ("GEOGRAPHICLOCATION F", "GEOGRAPHICLOCATION"),
     ("GEOGRAPHICLOCATION M", "GEOGRAPHICLOCATION"),
+    ("MREDO", "REDO"),
     ("MREDO 1", "REDO"),
     ("NEWVIEW", "-VIEW S"),
 ];
@@ -235,6 +236,17 @@ pub fn without_cancels(macro_: &str) -> &str {
     text
 }
 
+/// A label without the key other programs write behind it, after a tab
+/// (`&Save⇥Ctrl+S`, or `\\t` spelled out): the menus show the key that runs
+/// the command themselves.
+pub fn without_key(label: &str) -> &str {
+    let end = [label.find('\t'), label.find("\\t")]
+        .into_iter()
+        .flatten()
+        .min();
+    end.map_or(label, |end| label[..end].trim_end())
+}
+
 /// The command a macro starts: `^C^C_ZOOM _E` → `ZOOM`.
 pub fn cli_command(macro_: &str) -> String {
     without_cancels(macro_)
@@ -318,6 +330,16 @@ pub fn is_macro(line: &str) -> bool {
 /// `None` for what OCS cannot run: a menu swap or DIESEL (`$M=…`), or only
 /// cancels.
 pub fn macro_rows(macro_: &str) -> Option<MacroRun> {
+    let mut run = typed_rows(macro_)?;
+    let command = run.rows.iter_mut().find(|row| !row.is_empty());
+    if let Some((row, own)) = command.and_then(|row| own_line(row).map(|own| (row, own))) {
+        *row = own;
+    }
+    Some(run)
+}
+
+/// [`macro_rows`] with the command as the macro itself names it.
+fn typed_rows(macro_: &str) -> Option<MacroRun> {
     let mut text = macro_.trim();
     text = text.strip_prefix('*').unwrap_or(text);
     let mut cancel = false;
@@ -427,10 +449,6 @@ pub fn macro_rows(macro_: &str) -> Option<MacroRun> {
         first = false;
     }
     rows.retain(|row| row != "'");
-    let command = rows.iter_mut().find(|row| !row.is_empty());
-    if let Some((row, own)) = command.and_then(|row| own_line(row).map(|own| (row, own))) {
-        *row = own;
-    }
     if rows.iter().all(String::is_empty) {
         return None;
     }
@@ -476,6 +494,39 @@ pub fn plain_line(macro_: &str) -> &str {
         line = line[rest.len()..].trim_start();
     }
     line.trim_start_matches(['_', '.']).trim_end()
+}
+
+/// Whether a macro names its command as another program does, where OCS
+/// runs its own (see [`OTHER_COMMANDS`]). Not for a command line as typed.
+pub fn has_other_name(macro_: &str) -> bool {
+    is_macro(macro_)
+        && typed_rows(macro_).is_some_and(|run| {
+            run.rows
+                .iter()
+                .find(|row| !row.is_empty())
+                .is_some_and(|row| own_line(row).is_some())
+        })
+}
+
+/// What a drop-down's item or a panel's launcher holds for a macro: its
+/// command line ([`plain_line`]), or the macro as it is where the line
+/// alone would run something else: another program's name for a command,
+/// a pause, LISP or a control code.
+pub fn button_line(macro_: &str) -> &str {
+    let line = plain_line(macro_);
+    if line.contains('\\') || line.starts_with(['(', '^']) || has_other_name(macro_) {
+        return macro_.trim();
+    }
+    line
+}
+
+/// Whether a ribbon button's command runs entry by entry, as a menu item's
+/// macro does, rather than as a line of the ribbon's own (whose `_` words
+/// run as they are).
+pub fn runs_as_macro(command: &str) -> bool {
+    command.trim_start().starts_with(['^', '*', '\'', '$'])
+        || command.contains('\\')
+        || has_other_name(command)
 }
 
 /// The command line a tooltip names for a macro (`^C^C_ZOOM;_P` → `ZOOM P`,

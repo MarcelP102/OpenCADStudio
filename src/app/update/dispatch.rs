@@ -618,6 +618,9 @@ impl OpenCADStudio {
                 };
                 self.ribbon.select_dropdown_item(dropdown_id, face);
                 self.ribbon.activate_tool(cmd);
+                if crate::ui::cui::xml::runs_as_macro(cmd) {
+                    return self.update(Message::MenuCommand(cmd.to_string()));
+                }
                 self.dispatch_ribbon_command(cmd)
             }
 

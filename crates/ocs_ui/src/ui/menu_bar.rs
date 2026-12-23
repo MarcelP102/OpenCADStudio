@@ -72,7 +72,32 @@ impl MenuSet {
         let mut keys = rustc_hash::FxHashMap::default();
         for accelerator in file.accelerators.iter().filter(|a| !a.key.is_empty()) {
             keys.entry(accelerator.command.to_ascii_lowercase())
-                .or_insert_with(|| accelerator.key.clone());
+                .or_insert_with(|| shown_key(&accelerator.key));
+        }
+        // A command of a loaded file that does what a key already runs shows
+        // that key (its own Save, Ctrl+S).
+        let aliases = crate::command::aliases::default_map();
+        let runs = |command: &cui::command::CommandDef| {
+            let macro_ = cui::xml::wrapped_macro(&command.macro_).unwrap_or(&command.macro_);
+            let line = cui::xml::macro_as_line(macro_)?
+                .trim_start_matches('\'')
+                .to_ascii_uppercase();
+            let line = aliases.get(&line).cloned().unwrap_or(line);
+            (!line.is_empty()).then_some(line)
+        };
+        let mut by_line = rustc_hash::FxHashMap::default();
+        for accelerator in file.accelerators.iter().filter(|a| !a.key.is_empty()) {
+            if let Some(line) = file.command(&accelerator.command).and_then(runs) {
+                by_line
+                    .entry(line)
+                    .or_insert_with(|| accelerator.key.clone());
+            }
+        }
+        for command in &file.commands {
+            if let Some(key) = runs(command).and_then(|line| by_line.get(&line)) {
+                keys.entry(command.id.to_ascii_lowercase())
+                    .or_insert_with(|| key.clone());
+            }
         }
         // Close shows the platform's key unless the file gives it one.
         keys.entry("close".to_string())
@@ -122,6 +147,27 @@ impl MenuSet {
     }
 }
 
+/// A key as the menus show it, however its file writes it: `SHIFT+CTRL+A` →
+/// `Ctrl+Shift+A`.
+fn shown_key(key: &str) -> String {
+    let order = |part: &str| {
+        ["Ctrl", "Shift", "Alt"]
+            .into_iter()
+            .position(|name| name.eq_ignore_ascii_case(part.trim()))
+    };
+    let Some((held, last)) = key.rsplit_once('+').filter(|(_, last)| !last.is_empty()) else {
+        return key.to_string();
+    };
+    let Some(mut held) = held.split('+').map(order).collect::<Option<Vec<_>>>() else {
+        return key.to_string();
+    };
+    held.sort_unstable();
+    held.into_iter()
+        .map(|at| ["Ctrl+", "Shift+", "Alt+"][at])
+        .chain([last.trim()])
+        .collect()
+}
+
 fn listable_toolbars(file: &cui::CuiFile) -> Vec<(String, String)> {
     file.toolbars
         .iter()
@@ -135,10 +181,11 @@ pub fn shown_title(title: &str) -> String {
     crate::t!(&plain_title(title)).into_owned()
 }
 
-/// `title` without its DIESEL and the `&` that marks its mnemonic: the
+/// `title` without its DIESEL, a key written behind it and the `&` that
+/// marks its mnemonic: the
 /// English text it is translated by.
 pub fn plain_title(title: &str) -> String {
-    cui::xml::without_diesel(title)
+    cui::xml::without_key(&cui::xml::without_diesel(title))
         .replace("&&", "\u{1}")
         .replace('&', "")
         .replace('\u{1}', "&")
@@ -1114,6 +1161,24 @@ mod tests {
             super::view(context()).as_widget().size().width,
             Length::Fill
         );
+    }
+
+    /// A key written behind a label is left out, and a loaded command that
+    /// does what one of OCS's does shows the key that runs it.
+    #[test]
+    fn a_label_leaves_out_the_key_written_behind_it() {
+        assert_eq!(super::shown_title("&Save\tCtrl+S"), "Save");
+        assert_eq!(super::shown_title("Help\\tF1"), "Help");
+        let mut file = crate::ui::cui::main_cui().clone();
+        file.commands.push(crate::ui::cui::command::CommandDef {
+            id: "ACME:save".into(),
+            macro_: "^C^C_qsave".into(),
+            ..Default::default()
+        });
+        let set = super::MenuSet::new(&file, 0);
+        assert_eq!(set.key_of("ACME:save"), Some("Ctrl+S"));
+        assert_eq!(super::shown_key("SHIFT+CTRL+A"), "Ctrl+Shift+A");
+        assert_eq!(super::shown_key("Ctrl++"), "Ctrl++");
     }
 
     /// A DIESEL label shows its value: `!.` ticks it, `~` greys it out; a

@@ -539,6 +539,98 @@ mod tests {
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
+    /// A drop-down's items and a panel's launcher in a loaded file run OCS's
+    /// command where the file names it differently, as its buttons do.
+    #[test]
+    fn a_loaded_drop_down_runs_ocss_command() {
+        use crate::modules::RibbonItem;
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = app();
+        let file = crate::ui::cui::xml::read(
+            "<CustSection><Header><WorkspaceRoot>\
+             <Workspace UID=\"wsAcme\"><Name>Acme</Name><WSRibbonRoot>\
+             <WSRibbonTabSourceReference MenuGroup=\"ACME\" TabId=\"rtAcme\"/></WSRibbonRoot>\
+             </Workspace></WorkspaceRoot></Header>\
+             <MenuGroup Name=\"ACME\"><MacroGroup Name=\"Go\">\
+             <MenuMacro UID=\"go\"><Macro><Name>Go</Name>\
+             <Command>^C^C_AeccCreateProfileFromSurface </Command></Macro></MenuMacro>\
+             <MenuMacro UID=\"line\"><Macro><Name>Line</Name>\
+             <Command>^C^C_LINE</Command></Macro></MenuMacro></MacroGroup>\
+             <MenuRoot><RibbonRoot><RibbonPanelSourceCollection>\
+             <RibbonPanelSource UID=\"rpAcme\" Text=\"Acme\"><RibbonRow>\
+             <RibbonSplitButton Id=\"pick\" Text=\"Pick\">\
+             <RibbonCommandButton MenuMacroID=\"line\"/>\
+             <RibbonCommandButton MenuMacroID=\"go\"/></RibbonSplitButton></RibbonRow>\
+             </RibbonPanelSource></RibbonPanelSourceCollection><RibbonTabSourceCollection>\
+             <RibbonTabSource UID=\"rtAcme\" Text=\"Acme\">\
+             <RibbonPanelSourceReference PanelId=\"rpAcme\"/></RibbonTabSource>\
+             </RibbonTabSourceCollection></RibbonRoot></MenuRoot></MenuGroup></CustSection>",
+        )
+        .expect("reads");
+        app.finish_partial_load("acme.cui", Ok(file));
+        let _ = app.set_workspace("Acme");
+        let tab = app.ribbon.tab_state("").0;
+        let items = app
+            .ribbon
+            .module_groups(&tab)
+            .iter()
+            .flat_map(|group| &group.tools)
+            .find_map(|item| match item {
+                RibbonItem::Dropdown { id, items, .. }
+                | RibbonItem::LabeledDropdown { id, items, .. }
+                | RibbonItem::LargeDropdown { id, items, .. } => Some((*id, items.clone())),
+                _ => None,
+            });
+        let (dropdown_id, items) = items.expect("the drop-down");
+        for (at, runs) in [(0, "LINE"), (1, "CREATESURFACEPROFILE")] {
+            let _ = app.update(crate::ui::message::Message::DropdownSelectItem {
+                dropdown_id,
+                cmd: items[at].0,
+            });
+            let running = app.tabs[app.active_tab].active_cmd.as_ref();
+            assert_eq!(running.map(|c| c.name()), Some(runs), "{}", items[at].0);
+        }
+        let _ = app.dispatch_command("CUIUNLOAD ACME");
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
+
+    /// The workspace of a loaded file that shows all its menus shows those,
+    /// not OCS's beside them; OCS's own workspaces keep theirs.
+    #[test]
+    fn a_loaded_workspace_shows_its_files_menus_alone() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = app();
+        let titles = |app: &OpenCADStudio| -> Vec<String> {
+            let menus = app.ribbon.menu_set.menus().iter();
+            menus.map(|m| m.alias.clone()).collect()
+        };
+        let _ = app.set_workspace("Ribbon");
+        let shipped = titles(&app);
+        let file = crate::ui::cui::xml::read(
+            "<CustSection><Header><WorkspaceRoot>\
+             <Workspace UID=\"wsAcme\"><Name>Acme</Name><WSPopRoot>\
+             <WSPop MenuGroup=\"ACME\" pUID=\"mnOne\" Display=\"1\"/>\
+             <WSPop MenuGroup=\"ACME\" pUID=\"mnTwo\" Display=\"1\"/></WSPopRoot>\
+             </Workspace></WorkspaceRoot></Header>\
+             <MenuGroup Name=\"ACME\"><MenuRoot><PopMenuRoot>\
+             <PopMenu UID=\"mnOne\"><Alias>One</Alias><Name>One</Name></PopMenu>\
+             <PopMenu UID=\"mnTwo\"><Alias>Two</Alias><Name>Two</Name></PopMenu>\
+             </PopMenuRoot></MenuRoot></MenuGroup></CustSection>",
+        )
+        .expect("reads");
+        assert_eq!(file.menus.len(), 2);
+        app.finish_partial_load("acme.cui", Ok(file));
+        assert_eq!(titles(&app), shipped);
+        let _ = app.set_workspace("Acme");
+        let shown = titles(&app);
+        assert_eq!(shown.len(), 2, "{shown:?}");
+        assert!(shown.iter().all(|m| m.starts_with("ACME:")), "{shown:?}");
+        let _ = app.set_workspace("Ribbon");
+        assert_eq!(titles(&app), shipped);
+        let _ = app.dispatch_command("CUIUNLOAD ACME");
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
+
     #[test]
     fn the_menu_bar_shows_the_workspace_menus_in_order() {
         let _file = crate::app::update::customization_file_lock();

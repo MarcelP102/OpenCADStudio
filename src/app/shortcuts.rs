@@ -985,6 +985,25 @@ mod cui_key_tests {
         assert_eq!(table_key("Del"), "DELETE");
     }
 
+    /// Ctrl+Y brings back what Ctrl+Z took, and the menus show it at Redo.
+    #[test]
+    fn redos_key_redoes() {
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        app.cui_changed();
+        let i = app.active_tab;
+        let count = |app: &OpenCADStudio| app.tabs[i].scene.session.document.entities().count();
+        let _ = app.run_command_line("CIRCLE 0,0 5");
+        let drawn = count(&app);
+        let _ = app.run_shortcut("CTRL+Z");
+        assert_eq!(count(&app), drawn - 1);
+        let _ = app.run_shortcut("CTRL+Y");
+        assert_eq!(count(&app), drawn);
+        assert_eq!(app.ribbon.menu_set.key_of("mredo"), Some("Ctrl+Y"));
+    }
+
     /// A key bound to a command on the Keyboard shortcuts page lands in
     /// the user's customization file, not the settings, and the menu row
     /// of that command shows it.

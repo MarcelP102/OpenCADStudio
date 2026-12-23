@@ -66,9 +66,10 @@ impl CuiFile {
     }
 }
 
-/// A title as a command's name: without the menu's `&` (a doubled `&&`
+/// A title as a command's name: without a key written behind it and the menu's `&` (a doubled `&&`
 /// stays one `&`).
 pub fn plain_name(title: &str) -> String {
+    let title = super::xml::without_key(title);
     let mut out = String::new();
     let mut chars = title.chars().peekable();
     while let Some(c) = chars.next() {

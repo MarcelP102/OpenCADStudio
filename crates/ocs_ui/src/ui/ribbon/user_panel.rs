@@ -214,7 +214,7 @@ impl Ribbon {
             .iter()
             .map(|tool| {
                 (
-                    self.name(run_line(&tool.command)),
+                    self.name(crate::ui::cui::xml::button_line(&tool.command)),
                     self.name(&raw_label(tool)),
                     self.icon_of(tool, large),
                 )
@@ -366,7 +366,7 @@ impl Ribbon {
                 .then(|| self.name(&format!("{SLIDE}{scope}/{}", def.alias))),
             launcher: def.launcher.as_deref().map(|command| {
                 (
-                    self.name(run_line(command)),
+                    self.name(crate::ui::cui::xml::button_line(command)),
                     self.name(&format!("ulaunch:{scope}/{}", def.alias)),
                 )
             }),

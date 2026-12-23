@@ -742,23 +742,12 @@ mod merging {
             ..CuiFile::default()
         };
         let cui = Cui::new(main, vec![theirs], user);
-        let ids: Vec<String> = cui
-            .resolved()
-            .workspace("Ribbon")
-            .unwrap()
-            .menus
-            .clone()
-            .unwrap()
-            .into_iter()
-            .map(|r| r.id)
-            .collect();
-        assert_eq!(ids, ["mnFile", "mnMine"]);
-        assert!(cui
-            .resolved()
-            .workspace("Drafting")
-            .unwrap()
-            .menus
-            .is_none());
+        let ids = |name: &str| -> Vec<String> {
+            let menus = cui.resolved().workspace(name).unwrap().menus.clone();
+            menus.unwrap().into_iter().map(|r| r.id).collect()
+        };
+        assert_eq!(ids("Ribbon"), ["mnFile", "mnMine"]);
+        assert_eq!(ids("Drafting"), ["OTHER:mnTools"]);
         assert!(cui.from_partial("other:mnTools") && !cui.from_partial("mnFile"));
     }
 
@@ -1677,7 +1666,11 @@ fn a_partial_file_takes_no_key_in_use() {
     assert!(before.iter().any(|a| a.key == "Ctrl+C"));
     cui.load_partial(partial(
         "ONE",
-        vec![key("ctrl + c", "go"), key("Ctrl+J", "go")],
+        vec![
+            key("ctrl + c", "go"),
+            key("SHIFT+CTRL+S", "go"),
+            key("Ctrl+J", "go"),
+        ],
     ));
     cui.load_partial(partial("TWO", vec![key("Ctrl+J", "go")]));
     let now = &cui.resolved().accelerators;

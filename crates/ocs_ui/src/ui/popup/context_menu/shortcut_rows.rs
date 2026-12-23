@@ -398,6 +398,9 @@ impl Build<'_> {
 /// such as `_endp` keeps its own form, and a macro with pauses, LISP or
 /// spaces inside an answer runs whole as a macro (`None`).
 fn plain_macro(command: &str) -> Option<String> {
+    if cui::xml::has_other_name(command) {
+        return cui::xml::macro_as_line(command);
+    }
     // A command and its answers as words (`^C^C_DRAWORDER F`).
     let line = cui::xml::plain_line(command);
     if command.trim_start().starts_with('^')
@@ -514,12 +517,13 @@ fn verb_of(macro_: &str) -> String {
 /// A row's label, translated, and the letter after its `&`.
 fn label_of(title: &str) -> (String, Option<char>) {
     let title = cui::xml::without_diesel(title);
+    let title = cui::xml::without_key(&title);
     let mnemonic = title
         .split_once('&')
         .and_then(|(_, rest)| rest.chars().next())
         .filter(|c| *c != '&')
         .map(|c| c.to_ascii_uppercase());
-    let plain = cui::command::plain_name(&title);
+    let plain = cui::command::plain_name(title);
     (crate::ui::toolbars::button::title(&plain), mnemonic)
 }
 
