@@ -115,12 +115,12 @@ mod measurement_tests {
         assert_eq!(
             items.iter().map(|item| item.0).collect::<Vec<_>>(),
             [
-                "MEASUREGEOM;Q",
+                "MEASUREGEOM;_Q",
                 "DIST",
                 "MEASURERADIUS",
                 "MEASUREANGLE",
                 "AREA",
-                "MEASUREGEOM;V"
+                "MEASUREGEOM;_V"
             ]
         );
         let mut app = app();
