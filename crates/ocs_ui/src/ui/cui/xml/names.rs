@@ -103,6 +103,119 @@ pub(super) fn toggle_command(id: &str) -> Option<&'static str> {
         .map(|(_, command)| *command)
 }
 
+/// What files of other programs start for something OCS does too, and the
+/// command line that does it here. A file keeps its own macro: only what
+/// runs and shows is OCS's. A name with `AECC` or `AEC` in front of the one
+/// OCS uses needs no entry (see [`own_line`]).
+pub const OTHER_COMMANDS: &[(&str, &str)] = &[
+    ("(AI_TILEDVP 1 NIL)", "VPORTS SINGLE"),
+    ("(AI_TILEDVP 2 \"_H\")", "VPORTS 2H"),
+    ("(AI_TILEDVP 2 \"_V\")", "VPORTS 2V"),
+    ("(AI_TILEDVP 3 \"_A\")", "VPORTS 3A"),
+    ("(AI_TILEDVP 3 \"_B\")", "VPORTS 3B"),
+    ("(AI_TILEDVP 3 \"_H\")", "VPORTS 3H"),
+    ("(AI_TILEDVP 3 \"_L\")", "VPORTS 3L"),
+    ("(AI_TILEDVP 3 \"_R\")", "VPORTS 3R"),
+    ("(AI_TILEDVP 3 \"_V\")", "VPORTS 3V"),
+    ("(AI_TILEDVP 4 NIL)", "VPORTS 4"),
+    ("3DFORBIT", "3DORBIT"),
+    ("AECCADDPARCELSEGMENTLABELS", "ADDPARCELSEGMENTLABEL"),
+    ("AECCADDSURFACEPOINT", "SURFACEADDPOINT"),
+    ("AECCCREATEALIGNMENTENTITIES", "CREATEALIGNMENT"),
+    ("AECCCREATECATCHMENTFROMSURFACE", "SURFACECATCHMENT"),
+    ("AECCCREATEPROFILEFROMSURFACE", "CREATESURFACEPROFILE"),
+    ("AECCCREATEQUICKPROFILE", "QUICKPROFILE"),
+    ("AECCCREATESECTIONVIEW", "CREATESECTIONVIEWS"),
+    ("AECCCREATESURFACEWATERDROP", "WATERDROP"),
+    ("AECCCREATESVFIGUREFROMOBJECT", "CREATESURVEYFIGURE"),
+    ("AECCDELETESURFACEPOINT", "SURFACEDELETEPOINT"),
+    ("AECCEDITFEATUREELEVS", "EDITFEATURELINE"),
+    ("AECCEDITSURFACESWAPEDGE", "SURFACESWAPEDGE"),
+    ("AECCRAISELOWERSURFACE", "SURFACERAISE"),
+    ("AECCSIMPLIFYSURFACE", "SURFACESIMPLIFY"),
+    ("AECCSMOOTHSURFACE", "SURFACESMOOTH"),
+    ("AECCSURFACEEXTRACTOBJECTS", "SURFACEEXTRACT"),
+    ("AI_DRAWORDER ABOVE", "DRAWORDER_ABOVE"),
+    ("AI_DRAWORDER BACK", "DRAWORDER_BACK"),
+    ("AI_DRAWORDER FRONT", "DRAWORDER_FRONT"),
+    ("AI_DRAWORDER UNDER", "DRAWORDER_UNDER"),
+    ("AI_SELALL", "SELECTALL"),
+    // Where the location comes from is asked in OCS's window.
+    ("GEOGRAPHICLOCATION B", "GEOGRAPHICLOCATION"),
+    ("GEOGRAPHICLOCATION F", "GEOGRAPHICLOCATION"),
+    ("GEOGRAPHICLOCATION M", "GEOGRAPHICLOCATION"),
+    ("MREDO 1", "REDO"),
+    ("NEWVIEW", "-VIEW S"),
+];
+
+/// The command line OCS runs for the first entry `row` of a macro, where a
+/// file calls the command something else; `None` where OCS has no other
+/// name for it. (Where OCS knows a name both with and without the prefix,
+/// the two are one command.)
+fn own_line(row: &str) -> Option<String> {
+    let bare = row.trim_start_matches('\'');
+    let quote = &row[..row.len() - bare.len()];
+    if let Some((_, own)) = OTHER_COMMANDS
+        .iter()
+        .find(|(other, _)| other.eq_ignore_ascii_case(bare))
+    {
+        return Some(format!("{quote}{own}"));
+    }
+    let own = bare
+        .strip_prefix("AECC")
+        .or_else(|| bare.strip_prefix("AEC"))?;
+    has_command(own.split(' ').next()?).then(|| format!("{quote}{own}"))
+}
+
+/// Whether OCS has command `name`, one of its Civil commands included.
+pub fn has_command(name: &str) -> bool {
+    static NAMES: std::sync::OnceLock<rustc_hash::FxHashSet<&'static str>> =
+        std::sync::OnceLock::new();
+    NAMES
+        .get_or_init(|| {
+            crate::command::all_registered_command_names()
+                .into_iter()
+                .chain(crate::command::command_start_names())
+                .chain(crate::modules::civil::COMMANDS.iter().copied())
+                .collect()
+        })
+        .contains(name)
+}
+
+/// The macro a `$M=$(if,test,one,other)` macro most likely runs, for its
+/// picture and where the test cannot be worked out: the last one, but not
+/// one that only closes what the other opens. `None` for any other macro.
+pub fn wrapped_macro(macro_: &str) -> Option<&str> {
+    let text = macro_.trim().strip_prefix("$M=")?.trim_start();
+    let inner = text.get(..5).filter(|s| s.eq_ignore_ascii_case("$(if,"))?;
+    let text = text[inner.len()..].trim_end().strip_suffix(')')?;
+    let mut depth = 0usize;
+    let parts: Vec<&str> = text
+        .split(|c| {
+            match c {
+                '(' => depth += 1,
+                ')' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            c == ',' && depth == 0
+        })
+        .collect();
+    let closes = |part: &str| {
+        let command = cli_command(part);
+        ["CLOSE", "HIDE", "OFF"]
+            .iter()
+            .any(|end| command.ends_with(end))
+    };
+    let choices = parts.get(1..)?;
+    choices
+        .iter()
+        .rev()
+        .find(|part| !closes(part))
+        .or(choices.last())
+        .copied()
+        .filter(|part| !part.trim().is_empty())
+}
+
 /// Whether `alias` names a right-click menu rather than a pull-down one.
 pub fn is_shortcut_menu_alias(alias: &str) -> bool {
     use crate::ui::cui::shortcut;
@@ -314,6 +427,10 @@ pub fn macro_rows(macro_: &str) -> Option<MacroRun> {
         first = false;
     }
     rows.retain(|row| row != "'");
+    let command = rows.iter_mut().find(|row| !row.is_empty());
+    if let Some((row, own)) = command.and_then(|row| own_line(row).map(|own| (row, own))) {
+        *row = own;
+    }
     if rows.iter().all(String::is_empty) {
         return None;
     }
@@ -365,12 +482,16 @@ pub fn plain_line(macro_: &str) -> &str {
 /// `^C^C_LAYON` → `LAYON`), as the ribbon's own buttons hold it; the button
 /// still runs the whole macro.
 pub fn shown_line(macro_: &str) -> String {
+    let macro_ = wrapped_macro(macro_).unwrap_or(macro_);
     macro_as_line(macro_).unwrap_or_else(|| plain_line(macro_).to_string())
 }
 
 /// The command a macro starts, as OCS looks it up: `^C^C_line` → `LINE`,
 /// `'_zoom` → `'ZOOM`.
 pub fn macro_command(macro_: &str) -> Option<String> {
+    if let Some(inner) = wrapped_macro(macro_) {
+        return macro_command(inner);
+    }
     if !is_macro(macro_) {
         let verb = macro_.split_whitespace().next()?;
         return Some(verb.to_ascii_uppercase());

@@ -497,8 +497,6 @@ pub fn implemented(line: &str) -> bool {
 /// alias of one (`-HATCH`).
 pub fn built_in(line: &str) -> bool {
     thread_local! {
-        static KNOWN: rustc_hash::FxHashSet<&'static str> =
-            crate::command::all_registered_command_names().into_iter().collect();
         static ALIASES: rustc_hash::FxHashMap<String, String> =
             crate::command::aliases::default_map();
     }
@@ -506,14 +504,11 @@ pub fn built_in(line: &str) -> bool {
         return false;
     };
     let verb = verb.trim_start_matches('\'');
-    KNOWN.with(|known| {
-        known.contains(verb)
-            || ALIASES.with(|aliases| {
-                aliases
-                    .get(verb)
-                    .is_some_and(|c| known.contains(c.as_str()))
-            })
-    })
+    let known = cui::xml::has_command;
+    // The command alone: a line under another name can bring its answers
+    // (`VPORTS 3R`).
+    let verb = verb.split(' ').next().unwrap_or_default();
+    known(verb) || ALIASES.with(|aliases| aliases.get(verb).is_some_and(|c| known(c)))
 }
 
 /// A menu item as the command search lists it.

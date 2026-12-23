@@ -70,8 +70,8 @@ fn a_macro_types_its_entries() {
         Some("DRAWORDER")
     );
     assert_eq!(
-        macro_command("^c^c^p(ai_tiledvp 1 nil)").as_deref(),
-        Some("(ai_tiledvp 1 nil)")
+        macro_command("^c^c^p(ai_other 1 nil)").as_deref(),
+        Some("(ai_other 1 nil)")
     );
     // A shipped alias of one of OCS's commands is OCS's.
     assert!(crate::ui::menu_bar::built_in("^c^c_-hatch"));
@@ -474,6 +474,41 @@ fn a_file_with_values_of_other_programs_reads() {
     assert_eq!(
         sorted(read(&saved).expect("reads back")),
         sorted(file.clone())
+    );
+}
+
+/// A command a file calls something else runs, and shows the picture of,
+/// OCS's own; one OCS lacks stays as it is. Only the macro read changes:
+/// the file keeps its own.
+#[test]
+fn commands_under_other_names_are_ocss_own() {
+    let line = |text: &str| crate::ui::cui::xml::macro_as_line(text).unwrap_or_default();
+    assert_eq!(line("^C^C_AeccCreateCorridor "), "CREATECORRIDOR");
+    assert_eq!(line("^C^C_AeccAddRail"), "AECCADDRAIL");
+    assert_eq!(line("^C^C_AeccSmoothSurface"), "SURFACESMOOTH");
+    assert_eq!(line("^C^C^P_ai_draworder _Front ^P "), "DRAWORDER_FRONT");
+    assert_eq!(line("^C^C(ai_tiledvp 3 \"_R\") "), "VPORTS 3R");
+    assert_eq!(line("'_3DFOrbit"), "'3DORBIT");
+    assert_eq!(line("^C^C_mredo 1 "), "REDO");
+}
+
+/// A macro behind a test names the command it runs, the one that opens
+/// rather than the one that closes.
+#[test]
+fn a_macro_behind_a_test_names_its_command() {
+    use crate::ui::cui::xml::macro_command;
+    let command = |text: &str| macro_command(text).unwrap_or_default();
+    assert_eq!(
+        command("$M=$(if,$(eq,$(substr,$(getvar,cmdnames),1,4),GRIP),_move,^C^C_move) "),
+        "MOVE"
+    );
+    assert_eq!(
+        command("$M=$(if,$(and,$(>,$(getvar,opmstate),0)),^C^C_propertiesclose,^C^C_properties) "),
+        "PROPERTIES"
+    );
+    assert_eq!(
+        command("$M=$(if,$(eq,$(getvar,qcstate),0),'_quickcalc,'_qcclose)"),
+        "'QUICKCALC"
     );
 }
 

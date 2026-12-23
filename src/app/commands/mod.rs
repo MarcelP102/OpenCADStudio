@@ -552,9 +552,9 @@ impl OpenCADStudio {
             self.mtext_cancel();
         }
         // `$M=` macro: the DIESEL string's value is the macro that runs.
-        if let Some(expr) = cmd.trim_start().strip_prefix("$M=") {
-            let expanded = self.diesel(expr);
-            return self.dispatch_ribbon_command(&expanded);
+        if cmd.trim_start().starts_with("$M=") {
+            let run = self.worked_out_macro(cmd);
+            return self.update(Message::MenuCommand(run));
         }
         if !cmd.contains(';') {
             // An object snap button (`_ENDP`, `_FROM`, ...) answers the

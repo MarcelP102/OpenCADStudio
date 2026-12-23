@@ -4193,6 +4193,14 @@ pub fn command_start(name: &str) -> Option<&'static CommandStart> {
         .find(|start| start.names.contains(&name))
 }
 
+/// The names of the commands that start by name alone; not all of them are
+/// in [`all_registered_command_names`].
+pub fn command_start_names() -> impl Iterator<Item = &'static str> {
+    inventory::iter::<CommandStart>
+        .into_iter()
+        .flat_map(|start| start.names.iter().copied())
+}
+
 /// One-line summary of a command or system variable from its wiki page.
 pub fn command_summary(name: &str) -> Option<&'static str> {
     static SUMMARIES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/command_summaries.rs"));

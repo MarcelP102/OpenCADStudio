@@ -138,7 +138,9 @@ impl Ribbon {
         let verb = command_verb(&tool.command);
         let bytes = own_icon(tool, large)
             .or_else(|| crate::ui::command_table::command_icon(verb))
-            .or_else(|| self.module_icon(verb));
+            .or_else(|| self.module_icon(verb))
+            // A command a file calls something else, or wraps in a test.
+            .or_else(|| crate::ui::cui::command_icon(&tool.command));
         IconKind::Svg(bytes.unwrap_or_else(crate::ui::toolbars::button::placeholder_icon))
     }
 

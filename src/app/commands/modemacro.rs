@@ -28,6 +28,19 @@ impl OpenCADStudio {
         .unwrap_or_else(|| "$?".to_string())
     }
 
+    /// The macro a `$M=` macro stands for now. Where the expression asks for
+    /// something OCS does not keep, the one it most likely runs.
+    pub(in crate::app) fn worked_out_macro(&self, macro_: &str) -> String {
+        let expr = macro_.trim().trim_start_matches("$M=");
+        let run = self.diesel(expr);
+        if run.contains("$?") || run.contains("$(") {
+            return crate::ui::cui::xml::wrapped_macro(macro_)
+                .unwrap_or_default()
+                .to_string();
+        }
+        run
+    }
+
     /// The menu labels with DIESEL and their values now, for the menu bar.
     pub(in crate::app) fn menu_diesel(&self) -> Vec<(String, String)> {
         let labels = self.ribbon.menu_set.diesel().iter();
@@ -145,5 +158,41 @@ mod tests {
         // A header variable, and one only the drawing's fields know.
         assert_eq!(app.app_getvar("ORTHOMODE").as_deref(), Some("0"));
         assert!(!app.diesel("$(getvar,dwgname)").contains("$?"));
+    }
+
+    /// A button whose macro is behind a test (`$M=$(if,…)`) runs what the
+    /// test works out to; where it asks for a variable OCS does not keep,
+    /// the command it is for.
+    #[test]
+    fn a_macro_behind_a_test_runs() {
+        use crate::ui::message::Message;
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let move_ = "$M=$(if,$(eq,$(substr,$(getvar,cmdnames),1,4),GRIP),_move,^C^C_move) ";
+        assert_eq!(app.worked_out_macro(move_), "^C^C_move");
+        let _ = app.update(Message::MenuCommand(move_.to_string()));
+        let running = app.tabs[app.active_tab].active_cmd.as_ref();
+        assert!(running.is_some_and(|c| c.prompt().starts_with("MOVE")));
+        assert_eq!(
+            app.worked_out_macro(
+                "$M=$(if,$(and,$(>,$(getvar,opmstate),0)),^C^C_propertiesclose,^C^C_properties) "
+            ),
+            "^C^C_properties"
+        );
+    }
+
+    /// Each command files of other programs name differently is one OCS has.
+    /// Here, as many of them are the app's.
+    #[test]
+    fn commands_under_other_names_exist() {
+        use crate::ui::cui::xml;
+        for (other, own) in xml::OTHER_COMMANDS {
+            assert!(
+                crate::ui::menu_bar::built_in(own),
+                "{other}: no command {own}"
+            );
+        }
+        let line = xml::macro_as_line("^C^C_AecHideObjects ");
+        assert_eq!(line.as_deref(), Some("HIDEOBJECTS"));
     }
 }

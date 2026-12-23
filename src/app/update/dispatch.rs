@@ -204,7 +204,13 @@ impl OpenCADStudio {
             Message::MenuCommand(line) => {
                 // A macro of a customization file types its entries one by
                 // one (`^C^C_LINE;\;\;;`); one that types a single
-                // command runs as that command line.
+                // command runs as that command line. A `$M=` macro is what
+                // its expression works out to now.
+                let line = if line.trim_start().starts_with("$M=") {
+                    self.worked_out_macro(&line)
+                } else {
+                    line
+                };
                 let line = if crate::ui::cui::xml::is_macro(&line) {
                     let Some(run) = crate::ui::cui::xml::macro_rows(&line) else {
                         return Task::none();
