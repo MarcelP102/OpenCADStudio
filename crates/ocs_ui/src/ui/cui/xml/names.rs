@@ -304,6 +304,13 @@ pub fn plain_line(macro_: &str) -> &str {
     line.trim_start_matches(['_', '.']).trim_end()
 }
 
+/// The command line a tooltip names for a macro (`^C^C_ZOOM;_P` → `ZOOM P`,
+/// `^C^C_LAYON` → `LAYON`), as the ribbon's own buttons hold it; the button
+/// still runs the whole macro.
+pub fn shown_line(macro_: &str) -> String {
+    macro_as_line(macro_).unwrap_or_else(|| plain_line(macro_).to_string())
+}
+
 /// The command a macro starts, as OCS looks it up: `^C^C_line` → `LINE`,
 /// `'_zoom` → `'ZOOM`.
 pub fn macro_command(macro_: &str) -> Option<String> {

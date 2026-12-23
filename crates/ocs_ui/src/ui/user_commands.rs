@@ -183,6 +183,8 @@ thread_local! {
     /// The pictures of the letters a tool shows for its image, by their
     /// text: one per abbreviation the user gives, so few.
     static LETTERS: RefCell<FxHashMap<String, &'static [u8]>> = RefCell::new(FxHashMap::default());
+    /// The help texts of the customization, by command line in capitals.
+    static HELP: RefCell<FxHashMap<String, String>> = RefCell::new(FxHashMap::default());
 }
 
 /// The picture of letters `key`, made by `make` the first time and kept
@@ -192,6 +194,26 @@ pub fn letters_picture(key: &str, make: impl FnOnce() -> String) -> &'static [u8
         *made
             .entry(key.to_string())
             .or_insert_with(|| Box::leak(make().into_bytes().into_boxed_slice()))
+    })
+}
+
+/// Make `help` the help texts tooltips show before a command's summary, by
+/// the command line each is for ([`super::cui::command::own_help`]).
+pub fn publish_help(help: Vec<(String, String)>) {
+    HELP.set(
+        help.into_iter()
+            .map(|(line, help)| (line.to_ascii_uppercase(), help))
+            .collect(),
+    );
+}
+
+/// The customization's help text for the command line `line`.
+pub fn help(line: &str) -> Option<String> {
+    HELP.with_borrow(|help| {
+        if help.is_empty() {
+            return None;
+        }
+        help.get(&line.trim().to_ascii_uppercase()).cloned()
     })
 }
 

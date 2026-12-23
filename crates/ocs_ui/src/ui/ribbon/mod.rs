@@ -25,7 +25,7 @@ mod draw_panel;
 pub mod native;
 mod user_panel;
 mod user_tabs;
-pub use widgets::command_help;
+pub use widgets::{command_help, tool_tip};
 pub use user_panel::{command_verb, tab_module_id, tool_label, PanelPick};
 pub mod widgets;
 #[cfg(test)]

@@ -781,6 +781,34 @@ mod layer_color_tests {
         assert!(tool_tip_text("Zoom", "^C^C_ZOOM;_P").ends_with("ZOOM P"));
     }
 
+    /// A command's own help text comes before its summary, on the ribbon and
+    /// on a toolbar; without one the summary is back.
+    #[test]
+    fn a_help_text_of_its_own_comes_before_the_summary() {
+        use crate::ui::cui::command::own_help;
+        let mut file = crate::ui::cui::main_cui().clone();
+        assert_eq!(own_help(&file), []);
+        let summary = command_help("LINE").expect("LINE has a summary");
+        let plain = tool_tip_text("Line", "^C^C_LINE");
+        assert!(plain.replace('\n', " ").contains(&summary), "{plain}");
+        assert_eq!(tool_tip("Line", "^C^C_LINE", " "), plain);
+
+        let line = file
+            .commands
+            .iter_mut()
+            .find(|c| crate::ui::cui::xml::shown_line(&c.macro_) == "LINE")
+            .expect("LINE is in the list");
+        line.help = "My own help".into();
+        crate::ui::user_commands::publish_help(own_help(&file));
+        let own = tool_tip_text("Line", "^C^C_LINE");
+        assert_eq!(own.lines().nth(1), Some("My own help"));
+        assert_eq!(tool_tip("Line", "^C^C_LINE", "My own help"), own);
+        assert_eq!(command_help("LINE"), Some(summary));
+
+        crate::ui::user_commands::publish_help(Vec::new());
+        assert_eq!(tool_tip_text("Line", "^C^C_LINE"), plain);
+    }
+
     #[test]
     fn ribbon_layer_color_swatch_click_does_not_open_layer_list() {
         for id in [LAYER_COMBO_ID, "QAT_LAYER_COMBO"] {
@@ -850,8 +878,20 @@ pub(super) fn muted_text_style(theme: &Theme) -> iced::widget::text::Style {
 /// A tool's tooltip: its name, its description when one is known, and the
 /// command it runs.
 pub(super) fn tool_tip_text(label: &str, id: &str) -> String {
+    let own = crate::ui::user_commands::help(&crate::ui::cui::xml::shown_line(id));
+    tip_text(label, id, own)
+}
+
+/// The tooltip of a tool titled `label` that runs `macro_`: its own `help`
+/// where it has one, as [`tool_tip_text`] else.
+pub fn tool_tip(label: &str, macro_: &str, help: &str) -> String {
+    let help = help.trim();
+    tip_text(label, macro_, (!help.is_empty()).then(|| help.to_string()))
+}
+
+fn tip_text(label: &str, id: &str, own: Option<String>) -> String {
     let (id, summary) = command_line_summary(id);
-    match summary {
+    match own.or(summary) {
         Some(description) => {
             // Broken at word ends so a long summary stays a narrow tip.
             let mut wrapped = String::new();
@@ -876,11 +916,7 @@ pub(super) fn tool_tip_text(label: &str, id: &str) -> String {
 /// The command line macro `id` types, and the description its tooltip
 /// shows: the command's summary, or the user command's tip.
 fn command_line_summary(id: &str) -> (String, Option<String>) {
-    // A CUI macro shows the command line it types (`^C^C_ZOOM;_P` is
-    // `ZOOM P`, `^C^C_LAYON` is `LAYON`), as the shipped panels' buttons
-    // hold it; the button still runs the whole macro.
-    let line = crate::ui::cui::xml::macro_as_line(id)
-        .unwrap_or_else(|| crate::ui::cui::xml::plain_line(id).to_string());
+    let line = crate::ui::cui::xml::shown_line(id);
     // A macro (`PDFIMPORT;FILE`) shows the command it starts.
     let id = line.split(';').next().unwrap_or(&line).to_string();
     // A command with an option (`ZOOM WINDOW`) or a ribbon token (`ARC_3P`)

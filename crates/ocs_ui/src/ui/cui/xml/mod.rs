@@ -63,7 +63,7 @@ mod write;
 
 pub use names::{
     cli_command, is_macro, is_shortcut_menu_alias, macro_as_line, macro_command, macro_rows,
-    plain_line, without_cancels, without_diesel, MacroRun,
+    plain_line, shown_line, without_cancels, without_diesel, MacroRun,
 };
 pub use write::write;
 

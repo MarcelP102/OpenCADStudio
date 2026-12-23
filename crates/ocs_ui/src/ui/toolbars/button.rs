@@ -81,6 +81,12 @@ pub fn tool_picture(tool: &Tool, own: Option<&Image>) -> &'static [u8] {
     bytes.unwrap_or_else(placeholder_icon)
 }
 
+/// What `tool`'s button says under its name `label`, as the ribbon's do: its
+/// help and the command it runs.
+fn tool_tip(label: &str, tool: &Tool) -> String {
+    crate::ui::ribbon::tool_tip(label, &tool.command, &tool.help)
+}
+
 /// `button` with `tip`, after a toolbar's longer rest.
 fn tip<'a>(
     button: impl Into<Element<'a, Message>>,
@@ -124,7 +130,7 @@ fn square_button(
     .height(Length::Fixed(side))
     .on_press(press)
     .style(flat_button_style(false));
-    self::tip(btn, title(&tool.title), tip)
+    self::tip(btn, tool_tip(&title(&tool.title), tool), tip)
 }
 
 /// A flyout button: its face (the last tool picked, or its own picture)
@@ -179,7 +185,7 @@ pub fn flyout_button<'a>(
         return button.into();
     }
     let name = format!("{} ▸ {}", title(&flyout.title), title(&face_tool.title));
-    self::tip(button, name, tip)
+    self::tip(button, tool_tip(&name, face_tool), tip)
 }
 
 /// The flyout's corner mark: a small right-angled triangle filling the

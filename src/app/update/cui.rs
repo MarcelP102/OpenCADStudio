@@ -176,8 +176,10 @@ impl OpenCADStudio {
             .ribbon
             .menu_set
             .next_for(self.cui.resolved(), &workspace);
+        let resolved = self.cui.resolved();
+        crate::ui::user_commands::publish_help(crate::ui::cui::command::own_help(resolved));
         self.ribbon
-            .set_user_commands(crate::ui::cui::command::user_commands(self.cui.resolved()));
+            .set_user_commands(crate::ui::cui::command::user_commands(resolved));
         self.apply_cui_qat();
         self.show_user_ribbon();
         self.refresh_cui_bindings();

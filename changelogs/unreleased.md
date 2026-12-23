@@ -26,6 +26,7 @@
 * **DIESEL in menus:** A menu label's DIESEL ticks or greys out its item, and `getvar` in DIESEL (menu labels, `$M=` macros, `MODEMACRO`) reads the system variables OCS keeps, such as `GRIDMODE`, `TILEMODE` and `CMDACTIVE`, as well as the drawing's. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
 * **Customization over automation:** The `cui` read returns the customization files as XML, and the `cui_set` and `cui_main` actions put a file in place of your own or the main one, so an MCP client can change everything the Customize window does. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
 * **Snapping floating palettes:** A floating palette dragged near another floating palette or a floating toolbar snaps edge to edge, and lines up with its top or side. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
+* **Your own help text in tooltips:** The Help text you give a command in the Customize window shows in its tooltip on the ribbon, the Quick Access Toolbar and toolbars, and toolbar buttons say what their command does, like the ribbon's. *(Contributed by [@MarcelP102](https://github.com/MarcelP102))*
 
 ## Hatch boundaries
 

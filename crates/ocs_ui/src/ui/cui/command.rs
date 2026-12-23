@@ -476,6 +476,22 @@ pub fn user_commands(file: &CuiFile) -> Vec<crate::ui::user_commands::UserComman
         .collect()
 }
 
+/// The commands of `file` with a help text of their own: the command line
+/// each runs, as its tooltip names it, and the text. The first command with
+/// a line gives it, so one the user changed comes before a copy.
+pub fn own_help(file: &CuiFile) -> Vec<(String, String)> {
+    let mut seen = std::collections::HashSet::new();
+    file.commands
+        .iter()
+        .filter(|c| !c.help.trim().is_empty())
+        .map(|c| {
+            let line = super::xml::shown_line(&c.macro_);
+            (line, c.help.trim().to_string())
+        })
+        .filter(|(line, _)| !line.is_empty() && seen.insert(line.to_ascii_uppercase()))
+        .collect()
+}
+
 /// A macro as the lines a typed name runs: without the `^C^C` that cancels
 /// what runs first.
 fn run_text(macro_: &str) -> String {
