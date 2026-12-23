@@ -857,6 +857,8 @@ pub struct Ctx<'a> {
     pub state: &'a State,
     /// The customization in effect.
     pub cui: &'a CuiFile,
+    /// Its toolboxes, each with the places of its tools in `cui.commands`.
+    pub boxes: &'a [(String, Vec<usize>)],
     /// The shipped file, to tell shipped toolbars from the user's.
     pub main: &'a CuiFile,
     /// The user's file: what was changed.
@@ -876,7 +878,6 @@ pub struct Ctx<'a> {
     pub main_replaced: bool,
     /// The working copy differs from what is in effect: Apply is lit.
     pub changed: bool,
-    pub sizing: crate::ui::modal::ModalSizing,
     /// Whether the window is the active one (its footer is lit as its head).
     pub active: bool,
     /// The ribbon, which draws the panel preview and lists the panels that

@@ -16,7 +16,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use super::command::{self, CommandDef, Kept};
-use super::{CuiFile, Menu, MenuItem, ToolbarItem};
+use super::{CuiFile, Menu, MenuItem, ToolbarItem, ToolboxIndex};
 use crate::ui::popup::context_menu::MenuCustomization;
 
 /// The customization files in effect, and what they resolve to.
@@ -27,6 +27,9 @@ pub struct Cui {
     partials: Vec<CuiFile>,
     user: CuiFile,
     resolved: CuiFile,
+    /// The toolboxes of `resolved` with their tools, for the Command List:
+    /// worked out once per change, not each time the list is drawn.
+    toolboxes: ToolboxIndex,
     /// What taking the partial and user files' whole tools into the
     /// command list kept apart, by file (its group, or empty for the
     /// user's): shown once in the Customize window.
@@ -48,6 +51,7 @@ impl Cui {
             partials: Vec::new(),
             user: CuiFile::default(),
             resolved: CuiFile::default(),
+            toolboxes: ToolboxIndex::new(),
             kept_apart: Vec::new(),
             below_user: CuiFile::default(),
             replaced: false,
@@ -87,6 +91,12 @@ impl Cui {
     /// What is in effect.
     pub fn resolved(&self) -> &CuiFile {
         &self.resolved
+    }
+
+    /// The toolboxes in effect in order, each with the places of its tools
+    /// in the commands of [`Cui::resolved`].
+    pub fn toolboxes(&self) -> &[(String, Vec<usize>)] {
+        &self.toolboxes
     }
 
     pub fn main(&self) -> &CuiFile {
@@ -332,6 +342,7 @@ impl Cui {
         add_newer_entries(&mut out, &self.partials);
         out.workspace_list = Some(switch_list(&self.main, &self.partials, user_list, &out));
         command::resolve(&mut out);
+        self.toolboxes = out.toolbox_index();
         self.resolved = out;
     }
 }

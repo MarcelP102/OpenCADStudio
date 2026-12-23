@@ -594,12 +594,16 @@ mod tests {
         assert!(state.search.is_empty());
         let toolbox = app
             .cui
-            .resolved()
-            .toolboxes_with_tools()
-            .into_iter()
-            .find(|(_, tools)| tools.iter().any(|c| c.id == "line"))
+            .toolboxes()
+            .iter()
+            .find(|(_, tools)| {
+                tools
+                    .iter()
+                    .any(|i| app.cui.resolved().commands[*i].id == "line")
+            })
             .unwrap()
-            .0;
+            .0
+            .clone();
         assert!(state
             .open_toolboxes
             .contains(&crate::ui::window::cui_editor::tools::box_key(&toolbox)));

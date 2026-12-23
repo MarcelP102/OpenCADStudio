@@ -12,7 +12,7 @@ fn send(app: &mut OpenCADStudio, msg: Msg) {
 fn window(app: &OpenCADStudio) -> iced_test::Simulator<'_, Message> {
     let size = iced::Size::new(1100.0, 720.0);
     let view = iced::widget::container(
-        app.cui_ctx(crate::ui::modal::ModalSizing::FILL)
+        app.cui_ctx()
             .map(crate::ui::window::cui_editor::view_window)
             .expect("the Customize window is open"),
     )

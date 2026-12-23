@@ -698,6 +698,7 @@ impl Ribbon {
                 &key,
                 if more { Strip::Bare } else { Strip::Peek },
                 draw_panel::SlideLook::Closed,
+                false,
                 Vec::new(),
                 self.lit_tool(),
                 &self.open_dropdown,

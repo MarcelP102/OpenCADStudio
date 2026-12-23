@@ -80,16 +80,8 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
     };
     let body = container(body)
         .style(ss::window_style)
-        .width(if ctx.sizing.width == Length::Fill {
-            Length::Fill
-        } else {
-            Length::Fixed(super::WIDTH)
-        })
-        .height(if ctx.sizing.height == Length::Fill {
-            Length::Fill
-        } else {
-            Length::Fixed(super::HEIGHT)
-        });
+        .width(Length::Fill)
+        .height(Length::Fill);
     // Always the same shape (a drag catcher round the body, then the menu
     // and the dialog layers, empty when closed), so the trees keep their
     // scroll and a double-click its first click while these come and go.

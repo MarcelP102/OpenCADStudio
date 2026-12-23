@@ -308,17 +308,15 @@ impl OpenCADStudio {
         self.modal_content_for(self.active_modal?, self.modal_frame.modal_resize)
     }
 
-    /// What the Customize window reads, laid out to `sizing`.
-    pub(crate) fn cui_ctx(
-        &self,
-        sizing: crate::ui::modal::ModalSizing,
-    ) -> Option<crate::ui::window::cui_editor::Ctx<'_>> {
+    /// What the Customize window reads.
+    pub(crate) fn cui_ctx(&self) -> Option<crate::ui::window::cui_editor::Ctx<'_>> {
         let state = self.cui_editor.as_ref()?;
         // The window shows its working copy.
         let cui = state.draft.as_ref().map_or(&self.cui, |draft| &draft.cui);
         Some(crate::ui::window::cui_editor::Ctx {
             state,
             cui: cui.resolved(),
+            boxes: cui.toolboxes(),
             main: cui.main(),
             user: cui.user(),
             toolboxes: crate::ui::window::cui_editor::tools::sources(cui),
@@ -338,7 +336,6 @@ impl OpenCADStudio {
             current_workspace: self.workspace_name(),
             main_replaced: cui.main_replaced(),
             changed: self.cui_draft_changed(),
-            sizing,
             active: self.tool_active(super::super::ModalKind::Cui),
             ribbon: Some(&self.ribbon),
             base: cui.base_commands(),
@@ -776,13 +773,16 @@ impl OpenCADStudio {
                 })
             }
             super::super::ModalKind::Cui => {
-                self.cui_editor.as_ref()?;
-                let height = crate::ui::window::cui_editor::HEIGHT as u16;
-                sized_flow_min(ex, crate::ui::window::cui_editor::WIDTH, height, |sizing| {
-                    self.cui_ctx(sizing)
-                        .map(crate::ui::window::cui_editor::view_window)
-                        .unwrap_or_else(|| Space::new().into())
-                })
+                use crate::ui::window::cui_editor::{view_window, HEIGHT, WIDTH};
+                // Its size is fixed: an empty box measures it, where a copy
+                // of the window would make every one of its rows twice.
+                crate::ui::modal::intrinsic_with_min(
+                    Space::new().width(WIDTH).height(HEIGHT),
+                    view_window(self.cui_ctx()?),
+                    iced::Size::new(WIDTH, HEIGHT),
+                    ex,
+                    iced::Size::new(WIDTH, 0.0),
+                )
             }
             super::super::ModalKind::DrawingUnits => {
                 let state = self.dialogs.drawing_units.as_ref()?;

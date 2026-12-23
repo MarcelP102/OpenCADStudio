@@ -207,6 +207,14 @@ impl Ribbon {
             .filter(|key| !self.layout.pinned_slideouts.contains(*key))
     }
 
+    /// Whether the panels tell where the pointer is: only an open slide-out
+    /// that is not pinned needs it, to close. Told all the time, crossing
+    /// the ribbon would draw every window anew at each panel. The last one
+    /// told of is still heard to be left.
+    pub(super) fn follows_pointer(&self) -> bool {
+        self.open_slide_out().is_some() || self.slide.over_panel.is_some()
+    }
+
     /// Apply a slide-out message. Returns whether the pins changed and
     /// should be saved.
     pub fn on_slide_out(&mut self, msg: SlideOutMsg, now: Instant) -> bool {
@@ -254,6 +262,9 @@ impl Ribbon {
             }
             _ => None,
         };
+        if self.open_slide_out().is_none() {
+            self.slide.over_panel = None;
+        }
         changed
     }
 
@@ -309,6 +320,23 @@ impl Ribbon {
             .collect();
         (!layers.is_empty()).then(|| stack(layers).width(Fill).height(Fill).into())
     }
+}
+
+/// `panel`, the ribbon panel `key`, telling when the pointer enters and
+/// leaves it while `follow` (see [`Ribbon::follows_pointer`]). Wrapped the
+/// same either way, so the panel keeps its state as a slide-out opens.
+pub(super) fn told_of_pointer<'a>(
+    panel: impl Into<Element<'a, Message>>,
+    key: &'static str,
+    follow: bool,
+) -> Element<'a, Message> {
+    let mut area = iced::widget::mouse_area(panel);
+    if follow {
+        area = area
+            .on_enter(Message::RibbonSlideOut(SlideOutMsg::EnterPanel(key)))
+            .on_exit(Message::RibbonSlideOut(SlideOutMsg::LeavePanel(key)));
+    }
+    area.into()
 }
 
 /// The title row of panel `key`, laid out in its title strip.
@@ -1147,6 +1175,29 @@ mod tests {
         ribbon.tick(t1 + Duration::from_millis(400));
         assert!(ribbon.open_dropdown.is_none());
         assert!(!ribbon.wants_tick());
+    }
+
+    /// The panels tell where the pointer is only while a slide-out may
+    /// close by it: each message draws every window anew.
+    #[test]
+    fn the_panels_follow_the_pointer_only_while_a_slide_out_is_open() {
+        use super::{Ribbon, SlideOutMsg};
+        use iced::time::Instant;
+        let mut ribbon = Ribbon::default();
+        let now = Instant::now();
+        assert!(!ribbon.follows_pointer());
+        ribbon.toggle_dropdown(DRAW_ID);
+        assert!(ribbon.follows_pointer());
+        ribbon.on_slide_out(SlideOutMsg::EnterPanel("draw/Draw"), now);
+        // Closed with the pointer still on the panel: heard until the
+        // pointer leaves it, and quiet after.
+        ribbon.close_dropdown();
+        assert!(ribbon.follows_pointer());
+        ribbon.on_slide_out(SlideOutMsg::LeavePanel("draw/Draw"), now);
+        assert!(!ribbon.follows_pointer());
+        // A pinned one stays open wherever the pointer is.
+        ribbon.on_slide_out(SlideOutMsg::TogglePin("draw/Draw"), now);
+        assert!(!ribbon.follows_pointer());
     }
 
     #[test]

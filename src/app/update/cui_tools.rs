@@ -26,7 +26,7 @@ impl OpenCADStudio {
         let draft = state.draft.take();
         let cui = draft.as_ref().map_or(&self.cui, |draft| &draft.cui);
         let partials: Vec<String> = cui.partials().iter().map(|p| p.group.clone()).collect();
-        let offset = tools::reveal(state, cui.resolved(), &partials, &id);
+        let offset = tools::reveal(state, cui, &partials, &id);
         state.draft = draft;
         match offset {
             Some(y) => iced::widget::operation::scroll_to(

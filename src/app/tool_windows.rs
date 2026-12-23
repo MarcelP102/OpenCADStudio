@@ -889,7 +889,7 @@ impl OpenCADStudio {
         // Customize's own dialog over the whole window, past its edges.
         if self.tool_ui.tool_windows.iter().any(|tool| tool.kind == ModalKind::Cui && tool.in_canvas()) {
             if let Some(dialog) = self
-                .cui_ctx(crate::ui::modal::ModalSizing::FILL)
+                .cui_ctx()
                 .and_then(crate::ui::window::cui_editor::dialog_view)
             {
                 layers.push(dialog.map(|msg| Message::ToolWindow(ModalKind::Cui, Box::new(msg))));
@@ -1693,7 +1693,7 @@ impl OpenCADStudio {
                 // opens.
                 let body: Element<'_, Message> = if kind == ModalKind::Cui {
                     let dialog = self
-                        .cui_ctx(crate::ui::modal::ModalSizing::FILL)
+                        .cui_ctx()
                         .and_then(crate::ui::window::cui_editor::dialog_view)
                         .map(|dialog| {
                             dialog.map(|msg| Message::ToolWindow(ModalKind::Cui, Box::new(msg)))

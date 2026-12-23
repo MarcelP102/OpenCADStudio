@@ -207,6 +207,10 @@ pub struct Toolbox {
     pub deleted: bool,
 }
 
+/// Toolboxes in order, each with the places of its tools in the file's
+/// `commands` (see [`CuiFile::toolbox_index`]).
+pub type ToolboxIndex = Vec<(String, Vec<usize>)>;
+
 impl CuiFile {
     /// The keys of command `id`, as menus show them, in file order.
     pub fn keys_of(&self, id: &str) -> Vec<&str> {
@@ -227,20 +231,23 @@ impl CuiFile {
     /// The commands of toolbox `name`, in its order: those its order lists
     /// first, then the others filed under it in file order.
     pub fn toolbox_tools(&self, name: &str) -> Vec<&command::CommandDef> {
-        let mut tools: Vec<&command::CommandDef> = self
-            .commands
-            .iter()
-            .filter(|c| c.group.trim().eq_ignore_ascii_case(name.trim()))
+        let mut tools: Vec<usize> = (0..self.commands.len())
+            .filter(|i| {
+                let group = &self.commands[*i].group;
+                group.trim().eq_ignore_ascii_case(name.trim())
+            })
             .collect();
         self.sort_tools(name, &mut tools);
-        tools
+        tools.into_iter().map(|i| &self.commands[i]).collect()
     }
 
-    /// Every toolbox in order (see [`Self::toolbox_names`]) with its tools
-    /// (see [`Self::toolbox_tools`]), in one pass over the commands.
-    pub fn toolboxes_with_tools(&self) -> Vec<(String, Vec<&command::CommandDef>)> {
+    /// Every toolbox in order (see [`Self::toolbox_names`]) with the places
+    /// of its tools (see [`Self::toolbox_tools`]) in `commands`, in one pass
+    /// over the commands. For the files in effect it is kept: see
+    /// [`merge::Cui::toolboxes`].
+    pub fn toolbox_index(&self) -> ToolboxIndex {
         let mut at: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-        let mut out: Vec<(String, Vec<&command::CommandDef>)> = Vec::new();
+        let mut out: ToolboxIndex = Vec::new();
         for toolbox in self.toolboxes.iter().filter(|t| !t.deleted) {
             let name = toolbox.name.trim();
             if let std::collections::hash_map::Entry::Vacant(slot) =
@@ -250,13 +257,13 @@ impl CuiFile {
                 out.push((name.to_string(), Vec::new()));
             }
         }
-        for command in &self.commands {
+        for (place, command) in self.commands.iter().enumerate() {
             let group = command.group.trim();
             let index = *at.entry(group.to_ascii_lowercase()).or_insert_with(|| {
                 out.push((group.to_string(), Vec::new()));
                 out.len() - 1
             });
-            out[index].1.push(command);
+            out[index].1.push(place);
         }
         for (name, tools) in &mut out {
             self.sort_tools(name, tools);
@@ -264,9 +271,9 @@ impl CuiFile {
         out
     }
 
-    /// `tools` of toolbox `name` in its order, the others after them as
-    /// they were.
-    fn sort_tools(&self, name: &str, tools: &mut [&command::CommandDef]) {
+    /// `tools` (places in `commands`) of toolbox `name` in its order, the
+    /// others after them as they were.
+    fn sort_tools(&self, name: &str, tools: &mut [usize]) {
         let order: &[String] = self.toolbox(name).map_or(&[], |t| t.order.as_slice());
         if order.is_empty() {
             return;
@@ -277,8 +284,8 @@ impl CuiFile {
             .rev()
             .map(|(i, id)| (id.to_ascii_lowercase(), i))
             .collect();
-        tools.sort_by_cached_key(|c| {
-            rank.get(&c.id.to_ascii_lowercase())
+        tools.sort_by_cached_key(|i| {
+            rank.get(&self.commands[*i].id.to_ascii_lowercase())
                 .copied()
                 .unwrap_or(order.len())
         });
@@ -287,7 +294,7 @@ impl CuiFile {
     /// The toolbox names in order: those listed, then any group a command
     /// is filed under that none lists.
     pub fn toolbox_names(&self) -> Vec<String> {
-        self.toolboxes_with_tools()
+        self.toolbox_index()
             .into_iter()
             .map(|(name, _)| name)
             .collect()

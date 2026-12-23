@@ -71,7 +71,6 @@ pub fn pick_rows<'a>(ctx: &Ctx<'a>, picked: Option<&ToolDraft>) -> Vec<Element<'
                 .on_press(msg(Msg::DialogPick(draft, toolbox.to_string())));
             out.push(row.view());
         };
-    let toolboxes = ctx.cui.toolboxes_with_tools();
     let groups = std::iter::once(None).chain(ctx.partials.iter().map(|g| Some(g.as_str())));
     for group in groups {
         let key = pick_group_key(group);
@@ -84,16 +83,13 @@ pub fn pick_rows<'a>(ctx: &Ctx<'a>, picked: Option<&ToolDraft>) -> Vec<Element<'
         if !open {
             continue;
         }
-        for (name, tools) in toolboxes
+        for (name, tools) in ctx
+            .boxes
             .iter()
             .filter(|(n, _)| owner(&ctx.partials, n) == group)
         {
-            let tools: Vec<&CommandDef> = tools
-                .iter()
-                .copied()
-                .filter(|c| found(&needle, &c.name) || found(&needle, &c.macro_))
-                .collect();
-            if tools.is_empty() {
+            let mut tools = matching(ctx.cui, tools, &needle).peekable();
+            if tools.peek().is_none() {
                 continue;
             }
             let key = pick_box_key(name);
@@ -144,6 +140,19 @@ fn found(needle: &str, text: &str) -> bool {
     needle.is_empty() || text.to_lowercase().contains(needle)
 }
 
+/// The commands at `places` of `cui` that the search's `needle` finds: all
+/// of them without one.
+fn matching<'c, 'n>(
+    cui: &'c CuiFile,
+    places: &'c [usize],
+    needle: &'n str,
+) -> impl Iterator<Item = &'c CommandDef> + use<'c, 'n> {
+    places
+        .iter()
+        .map(|place| &cui.commands[*place])
+        .filter(move |c| found(needle, &c.name) || found(needle, &c.macro_))
+}
+
 /// The Command List's head: its title, and + (Create new tool) for the
 /// picked toolbox, or the picked command's, or the first one.
 pub fn head<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
@@ -175,13 +184,7 @@ fn new_tool_box(ctx: &Ctx<'_>) -> Option<String> {
         .and_then(|id| ctx.cui.command(id))
         .map(|command| command.group.clone())
         .filter(|group| ctx.cui.toolbox(group).is_some());
-    picked.or_else(|| {
-        ctx.cui
-            .toolboxes_with_tools()
-            .into_iter()
-            .next()
-            .map(|(name, _)| name)
-    })
+    picked.or_else(|| ctx.boxes.first().map(|(name, _)| name.clone()))
 }
 
 /// The search at the top of the Command List: it filters the list as
@@ -213,7 +216,7 @@ pub fn group_key(group: Option<&str>) -> String {
 /// A row of the tree.
 enum Entry<'b> {
     Group(Option<&'b str>, bool),
-    Toolbox(String, bool),
+    Toolbox(&'b str, bool),
     Command(&'b CommandDef),
     ControlsHead(bool),
     Control(crate::ui::cui::ControlKind),
@@ -239,14 +242,19 @@ pub fn toolbox_title(partials: &[String], name: &str) -> String {
 /// The tree's rows from the top: the files, their toolboxes (those with
 /// matches while searching, unfolded) and tools, then All commands.
 fn entries<'a: 'c, 'c>(ctx: &'c Ctx<'a>) -> Vec<Entry<'c>> {
-    entries_of(ctx.cui, &ctx.partials, ctx.state)
+    entries_of(ctx.cui, ctx.boxes, &ctx.partials, ctx.state)
 }
 
-/// [`entries`] of the resolved file `cui` with partial files `partials`.
-fn entries_of<'c>(cui: &'c CuiFile, partials: &'c [String], state: &State) -> Vec<Entry<'c>> {
+/// [`entries`] of the resolved file `cui` with its `toolboxes`, and partial
+/// files `partials`.
+fn entries_of<'c>(
+    cui: &'c CuiFile,
+    toolboxes: &'c [(String, Vec<usize>)],
+    partials: &'c [String],
+    state: &State,
+) -> Vec<Entry<'c>> {
     let needle = state.search.trim().to_lowercase();
     let searching = !needle.is_empty();
-    let toolboxes = cui.toolboxes_with_tools();
     let mut out = Vec::new();
     let groups = std::iter::once(None).chain(partials.iter().map(|g| Some(g.as_str())));
     for group in groups {
@@ -259,18 +267,13 @@ fn entries_of<'c>(cui: &'c CuiFile, partials: &'c [String], state: &State) -> Ve
             .iter()
             .filter(|(n, _)| owner(partials, n) == group)
         {
-            let tools: Vec<&CommandDef> = tools
-                .iter()
-                .copied()
-                .filter(|c| found(&needle, &c.name) || found(&needle, &c.macro_))
-                .collect();
-            if searching && tools.is_empty() {
+            if searching && matching(cui, tools, &needle).next().is_none() {
                 continue;
             }
             let open = searching || state.open_toolboxes.contains(&box_key(name));
-            out.push(Entry::Toolbox(name.clone(), open));
+            out.push(Entry::Toolbox(name, open));
             if open {
-                out.extend(tools.into_iter().map(Entry::Command));
+                out.extend(matching(cui, tools, &needle).map(Entry::Command));
             }
         }
     }
@@ -296,22 +299,27 @@ fn entries_of<'c>(cui: &'c CuiFile, partials: &'c [String], state: &State) -> Ve
 /// (the first, in several) and its file fold open, and a search that
 /// hides it cleared. Gives the offset to scroll the list to when the row
 /// is out of view; `None` when it is in view or not in any toolbox.
-pub fn reveal(state: &mut State, cui: &CuiFile, partials: &[String], id: &str) -> Option<f32> {
+pub fn reveal(
+    state: &mut State,
+    cui: &crate::ui::cui::merge::Cui,
+    partials: &[String],
+    id: &str,
+) -> Option<f32> {
     state.command_shown = Some(id.to_string());
-    let toolboxes = cui.toolboxes_with_tools();
+    let toolboxes = cui.toolboxes();
+    let cui = cui.resolved();
     let (name, command) = toolboxes.iter().find_map(|(name, tools)| {
-        tools
-            .iter()
+        matching(cui, tools, "")
             .find(|c| c.id.eq_ignore_ascii_case(id))
-            .map(|c| (name.clone(), *c))
+            .map(|c| (name, c))
     })?;
     let needle = state.search.trim().to_lowercase();
     if !(found(&needle, &command.name) || found(&needle, &command.macro_)) {
         state.search.clear();
     }
-    state.folded.remove(&group_key(owner(partials, &name)));
-    state.open_toolboxes.insert(box_key(&name));
-    let row = entries_of(cui, partials, state)
+    state.folded.remove(&group_key(owner(partials, name)));
+    state.open_toolboxes.insert(box_key(name));
+    let row = entries_of(cui, toolboxes, partials, state)
         .iter()
         .position(|e| matches!(e, Entry::Command(c) if std::ptr::eq(*c, command)))?;
     let top = row as f32 * km::TREE_ROW_H;
@@ -363,7 +371,7 @@ fn entry_press(entry: &Entry) -> Option<Message> {
         Entry::Group(group, _) => Some(msg(Msg::PickTools(TreeTarget::FileGroup(
             group.map(str::to_string),
         )))),
-        Entry::Toolbox(name, _) => Some(msg(Msg::PickTools(TreeTarget::Toolbox(name.clone())))),
+        Entry::Toolbox(name, _) => Some(msg(Msg::PickTools(TreeTarget::Toolbox(name.to_string())))),
         Entry::Command(command) => Some(msg(Msg::PickCommand(Some(command.id.clone())))),
         Entry::ControlsHead(_) | Entry::Control(_) => None,
     }
@@ -399,7 +407,9 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     };
     let lit = |entry: &Entry| match entry {
         Entry::Group(group, _) => picked(TreeTarget::FileGroup(group.map(str::to_string))),
-        Entry::Toolbox(name, _) => picked(TreeTarget::Toolbox(name.clone())),
+        Entry::Toolbox(name, _) => {
+            matches!(&state.tools_pick, Some(TreeTarget::Toolbox(picked)) if picked == name)
+        }
         Entry::ControlsHead(_) | Entry::Control(_) => false,
         Entry::Command(command) => match &state.command_pick {
             Some(picked) => *picked == command.id,
@@ -432,7 +442,7 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
                     .view()
             }
             Entry::Toolbox(name, open) => {
-                let target = TreeTarget::Toolbox(name.clone());
+                let target = TreeTarget::Toolbox(name.to_string());
                 let row = ctx
                     .row(toolbox_title(&ctx.partials, name))
                     .depth(depth(entry))

@@ -707,13 +707,7 @@ impl Ribbon {
         });
         // Where the pointer is closes an unpinned slide-out, as a shipped
         // panel's.
-        let panel = iced::widget::mouse_area(panel)
-            .on_enter(Message::RibbonSlideOut(
-                draw_panel::SlideOutMsg::EnterPanel(built.key),
-            ))
-            .on_exit(Message::RibbonSlideOut(
-                draw_panel::SlideOutMsg::LeavePanel(built.key),
-            ));
+        let panel = draw_panel::told_of_pointer(panel, built.key, self.follows_pointer());
         PosReport::owned(draw_panel::panel_box_id(key), panel).into()
     }
 

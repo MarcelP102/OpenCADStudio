@@ -1556,6 +1556,7 @@ impl Ribbon {
             Strip::Thin
         };
         let look = self.slide_look(&key);
+        let follow = self.follows_pointer();
         let group = move |compact: bool| {
             render_group(
                 compact,
@@ -1563,6 +1564,7 @@ impl Ribbon {
                 &key,
                 strip,
                 look,
+                follow,
                 Vec::new(),
                 self.lit_tool(),
                 &self.open_dropdown,
@@ -3328,6 +3330,7 @@ fn render_group<'a>(
     key: &str,
     strip: Strip,
     look: draw_panel::SlideLook,
+    follow: bool,
     lead: Vec<Element<'a, Message>>,
     active_tool: &Option<String>,
     open_dd: &Option<String>,
@@ -3503,13 +3506,7 @@ fn render_group<'a>(
             .then(|| Background::Color(crate::ui::style::chrome::open_panel(theme))),
         ..Default::default()
     });
-    let panel = mouse_area(panel)
-        .on_enter(Message::RibbonSlideOut(
-            draw_panel::SlideOutMsg::EnterPanel(extras.key),
-        ))
-        .on_exit(Message::RibbonSlideOut(
-            draw_panel::SlideOutMsg::LeavePanel(extras.key),
-        ));
+    let panel = draw_panel::told_of_pointer(panel, extras.key, follow);
     PosReport::owned(draw_panel::panel_box_id(key), panel).into()
 }
 

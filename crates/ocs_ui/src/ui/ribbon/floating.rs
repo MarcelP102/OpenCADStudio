@@ -108,6 +108,7 @@ impl Ribbon {
             &key,
             Strip::Bare,
             SlideLook::Closed,
+            false,
             Vec::new(),
             self.lit_tool(),
             &self.open_dropdown,
