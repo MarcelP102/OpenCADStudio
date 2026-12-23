@@ -705,8 +705,10 @@ pub fn replace_qat(
     index: usize,
     item: ToolbarItem,
 ) -> Result<(), EditError> {
-    delete_qat(user, resolved, index)?;
-    insert_qat(user, resolved, index.checked_sub(1), item);
+    let slot = own_qat(user, resolved)
+        .get_mut(index)
+        .ok_or(EditError::Missing)?;
+    *slot = item;
     Ok(())
 }
 
@@ -1034,6 +1036,23 @@ mod tests {
     /// after it, up before it, onto a toolbar at its end; in the menus the
     /// same, and into a submenu at its end, never into itself; in the QAT
     /// the same.
+    /// Every item keeps its place when it is replaced: the first one went
+    /// to the end.
+    #[test]
+    fn a_replaced_qat_item_keeps_its_place() {
+        let mut user = CuiFile::default();
+        let r = main_cui();
+        let shipped = r.qat.as_ref().expect("a QAT").items.clone();
+        let item = new_control(ControlKind::Color);
+        for index in [0, shipped.len() - 1] {
+            user.qat = None;
+            replace_qat(&mut user, r, index, item.clone()).expect("replaced");
+            let mut wanted = shipped.clone();
+            wanted[index] = item.clone();
+            assert_eq!(user.qat.as_ref().expect("own").items, wanted);
+        }
+    }
+
     #[test]
     fn a_dragged_row_takes_the_place_it_is_dropped_on() {
         use super::super::MenuItem;
