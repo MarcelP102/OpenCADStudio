@@ -57,6 +57,7 @@ pub(crate) mod block_editor_vars;
 mod bricscad_visibility;
 mod bvisibility;
 mod count;
+mod cui_files;
 #[cfg(test)]
 mod cutbase_tests;
 mod dash;
@@ -1373,6 +1374,7 @@ pub fn start_allowed(cmd: &str) -> bool {
             | "ALIASEDIT"
             | "CUILOAD"
             | "CUIUNLOAD"
+            | "CUIEXPORT"
             | "CUIIMPORT"
             // The start page already offers Options as a button, so the
             // command that opens the same dialog belongs here too.

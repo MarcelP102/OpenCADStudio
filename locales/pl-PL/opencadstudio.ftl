@@ -2441,7 +2441,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Użycie: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: Zarejestrowano do otwierania plików .dwg/.dxf/.bak.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Użycie: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiexport-path-save-the-keyboard-shortcuts-to-a-file = Użycie: CUIEXPORT <{ common.path }> — { common.save }: { common.shortcuts } → { common.files }.
     .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Użycie: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0 i 1 to opcje COLORTHEME. Podaj nazwę motywu (np. DARK, LIGHT, DRACULA) lub użyj COLORTHEME.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: nieznana opcja. Użyj VPORTS 2H / 2V / 4 / SINGLE.
@@ -5880,7 +5879,6 @@ view =
     .annotation-scale-arg = Skala adnotacji: __ocs_fmt_0__
     .annotation-scales = Skale adnotacji: __ocs_fmt_0__
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: nieznany motyw „__ocs_fmt_0__”. Aby wyświetlić opcje, wpisz COLORSCHEME LIST.
-    .cuiexport-file-to-save-shortcuts-to = Plik CUIEXPORT, w którym można zapisać skróty do:
     .cuiexport-cannot-write-path-e = CUIEXPORT: nie można zapisać „__ocs_fmt_0__”: __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: zapisano skróty __ocs_fmt_0__ do „__ocs_fmt_1__”.
     .cuiimport-shortcuts-file-to-load = Plik skrótów CUIIMPORT do załadowania:
@@ -12668,6 +12666,10 @@ cui =
     .group-input = Wprowadzanie
     .files = Pliki dostosowania
     .files-mine = Moje dostosowania
+    .export = Eksportuj…
+    .exported = Twoje dostosowania zapisano w { $path }.
+    .export-nothing = Nie masz własnych dostosowań do wyeksportowania.
+    .export-missing-picture = Brakuje obrazu { $name }, więc nie ma go w pliku.
     .files-partial = Pliki częściowe
     .manage-changes = Zarządzaj zmianami
     .manage-tip = Zarządzaj swoimi dostosowaniami

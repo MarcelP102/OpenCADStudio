@@ -2429,7 +2429,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = 使用法: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: .dwg/.dxf/.bakファイルを開くアプリとして登録しました。
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = 使用法: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiexport-path-save-the-keyboard-shortcuts-to-a-file = 使用法: CUIEXPORT <{ common.path }> — { common.save }: { common.shortcuts } → { common.files }.
     .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = 使用法: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0と1はCOLORTHEMEのオプションです。テーマ名（DARK, LIGHT, DRACULAなど）を入力するか、COLORTHEMEを使用してください。
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: 不明なオプションです。VPORTS 2H / 2V / 4 / SINGLEを使用してください。
@@ -5866,7 +5865,6 @@ view =
     .annotation-scale-arg = 注釈尺度: __ocs_fmt_0__
     .annotation-scales = 注釈尺度: __ocs_fmt_0__
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: 不明なテーマ '__ocs_fmt_0__'。選択肢は COLORSCHEME LIST で確認できます。
-    .cuiexport-file-to-save-shortcuts-to = CUIEXPORT  ショートカットの保存先ファイル:
     .cuiexport-cannot-write-path-e = CUIEXPORT: "__ocs_fmt_0__" に書き込めません: __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: __ocs_fmt_0__ 個のショートカットを "__ocs_fmt_1__" に保存しました。
     .cuiimport-shortcuts-file-to-load = CUIIMPORT  読み込むショートカットファイル:
@@ -12641,6 +12639,10 @@ cui =
     .group-input = 入力
     .files = カスタマイズ ファイル
     .files-mine = 自分のカスタマイズ
+    .export = エクスポート…
+    .exported = カスタマイズを { $path } に保存しました。
+    .export-nothing = エクスポートする独自のカスタマイズはありません。
+    .export-missing-picture = 画像 { $name } が見つからないため、ファイルに含まれていません。
     .files-partial = 部分ファイル
     .manage-changes = 変更を管理
     .manage-tip = カスタマイズを管理

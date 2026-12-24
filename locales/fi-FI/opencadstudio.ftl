@@ -2441,7 +2441,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Käyttö: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: Rekisteröity .dwg/.dxf/.bak-tiedostojen avaajaksi.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Käyttö: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiexport-path-save-the-keyboard-shortcuts-to-a-file = Käyttö: CUIEXPORT <{ common.path }> — { common.save }: { common.shortcuts } → { common.files }.
     .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Käyttö: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0 ja 1 ovat COLORTHEME-valintoja. Anna teeman nimi (esim. DARK, LIGHT, DRACULA) tai käytä COLORTHEME-komentoa.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: tuntematon valinta. Käytä VPORTS 2H / 2V / 4 / SINGLE.
@@ -5880,7 +5879,6 @@ view =
     .annotation-scale-arg = Huomautuksen asteikko: __ocs_fmt_0__
     .annotation-scales = Merkintäasteikot: __ocs_fmt_0__
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: tuntematon teema '__ocs_fmt_0__'. Kirjoita vaihtoehtoja varten COLORSCHEME LIST.
-    .cuiexport-file-to-save-shortcuts-to = CUIEXPORT-tiedosto pikakuvakkeiden tallentamiseksi:
     .cuiexport-cannot-write-path-e = CUIEXPORT: ei voi kirjoittaa "__ocs_fmt_0__": __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: kirjoitti __ocs_fmt_0__-pikakuvakkeen(t) "__ocs_fmt_1__".
     .cuiimport-shortcuts-file-to-load = Ladattava CUIIMPORT-pikakuvaketiedosto:
@@ -12663,6 +12661,10 @@ cui =
     .group-input = Syöte
     .files = Mukautustiedostot
     .files-mine = Omat mukautukset
+    .export = Vie…
+    .exported = Mukautuksesi on tallennettu tiedostoon { $path }.
+    .export-nothing = Sinulla ei ole omia mukautuksia vietäväksi.
+    .export-missing-picture = Kuva { $name } puuttuu, joten se ei ole tiedostossa.
     .files-partial = Osittaiset tiedostot
     .manage-changes = Hallitse muutoksia
     .manage-tip = Hallitse mukautuksiasi

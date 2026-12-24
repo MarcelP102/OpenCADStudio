@@ -2447,7 +2447,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Použití: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: Zaregistrováno pro otevírání souborů .dwg/.dxf/.bak.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Použití: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiexport-path-save-the-keyboard-shortcuts-to-a-file = Použití: CUIEXPORT <{ common.path }> — { common.save }: { common.shortcuts } → { common.files }.
     .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Použití: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0 a 1 jsou volby COLORTHEME. Zadejte název motivu (např. DARK, LIGHT, DRACULA) nebo použijte COLORTHEME.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: neznámá volba. Použijte VPORTS 2H / 2V / 4 / SINGLE.
@@ -5884,7 +5883,6 @@ view =
     .annotation-scale-arg = Měřítko poznámek: __ocs_fmt_0__
     .annotation-scales = Měřítka poznámek: __ocs_fmt_0__
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: neznámý motiv „__ocs_fmt_0__“. Seznam možností zobrazíte příkazem COLORSCHEME LIST.
-    .cuiexport-file-to-save-shortcuts-to = CUIEXPORT  Soubor pro uložení klávesových zkratek:
     .cuiexport-cannot-write-path-e = CUIEXPORT: nelze zapsat „__ocs_fmt_0__“: __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: do „__ocs_fmt_1__“ zapsáno klávesových zkratek: __ocs_fmt_0__.
     .cuiimport-shortcuts-file-to-load = CUIIMPORT  Soubor klávesových zkratek k načtení:
@@ -12673,6 +12671,10 @@ cui =
     .group-input = Vstup
     .files = Soubory přizpůsobení
     .files-mine = Moje přizpůsobení
+    .export = Exportovat…
+    .exported = Vaše přizpůsobení jsou uložena v { $path }.
+    .export-nothing = Nemáte žádná vlastní přizpůsobení k exportu.
+    .export-missing-picture = Obrázek { $name } chybí, proto v souboru není.
     .files-partial = Dílčí soubory
     .manage-changes = Spravovat změny
     .manage-tip = Spravovat vaše přizpůsobení

@@ -2441,7 +2441,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = 用法：PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1：已註冊為 .dwg/.dxf/.bak 檔案處理程式。
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = 用法：PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiexport-path-save-the-keyboard-shortcuts-to-a-file = 用法：CUIEXPORT <{ common.path }> — { common.save }: { common.shortcuts } → { common.files }.
     .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = 用法：CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME：0 和 1 是 COLORTHEME 選項。請輸入主題名稱（如 DARK、LIGHT、DRACULA）或使用 COLORTHEME。
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS：未知選項。請使用 VPORTS 2H / 2V / 4 / SINGLE。
@@ -5876,7 +5875,6 @@ view =
     .annotation-scale-arg = 註解比例：__ocs_fmt_0__
     .annotation-scales = 註解比例：__ocs_fmt_0__
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME：未知的主題 「__ocs_fmt_0__」。輸入 COLORSCHEME LIST 檢視選項類型。
-    .cuiexport-file-to-save-shortcuts-to = CUIEXPORT  要儲存快速鍵的檔案：
     .cuiexport-cannot-write-path-e = CUIEXPORT：無法寫入 「__ocs_fmt_0__」：__ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT：已寫出 __ocs_fmt_0__ 個快速鍵到 「__ocs_fmt_1__」。
     .cuiimport-shortcuts-file-to-load = CUIIMPORT  要載入的快速鍵檔案：
@@ -12710,6 +12708,10 @@ cui =
     .group-input = 輸入
     .files = 自訂檔案
     .files-mine = 我的自訂
+    .export = 匯出…
+    .exported = 您的自訂已儲存到 { $path }。
+    .export-nothing = 您沒有可匯出的自訂。
+    .export-missing-picture = 圖片 { $name } 已不存在，因此不在檔案中。
     .files-partial = 部分檔案
     .manage-changes = 管理變更
     .manage-tip = 管理您的自訂

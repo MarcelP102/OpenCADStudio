@@ -969,14 +969,6 @@ fn assign_back_group_keys(
     out
 }
 
-inventory::submit!(crate::command::CommandStart::new(&["CUIEXPORT"], || {
-    use crate::command::FreeTextValuePromptCommand;
-    Box::new(FreeTextValuePromptCommand::new(
-        "CUIEXPORT",
-        "CUIEXPORT  file to save shortcuts to:",
-    ))
-}));
-
 fn start_donate(app: &mut OpenCADStudio, _command_text: &str, _i: usize) -> Option<Task<Message>> {
     app.command_line
         .push_info(crate::t!("Opening Patreon page...").as_ref());
@@ -1767,40 +1759,6 @@ inventory::submit!(crate::app::commands::AppCommandStart::new(
     ],
     start_draworder_front
 ));
-
-/// CUIEXPORT <path> — write the keyboard-shortcut customizations
-/// (the drawing-independent CUI data) to a plain "KEY COMMAND" file.
-fn start_cuiexport_args(app: &mut OpenCADStudio, command_text: &str, _i: usize) -> Option<Task<Message>> {
-    let cmd = command_text;
-    let path = cmd.trim_start_matches("CUIEXPORT").trim();
-    if path.is_empty() {
-        app.command_line.push_info(
-            crate::t!(
-                "Usage: CUIEXPORT <path> — save the keyboard shortcuts to a file."
-            )
-            .as_ref(),
-        );
-        return Some(Task::none());
-    }
-    let mut keys: Vec<(&String, &String)> = app.shortcut_editor.shortcut_bindings.iter().collect();
-    keys.sort_by(|a, b| a.0.cmp(b.0));
-    let text: String = keys.iter().map(|(k, v)| format!("{k} {v}\n")).collect();
-    let count = app.shortcut_editor.shortcut_bindings.len();
-    match std::fs::write(path, text) {
-        Ok(()) => app.command_line.push_output(
-            crate::tf!("CUIEXPORT: wrote {count} shortcut(s) to \"{path}\".").as_ref(),
-        ),
-        Err(e) => app
-            .command_line
-            .push_error(crate::tf!("CUIEXPORT: cannot write \"{path}\": {e}").as_ref()),
-    }
-    Some(app.finish_dispatch(command_text))
-}
-
-inventory::submit!(crate::app::commands::AppCommandPrefix {
-    prefix: "CUIEXPORT ",
-    start: start_cuiexport_args,
-});
 
 fn start_vpscale_args(app: &mut OpenCADStudio, command_text: &str, i: usize) -> Option<Task<Message>> {
     let cmd = command_text;

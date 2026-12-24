@@ -30,6 +30,7 @@ impl OpenCADStudio {
                     (_, file) => self.finish_partial_load(&path, file),
                 }
             }
+            Msg::ExportTo(path) => self.export_customizations_to(&path),
             Msg::WorkspacesRead(path, file) => match file {
                 Ok(file) => {
                     // The window asks which; without it, all come, kept

@@ -2426,7 +2426,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = उपयोग: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: .dwg/.dxf/.bak फ़ाइलें खोलने के लिए पंजीकृत।
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = उपयोग: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiexport-path-save-the-keyboard-shortcuts-to-a-file = उपयोग: CUIEXPORT <{ common.path }> — { common.save }: { common.shortcuts } → { common.files }.
     .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = उपयोग: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0 और 1 COLORTHEME के विकल्प हैं। थीम नाम दर्ज करें (जैसे DARK, LIGHT, DRACULA) या COLORTHEME उपयोग करें।
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: अज्ञात विकल्प। VPORTS 2H / 2V / 4 / SINGLE उपयोग करें।
@@ -5865,7 +5864,6 @@ view =
     .annotation-scale-arg = Annotation पैमाने: __ocs_fmt_0__
     .annotation-scales = Annotation पैमाने: __ocs_fmt_0__
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: अज्ञात विषय '__ocs_fmt_0__'। विकल्प के लिए COLORSCHEME LIST टाइप करें।
-    .cuiexport-file-to-save-shortcuts-to = CUIEXPORT शॉर्टकट सहेजने की फ़ाइल:
     .cuiexport-cannot-write-path-e = CUIEXPORTनहीं लिखा जा सकता__ocs_fmt_0__": __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: __ocs_fmt_0__ शॉर्टकट (s) को "__ocs_fmt_1__" में लिखा गया।
     .cuiimport-shortcuts-file-to-load = CUIIMPORT  लोड करने के लिए शॉर्टकट फ़ाइल:
@@ -12650,6 +12648,10 @@ cui =
     .group-input = इनपुट
     .files = अनुकूलन फ़ाइलें
     .files-mine = मेरे अनुकूलन
+    .export = निर्यात करें…
+    .exported = आपके अनुकूलन { $path } में सहेजे गए हैं।
+    .export-nothing = निर्यात करने के लिए आपके अपने कोई अनुकूलन नहीं हैं।
+    .export-missing-picture = चित्र { $name } नहीं मिला, इसलिए वह फ़ाइल में नहीं है।
     .files-partial = आंशिक फ़ाइलें
     .manage-changes = बदलाव प्रबंधित करें
     .manage-tip = अपने अनुकूलन प्रबंधित करें

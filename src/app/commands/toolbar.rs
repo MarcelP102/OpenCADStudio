@@ -44,7 +44,11 @@ pub(in crate::app) fn parse_cui(bytes: Vec<u8>) -> Result<cui::CuiFile, String> 
 /// A partial customization file from its bytes: a file read from disk, or
 /// one picked in the browser. It names its group.
 fn parse_partial(bytes: Vec<u8>) -> Result<cui::CuiFile, String> {
-    let file = parse_cui(bytes)?;
+    let mut file = parse_cui(bytes)?;
+    // An exported file brings the pictures its buttons show.
+    if let Some(shared) = cui::share::unpack(&mut file) {
+        cui::share::store_pictures(&mut file, &shared.pictures);
+    }
     if file.group.trim().is_empty() {
         return Err(crate::tr!("cui", "no-group"));
     }

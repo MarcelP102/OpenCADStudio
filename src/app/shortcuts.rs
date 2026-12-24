@@ -573,6 +573,23 @@ impl OpenCADStudio {
         sync_space_dispatch_flag(&editor.shortcut_bindings);
     }
 
+    /// The keys the settings keep (not the customization file) that are not
+    /// OCS's own: added or changed ones, and OCS's the user took out, with
+    /// an empty command.
+    pub(in crate::app) fn own_setting_keys(&self) -> std::collections::BTreeMap<String, String> {
+        let editor = &self.shortcut_editor;
+        let shipped = default_bindings()
+            .into_iter()
+            .filter(|(key, _)| editor.shortcut_bindings.get(key) != editor.cui_bindings.get(key)
+                || !editor.shortcut_bindings.contains_key(key))
+            .collect();
+        let have = editor
+            .shortcut_bindings
+            .iter()
+            .filter(|(key, action)| editor.cui_bindings.get(*key) != Some(*action));
+        crate::ui::cui::share::own_entries(have, &shipped)
+    }
+
     /// After the key table changed from `before`: the commands of the
     /// customization file whose keys changed get them in the user's file
     /// (the keys of their rows; none takes the keys below away).

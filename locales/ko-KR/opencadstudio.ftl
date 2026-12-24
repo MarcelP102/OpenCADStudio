@@ -2441,7 +2441,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = 사용법: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: .dwg/.dxf/.bak 파일을 여는 앱으로 등록했습니다.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = 사용법: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiexport-path-save-the-keyboard-shortcuts-to-a-file = 사용법: CUIEXPORT <{ common.path }> — { common.save }: { common.shortcuts } → { common.files }.
     .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = 사용법: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0과 1은 COLORTHEME 옵션입니다. 테마 이름(예: DARK, LIGHT, DRACULA)을 입력하거나 COLORTHEME를 사용하세요.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: 알 수 없는 옵션입니다. VPORTS 2H / 2V / 4 / SINGLE을 사용하세요.
@@ -5880,7 +5879,6 @@ view =
     .annotation-scale-arg = 주석 축척: __ocs_fmt_0__
     .annotation-scales = 주석 축척: __ocs_fmt_0__
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: 알 수 없는 테마 '__ocs_fmt_0__'. 옵션으로 COLORSCHEME LIST를 입력합니다.
-    .cuiexport-file-to-save-shortcuts-to = 바로가기를 저장할 CUIEXPORT 파일:
     .cuiexport-cannot-write-path-e = CUIEXPORT: "__ocs_fmt_0__"를 쓸 수 없습니다: __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: "__ocs_fmt_1__"에 대한 __ocs_fmt_0__ 단축키를 작성했습니다.
     .cuiimport-shortcuts-file-to-load = 로드할 CUIIMPORT 바로가기 파일:
@@ -12655,6 +12653,10 @@ cui =
     .group-input = 입력
     .files = 사용자화 파일
     .files-mine = 내 사용자화
+    .export = 내보내기…
+    .exported = 사용자화를 { $path }에 저장했습니다.
+    .export-nothing = 내보낼 사용자화가 없습니다.
+    .export-missing-picture = 그림 { $name }이(가) 없어 파일에 포함되지 않았습니다.
     .files-partial = 부분 파일
     .manage-changes = 변경 내용 관리
     .manage-tip = 사용자화 관리

@@ -791,6 +791,8 @@ pub enum Msg {
     List(Option<&'static str>),
     /// File ▸ Load partial customization file…
     LoadPartial,
+    /// File ▸ Export…: the user's own customizations to a file.
+    Export,
     /// File ▸ Import workspace(s)… from another customization file.
     ImportWorkspaces,
     /// An edit on the Ribbon tab.

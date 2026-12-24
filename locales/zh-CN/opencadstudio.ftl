@@ -2419,7 +2419,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = 用法：PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: 已注册为 .dwg/.dxf/.bak 文件处理程序。
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = 用法：PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiexport-path-save-the-keyboard-shortcuts-to-a-file = 用法：CUIEXPORT <{ common.path }> — { common.save }: { common.shortcuts } → { common.files }.
     .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = 用法：CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME：0 和 1 是 COLORTHEME 选项。请输入主题名称（如 DARK、LIGHT、DRACULA）或使用 COLORTHEME。
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS：未知选项。请使用 VPORTS 2H / 2V / 4 / SINGLE。
@@ -5853,7 +5852,6 @@ view =
     .annotation-scale-arg = 注释比例 : __ocs_fmt_0__
     .annotation-scales = 注释天平 :__ocs_fmt_0__
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: 未知的主题"__ocs_fmt_0__"。 选项类型 COLORSCHEME LIST 。
-    .cuiexport-file-to-save-shortcuts-to = CUIEXPORT  要保存快捷键的文件 :
     .cuiexport-cannot-write-path-e = CUIEXPORT: 无法写入"__ocs_fmt_0__" : __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT:写出__ocs_fmt_0__快捷键到"__ocs_fmt_1__".
     .cuiimport-shortcuts-file-to-load = CUIIMPORT  要加载的快捷键文件 :
@@ -12631,6 +12629,10 @@ cui =
     .group-input = 输入
     .files = 自定义文件
     .files-mine = 我的自定义
+    .export = 导出…
+    .exported = 您的自定义已保存到 { $path }。
+    .export-nothing = 您没有可导出的自定义。
+    .export-missing-picture = 图片 { $name } 已不存在，因此不在文件中。
     .files-partial = 局部文件
     .manage-changes = 管理更改
     .manage-tip = 管理你的自定义

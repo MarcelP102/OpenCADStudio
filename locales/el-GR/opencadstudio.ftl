@@ -2443,7 +2443,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Χρήση: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: Καταχωρίστηκε για άνοιγμα αρχείων .dwg/.dxf/.bak.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Χρήση: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiexport-path-save-the-keyboard-shortcuts-to-a-file = Χρήση: CUIEXPORT <{ common.path }> — { common.save }: { common.shortcuts } → { common.files }.
     .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Χρήση: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: τα 0 και 1 είναι επιλογές COLORTHEME. Εισαγάγετε θέμα (π.χ. DARK, LIGHT, DRACULA) ή χρησιμοποιήστε COLORTHEME.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: άγνωστη επιλογή. Χρησιμοποιήστε VPORTS 2H / 2V / 4 / SINGLE.
@@ -5874,7 +5873,6 @@ view =
     .annotation-scale-arg = Κλίμακα επισημείωσης: __ocs_fmt_0__
     .annotation-scales = Κλίμακες επισημείωσης: __ocs_fmt_0__
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: άγνωστο θέμα '__ocs_fmt_0__'. Πληκτρολογήστε COLORSCHEME LIST για τις επιλογές.
-    .cuiexport-file-to-save-shortcuts-to = CUIEXPORT  αρχείο αποθήκευσης των συντομεύσεων:
     .cuiexport-cannot-write-path-e = CUIEXPORT: δεν είναι δυνατή η εγγραφή του "__ocs_fmt_0__": __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: γράφτηκαν __ocs_fmt_0__ συντόμευση(εις) στο "__ocs_fmt_1__".
     .cuiimport-shortcuts-file-to-load = CUIIMPORT  αρχείο συντομεύσεων προς φόρτωση:
@@ -12666,6 +12664,10 @@ cui =
     .group-input = Είσοδος
     .files = Αρχεία προσαρμογής
     .files-mine = Οι προσαρμογές μου
+    .export = Εξαγωγή…
+    .exported = Οι προσαρμογές σας αποθηκεύτηκαν στο { $path }.
+    .export-nothing = Δεν έχετε δικές σας προσαρμογές για εξαγωγή.
+    .export-missing-picture = Η εικόνα { $name } λείπει, οπότε δεν είναι στο αρχείο.
     .files-partial = Μερικά αρχεία
     .manage-changes = Διαχείριση αλλαγών
     .manage-tip = Διαχείριση των προσαρμογών σας

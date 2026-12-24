@@ -2441,7 +2441,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Uso: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: Registrato per aprire file .dwg/.dxf/.bak.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Uso: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiexport-path-save-the-keyboard-shortcuts-to-a-file = Uso: CUIEXPORT <{ common.path }> — { common.save }: { common.shortcuts } → { common.files }.
     .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Uso: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0 e 1 sono opzioni di COLORTHEME. Inserisci un tema (ad es. DARK, LIGHT, DRACULA) o usa COLORTHEME.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: opzione sconosciuta. Usa VPORTS 2H / 2V / 4 / SINGLE.
@@ -5880,7 +5879,6 @@ view =
     .annotation-scale-arg = Scala di annotazione: __ocs_fmt_0__
     .annotation-scales = Scale di annotazione: __ocs_fmt_0__
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: tema sconosciuto '__ocs_fmt_0__'. Digitare COLORSCHEME LIST per le opzioni.
-    .cuiexport-file-to-save-shortcuts-to = File CUIEXPORT in cui salvare i collegamenti in:
     .cuiexport-cannot-write-path-e = CUIEXPORT: impossibile scrivere "__ocs_fmt_0__": __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: ha scritto le scorciatoie __ocs_fmt_0__ su "__ocs_fmt_1__".
     .cuiimport-shortcuts-file-to-load = CUIIMPORT file di scorciatoie da caricare:
@@ -12665,6 +12663,10 @@ cui =
     .group-input = Input
     .files = File di personalizzazione
     .files-mine = Le mie personalizzazioni
+    .export = Esporta…
+    .exported = Le personalizzazioni sono salvate in { $path }.
+    .export-nothing = Non ci sono personalizzazioni proprie da esportare.
+    .export-missing-picture = L’immagine { $name } non esiste più, quindi non è nel file.
     .files-partial = File parziali
     .manage-changes = Gestisci modifiche
     .manage-tip = Gestisci le tue personalizzazioni

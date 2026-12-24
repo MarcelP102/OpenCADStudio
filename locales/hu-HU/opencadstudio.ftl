@@ -2440,7 +2440,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Használat: PDMODE [value]  (0=pont 1=semmi 2=+ 3=x 4=vonás; +32 kör, +64 négyzet)
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: Regisztrálva .dwg/.dxf/.bak fájlok megnyitására.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Használat: PDSIZE [value]  (>0 abszolút méret, <0 a nézetablak százaléka, 0 alapértelmezett)
-    .usage-cuiexport-path-save-the-keyboard-shortcuts-to-a-file = Használat: CUIEXPORT <path> — a billentyűparancsok mentése fájlba.
     .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Használat: CUIIMPORT <path> — billentyűparancsok betöltése fájlból.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: a 0 és 1 COLORTHEME-beállítások. Adjon meg témanevet (pl. DARK, LIGHT, DRACULA), vagy használja a COLORTHEME parancsot.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: ismeretlen beállítás. Használja a VPORTS 2H / 2V / 4 / SINGLE parancsot.
@@ -5872,7 +5871,6 @@ view =
     .annotation-scale-arg = Feliratozási lépték: __ocs_fmt_0__
     .annotation-scales = Feliratozási léptékek: __ocs_fmt_0__
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: ismeretlen téma: „__ocs_fmt_0__”. A lehetőségekhez írja be: COLORSCHEME LIST.
-    .cuiexport-file-to-save-shortcuts-to = CUIEXPORT  Billentyűparancsok mentési fájlja:
     .cuiexport-cannot-write-path-e = CUIEXPORT: „__ocs_fmt_0__” nem írható: __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: __ocs_fmt_0__ billentyűparancs kiírva a(z) „__ocs_fmt_1__” fájlba.
     .cuiimport-shortcuts-file-to-load = CUIIMPORT  Betöltendő billentyűparancsfájl:
@@ -12644,6 +12642,10 @@ cui =
     .group-input = Bevitel
     .files = Testreszabási fájlok
     .files-mine = Saját testreszabások
+    .export = Exportálás…
+    .exported = A testreszabásai mentve ide: { $path }.
+    .export-nothing = Nincs exportálható saját testreszabása.
+    .export-missing-picture = A(z) { $name } kép hiányzik, ezért nincs a fájlban.
     .files-partial = Részleges fájlok
     .manage-changes = Módosítások kezelése
     .manage-tip = Testreszabásai kezelése

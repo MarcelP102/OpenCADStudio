@@ -84,7 +84,7 @@ pub fn save_user(user: &CuiFile) -> Result<(), String> {
 }
 
 /// Whether the user's file `user` holds anything to keep.
-fn holds_changes(user: &CuiFile) -> bool {
+pub fn holds_changes(user: &CuiFile) -> bool {
     !(user.commands.is_empty()
         && user.toolboxes.is_empty()
         && user.toolbars.is_empty()

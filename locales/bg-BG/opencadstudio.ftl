@@ -2441,7 +2441,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Употреба: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: Регистрирано за отваряне на .dwg/.dxf/.bak файлове.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Употреба: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiexport-path-save-the-keyboard-shortcuts-to-a-file = Употреба: CUIEXPORT <{ common.path }> — { common.save }: { common.shortcuts } → { common.files }.
     .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Употреба: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0 и 1 са опции на COLORTHEME. Въведете тема (напр. DARK, LIGHT, DRACULA) или използвайте COLORTHEME.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: неизвестна опция. Използвайте VPORTS 2H / 2V / 4 / SINGLE.
@@ -5880,7 +5879,6 @@ view =
     .annotation-scale-arg = Анотационен мащаб: __ocs_fmt_0__
     .annotation-scales = Анотационни мащаби: __ocs_fmt_0__
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: непозната тема "__ocs_fmt_0__". Въведи COLORSCHEME LIST за опции.
-    .cuiexport-file-to-save-shortcuts-to = CUIEXPORT  файл за запазване на комбинациите:
     .cuiexport-cannot-write-path-e = CUIEXPORT: не може да се запише "__ocs_fmt_0__": __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: записани __ocs_fmt_0__ комбинация(и) в "__ocs_fmt_1__".
     .cuiimport-shortcuts-file-to-load = CUIIMPORT  файл с комбинации за зареждане:
@@ -12666,6 +12664,10 @@ cui =
     .group-input = Въвеждане
     .files = Файлове за персонализиране
     .files-mine = Моите персонализации
+    .export = Експортиране…
+    .exported = Вашите персонализации са записани в { $path }.
+    .export-nothing = Нямате собствени персонализации за експортиране.
+    .export-missing-picture = Картинката { $name } липсва и не е във файла.
     .files-partial = Частични файлове
     .manage-changes = Управление на промените
     .manage-tip = Управление на вашите персонализации

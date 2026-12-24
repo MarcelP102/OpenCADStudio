@@ -401,6 +401,7 @@ pub(super) fn icon_of(key: &str) -> Option<&'static [u8]> {
         "revert" => art::ROTATE,
         "load-partial" => art::FOLDER,
         "new-partial" => art::FILE,
+        "export" => art::UPLOAD,
         "import-workspaces" => art::DOWNLOAD,
         "show-file" => art::EXTERNAL,
         "edit-panel" => art::EDIT,

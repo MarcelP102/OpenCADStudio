@@ -287,7 +287,7 @@ impl OpenCADStudio {
     /// Run `edit` on the window's working copy: swapped in for what is in
     /// effect while it runs, so the window's edits read and change the
     /// customization and the toolbar layouts as ever, and swapped out after.
-    pub(super) fn with_cui_draft<T>(&mut self, edit: impl FnOnce(&mut Self) -> T) -> T {
+    pub(in crate::app) fn with_cui_draft<T>(&mut self, edit: impl FnOnce(&mut Self) -> T) -> T {
         let Some(mut draft) = self
             .cui_editor
             .as_mut()
@@ -1633,6 +1633,10 @@ impl OpenCADStudio {
             Msg::LoadPartial => {
                 state.list = None;
                 return self.update(Message::MenuCommand("CUILOAD".to_string()));
+            }
+            Msg::Export => {
+                state.list = None;
+                return self.export_customizations();
             }
             Msg::ImportWorkspaces => {
                 state.list = None;

@@ -2440,7 +2440,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Gebruik: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: Geregistreerd om .dwg/.dxf/.bak-bestanden te openen.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Gebruik: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiexport-path-save-the-keyboard-shortcuts-to-a-file = Gebruik: CUIEXPORT <{ common.path }> — { common.save }: { common.shortcuts } → { common.files }.
     .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Gebruik: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0 en 1 zijn COLORTHEME-opties. Voer een themanaam in (bijv. DARK, LIGHT, DRACULA) of gebruik COLORTHEME.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: onbekende optie. Gebruik VPORTS 2H / 2V / 4 / SINGLE.
@@ -5879,7 +5878,6 @@ view =
     .annotation-scale-arg = Annotatieschaal: __ocs_fmt_0__
     .annotation-scales = Annotatieschalen: __ocs_fmt_0__
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: onbekend thema '__ocs_fmt_0__'. Type COLORSCHEME LIST voor opties.
-    .cuiexport-file-to-save-shortcuts-to = CUIEXPORT  bestand om snelkoppelingen op te slaan naar:
     .cuiexport-cannot-write-path-e = CUIEXPORT: kan "__ocs_fmt_0__" niet schrijven: __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: schreef __ocs_fmt_0__ snelkoppeling(s) naar "__ocs_fmt_1__"
     .cuiimport-shortcuts-file-to-load = CUIIMPORT  sneltoetsenbestand om te laden:
@@ -12664,6 +12662,10 @@ cui =
     .group-input = Invoer
     .files = Aanpassingsbestanden
     .files-mine = Mijn aanpassingen
+    .export = Exporteren…
+    .exported = Uw aanpassingen zijn opgeslagen in { $path }.
+    .export-nothing = U hebt geen eigen aanpassingen om te exporteren.
+    .export-missing-picture = Afbeelding { $name } ontbreekt en staat dus niet in het bestand.
     .files-partial = Gedeeltelijke bestanden
     .manage-changes = Wijzigingen beheren
     .manage-tip = Uw aanpassingen beheren

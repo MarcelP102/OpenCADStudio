@@ -48,7 +48,7 @@ Elsewhere:
 - **Quick Access Toolbar**: the arrow at its end adds or removes commands.
 - **Right-click menus**: **Customize…** at the bottom of the right-click menu opens [`CUI`](CUI-Command) on that menu, under **Shortcut Menus**: the menus with nothing selected, with a selection, while a command runs, on a grip, the Object Snap menu (<kbd>Shift</kbd>+right-click) and one per kind of object, edited like the menu bar's menus.
 
-<img src="images/icons/cui_export.svg" width="24" alt=""> `CUIEXPORT` saves your keyboard shortcuts to a file and <img src="images/icons/cui_import.svg" width="24" alt=""> `CUIIMPORT` loads them, for example on another computer.
+<img src="images/icons/cui_export.svg" width="24" alt=""> `CUIEXPORT` saves all your own customizations to a file, or your keyboard shortcuts alone to a `.txt` file, and <img src="images/icons/cui_import.svg" width="24" alt=""> `CUIIMPORT` loads the shortcuts, for example on another computer.
 
 ## Support files
 

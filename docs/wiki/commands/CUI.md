@@ -153,6 +153,7 @@ Changes to the workspace in use show once applied. Switch workspaces with [`WSCU
 ## File menu
 The **File** button at the top right of the window:
 
+- **Export…** saves all your own customizations to one file, see [`CUIEXPORT`](CUIEXPORT-Command).
 - **Load partial customization file…** does what [`CUILOAD`](CUILOAD-Command) does; **New partial customization file…** starts an empty one.
 - **Import workspace(s)…** asks for another customization file and lists its workspaces: tick those to copy into yours. The menus, toolbars, ribbon tabs and panels, and commands they use that your file lacks come along. When a ticked workspace has the name of one you have, choose **Keep both** (the copy gets a new name) or **Replace** (the one you have keeps its ID).
 

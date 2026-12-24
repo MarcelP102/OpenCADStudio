@@ -21,6 +21,7 @@ pub mod merge;
 pub mod palette_layout;
 pub mod qat;
 pub mod ribbon;
+pub mod share;
 pub mod shortcut;
 pub mod store;
 pub mod workspace;
@@ -42,6 +43,8 @@ pub enum Msg {
     Loaded(String, Result<CuiFile, String>),
     /// File ▸ Import workspace(s)… read a file: its path and what it held.
     WorkspacesRead(String, Result<CuiFile, String>),
+    /// Export… picked where the user's customizations go.
+    ExportTo(String),
     /// Something in the Customize window.
     Editor(crate::ui::window::cui_editor::Msg),
     /// CUIIMPORT read an exported ribbon panels file (`.json`): its path

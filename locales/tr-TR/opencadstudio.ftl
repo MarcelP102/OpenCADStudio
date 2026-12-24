@@ -2424,7 +2424,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Kullanım: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: .dwg/.dxf/.bak dosyalarını açmak için kaydedildi.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Kullanım: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiexport-path-save-the-keyboard-shortcuts-to-a-file = Kullanım: CUIEXPORT <{ common.path }> — { common.save }: { common.shortcuts } → { common.files }.
     .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Kullanım: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0 ve 1, COLORTHEME seçenekleridir. Tema adı girin (ör. DARK, LIGHT, DRACULA) veya COLORTHEME kullanın.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: bilinmeyen seçenek. VPORTS 2H / 2V / 4 / SINGLE kullanın.
@@ -5830,7 +5829,6 @@ view =
     .annotation-scale-arg = Açıklama ölçeği: __ocs_fmt_0__
     .annotation-scales = Açıklama ölçekleri: __ocs_fmt_0__
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: bilinmeyen tema '__ocs_fmt_0__'. Seçenekler için COLORSCHEME LIST yazın.
-    .cuiexport-file-to-save-shortcuts-to = CUIEXPORT  Kısayolların kaydedileceği dosya:
     .cuiexport-cannot-write-path-e = CUIEXPORT: "__ocs_fmt_0__" yazılamıyor: __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: __ocs_fmt_0__ kısayol "__ocs_fmt_1__" dosyasına yazıldı.
     .cuiimport-shortcuts-file-to-load = CUIIMPORT  Yüklenecek kısayol dosyası:
@@ -12578,6 +12576,10 @@ cui =
     .group-input = Giriş
     .files = Özelleştirme dosyaları
     .files-mine = Özelleştirmelerim
+    .export = Dışa aktar…
+    .exported = Özelleştirmeleriniz { $path } konumuna kaydedildi.
+    .export-nothing = Dışa aktarılacak özelleştirmeniz yok.
+    .export-missing-picture = { $name } resmi bulunamadı, bu yüzden dosyada yok.
     .files-partial = Kısmi dosyalar
     .manage-changes = Değişiklikleri yönet
     .manage-tip = Özelleştirmelerinizi yönetin

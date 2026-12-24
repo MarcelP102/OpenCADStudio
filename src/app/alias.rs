@@ -470,6 +470,15 @@ impl OpenCADStudio {
             })
     }
 
+    /// The aliases that are not OCS's own: added or changed ones, and
+    /// OCS's the user took out, with an empty command.
+    pub(in crate::app) fn own_aliases(&self) -> std::collections::BTreeMap<String, String> {
+        crate::ui::cui::share::own_entries(
+            &self.command_aliases,
+            &default_map().into_iter().collect(),
+        )
+    }
+
     /// Replace the alias table (from the editor), persist it, and mirror it into
     /// the command line so autocomplete reflects the edits immediately.
     pub(super) fn set_command_aliases(&mut self, map: FxHashMap<String, String>) {

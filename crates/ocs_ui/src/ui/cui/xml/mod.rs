@@ -194,7 +194,7 @@ fn yes(text: &str) -> bool {
 }
 
 /// The element name a kept source text starts with.
-fn tag_of(raw: &str) -> &str {
+pub(super) fn tag_of(raw: &str) -> &str {
     let rest = raw.trim_start().trim_start_matches('<');
     let end = rest
         .find(|c: char| c.is_whitespace() || c == '>' || c == '/')
@@ -208,7 +208,7 @@ fn indent(out: &mut String, depth: usize) {
     }
 }
 
-fn open(out: &mut String, depth: usize, tag: &str, attrs: &[(&str, String)], empty: bool) {
+pub(super) fn open(out: &mut String, depth: usize, tag: &str, attrs: &[(&str, String)], empty: bool) {
     indent(out, depth);
     out.push('<');
     out.push_str(tag);
@@ -218,7 +218,7 @@ fn open(out: &mut String, depth: usize, tag: &str, attrs: &[(&str, String)], emp
     out.push_str(if empty { "/>\n" } else { ">\n" });
 }
 
-fn close(out: &mut String, depth: usize, tag: &str) {
+pub(super) fn close(out: &mut String, depth: usize, tag: &str) {
     indent(out, depth);
     let _ = writeln!(out, "</{tag}>");
 }
@@ -241,7 +241,7 @@ fn write_kept(out: &mut String, kept: &[String], depth: usize) {
 /// Text escaped so it reads back exactly: markup characters and the
 /// whitespace an attribute would otherwise lose become references, and
 /// characters XML 1.0 cannot hold are dropped.
-fn escape(text: &str) -> String {
+pub(super) fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {
