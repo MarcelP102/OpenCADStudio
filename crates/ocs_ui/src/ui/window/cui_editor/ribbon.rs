@@ -54,13 +54,10 @@ pub enum RibbonEdit {
     /// "Add command/split/toggle button…": a tool picked in the tool
     /// dialog goes in after the picked part, as that kind of button.
     AddPick(AddKind),
-    /// "Add panel…" (`None`: at the tab's end) or "Insert panel…" (before
-    /// that place): pick the panel from a list.
+    /// "Add panel…": at the tab's end (`None`), or at a place on it.
     PickPanel(Option<usize>),
     /// A panel picked in that list.
     PanelPicked(String),
-    /// A new row before the picked row (an item's: its row).
-    InsertRow,
     /// The title in the Customize tree.
     TreeName(String),
     KeyTip(String),
@@ -569,7 +566,7 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
                 }
             };
             vec![
-                item!("insert-panel", RibbonEdit::PickPanel(Some(*index))),
+                item!("add-panel", RibbonEdit::PickPanel(Some(*index + 1))),
                 edit_panel,
                 Item::Separator,
                 item!("move-up", RibbonEdit::Move(true)),
@@ -581,7 +578,7 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
             let shipped = ctx.below_user.ribbon_panel(alias).is_some();
             vec![
                 item!("new-panel", RibbonEdit::NewPanel),
-                item!("new-row", RibbonEdit::NewRow),
+                item!("add-row", RibbonEdit::NewRow),
                 Item::Separator,
                 item!("duplicate", RibbonEdit::Duplicate),
                 item!("copy", RibbonEdit::Copy),
@@ -593,21 +590,19 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
             ]
         }
         TreeTarget::PanelPart(_, part) => {
-            let in_row = matches!(part, Part::Row(_) | Part::Item(..));
             let mut out = vec![
-                item!("insert-row", RibbonEdit::InsertRow).enabled(in_row),
-                item!("new-row", RibbonEdit::NewRow),
-                item!("new-sub-panel", RibbonEdit::NewSubPanel),
-                item!("append-command", RibbonEdit::AddPick(AddKind::Command)),
-                item!("append-split", RibbonEdit::AddPick(AddKind::Split)),
-                item!("append-toggle", RibbonEdit::AddPick(AddKind::Toggle)),
-                item!("append-control", RibbonEdit::AddControl),
-                item!("append-separator", RibbonEdit::AddSeparator),
+                item!("add-row", RibbonEdit::NewRow),
+                item!("add-sub-panel", RibbonEdit::NewSubPanel),
+                item!("add-command", RibbonEdit::AddPick(AddKind::Command)),
+                item!("add-split", RibbonEdit::AddPick(AddKind::Split)),
+                item!("add-toggle", RibbonEdit::AddPick(AddKind::Toggle)),
+                item!("add-control", RibbonEdit::AddControl),
+                item!("add-separator", RibbonEdit::AddSeparator),
                 item!("paste", RibbonEdit::Paste).enabled(paste_item),
             ];
             match part {
                 Part::Item(..) => {
-                    out.insert(8, item!("copy", RibbonEdit::Copy));
+                    out.insert(7, item!("copy", RibbonEdit::Copy));
                     out.push(Item::Separator);
                     out.push(item!("move-up", RibbonEdit::Move(true)));
                     out.push(item!("move-down", RibbonEdit::Move(false)));
@@ -625,7 +620,7 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
                 }
                 Part::Entry(..) => {
                     return Some(vec![
-                        item!("append-separator", RibbonEdit::AddSeparator),
+                        item!("add-separator", RibbonEdit::AddSeparator),
                         Item::Separator,
                         item!("move-up", RibbonEdit::Move(true)),
                         item!("move-down", RibbonEdit::Move(false)),

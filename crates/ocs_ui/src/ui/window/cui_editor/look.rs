@@ -1,5 +1,5 @@
 //! The look of the Customize window's small dialogs (Add tool, Tool Image,
-//! Append context menu, the questions): the window's own, as the Options
+//! New shortcut menu, the questions): the window's own, as the Options
 //! window's popups have it. Rounded, raised over the window, a title row
 //! that moves the dialog, the buttons at the bottom right with the main one
 //! last and lit.

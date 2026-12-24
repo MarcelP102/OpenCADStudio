@@ -465,30 +465,17 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
     };
     let mut out = match target {
         TreeTarget::WsRoot => vec![
-            item!(dialog "ws-append-workspace", name_dialog(None)),
-            item!("ws-append-separator", WsEdit::AddSeparator(None)),
+            item!(dialog "new-workspace", name_dialog(None)),
+            item!("add-separator", WsEdit::AddSeparator(None)),
         ],
         TreeTarget::WsEntry(index) => {
             let list = ctx.cui.switch_list();
             let entry = list.get(*index);
             let separator = entry.is_some_and(WsListEntry::is_separator);
-            // On a separator, Insert copy copies the workspace above it.
-            let copy_of = list[..(*index).min(list.len())]
-                .iter()
-                .rposition(|e| !e.is_separator());
-            let copy_from = if separator { copy_of } else { Some(*index) };
             vec![
-                item!(dialog "ws-insert-workspace", name_dialog(Some(*index))),
-                match copy_from {
-                    Some(from) => Item::new(
-                        crate::tr!("cui", "ws-insert-copy"),
-                        edit(WsEdit::AddCopy(from)),
-                    ),
-                    None => {
-                        Item::new(crate::tr!("cui", "ws-insert-copy"), Message::Noop).enabled(false)
-                    }
-                },
-                item!("ws-insert-separator", WsEdit::AddSeparator(Some(*index))),
+                item!(dialog "new-workspace", name_dialog(Some(*index + 1))),
+                item!("duplicate", WsEdit::AddCopy(*index)).enabled(!separator),
+                item!("add-separator", WsEdit::AddSeparator(Some(*index + 1))),
                 item!("ws-delete", WsEdit::Delete(*index))
                     .enabled(crate::ui::cui::edit_workspace::can_remove(ctx.cui, *index)),
             ]
@@ -499,16 +486,16 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
         TreeTarget::WsNode(name, which) => {
             let name = name.clone();
             match which {
-                WsList::Menus => vec![item!("ws-append-menu", WsEdit::Add(name, *which, None))],
+                WsList::Menus => vec![item!("ws-add-menu", WsEdit::Add(name, *which, None))],
                 WsList::Toolbars => {
-                    vec![item!("ws-append-toolbar", WsEdit::Add(name, *which, None))]
+                    vec![item!("ws-add-toolbar", WsEdit::Add(name, *which, None))]
                 }
                 WsList::Ribbon => vec![Item::new(
-                    format!("{}…", crate::tr!("cui", "ws-append-tab")),
+                    format!("{}…", crate::tr!("cui", "ws-add-tab")),
                     edit(WsEdit::Add(name, *which, None)),
                 )],
                 WsList::OnSwitch => vec![Item::new(
-                    format!("{}…", crate::tr!("cui", "ws-append-tool")),
+                    format!("{}…", crate::tr!("cui", "add-tool")),
                     edit(WsEdit::Add(name, *which, None)),
                 )],
                 WsList::Panels => Vec::new(),
@@ -528,28 +515,28 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
                 WsList::Menus => vec![
                     show(crate::tr!("cui", "ws-show-menu")),
                     Item::Separator,
-                    item!("ws-insert-menu", WsEdit::Add(n.clone(), w, Some(i))),
+                    item!("ws-add-menu", WsEdit::Add(n.clone(), w, Some(i + 1))),
                     remove,
                 ],
                 WsList::Toolbars => vec![
                     show(crate::tr!("cui", "ws-show-toolbar")),
                     Item::Separator,
-                    item!("ws-insert-toolbar", WsEdit::Add(n.clone(), w, Some(i))),
+                    item!("ws-add-toolbar", WsEdit::Add(n.clone(), w, Some(i + 1))),
                     remove,
                 ],
                 WsList::Ribbon => vec![
                     show(crate::tr!("cui", "ws-show-tab")),
                     Item::Separator,
                     Item::new(
-                        format!("{}…", crate::tr!("cui", "ws-insert-tab")),
-                        edit(WsEdit::Add(n.clone(), w, Some(i))),
+                        format!("{}…", crate::tr!("cui", "ws-add-tab")),
+                        edit(WsEdit::Add(n.clone(), w, Some(i + 1))),
                     ),
                     remove,
                 ],
                 WsList::OnSwitch => vec![
                     Item::new(
-                        format!("{}…", crate::tr!("cui", "ws-insert-tool")),
-                        edit(WsEdit::Add(n.clone(), w, Some(i))),
+                        format!("{}…", crate::tr!("cui", "add-tool")),
+                        edit(WsEdit::Add(n.clone(), w, Some(i + 1))),
                     ),
                     item!("ws-delete-tool", WsEdit::Remove(n.clone(), w, i)),
                 ],

@@ -1,4 +1,4 @@
-//! "Append context menu…" and "Edit menu aliases": what a right-click menu
+//! "New shortcut menu…" and "Edit menu aliases": what a right-click menu
 //! shows for. A regular one shows for the fixed aliases (nothing selected,
 //! a selection, a running command, a hot grip, Object Snap); one on
 //! specific entities for the kinds of object picked, one or several, and
@@ -324,7 +324,7 @@ fn main_view<'a>(draft: &CtxDraft) -> Element<'a, Message> {
     let heading = if draft.editing.is_some() {
         crate::tr!("cui", "ctx-edit-aliases")
     } else {
-        crate::tr!("cui", "append-context-menu")
+        crate::tr!("cui", "new-context-menu")
     };
     let ok = if draft.ready() {
         edit(CtxEdit::Ok)

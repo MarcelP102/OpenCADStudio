@@ -352,11 +352,11 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
     let popover = match dialog {
         Dialog::Title(kind, title) => {
             let heading = match kind {
-                TitleFor::Toolbar(_) => crate::tr!("cui", "append-toolbar"),
-                TitleFor::Menu(_) => crate::tr!("cui", "append-menu"),
-                TitleFor::Submenu => crate::tr!("cui", "append-submenu"),
-                TitleFor::Workspace(_) => crate::tr!("cui", "ws-add-workspace"),
-                TitleFor::Toolbox(_) => crate::tr!("cui", "add-toolbox"),
+                TitleFor::Toolbar(_) => crate::tr!("cui", "new-toolbar"),
+                TitleFor::Menu(_) => crate::tr!("cui", "new-menu"),
+                TitleFor::Submenu => crate::tr!("cui", "add-submenu"),
+                TitleFor::Workspace(_) => crate::tr!("cui", "new-workspace"),
+                TitleFor::Toolbox(_) => crate::tr!("cui", "new-toolbox"),
             };
             let label = match kind {
                 TitleFor::Workspace(_) => crate::tr!("cui", "ws-name"),
@@ -522,8 +522,6 @@ fn tool_dialog<'a>(
             !draft.command.trim().is_empty(),
             crate::tr!("cui", "create-and-add"),
         )
-    } else if ctx.state.insert_before {
-        (picked.is_some(), crate::tr!("cui", "insert"))
     } else {
         (picked.is_some(), crate::tr!("cui", "add"))
     };
@@ -531,7 +529,7 @@ fn tool_dialog<'a>(
         if ctx.state.node == super::Node::Workspaces {
             crate::tr!("cui", "ws-add-onswitch")
         } else {
-            crate::tr!("cui", "append-tool")
+            crate::tr!("cui", "add-tool")
         },
         close.clone(),
         column![

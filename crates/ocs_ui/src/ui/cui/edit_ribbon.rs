@@ -455,24 +455,6 @@ pub fn new_row(
     Ok(Part::Row(new_path))
 }
 
-/// A new row before row `path` of panel `alias`, beside it (a row put
-/// before the slideout's first row is in the slideout): its part.
-pub fn insert_row(
-    user: &mut CuiFile,
-    resolved: &CuiFile,
-    alias: &str,
-    path: &[usize],
-) -> Result<Part, EditError> {
-    let panel = own_panel(user, resolved, alias)?;
-    let (rows, index) = rows_of_mut(&mut panel.rows, path).ok_or(EditError::Missing)?;
-    let index = index.min(rows.len());
-    rows.insert(index, PanelRow::default());
-    if path.len() == 1 {
-        row_added(panel, index);
-    }
-    Ok(Part::Row(path.to_vec()))
-}
-
 /// Delete the picked `part`: an item, a row, the launcher, or the slideout
 /// line (its rows join the rows always shown).
 pub fn delete_part(

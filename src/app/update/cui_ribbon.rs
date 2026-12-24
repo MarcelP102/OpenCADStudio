@@ -834,7 +834,6 @@ impl OpenCADStudio {
             RibbonEdit::AddPick(_)
             | RibbonEdit::PickPanel(_)
             | RibbonEdit::PanelPicked(_)
-            | RibbonEdit::InsertRow
             | RibbonEdit::Collapse(_)
             | RibbonEdit::Style(_)
             | RibbonEdit::Behavior(_)
@@ -1004,18 +1003,6 @@ impl OpenCADStudio {
                     self.cui_editor.as_mut().map(|s| s.dialog.as_mut())
                 {
                     *picked = Some(alias);
-                }
-            }
-            RibbonEdit::InsertRow => {
-                self.close_ribbon_menu();
-                if let Some(TreeTarget::PanelPart(alias, Part::Row(path) | Part::Item(path, _))) =
-                    picked
-                {
-                    if let Some(new) = self
-                        .edit_cui(|user, resolved| er::insert_row(user, resolved, &alias, &path))
-                    {
-                        self.set_ribbon_pick(Some(TreeTarget::PanelPart(alias, new)));
-                    }
                 }
             }
             RibbonEdit::Collapse(how) => {
@@ -1420,7 +1407,7 @@ mod tests {
         let after = user_panels(&app);
         assert_eq!(after.last(), Some(&alias));
         assert_eq!(after.len(), before.len() + 1);
-        // Inserted before the first: a second panel goes there.
+        // Beside the first panel: a second one goes after it.
         ribbon(&mut app, RibbonEdit::NewPanel);
         let Some(TreeTarget::RibbonPanel(second)) = pick(&app) else {
             panic!("the new panel is picked");
@@ -1429,11 +1416,11 @@ mod tests {
             &mut app,
             RibbonEdit::Select(TreeTarget::RibbonTabPanel(MY_TOOLS.into(), 0)),
         );
-        ribbon(&mut app, RibbonEdit::PickPanel(Some(0)));
+        ribbon(&mut app, RibbonEdit::PickPanel(Some(1)));
         ribbon(&mut app, RibbonEdit::PanelPicked(second.clone()));
         send(&mut app, Msg::DialogOk);
         send(&mut app, Msg::Apply);
-        assert_eq!(user_panels(&app).first(), Some(&second));
+        assert_eq!(user_panels(&app).get(1), Some(&second));
         send(&mut app, Msg::CloseAnswer(Some(false)));
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
     }
@@ -1473,12 +1460,12 @@ mod tests {
             }
             send(&mut app, Msg::DialogOk);
         }
-        // The row: then insert a row before it.
+        // The row: then a row after it.
         ribbon(
             &mut app,
             RibbonEdit::Select(TreeTarget::PanelPart(alias.clone(), Part::Row(vec![0]))),
         );
-        ribbon(&mut app, RibbonEdit::InsertRow);
+        ribbon(&mut app, RibbonEdit::NewRow);
         send(&mut app, Msg::Apply);
         let panel = app
             .cui
@@ -1486,8 +1473,8 @@ mod tests {
             .ribbon_panel(&alias)
             .expect("the panel")
             .clone();
-        assert!(panel.rows[0].items.is_empty(), "the new row is first");
-        let items = &panel.rows[1].items;
+        assert!(panel.rows[1].items.is_empty(), "the new row is next");
+        let items = &panel.rows[0].items;
         assert!(matches!(&items[0], PanelItem::Button { tool, .. } if tool.toggle.is_none()));
         assert!(matches!(&items[1], PanelItem::Split(s) if s.tools.len() == 1));
         assert!(matches!(&items[2], PanelItem::Button { tool, .. } if tool.toggle.is_some()));

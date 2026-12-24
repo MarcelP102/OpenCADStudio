@@ -273,7 +273,7 @@ impl OpenCADStudio {
 }
 
 impl OpenCADStudio {
-    /// An edit of "Append context menu…" / "Edit menu aliases"; its OK
+    /// An edit of "New shortcut menu…" / "Edit menu aliases"; its OK
     /// makes the menu (in the user's or the partial file) or sets the
     /// menu's aliases.
     fn context_menu_edit(&mut self, change: crate::ui::window::cui_editor::context_menu::CtxEdit) {

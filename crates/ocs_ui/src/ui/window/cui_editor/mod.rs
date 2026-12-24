@@ -401,7 +401,7 @@ pub enum Dialog {
     ConfirmToolbox(String),
     /// Delete the unused tool (command id)?
     ConfirmTool(String),
-    /// "Append context menu…" or "Edit menu aliases": a right-click
+    /// "New shortcut menu…" or "Edit menu aliases": a right-click
     /// menu's aliases.
     ContextMenu(Box<context_menu::CtxDraft>),
     /// "Tool Image": a command's picture.
@@ -450,9 +450,6 @@ pub struct State {
     pub import_aliases: std::collections::BTreeMap<String, String>,
     /// "Manage your customizations…": what is unchecked and picked there.
     pub manage: Manage,
-    /// What is added next goes before the picked row (see
-    /// `Msg::InsertBefore`).
-    pub insert_before: bool,
     /// The window's working copy. Its edits show in the window only; Apply
     /// and OK put them in effect; closed without, they are dropped. Taken out while an
     /// edit runs on it (see `drafting`).
@@ -731,7 +728,7 @@ pub enum Msg {
     DeleteTool(String),
     /// The answer to a delete question: yes or no.
     DeleteAnswer(bool),
-    /// An edit of "Append context menu…" / "Edit menu aliases".
+    /// An edit of "New shortcut menu…" / "Edit menu aliases".
     Ctx(context_menu::CtxEdit),
     /// An edit of "Tool Image".
     Pic(picture::PicEdit),
@@ -771,8 +768,6 @@ pub enum Msg {
     Search(String),
     /// A dialog's tool search, as typed.
     DialogSearch(String),
-    /// Add what the message adds before the picked row, not after it.
-    InsertBefore(Box<Msg>),
     /// Let go over a tree row: a dragged tool goes there (after an item, at
     /// the end of a toolbar or into a submenu), a dragged row takes its
     /// place.

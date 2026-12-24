@@ -663,61 +663,8 @@ impl OpenCADStudio {
         }
     }
 
-    /// A message that edits the window's working copy (swapped in). An
-    /// Insert row adds like its Append row, then moves the new row up past
-    /// the one that was picked.
+    /// A message that edits the window's working copy (swapped in).
     fn update_cui_draft(&mut self, msg: Msg) -> Task<Message> {
-        let adds = matches!(
-            msg,
-            Msg::AppendTool
-                | Msg::AppendFlyout
-                | Msg::AppendControl
-                | Msg::AppendSeparator
-                | Msg::AppendSubmenu
-                | Msg::AppendMenuSeparator
-        );
-        match msg {
-            Msg::InsertBefore(inner) => {
-                if let Some(state) = self.cui_state() {
-                    state.insert_before = true;
-                }
-                return self.update_cui_draft(*inner);
-            }
-            Msg::Dialog(None) => {
-                if let Some(state) = self.cui_state() {
-                    state.insert_before = false;
-                }
-            }
-            _ => {}
-        }
-        if !adds {
-            return self.update_cui_draft_now(msg);
-        }
-        self.cui_adding(|app| app.update_cui_draft_now(msg))
-    }
-
-    /// Runs `add`; after an Insert row, the row it added moves up past the
-    /// one that was picked. A dialog that stays open keeps the Insert.
-    fn cui_adding(&mut self, add: impl FnOnce(&mut Self) -> Task<Message>) -> Task<Message> {
-        let picked = |app: &Self| {
-            app.cui_editor
-                .as_ref()
-                .map(|s| (s.item, s.qat_item, s.menu.clone()))
-        };
-        let before = picked(self);
-        let task = add(self);
-        let dialog_open = self.cui_editor.as_ref().is_some_and(|s| s.dialog.is_some());
-        let insert = match self.cui_state() {
-            Some(state) if !dialog_open => std::mem::take(&mut state.insert_before),
-            _ => false,
-        };
-        if insert && picked(self) != before {
-            return Task::batch([task, self.update_cui_draft_now(Msg::Move(true))]);
-        }
-        task
-    }
-
-    fn update_cui_draft_now(&mut self, msg: Msg) -> Task<Message> {
         let msg = match self.update_cui_tools(msg) {
             Ok(task) => return task,
             Err(msg) => msg,
@@ -1040,7 +987,7 @@ impl OpenCADStudio {
                 }
             }
             Msg::ToolImage => pick_tool_image(state),
-            Msg::DialogOk => return Ok(self.cui_adding(Self::cui_dialog_ok)),
+            Msg::DialogOk => return Ok(self.cui_dialog_ok()),
             Msg::FoldToolbox(name) => {
                 toggle(&mut state.open_toolboxes, name);
             }
@@ -2281,36 +2228,26 @@ mod tests {
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
-    /// Insert adds before the picked row, Append after it; a dialog's
-    /// Cancel drops the Insert.
+    /// Add puts the new item after the picked row; Move up takes it to the
+    /// first place.
     #[test]
-    fn insert_goes_before_the_picked_row() {
+    fn add_goes_after_the_picked_row() {
         let _file = crate::app::update::customization_file_lock();
         let mut app = OpenCADStudio::new_for_test();
         app.automation_op(r#"{"op":"new"}"#);
         let _ = app.open_customize(Some("TB_Draw".into()));
         add_toolbar(&mut app, "Mine");
         editor(&mut app, Msg::AppendControl);
+        editor(&mut app, Msg::AppendFlyout);
         editor(&mut app, Msg::SelectItem("TB_Mine".into(), 0));
-        editor(&mut app, Msg::InsertBefore(Box::new(Msg::AppendSeparator)));
+        editor(&mut app, Msg::AppendSeparator);
         let items =
             |app: &OpenCADStudio| app.cui.resolved().toolbar("TB_Mine").unwrap().items.clone();
-        assert!(matches!(items(&app)[0], ToolbarItem::Separator));
-        assert!(matches!(items(&app)[1], ToolbarItem::Control(..)));
-        assert_eq!(app.cui_editor.as_ref().unwrap().item, Some(0));
-
-        // An Insert dialog cancelled: the next Append goes after.
-        send(
-            &mut app,
-            Msg::InsertBefore(Box::new(Msg::Dialog(Some(Dialog::Title(
-                TitleFor::Toolbar(None),
-                String::new(),
-            ))))),
-        );
-        send(&mut app, Msg::Dialog(None));
-        editor(&mut app, Msg::AppendSeparator);
+        assert!(matches!(items(&app)[0], ToolbarItem::Control(..)));
         assert!(matches!(items(&app)[1], ToolbarItem::Separator));
-        assert!(matches!(items(&app)[2], ToolbarItem::Control(..)));
+        assert_eq!(app.cui_editor.as_ref().unwrap().item, Some(1));
+        editor(&mut app, Msg::Move(true));
+        assert!(matches!(items(&app)[0], ToolbarItem::Separator));
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 

@@ -10,7 +10,7 @@ fn add_tool() -> Msg {
     Msg::Dialog(Some(super::workspaces::tool_dialog()))
 }
 
-/// "Append context menu…" into the user's file or partial file `file`.
+/// "New shortcut menu…" into the user's file or partial file `file`.
 fn append_context_menu(file: Option<String>) -> Msg {
     Msg::Dialog(Some(Dialog::ContextMenu(Box::new(
         super::context_menu::CtxDraft::new(file),
@@ -30,11 +30,6 @@ macro_rules! item {
     (dialog $key:literal, $m:expr) => {
         Item::new(format!("{}…", crate::tr!("cui", $key)), msg($m))
     };
-}
-
-/// The rows that add `m` before the picked item.
-fn before(m: Msg) -> Msg {
-    Msg::InsertBefore(Box::new(m))
 }
 
 /// The rows that move and delete an item.
@@ -68,23 +63,24 @@ fn tools_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
                 ));
             }
             out.push(Item::Separator);
-            out.push(item!(dialog "append-toolbox", Msg::AppendToolbox(group.clone())));
+            out.push(item!(dialog "new-toolbox", Msg::AppendToolbox(group.clone())));
             out
         }
         TreeTarget::Toolbox(name) => vec![
-            item!(dialog "append-tool", Msg::NewToolIn(name.clone(), None)),
+            item!(dialog "add-tool", Msg::NewToolIn(name.clone(), None)),
             Item::Separator,
             item!("delete", Msg::DeleteToolbox(name.clone())),
         ],
         TreeTarget::Tool(id) => {
             let mut out = Vec::new();
             if let Some(command) = ctx.cui.command(id) {
-                let at = ctx
+                let after = ctx
                     .cui
                     .toolbox_tools(&command.group)
                     .iter()
-                    .position(|c| c.id.eq_ignore_ascii_case(id));
-                out.push(item!(dialog "insert-tool", Msg::NewToolIn(command.group.clone(), at)));
+                    .position(|c| c.id.eq_ignore_ascii_case(id))
+                    .map(|at| at + 1);
+                out.push(item!(dialog "add-tool", Msg::NewToolIn(command.group.clone(), after)));
                 out.push(Item::Separator);
             }
             out.push(item!("delete", Msg::DeleteTool(id.clone())));
@@ -94,28 +90,28 @@ fn tools_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
     }
 }
 
-/// What a file's row appends on the page shown: a toolbar, a menu, a
+/// What a file's row makes or adds on the page shown: a toolbar, a menu, a
 /// right-click menu, or (the main file's) a Quick Access Toolbar entry;
 /// `into` names a partial file.
 fn append_items(ctx: &Ctx<'_>, into: Option<String>, out: &mut Vec<Item>) {
     match ctx.state.node {
         Node::Toolbars => {
             out.push(Item::Separator);
-            out.push(item!(dialog "append-toolbar", title_dialog(TitleFor::Toolbar(into))));
+            out.push(item!(dialog "new-toolbar", title_dialog(TitleFor::Toolbar(into))));
         }
         Node::Menus => {
             out.push(Item::Separator);
-            out.push(item!(dialog "append-menu", title_dialog(TitleFor::Menu(into))));
+            out.push(item!(dialog "new-menu", title_dialog(TitleFor::Menu(into))));
         }
         Node::Qat if into.is_none() => {
             out.push(Item::Separator);
-            out.push(item!(dialog "append-tool", add_tool()));
-            out.push(item!("append-control", Msg::AppendControl));
-            out.push(item!("append-separator", Msg::AppendSeparator));
+            out.push(item!(dialog "add-tool", add_tool()));
+            out.push(item!("add-control", Msg::AppendControl));
+            out.push(item!("add-separator", Msg::AppendSeparator));
         }
         Node::ShortcutMenus => {
             out.push(Item::Separator);
-            out.push(item!(dialog "append-context-menu", append_context_menu(into)));
+            out.push(item!(dialog "new-context-menu", append_context_menu(into)));
         }
         _ => {}
     }
@@ -174,10 +170,10 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
             let shipped = ctx.below_user.toolbar(alias).is_some();
             let edited = ctx.user.toolbar(alias).is_some();
             let mut out = vec![
-                item!(dialog "append-tool", add_tool()),
-                item!("append-flyout", Msg::AppendFlyout),
-                item!("append-control", Msg::AppendControl),
-                item!("append-separator", Msg::AppendSeparator),
+                item!(dialog "add-tool", add_tool()),
+                item!("add-flyout", Msg::AppendFlyout),
+                item!("add-control", Msg::AppendControl),
+                item!("add-separator", Msg::AppendSeparator),
                 Item::Separator,
             ];
             if shipped {
@@ -188,17 +184,12 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
         }
         TreeTarget::ToolbarItem(..) | TreeTarget::QatItem(_) => {
             let mut out = vec![
-                item!(dialog "append-tool", add_tool()),
-                item!("append-control", Msg::AppendControl),
-                item!("append-separator", Msg::AppendSeparator),
-                Item::Separator,
-                item!(dialog "insert-tool", before(add_tool())),
-                item!("insert-control", before(Msg::AppendControl)),
-                item!("insert-separator", before(Msg::AppendSeparator)),
+                item!(dialog "add-tool", add_tool()),
+                item!("add-control", Msg::AppendControl),
+                item!("add-separator", Msg::AppendSeparator),
             ];
             if matches!(target, TreeTarget::ToolbarItem(..)) {
-                out.insert(5, item!("insert-flyout", before(Msg::AppendFlyout)));
-                out.insert(1, item!("append-flyout", Msg::AppendFlyout));
+                out.insert(1, item!("add-flyout", Msg::AppendFlyout));
             }
             edits(&mut out, true);
             out
@@ -206,11 +197,11 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
         TreeTarget::Menu((top, path)) => {
             // A right-click menu draws one level of submenus.
             let shortcut = ctx.cui.menu(top).is_none() && ctx.cui.shortcut_menu(top).is_some();
-            let mut out = vec![item!(dialog "append-item", add_tool())];
+            let mut out = vec![item!(dialog "add-item", add_tool())];
             if !shortcut || path.is_empty() {
-                out.push(item!(dialog "append-submenu", title_dialog(TitleFor::Submenu)));
+                out.push(item!(dialog "add-submenu", title_dialog(TitleFor::Submenu)));
             }
-            out.push(item!("append-separator", Msg::AppendMenuSeparator));
+            out.push(item!("add-separator", Msg::AppendMenuSeparator));
             if path.is_empty() {
                 let shipped = ctx.main.menu(top).is_some() || ctx.main.shortcut_menu(top).is_some();
                 let edited = (ctx.user.menu(top).is_some()
@@ -220,14 +211,6 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
                 out.push(item!("revert", Msg::Revert).enabled(edited));
                 out.push(item!("delete", Msg::Delete));
             } else {
-                out.push(Item::Separator);
-                out.push(item!(dialog "insert-item", before(add_tool())));
-                if !shortcut {
-                    out.push(
-                        item!(dialog "insert-submenu", before(title_dialog(TitleFor::Submenu))),
-                    );
-                }
-                out.push(item!("insert-separator", before(Msg::AppendMenuSeparator)));
                 edits(&mut out, true);
             }
             out
@@ -303,30 +286,25 @@ pub fn actions(ctx: &Ctx<'_>) -> Actions {
     }
 }
 
-/// The menu + opens: what the picked row's right-click menu adds (new,
-/// append and insert rows, a separator among them), or what the page adds
+/// The menu + opens: what the picked row's right-click menu makes and adds
+/// (its New and Add rows, a separator among them), or what the page makes
 /// when that menu adds nothing.
 pub fn add_items(ctx: &Ctx<'_>) -> Vec<Item> {
     // `new-partial` makes a file, not a part of one.
     let is_add = |key: &&&str| {
         let key = key.strip_prefix("ws-").unwrap_or(key);
-        key != "new-partial"
-            && ["add-", "append-", "insert-", "new-"]
-                .iter()
-                .any(|start| key.starts_with(start))
+        key != "new-partial" && ["add-", "new-"].iter().any(|start| key.starts_with(start))
     };
     let adds: Vec<String> = ROW_KEYS
         .iter()
         .filter(is_add)
-        .map(|key| crate::i18n::loader().get_attr("cui", key))
+        .map(|key| row_text(key))
         .collect();
-    // A label without the "…" of a row that opens a dialog.
-    let bare = |label: &str| label.trim_end_matches('…').to_string();
     let target = picked(ctx);
     let mut out: Vec<Item> = items(ctx, &target)
         .into_iter()
         .filter(|item| match item {
-            Item::Action { label, .. } => adds.contains(&bare(label)),
+            Item::Action { label, .. } => adds.iter().any(|add| add == bare(label)),
             _ => false,
         })
         .collect();
@@ -345,7 +323,7 @@ fn add_action(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<(String, Message)> {
     use super::ribbon::RibbonEdit;
     Some(match ctx.state.node {
         Node::Workspaces => (
-            crate::tr!("cui", "ws-append-workspace"),
+            crate::tr!("cui", "new-workspace"),
             msg(Msg::Dialog(Some(Dialog::Title(
                 TitleFor::Workspace(None),
                 String::new(),
@@ -373,16 +351,16 @@ fn add_action(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<(String, Message)> {
             (tip, msg(Msg::Ribbon(edit)))
         }
         Node::Toolbars => (
-            crate::tr!("cui", "append-toolbar"),
+            crate::tr!("cui", "new-toolbar"),
             msg(title_dialog(TitleFor::Toolbar(None))),
         ),
-        Node::Qat => (crate::tr!("cui", "append-tool"), msg(add_tool())),
+        Node::Qat => (crate::tr!("cui", "add-tool"), msg(add_tool())),
         Node::Menus => (
-            crate::tr!("cui", "append-menu"),
+            crate::tr!("cui", "new-menu"),
             msg(title_dialog(TitleFor::Menu(None))),
         ),
         Node::ShortcutMenus => (
-            crate::tr!("cui", "append-context-menu"),
+            crate::tr!("cui", "new-context-menu"),
             msg(append_context_menu(None)),
         ),
         Node::Keyboard | Node::Aliases => return None,
@@ -397,7 +375,7 @@ pub(super) fn icon_of(key: &str) -> Option<&'static [u8]> {
     Some(match key {
         "move-up" => art::UP,
         "move-down" => art::DOWN,
-        "copy" | "duplicate" | "ws-insert-copy" => art::COPY,
+        "copy" | "duplicate" => art::COPY,
         "revert" => art::ROTATE,
         "load-partial" => art::FOLDER,
         "new-partial" => art::FILE,
@@ -405,10 +383,10 @@ pub(super) fn icon_of(key: &str) -> Option<&'static [u8]> {
         "import" => art::DOWNLOAD,
         "show-file" => art::EXTERNAL,
         "edit-panel" => art::EDIT,
-        "add-panel" | "insert-panel" => art::PANELS,
+        "add-panel" => art::PANELS,
         "delete" | "ws-delete" | "ws-delete-tool" => art::TRASH,
         "remove" | "ws-remove" | "remove-from-state" => art::MINUS,
-        _ if ["new-", "append-", "insert-", "ws-append-", "ws-insert-"]
+        _ if ["new-", "add-", "ws-add-"]
             .iter()
             .any(|head| key.starts_with(head)) =>
         {
@@ -428,76 +406,64 @@ fn is_danger(key: &str) -> bool {
 
 /// Every `cui` key a tree menu row is labelled by, for [`decorate`].
 const ROW_KEYS: &[&str] = &[
+    "add-command",
+    "add-control",
+    "add-flyout",
+    "add-item",
     "add-panel",
-    "append-command",
-    "append-context-menu",
-    "append-control",
-    "append-flyout",
-    "append-item",
-    "append-menu",
-    "append-separator",
-    "append-split",
-    "append-submenu",
-    "append-toggle",
-    "append-tool",
-    "append-toolbar",
-    "append-toolbox",
+    "add-row",
+    "add-separator",
+    "add-split",
+    "add-sub-panel",
+    "add-submenu",
+    "add-toggle",
+    "add-tool",
     "copy",
     "delete",
     "duplicate",
     "edit-panel",
-    "insert-control",
-    "insert-flyout",
-    "insert-item",
-    "insert-panel",
-    "insert-row",
-    "insert-separator",
-    "insert-submenu",
-    "insert-tool",
     "load-partial",
     "move-down",
     "move-up",
+    "new-context-menu",
+    "new-menu",
     "new-panel",
     "new-partial",
-    "new-row",
-    "new-sub-panel",
     "new-tab",
+    "new-toolbar",
+    "new-toolbox",
+    "new-workspace",
     "remove",
     "remove-from-state",
     "revert",
-    "ws-append-menu",
-    "ws-append-separator",
-    "ws-append-tab",
-    "ws-append-tool",
-    "ws-append-toolbar",
-    "ws-append-workspace",
+    "ws-add-menu",
+    "ws-add-tab",
+    "ws-add-toolbar",
     "ws-delete",
     "ws-delete-tool",
-    "ws-insert-copy",
-    "ws-insert-menu",
-    "ws-insert-separator",
-    "ws-insert-tab",
-    "ws-insert-tool",
-    "ws-insert-toolbar",
-    "ws-insert-workspace",
     "ws-remove",
 ];
+
+/// A row's label without the "…" of one that opens a dialog.
+fn bare(label: &str) -> &str {
+    label.trim_end_matches('…')
+}
+
+/// The bare label of the row of `cui` key `key`.
+fn row_text(key: &str) -> String {
+    bare(&crate::i18n::loader().get_attr("cui", key)).to_string()
+}
 
 /// A tree menu as it opens: each row with its icon, and the rows that
 /// destroy something red and last, after a separator. Made only for the
 /// open menu (it looks every label up).
 pub fn decorate(items: Vec<Item>) -> Vec<Item> {
-    let keys: Vec<(&str, String)> = ROW_KEYS
-        .iter()
-        .map(|key| (*key, crate::i18n::loader().get_attr("cui", key)))
-        .collect();
+    let keys: Vec<(&str, String)> = ROW_KEYS.iter().map(|key| (*key, row_text(key))).collect();
     let key_of = |item: &Item| match item {
-        Item::Action { label, .. } => {
-            let bare = label.trim_end_matches('…');
-            keys.iter()
-                .find(|(_, text)| text == bare)
-                .map(|(key, _)| *key)
-        }
+        Item::Action { label, .. } => keys
+            .iter()
+            .find(|(_, text)| text == bare(label))
+            .map(|(key, _)| *key),
         _ => None,
     };
     let (mut out, mut last) = (Vec::new(), Vec::new());

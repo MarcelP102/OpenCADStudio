@@ -103,7 +103,7 @@ impl OpenCADStudio {
             WsEdit::AddCopy(index) => {
                 if let Some(name) = entry_workspace(self.cui.resolved(), index) {
                     if let Some(at) = self.edit_cui(|user, resolved| {
-                        ew::copy_workspace(user, resolved, &name, Some(index))
+                        ew::copy_workspace(user, resolved, &name, Some(index + 1))
                     }) {
                         self.set_ws_pick(Some(TreeTarget::WsEntry(at)));
                     }

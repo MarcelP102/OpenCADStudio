@@ -21,17 +21,17 @@ Each command is defined once: its name, macro, help and images. Toolbar buttons,
 - Click a tool to see its properties. Drag it into the tree of the page, or double-click it to add it after the picked row; the new button or menu item refers to that tool.
 - Click a file to see its name and where it is kept; click a toolbox to rename it (type the name, press Enter).
 - A row's right-click menu also opens from the **⋯** button at its end, shown while the pointer is on the row or the row is picked.
-- Right-click a file to load or create a partial file, unload it, or **Append toolbox**. Right-click a toolbox for **Add tool…** (title, help, command and image) or **Delete**; right-click a tool for **Insert tool…** before it, or **Delete**. A toolbox is only deleted when it is empty, and a tool only when no menu, toolbar or shortcut uses it and it did not come with OCS; otherwise a message says why.
+- Right-click a file to load or create a partial file, unload it, or **New toolbox…**. Right-click a toolbox for **Add tool…** (title, help, command and image) or **Delete**; right-click a tool for **Add tool…** after it, or **Delete**. A toolbox is only deleted when it is empty, and a tool only when no menu, toolbar or shortcut uses it and it did not come with OCS; otherwise a message says why.
 - Drag a tool onto another toolbox to move it there (the toolbox opens), or onto a tool to put it in that place.
 - Changes to the main file's toolboxes are kept in your customization file; a partial file's toolboxes are saved in that file on Apply or OK.
 
 A command's properties are **Name**, **Command ID** (fixed), **Command** (the macro), **Command name** (a name of its own to type it by at the command line; empty: it is typed as the command its macro starts), **Help**, **Small** and **Large image** (**Browse…** picks an SVG or PNG file of your own), and **Used in** (the toolbars, menus and panels that use it). Changing them changes every place. A shipped command you changed has **Revert to default**; a tool of your own, or a partial file's, has **Delete tool**, as in its right-click menu. Picking a button or menu item in the tree shows its command's properties, with its own properties above them.
 
 ## Toolbars
-- **Add toolbar**: type a name and press Enter. The new toolbar floats and shows.
+- **New toolbar…**: type a name and press Enter. The new toolbar floats and shows.
 - **Add tool**: pick a toolbar, type a command or macro (`LINE`, `ZOOM E`, `^C^C_LINE`) and press Enter. The tool goes after the picked item.
 - **Add flyout**, **Add control**, **Add separator**: put one after the picked item. Then pick the toolbar the flyout opens, or the kind of control, in its properties.
-- **Insert tool…**, **Insert flyout**, **Insert control**, **Insert separator**: the same, before the picked item.
+- To put an item first, add it and drag it up, or right-click it and choose **Move up**.
 - **Move up**, **Move down**, **Delete**: change the picked item.
 - **Revert to default**: puts back a toolbar that comes with OCS as it was.
 
@@ -68,8 +68,8 @@ For example `^C^C_LINE;\;\;;` starts a line, waits for two points and ends the c
 A menu label may hold DIESEL too: `$(if,$(getvar,GRIDMODE),!.)&Grid` ticks **Grid** while the grid is on, and a value that starts with `~` greys the item out. `getvar` reads the drawing's system variables and those OCS keeps itself, such as `GRIDMODE`, `SNAPMODE`, `ORTHOMODE`, `TILEMODE`, `CTAB`, `CMDACTIVE`, `MENUBAR`, `STATUSBAR` and `WSCURRENT`. A label whose DIESEL cannot be worked out shows without it.
 
 ## Menus
-- **Add menu**: type a name and press Enter. The menu shows at the end of the menu bar.
-- Pick a menu or one of its items, then **Add item** (a command or macro), **Add submenu** or **Add separator**. The new entry goes after the picked one; **Insert item…**, **Insert submenu…** and **Insert separator** put it before.
+- **New menu…**: type a name and press Enter. The menu shows at the end of the menu bar.
+- Pick a menu or one of its items, then **Add item** (a command or macro), **Add submenu** or **Add separator**. The new entry goes after the picked one; drag it, or choose **Move up**, to put it before.
 - **Move up**, **Move down**, **Delete**, and **Revert to default** for a menu that comes with OCS.
 - A menu item has its own **Label** (empty: the command's name) and the **Shortcut** shown next to it, then its command's properties. An `&` before a letter of a label makes it the letter <kbd>Alt</kbd> opens it with.
 
@@ -89,15 +89,15 @@ The right-click menus in the drawing, edited like the menus of the menu bar:
 | an **object menu** (*Polyline Object*, *Dimension Objects*, …) | added to Edit when such an object, or several of one kind, is selected |
 
 - Drag commands from the Command List into a menu, or add an item, a submenu (one level deep) or a separator after the picked row. Move, drag or delete rows; a menu item has its own **Label** and its command's properties.
-- **New Object Menu…** (right-click **Shortcut Menus**) makes a menu for a kind of object, for one or for several. **Delete** removes a menu of your own; **Revert to default** puts back a menu that comes with OCS.
+- **New shortcut menu…** (right-click **Shortcut Menus**) makes a menu for a kind of object, for one or for several. **Delete** removes a menu of your own; **Revert to default** puts back a menu that comes with OCS.
 - Some parts are filled in when the menu opens and are not in the list: the running command's options, **Recent Input** and **Snap Overrides** in Command; the last command in **Repeat**, Recent Input after it, what **Undo** and **Redo** undo, your saved selection filters after **Filter…**, and a picked constraint's row in Default and Edit. A row whose command cannot run now is greyed, and so is a row whose command OCS does not have yet.
 - Changes you made to the right-click menu in an earlier version are carried over into your Default and Edit menus.
 
 ## Ribbon
 The ribbon's tabs and panels come from the main customization file, like the toolbars and menus. On the **Ribbon** tab you change them and build your own:
 
-- **Panels**: right-click **Panels** and choose **New Panel**. A panel has its **Panel Dialog Box Launcher**, a **Row** and the **‹SLIDEOUT›** line. Drag commands from the right into a row, or right-click a row for **Add command button…**, **Add split button…** and **Add toggle button…**, which pick the command in the Add tool dialog (an available tool, or a new one). The same menu has **Insert row** (before the picked row), **New Row**, **New Sub-Panel** (rows stacked beside the other items of a row), a control or a separator, **Copy**, **Paste**, **Move up**, **Move down** and **Delete**. Drag an item to move it, also into a sub-panel. A row folds shut by its caret and is dragged to another place, before another row or onto another panel. Rows below the ‹SLIDEOUT› line show only when the panel is opened from its title; drag a row past the line to put it there.
-- **Tabs**: right-click **Tabs** and choose **New Tab**, then right-click the tab and choose **Add panel…** to pick a panel from the list, or drag a panel onto it, or **Copy** a panel and **Paste** it on the tab. Right-click a panel on a tab for **Insert panel…** (before it), **Move up**, **Move down** and **Remove**. **My Tools** comes with OCS. A tab without panels does not show; a new tab is added to the workspace in use.
+- **Panels**: right-click **Panels** and choose **New panel**. A panel has its **Panel Dialog Box Launcher**, a **Row** and the **‹SLIDEOUT›** line. Drag commands from the right into a row, or right-click a row for **Add command button…**, **Add split button…** and **Add toggle button…**, which pick the command in the Add tool dialog (an available tool, or a new one). The same menu has **Add row** (after the picked row), **Add sub-panel** (rows stacked beside the other items of a row), a control or a separator, **Copy**, **Paste**, **Move up**, **Move down** and **Delete**. Drag an item to move it, also into a sub-panel. A row folds shut by its caret and is dragged to another place, before another row or onto another panel. Rows below the ‹SLIDEOUT› line show only when the panel is opened from its title; drag a row past the line to put it there.
+- **Tabs**: right-click **Tabs** and choose **New tab**, then right-click the tab and choose **Add panel…** to pick a panel from the list, or drag a panel onto it, or **Copy** a panel and **Paste** it on the tab. Right-click a panel on a tab for **Add panel…** (after it), **Move up**, **Move down** and **Remove**. **My Tools** comes with OCS. A tab without panels does not show; a new tab is added to the workspace in use.
 - **Labels and titles**: a tab and a panel have a **Label**, the text the ribbon shows, and a **Title**, the name the tree shows. The panels that come with OCS are titled after their tab (*Draw Modify*, *Annotate Text*) and the tabs shown for a state start with *Contextual*.
 - **Tabs and panels that come with OCS** are listed with the main file's and change like your own. A changed one is kept in your customization file; right-click it and choose **Revert** to put it back as it comes with OCS. They cannot be deleted. **Duplicate** or **Copy** one to start a panel of your own from it. A panel in the shape OCS ships it is drawn by the ribbon's own code, its slide-out and launcher included; one you reshape is drawn like your own panels.
 - **Contextual Tab States**, after Tabs and Panels, lists **Text editor**, **Table cell** and **Block editor** with the tabs that show only while you edit multiline text, pick table cells or edit a block. Drag a tab onto a state to add it there; right-click a tab under a state and choose **Remove** to take it off. A tab on no state shows all the time.
@@ -131,12 +131,12 @@ Right-click menus:
 
 | Row | Choices |
 |---|---|
-| **Workspaces** | Append workspace, Append separator |
-| A workspace or separator | Insert workspace, Insert copy, Insert separator, Delete |
-| Menus, Toolbars, Ribbon Tabs | Append menu, Append toolbar, Append tab… |
-| A menu, toolbar or tab | Show (ticked while it shows), Insert, Remove |
-| On Switch | Append tool… |
-| An On Switch tool | Insert tool…, Delete tool |
+| **Workspaces** | New workspace…, Add separator |
+| A workspace or separator | New workspace…, Duplicate (a workspace), Add separator, Delete, Move up, Move down |
+| Menus, Toolbars, Ribbon Tabs | Add menu, Add toolbar, Add ribbon tab… |
+| A menu, toolbar or tab | Show (ticked while it shows), Add another after it, Remove, Move up, Move down |
+| On Switch | Add tool… |
+| An On Switch tool | Add tool…, Delete tool, Move up, Move down |
 | Palettes | every palette OCS has, each with its properties; no right-click menu |
 
 A new workspace starts with the default workspace's menus, toolbars and ribbon tabs, and leaves the palettes as they are. Delete asks first; the last workspace cannot be deleted.
