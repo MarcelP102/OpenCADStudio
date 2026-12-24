@@ -238,7 +238,13 @@ impl OpenCADStudio {
     pub(super) fn ws_import(&mut self, import: &crate::ui::window::cui_editor::WsImport) {
         let picked = import.picked();
         let added = self.edit_cui(|user, resolved| {
-            ew::import_workspaces(user, resolved, &import.file, &picked, import.replace)
+            Ok(ew::import_workspaces(
+                user,
+                resolved,
+                &import.file,
+                &picked,
+                import.replace,
+            ))
         });
         let Some(added) = added else {
             return;

@@ -13,10 +13,11 @@
 //! is added: what it kept apart is in [`Cui::kept_apart`].
 
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::command::{self, CommandDef, Kept};
-use super::{CuiFile, Menu, MenuItem, ToolbarItem, ToolboxIndex};
+use super::rename::{menu_ids, renamed, Renames};
+use super::{CuiFile, ToolbarItem, ToolboxIndex};
 use crate::ui::popup::context_menu::MenuCustomization;
 
 /// The customization files in effect, and what they resolve to.
@@ -360,7 +361,7 @@ fn keyed(mut workspace: super::Workspace) -> super::Workspace {
 }
 
 /// Replace the item with `key`'s alias in place, or add it at the end.
-fn put<T>(list: &mut Vec<T>, item: T, key: impl Fn(&T) -> &String) {
+pub(super) fn put<T>(list: &mut Vec<T>, item: T, key: impl Fn(&T) -> &String) {
     let alias = key(&item).clone();
     match list
         .iter_mut()
@@ -412,7 +413,7 @@ pub fn group_alias(group: &str, alias: &str) -> String {
 
 /// Whether `a` and `b` are one key, however it is written (`SHIFT+CTRL+S`
 /// is `Ctrl+Shift+S`).
-fn same_key(a: &str, b: &str) -> bool {
+pub(super) fn same_key(a: &str, b: &str) -> bool {
     let plain = |k: &str| {
         let k = k.replace(' ', "").to_ascii_lowercase();
         // The key itself is last (`Ctrl++` is Ctrl and the plus).
@@ -460,125 +461,36 @@ fn keys_over(out: &mut Vec<super::Accelerator>, over: &[super::Accelerator]) {
 /// and every alias it refers to among its own toolbars: as it is in effect.
 pub fn prefixed(partial: &CuiFile) -> CuiFile {
     let group = partial.group.as_str();
-    let own = |alias: &str| {
-        partial
-            .toolbars
-            .iter()
-            .any(|toolbar| toolbar.alias.eq_ignore_ascii_case(alias))
+    fn names<'a>(group: &str, own: impl Iterator<Item = &'a String>) -> HashMap<String, String> {
+        own.map(|alias| (alias.to_ascii_lowercase(), group_alias(group, alias)))
+            .collect()
+    }
+    let mut menus = Vec::new();
+    for menu in &partial.menus {
+        menu_ids(menu, &mut menus);
+    }
+    let to = Renames {
+        commands: names(group, partial.commands.iter().map(|c| &c.id)),
+        toolbars: names(group, partial.toolbars.iter().map(|t| &t.alias)),
+        menus: names(group, menus.iter().map(|(alias, _)| alias)),
+        ribbon_tabs: names(group, partial.ribbon_tabs.iter().map(|t| &t.alias)),
+        ribbon_panels: names(group, partial.ribbon_panels.iter().map(|p| &p.alias)),
     };
-    let mut out = partial.clone();
-    let commands: HashSet<String> = partial
-        .commands
-        .iter()
-        .map(|c| c.id.to_ascii_lowercase())
-        .collect();
-    let own_command = |id: &str| commands.contains(&id.to_ascii_lowercase());
+    let mut out = renamed(partial, &to);
     for command in &mut out.commands {
-        command.id = group_alias(group, &command.id);
         command.group = group_alias(group, &command.group);
     }
     // Its toolboxes are its own: a main toolbox of the same name is another.
     for toolbox in &mut out.toolboxes {
         toolbox.name = group_alias(group, &toolbox.name);
-        for id in &mut toolbox.order {
-            *id = group_alias(group, id);
-        }
-    }
-    command::for_each_tool(&mut out, &mut |tool| {
-        if own_command(&tool.cmd) {
-            tool.cmd = group_alias(group, &tool.cmd);
-        }
-    });
-    for accelerator in &mut out.accelerators {
-        if own_command(&accelerator.command) {
-            accelerator.command = group_alias(group, &accelerator.command);
-        }
     }
     for toolbar in &mut out.toolbars {
-        toolbar.alias = group_alias(group, &toolbar.alias);
         if !toolbar.uid.is_empty() {
             toolbar.uid = group_alias(group, &toolbar.uid);
         }
         for item in &mut toolbar.items {
             if let ToolbarItem::Flyout(flyout) = item {
-                if own(&flyout.target) {
-                    flyout.target = group_alias(group, &flyout.target);
-                }
                 flyout.id = group_alias(group, &flyout.id);
-            }
-        }
-    }
-    fn menu_aliases(menu: &mut Menu, group: &str) {
-        menu.alias = group_alias(group, &menu.alias);
-        for item in &mut menu.items {
-            if let MenuItem::Sub(sub) = item {
-                menu_aliases(sub, group);
-            }
-        }
-    }
-    for menu in &mut out.menus {
-        menu_aliases(menu, group);
-    }
-    let own_panel = |alias: &str| {
-        partial
-            .ribbon_panels
-            .iter()
-            .any(|panel| panel.alias.eq_ignore_ascii_case(alias))
-    };
-    let own_tab = |alias: &str| {
-        partial
-            .ribbon_tabs
-            .iter()
-            .any(|tab| tab.alias.eq_ignore_ascii_case(alias))
-    };
-    let own_menu = |alias: &str| {
-        partial
-            .menus
-            .iter()
-            .any(|menu| menu.alias.eq_ignore_ascii_case(alias))
-    };
-    for workspace in &mut out.workspaces {
-        for shown in &mut workspace.toolbars {
-            if own(&shown.alias) {
-                shown.alias = group_alias(group, &shown.alias);
-            }
-        }
-        for menu in workspace.menus.iter_mut().flatten() {
-            if own_menu(&menu.id) {
-                menu.id = group_alias(group, &menu.id);
-            }
-        }
-        for known in &mut workspace.known_menus {
-            if own_menu(known) {
-                *known = group_alias(group, known);
-            }
-        }
-        for tab in workspace.ribbon_tabs.iter_mut().flatten() {
-            if own_tab(&tab.id) {
-                tab.id = group_alias(group, &tab.id);
-            }
-            for panel in &mut tab.panels {
-                if own_panel(&panel.id) {
-                    panel.id = group_alias(group, &panel.id);
-                }
-            }
-        }
-    }
-    for panel in &mut out.ribbon_panels {
-        panel.alias = group_alias(group, &panel.alias);
-    }
-    for rule in &mut out.tab_rules {
-        for tab in &mut rule.tabs {
-            if own_tab(tab) {
-                *tab = group_alias(group, tab);
-            }
-        }
-    }
-    for tab in &mut out.ribbon_tabs {
-        tab.alias = group_alias(group, &tab.alias);
-        for panel in &mut tab.panels {
-            if own_panel(panel) {
-                *panel = group_alias(group, panel);
             }
         }
     }

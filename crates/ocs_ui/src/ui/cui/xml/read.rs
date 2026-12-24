@@ -845,12 +845,14 @@ pub(super) fn accelerator(node: Node<'_, '_>) -> Option<(String, String)> {
 }
 
 /// A workspace that lists every menu, in the file's order, shows the
-/// file's menu bar: menus added later show there too.
+/// file's menu bar: menus added later show there too. One that says which
+/// menus there were when it was written listed them on purpose.
 fn whole_menu_bars(file: &mut CuiFile) {
     let all: Vec<&str> = file.menus.iter().map(|m| m.alias.as_str()).collect();
     for workspace in &mut file.workspaces {
         let whole = workspace.menus.as_ref().is_some_and(|menus| {
-            menus.len() == all.len()
+            workspace.known_menus.is_empty()
+                && menus.len() == all.len()
                 && menus
                     .iter()
                     .zip(&all)
