@@ -2445,7 +2445,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Cách dùng: PDMODE [giá trị] (0=chấm 1=không 2=+ 3=x 4=tick; +32 hình tròn, +64 hình vuông)
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC được đặt thành 1 — được đăng ký làm trình xử lý .dwg/.dxf/.bak
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Cách dùng: PDSIZE [giá trị] (>0 kích thước tuyệt đối, <0 phần trăm khung nhìn, 0 mặc định)
-    .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Cách dùng: CUIIMPORT <path> — tải các phím tắt từ một tập tin.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0 và 1 là các tùy chọn COLORTHEME. Nhập tên chủ đề (ví dụ: DARK, LIGHT, DRACULA) hoặc sử dụng COLORTHEME.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: tùy chọn không xác định. Dùng VPORTS 2H | 2V | 4 | SINGLE
     .syncpviewports-select-two-or-more-viewports-the-first-is-the-master = SYNCPVIEWPORTS: chọn hai khung nhìn trở lên (khung đầu tiên là khung chính).
@@ -5882,7 +5881,6 @@ view =
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: chủ đề không xác định '__ocs_fmt_0__'. Gõ COLORSCHEME LIST để xem các tùy chọn.
     .cuiexport-cannot-write-path-e = CUIEXPORT: không thể ghi "__ocs_fmt_0__": __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: đã ghi __ocs_fmt_0__ phím tắt vào "__ocs_fmt_1__".
-    .cuiimport-shortcuts-file-to-load = CUIIMPORT  tệp phím tắt cần tải:
     .cuiimport-cannot-read-path-e = CUIIMPORT: không thể đọc "__ocs_fmt_0__": __ocs_fmt_1__
     .shortcut-lists-xlsx-csv-txt = Shortcut lists (*.xlsx, *.csv, *.txt)
     .shortcuts-imported-count-shortcut-s-skipped-skipped-line-s-apply-to-keep-them = Shortcuts: imported __ocs_fmt_0__ shortcut(s), skipped __ocs_fmt_1__ line(s). Apply to keep them.
@@ -10197,8 +10195,6 @@ ribbon-customize =
     .import = Nhập…
     .exported = Đã xuất các bảng ra { $path }
     .export-failed = Xuất thất bại: { $error }
-    .imported = Số bảng đã nhập: { $count }
-    .import-failed = Nhập thất bại, các bảng không đổi: { $error }
     .customize = Tùy chỉnh
     .new = Mới
     .preview = Xem trước
@@ -12665,6 +12661,21 @@ cui =
     .exported = Các tùy chỉnh của bạn đã được lưu vào { $path }.
     .export-nothing = Bạn không có tùy chỉnh riêng nào để xuất.
     .export-missing-picture = Không tìm thấy hình { $name } nên hình này không có trong tệp.
+    .import = Nhập…
+    .import-title = Nhập tùy chỉnh
+    .import-intro = Đánh dấu những gì cần sao chép vào tùy chỉnh của bạn. Các lệnh, menu, thanh công cụ và bảng mà mục được đánh dấu sử dụng sẽ đi kèm.
+    .import-new = Mới
+    .import-same = Đã có
+    .import-differs = Khác với của bạn
+    .import-clash = Khi một mục được đánh dấu khác với của bạn:
+    .import-replace = Thay thế của tôi
+    .import-keep = Giữ cả hai
+    .import-partials = Được tạo với các tệp một phần chưa được tải ở đây: { $groups }.
+    .import-none = Tệp này không có gì để nhập.
+    .import-do = Nhập
+    .import-done = Đã nhập từ { $path }. Nhấn Áp dụng hoặc OK để giữ lại.
+    .import-lost-pictures = Không thể giữ { $count } hình trong tệp.
+    .import-aliases-left = Các bí danh bị bỏ qua, OCS không có lệnh này: { $aliases }.
     .files-partial = Tệp một phần
     .manage-changes = Quản lý thay đổi
     .manage-tip = Quản lý tùy biến của bạn
@@ -12830,11 +12841,6 @@ cui =
     .pick-toolbar = Chọn một thanh công cụ hoặc mục của nó ở bên trái.
     .bad-title = Tên có thể gồm chữ, số, -, _ và dấu cách.
     .alias-taken = Một thanh công cụ khác đã dùng bí danh này.
-    .ws-import-title = Nhập không gian làm việc
-    .ws-import-hint = Chọn các không gian làm việc cần sao chép. Các menu, thanh công cụ, tab ribbon và lệnh mà chúng dùng nhưng thiếu trong tệp này sẽ được sao chép cùng.
-    .ws-import-clash = Một không gian làm việc được chọn trùng tên với một không gian đã có:
-    .ws-import-keep = Giữ cả hai (bản sao nhận tên mới)
-    .ws-import-replace = Thay thế cái đã có
     .ws-prop-qat = Thanh công cụ truy cập nhanh
     .ws-order = Thứ tự và dấu phân cách
     .ws-in-list = Hiện trong danh sách
@@ -13045,8 +13051,6 @@ cui =
     .page-menus-hint = Các menu trên thanh menu.
     .page-shortcut-menus-hint = Các menu mở bằng chuột phải, cho bản vẽ và cho từng loại đối tượng.
     .show-file = Hiện vị trí tệp
-    .import-workspaces = Nhập không gian làm việc…
-    .workspaces-imported = Đã nhập { $count } không gian làm việc từ { $path }.
     .unload-group = Gỡ tải { $group }
     .manage-title = Quản lý tùy biến
     .manage-intro = Các thay đổi của bạn được liệt kê dưới đây. Giữ các mục được chọn; các mục bỏ chọn sẽ trở lại như cũ khi bạn nhấn OK.
@@ -13252,73 +13256,6 @@ traverse =
     .no-solution-found-arc-length-too-long = No solution found: arc length too long
     .no-solution-found-arc-length-too-short = No solution found: arc length too short
     .first-point-number = First point number
-
-cui-transfer =
-    .export-title = Export customizations
-    .import-title = Import customizations
-    .export-lead = Choose what goes into the file. Panels take the commands they use along.
-    .panels = Ribbon panels
-    .commands = My commands
-    .shortcuts = Keyboard shortcuts
-    .aliases = Command aliases
-    .shortcuts-hint = Only the keys you changed
-    .aliases-hint = Only your own aliases
-    .of = { $on } of { $all }
-    .used-by = used by { $panel }
-    .new = New
-    .same = Already have
-    .replaces = Replaces yours
-    .keeps = Keeps yours
-    .copy = Added as a copy
-    .pictures = Include command pictures
-    .pictures-hint = SVG/PNG files are stored inside the export.
-    .lisp-note = LISP files a command loads are not in the file: copy them yourself.
-    .conflict = When a name already exists
-    .conflict-hint = Applies to every item marked as changed.
-    .replace-mine = Replace mine
-    .keep-mine = Keep mine
-    .keep-both = Keep both (rename)
-    .other-file = Other file…
-    .cancel = Cancel
-    .export = Export…
-    .import = Import
-    .close = Close
-    .no-file-name = Picked file
-    .count-panels = { $count ->
-        [one] { $count } panel
-       *[other] { $count } panels
-    }
-    .count-commands = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }
-    .count-shortcuts = { $count ->
-        [one] { $count } shortcut
-       *[other] { $count } shortcuts
-    }
-    .count-aliases = { $count ->
-        [one] { $count } alias
-       *[other] { $count } aliases
-    }
-    .count-pictures = { $count ->
-        [one] { $count } picture
-       *[other] { $count } pictures
-    }
-    .nothing = Nothing chosen
-    .nothing-to-import = Nothing to import
-    .adds = Adds { $count }
-    .replaces-count = replaces { $count }
-    .copies-count = copies { $count }
-    .keeps-count = keeps { $count } of yours
-    .panel-changed = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }, yours has { $mine }
-    .panel-reordered = the same number of commands as yours, not the same ones
-    .yours-is = { $theirs }, yours is { $mine }
-    .command-other = another label, tooltip or picture than yours
-    .imported = Imported: { $summary }
-    .nothing-imported = Nothing was imported.
 
 parcel-cmd =
     .parcel-parcel = Parcel

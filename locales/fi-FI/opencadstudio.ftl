@@ -2441,7 +2441,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Käyttö: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: Rekisteröity .dwg/.dxf/.bak-tiedostojen avaajaksi.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Käyttö: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Käyttö: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0 ja 1 ovat COLORTHEME-valintoja. Anna teeman nimi (esim. DARK, LIGHT, DRACULA) tai käytä COLORTHEME-komentoa.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: tuntematon valinta. Käytä VPORTS 2H / 2V / 4 / SINGLE.
     .syncpviewports-select-two-or-more-viewports-the-first-is-the-master = SYNCPVIEWPORTS: valitse vähintään kaksi näkymää (ensimmäinen on päänäkymä).
@@ -5881,7 +5880,6 @@ view =
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: tuntematon teema '__ocs_fmt_0__'. Kirjoita vaihtoehtoja varten COLORSCHEME LIST.
     .cuiexport-cannot-write-path-e = CUIEXPORT: ei voi kirjoittaa "__ocs_fmt_0__": __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: kirjoitti __ocs_fmt_0__-pikakuvakkeen(t) "__ocs_fmt_1__".
-    .cuiimport-shortcuts-file-to-load = Ladattava CUIIMPORT-pikakuvaketiedosto:
     .cuiimport-cannot-read-path-e = CUIIMPORT: ei voi lukea "__ocs_fmt_0__": __ocs_fmt_1__
     .shortcut-lists-xlsx-csv-txt = Shortcut lists (*.xlsx, *.csv, *.txt)
     .shortcuts-imported-count-shortcut-s-skipped-skipped-line-s-apply-to-keep-them = Shortcuts: imported __ocs_fmt_0__ shortcut(s), skipped __ocs_fmt_1__ line(s). Apply to keep them.
@@ -10197,8 +10195,6 @@ ribbon-customize =
     .import = Tuo…
     .exported = Paneelit viety tiedostoon { $path }
     .export-failed = Vienti epäonnistui: { $error }
-    .imported = Tuodut paneelit: { $count }
-    .import-failed = Tuonti epäonnistui, paneelit ennallaan: { $error }
     .customize = Mukauta
     .new = Uusi
     .preview = Esikatselu
@@ -12665,6 +12661,21 @@ cui =
     .exported = Mukautuksesi on tallennettu tiedostoon { $path }.
     .export-nothing = Sinulla ei ole omia mukautuksia vietäväksi.
     .export-missing-picture = Kuva { $name } puuttuu, joten se ei ole tiedostossa.
+    .import = Tuo…
+    .import-title = Tuo mukautuksia
+    .import-intro = Valitse, mitä kopioidaan omiin mukautuksiisi. Valitun kohteen käyttämät komennot, valikot, työkalurivit ja paneelit tulevat mukaan.
+    .import-new = Uusi
+    .import-same = On jo
+    .import-differs = Eroaa omastasi
+    .import-clash = Kun valittu kohde eroaa omastasi:
+    .import-replace = Korvaa omani
+    .import-keep = Säilytä molemmat
+    .import-partials = Tehty osittaisilla tiedostoilla, joita ei ole ladattu tänne: { $groups }.
+    .import-none = Tässä tiedostossa ei ole mitään tuotavaa.
+    .import-do = Tuo
+    .import-done = Tuotu tiedostosta { $path }. Säilytä valitsemalla Käytä tai OK.
+    .import-lost-pictures = Tiedoston { $count } kuvaa ei voitu säilyttää.
+    .import-aliases-left = Pois jätetyt aliakset, OCS:ssä ei ole tällaista komentoa: { $aliases }.
     .files-partial = Osittaiset tiedostot
     .manage-changes = Hallitse muutoksia
     .manage-tip = Hallitse mukautuksiasi
@@ -12830,11 +12841,6 @@ cui =
     .pick-toolbar = Valitse vasemmalta työkalurivi tai sen kohde.
     .bad-title = Nimessä voi olla kirjaimia, numeroita, -, _ ja välilyöntejä.
     .alias-taken = Toisella työkalurivillä on jo tämä alias.
-    .ws-import-title = Tuo työtiloja
-    .ws-import-hint = Valitse kopioitavat työtilat. Niiden käyttämät valikot, työkalurivit, valintanauhan välilehdet ja komennot, jotka puuttuvat tästä tiedostosta, tulevat mukana.
-    .ws-import-clash = Valitulla työtilalla on jo olemassa olevan työtilan nimi:
-    .ws-import-keep = Säilytä molemmat (kopio saa uuden nimen)
-    .ws-import-replace = Korvaa olemassa oleva
     .ws-prop-qat = Pikatyökalurivi
     .ws-order = Järjestys ja erottimet
     .ws-in-list = Näytetään luettelossa
@@ -13045,8 +13051,6 @@ cui =
     .page-menus-hint = Valikkorivin valikot.
     .page-shortcut-menus-hint = Hiiren oikealla painikkeella avautuvat valikot piirustukselle ja jokaiselle objektityypille.
     .show-file = Näytä tiedoston sijainti
-    .import-workspaces = Tuo työtiloja…
-    .workspaces-imported = { $count } työtilaa tuotu kohteesta { $path }.
     .unload-group = Poista { $group } muistista
     .manage-title = Hallitse mukautuksia
     .manage-intro = Muutoksesi on lueteltu alla. Säilytä valitut; valitsemattomat palautuvat ennalleen, kun painat OK.
@@ -13252,73 +13256,6 @@ traverse =
     .no-solution-found-arc-length-too-long = No solution found: arc length too long
     .no-solution-found-arc-length-too-short = No solution found: arc length too short
     .first-point-number = First point number
-
-cui-transfer =
-    .export-title = Export customizations
-    .import-title = Import customizations
-    .export-lead = Choose what goes into the file. Panels take the commands they use along.
-    .panels = Ribbon panels
-    .commands = My commands
-    .shortcuts = Keyboard shortcuts
-    .aliases = Command aliases
-    .shortcuts-hint = Only the keys you changed
-    .aliases-hint = Only your own aliases
-    .of = { $on } of { $all }
-    .used-by = used by { $panel }
-    .new = New
-    .same = Already have
-    .replaces = Replaces yours
-    .keeps = Keeps yours
-    .copy = Added as a copy
-    .pictures = Include command pictures
-    .pictures-hint = SVG/PNG files are stored inside the export.
-    .lisp-note = LISP files a command loads are not in the file: copy them yourself.
-    .conflict = When a name already exists
-    .conflict-hint = Applies to every item marked as changed.
-    .replace-mine = Replace mine
-    .keep-mine = Keep mine
-    .keep-both = Keep both (rename)
-    .other-file = Other file…
-    .cancel = Cancel
-    .export = Export…
-    .import = Import
-    .close = Close
-    .no-file-name = Picked file
-    .count-panels = { $count ->
-        [one] { $count } panel
-       *[other] { $count } panels
-    }
-    .count-commands = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }
-    .count-shortcuts = { $count ->
-        [one] { $count } shortcut
-       *[other] { $count } shortcuts
-    }
-    .count-aliases = { $count ->
-        [one] { $count } alias
-       *[other] { $count } aliases
-    }
-    .count-pictures = { $count ->
-        [one] { $count } picture
-       *[other] { $count } pictures
-    }
-    .nothing = Nothing chosen
-    .nothing-to-import = Nothing to import
-    .adds = Adds { $count }
-    .replaces-count = replaces { $count }
-    .copies-count = copies { $count }
-    .keeps-count = keeps { $count } of yours
-    .panel-changed = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }, yours has { $mine }
-    .panel-reordered = the same number of commands as yours, not the same ones
-    .yours-is = { $theirs }, yours is { $mine }
-    .command-other = another label, tooltip or picture than yours
-    .imported = Imported: { $summary }
-    .nothing-imported = Nothing was imported.
 
 parcel-cmd =
     .parcel-parcel = Parcel

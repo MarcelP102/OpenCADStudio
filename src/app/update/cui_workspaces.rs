@@ -153,22 +153,6 @@ impl OpenCADStudio {
                     ew::set_ref_shown(user, resolved, &name, which, index, shown)
                 });
             }
-            WsEdit::ImportTick(index) => {
-                if let Some(Dialog::ImportWorkspaces(import)) =
-                    self.cui_editor.as_mut().and_then(|s| s.dialog.as_mut())
-                {
-                    if let Some(on) = import.ticked.get_mut(index) {
-                        *on = !*on;
-                    }
-                }
-            }
-            WsEdit::ImportReplace(replace) => {
-                if let Some(Dialog::ImportWorkspaces(import)) =
-                    self.cui_editor.as_mut().and_then(|s| s.dialog.as_mut())
-                {
-                    import.replace = replace;
-                }
-            }
             WsEdit::PickTab(id) => {
                 if let Some(state) = self.cui_editor.as_mut() {
                     if let Some(Dialog::PickTab(name, at, _)) = state.dialog.take() {
@@ -231,41 +215,6 @@ impl OpenCADStudio {
             }
         }
         true
-    }
-
-    /// Copy the ticked workspaces of `import` in (the window's working
-    /// copy while it is open), and say how many came.
-    pub(super) fn ws_import(&mut self, import: &crate::ui::window::cui_editor::WsImport) {
-        let picked = import.picked();
-        let added = self.edit_cui(|user, resolved| {
-            Ok(ew::import_workspaces(
-                user,
-                resolved,
-                &import.file,
-                &picked,
-                import.replace,
-            ))
-        });
-        let Some(added) = added else {
-            return;
-        };
-        self.command_line.push_output(&crate::tr!(
-            "cui",
-            "workspaces-imported",
-            count = added.len(),
-            path = import.path.clone()
-        ));
-        if let Some(last) = added.last() {
-            let index = self
-                .cui
-                .resolved()
-                .switch_list()
-                .iter()
-                .position(|e| e.name.eq_ignore_ascii_case(last));
-            if let Some(index) = index {
-                self.set_ws_pick(Some(TreeTarget::WsEntry(index)));
-            }
-        }
     }
 
     /// Delete workspace `name` (WORKSPACE Delete). `false` when it is the

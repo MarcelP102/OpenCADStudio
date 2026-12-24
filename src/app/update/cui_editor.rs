@@ -153,7 +153,7 @@ impl OpenCADStudio {
     /// (in the window's working copy while it is open, see
     /// [`Self::with_cui_draft`]; else in effect and written), else say why
     /// in the window.
-    pub(super) fn edit_cui<T>(
+    pub(in crate::app) fn edit_cui<T>(
         &mut self,
         change: impl FnOnce(&mut CuiFile, &CuiFile) -> Result<T, EditError>,
     ) -> Option<T> {
@@ -315,6 +315,8 @@ impl OpenCADStudio {
             // A typed value waiting for Enter: Apply takes it.
             state.ws_draft.is_some()
                 || state.ribbon_draft.is_some()
+                || !state.import_keys.is_empty()
+                || !state.import_aliases.is_empty()
                 || state.draft.as_ref().is_some_and(|draft| {
                     draft.cui.user() != self.cui.user()
                         || draft.cui.partials() != self.cui.partials()
@@ -329,6 +331,9 @@ impl OpenCADStudio {
         if !self.cui_draft_changed() {
             return;
         }
+        // What the keys and aliases pages still hold goes first: their rows
+        // are read again below, and must not undo what Apply brings.
+        self.keep_cui_keys_and_aliases();
         let Some(mut draft) = self
             .cui_editor
             .as_ref()
@@ -352,6 +357,13 @@ impl OpenCADStudio {
         self.cui_changed();
         if user_changed {
             self.save_cui_user();
+        }
+        if let Some(state) = self.cui_editor.as_mut() {
+            let keys = std::mem::take(&mut state.import_keys);
+            let aliases = std::mem::take(&mut state.import_aliases);
+            self.take_in_keys(&keys);
+            self.take_in_aliases(&aliases);
+            self.reload_cui_keys_and_aliases();
         }
         if partials_changed {
             self.save_cui_partials();
@@ -1319,7 +1331,13 @@ impl OpenCADStudio {
             Dialog::PickPanel(tab, at, None) => {
                 state.dialog = Some(Dialog::PickPanel(tab, at, None))
             }
-            Dialog::ImportWorkspaces(import) => self.with_cui_draft(|app| app.ws_import(&import)),
+            Dialog::Import(import) => {
+                if import.ticked.is_empty() {
+                    state.dialog = Some(Dialog::Import(import));
+                } else {
+                    self.run_cui_import(&import);
+                }
+            }
             Dialog::ConfirmWorkspace(index) => {
                 state.dialog = Some(Dialog::ConfirmWorkspace(index));
                 return self.update_cui_editor(Msg::Ws(WsEdit::DeleteAnswer(true)));
@@ -1638,11 +1656,14 @@ impl OpenCADStudio {
                 state.list = None;
                 return self.export_customizations();
             }
-            Msg::ImportWorkspaces => {
+            Msg::PickImport => {
                 state.list = None;
-                return pick_cui(|path, file| {
-                    Message::Cui(crate::ui::cui::Msg::WorkspacesRead(path, file))
-                });
+                return crate::app::commands::pick_import();
+            }
+            Msg::Import(edit) => {
+                if let Some(Dialog::Import(import)) = state.dialog.as_mut() {
+                    import.edit(edit);
+                }
             }
 
             Msg::DialogSearch(text) => {
@@ -2004,30 +2025,6 @@ fn new_partial() -> Task<Message> {
         },
         |made| match made {
             Some((path, file)) => Message::Cui(crate::ui::cui::Msg::Loaded(path, file)),
-            None => Message::Noop,
-        },
-    )
-}
-
-/// File ▸ Import workspace(s)…: a customization file picked and read,
-/// handed to `done` with its path.
-fn pick_cui(done: fn(String, Result<CuiFile, String>) -> Message) -> Task<Message> {
-    let filter = crate::ui::cui::open_filter();
-    Task::perform(
-        async move {
-            let handle = crate::sys::file_dialog()
-                .add_filter(filter.as_str(), crate::ui::cui::READ_TYPES)
-                .pick_file()
-                .await?;
-            let path = crate::sys::handle_path(&handle).display().to_string();
-            #[cfg(target_arch = "wasm32")]
-            let file = crate::app::commands::toolbar::parse_cui(handle.read().await);
-            #[cfg(not(target_arch = "wasm32"))]
-            let file = crate::app::commands::toolbar::read_cui(&path);
-            Some((path, file))
-        },
-        move |picked| match picked {
-            Some((path, file)) => done(path, file),
             None => Message::Noop,
         },
     )

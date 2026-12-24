@@ -479,6 +479,42 @@ impl OpenCADStudio {
         )
     }
 
+    /// Put imported `aliases` in effect: one with an empty command is taken
+    /// out, one for a command OCS does not have is left out and named.
+    pub(in crate::app) fn take_in_aliases(
+        &mut self,
+        aliases: &std::collections::BTreeMap<String, String>,
+    ) {
+        if aliases.is_empty() {
+            return;
+        }
+        let mut map = self.command_aliases.clone();
+        let mut unknown = Vec::new();
+        let own = crate::ui::cui::command::user_commands(self.cui.resolved());
+        for (alias, target) in aliases {
+            let alias = alias.trim().to_uppercase();
+            let command = pgp::canonical(target.trim()).to_uppercase();
+            let verb = command.split_whitespace().next().unwrap_or_default();
+            if command.is_empty() {
+                map.remove(&alias);
+            } else if self.is_command_name(verb)
+                || own.iter().any(|c| c.name.eq_ignore_ascii_case(verb))
+            {
+                map.insert(alias, command);
+            } else {
+                unknown.push(format!("{alias} ({command})"));
+            }
+        }
+        if !unknown.is_empty() {
+            self.command_line.push_error(&crate::tr!(
+                "cui",
+                "import-aliases-left",
+                aliases = unknown.join(", ")
+            ));
+        }
+        self.set_command_aliases(map);
+    }
+
     /// Replace the alias table (from the editor), persist it, and mirror it into
     /// the command line so autocomplete reflects the edits immediately.
     pub(super) fn set_command_aliases(&mut self, map: FxHashMap<String, String>) {

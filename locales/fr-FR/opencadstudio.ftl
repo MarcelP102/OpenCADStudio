@@ -2442,7 +2442,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Utilisation : PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: Enregistré pour ouvrir les fichiers .dwg/.dxf/.bak.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Utilisation : PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Utilisation : CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME : 0 et 1 sont des options COLORTHEME. Entrez un thème (p. ex. DARK, LIGHT, DRACULA) ou utilisez COLORTHEME.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS : option inconnue. Utilisez VPORTS 2H / 2V / 4 / SINGLE.
     .syncpviewports-select-two-or-more-viewports-the-first-is-the-master = SYNCPVIEWPORTS : sélectionnez au moins deux fenêtres (la première est principale).
@@ -5883,7 +5882,6 @@ view =
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: thème inconnu '__ocs_fmt_0__'. Tapez COLORSCHEME LIST pour les options.
     .cuiexport-cannot-write-path-e = CUIEXPORT: ne peut pas écrire "__ocs_fmt_0__": __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT : a écrit __ocs_fmt_0__ raccourci(s) vers "__ocs_fmt_1__".
-    .cuiimport-shortcuts-file-to-load = CUIIMPORT  fichier raccourcis à charger :
     .cuiimport-cannot-read-path-e = CUIIMPORT: ne peut pas lire "__ocs_fmt_0__": __ocs_fmt_1__
     .shortcut-lists-xlsx-csv-txt = Listes de raccourcis (*.xlsx, *.csv, *.txt)
     .shortcuts-imported-count-shortcut-s-skipped-skipped-line-s-apply-to-keep-them = Raccourcis : __ocs_fmt_0__ raccourci(s) importé(s), __ocs_fmt_1__ ligne(s) ignorée(s). Appliquez pour les conserver.
@@ -10200,8 +10198,6 @@ ribbon-customize =
     .import = Importer…
     .exported = Groupes exportés vers { $path }
     .export-failed = Échec de l'exportation : { $error }
-    .imported = Groupes importés : { $count }
-    .import-failed = Échec de l'importation, groupes inchangés : { $error }
     .customize = Personnaliser
     .new = Nouveau
     .preview = Aperçu
@@ -12668,6 +12664,21 @@ cui =
     .exported = Vos personnalisations sont enregistrées dans { $path }.
     .export-nothing = Vous n’avez aucune personnalisation à exporter.
     .export-missing-picture = L’image { $name } est introuvable : elle n’est pas dans le fichier.
+    .import = Importer…
+    .import-title = Importer des personnalisations
+    .import-intro = Cochez ce qu’il faut copier dans vos personnalisations. Les commandes, menus, barres d’outils et groupes qu’un élément coché utilise sont copiés aussi.
+    .import-new = Nouveau
+    .import-same = Déjà présent
+    .import-differs = Différent du vôtre
+    .import-clash = Quand un élément coché diffère du vôtre :
+    .import-replace = Remplacer le mien
+    .import-keep = Garder les deux
+    .import-partials = Créé avec des fichiers partiels qui ne sont pas chargés ici : { $groups }.
+    .import-none = Ce fichier ne contient rien à importer.
+    .import-do = Importer
+    .import-done = Importé depuis { $path }. Cliquez sur Appliquer ou OK pour conserver.
+    .import-lost-pictures = { $count } image(s) du fichier n’ont pas pu être conservées.
+    .import-aliases-left = Alias ignorés, OCS n’a pas cette commande : { $aliases }.
     .files-partial = Fichiers partiels
     .manage-changes = Gérer les modifications
     .manage-tip = Gérer vos personnalisations
@@ -12833,11 +12844,6 @@ cui =
     .pick-toolbar = Choisissez à gauche une barre d'outils ou l'un de ses éléments.
     .bad-title = Un nom peut contenir des lettres, des chiffres, -, _ et des espaces.
     .alias-taken = Une autre barre d'outils a déjà cet alias.
-    .ws-import-title = Importer des espaces de travail
-    .ws-import-hint = Cochez les espaces de travail à importer. Les menus, barres d'outils, onglets du ruban et commandes qu'ils utilisent et qui manquent à ce fichier les accompagnent.
-    .ws-import-clash = Un espace de travail coché porte le nom d'un espace déjà présent :
-    .ws-import-keep = Garder les deux (la copie reçoit un nouveau nom)
-    .ws-import-replace = Remplacer celui d'ici
     .ws-prop-qat = Barre d'outils d'accès rapide
     .ws-order = Ordre et séparateurs
     .ws-in-list = Affiché dans la liste
@@ -13048,8 +13054,6 @@ cui =
     .page-menus-hint = Les menus de la barre de menus.
     .page-shortcut-menus-hint = Les menus qui s'ouvrent par un clic droit, pour le dessin et pour chaque type d'objet.
     .show-file = Afficher l'emplacement du fichier
-    .import-workspaces = Importer des espaces de travail…
-    .workspaces-imported = { $count } espace(s) de travail importé(s) depuis { $path }.
     .unload-group = Décharger { $group }
     .manage-title = Gérer les personnalisations
     .manage-intro = Vos modifications sont listées ci-dessous. Gardez celles qui sont cochées ; celles qui sont décochées sont rétablies lorsque vous appuyez sur OK.
@@ -13255,73 +13259,6 @@ traverse =
     .no-solution-found-arc-length-too-long = Aucune solution trouvée : longueur d'arc trop grande
     .no-solution-found-arc-length-too-short = Aucune solution trouvée : longueur d'arc trop petite
     .first-point-number = Numéro du premier point
-
-cui-transfer =
-    .export-title = Exporter les personnalisations
-    .import-title = Importer les personnalisations
-    .export-lead = Choisissez les éléments à inclure dans le fichier. Les panneaux emportent avec eux les commandes qu’ils utilisent.
-    .panels = Panneaux du ruban
-    .commands = Mes commandes
-    .shortcuts = Raccourcis clavier
-    .aliases = Alias de commandes
-    .shortcuts-hint = Uniquement les touches que vous avez modifiées
-    .aliases-hint = Uniquement vos propres alias
-    .of = { $on } de { $all }
-    .used-by = utilisé par { $panel }
-    .new = Nouveau
-    .same = Déjà présent
-    .replaces = Remplace le vôtre
-    .keeps = Conserve le vôtre
-    .copy = Ajouté en tant que copie
-    .pictures = Inclure les images de la commande
-    .pictures-hint = Les fichiers SVG/PNG sont inclus dans l'exportation.
-    .lisp-note = Les fichiers LISP chargés par une commande ne figurent pas dans le fichier : copiez-les vous-même.
-    .conflict = Lorsqu’un nom existe déjà
-    .conflict-hint = S’applique à tous les éléments marqués comme modifiés.
-    .replace-mine = Remplacer le mien
-    .keep-mine = Conserver le mien
-    .keep-both = Conserver les deux (renommer)
-    .other-file = Autre fichier…
-    .cancel = Annuler
-    .export = Exporter…
-    .import = Importer
-    .close = Fermer
-    .no-file-name = Fichier sélectionné
-    .count-panels = { $count ->
-        [one] { $count } panneau
-       *[other] { $count } panneaux
-    }
-    .count-commands = { $count ->
-        [one] { $count } commande
-       *[other] { $count } commandes
-    }
-    .count-shortcuts = { $count ->
-        [one] { $count } raccourci
-       *[other] { $count } raccourcis
-    }
-    .count-aliases = { $count ->
-        [one] { $count } alias
-       *[other] { $count } aliases
-    }
-    .count-pictures = { $count ->
-        [one] { $count } image
-       *[other] { $count } images
-    }
-    .nothing = Rien de sélectionné
-    .nothing-to-import = Rien à importer
-    .adds = Ajoute { $count }
-    .replaces-count = remplace { $count }
-    .copies-count = copie { $count }
-    .keeps-count = conserve { $count } des vôtres
-    .panel-changed = { $count ->
-        [one] { $count } commande
-       *[other] { $count } commandes
-    }, le vôtre en compte { $mine }
-    .panel-reordered = le même nombre de commandes que les vôtres, mais pas les mêmes
-    .yours-is = { $theirs }, le vôtre est { $mine }
-    .command-other = une autre étiquette, info-bulle ou image que la vôtre
-    .imported = Importé : { $summary }
-    .nothing-imported = Rien n’a été importé.
 
 parcel-cmd =
     .parcel-parcel = Parcelle

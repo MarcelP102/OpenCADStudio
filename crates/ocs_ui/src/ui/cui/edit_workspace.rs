@@ -649,32 +649,6 @@ pub fn command_for(user: &mut CuiFile, resolved: &CuiFile, tool: &Tool) -> Strin
     id
 }
 
-/// Copy workspaces `names` of `from` (another customization file) in, at
-/// the end of the switch list, with what they refer to that is missing here
-/// (see [`super::import`]). One of the same name is replaced when `replace`
-/// is on, else the copy gets a free name. The names as imported.
-pub fn import_workspaces(
-    user: &mut CuiFile,
-    resolved: &CuiFile,
-    from: &CuiFile,
-    names: &[String],
-    replace: bool,
-) -> Vec<String> {
-    use super::import::{Clash, Incoming, Item};
-    let ticked = names
-        .iter()
-        .map(|name| Item::Part(super::changes::Part::Workspace(name.clone())))
-        .collect();
-    let clash = if replace {
-        Clash::Replace
-    } else {
-        Clash::KeepBoth
-    };
-    Incoming::new(from.clone())
-        .apply(user, resolved, &ticked, clash)
-        .workspaces
-}
-
 /// Every panel OCS has, as a workspace leaves it ("Don't change").
 pub fn known_panels() -> Vec<WsPanel> {
     crate::ui::dock::PanelId::ALL
@@ -938,10 +912,15 @@ mod tests {
         from.workspaces.push(same);
         from.workspaces
             .push(Workspace::named("Unticked", "unticked"));
-        let picked = vec!["a".to_string()];
+        use super::super::changes::Part;
+        use super::super::import::{Clash, Incoming, Item};
+        let picked = [Item::Part(Part::Workspace("a".into()))].into();
+        let from = Incoming::new(from);
 
         let mut user = CuiFile::default();
-        let added = import_workspaces(&mut user, &base, &from, &picked, false);
+        let added = from
+            .apply(&mut user, &base, &picked, Clash::KeepBoth)
+            .workspaces;
         assert_eq!(added, ["a-2"]);
         assert!(user.menu("theirs").is_some());
         assert!(user.command("their-cmd").is_some());
@@ -950,7 +929,9 @@ mod tests {
 
         // Replace: the one there keeps its ID.
         let mut user = CuiFile::default();
-        let added = import_workspaces(&mut user, &base, &from, &picked, true);
+        let added = from
+            .apply(&mut user, &base, &picked, Clash::Replace)
+            .workspaces;
         assert_eq!(added, ["a"]);
         let merged = resolved(&user);
         let a = merged.workspace("a").unwrap();

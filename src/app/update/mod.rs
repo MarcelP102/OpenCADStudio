@@ -1358,6 +1358,18 @@ impl OpenCADStudio {
             {
                 return self.choose_spreadsheet_drop(false);
             }
+            // Customize: Enter imports what is ticked. Its other dialogs have
+            // a field that takes Enter itself.
+            if kind == super::ModalKind::Cui
+                && (matches!(msg, Message::CommandLine(CommandLineMsg::Submit))
+                    || matches!(&msg, Message::Shortcut(ShortcutMsg::Pressed(key)) if key == "ENTER"))
+                && self.cui_editor.as_ref().is_some_and(|state| {
+                    use crate::ui::window::cui_editor::Dialog;
+                    matches!(state.dialog, Some(Dialog::Import(_)))
+                })
+            {
+                return self.update_cui_editor(crate::ui::window::cui_editor::Msg::DialogOk);
+            }
             if self.active_modal == Some(super::ModalKind::Unsaved) {
                 let letter = match &msg {
                     Message::CommandLine(CommandLineMsg::AppendChar(s))

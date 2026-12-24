@@ -43,15 +43,12 @@ use crate::ui::ribbon::QatPosition;
 pub enum Msg {
     /// CUILOAD read a partial file: its path and what it held.
     Loaded(String, Result<CuiFile, String>),
-    /// File ▸ Import workspace(s)… read a file: its path and what it held.
-    WorkspacesRead(String, Result<CuiFile, String>),
+    /// Import… or CUIIMPORT read a file: its path and what it held.
+    ImportRead(String, Result<Box<import::Incoming>, String>),
     /// Export… picked where the user's customizations go.
     ExportTo(String),
     /// Something in the Customize window.
     Editor(crate::ui::window::cui_editor::Msg),
-    /// CUIIMPORT read an exported ribbon panels file (`.json`): its path
-    /// and its panels.
-    PanelsRead(String, Result<Vec<crate::ui::ribbon::CustomPanel>, String>),
 }
 
 /// The shipped customization file's text.

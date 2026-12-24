@@ -460,7 +460,7 @@ impl OpenCADStudio {
     }
 
     /// Customize User Interface, opened or brought forward as it is.
-    fn open_cui(&mut self) {
+    pub(in crate::app) fn open_cui(&mut self) {
         if self.cui_editor.is_none() {
             let _ = self.open_customize(None);
         }
@@ -518,6 +518,27 @@ impl OpenCADStudio {
         editor.shortcut_suggest = None;
         editor.shortcut_reset_confirm = false;
         editor.shortcut_close_confirm = false;
+    }
+
+    /// Read the rows of the keys and aliases pages again, where they were
+    /// read before: what is in effect changed under them.
+    pub(in crate::app) fn reload_cui_keys_and_aliases(&mut self) {
+        let Some(state) = self.cui_editor.as_mut() else {
+            return;
+        };
+        let (node, picked) = (state.node, state.command_pick.clone());
+        let keys = std::mem::take(&mut state.keys_loaded);
+        let aliases = std::mem::take(&mut state.aliases_loaded);
+        if keys {
+            self.show_cui_keys();
+        }
+        if aliases {
+            self.show_cui_aliases();
+        }
+        if let Some(state) = self.cui_editor.as_mut() {
+            state.node = node;
+            state.command_pick = picked;
+        }
     }
 
     /// Customize User Interface keeps what its Keyboard Shortcuts and

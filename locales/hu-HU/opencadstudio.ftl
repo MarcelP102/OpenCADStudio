@@ -2440,7 +2440,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Használat: PDMODE [value]  (0=pont 1=semmi 2=+ 3=x 4=vonás; +32 kör, +64 négyzet)
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: Regisztrálva .dwg/.dxf/.bak fájlok megnyitására.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Használat: PDSIZE [value]  (>0 abszolút méret, <0 a nézetablak százaléka, 0 alapértelmezett)
-    .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Használat: CUIIMPORT <path> — billentyűparancsok betöltése fájlból.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: a 0 és 1 COLORTHEME-beállítások. Adjon meg témanevet (pl. DARK, LIGHT, DRACULA), vagy használja a COLORTHEME parancsot.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: ismeretlen beállítás. Használja a VPORTS 2H / 2V / 4 / SINGLE parancsot.
     .syncpviewports-select-two-or-more-viewports-the-first-is-the-master = SYNCPVIEWPORTS: válasszon legalább két nézetablakot (az első az irányadó).
@@ -5873,7 +5872,6 @@ view =
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: ismeretlen téma: „__ocs_fmt_0__”. A lehetőségekhez írja be: COLORSCHEME LIST.
     .cuiexport-cannot-write-path-e = CUIEXPORT: „__ocs_fmt_0__” nem írható: __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: __ocs_fmt_0__ billentyűparancs kiírva a(z) „__ocs_fmt_1__” fájlba.
-    .cuiimport-shortcuts-file-to-load = CUIIMPORT  Betöltendő billentyűparancsfájl:
     .cuiimport-cannot-read-path-e = CUIIMPORT: „__ocs_fmt_0__” nem olvasható: __ocs_fmt_1__
     .shortcut-lists-xlsx-csv-txt = Billentyűparancs-listák (*.xlsx, *.csv, *.txt)
     .shortcuts-imported-count-shortcut-s-skipped-skipped-line-s-apply-to-keep-them = Billentyűparancsok: __ocs_fmt_0__ billentyűparancs importálva, __ocs_fmt_1__ sor kihagyva. A megtartásukhoz kattintson az Alkalmaz gombra.
@@ -10178,8 +10176,6 @@ ribbon-customize =
     .import = Importálás…
     .exported = Panelek exportálva ide: { $path }
     .export-failed = Az exportálás sikertelen: { $error }
-    .imported = Importált panelek: { $count }
-    .import-failed = Az importálás sikertelen, a panelek változatlanok: { $error }
     .customize = Testreszabás
     .new = Új
     .preview = Előnézet
@@ -12646,6 +12642,21 @@ cui =
     .exported = A testreszabásai mentve ide: { $path }.
     .export-nothing = Nincs exportálható saját testreszabása.
     .export-missing-picture = A(z) { $name } kép hiányzik, ezért nincs a fájlban.
+    .import = Importálás…
+    .import-title = Testreszabások importálása
+    .import-intro = Jelölje be, mi kerüljön a saját testreszabásai közé. A bejelölt elem által használt parancsok, menük, eszköztárak és panelek is átkerülnek.
+    .import-new = Új
+    .import-same = Már megvan
+    .import-differs = Eltér az Önétől
+    .import-clash = Ha egy bejelölt elem eltér az Önétől:
+    .import-replace = Az enyém cseréje
+    .import-keep = Mindkettő megtartása
+    .import-partials = Olyan részleges fájlokkal készült, amelyek itt nincsenek betöltve: { $groups }.
+    .import-none = Ebben a fájlban nincs mit importálni.
+    .import-do = Importálás
+    .import-done = Importálva innen: { $path }. A megtartáshoz nyomja meg az Alkalmaz vagy az OK gombot.
+    .import-lost-pictures = A fájl { $count } képét nem sikerült megtartani.
+    .import-aliases-left = Kihagyott aliasok, az OCS-ben nincs ilyen parancs: { $aliases }.
     .files-partial = Részleges fájlok
     .manage-changes = Módosítások kezelése
     .manage-tip = Testreszabásai kezelése
@@ -12811,11 +12822,6 @@ cui =
     .pick-toolbar = Válasszon bal oldalt egy eszköztárat vagy egy elemét.
     .bad-title = A név betűket, számjegyeket, -, _ jelet és szóközt tartalmazhat.
     .alias-taken = Egy másik eszköztárnak már ez az álneve.
-    .ws-import-title = Munkaterületek importálása
-    .ws-import-hint = Jelölje be a másolandó munkaterületeket. Az általuk használt, ebből a fájlból hiányzó menük, eszköztárak, szalaglapok és parancsok velük együtt átkerülnek.
-    .ws-import-clash = Egy bejelölt munkaterület neve megegyezik egy már meglévőével:
-    .ws-import-keep = Mindkettő megtartása (a másolat új nevet kap)
-    .ws-import-replace = A meglévő cseréje
     .ws-prop-qat = Gyorselérési eszköztár
     .ws-order = Sorrend és elválasztók
     .ws-in-list = Megjelenik a listában
@@ -13026,8 +13032,6 @@ cui =
     .page-menus-hint = A menüsor menüi.
     .page-shortcut-menus-hint = A jobb kattintással nyíló menük, a rajzhoz és minden objektumfajtához.
     .show-file = Fájl helyének megjelenítése
-    .import-workspaces = Munkaterület(ek) importálása…
-    .workspaces-imported = { $count } munkaterület importálva innen: { $path }.
     .unload-group = { $group } eltávolítása a memóriából
     .manage-title = Testreszabások kezelése
     .manage-intro = A módosításai alább láthatók. A bejelöltek megmaradnak; a jelöletlenek az OK megnyomásakor visszaállnak.
@@ -13233,73 +13237,6 @@ traverse =
     .no-solution-found-arc-length-too-long = No solution found: arc length too long
     .no-solution-found-arc-length-too-short = No solution found: arc length too short
     .first-point-number = First point number
-
-cui-transfer =
-    .export-title = Export customizations
-    .import-title = Import customizations
-    .export-lead = Choose what goes into the file. Panels take the commands they use along.
-    .panels = Ribbon panels
-    .commands = My commands
-    .shortcuts = Keyboard shortcuts
-    .aliases = Command aliases
-    .shortcuts-hint = Only the keys you changed
-    .aliases-hint = Only your own aliases
-    .of = { $on } of { $all }
-    .used-by = used by { $panel }
-    .new = New
-    .same = Already have
-    .replaces = Replaces yours
-    .keeps = Keeps yours
-    .copy = Added as a copy
-    .pictures = Include command pictures
-    .pictures-hint = SVG/PNG files are stored inside the export.
-    .lisp-note = LISP files a command loads are not in the file: copy them yourself.
-    .conflict = When a name already exists
-    .conflict-hint = Applies to every item marked as changed.
-    .replace-mine = Replace mine
-    .keep-mine = Keep mine
-    .keep-both = Keep both (rename)
-    .other-file = Other file…
-    .cancel = Cancel
-    .export = Export…
-    .import = Import
-    .close = Close
-    .no-file-name = Picked file
-    .count-panels = { $count ->
-        [one] { $count } panel
-       *[other] { $count } panels
-    }
-    .count-commands = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }
-    .count-shortcuts = { $count ->
-        [one] { $count } shortcut
-       *[other] { $count } shortcuts
-    }
-    .count-aliases = { $count ->
-        [one] { $count } alias
-       *[other] { $count } aliases
-    }
-    .count-pictures = { $count ->
-        [one] { $count } picture
-       *[other] { $count } pictures
-    }
-    .nothing = Nothing chosen
-    .nothing-to-import = Nothing to import
-    .adds = Adds { $count }
-    .replaces-count = replaces { $count }
-    .copies-count = copies { $count }
-    .keeps-count = keeps { $count } of yours
-    .panel-changed = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }, yours has { $mine }
-    .panel-reordered = the same number of commands as yours, not the same ones
-    .yours-is = { $theirs }, yours is { $mine }
-    .command-other = another label, tooltip or picture than yours
-    .imported = Imported: { $summary }
-    .nothing-imported = Nothing was imported.
 
 parcel-cmd =
     .parcel-parcel = Parcel

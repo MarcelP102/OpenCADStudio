@@ -2426,7 +2426,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = उपयोग: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: .dwg/.dxf/.bak फ़ाइलें खोलने के लिए पंजीकृत।
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = उपयोग: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = उपयोग: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0 और 1 COLORTHEME के विकल्प हैं। थीम नाम दर्ज करें (जैसे DARK, LIGHT, DRACULA) या COLORTHEME उपयोग करें।
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: अज्ञात विकल्प। VPORTS 2H / 2V / 4 / SINGLE उपयोग करें।
     .syncpviewports-select-two-or-more-viewports-the-first-is-the-master = SYNCPVIEWPORTS: दो या अधिक व्यूपोर्ट चुनें (पहला मुख्य है)।
@@ -5866,7 +5865,6 @@ view =
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: अज्ञात विषय '__ocs_fmt_0__'। विकल्प के लिए COLORSCHEME LIST टाइप करें।
     .cuiexport-cannot-write-path-e = CUIEXPORTनहीं लिखा जा सकता__ocs_fmt_0__": __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: __ocs_fmt_0__ शॉर्टकट (s) को "__ocs_fmt_1__" में लिखा गया।
-    .cuiimport-shortcuts-file-to-load = CUIIMPORT  लोड करने के लिए शॉर्टकट फ़ाइल:
     .cuiimport-cannot-read-path-e = CUIIMPORT: “__ocs_fmt_0__” पढ़ा नहीं जा सका: __ocs_fmt_1__
     .shortcut-lists-xlsx-csv-txt = Shortcut lists (*.xlsx, *.csv, *.txt)
     .shortcuts-imported-count-shortcut-s-skipped-skipped-line-s-apply-to-keep-them = Shortcuts: imported __ocs_fmt_0__ shortcut(s), skipped __ocs_fmt_1__ line(s). Apply to keep them.
@@ -10184,8 +10182,6 @@ ribbon-customize =
     .import = आयात…
     .exported = पैनल { $path } में निर्यात किए गए
     .export-failed = निर्यात विफल: { $error }
-    .imported = आयात किए गए पैनल: { $count }
-    .import-failed = आयात विफल, पैनल अपरिवर्तित: { $error }
     .customize = अनुकूलित करें
     .new = नया
     .preview = पूर्वावलोकन
@@ -12652,6 +12648,21 @@ cui =
     .exported = आपके अनुकूलन { $path } में सहेजे गए हैं।
     .export-nothing = निर्यात करने के लिए आपके अपने कोई अनुकूलन नहीं हैं।
     .export-missing-picture = चित्र { $name } नहीं मिला, इसलिए वह फ़ाइल में नहीं है।
+    .import = आयात करें…
+    .import-title = अनुकूलन आयात करें
+    .import-intro = जो अपने अनुकूलन में कॉपी करना है उस पर निशान लगाएँ। चुना हुआ आइटम जिन कमांड, मेनू, टूलबार और पैनल का उपयोग करता है, वे भी साथ आते हैं।
+    .import-new = नया
+    .import-same = पहले से है
+    .import-differs = आपके वाले से अलग
+    .import-clash = जब चुना हुआ आइटम आपके वाले से अलग हो:
+    .import-replace = मेरा बदलें
+    .import-keep = दोनों रखें
+    .import-partials = ऐसी आंशिक फ़ाइलों के साथ बनाया गया जो यहाँ लोड नहीं हैं: { $groups }.
+    .import-none = इस फ़ाइल में आयात करने के लिए कुछ नहीं है।
+    .import-do = आयात करें
+    .import-done = { $path } से आयात किया गया। इसे रखने के लिए लागू करें या ठीक दबाएँ।
+    .import-lost-pictures = फ़ाइल के { $count } चित्र नहीं रखे जा सके।
+    .import-aliases-left = छोड़े गए उपनाम, OCS में ऐसा कमांड नहीं है: { $aliases }.
     .files-partial = आंशिक फ़ाइलें
     .manage-changes = बदलाव प्रबंधित करें
     .manage-tip = अपने अनुकूलन प्रबंधित करें
@@ -12817,11 +12828,6 @@ cui =
     .pick-toolbar = बाईं ओर कोई टूलबार या उसका कोई आइटम चुनें।
     .bad-title = नाम में अक्षर, अंक, -, _ और रिक्त स्थान हो सकते हैं।
     .alias-taken = किसी अन्य टूलबार का पहले से यही उपनाम है।
-    .ws-import-title = वर्कस्पेस आयात करें
-    .ws-import-hint = कॉपी करने वाले वर्कस्पेस चिह्नित करें। वे जो मेनू, टूलबार, रिबन टैब और कमांड उपयोग करते हैं और जो इस फ़ाइल में नहीं हैं, वे साथ आते हैं।
-    .ws-import-clash = एक चिह्नित वर्कस्पेस का नाम पहले से मौजूद वर्कस्पेस जैसा है:
-    .ws-import-keep = दोनों रखें (कॉपी को नया नाम मिलता है)
-    .ws-import-replace = मौजूदा को बदलें
     .ws-prop-qat = क्विक एक्सेस टूलबार
     .ws-order = क्रम और विभाजक
     .ws-in-list = सूची में दिखाया गया
@@ -13032,8 +13038,6 @@ cui =
     .page-menus-hint = मेनू बार के मेनू।
     .page-shortcut-menus-hint = राइट-क्लिक से खुलने वाले मेनू, ड्रॉइंग और हर प्रकार के ऑब्जेक्ट के लिए।
     .show-file = फ़ाइल स्थान दिखाएँ
-    .import-workspaces = वर्कस्पेस आयात करें…
-    .workspaces-imported = { $path } से { $count } वर्कस्पेस आयात किए गए।
     .unload-group = { $group } अनलोड करें
     .manage-title = अनुकूलन प्रबंधित करें
     .manage-intro = आपके बदलाव नीचे सूचीबद्ध हैं। चिह्नित को रखें; बिना चिह्न वाले OK दबाने पर पहले जैसे हो जाते हैं।
@@ -13239,73 +13243,6 @@ traverse =
     .no-solution-found-arc-length-too-long = No solution found: arc length too long
     .no-solution-found-arc-length-too-short = No solution found: arc length too short
     .first-point-number = First point number
-
-cui-transfer =
-    .export-title = Export customizations
-    .import-title = Import customizations
-    .export-lead = Choose what goes into the file. Panels take the commands they use along.
-    .panels = Ribbon panels
-    .commands = My commands
-    .shortcuts = Keyboard shortcuts
-    .aliases = Command aliases
-    .shortcuts-hint = Only the keys you changed
-    .aliases-hint = Only your own aliases
-    .of = { $on } of { $all }
-    .used-by = used by { $panel }
-    .new = New
-    .same = Already have
-    .replaces = Replaces yours
-    .keeps = Keeps yours
-    .copy = Added as a copy
-    .pictures = Include command pictures
-    .pictures-hint = SVG/PNG files are stored inside the export.
-    .lisp-note = LISP files a command loads are not in the file: copy them yourself.
-    .conflict = When a name already exists
-    .conflict-hint = Applies to every item marked as changed.
-    .replace-mine = Replace mine
-    .keep-mine = Keep mine
-    .keep-both = Keep both (rename)
-    .other-file = Other file…
-    .cancel = Cancel
-    .export = Export…
-    .import = Import
-    .close = Close
-    .no-file-name = Picked file
-    .count-panels = { $count ->
-        [one] { $count } panel
-       *[other] { $count } panels
-    }
-    .count-commands = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }
-    .count-shortcuts = { $count ->
-        [one] { $count } shortcut
-       *[other] { $count } shortcuts
-    }
-    .count-aliases = { $count ->
-        [one] { $count } alias
-       *[other] { $count } aliases
-    }
-    .count-pictures = { $count ->
-        [one] { $count } picture
-       *[other] { $count } pictures
-    }
-    .nothing = Nothing chosen
-    .nothing-to-import = Nothing to import
-    .adds = Adds { $count }
-    .replaces-count = replaces { $count }
-    .copies-count = copies { $count }
-    .keeps-count = keeps { $count } of yours
-    .panel-changed = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }, yours has { $mine }
-    .panel-reordered = the same number of commands as yours, not the same ones
-    .yours-is = { $theirs }, yours is { $mine }
-    .command-other = another label, tooltip or picture than yours
-    .imported = Imported: { $summary }
-    .nothing-imported = Nothing was imported.
 
 parcel-cmd =
     .parcel-parcel = Parcel

@@ -502,7 +502,7 @@ fn files_button<'a>(state: &super::State) -> Element<'a, Message> {
 }
 
 /// The Customization files menu: the user's own file (export it, import
-/// workspaces, show it in its folder), and loading or starting a partial file.
+/// from another, show it in its folder), and loading or starting a partial file.
 fn files_items() -> Vec<kit::menu::Item> {
     use kit::menu::Item;
     let item = |key: &str, m: Msg| {
@@ -516,7 +516,7 @@ fn files_items() -> Vec<kit::menu::Item> {
     vec![
         Item::Heading(crate::tr!("cui", "files-mine")),
         item("export", Msg::Export),
-        item("import-workspaces", Msg::ImportWorkspaces),
+        item("import", Msg::PickImport),
         item("show-file", Msg::ShowFile),
         Item::Separator,
         Item::Heading(crate::tr!("cui", "files-partial")),

@@ -8,7 +8,7 @@ use crate::ui::cui;
 use crate::ui::message::Message;
 
 /// The bytes of a customization file on disk, one too large refused unread.
-fn read_bytes(path: &str) -> Result<Vec<u8>, String> {
+pub(in crate::app) fn read_bytes(path: &str) -> Result<Vec<u8>, String> {
     let size = std::fs::metadata(path).map_err(|e| e.to_string())?.len();
     if size > cui::store::MAX_PARTIAL_BYTES as u64 {
         return Err(cui::store::too_large());
@@ -19,13 +19,6 @@ fn read_bytes(path: &str) -> Result<Vec<u8>, String> {
 /// A CUILOAD reader: the file's customization, or why it cannot be read.
 pub(in crate::app) fn read_partial(path: &str) -> Result<cui::CuiFile, String> {
     parse_partial(read_bytes(path)?)
-}
-
-/// A customization file read from disk: what it holds, or why it cannot be
-/// read.
-#[cfg(not(target_arch = "wasm32"))]
-pub(in crate::app) fn read_cui(path: &str) -> Result<cui::CuiFile, String> {
-    parse_cui(read_bytes(path)?)
 }
 
 /// A customization file from its bytes: a file read from disk, or one

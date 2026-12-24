@@ -31,46 +31,8 @@ impl OpenCADStudio {
                 }
             }
             Msg::ExportTo(path) => self.export_customizations_to(&path),
-            Msg::WorkspacesRead(path, file) => match file {
-                Ok(file) => {
-                    // The window asks which; without it, all come, kept
-                    // beside any of the same name.
-                    let import = crate::ui::window::cui_editor::WsImport::new(path, file);
-                    match self.cui_editor.as_mut() {
-                        Some(state) => {
-                            state.dialog =
-                                Some(crate::ui::window::cui_editor::Dialog::ImportWorkspaces(
-                                    Box::new(import),
-                                ));
-                        }
-                        None => self.ws_import(&import),
-                    }
-                }
-                Err(error) => self.command_line.push_error(&crate::tr!(
-                    "cui",
-                    "load-failed",
-                    path = path,
-                    error = error
-                )),
-            },
+            Msg::ImportRead(path, read) => self.show_cui_import(path, read),
             Msg::Editor(msg) => return self.update_cui_editor(msg),
-            Msg::PanelsRead(path, panels) => match panels {
-                Ok(panels) => {
-                    let count = self.edit_cui(|user, resolved| {
-                        Ok(crate::ui::cui::legacy_panels::add_to_my_tools(
-                            user, resolved, &panels,
-                        ))
-                    });
-                    self.command_line.push_output(&format!(
-                        "CUIIMPORT: {}",
-                        crate::tr!("ribbon-customize", "imported", count = count.unwrap_or(0))
-                    ));
-                }
-                Err(error) => self.command_line.push_error(&format!(
-                    "CUIIMPORT: \"{path}\": {}",
-                    crate::tr!("ribbon-customize", "import-failed", error = error)
-                )),
-            },
         }
         Task::none()
     }
@@ -211,7 +173,7 @@ impl OpenCADStudio {
     /// name. One whose name a command of the file is typed by already
     /// stays out.
     fn migrate_user_commands(&mut self) {
-        use crate::ui::cui::command::{id_for, CommandDef};
+        use crate::ui::cui::command::CommandDef;
         let resolved = self.cui.resolved();
         let typed: std::collections::HashSet<String> = resolved
             .commands
@@ -232,27 +194,7 @@ impl OpenCADStudio {
             return;
         }
         let mut user = self.cui.user().clone();
-        for command in old {
-            let id = id_for(&command.name, |id| {
-                resolved.command(id).is_some() || user.command(id).is_some()
-            });
-            // Each entry ends with `;`, Enter: an empty one is Enter alone.
-            let macro_: String = crate::ui::user_commands::sequence_rows(&command.sequence)
-                .iter()
-                .map(|row| format!("{row};"))
-                .collect();
-            let picture = command.icon.clone().map(crate::ui::cui::Image::File);
-            user.commands.push(CommandDef {
-                id,
-                name: command.title().to_string(),
-                macro_,
-                help: command.tooltip.clone(),
-                small: picture.clone(),
-                large: picture,
-                group: String::new(),
-                cli: command.name.trim().to_ascii_uppercase(),
-            });
-        }
+        crate::ui::cui::legacy_panels::add_commands(&mut user, resolved, &old);
         // They work this session even when the file cannot be written.
         let saved = crate::ui::cui::store::save_user(&user);
         self.note_cui_save(saved);
@@ -613,10 +555,11 @@ mod tests {
     /// The commands an older settings file kept move into the user's
     /// customization file once, typed by their names; the command line
     /// knows them from there.
-    /// Import workspace(s)… adds a file's workspaces to the user's.
+    /// Import… adds a file's workspaces to the user's.
     #[test]
     fn a_files_workspaces_go_into_the_users() {
         use crate::ui::cui::{CuiFile, Msg};
+        use crate::ui::window::cui_editor::Msg as EditorMsg;
         let _file = crate::app::update::customization_file_lock();
         let _ = crate::ui::cui::store::save_user(&Default::default());
         let text = "<CustSection><Header><WorkspaceRoot><Workspace UID=\"w\">\
@@ -627,7 +570,10 @@ mod tests {
                     </Toolbar></ToolbarRoot></MenuRoot></MenuGroup></CustSection>";
         let other: CuiFile = crate::ui::cui::xml::read(text).expect("the file reads");
         let mut third = OpenCADStudio::new_for_test();
-        let _ = third.update_cui(Msg::WorkspacesRead("other.cui".into(), Ok(other)));
+        let incoming = Box::new(crate::ui::cui::import::Incoming::new(other));
+        let _ = third.update_cui(Msg::ImportRead("other.cui".into(), Ok(incoming)));
+        let _ = third.update_cui(Msg::Editor(EditorMsg::DialogOk));
+        let _ = third.update_cui(Msg::Editor(EditorMsg::Apply));
         assert!(third
             .cui
             .user()

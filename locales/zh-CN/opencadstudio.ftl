@@ -2419,7 +2419,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = 用法：PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: 已注册为 .dwg/.dxf/.bak 文件处理程序。
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = 用法：PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = 用法：CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME：0 和 1 是 COLORTHEME 选项。请输入主题名称（如 DARK、LIGHT、DRACULA）或使用 COLORTHEME。
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS：未知选项。请使用 VPORTS 2H / 2V / 4 / SINGLE。
     .syncpviewports-select-two-or-more-viewports-the-first-is-the-master = SYNCPVIEWPORTS：选择两个或更多视口（第一个为主视口）。
@@ -5854,7 +5853,6 @@ view =
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: 未知的主题"__ocs_fmt_0__"。 选项类型 COLORSCHEME LIST 。
     .cuiexport-cannot-write-path-e = CUIEXPORT: 无法写入"__ocs_fmt_0__" : __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT:写出__ocs_fmt_0__快捷键到"__ocs_fmt_1__".
-    .cuiimport-shortcuts-file-to-load = CUIIMPORT  要加载的快捷键文件 :
     .cuiimport-cannot-read-path-e = CUIIMPORT: 无法读取 “__ocs_fmt_0__ ” : __ocs_fmt_1__
     .shortcut-lists-xlsx-csv-txt = 快捷键列表 (*.xlsx, *.csv, *.txt)
     .shortcuts-imported-count-shortcut-s-skipped-skipped-line-s-apply-to-keep-them = 快捷键：已导入 __ocs_fmt_0__ 个快捷键，跳过 __ocs_fmt_1__ 行。单击“应用”以保留。
@@ -10163,8 +10161,6 @@ ribbon-customize =
     .import = 导入…
     .exported = 面板已导出到 { $path }
     .export-failed = 导出失败：{ $error }
-    .imported = 已导入的面板：{ $count }
-    .import-failed = 导入失败，面板未更改：{ $error }
     .customize = 自定义
     .new = 新建
     .preview = 预览
@@ -12633,6 +12629,21 @@ cui =
     .exported = 您的自定义已保存到 { $path }。
     .export-nothing = 您没有可导出的自定义。
     .export-missing-picture = 图片 { $name } 已不存在，因此不在文件中。
+    .import = 导入…
+    .import-title = 导入自定义
+    .import-intro = 勾选要复制到您的自定义中的内容。勾选项所用的命令、菜单、工具栏和面板会一并复制。
+    .import-new = 新
+    .import-same = 已有
+    .import-differs = 与您的不同
+    .import-clash = 当勾选项与您的不同时:
+    .import-replace = 替换我的
+    .import-keep = 两者都保留
+    .import-partials = 制作时使用了此处未加载的局部文件: { $groups }。
+    .import-none = 此文件中没有可导入的内容。
+    .import-do = 导入
+    .import-done = 已从 { $path } 导入。按“应用”或“确定”以保留。
+    .import-lost-pictures = 文件中有 { $count } 张图片无法保留。
+    .import-aliases-left = 已略过的别名，OCS 没有该命令: { $aliases }。
     .files-partial = 局部文件
     .manage-changes = 管理更改
     .manage-tip = 管理你的自定义
@@ -12798,11 +12809,6 @@ cui =
     .pick-toolbar = 在左侧选择一个工具栏或其中的项目。
     .bad-title = 名称可包含字母、数字、-、_ 和空格。
     .alias-taken = 另一个工具栏已使用此别名。
-    .ws-import-title = 输入工作空间
-    .ws-import-hint = 勾选要复制的工作空间。它们使用的、此文件中缺少的菜单、工具栏、功能区选项卡和命令会一并复制。
-    .ws-import-clash = 勾选的工作空间与已有工作空间同名:
-    .ws-import-keep = 两者都保留(副本获得新名称)
-    .ws-import-replace = 替换已有的
     .ws-prop-qat = 快速访问工具栏
     .ws-order = 顺序和分隔符
     .ws-in-list = 在列表中显示
@@ -13013,8 +13019,6 @@ cui =
     .page-menus-hint = 菜单栏中的菜单。
     .page-shortcut-menus-hint = 右键单击时打开的菜单,用于图形和每种对象。
     .show-file = 显示文件位置
-    .import-workspaces = 输入工作空间…
-    .workspaces-imported = 已从 { $path } 输入 { $count } 个工作空间。
     .unload-group = 卸载 { $group }
     .manage-title = 管理自定义
     .manage-intro = 你的更改列在下方。保留勾选的项;按“确定”后,取消勾选的项将恢复原样。
@@ -13220,73 +13224,6 @@ traverse =
     .no-solution-found-arc-length-too-long = No solution found: arc length too long
     .no-solution-found-arc-length-too-short = No solution found: arc length too short
     .first-point-number = First point number
-
-cui-transfer =
-    .export-title = Export customizations
-    .import-title = Import customizations
-    .export-lead = Choose what goes into the file. Panels take the commands they use along.
-    .panels = Ribbon panels
-    .commands = My commands
-    .shortcuts = Keyboard shortcuts
-    .aliases = Command aliases
-    .shortcuts-hint = Only the keys you changed
-    .aliases-hint = Only your own aliases
-    .of = { $on } of { $all }
-    .used-by = used by { $panel }
-    .new = New
-    .same = Already have
-    .replaces = Replaces yours
-    .keeps = Keeps yours
-    .copy = Added as a copy
-    .pictures = Include command pictures
-    .pictures-hint = SVG/PNG files are stored inside the export.
-    .lisp-note = LISP files a command loads are not in the file: copy them yourself.
-    .conflict = When a name already exists
-    .conflict-hint = Applies to every item marked as changed.
-    .replace-mine = Replace mine
-    .keep-mine = Keep mine
-    .keep-both = Keep both (rename)
-    .other-file = Other file…
-    .cancel = Cancel
-    .export = Export…
-    .import = Import
-    .close = Close
-    .no-file-name = Picked file
-    .count-panels = { $count ->
-        [one] { $count } panel
-       *[other] { $count } panels
-    }
-    .count-commands = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }
-    .count-shortcuts = { $count ->
-        [one] { $count } shortcut
-       *[other] { $count } shortcuts
-    }
-    .count-aliases = { $count ->
-        [one] { $count } alias
-       *[other] { $count } aliases
-    }
-    .count-pictures = { $count ->
-        [one] { $count } picture
-       *[other] { $count } pictures
-    }
-    .nothing = Nothing chosen
-    .nothing-to-import = Nothing to import
-    .adds = Adds { $count }
-    .replaces-count = replaces { $count }
-    .copies-count = copies { $count }
-    .keeps-count = keeps { $count } of yours
-    .panel-changed = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }, yours has { $mine }
-    .panel-reordered = the same number of commands as yours, not the same ones
-    .yours-is = { $theirs }, yours is { $mine }
-    .command-other = another label, tooltip or picture than yours
-    .imported = Imported: { $summary }
-    .nothing-imported = Nothing was imported.
 
 parcel-cmd =
     .parcel-parcel = Parcel

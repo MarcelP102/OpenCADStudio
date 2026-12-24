@@ -2448,7 +2448,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = ວິທີໃຊ້: PDMODE [ຄ່າ]  (0=ຈຸດ 1=ບໍ່ມີ 2=+ 3=x 4=ຂີດ; +32 ວົງມົນ, +64 ສີ່ແຈ)
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC ຖືກຕັ້ງເປັນ 1 — ລົງທະບຽນເປັນຕົວຈັດການ .dwg/.dxf/.bak ແລ້ວ
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = ວິທີໃຊ້: PDSIZE [ຄ່າ]  (>0 ຂະໜາດແທ້ຈິງ, <0 ເປີເຊັນຂອງວິວພອດ, 0 ຄ່າເລີ່ມຕົ້ນ)
-    .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = ວິທີໃຊ້: CUIIMPORT <ເສັ້ນທາງໄຟລ໌> — ໂຫຼດປຸ່ມລັດແປ້ນພິມມາຈາກໄຟລ໌.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0 ແລະ 1 ແມ່ນຕົວເລືອກຂອງ COLORTHEME. ປ້ອນຊື່ຮູບແບບສີ (ຕົວຢ່າງ: DARK, LIGHT, DRACULA) ຫຼື ໃຊ້ COLORTHEME.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: ບໍ່ຮູ້ຈັກຕົວເລືອກ. ໃຊ້ VPORTS 2H | 2V | 4 | SINGLE
     .syncpviewports-select-two-or-more-viewports-the-first-is-the-master = SYNCPVIEWPORTS: ເລືອກຕັ້ງແຕ່ສອງວິວພອດຂຶ້ນໄປ (ວິວພອດທຳອິດແມ່ນຕົວຫຼັກ).
@@ -5876,7 +5875,6 @@ view =
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: ບໍ່ຮູ້ຈັກຮູບແບບຊຸດສີ '__ocs_fmt_0__'. ພິມ COLORSCHEME LIST ເພື່ອເບິ່ງຕົວເລືອກ.
     .cuiexport-cannot-write-path-e = CUIEXPORT: ບໍ່ສາມາດຂຽນລົງ "__ocs_fmt_0__": __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: ບັນທຶກ __ocs_fmt_0__ ປຸ່ມລັດ ລົງໃນ "__ocs_fmt_1__" ແລ້ວ.
-    .cuiimport-shortcuts-file-to-load = CUIIMPORT  ໄຟລ໌ປຸ່ມລັດທີ່ຈະໂຫຼດ:
     .cuiimport-cannot-read-path-e = CUIIMPORT: ບໍ່ສາມາດອ່ານ "__ocs_fmt_0__": __ocs_fmt_1__
     .shortcut-lists-xlsx-csv-txt = Shortcut lists (*.xlsx, *.csv, *.txt)
     .shortcuts-imported-count-shortcut-s-skipped-skipped-line-s-apply-to-keep-them = Shortcuts: imported __ocs_fmt_0__ shortcut(s), skipped __ocs_fmt_1__ line(s). Apply to keep them.
@@ -10191,8 +10189,6 @@ ribbon-customize =
     .import = ນຳເຂົ້າ…
     .exported = ສົ່ງອອກແຜງໄປທີ່ { $path } ແລ້ວ
     .export-failed = ການສົ່ງອອກບໍ່ສຳເລັດ: { $error }
-    .imported = ແຜງທີ່ນຳເຂົ້າ: { $count }
-    .import-failed = ການນຳເຂົ້າບໍ່ສຳເລັດ, ແຜງບໍ່ປ່ຽນແປງ: { $error }
     .customize = ປັບແຕ່ງ
     .new = ໃໝ່
     .preview = ສະແດງຕົວຢ່າງ
@@ -12659,6 +12655,21 @@ cui =
     .exported = ການປັບແຕ່ງຂອງທ່ານຖືກບັນທຶກໃສ່ { $path } ແລ້ວ.
     .export-nothing = ທ່ານບໍ່ມີການປັບແຕ່ງຂອງຕົນເອງທີ່ຈະສົ່ງອອກ.
     .export-missing-picture = ບໍ່ພົບຮູບ { $name }, ສະນັ້ນມັນບໍ່ຢູ່ໃນໄຟລ໌.
+    .import = ນຳເຂົ້າ…
+    .import-title = ນຳເຂົ້າການປັບແຕ່ງ
+    .import-intro = ໝາຍສິ່ງທີ່ຈະສຳເນົາໃສ່ການປັບແຕ່ງຂອງທ່ານ. ຄຳສັ່ງ, ເມນູ, ແຖບເຄື່ອງມື ແລະ ແຜງທີ່ລາຍການທີ່ໝາຍໃຊ້ຈະມາພ້ອມກັນ.
+    .import-new = ໃໝ່
+    .import-same = ມີແລ້ວ
+    .import-differs = ຕ່າງຈາກຂອງທ່ານ
+    .import-clash = ເມື່ອລາຍການທີ່ໝາຍຕ່າງຈາກຂອງທ່ານ:
+    .import-replace = ແທນທີ່ຂອງຂ້ອຍ
+    .import-keep = ເກັບໄວ້ທັງສອງ
+    .import-partials = ສ້າງດ້ວຍໄຟລ໌ບາງສ່ວນທີ່ບໍ່ໄດ້ໂຫຼດຢູ່ທີ່ນີ້: { $groups }.
+    .import-none = ໄຟລ໌ນີ້ບໍ່ມີຫຍັງໃຫ້ນຳເຂົ້າ.
+    .import-do = ນຳເຂົ້າ
+    .import-done = ນຳເຂົ້າຈາກ { $path } ແລ້ວ. ກົດ ນຳໃຊ້ ຫຼື ຕົກລົງ ເພື່ອເກັບໄວ້.
+    .import-lost-pictures = ບໍ່ສາມາດເກັບຮູບ { $count } ຮູບໃນໄຟລ໌ໄດ້.
+    .import-aliases-left = ຊື່ຫຍໍ້ທີ່ຖືກຂ້າມ, OCS ບໍ່ມີຄຳສັ່ງນີ້: { $aliases }.
     .files-partial = ໄຟລ໌ບາງສ່ວນ
     .manage-changes = ຈັດການການປ່ຽນແປງ
     .manage-tip = ຈັດການການປັບແຕ່ງຂອງທ່ານ
@@ -12824,11 +12835,6 @@ cui =
     .pick-toolbar = ເລືອກແຖບເຄື່ອງມື ຫຼື ລາຍການຂອງມັນທາງຊ້າຍ.
     .bad-title = ຊື່ສາມາດມີຕົວອັກສອນ, ຕົວເລກ, -, _ ແລະ ຍະຫວ່າງ.
     .alias-taken = ແຖບເຄື່ອງມືອື່ນມີຊື່ແທນນີ້ແລ້ວ.
-    .ws-import-title = ນຳເຂົ້າພື້ນທີ່ເຮັດວຽກ
-    .ws-import-hint = ໝາຍພື້ນທີ່ເຮັດວຽກທີ່ຈະສຳເນົາ. ເມນູ, ແຖບເຄື່ອງມື, ແຖບຣິບບອນ ແລະ ຄຳສັ່ງທີ່ພວກມັນໃຊ້ ແລະ ບໍ່ມີໃນໄຟລ໌ນີ້ ຈະຖືກສຳເນົາມາພ້ອມ.
-    .ws-import-clash = ພື້ນທີ່ເຮັດວຽກທີ່ໝາຍໄວ້ມີຊື່ຊ້ຳກັບອັນທີ່ມີຢູ່ແລ້ວ:
-    .ws-import-keep = ເກັບທັງສອງ (ສຳເນົາຈະໄດ້ຊື່ໃໝ່)
-    .ws-import-replace = ແທນທີ່ອັນທີ່ມີຢູ່
     .ws-prop-qat = ແຖບເຄື່ອງມືເຂົ້າເຖິງດ່ວນ
     .ws-order = ລຳດັບ ແລະ ຕົວແບ່ງ
     .ws-in-list = ສະແດງໃນລາຍການ
@@ -13039,8 +13045,6 @@ cui =
     .page-menus-hint = ເມນູໃນແຖບເມນູ.
     .page-shortcut-menus-hint = ເມນູທີ່ເປີດດ້ວຍການຄລິກຂວາ ສຳລັບແບບແຕ້ມ ແລະ ສຳລັບວັດຖຸແຕ່ລະປະເພດ.
     .show-file = ສະແດງບ່ອນເກັບໄຟລ໌
-    .import-workspaces = ນຳເຂົ້າພື້ນທີ່ເຮັດວຽກ…
-    .workspaces-imported = ນຳເຂົ້າພື້ນທີ່ເຮັດວຽກ { $count } ອັນຈາກ { $path } ແລ້ວ.
     .unload-group = ຖອນການໂຫຼດ { $group }
     .manage-title = ຈັດການການປັບແຕ່ງ
     .manage-intro = ການປ່ຽນແປງຂອງທ່ານສະແດງຢູ່ລຸ່ມນີ້. ເກັບອັນທີ່ໝາຍໄວ້; ອັນທີ່ບໍ່ໝາຍຈະກັບຄືນເປັນຄືເກົ່າເມື່ອທ່ານກົດ OK.
@@ -13246,73 +13250,6 @@ traverse =
     .no-solution-found-arc-length-too-long = No solution found: arc length too long
     .no-solution-found-arc-length-too-short = No solution found: arc length too short
     .first-point-number = First point number
-
-cui-transfer =
-    .export-title = Export customizations
-    .import-title = Import customizations
-    .export-lead = Choose what goes into the file. Panels take the commands they use along.
-    .panels = Ribbon panels
-    .commands = My commands
-    .shortcuts = Keyboard shortcuts
-    .aliases = Command aliases
-    .shortcuts-hint = Only the keys you changed
-    .aliases-hint = Only your own aliases
-    .of = { $on } of { $all }
-    .used-by = used by { $panel }
-    .new = New
-    .same = Already have
-    .replaces = Replaces yours
-    .keeps = Keeps yours
-    .copy = Added as a copy
-    .pictures = Include command pictures
-    .pictures-hint = SVG/PNG files are stored inside the export.
-    .lisp-note = LISP files a command loads are not in the file: copy them yourself.
-    .conflict = When a name already exists
-    .conflict-hint = Applies to every item marked as changed.
-    .replace-mine = Replace mine
-    .keep-mine = Keep mine
-    .keep-both = Keep both (rename)
-    .other-file = Other file…
-    .cancel = Cancel
-    .export = Export…
-    .import = Import
-    .close = Close
-    .no-file-name = Picked file
-    .count-panels = { $count ->
-        [one] { $count } panel
-       *[other] { $count } panels
-    }
-    .count-commands = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }
-    .count-shortcuts = { $count ->
-        [one] { $count } shortcut
-       *[other] { $count } shortcuts
-    }
-    .count-aliases = { $count ->
-        [one] { $count } alias
-       *[other] { $count } aliases
-    }
-    .count-pictures = { $count ->
-        [one] { $count } picture
-       *[other] { $count } pictures
-    }
-    .nothing = Nothing chosen
-    .nothing-to-import = Nothing to import
-    .adds = Adds { $count }
-    .replaces-count = replaces { $count }
-    .copies-count = copies { $count }
-    .keeps-count = keeps { $count } of yours
-    .panel-changed = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }, yours has { $mine }
-    .panel-reordered = the same number of commands as yours, not the same ones
-    .yours-is = { $theirs }, yours is { $mine }
-    .command-other = another label, tooltip or picture than yours
-    .imported = Imported: { $summary }
-    .nothing-imported = Nothing was imported.
 
 parcel-cmd =
     .parcel-parcel = Parcel

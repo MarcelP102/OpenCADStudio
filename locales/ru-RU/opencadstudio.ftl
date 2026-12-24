@@ -2446,7 +2446,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Использование: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: Зарегистрировано для открытия файлов .dwg/.dxf/.bak.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Использование: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Использование: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0 и 1 — параметры COLORTHEME. Введите имя темы (например DARK, LIGHT, DRACULA) или используйте COLORTHEME.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: неизвестный параметр. Используйте VPORTS 2H / 2V / 4 / SINGLE.
     .syncpviewports-select-two-or-more-viewports-the-first-is-the-master = SYNCPVIEWPORTS: выберите не менее двух видовых экранов (первый — основной).
@@ -5884,7 +5883,6 @@ view =
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: неизвестная тема __ocs_fmt_0__. Тип COLORSCHEME LIST для опций.
     .cuiexport-cannot-write-path-e = CUIEXPORT: не может писать __ocs_fmt_0__: __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: написал __ocs_fmt_0__ ярлык(ы) на "__ocs_fmt_1__".
-    .cuiimport-shortcuts-file-to-load = CUIIMPORT  Shortcuts файл для загрузки:
     .cuiimport-cannot-read-path-e = CUIIMPORT: не может читать "__ocs_fmt_0__": __ocs_fmt_1__
     .shortcut-lists-xlsx-csv-txt = Shortcut lists (*.xlsx, *.csv, *.txt)
     .shortcuts-imported-count-shortcut-s-skipped-skipped-line-s-apply-to-keep-them = Shortcuts: imported __ocs_fmt_0__ shortcut(s), skipped __ocs_fmt_1__ line(s). Apply to keep them.
@@ -10205,8 +10203,6 @@ ribbon-customize =
     .import = Импорт…
     .exported = Панели экспортированы в { $path }
     .export-failed = Ошибка экспорта: { $error }
-    .imported = Импортировано панелей: { $count }
-    .import-failed = Ошибка импорта, панели не изменены: { $error }
     .customize = Настройка
     .new = Создать
     .preview = Просмотр
@@ -12673,6 +12669,21 @@ cui =
     .exported = Ваши настройки сохранены в { $path }.
     .export-nothing = У вас нет собственных настроек для экспорта.
     .export-missing-picture = Изображение { $name } не найдено, поэтому его нет в файле.
+    .import = Импорт…
+    .import-title = Импорт настроек
+    .import-intro = Отметьте, что скопировать в ваши настройки. Команды, меню, панели инструментов и панели, которые использует отмеченный элемент, копируются вместе с ним.
+    .import-new = Новое
+    .import-same = Уже есть
+    .import-differs = Отличается от вашего
+    .import-clash = Если отмеченный элемент отличается от вашего:
+    .import-replace = Заменить мой
+    .import-keep = Оставить оба
+    .import-partials = Создано с частичными файлами, которые здесь не загружены: { $groups }.
+    .import-none = В этом файле нечего импортировать.
+    .import-do = Импорт
+    .import-done = Импортировано из { $path }. Нажмите «Применить» или «ОК», чтобы сохранить.
+    .import-lost-pictures = Не удалось сохранить изображения из файла: { $count }.
+    .import-aliases-left = Пропущенные псевдонимы, в OCS нет такой команды: { $aliases }.
     .files-partial = Частичные файлы
     .manage-changes = Управление изменениями
     .manage-tip = Управление вашими адаптациями
@@ -12838,11 +12849,6 @@ cui =
     .pick-toolbar = Выберите слева панель или её элемент.
     .bad-title = Имя может содержать буквы, цифры, -, _ и пробелы.
     .alias-taken = Другая панель уже использует этот псевдоним.
-    .ws-import-title = Импорт рабочих пространств
-    .ws-import-hint = Отметьте рабочие пространства для копирования. Меню, панели инструментов, вкладки ленты и команды, которые они используют и которых нет в этом файле, будут перенесены вместе с ними.
-    .ws-import-clash = Отмеченное рабочее пространство имеет имя уже существующего:
-    .ws-import-keep = Оставить оба (копия получит новое имя)
-    .ws-import-replace = Заменить существующее
     .ws-prop-qat = Панель быстрого доступа
     .ws-order = Порядок и разделители
     .ws-in-list = Показано в списке
@@ -13053,8 +13059,6 @@ cui =
     .page-menus-hint = Меню в строке меню.
     .page-shortcut-menus-hint = Меню, открываемые правым щелчком, для чертежа и для каждого вида объектов.
     .show-file = Показать расположение файла
-    .import-workspaces = Импорт рабочих пространств…
-    .workspaces-imported = Импортировано рабочих пространств: { $count } из { $path }.
     .unload-group = Выгрузить { $group }
     .manage-title = Управление адаптациями
     .manage-intro = Ваши изменения перечислены ниже. Отмеченные сохраняются; неотмеченные вернутся к прежнему виду при нажатии OK.
@@ -13260,73 +13264,6 @@ traverse =
     .no-solution-found-arc-length-too-long = No solution found: arc length too long
     .no-solution-found-arc-length-too-short = No solution found: arc length too short
     .first-point-number = First point number
-
-cui-transfer =
-    .export-title = Export customizations
-    .import-title = Import customizations
-    .export-lead = Choose what goes into the file. Panels take the commands they use along.
-    .panels = Ribbon panels
-    .commands = My commands
-    .shortcuts = Keyboard shortcuts
-    .aliases = Command aliases
-    .shortcuts-hint = Only the keys you changed
-    .aliases-hint = Only your own aliases
-    .of = { $on } of { $all }
-    .used-by = used by { $panel }
-    .new = New
-    .same = Already have
-    .replaces = Replaces yours
-    .keeps = Keeps yours
-    .copy = Added as a copy
-    .pictures = Include command pictures
-    .pictures-hint = SVG/PNG files are stored inside the export.
-    .lisp-note = LISP files a command loads are not in the file: copy them yourself.
-    .conflict = When a name already exists
-    .conflict-hint = Applies to every item marked as changed.
-    .replace-mine = Replace mine
-    .keep-mine = Keep mine
-    .keep-both = Keep both (rename)
-    .other-file = Other file…
-    .cancel = Cancel
-    .export = Export…
-    .import = Import
-    .close = Close
-    .no-file-name = Picked file
-    .count-panels = { $count ->
-        [one] { $count } panel
-       *[other] { $count } panels
-    }
-    .count-commands = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }
-    .count-shortcuts = { $count ->
-        [one] { $count } shortcut
-       *[other] { $count } shortcuts
-    }
-    .count-aliases = { $count ->
-        [one] { $count } alias
-       *[other] { $count } aliases
-    }
-    .count-pictures = { $count ->
-        [one] { $count } picture
-       *[other] { $count } pictures
-    }
-    .nothing = Nothing chosen
-    .nothing-to-import = Nothing to import
-    .adds = Adds { $count }
-    .replaces-count = replaces { $count }
-    .copies-count = copies { $count }
-    .keeps-count = keeps { $count } of yours
-    .panel-changed = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }, yours has { $mine }
-    .panel-reordered = the same number of commands as yours, not the same ones
-    .yours-is = { $theirs }, yours is { $mine }
-    .command-other = another label, tooltip or picture than yours
-    .imported = Imported: { $summary }
-    .nothing-imported = Nothing was imported.
 
 parcel-cmd =
     .parcel-parcel = Parcel

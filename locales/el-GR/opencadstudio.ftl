@@ -2443,7 +2443,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Χρήση: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: Καταχωρίστηκε για άνοιγμα αρχείων .dwg/.dxf/.bak.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Χρήση: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Χρήση: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: τα 0 και 1 είναι επιλογές COLORTHEME. Εισαγάγετε θέμα (π.χ. DARK, LIGHT, DRACULA) ή χρησιμοποιήστε COLORTHEME.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: άγνωστη επιλογή. Χρησιμοποιήστε VPORTS 2H / 2V / 4 / SINGLE.
     .syncpviewports-select-two-or-more-viewports-the-first-is-the-master = SYNCPVIEWPORTS: επιλέξτε τουλάχιστον δύο θύρες προβολής (η πρώτη είναι η κύρια).
@@ -5875,7 +5874,6 @@ view =
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: άγνωστο θέμα '__ocs_fmt_0__'. Πληκτρολογήστε COLORSCHEME LIST για τις επιλογές.
     .cuiexport-cannot-write-path-e = CUIEXPORT: δεν είναι δυνατή η εγγραφή του "__ocs_fmt_0__": __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: γράφτηκαν __ocs_fmt_0__ συντόμευση(εις) στο "__ocs_fmt_1__".
-    .cuiimport-shortcuts-file-to-load = CUIIMPORT  αρχείο συντομεύσεων προς φόρτωση:
     .cuiimport-cannot-read-path-e = CUIIMPORT: δεν είναι δυνατή η ανάγνωση του "__ocs_fmt_0__": __ocs_fmt_1__
     .shortcut-lists-xlsx-csv-txt = Shortcut lists (*.xlsx, *.csv, *.txt)
     .shortcuts-imported-count-shortcut-s-skipped-skipped-line-s-apply-to-keep-them = Shortcuts: imported __ocs_fmt_0__ shortcut(s), skipped __ocs_fmt_1__ line(s). Apply to keep them.
@@ -10200,8 +10198,6 @@ ribbon-customize =
     .import = Εισαγωγή…
     .exported = Οι ομάδες εξήχθησαν στο { $path }
     .export-failed = Η εξαγωγή απέτυχε: { $error }
-    .imported = Ομάδες που εισήχθησαν: { $count }
-    .import-failed = Η εισαγωγή απέτυχε, οι ομάδες δεν άλλαξαν: { $error }
     .customize = Προσαρμογή
     .new = Νέα
     .preview = Προεπισκόπηση
@@ -12668,6 +12664,21 @@ cui =
     .exported = Οι προσαρμογές σας αποθηκεύτηκαν στο { $path }.
     .export-nothing = Δεν έχετε δικές σας προσαρμογές για εξαγωγή.
     .export-missing-picture = Η εικόνα { $name } λείπει, οπότε δεν είναι στο αρχείο.
+    .import = Εισαγωγή…
+    .import-title = Εισαγωγή προσαρμογών
+    .import-intro = Επιλέξτε τι θα αντιγραφεί στις δικές σας προσαρμογές. Οι εντολές, τα μενού, οι γραμμές εργαλείων και οι πίνακες που χρησιμοποιεί ένα επιλεγμένο στοιχείο έρχονται μαζί.
+    .import-new = Νέο
+    .import-same = Υπάρχει ήδη
+    .import-differs = Διαφέρει από το δικό σας
+    .import-clash = Όταν ένα επιλεγμένο στοιχείο διαφέρει από το δικό σας:
+    .import-replace = Αντικατάσταση του δικού μου
+    .import-keep = Διατήρηση και των δύο
+    .import-partials = Δημιουργήθηκε με μερικά αρχεία που δεν έχουν φορτωθεί εδώ: { $groups }.
+    .import-none = Αυτό το αρχείο δεν έχει τίποτα για εισαγωγή.
+    .import-do = Εισαγωγή
+    .import-done = Έγινε εισαγωγή από { $path }. Πατήστε Εφαρμογή ή OK για να διατηρηθεί.
+    .import-lost-pictures = Δεν ήταν δυνατή η διατήρηση { $count } εικόνων του αρχείου.
+    .import-aliases-left = Ψευδώνυμα που παραλείφθηκαν, το OCS δεν έχει τέτοια εντολή: { $aliases }.
     .files-partial = Μερικά αρχεία
     .manage-changes = Διαχείριση αλλαγών
     .manage-tip = Διαχείριση των προσαρμογών σας
@@ -12833,11 +12844,6 @@ cui =
     .pick-toolbar = Επιλέξτε αριστερά μια γραμμή ή ένα στοιχείο της.
     .bad-title = Ένα όνομα μπορεί να έχει γράμματα, ψηφία, -, _ και κενά.
     .alias-taken = Άλλη γραμμή έχει ήδη αυτό το ψευδώνυμο.
-    .ws-import-title = Εισαγωγή χώρων εργασίας
-    .ws-import-hint = Επιλέξτε τους χώρους εργασίας προς αντιγραφή. Τα μενού, οι γραμμές εργαλείων, οι καρτέλες κορδέλας και οι εντολές που χρησιμοποιούν και λείπουν από αυτό το αρχείο αντιγράφονται μαζί.
-    .ws-import-clash = Ένας επιλεγμένος χώρος εργασίας έχει το όνομα ενός που υπάρχει ήδη:
-    .ws-import-keep = Διατήρηση και των δύο (το αντίγραφο παίρνει νέο όνομα)
-    .ws-import-replace = Αντικατάσταση του υπάρχοντος
     .ws-prop-qat = Γραμμή εργαλείων γρήγορης πρόσβασης
     .ws-order = Σειρά και διαχωριστικά
     .ws-in-list = Εμφανίζεται στη λίστα
@@ -13048,8 +13054,6 @@ cui =
     .page-menus-hint = Τα μενού της γραμμής μενού.
     .page-shortcut-menus-hint = Τα μενού που ανοίγουν με δεξί κλικ, για το σχέδιο και για κάθε είδος αντικειμένου.
     .show-file = Εμφάνιση θέσης αρχείου
-    .import-workspaces = Εισαγωγή χώρων εργασίας…
-    .workspaces-imported = Εισήχθησαν { $count } χώροι εργασίας από { $path }.
     .unload-group = Εκφόρτωση { $group }
     .manage-title = Διαχείριση προσαρμογών
     .manage-intro = Οι αλλαγές σας εμφανίζονται παρακάτω. Διατηρήστε τις επιλεγμένες· οι μη επιλεγμένες επανέρχονται όταν πατήσετε OK.
@@ -13255,73 +13259,6 @@ traverse =
     .no-solution-found-arc-length-too-long = No solution found: arc length too long
     .no-solution-found-arc-length-too-short = No solution found: arc length too short
     .first-point-number = First point number
-
-cui-transfer =
-    .export-title = Export customizations
-    .import-title = Import customizations
-    .export-lead = Choose what goes into the file. Panels take the commands they use along.
-    .panels = Ribbon panels
-    .commands = My commands
-    .shortcuts = Keyboard shortcuts
-    .aliases = Command aliases
-    .shortcuts-hint = Only the keys you changed
-    .aliases-hint = Only your own aliases
-    .of = { $on } of { $all }
-    .used-by = used by { $panel }
-    .new = New
-    .same = Already have
-    .replaces = Replaces yours
-    .keeps = Keeps yours
-    .copy = Added as a copy
-    .pictures = Include command pictures
-    .pictures-hint = SVG/PNG files are stored inside the export.
-    .lisp-note = LISP files a command loads are not in the file: copy them yourself.
-    .conflict = When a name already exists
-    .conflict-hint = Applies to every item marked as changed.
-    .replace-mine = Replace mine
-    .keep-mine = Keep mine
-    .keep-both = Keep both (rename)
-    .other-file = Other file…
-    .cancel = Cancel
-    .export = Export…
-    .import = Import
-    .close = Close
-    .no-file-name = Picked file
-    .count-panels = { $count ->
-        [one] { $count } panel
-       *[other] { $count } panels
-    }
-    .count-commands = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }
-    .count-shortcuts = { $count ->
-        [one] { $count } shortcut
-       *[other] { $count } shortcuts
-    }
-    .count-aliases = { $count ->
-        [one] { $count } alias
-       *[other] { $count } aliases
-    }
-    .count-pictures = { $count ->
-        [one] { $count } picture
-       *[other] { $count } pictures
-    }
-    .nothing = Nothing chosen
-    .nothing-to-import = Nothing to import
-    .adds = Adds { $count }
-    .replaces-count = replaces { $count }
-    .copies-count = copies { $count }
-    .keeps-count = keeps { $count } of yours
-    .panel-changed = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }, yours has { $mine }
-    .panel-reordered = the same number of commands as yours, not the same ones
-    .yours-is = { $theirs }, yours is { $mine }
-    .command-other = another label, tooltip or picture than yours
-    .imported = Imported: { $summary }
-    .nothing-imported = Nothing was imported.
 
 parcel-cmd =
     .parcel-parcel = Parcel

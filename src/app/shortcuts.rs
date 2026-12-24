@@ -548,6 +548,30 @@ impl OpenCADStudio {
         self.persist_settings_if_changed();
     }
 
+    /// Put imported `keys` in effect: one with an empty command is taken
+    /// out.
+    pub(in crate::app) fn take_in_keys(
+        &mut self,
+        keys: &std::collections::BTreeMap<String, String>,
+    ) {
+        if keys.is_empty() {
+            return;
+        }
+        let bindings = &mut self.shortcut_editor.shortcut_bindings;
+        let before = bindings.clone();
+        for (key, command) in keys {
+            let (key, command) = (normalize_key(key), command.trim().to_uppercase());
+            if command.is_empty() {
+                bindings.remove(&key);
+            } else if !key.is_empty() {
+                bindings.insert(key, command);
+            }
+        }
+        self.keys_into_cui(&before);
+        self.refresh_cui_bindings();
+        self.persist_settings_if_changed();
+    }
+
     /// Take the keys the customization file gives its commands into the
     /// key table: in place of those it gave before, except where a key of
     /// the settings is bound to something else.
@@ -667,8 +691,27 @@ impl OpenCADStudio {
             .as_mut()
             .and_then(|state| state.draft.as_mut())
         {
+            // Only the commands whose keys changed: the working copy may
+            // have keys of its own, not yet applied.
+            let old = &self.cui.user().accelerators;
+            let keys = |list: &[crate::ui::cui::Accelerator], id: &str| -> Vec<_> {
+                let of = |a: &&crate::ui::cui::Accelerator| a.command.eq_ignore_ascii_case(id);
+                list.iter().filter(of).cloned().collect()
+            };
+            let mut changed: Vec<String> = old
+                .iter()
+                .chain(&accelerators)
+                .map(|a| a.command.to_ascii_lowercase())
+                .filter(|id| keys(old, id) != keys(&accelerators, id))
+                .collect();
+            changed.sort();
+            changed.dedup();
             let mut user = draft.cui.user().clone();
-            user.accelerators = accelerators.clone();
+            for id in &changed {
+                user.accelerators
+                    .retain(|a| !a.command.eq_ignore_ascii_case(id));
+                user.accelerators.extend(keys(&accelerators, id));
+            }
             draft.cui.set_user(user);
         }
         let mut user = self.cui.user().clone();

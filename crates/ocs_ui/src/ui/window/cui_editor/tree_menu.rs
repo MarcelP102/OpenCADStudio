@@ -402,7 +402,7 @@ pub(super) fn icon_of(key: &str) -> Option<&'static [u8]> {
         "load-partial" => art::FOLDER,
         "new-partial" => art::FILE,
         "export" => art::UPLOAD,
-        "import-workspaces" => art::DOWNLOAD,
+        "import" => art::DOWNLOAD,
         "show-file" => art::EXTERNAL,
         "edit-panel" => art::EDIT,
         "add-panel" | "insert-panel" => art::PANELS,

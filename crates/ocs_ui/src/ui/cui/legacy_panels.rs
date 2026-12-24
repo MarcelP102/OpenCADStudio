@@ -3,33 +3,100 @@
 //! tab. They move into the user's customization file once, and an exported
 //! panels file (`.json`) can still be read by CUIIMPORT.
 
+use std::collections::BTreeMap;
+
+use super::command::{id_for, CommandDef};
 use super::edit_ribbon as er;
+use super::import::Incoming;
+use super::merge::Cui;
 use super::ribbon::{ButtonStyle, PanelItem, PanelRow, MY_TOOLS};
-use super::CuiFile;
+use super::share::Shared;
+use super::{main_cui, CuiFile, Image};
 use crate::ui::ribbon::CustomPanel;
+use crate::ui::user_commands::UserCommand;
 
 /// Marker of an exported panels file.
 const FILE_MARK: &str = "opencad-ribbon-panels";
-const FILE_VERSION: u32 = 1;
+const FILE_VERSION: u32 = 3;
 
+/// Version 2 added the commands and their pictures (file name, and bytes in
+/// base64), version 3 the keyboard shortcuts and the command aliases.
 #[derive(serde::Deserialize)]
 struct PanelsFile {
     format: String,
     version: u32,
     panels: Vec<CustomPanel>,
+    #[serde(default)]
+    commands: Vec<UserCommand>,
+    #[serde(default)]
+    icons: BTreeMap<String, String>,
+    #[serde(default)]
+    shortcuts: BTreeMap<String, String>,
+    #[serde(default)]
+    aliases: BTreeMap<String, String>,
 }
 
-/// The panels in an exported panels file's text; anything else is an
-/// error.
-pub fn panels_from_str(text: &str) -> Result<Vec<CustomPanel>, String> {
-    let file: PanelsFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    if file.format != FILE_MARK {
-        return Err(format!("not a panels file: format \"{}\"", file.format));
+/// What an exported panels file's text holds, to import; anything else is
+/// an error.
+pub fn incoming_from_str(text: &str) -> Result<Incoming, String> {
+    use base64::Engine as _;
+    let old: PanelsFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    if old.format != FILE_MARK {
+        return Err(format!("not a panels file: format \"{}\"", old.format));
     }
-    if file.version == 0 || file.version > FILE_VERSION {
-        return Err(format!("unsupported panels file version {}", file.version));
+    if old.version == 0 || old.version > FILE_VERSION {
+        return Err(format!("unsupported panels file version {}", old.version));
     }
-    Ok(file.panels)
+    let table = |rows: BTreeMap<String, String>, name: fn(&str) -> String| {
+        rows.into_iter()
+            .map(|(key, command)| (name(&key), command.trim().to_uppercase()))
+            .filter(|(key, command)| !key.is_empty() && !command.is_empty())
+            .collect()
+    };
+    let shared = Shared {
+        aliases: table(old.aliases, |alias| alias.trim().to_uppercase()),
+        keys: table(old.shortcuts, crate::ui::window::shortcuts::normalize_key),
+        pictures: old
+            .icons
+            .into_iter()
+            .filter_map(|(name, text)| {
+                let bytes = base64::engine::general_purpose::STANDARD.decode(text.trim());
+                Some((name, bytes.ok()?))
+            })
+            .collect(),
+        ..Shared::default()
+    };
+    let mut file = CuiFile::default();
+    add_commands(&mut file, main_cui(), &old.commands);
+    let below = Cui::new(main_cui().clone(), Vec::new(), file.clone());
+    add_to_my_tools(&mut file, below.resolved(), &old.panels);
+    Ok(Incoming::of(file, shared, false))
+}
+
+/// Put `commands`, the user's as they were kept before the customization
+/// file held them, into the user's file.
+pub fn add_commands(user: &mut CuiFile, resolved: &CuiFile, commands: &[UserCommand]) {
+    for command in commands {
+        let id = id_for(&command.name, |id| {
+            resolved.command(id).is_some() || user.command(id).is_some()
+        });
+        // Each entry ends with `;`, Enter: an empty one is Enter alone.
+        let macro_: String = crate::ui::user_commands::sequence_rows(&command.sequence)
+            .iter()
+            .map(|row| format!("{row};"))
+            .collect();
+        let picture = command.icon.clone().map(Image::File);
+        user.commands.push(CommandDef {
+            id,
+            name: command.title().to_string(),
+            macro_,
+            help: command.tooltip.clone(),
+            small: picture.clone(),
+            large: picture,
+            group: String::new(),
+            cli: command.name.trim().to_ascii_uppercase(),
+        });
+    }
 }
 
 /// Put `panels` into the user's file as panels on the My Tools tab, each
@@ -95,7 +162,6 @@ pub fn add_to_my_tools(user: &mut CuiFile, resolved: &CuiFile, panels: &[CustomP
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::cui::merge::Cui;
 
     fn panel(title: &str, commands: &[&str]) -> CustomPanel {
         CustomPanel {
@@ -145,9 +211,53 @@ mod tests {
         // Was `only_a_panels_file_is_read`.
         {
             let text = r#"{"format":"opencad-ribbon-panels","version":1,"panels":[{"title":"A","commands":["LINE"]}]}"#;
-            assert_eq!(panels_from_str(text).map(|p| p.len()), Ok(1));
-            assert!(panels_from_str(r#"{"format":"other","version":1,"panels":[]}"#).is_err());
-            assert!(panels_from_str("not json").is_err());
+            let old = incoming_from_str(text).expect("version 1");
+            assert_eq!(old.file.ribbon_panels.len(), 1);
+            assert!(incoming_from_str(r#"{"format":"other","version":1,"panels":[]}"#).is_err());
+            assert!(incoming_from_str("not json").is_err());
         }
+    }
+
+    /// A version 3 file brings its panel, the command on it, the key and the
+    /// alias, beside the panels already on My Tools.
+    #[test]
+    fn a_version_3_file_brings_panels_commands_keys_and_aliases() {
+        use crate::ui::cui::import::{Clash, Item, Mine};
+        let text = r#"{"format":"opencad-ribbon-panels","version":3,
+            "panels":[{"title":"Theirs","commands":["MYBOX"]}],
+            "commands":[{"name":"MYBOX","label":"My box","tooltip":"","sequence":"RECTANG\n0,0"}],
+            "shortcuts":{"ctrl+alt+b":"mybox"},"aliases":{"mb":"mybox"}}"#;
+        let old = incoming_from_str(text).expect("version 3");
+        assert_eq!(old.shared.keys["CTRL+ALT+B"], "MYBOX");
+        assert_eq!(old.shared.aliases["MB"], "MYBOX");
+
+        let mut cui = Cui::new(main_cui().clone(), Vec::new(), CuiFile::default());
+        let mut user = CuiFile::default();
+        add_to_my_tools(&mut user, cui.resolved(), &[panel("Mine", &["LINE"])]);
+        cui.set_user(user);
+        let ticked = old
+            .entries(&Mine {
+                user: cui.user(),
+                resolved: cui.resolved(),
+                aliases: &BTreeMap::new(),
+                keys: &BTreeMap::new(),
+            })
+            .into_iter()
+            .map(|e| e.item)
+            .collect::<std::collections::BTreeSet<Item>>();
+        assert!(ticked.contains(&Item::Shortcuts) && ticked.contains(&Item::Aliases));
+        let mut user = cui.user().clone();
+        old.apply(&mut user, cui.resolved(), &ticked, Clash::KeepBoth);
+        cui.set_user(user);
+        let now = cui.resolved();
+        let tab = now.ribbon_tab(MY_TOOLS).expect("My Tools");
+        let titles: Vec<&str> = tab
+            .panels
+            .iter()
+            .filter_map(|p| now.ribbon_panel(p))
+            .map(|p| p.title.as_str())
+            .collect();
+        assert_eq!(titles, ["Mine", "Theirs"]);
+        assert!(now.commands.iter().any(|c| c.cli == "MYBOX"));
     }
 }

@@ -41,14 +41,14 @@ WALL,   *MLINE
 
 <img src="images/icons/user_interface.svg" width="24" alt=""> `CUI` opens **Customize User Interface**. Its **Command List** holds each command once, with its name, macro, help and images: the toolbars, menus and your ribbon panels refer to it, so a change to a command shows everywhere it is used. On its **Ribbon** tab you build ribbon **panels** of your own, with rows, sub-panels, buttons in five styles, flyouts, lists and a slideout, see them in **Panel Preview**, and put them on **My Tools** or on tabs of your own. Workspaces choose which of your tabs show. Right-click a ribbon button and choose **Add to My Tools** to add its command to your panels. A command of your own can have a **Command name** to type it by, and a picture of your own; its macro (`^C^C_LINE;\;\;;`) types its entries one by one and waits at each `\` for your input.
 
-Customization files (`.cui`) use the layout the established DWG programs share, so partial files written for them, `.cuix` files too, load with [`CUILOAD`](CUILOAD-Command), and the commands are filed in the same command groups. The window's **File** menu loads or starts a partial file or imports workspaces, and **Manage your customizations…** lists every change you made, to keep or put back.
+Customization files (`.cui`) use the layout the established DWG programs share, so partial files written for them, `.cuix` files too, load with [`CUILOAD`](CUILOAD-Command), and the commands are filed in the same command groups. The window's **File** menu loads or starts a partial file, exports your customizations or imports from another file, and **Manage your customizations…** lists every change you made, to keep or put back.
 
 Elsewhere:
 
 - **Quick Access Toolbar**: the arrow at its end adds or removes commands.
 - **Right-click menus**: **Customize…** at the bottom of the right-click menu opens [`CUI`](CUI-Command) on that menu, under **Shortcut Menus**: the menus with nothing selected, with a selection, while a command runs, on a grip, the Object Snap menu (<kbd>Shift</kbd>+right-click) and one per kind of object, edited like the menu bar's menus.
 
-<img src="images/icons/cui_export.svg" width="24" alt=""> `CUIEXPORT` saves all your own customizations to a file, or your keyboard shortcuts alone to a `.txt` file, and <img src="images/icons/cui_import.svg" width="24" alt=""> `CUIIMPORT` loads the shortcuts, for example on another computer.
+<img src="images/icons/cui_export.svg" width="24" alt=""> `CUIEXPORT` saves all your own customizations to a file, or your keyboard shortcuts alone to a `.txt` file, and <img src="images/icons/cui_import.svg" width="24" alt=""> `CUIIMPORT` lets you pick what to bring in from such a file, for example on another computer.
 
 ## Support files
 

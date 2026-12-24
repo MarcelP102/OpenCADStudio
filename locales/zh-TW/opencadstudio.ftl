@@ -2441,7 +2441,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = 用法：PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1：已註冊為 .dwg/.dxf/.bak 檔案處理程式。
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = 用法：PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = 用法：CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME：0 和 1 是 COLORTHEME 選項。請輸入主題名稱（如 DARK、LIGHT、DRACULA）或使用 COLORTHEME。
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS：未知選項。請使用 VPORTS 2H / 2V / 4 / SINGLE。
     .syncpviewports-select-two-or-more-viewports-the-first-is-the-master = SYNCPVIEWPORTS：選取兩個或更多視埠（第一個為主視埠）。
@@ -5877,7 +5876,6 @@ view =
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME：未知的主題 「__ocs_fmt_0__」。輸入 COLORSCHEME LIST 檢視選項類型。
     .cuiexport-cannot-write-path-e = CUIEXPORT：無法寫入 「__ocs_fmt_0__」：__ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT：已寫出 __ocs_fmt_0__ 個快速鍵到 「__ocs_fmt_1__」。
-    .cuiimport-shortcuts-file-to-load = CUIIMPORT  要載入的快速鍵檔案：
     .cuiimport-cannot-read-path-e = CUIIMPORT：無法讀取 「__ocs_fmt_0__」：__ocs_fmt_1__
     .shortcut-lists-xlsx-csv-txt = 快速鍵清單（*.xlsx, *.csv, *.txt）
     .shortcuts-imported-count-shortcut-s-skipped-skipped-line-s-apply-to-keep-them = 捷徑：已匯入 __ocs_fmt_0__ 個捷徑，略過 __ocs_fmt_1__ 行。按「套用」以保留這些變更。
@@ -10246,8 +10244,6 @@ ribbon-customize =
     .import = 匯入…
     .exported = 面板已匯出至 { $path }
     .export-failed = 匯出失敗：{ $error }
-    .imported = 已匯入的面板：{ $count }
-    .import-failed = 匯入失敗，面板未變更：{ $error }
     .customize = 自訂
     .new = 新增
     .preview = 預覽
@@ -12712,6 +12708,21 @@ cui =
     .exported = 您的自訂已儲存到 { $path }。
     .export-nothing = 您沒有可匯出的自訂。
     .export-missing-picture = 圖片 { $name } 已不存在，因此不在檔案中。
+    .import = 匯入…
+    .import-title = 匯入自訂
+    .import-intro = 勾選要複製到您的自訂中的內容。勾選項目所用的指令、功能表、工具列和面板會一併複製。
+    .import-new = 新
+    .import-same = 已有
+    .import-differs = 與您的不同
+    .import-clash = 當勾選項目與您的不同時:
+    .import-replace = 取代我的
+    .import-keep = 兩者都保留
+    .import-partials = 製作時使用了此處未載入的局部檔案: { $groups }。
+    .import-none = 此檔案中沒有可匯入的內容。
+    .import-do = 匯入
+    .import-done = 已從 { $path } 匯入。按「套用」或「確定」以保留。
+    .import-lost-pictures = 檔案中有 { $count } 張圖片無法保留。
+    .import-aliases-left = 已略過的別名，OCS 沒有該指令: { $aliases }。
     .files-partial = 部分檔案
     .manage-changes = 管理變更
     .manage-tip = 管理您的自訂
@@ -12877,11 +12888,6 @@ cui =
     .pick-toolbar = 在左側選擇一個工具列或其中的項目。
     .bad-title = 名稱可包含字母、數字、-、_ 和空格。
     .alias-taken = 另一個工具列已使用此別名。
-    .ws-import-title = 匯入工作區
-    .ws-import-hint = 勾選要複製的工作區。它們使用而此檔案缺少的功能表、工具列、功能區頁籤與指令會一併複製。
-    .ws-import-clash = 勾選的工作區與現有工作區同名:
-    .ws-import-keep = 兩者都保留 (複本取得新名稱)
-    .ws-import-replace = 取代現有的
     .ws-prop-qat = 快速存取工具列
     .ws-order = 順序與分隔符號
     .ws-in-list = 顯示在清單中
@@ -13092,8 +13098,6 @@ cui =
     .page-menus-hint = 功能表列中的功能表。
     .page-shortcut-menus-hint = 按一下右鍵開啟的功能表,用於圖面及每種物件。
     .show-file = 顯示檔案位置
-    .import-workspaces = 匯入工作區…
-    .workspaces-imported = 已從 { $path } 匯入 { $count } 個工作區。
     .unload-group = 卸載 { $group }
     .manage-title = 管理自訂
     .manage-intro = 您的變更列於下方。保留勾選的項目;按下「確定」後,未勾選的項目會還原。
@@ -13299,73 +13303,6 @@ traverse =
     .no-solution-found-arc-length-too-long = 找不到解答：弧長太長
     .no-solution-found-arc-length-too-short = 找不到解答：弧長太短
     .first-point-number = 第一個點號
-
-cui-transfer =
-    .export-title = 匯出自訂設定
-    .import-title = 匯入自訂設定
-    .export-lead = 選擇要納入檔案的項目。面板會隨附其使用的指令。
-    .panels = 功能區面板
-    .commands = 我的指令
-    .shortcuts = 快捷鍵
-    .aliases = 指令別名
-    .shortcuts-hint = 僅包含您變更過的按鍵
-    .aliases-hint = 僅包含您自己的別名
-    .of = { $on } / { $all }
-    .used-by = 由 { $panel } 使用
-    .new = 新增
-    .same = 已有相同項目
-    .replaces = 取代您的項目
-    .keeps = 保留您的項目
-    .copy = 以複本新增
-    .pictures = 包含指令圖片
-    .pictures-hint = SVG/PNG 檔案會儲存在匯出檔案內。
-    .lisp-note = 指令載入的 LISP 檔案不會包含在檔案中：請自行複製。
-    .conflict = 當名稱已存在時
-    .conflict-hint = 套用至所有標記為已變更的項目。
-    .replace-mine = 取代我的
-    .keep-mine = 保留我的
-    .keep-both = 兩者皆保留（重新命名）
-    .other-file = 其他檔案…
-    .cancel = 取消
-    .export = 匯出…
-    .import = 匯入
-    .close = 關閉
-    .no-file-name = 所選檔案
-    .count-panels = { $count ->
-        [one] { $count } 個面板
-       *[other] { $count } 個面板
-    }
-    .count-commands = { $count ->
-        [one] { $count } 個指令
-       *[other] { $count } 個指令
-    }
-    .count-shortcuts = { $count ->
-        [one] { $count } 組快捷鍵
-       *[other] { $count } 組快捷鍵
-    }
-    .count-aliases = { $count ->
-        [one] { $count } 個別名
-       *[other] { $count } 個別名
-    }
-    .count-pictures = { $count ->
-        [one] { $count } 張圖片
-       *[other] { $count } 張圖片
-    }
-    .nothing = 未選取任何項目
-    .nothing-to-import = 沒有可匯入的項目
-    .adds = 新增 { $count }
-    .replaces-count = 取代 { $count }
-    .copies-count = 複製 { $count }
-    .keeps-count = 保留您的 { $count }
-    .panel-changed = { $count ->
-        [one] { $count } 個指令
-       *[other] { $count } 個指令
-    }，您的有 { $mine }
-    .panel-reordered = 與您的指令數量相同，但指令不完全相同
-    .yours-is = { $theirs }，您的是 { $mine }
-    .command-other = 與您的標籤、工具提示或圖片不同
-    .imported = 已匯入：{ $summary }
-    .nothing-imported = 未匯入任何項目。
 
 parcel-cmd =
     .parcel-parcel = 宗地

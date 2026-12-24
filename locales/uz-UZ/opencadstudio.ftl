@@ -2442,7 +2442,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Foydalaniş: PDMODE [qiymat]  (0=nuqta 1=yöq 2=+ 3=x 4=çertik; +32 aylana, +64 kvadrat)
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC qiymati 1 qilib belgilandi — .dwg/.dxf/.bak fayllarini oçuvçi dastur sifatida röyxatdan ötkazildi
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Foydalaniş: PDSIZE [qiymat]  (>0 mutlaq ölçam, <0 köriniş oynasining foizi, 0 standart)
-    .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Foydalaniş: CUIIMPORT <yöl> — klaviatura yorliqlarini fayldan yuklaş.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0 va 1 — COLORTHEME variantlari. Mavzu nomini kiriting (mas., DARK, LIGHT, DRACULA) yoki COLORTHEME dan foydalaning.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: noma’lum variant. VPORTS 2H | 2V | 4 | SINGLE dan foydalaning
     .syncpviewports-select-two-or-more-viewports-the-first-is-the-master = SYNCPVIEWPORTS: kamida ikkita köriniş oynasini tanlang (birinçisi asosiy böladi).
@@ -5876,7 +5875,6 @@ view =
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: noma’lum mavzu '__ocs_fmt_0__'. Variantlar uçun COLORSCHEME LIST ni yozing.
     .cuiexport-cannot-write-path-e = CUIEXPORT: "__ocs_fmt_0__" ga yozib bölmadi: __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: __ocs_fmt_0__ ta yorliq "__ocs_fmt_1__" ga yozildi.
-    .cuiimport-shortcuts-file-to-load = CUIIMPORT  yuklanadigan yorliqlar fayli:
     .cuiimport-cannot-read-path-e = CUIIMPORT: "__ocs_fmt_0__" ni öqib bölmadi: __ocs_fmt_1__
     .shortcut-lists-xlsx-csv-txt = Yorliqlar röyxati (*.xlsx, *.csv, *.txt)
     .shortcuts-imported-count-shortcut-s-skipped-skipped-line-s-apply-to-keep-them = Yorliqlar: __ocs_fmt_0__ ta yorliq import qilindi, __ocs_fmt_1__ ta satr ötkazib yuborildi. Ularni saqlab qoliş uçun «Qöllaş»ni bosing.
@@ -10199,8 +10197,6 @@ ribbon-customize =
     .import = Import…
     .exported = Panellar { $path } ga eksport qilindi
     .export-failed = Eksport muvaffaqiyatsiz: { $error }
-    .imported = Import qilingan panellar: { $count }
-    .import-failed = Import muvaffaqiyatsiz, panellar o'zgarmadi: { $error }
     .customize = Sozlash
     .new = Yangi
     .preview = Ko‘rib chiqish
@@ -12667,6 +12663,21 @@ cui =
     .exported = Moslashtirishlaringiz { $path } fayliga saqlandi.
     .export-nothing = Eksport qilish uchun o‘z moslashtirishlaringiz yo‘q.
     .export-missing-picture = { $name } rasmi topilmadi, shuning uchun u faylda yo‘q.
+    .import = Import qilish…
+    .import-title = Moslashtirishlarni import qilish
+    .import-intro = O‘z moslashtirishlaringizga nusxalanadiganlarni belgilang. Belgilangan element ishlatadigan buyruqlar, menyular, asboblar panellari va panellar ham birga keladi.
+    .import-new = Yangi
+    .import-same = Allaqachon bor
+    .import-differs = Siznikidan farq qiladi
+    .import-clash = Belgilangan element siznikidan farq qilsa:
+    .import-replace = Menikini almashtirish
+    .import-keep = Ikkalasini saqlash
+    .import-partials = Bu yerda yuklanmagan qisman fayllar bilan tuzilgan: { $groups }.
+    .import-none = Bu faylda import qilinadigan narsa yo‘q.
+    .import-do = Import qilish
+    .import-done = { $path } faylidan import qilindi. Saqlash uchun Qo‘llash yoki OK ni bosing.
+    .import-lost-pictures = Fayldagi { $count } ta rasmni saqlab bo‘lmadi.
+    .import-aliases-left = Qoldirilgan taxalluslar, OCS’da bunday buyruq yo‘q: { $aliases }.
     .files-partial = Qisman fayllar
     .manage-changes = Özgarişlarni boşqariş
     .manage-tip = Moslaştirişlaringizni boşqariş
@@ -12832,11 +12843,6 @@ cui =
     .pick-toolbar = Chap tomondan panel yoki uning bandini tanlang.
     .bad-title = Nomda harflar, raqamlar, -, _ va bo'shliqlar bo'lishi mumkin.
     .alias-taken = Boshqa panelda bu taxallus allaqachon bor.
-    .ws-import-title = Ish maydonlarini import qiliş
-    .ws-import-hint = Nusxalanadigan ish maydonlarini belgilang. Ular işlatadigan va bu faylda yöq menyular, asboblar panellari, lenta varaqalari va buyruqlar ular bilan birga ötadi.
-    .ws-import-clash = Belgilangan ish maydoni allaqaçon mavjud bölgan nomga ega:
-    .ws-import-keep = Ikkalasini saqlaş (nusxa yangi nom oladi)
-    .ws-import-replace = Mavjudini almaştiriş
     .ws-prop-qat = Tezkor kiriş paneli
     .ws-order = Tartib va ajratkiçlar
     .ws-in-list = Röyxatda körsatiladi
@@ -13047,8 +13053,6 @@ cui =
     .page-menus-hint = Menyu satridagi menyular.
     .page-shortcut-menus-hint = Öng tugma bilan oçiladigan menyular: çizma uçun va har bir obyekt turi uçun.
     .show-file = Fayl joylaşuvini körsatiş
-    .import-workspaces = Ish maydonlarini import qiliş…
-    .workspaces-imported = { $path } dan { $count } ta ish maydoni import qilindi.
     .unload-group = { $group } ni xotiradan çiqariş
     .manage-title = Moslaştirişlarni boşqariş
     .manage-intro = Özgarişlaringiz quyida keltirilgan. Belgilanganlarini saqlang; belgisizlari OK tugmasini bosganingizda avvalgi holiga qaytadi.
@@ -13254,73 +13258,6 @@ traverse =
     .no-solution-found-arc-length-too-long = Yeçim topilmadi: yoy uzunligi juda uzun
     .no-solution-found-arc-length-too-short = Yeçim topilmadi: yoy uzunligi juda qisqa
     .first-point-number = Birinçi nuqta raqami
-
-cui-transfer =
-    .export-title = Moslamalarni eksport qiliş
-    .import-title = Moslamalarni import qiliş
-    .export-lead = Faylga nimalar kiritilişini tanlang. Panellar özlarida işlatiladigan buyruqlarni ham birga oladi.
-    .panels = Lenta panellari
-    .commands = Mening buyruqlarim
-    .shortcuts = Klaviatura tezkor tugmalari
-    .aliases = Buyruq taxalluslari
-    .shortcuts-hint = Faqat siz özgartirgan tugmalar
-    .aliases-hint = Faqat öz taxalluslaringiz
-    .of = { $all } tadan { $on } tasi
-    .used-by = { $panel } tomonidan işlatiladi
-    .new = Yangi
-    .same = Allaqaçon mavjud
-    .replaces = Siznikini almaştiradi
-    .keeps = Siznikini saqlab qoladi
-    .copy = Nusxa sifatida qöşildi
-    .pictures = Buyruq rasmlarini kiritiş
-    .pictures-hint = SVG/PNG fayllari eksport içida saqlanadi.
-    .lisp-note = Buyruq yuklaydigan LISP fayllari fayl içida emas: ularni özingiz nusxalang.
-    .conflict = Nom allaqaçon mavjud bölganda
-    .conflict-hint = Özgargan deb belgilangan har bir elementga tatbiq etiladi.
-    .replace-mine = Menikini almaştiriş
-    .keep-mine = Menikini saqlab qoliş
-    .keep-both = Ikkalasini ham saqlaş (qayta nomlaş)
-    .other-file = Boşqa fayl…
-    .cancel = Bekor qiliş
-    .export = Eksport…
-    .import = Import
-    .close = Yopiş
-    .no-file-name = Tanlangan fayl
-    .count-panels = { $count ->
-        [one] { $count } ta panel
-       *[other] { $count } ta panel
-    }
-    .count-commands = { $count ->
-        [one] { $count } ta buyruq
-       *[other] { $count } ta buyruq
-    }
-    .count-shortcuts = { $count ->
-        [one] { $count } ta tezkor tugma
-       *[other] { $count } ta tezkor tugma
-    }
-    .count-aliases = { $count ->
-        [one] { $count } ta taxallus
-       *[other] { $count } ta taxallus
-    }
-    .count-pictures = { $count ->
-        [one] { $count } ta rasm
-       *[other] { $count } ta rasm
-    }
-    .nothing = Heç narsa tanlanmadi
-    .nothing-to-import = Import qiliş uçun heç narsa yöq
-    .adds = { $count } tasini qöşadi
-    .replaces-count = { $count } tasini almaştiradi
-    .copies-count = { $count } tasidan nusxa oladi
-    .keeps-count = siznikidan { $count } tasini saqlab qoladi
-    .panel-changed = { $count ->
-        [one] { $count } ta buyruq
-       *[other] { $count } ta buyruq
-    }, yours has { $mine }
-    .panel-reordered = siznikidek buyruqlar soni bir xil, lekin bir xil emas
-    .yours-is = { $theirs }, sizniki esa { $mine }
-    .command-other = siznikidan boşqa yorliq, maslahat yoki rasm
-    .imported = Import qilindi: { $summary }
-    .nothing-imported = Heç narsa import qilinmadi.
 
 parcel-cmd =
     .parcel-parcel = Uçastka

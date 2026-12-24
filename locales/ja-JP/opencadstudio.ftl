@@ -2429,7 +2429,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = 使用法: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: .dwg/.dxf/.bakファイルを開くアプリとして登録しました。
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = 使用法: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = 使用法: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0と1はCOLORTHEMEのオプションです。テーマ名（DARK, LIGHT, DRACULAなど）を入力するか、COLORTHEMEを使用してください。
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: 不明なオプションです。VPORTS 2H / 2V / 4 / SINGLEを使用してください。
     .syncpviewports-select-two-or-more-viewports-the-first-is-the-master = SYNCPVIEWPORTS: 2つ以上のビューポートを選択してください（最初がマスターです）。
@@ -5867,7 +5866,6 @@ view =
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: 不明なテーマ '__ocs_fmt_0__'。選択肢は COLORSCHEME LIST で確認できます。
     .cuiexport-cannot-write-path-e = CUIEXPORT: "__ocs_fmt_0__" に書き込めません: __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: __ocs_fmt_0__ 個のショートカットを "__ocs_fmt_1__" に保存しました。
-    .cuiimport-shortcuts-file-to-load = CUIIMPORT  読み込むショートカットファイル:
     .cuiimport-cannot-read-path-e = CUIIMPORT: "__ocs_fmt_0__" を読み込めません: __ocs_fmt_1__
     .shortcut-lists-xlsx-csv-txt = Shortcut lists (*.xlsx, *.csv, *.txt)
     .shortcuts-imported-count-shortcut-s-skipped-skipped-line-s-apply-to-keep-them = Shortcuts: imported __ocs_fmt_0__ shortcut(s), skipped __ocs_fmt_1__ line(s). Apply to keep them.
@@ -10175,8 +10173,6 @@ ribbon-customize =
     .import = インポート…
     .exported = パネルを { $path } にエクスポートしました
     .export-failed = エクスポートに失敗しました: { $error }
-    .imported = インポートしたパネル: { $count }
-    .import-failed = インポートに失敗しました (パネルは変更されません): { $error }
     .customize = カスタマイズ
     .new = 新規
     .preview = プレビュー
@@ -12643,6 +12639,21 @@ cui =
     .exported = カスタマイズを { $path } に保存しました。
     .export-nothing = エクスポートする独自のカスタマイズはありません。
     .export-missing-picture = 画像 { $name } が見つからないため、ファイルに含まれていません。
+    .import = インポート…
+    .import-title = カスタマイズのインポート
+    .import-intro = 自分のカスタマイズにコピーするものにチェックを入れてください。チェックした項目が使うコマンド、メニュー、ツールバー、パネルも一緒にコピーされます。
+    .import-new = 新規
+    .import-same = 既にあります
+    .import-differs = 自分のものと異なります
+    .import-clash = チェックした項目が自分のものと異なる場合:
+    .import-replace = 自分のものを置き換える
+    .import-keep = 両方を残す
+    .import-partials = ここに読み込まれていない部分ファイルを使って作成されています: { $groups }。
+    .import-none = このファイルにはインポートするものがありません。
+    .import-do = インポート
+    .import-done = { $path } からインポートしました。残すには［適用］または［OK］を押してください。
+    .import-lost-pictures = ファイル内の画像 { $count } 個を保存できませんでした。
+    .import-aliases-left = 除外したエイリアス（OCS にないコマンド）: { $aliases }。
     .files-partial = 部分ファイル
     .manage-changes = 変更を管理
     .manage-tip = カスタマイズを管理
@@ -12808,11 +12819,6 @@ cui =
     .pick-toolbar = 左側でツールバーまたはその項目を選んでください。
     .bad-title = 名前には文字、数字、-、_、スペースを使えます。
     .alias-taken = 別のツールバーがこのエイリアスを使っています。
-    .ws-import-title = ワークスペースを読み込み
-    .ws-import-hint = コピーするワークスペースをチェックします。使用しているメニュー、ツールバー、リボン タブ、コマンドのうち、このファイルにないものも一緒にコピーされます。
-    .ws-import-clash = チェックしたワークスペースに、既存のものと同じ名前があります:
-    .ws-import-keep = 両方保持 (コピーに新しい名前を付ける)
-    .ws-import-replace = 既存のものを置換
     .ws-prop-qat = クイック アクセス ツールバー
     .ws-order = 順序と区切り
     .ws-in-list = 一覧に表示
@@ -13023,8 +13029,6 @@ cui =
     .page-menus-hint = メニュー バーのメニュー。
     .page-shortcut-menus-hint = 右クリックで開くメニュー。図面用と各オブジェクトの種類用があります。
     .show-file = ファイルの場所を表示
-    .import-workspaces = ワークスペースを読み込み…
-    .workspaces-imported = { $path } から { $count } 個のワークスペースを読み込みました。
     .unload-group = { $group } をアンロード
     .manage-title = カスタマイズを管理
     .manage-intro = 変更内容は以下のとおりです。チェックした項目は保持され、チェックを外した項目は OK を押すと元に戻ります。
@@ -13230,73 +13234,6 @@ traverse =
     .no-solution-found-arc-length-too-long = No solution found: arc length too long
     .no-solution-found-arc-length-too-short = No solution found: arc length too short
     .first-point-number = First point number
-
-cui-transfer =
-    .export-title = Export customizations
-    .import-title = Import customizations
-    .export-lead = Choose what goes into the file. Panels take the commands they use along.
-    .panels = Ribbon panels
-    .commands = My commands
-    .shortcuts = Keyboard shortcuts
-    .aliases = Command aliases
-    .shortcuts-hint = Only the keys you changed
-    .aliases-hint = Only your own aliases
-    .of = { $on } of { $all }
-    .used-by = used by { $panel }
-    .new = New
-    .same = Already have
-    .replaces = Replaces yours
-    .keeps = Keeps yours
-    .copy = Added as a copy
-    .pictures = Include command pictures
-    .pictures-hint = SVG/PNG files are stored inside the export.
-    .lisp-note = LISP files a command loads are not in the file: copy them yourself.
-    .conflict = When a name already exists
-    .conflict-hint = Applies to every item marked as changed.
-    .replace-mine = Replace mine
-    .keep-mine = Keep mine
-    .keep-both = Keep both (rename)
-    .other-file = Other file…
-    .cancel = Cancel
-    .export = Export…
-    .import = Import
-    .close = Close
-    .no-file-name = Picked file
-    .count-panels = { $count ->
-        [one] { $count } panel
-       *[other] { $count } panels
-    }
-    .count-commands = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }
-    .count-shortcuts = { $count ->
-        [one] { $count } shortcut
-       *[other] { $count } shortcuts
-    }
-    .count-aliases = { $count ->
-        [one] { $count } alias
-       *[other] { $count } aliases
-    }
-    .count-pictures = { $count ->
-        [one] { $count } picture
-       *[other] { $count } pictures
-    }
-    .nothing = Nothing chosen
-    .nothing-to-import = Nothing to import
-    .adds = Adds { $count }
-    .replaces-count = replaces { $count }
-    .copies-count = copies { $count }
-    .keeps-count = keeps { $count } of yours
-    .panel-changed = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }, yours has { $mine }
-    .panel-reordered = the same number of commands as yours, not the same ones
-    .yours-is = { $theirs }, yours is { $mine }
-    .command-other = another label, tooltip or picture than yours
-    .imported = Imported: { $summary }
-    .nothing-imported = Nothing was imported.
 
 parcel-cmd =
     .parcel-parcel = Parcel

@@ -9,7 +9,7 @@ use super::edit_workspace::edit_list;
 use super::ids::{self, IdKind};
 use super::merge::{put, same_key, Cui};
 use super::rename::{menu_ids, renamed, Renames};
-use super::ribbon::ContextRule;
+use super::ribbon::{ContextRule, MY_TOOLS};
 use super::share::{self, Shared};
 use super::{command, main_cui, xml, CuiFile, Menu, ToolbarItem, WsListEntry, WsRef};
 
@@ -41,7 +41,7 @@ pub enum Clash {
     KeepBoth,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub item: Item,
     pub title: String,
@@ -61,7 +61,7 @@ pub struct Mine<'a> {
 }
 
 /// A customization file read to import from.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Incoming {
     /// Its commands and elements (whole tools taken into the command list).
     pub file: CuiFile,
@@ -89,6 +89,10 @@ impl Incoming {
     pub fn new(mut file: CuiFile) -> Incoming {
         let shared = share::unpack(&mut file);
         let exported = shared.is_some();
+        Incoming::of(file, shared.unwrap_or_default(), exported)
+    }
+
+    pub(super) fn of(file: CuiFile, shared: Shared, exported: bool) -> Incoming {
         let cui = Cui::new(main_cui().clone(), Vec::new(), file);
         let mut found: Vec<(Part, String, Kind)> = Vec::new();
         for change in changes::changes(&cui) {
@@ -123,7 +127,7 @@ impl Incoming {
         }
         Incoming {
             file,
-            shared: shared.unwrap_or_default(),
+            shared,
             exported,
             found,
         }
@@ -230,7 +234,7 @@ impl Incoming {
 
     /// Copy the `ticked` parts into `user` (`resolved`: what is in effect
     /// with it), and what they use that is missing here. The settings' keys
-    /// and the aliases are the caller's ([`take_over`]).
+    /// and the aliases are the caller's ([`coming`]).
     pub fn apply(
         &self,
         user: &mut CuiFile,
@@ -278,7 +282,15 @@ impl Incoming {
         for panel in file.ribbon_panels {
             put(&mut user.ribbon_panels, panel, |p| &p.alias);
         }
-        for tab in file.ribbon_tabs {
+        for mut tab in file.ribbon_tabs {
+            // My Tools takes both files' panels: there is one.
+            if clash == Clash::KeepBoth && tab.alias.eq_ignore_ascii_case(MY_TOOLS) {
+                let mine = resolved.ribbon_tab(MY_TOOLS);
+                let mut panels = mine.map(|t| t.panels.clone()).unwrap_or_default();
+                panels.retain(|p| !tab.panels.iter().any(|t| t.eq_ignore_ascii_case(p)));
+                panels.append(&mut tab.panels);
+                tab.panels = panels;
+            }
             put(&mut user.ribbon_tabs, tab, |t| &t.alias);
         }
         for toolbox in file.toolboxes {
@@ -338,6 +350,7 @@ impl Incoming {
                 State::New if picked || !here(&part, resolved, known) => false,
                 State::Differs if clash == Clash::KeepBoth && can_copy(&part) => true,
                 State::Differs if clash == Clash::Replace && picked => false,
+                State::Differs if picked && is_my_tools(&part) => false,
                 _ => continue,
             };
             let uses = self.uses(&one);
@@ -550,25 +563,18 @@ impl Incoming {
     }
 }
 
-/// Bring `theirs` (the keys or aliases of [`Shared`]) into `table`: an
-/// empty command takes one out. With [`Clash::KeepBoth`] the ones in `own`,
-/// the user's own, stay.
-pub fn take_over(
-    table: &mut BTreeMap<String, String>,
-    own: &BTreeMap<String, String>,
+/// Those of `theirs` (the keys or aliases of [`Shared`]) that come in: with
+/// [`Clash::KeepBoth`] the ones in `own`, the user's own, stay as they are.
+pub fn coming(
     theirs: &BTreeMap<String, String>,
+    own: &BTreeMap<String, String>,
     clash: Clash,
-) {
-    for (name, command) in theirs {
-        if clash == Clash::KeepBoth && own.contains_key(name) {
-            continue;
-        }
-        if command.is_empty() {
-            table.remove(name);
-        } else {
-            table.insert(name.clone(), command.clone());
-        }
-    }
+) -> BTreeMap<String, String> {
+    theirs
+        .iter()
+        .filter(|(name, _)| clash == Clash::Replace || !own.contains_key(*name))
+        .map(|(name, command)| (name.clone(), command.clone()))
+        .collect()
 }
 
 /// What comes in.
@@ -746,12 +752,18 @@ fn here(part: &Part, resolved: &CuiFile, known: &Known) -> bool {
     }
 }
 
+/// The My Tools tab: another file's panels join the user's on it.
+fn is_my_tools(part: &Part) -> bool {
+    matches!(part, Part::RibbonTab(alias) if alias.eq_ignore_ascii_case(MY_TOOLS))
+}
+
 /// Whether a second one of `part` can stand beside the user's own.
 fn can_copy(part: &Part) -> bool {
-    !matches!(
-        part,
-        Part::Qat | Part::TabRule(_) | Part::Toolbox(_) | Part::SwitchList
-    )
+    !is_my_tools(part)
+        && !matches!(
+            part,
+            Part::Qat | Part::TabRule(_) | Part::Toolbox(_) | Part::SwitchList
+        )
 }
 
 fn by_id<'f>(file: &'f CuiFile, id: &str) -> Option<&'f super::Workspace> {

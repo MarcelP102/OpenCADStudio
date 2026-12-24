@@ -2447,7 +2447,6 @@ common =
     .usage-pdmode-value-0-dot-1-none-2-3-x-4-tick-32-circle-64-square = Použití: PDMODE [{ common.value }] (0={ common.dot } 1={ common.none-title-case } 2=+ 3=x 4={ common.tick }; +32 { common.circle }, +64 { common.square })
     .fileassoc-set-to-1-registered-as-a-dwg-dxf-bak-handler = FILEASSOC=1: Zaregistrováno pro otevírání souborů .dwg/.dxf/.bak.
     .usage-pdsize-value-0-absolute-size-0-percent-of-viewport-0-default = Použití: PDSIZE [{ common.value }] (>0 { common.absolute } · { common.size }, <0 % · { common.viewport }, 0 { common.default-title-case })
-    .usage-cuiimport-path-load-keyboard-shortcuts-from-a-file = Použití: CUIIMPORT <{ common.path }> — { common.load }: { common.shortcuts } ← { common.files }.
     .colorscheme-0-and-1-are-colortheme-options-enter-a-theme-name-e-g-dark-light-dra = COLORSCHEME: 0 a 1 jsou volby COLORTHEME. Zadejte název motivu (např. DARK, LIGHT, DRACULA) nebo použijte COLORTHEME.
     .vports-unknown-option-use-vports-2h-2v-4-single = VPORTS: neznámá volba. Použijte VPORTS 2H / 2V / 4 / SINGLE.
     .syncpviewports-select-two-or-more-viewports-the-first-is-the-master = SYNCPVIEWPORTS: vyberte alespoň dva výřezy (první je hlavní).
@@ -5885,7 +5884,6 @@ view =
     .colorscheme-unknown-theme-type-colorscheme-lis = COLORSCHEME: neznámý motiv „__ocs_fmt_0__“. Seznam možností zobrazíte příkazem COLORSCHEME LIST.
     .cuiexport-cannot-write-path-e = CUIEXPORT: nelze zapsat „__ocs_fmt_0__“: __ocs_fmt_1__
     .cuiexport-wrote-count-shortcut-s-to-path = CUIEXPORT: do „__ocs_fmt_1__“ zapsáno klávesových zkratek: __ocs_fmt_0__.
-    .cuiimport-shortcuts-file-to-load = CUIIMPORT  Soubor klávesových zkratek k načtení:
     .cuiimport-cannot-read-path-e = CUIIMPORT: nelze přečíst „__ocs_fmt_0__“: __ocs_fmt_1__
     .shortcut-lists-xlsx-csv-txt = Shortcut lists (*.xlsx, *.csv, *.txt)
     .shortcuts-imported-count-shortcut-s-skipped-skipped-line-s-apply-to-keep-them = Shortcuts: imported __ocs_fmt_0__ shortcut(s), skipped __ocs_fmt_1__ line(s). Apply to keep them.
@@ -10207,8 +10205,6 @@ ribbon-customize =
     .import = Importovat…
     .exported = Panely exportovány do { $path }
     .export-failed = Export se nezdařil: { $error }
-    .imported = Importované panely: { $count }
-    .import-failed = Import se nezdařil, panely beze změny: { $error }
     .customize = Přizpůsobit
     .new = Nový
     .preview = Náhled
@@ -12675,6 +12671,21 @@ cui =
     .exported = Vaše přizpůsobení jsou uložena v { $path }.
     .export-nothing = Nemáte žádná vlastní přizpůsobení k exportu.
     .export-missing-picture = Obrázek { $name } chybí, proto v souboru není.
+    .import = Importovat…
+    .import-title = Importovat přizpůsobení
+    .import-intro = Zaškrtněte, co se má zkopírovat do vašich přizpůsobení. Příkazy, nabídky, panely nástrojů a panely, které zaškrtnutá položka používá, se přidají také.
+    .import-new = Nové
+    .import-same = Již máte
+    .import-differs = Liší se od vašeho
+    .import-clash = Když se zaškrtnutá položka liší od vaší:
+    .import-replace = Nahradit moje
+    .import-keep = Ponechat obojí
+    .import-partials = Vytvořeno s částečnými soubory, které zde nejsou načteny: { $groups }.
+    .import-none = Tento soubor neobsahuje nic k importu.
+    .import-do = Importovat
+    .import-done = Importováno z { $path }. Stiskněte Použít nebo OK, aby se zachovalo.
+    .import-lost-pictures = Počet obrázků, které se nepodařilo zachovat: { $count }.
+    .import-aliases-left = Vynechané aliasy, OCS takový příkaz nemá: { $aliases }.
     .files-partial = Dílčí soubory
     .manage-changes = Spravovat změny
     .manage-tip = Spravovat vaše přizpůsobení
@@ -12840,11 +12851,6 @@ cui =
     .pick-toolbar = Vyberte vlevo panel nebo jeho položku.
     .bad-title = Název smí obsahovat písmena, číslice, -, _ a mezery.
     .alias-taken = Jiný panel už tento alias má.
-    .ws-import-title = Importovat pracovní prostory
-    .ws-import-hint = Zaškrtněte pracovní prostory ke zkopírování. Nabídky, panely nástrojů, karty pásu karet a příkazy, které používají a které v tomto souboru chybí, se přenesou s nimi.
-    .ws-import-clash = Zaškrtnutý pracovní prostor má název již existujícího:
-    .ws-import-keep = Zachovat oba (kopie dostane nový název)
-    .ws-import-replace = Nahradit existující
     .ws-prop-qat = Panel nástrojů Rychlý přístup
     .ws-order = Pořadí a oddělovače
     .ws-in-list = Zobrazen v seznamu
@@ -13055,8 +13061,6 @@ cui =
     .page-menus-hint = Nabídky na panelu nabídek.
     .page-shortcut-menus-hint = Nabídky, které se otevírají pravým kliknutím, pro výkres a pro každý druh objektu.
     .show-file = Zobrazit umístění souboru
-    .import-workspaces = Importovat pracovní prostory…
-    .workspaces-imported = Importováno pracovních prostorů: { $count } z { $path }.
     .unload-group = Uvolnit { $group }
     .manage-title = Spravovat přizpůsobení
     .manage-intro = Vaše změny jsou uvedeny níže. Zaškrtnuté ponechte; nezaškrtnuté se po stisknutí OK vrátí do původního stavu.
@@ -13262,73 +13266,6 @@ traverse =
     .no-solution-found-arc-length-too-long = No solution found: arc length too long
     .no-solution-found-arc-length-too-short = No solution found: arc length too short
     .first-point-number = First point number
-
-cui-transfer =
-    .export-title = Export customizations
-    .import-title = Import customizations
-    .export-lead = Choose what goes into the file. Panels take the commands they use along.
-    .panels = Ribbon panels
-    .commands = My commands
-    .shortcuts = Keyboard shortcuts
-    .aliases = Command aliases
-    .shortcuts-hint = Only the keys you changed
-    .aliases-hint = Only your own aliases
-    .of = { $on } of { $all }
-    .used-by = used by { $panel }
-    .new = New
-    .same = Already have
-    .replaces = Replaces yours
-    .keeps = Keeps yours
-    .copy = Added as a copy
-    .pictures = Include command pictures
-    .pictures-hint = SVG/PNG files are stored inside the export.
-    .lisp-note = LISP files a command loads are not in the file: copy them yourself.
-    .conflict = When a name already exists
-    .conflict-hint = Applies to every item marked as changed.
-    .replace-mine = Replace mine
-    .keep-mine = Keep mine
-    .keep-both = Keep both (rename)
-    .other-file = Other file…
-    .cancel = Cancel
-    .export = Export…
-    .import = Import
-    .close = Close
-    .no-file-name = Picked file
-    .count-panels = { $count ->
-        [one] { $count } panel
-       *[other] { $count } panels
-    }
-    .count-commands = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }
-    .count-shortcuts = { $count ->
-        [one] { $count } shortcut
-       *[other] { $count } shortcuts
-    }
-    .count-aliases = { $count ->
-        [one] { $count } alias
-       *[other] { $count } aliases
-    }
-    .count-pictures = { $count ->
-        [one] { $count } picture
-       *[other] { $count } pictures
-    }
-    .nothing = Nothing chosen
-    .nothing-to-import = Nothing to import
-    .adds = Adds { $count }
-    .replaces-count = replaces { $count }
-    .copies-count = copies { $count }
-    .keeps-count = keeps { $count } of yours
-    .panel-changed = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }, yours has { $mine }
-    .panel-reordered = the same number of commands as yours, not the same ones
-    .yours-is = { $theirs }, yours is { $mine }
-    .command-other = another label, tooltip or picture than yours
-    .imported = Imported: { $summary }
-    .nothing-imported = Nothing was imported.
 
 parcel-cmd =
     .parcel-parcel = Parcel
