@@ -1,6 +1,6 @@
 //! The customization over automation: the `cui` read gives the files as
-//! customization XML; the `cui_set` and `cui_main` actions put a file in
-//! place of the user's or the main one. Everything the Customize window
+//! customization XML; the `cui_set` action puts a file in place of the
+//! user's. Everything the Customize window
 //! edits is in those files, so a client can read, change and write it all.
 
 use serde_json::{json, Value};
@@ -29,7 +29,6 @@ impl OpenCADStudio {
         let mut out = json!({
             "ok": true,
             "user": xml(self.cui.user()),
-            "main_replaced": self.cui.main_replaced(),
             "partials": partials,
             "workspace": self.workspace_name(),
             "workspaces": workspaces,
@@ -52,20 +51,6 @@ impl OpenCADStudio {
         let file = crate::ui::cui::xml::read(text)
             .map_err(|error| failure("invalid_value", format!("{error:?}")))?;
         self.set_user_cui(file);
-        Ok(())
-    }
-
-    /// `cui_main`: `value`, a customization file's XML, in place of the
-    /// main file; none or empty puts the one that comes with OCS back.
-    pub(super) fn control_cui_main(&mut self, req: &Value) -> Result<(), Value> {
-        let text = req.get("value").and_then(Value::as_str).unwrap_or("");
-        if text.trim().is_empty() {
-            self.set_main_cui(None);
-            return Ok(());
-        }
-        let file = crate::ui::cui::xml::read(text)
-            .map_err(|error| failure("invalid_value", format!("{error:?}")))?;
-        self.set_main_cui(Some(file));
         Ok(())
     }
 }
@@ -97,17 +82,5 @@ mod tests {
         let refused = app.control_cui_set(&json!({"value": "<not a file"}));
         assert_eq!(refused.unwrap_err()["code"], "invalid_value");
         let _ = crate::ui::cui::store::save_user(&Default::default());
-    }
-
-    /// The main file is replaced and put back.
-    #[test]
-    fn the_main_file_is_replaced_and_put_back() {
-        let _file = crate::app::update::customization_file_lock();
-        let mut app = OpenCADStudio::new_for_test();
-        let main = crate::ui::cui::xml::write(app.cui.main());
-        app.control_cui_main(&json!({"value": main})).unwrap();
-        assert!(app.cui.main_replaced());
-        app.control_cui_main(&json!({})).unwrap();
-        assert!(!app.cui.main_replaced());
     }
 }

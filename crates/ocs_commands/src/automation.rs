@@ -147,11 +147,9 @@ pub const ACTION_NAMES: &[&str] = &[
     // The open right-click menu's Customize row: the Customize window on
     // that menu.
     "context_menu_customize",
-    // The customization files (read them with the `cui` read): `value`, a
-    // file's XML, in place of the user's file; or of the main file, where
-    // an empty `value` puts the one that comes with OCS back.
+    // The user's customization file (read it with the `cui` read): `value`,
+    // a file's XML, in its place.
     "cui_set",
-    "cui_main",
     // Viewport pointer events: `x` and `y` in viewport pixels.
     "pointer_move",
     "pointer_press",

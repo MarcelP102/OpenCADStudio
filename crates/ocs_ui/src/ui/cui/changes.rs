@@ -22,8 +22,6 @@ pub enum Kind {
 /// An element a change is about.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Part {
-    /// A main file loaded in place of the one that comes with OCS.
-    MainFile,
     /// A loaded partial file, by its group.
     Partial(String),
     Workspace(String),
@@ -67,7 +65,7 @@ pub enum Category {
 impl Part {
     pub fn category(&self) -> Category {
         match self {
-            Part::MainFile | Part::Partial(_) => Category::Files,
+            Part::Partial(_) => Category::Files,
             Part::Workspace(_) | Part::SwitchList => Category::Workspaces,
             Part::Toolbar(_) => Category::Toolbars,
             Part::Menu(_) => Category::Menus,
@@ -150,19 +148,8 @@ pub fn changes(cui: &Cui) -> Vec<Change> {
     out
 }
 
-/// The main file put in place of the shipped one, and the loaded files.
+/// The loaded files.
 fn file_changes(cui: &Cui, out: &mut Vec<Change>) {
-    if cui.main_replaced() {
-        out.push(Change {
-            part: Part::MainFile,
-            heading: None,
-            children: Vec::new(),
-            title: group_title(cui.main()),
-            kind: Kind::Modified,
-            positional: false,
-            props: vec![prop("prop-name", None, group_title(cui.main()))],
-        });
-    }
     for partial in cui.partials() {
         out.push(Change {
             part: Part::Partial(partial.group.clone()),
@@ -805,7 +792,7 @@ pub fn revert(user: &mut CuiFile, below: &CuiFile, part: &Part) {
     let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
     match part {
         Part::Child(parent, id) => revert_child(user, below, parent, id),
-        Part::MainFile | Part::Partial(_) => {}
+        Part::Partial(_) => {}
         Part::Workspace(name) => user.workspaces.retain(|w| !same(&w.name, name)),
         // The files' order and separators again; what the user took out,
         // added or hid stays.
@@ -2065,14 +2052,6 @@ fn prop(name: &'static str, before: Option<String>, now: String) -> Prop {
         name: name.into(),
         before,
         now,
-    }
-}
-
-fn group_title(file: &CuiFile) -> String {
-    if file.group.trim().is_empty() {
-        "OCS".to_string()
-    } else {
-        file.group.clone()
     }
 }
 

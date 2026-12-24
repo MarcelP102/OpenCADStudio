@@ -791,13 +791,6 @@ pub enum Msg {
     List(Option<&'static str>),
     /// File ▸ Load partial customization file…
     LoadPartial,
-    /// File ▸ Save main customization file as… (export).
-    SaveMainAs,
-    /// File ▸ Load main customization file…: another file in place of the
-    /// one that comes with OCS.
-    LoadMain,
-    /// File ▸ Use the main file that comes with OCS again.
-    RestoreMain,
     /// File ▸ Import workspace(s)… from another customization file.
     ImportWorkspaces,
     /// An edit on the Ribbon tab.
@@ -873,9 +866,6 @@ pub struct Ctx<'a> {
     pub changes: Vec<crate::ui::cui::changes::Change>,
     /// The workspace in use.
     pub current_workspace: String,
-    /// The main file is one the user loaded, not the one that comes with
-    /// OCS: File offers the shipped one back.
-    pub main_replaced: bool,
     /// The working copy differs from what is in effect: Apply is lit.
     pub changed: bool,
     /// Whether the window is the active one (its footer is lit as its head).

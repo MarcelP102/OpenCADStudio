@@ -121,7 +121,7 @@ pub fn view_window<'a>(ctx: Ctx<'a>) -> Element<'a, Message> {
             }
             kit::menu::popup_at_look(items, at, state.area, msg(Msg::MenuClose), look)
         }
-        _ => files_menu(state, ctx.main_replaced).unwrap_or_else(none),
+        _ => files_menu(state).unwrap_or_else(none),
     };
     let preview = super::drag_preview(state).unwrap_or_else(none);
     // Reset all keys or aliases? over the window.
@@ -501,10 +501,9 @@ fn files_button<'a>(state: &super::State) -> Element<'a, Message> {
     kit::press_at(head, |inside, _| msg(Msg::FilesAt(inside)))
 }
 
-/// The Customization files menu: load the main file or save it as a
-/// copy, take the shipped one back, load or start a partial file, import
-/// workspaces, show the file in its folder.
-fn files_items(main_replaced: bool) -> Vec<kit::menu::Item> {
+/// The Customization files menu: the user's own file (import workspaces,
+/// show it in its folder), and loading or starting a partial file.
+fn files_items() -> Vec<kit::menu::Item> {
     use kit::menu::Item;
     let item = |key: &str, m: Msg| {
         let label = crate::i18n::loader().get_attr("cui", key);
@@ -515,26 +514,22 @@ fn files_items(main_replaced: bool) -> Vec<kit::menu::Item> {
         }
     };
     vec![
-        Item::Heading(crate::tr!("cui", "files-main")),
-        item("load-main", Msg::LoadMain),
-        item("save-main-as", Msg::SaveMainAs),
-        item("restore-main", Msg::RestoreMain).enabled(main_replaced),
+        Item::Heading(crate::tr!("cui", "files-mine")),
+        item("import-workspaces", Msg::ImportWorkspaces),
+        item("show-file", Msg::ShowFile),
         Item::Separator,
         Item::Heading(crate::tr!("cui", "files-partial")),
         item("load-partial", Msg::LoadPartial),
         item("new-partial", Msg::NewPartial),
-        Item::Separator,
-        item("import-workspaces", Msg::ImportWorkspaces),
-        item("show-file", Msg::ShowFile),
     ]
 }
 
 /// The open Customization files menu, above its button with the left
 /// edges in line.
-fn files_menu<'a>(state: &super::State, main_replaced: bool) -> Option<Element<'a, Message>> {
+fn files_menu<'a>(state: &super::State) -> Option<Element<'a, Message>> {
     let corner = state.files_at.filter(|_| state.list == Some(FILES))?;
     let look = kit::menu::Look::Window;
-    let items = files_items(main_replaced);
+    let items = files_items();
     let up = kit::menu::height_look(&items, look) + FILES_MENU_GAP;
     let at = iced::Point::new(corner.x, (corner.y - up).max(0.0));
     Some(kit::menu::popup_at_look(

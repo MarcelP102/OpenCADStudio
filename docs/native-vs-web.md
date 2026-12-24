@@ -80,8 +80,7 @@ The desktop keeps the user's customization (`user.cui`) and each loaded
 partial file in the settings folder. The web keeps the same XML text in the
 browser's local storage, so it stays for that browser only. `CUILOAD` without
 a path opens the browser picker and reads the picked file's bytes; a typed
-path cannot be read on the web. **Save main customization file as…** in the
-Customize window downloads the file. A partial file is limited to 1 MB on both.
+path cannot be read on the web. A partial file is limited to 1 MB on both.
 
 ### Windowing — web: single window, in-canvas modals
 The desktop uses `iced::daemon` and opens secondary OS windows for every

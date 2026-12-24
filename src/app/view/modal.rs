@@ -334,7 +334,6 @@ impl OpenCADStudio {
                 Vec::new()
             },
             current_workspace: self.workspace_name(),
-            main_replaced: cui.main_replaced(),
             changed: self.cui_draft_changed(),
             active: self.tool_active(super::super::ModalKind::Cui),
             ribbon: Some(&self.ribbon),

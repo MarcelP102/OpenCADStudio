@@ -621,20 +621,10 @@ impl OpenCADStudio {
                         crate::ui::cui::changes::Part::Partial(group) => {
                             tasks.push(self.update_cui_editor(Msg::UnloadPartial(group)));
                         }
-                        crate::ui::cui::changes::Part::MainFile => self.set_main_cui(None),
                         _ => {}
                     }
                 }
                 Task::batch(tasks)
-            }
-            // The main file that comes with OCS back, at once, in the
-            // working copy too.
-            Msg::RestoreMain => {
-                if let Some(state) = self.cui_editor.as_mut() {
-                    state.list = None;
-                }
-                self.set_main_cui(None);
-                Task::none()
             }
             // Unloaded in the working copy: Apply puts it in effect, Cancel
             // takes it back.
@@ -1644,22 +1634,6 @@ impl OpenCADStudio {
                 state.list = None;
                 return self.update(Message::MenuCommand("CUILOAD".to_string()));
             }
-            Msg::SaveMainAs => {
-                state.list = None;
-                // The main file in use: a loaded one, or the shipped one.
-                let text = if self.cui.main_replaced() {
-                    crate::ui::cui::xml::write(self.cui.main())
-                } else {
-                    crate::ui::cui::MAIN_CUI.to_string()
-                };
-                return save_main_as(text);
-            }
-            Msg::LoadMain => {
-                state.list = None;
-                return pick_cui(|path, file| {
-                    Message::Cui(crate::ui::cui::Msg::MainRead(path, file))
-                });
-            }
             Msg::ImportWorkspaces => {
                 state.list = None;
                 return pick_cui(|path, file| {
@@ -2031,8 +2005,8 @@ fn new_partial() -> Task<Message> {
     )
 }
 
-/// File ▸ Load main customization file… and Import workspace(s)…: a
-/// customization file picked and read, handed to `done` with its path.
+/// File ▸ Import workspace(s)…: a customization file picked and read,
+/// handed to `done` with its path.
 fn pick_cui(done: fn(String, Result<CuiFile, String>) -> Message) -> Task<Message> {
     let filter = crate::ui::cui::open_filter();
     Task::perform(
@@ -2052,31 +2026,6 @@ fn pick_cui(done: fn(String, Result<CuiFile, String>) -> Message) -> Task<Messag
             Some((path, file)) => done(path, file),
             None => Message::Noop,
         },
-    )
-}
-
-/// File ▸ Save main customization file as…: a copy of the main file in use
-/// (`text`), to start a partial file from.
-fn save_main_as(text: String) -> Task<Message> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        crate::sys::download_bytes("main.cui", text.as_bytes());
-        Task::none()
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    let filter = crate::ui::cui::save_filter();
-    #[cfg(not(target_arch = "wasm32"))]
-    Task::perform(
-        async move {
-            let handle = crate::sys::file_dialog()
-                .set_file_name("main.cui")
-                .add_filter(filter.as_str(), &["cui"])
-                .save_file()
-                .await?;
-            let path = crate::sys::handle_path(&handle);
-            std::fs::write(&path, text).ok()
-        },
-        |_| Message::Noop,
     )
 }
 

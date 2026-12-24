@@ -2444,10 +2444,6 @@ impl OpenCADStudio {
                 self.control_cui_set(req)?;
                 return Ok(Task::none());
             }
-            "cui_main" => {
-                self.control_cui_main(req)?;
-                return Ok(Task::none());
-            }
             "customize_toolbar" => {
                 let alias = string(req, "value")?.to_string();
                 if self.cui.resolved().toolbar(&alias).is_none() {

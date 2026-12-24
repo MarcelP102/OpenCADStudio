@@ -40,9 +40,6 @@ use crate::ui::ribbon::QatPosition;
 pub enum Msg {
     /// CUILOAD read a partial file: its path and what it held.
     Loaded(String, Result<CuiFile, String>),
-    /// File ▸ Load main customization file… read a file: its path and
-    /// what it held.
-    MainRead(String, Result<CuiFile, String>),
     /// File ▸ Import workspace(s)… read a file: its path and what it held.
     WorkspacesRead(String, Result<CuiFile, String>),
     /// Something in the Customize window.

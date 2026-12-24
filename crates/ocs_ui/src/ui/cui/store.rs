@@ -1,6 +1,5 @@
-//! Where the user's customization file, a main file the user loaded and the
-//! loaded partial files are kept: `cui/user.cui`, `cui/main.cui` and
-//! `cui/partials/` in the config folder on the
+//! Where the user's customization file and the loaded partial files are
+//! kept: `cui/user.cui` and `cui/partials/` in the config folder on the
 //! desktop, browser storage on the web. A partial file is kept as a copy,
 //! so it stays loaded when the original moves.
 
@@ -23,9 +22,8 @@ pub fn too_large() -> String {
     )
 }
 
-/// The user's file and the main file the user loaded.
+/// The user's file.
 const USER: &str = "user.cui";
-const MAIN: &str = "main.cui";
 
 /// What was read, and what could not be.
 pub struct Loaded {
@@ -61,24 +59,8 @@ pub fn load() -> Loaded {
             }
         }
     }
-    let mut cui = Cui::new(main_cui().clone(), partials, user);
-    // A main file the user loaded in place of the shipped one.
-    if let Some(text) = read_text(MAIN) {
-        match xml::read(&text) {
-            Ok(main) => cui.set_main(Some(main)),
-            Err(err) => {
-                keep_unread(MAIN, &text);
-                problems.push(format!("main.cui: {err}"));
-            }
-        }
-    }
+    let cui = Cui::new(main_cui().clone(), partials, user);
     Loaded { cui, problems }
-}
-
-/// Keep the main file the user loaded, or drop it (`None`): the one that
-/// comes with OCS is used again.
-pub fn save_main(main: Option<&CuiFile>) -> Result<(), String> {
-    write_text(MAIN, main.map(xml::write).as_deref())
 }
 
 /// Where the user's file is kept, as shown: its path on the desktop.

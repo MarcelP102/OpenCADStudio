@@ -30,19 +30,6 @@ impl OpenCADStudio {
                     (_, file) => self.finish_partial_load(&path, file),
                 }
             }
-            Msg::MainRead(path, file) => match file {
-                Ok(file) => {
-                    self.set_main_cui(Some(file));
-                    self.command_line
-                        .push_output(&crate::tr!("cui", "main-loaded", path = path));
-                }
-                Err(error) => self.command_line.push_error(&crate::tr!(
-                    "cui",
-                    "load-failed",
-                    path = path,
-                    error = error
-                )),
-            },
             Msg::WorkspacesRead(path, file) => match file {
                 Ok(file) => {
                     // The window asks which; without it, all come, kept
@@ -85,28 +72,6 @@ impl OpenCADStudio {
             },
         }
         Task::none()
-    }
-
-    /// Put `main` in place of the main customization file, or the one that
-    /// comes with OCS back (`None`): in effect, in the Customize window's
-    /// working copy, and kept for the next start.
-    pub(in crate::app) fn set_main_cui(&mut self, main: Option<crate::ui::cui::CuiFile>) {
-        if let Some(draft) = self
-            .cui_editor
-            .as_mut()
-            .and_then(|state| state.draft.as_mut())
-        {
-            draft.cui.set_main(main.clone());
-        }
-        let saved = crate::ui::cui::store::save_main(main.as_ref());
-        self.note_cui_save(saved);
-        let restored = main.is_none();
-        self.cui.set_main(main);
-        self.cui_changed();
-        if restored {
-            self.command_line
-                .push_output(&crate::tr!("cui", "main-restored"));
-        }
     }
 
     /// Put `user` in place of the user's customization file: in effect,
@@ -647,14 +612,10 @@ mod tests {
     /// The commands an older settings file kept move into the user's
     /// customization file once, typed by their names; the command line
     /// knows them from there.
-    /// File ▸ Load main customization file…: the file's toolbars take the
-    /// shipped ones' place, stay at the next start, and the shipped file
-    /// comes back on request. Import workspace(s)… adds a file's workspaces
-    /// to the user's.
+    /// Import workspace(s)… adds a file's workspaces to the user's.
     #[test]
-    fn a_loaded_main_file_takes_the_shipped_ones_place() {
+    fn a_files_workspaces_go_into_the_users() {
         use crate::ui::cui::{CuiFile, Msg};
-        use crate::ui::window::cui_editor::Msg as Editor;
         let _file = crate::app::update::customization_file_lock();
         let _ = crate::ui::cui::store::save_user(&Default::default());
         let text = "<CustSection><Header><WorkspaceRoot><Workspace UID=\"w\">\
@@ -664,35 +625,7 @@ mod tests {
                     <ToolbarButton><MenuItem><MacroRef MenuMacroID=\"line\"/></MenuItem></ToolbarButton>\
                     </Toolbar></ToolbarRoot></MenuRoot></MenuGroup></CustSection>";
         let other: CuiFile = crate::ui::cui::xml::read(text).expect("the file reads");
-        let mut app = OpenCADStudio::new_for_test();
-        let _ = app.update_cui(Msg::MainRead("other.cui".into(), Ok(other.clone())));
-        let aliases = |app: &OpenCADStudio| -> Vec<String> {
-            app.cui
-                .resolved()
-                .toolbars
-                .iter()
-                .map(|t| t.alias.clone())
-                .collect()
-        };
-        assert!(app.cui.main_replaced());
-        assert_eq!(aliases(&app), ["Mine"]);
-
-        // The next start reads it again.
-        let mut again = OpenCADStudio::new_for_test();
-        again.load_customization();
-        assert!(again.cui.main_replaced());
-        assert_eq!(aliases(&again), ["Mine"]);
-
-        // The shipped file back, also from the Customize window.
-        let _ = again.open_customize_at(crate::ui::window::cui_editor::Node::Toolbars);
-        let _ = again.update_cui_editor(Editor::RestoreMain);
-        assert!(!again.cui.main_replaced());
-        assert!(aliases(&again).len() > 1);
         let mut third = OpenCADStudio::new_for_test();
-        third.load_customization();
-        assert!(!third.cui.main_replaced());
-
-        // Its workspaces into the user's file.
         let _ = third.update_cui(Msg::WorkspacesRead("other.cui".into(), Ok(other)));
         assert!(third
             .cui
