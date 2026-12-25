@@ -94,7 +94,6 @@ pub const QAT_MENU_TITLE_SIZE: f32 = super::text::UI;
 /// shown by its name), and the gap between an icon and its ▾.
 pub const QAT_MENU_TITLE_PAD: [f32; 2] = [4.0, 12.0];
 pub const QAT_MENU_SEP_PAD: [f32; 2] = [3.0, 6.0];
-pub const QAT_MENU_CHECK: f32 = 10.0;
 pub const QAT_TEXT_SIZE: f32 = 11.0;
 pub const QAT_ARROW_GAP: f32 = 2.0;
 /// Gap between a ribbon control and its tooltip.

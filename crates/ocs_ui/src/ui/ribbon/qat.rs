@@ -11,7 +11,7 @@ use iced::widget::{button, container, row, text, Space};
 use iced::{Background, Element, Fill, Length, Theme};
 
 use super::layout::{QatBuiltin, QatItem};
-use super::ribbon_menu::{check_row, fit_width, MenuTarget, RightPress};
+use super::ribbon_menu::{check_row, fit_width, menu_on_right_press, MenuTarget};
 use super::widgets::{
     combo_btn_style, layer_combo_face, qat_split_part_style, quick_access_btn,
     render_history_control, split_outline, top_hist_btn_style, CENTER_LAYER_COMBO, DIM_LAYER_COMBO,
@@ -438,7 +438,7 @@ impl Ribbon {
         self.qat_item_views(&self.layout.qat, undo_count, redo_count)
             .into_iter()
             .enumerate()
-            .map(|(index, item)| RightPress::for_target(MenuTarget::Qat(index), item).into())
+            .map(|(index, item)| menu_on_right_press(MenuTarget::Qat(index), item))
             .collect()
     }
 
@@ -884,7 +884,7 @@ impl Ribbon {
         } else {
             bar.into()
         };
-        RightPress::for_target(MenuTarget::TabRow, bar).into()
+        menu_on_right_press(MenuTarget::TabRow, bar)
     }
 
     /// The command the face of the split item `id` runs: the one last

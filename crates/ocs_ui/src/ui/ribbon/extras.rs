@@ -28,7 +28,7 @@ mod tests {
         let draw = for_panel("draw/Draw").expect("Draw › Draw");
         assert_eq!(draw.key, "draw/Draw");
         assert_eq!(draw.title(), "Draw");
-        assert_eq!(draw.id, DRAW_ID);
+        assert_eq!(draw.id, "draw_extension");
         assert_eq!(
             for_panel("insert/Block Definition")
                 .expect("Insert › Block Definition")

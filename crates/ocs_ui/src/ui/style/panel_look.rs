@@ -275,9 +275,6 @@ pub fn well<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Element<'a, M> {
         .into()
 }
 
-/// Width of one command in the ribbon preview.
-pub const PREVIEW_ITEM_W: f32 = 68.0;
-
 /// The thin scroll bar every list in these windows uses.
 pub fn thin_bar() -> iced::widget::scrollable::Scrollbar {
     iced::widget::scrollable::Scrollbar::new()
@@ -299,39 +296,6 @@ pub fn scroll_style(
 ) -> iced::widget::scrollable::Style {
     let base = if is_dark() { Theme::Dark } else { Theme::Light };
     iced::widget::scrollable::default(&base, status)
-}
-
-/// Scrolling list inside a well; the bar gets its own lane so it never covers text.
-pub fn list_well<'a, M: 'a>(content: impl Into<Element<'a, M>>) -> Element<'a, M> {
-    well(
-        iced::widget::scrollable(container(content).padding(iced::Padding {
-            right: 12.0,
-            ..Default::default()
-        }))
-        .direction(iced::widget::scrollable::Direction::Vertical(thin_bar()))
-        .style(scroll_style)
-        .height(Length::Fill),
-    )
-}
-
-/// [`list_well`] whose scrolling can be driven from outside; it tells
-/// `on_scroll` where it is scrolled.
-pub fn list_well_id<'a, M: 'a>(
-    content: impl Into<Element<'a, M>>,
-    id: &'static str,
-    on_scroll: impl Fn(iced::widget::scrollable::Viewport) -> M + 'a,
-) -> Element<'a, M> {
-    well(
-        iced::widget::scrollable(container(content).padding(iced::Padding {
-            right: 12.0,
-            ..Default::default()
-        }))
-        .id(iced::widget::Id::new(id))
-        .on_scroll(on_scroll)
-        .direction(iced::widget::scrollable::Direction::Vertical(thin_bar()))
-        .style(scroll_style)
-        .height(Length::Fill),
-    )
 }
 
 pub fn label<'a, M: 'a>(s: impl IntoFragment<'a>) -> Element<'a, M> {
@@ -1252,133 +1216,6 @@ pub fn key_name(key: &str) -> String {
     }
 }
 
-/// Which slots of a preview `width` wide show `n` buttons from `offset`:
-/// (first, count, arrows). All fit: no arrows. Too many: a window of them
-/// between an arrow on each side.
-pub fn preview_window(n: usize, width: f32, offset: usize) -> (usize, usize, bool) {
-    let fits = |w: f32| (((w + PREVIEW_GAP) / (PREVIEW_ITEM_W + PREVIEW_GAP)).floor() as usize).max(1);
-    if n <= fits(width) {
-        return (0, n, false);
-    }
-    let count = fits(width - 2.0 * (PREVIEW_ARROW_W + PREVIEW_GAP)).min(n);
-    (offset.min(n - count), count, true)
-}
-
-/// Space between two preview slots.
-pub const PREVIEW_GAP: f32 = 4.0;
-/// Width of a preview arrow.
-pub const PREVIEW_ARROW_W: f32 = 26.0;
-
-/// The panel as the ribbon will show it: big buttons, title underneath.
-/// `labels` are the buttons' names; `picture(i)` builds button `i`'s
-/// picture (None = the image mark). One slot per button, labels wrap inside
-/// it and are clipped to two lines, never into the next slot. When the
-/// slots do not fit, the row shows a window of them from `offset` with an
-/// arrow on each side; `shift(-1 / 1)` moves it, the wheel too.
-pub fn ribbon_preview<'a, M: Clone + 'a>(
-    title: &str,
-    labels: Vec<String>,
-    picture_of: impl Fn(usize) -> Option<Element<'a, M>> + 'a,
-    empty_text: String,
-    offset: usize,
-    shift: impl Fn(i32) -> M + 'a,
-) -> Element<'a, M> {
-    let empty = labels.is_empty();
-    let shift = std::rc::Rc::new(shift);
-    let body: Element<'a, M> = if empty {
-        container(text(empty_text).size(12).color(FAINT()))
-            .height(Length::Fill)
-            .align_y(Alignment::Center)
-            .into()
-    } else {
-        iced::widget::responsive(move |size| -> Element<'a, M> {
-            let n = labels.len();
-            let (first, count, arrows) = preview_window(n, size.width, offset);
-            let slots = (first..first + count).fold(row![].spacing(PREVIEW_GAP), |r, i| {
-                r.push(
-                    column![
-                        picture(picture_of(i), 28.0),
-                        container(
-                            text(labels[i].clone())
-                                .size(11)
-                                .line_height(iced::widget::text::LineHeight::Absolute(14.0.into()))
-                                .center()
-                                .width(Length::Fill)
-                                .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
-                        )
-                        .height(Length::Fixed(28.0))
-                        .clip(true),
-                    ]
-                    .spacing(4)
-                    .align_x(Alignment::Center)
-                    .width(Length::Fixed(PREVIEW_ITEM_W)),
-                )
-            });
-            if !arrows {
-                return container(slots).center_x(Length::Fill).into();
-            }
-            let (s1, s2, s3) = (shift.clone(), shift.clone(), shift.clone());
-            let left = preview_arrow(art::CHEVRON_LEFT, (first > 0).then(|| s1(-1)));
-            let right = preview_arrow(art::CHEVRON_RIGHT, (first + count < n).then(|| s2(1)));
-            iced::widget::mouse_area(
-                row![left, container(slots).center_x(Length::Fill), right]
-                    .spacing(PREVIEW_GAP)
-                    .align_y(Alignment::Center),
-            )
-            .on_scroll(move |delta| {
-                let (x, y) = match delta {
-                    iced::mouse::ScrollDelta::Lines { x, y } => (x, y),
-                    iced::mouse::ScrollDelta::Pixels { x, y } => (x, y),
-                };
-                let towards = if x.abs() > y.abs() { -x } else { y };
-                s3(if towards > 0.0 { -1 } else { 1 })
-            })
-            .into()
-        })
-        .into()
-    };
-    container(
-        column![
-            container(body).height(Length::Fixed(64.0)).width(Length::Fill),
-            container(text(title.to_string()).size(11).color(MUTED())).center_x(Length::Fill),
-        ]
-        .spacing(4),
-    )
-    .padding([8, 10])
-    .width(Length::Fill)
-    .style(|_: &Theme| container::Style {
-        border: border(BORDER(), 6.0),
-        ..fill(RAISED())
-    })
-    .into()
-}
-
-/// Narrow full-height arrow at the side of the preview; greyed out at the end.
-fn preview_arrow<'a, M: Clone + 'a>(icon: &'static [u8], m: Option<M>) -> Element<'a, M> {
-    let on = m.is_some();
-    button(
-        container(ui_icon(icon, 16.0, if on { TEXT() } else { DISABLED() }))
-            .center_x(Length::Fill)
-            .center_y(Length::Fill),
-    )
-    .width(Length::Fixed(PREVIEW_ARROW_W))
-    .height(Length::Fixed(58.0))
-    .padding(0)
-    .on_press_maybe(m)
-    .style(move |_, st| button::Style {
-        background: Some(Background::Color(match st {
-            button::Status::Hovered | button::Status::Pressed if on => HOVER(),
-            _ => BUTTON(),
-        })),
-        text_color: TEXT(),
-        border: border(BORDER(), 5.0),
-        shadow: Shadow::default(),
-        snap: true,
-        focus_ring: None,
-    })
-    .into()
-}
-
 /// "Saved" note for the footer.
 pub fn saved<'a, M: 'a>(s: impl IntoFragment<'a>) -> Element<'a, M> {
     row![ui_icon(art::CHECK, 14.0, OK()), text(s).size(12).color(MUTED())]
@@ -1958,29 +1795,5 @@ pub fn plain(_: &Theme, st: button::Status) -> button::Style {
             ..Default::default()
         },
         ..Default::default()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Twelve commands in a 600 px preview: arrows on both sides and only
-    /// whole slots between them; the window starts at the offset and stops
-    /// at the last command. Three commands fit: no arrows.
-    #[test]
-    fn too_many_commands_show_a_window_with_arrows() {
-        let (first, count, arrows) = preview_window(12, 580.0, 0);
-        assert!(arrows);
-        assert_eq!(first, 0);
-        let used = count as f32 * (PREVIEW_ITEM_W + PREVIEW_GAP)
-            + 2.0 * (PREVIEW_ARROW_W + PREVIEW_GAP);
-        assert!(used <= 580.0 + PREVIEW_GAP, "{count} slots take {used} px");
-        assert!(count >= 6, "{count} slots");
-        let (first, shown, _) = preview_window(12, 580.0, 99);
-        assert_eq!(first + shown, 12, "the window stops at the last command");
-        assert_eq!(preview_window(3, 580.0, 5), (0, 3, false));
-        // A very narrow preview still shows one command.
-        assert_eq!(preview_window(12, 40.0, 0).1, 1);
     }
 }

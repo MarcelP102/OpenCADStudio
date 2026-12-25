@@ -559,23 +559,6 @@ pub fn give_mnemonics(rows: &mut [MenuRow]) {
     }
 }
 
-/// A row that runs a menu-bar line; `None` greys it out.
-pub fn menu_line_item(
-    label: String,
-    line: Option<String>,
-    hint: String,
-    icon: Option<&'static [u8]>,
-) -> MenuItem {
-    let enabled = line.is_some();
-    let mut item =
-        MenuItem::new(label, MenuAction::MenuLine(line.unwrap_or_default())).enabled(enabled);
-    if !hint.is_empty() {
-        item = item.hint(hint);
-    }
-    item.icon = icon.map(MenuIcon::Tool);
-    item
-}
-
 /// Keyboard letter for an option keyword: its first ASCII alphanumeric.
 fn mnemonic_for(keyword: &str) -> Option<char> {
     keyword

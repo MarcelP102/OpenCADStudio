@@ -3,9 +3,7 @@
 //! the toolbar size, the workspaces, the menu bar and status bar, Clean
 //! Screen and Customize…; and the widget that opens it.
 
-use iced::advanced::widget::{self, tree};
-use iced::advanced::{layout, mouse, overlay, renderer, Layout, Shell, Widget};
-use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector};
+use iced::{Element, Length, Point, Size};
 
 use super::{Msg, ToolbarLayout};
 use crate::ui::cui::{ButtonSize, CuiFile};
@@ -256,147 +254,15 @@ pub fn popup<'a>(items: Vec<Item>, at: Point, area: Size) -> Element<'a, Message
     stack![catcher, menu].into()
 }
 
-/// Opens the toolbars' menu where `child` is right-clicked, on `toolbar`
-/// (`None`: an empty band). The innermost one under the pointer answers.
-pub struct RightPress<'a> {
-    child: Element<'a, Message>,
+/// `child`, which opens the toolbars' menu where it is right-clicked, on
+/// `toolbar` (`None`: an empty band).
+pub fn menu_on_right_press<'a>(
     toolbar: Option<String>,
-}
-
-impl<'a> RightPress<'a> {
-    pub fn new(toolbar: Option<String>, child: impl Into<Element<'a, Message>>) -> Self {
-        Self {
-            child: child.into(),
-            toolbar,
-        }
-    }
-}
-
-impl<'a> Widget<Message, Theme, Renderer> for RightPress<'a> {
-    fn diff(&mut self, tree: &mut widget::Tree) {
-        tree.diff_children(std::slice::from_mut(&mut self.child));
-    }
-
-    fn tag(&self) -> tree::Tag {
-        tree::Tag::stateless()
-    }
-
-    fn size(&self) -> Size<Length> {
-        self.child.as_widget().size()
-    }
-
-    fn layout(
-        &mut self,
-        tree: &mut widget::Tree,
-        renderer: &Renderer,
-        limits: &layout::Limits,
-    ) -> layout::Node {
-        self.child
-            .as_widget_mut()
-            .layout(&mut tree.children[0], renderer, limits)
-    }
-
-    fn update(
-        &mut self,
-        tree: &mut widget::Tree,
-        event: &Event,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        renderer: &Renderer,
-        shell: &mut Shell<'_, Message>,
-        viewport: &Rectangle,
-    ) {
-        self.child.as_widget_mut().update(
-            &mut tree.children[0],
-            event,
-            layout,
-            cursor,
-            renderer,
-            shell,
-            viewport,
-        );
-        if let Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)) = event {
-            if let Some(at) = cursor.position_over(layout.bounds()) {
-                if !shell.is_event_captured() {
-                    shell.publish(Message::Toolbars(Msg::MenuOpen(self.toolbar.clone(), at)));
-                    shell.capture_event();
-                }
-            }
-        }
-    }
-
-    fn mouse_interaction(
-        &self,
-        tree: &widget::Tree,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
-        renderer: &Renderer,
-    ) -> mouse::Interaction {
-        self.child.as_widget().mouse_interaction(
-            &tree.children[0],
-            layout,
-            cursor,
-            viewport,
-            renderer,
-        )
-    }
-
-    fn operate(
-        &mut self,
-        tree: &mut widget::Tree,
-        layout: Layout<'_>,
-        renderer: &Renderer,
-        operation: &mut dyn widget::Operation,
-    ) {
-        self.child
-            .as_widget_mut()
-            .operate(&mut tree.children[0], layout, renderer, operation);
-    }
-
-    fn draw(
-        &self,
-        tree: &widget::Tree,
-        renderer: &mut Renderer,
-        theme: &Theme,
-        style: &renderer::Style,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
-    ) {
-        self.child.as_widget().draw(
-            &tree.children[0],
-            renderer,
-            theme,
-            style,
-            layout,
-            cursor,
-            viewport,
-        );
-    }
-
-    fn overlay<'b>(
-        &'b mut self,
-        tree: &'b mut widget::Tree,
-        layout: Layout<'b>,
-        renderer: &Renderer,
-        viewport: &Rectangle,
-        translation: Vector,
-    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
-        self.child.as_widget_mut().overlay(
-            &mut tree.children[0],
-            layout,
-            renderer,
-            viewport,
-            translation,
-        )
-    }
-}
-
-impl<'a> From<RightPress<'a>> for Element<'a, Message> {
-    fn from(w: RightPress<'a>) -> Self {
-        Element::new(w)
-    }
+    child: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    crate::ui::kit::right_press(child, move |at| {
+        Message::Toolbars(Msg::MenuOpen(toolbar.clone(), at))
+    })
 }
 
 #[cfg(test)]

@@ -1102,7 +1102,6 @@ pub(super) fn overlay<'a>(ribbon: &Ribbon, id: &str, win: (f32, f32)) -> Element
 
 #[cfg(test)]
 mod tests {
-    use super::extras::{DRAW_ID, MODIFY_ID};
     use super::parent_panel;
 
     /// A list opened inside a slide-out shows over it: the slide-out stays
@@ -1113,7 +1112,7 @@ mod tests {
         use iced::time::{Duration, Instant};
         let mut ribbon = Ribbon::default();
         let now = Instant::now();
-        ribbon.toggle_dropdown(DRAW_ID);
+        ribbon.toggle_dropdown("draw_extension");
         let list = super::super::widgets::CENTER_LAYER_COMBO;
         ribbon.toggle_dropdown(list);
         assert!(ribbon.dropdown_open(list));
@@ -1134,7 +1133,7 @@ mod tests {
         use iced::time::Instant;
         let mut ribbon = Ribbon::default();
         let now = Instant::now();
-        ribbon.toggle_dropdown(DRAW_ID);
+        ribbon.toggle_dropdown("draw_extension");
         assert_eq!(ribbon.slide_look("draw/Draw"), SlideLook::Open);
 
         // Pinning saves the pin and leaves the dropdown slot free.
@@ -1142,7 +1141,7 @@ mod tests {
         assert_eq!(ribbon.slide_look("draw/Draw"), SlideLook::Pinned);
         assert!(ribbon.open_dropdown.is_none());
         // Another panel's slide-out opens beside it.
-        ribbon.toggle_dropdown(MODIFY_ID);
+        ribbon.toggle_dropdown("modify_extension");
         assert_eq!(ribbon.slide_look("draw/Modify"), SlideLook::Open);
         assert_eq!(ribbon.slide_look("draw/Draw"), SlideLook::Pinned);
 
@@ -1160,7 +1159,7 @@ mod tests {
         use std::time::Duration;
         let mut ribbon = Ribbon::default();
         let t0 = Instant::now();
-        ribbon.toggle_dropdown(DRAW_ID);
+        ribbon.toggle_dropdown("draw_extension");
         ribbon.on_slide_out(SlideOutMsg::EnterPanel("draw/Draw"), t0);
         // Crossing from the panel to the slide-out keeps it open.
         ribbon.on_slide_out(SlideOutMsg::LeavePanel("draw/Draw"), t0);
@@ -1186,7 +1185,7 @@ mod tests {
         let mut ribbon = Ribbon::default();
         let now = Instant::now();
         assert!(!ribbon.follows_pointer());
-        ribbon.toggle_dropdown(DRAW_ID);
+        ribbon.toggle_dropdown("draw_extension");
         assert!(ribbon.follows_pointer());
         ribbon.on_slide_out(SlideOutMsg::EnterPanel("draw/Draw"), now);
         // Closed with the pointer still on the panel: heard until the
@@ -1202,8 +1201,8 @@ mod tests {
 
     #[test]
     fn extension_submenus_resolve_to_their_parent_panel() {
-        assert_eq!(parent_panel("MULTIPOINT"), Some(DRAW_ID));
-        assert_eq!(parent_panel("DRAWORDER_FRONT"), Some(MODIFY_ID));
+        assert_eq!(parent_panel("MULTIPOINT"), Some("draw_extension"));
+        assert_eq!(parent_panel("DRAWORDER_FRONT"), Some("modify_extension"));
         assert_eq!(parent_panel("unknown"), None);
     }
 }

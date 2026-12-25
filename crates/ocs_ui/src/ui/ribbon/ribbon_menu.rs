@@ -3,16 +3,10 @@
 //! It opens where the tab row or the tool area is right-clicked; its two
 //! lists open beside it on hover.
 
-use iced::advanced::layout::{self, Layout};
-use iced::advanced::widget::{self, tree, Widget};
-use iced::advanced::{mouse, overlay, renderer, Shell};
 use iced::widget::{
     button, column, container, mouse_area, opaque, row, stack, text, tooltip, Space,
 };
-use iced::{
-    Background, Border, Color, Element, Event, Fill, Length, Padding, Point, Rectangle, Renderer,
-    Size, Theme, Vector,
-};
+use iced::{Background, Border, Color, Element, Fill, Length, Padding, Point, Theme};
 
 use super::layout::QatItem;
 use super::{extras, Ribbon};
@@ -828,25 +822,15 @@ fn row_style(theme: &Theme, status: button::Status) -> button::Style {
     }
 }
 
-/// Opens the ribbon menu where `child` is right-clicked, for `target`. It
-/// reports the press only, so moving the pointer over the ribbon sends
-/// nothing. The innermost one under the pointer answers.
-pub(super) struct RightPress<'a> {
-    child: Element<'a, Message>,
+/// `child`, which opens the ribbon menu where it is right-clicked, for
+/// `target`.
+pub(super) fn menu_on_right_press<'a>(
     target: MenuTarget,
-}
-
-impl<'a> RightPress<'a> {
-    pub(super) fn new(child: impl Into<Element<'a, Message>>) -> Self {
-        Self::for_target(MenuTarget::Ribbon, child)
-    }
-
-    pub(super) fn for_target(target: MenuTarget, child: impl Into<Element<'a, Message>>) -> Self {
-        Self {
-            child: child.into(),
-            target,
-        }
-    }
+    child: impl Into<Element<'a, Message>>,
+) -> Element<'a, Message> {
+    crate::ui::kit::right_press(child, move |at| {
+        Message::RibbonMenu(RibbonMenuMsg::Open(at, target.clone()))
+    })
 }
 
 /// The Quick Access item of a ribbon tool: the command it runs.
@@ -877,138 +861,8 @@ pub(super) fn tool_target<'a>(
     child: impl Into<Element<'a, Message>>,
 ) -> Element<'a, Message> {
     match item {
-        Some(item) => RightPress::for_target(MenuTarget::Tool(item), child).into(),
+        Some(item) => menu_on_right_press(MenuTarget::Tool(item), child),
         None => child.into(),
-    }
-}
-
-impl<'a> Widget<Message, Theme, Renderer> for RightPress<'a> {
-    fn diff(&mut self, tree: &mut widget::Tree) {
-        tree.diff_children(std::slice::from_mut(&mut self.child));
-    }
-
-    fn tag(&self) -> tree::Tag {
-        tree::Tag::stateless()
-    }
-
-    fn size(&self) -> Size<Length> {
-        self.child.as_widget().size()
-    }
-
-    fn layout(
-        &mut self,
-        tree: &mut widget::Tree,
-        renderer: &Renderer,
-        limits: &layout::Limits,
-    ) -> layout::Node {
-        self.child
-            .as_widget_mut()
-            .layout(&mut tree.children[0], renderer, limits)
-    }
-
-    fn update(
-        &mut self,
-        tree: &mut widget::Tree,
-        event: &Event,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        renderer: &Renderer,
-        shell: &mut Shell<'_, Message>,
-        viewport: &Rectangle,
-    ) {
-        self.child.as_widget_mut().update(
-            &mut tree.children[0],
-            event,
-            layout,
-            cursor,
-            renderer,
-            shell,
-            viewport,
-        );
-        if let Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)) = event {
-            if let Some(at) = cursor.position_over(layout.bounds()) {
-                if !shell.is_event_captured() {
-                    shell.publish(Message::RibbonMenu(RibbonMenuMsg::Open(
-                        at,
-                        self.target.clone(),
-                    )));
-                    shell.capture_event();
-                }
-            }
-        }
-    }
-
-    fn mouse_interaction(
-        &self,
-        tree: &widget::Tree,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
-        renderer: &Renderer,
-    ) -> mouse::Interaction {
-        self.child.as_widget().mouse_interaction(
-            &tree.children[0],
-            layout,
-            cursor,
-            viewport,
-            renderer,
-        )
-    }
-
-    fn operate(
-        &mut self,
-        tree: &mut widget::Tree,
-        layout: Layout<'_>,
-        renderer: &Renderer,
-        operation: &mut dyn widget::Operation,
-    ) {
-        self.child
-            .as_widget_mut()
-            .operate(&mut tree.children[0], layout, renderer, operation);
-    }
-
-    fn draw(
-        &self,
-        tree: &widget::Tree,
-        renderer: &mut Renderer,
-        theme: &Theme,
-        style: &renderer::Style,
-        layout: Layout<'_>,
-        cursor: mouse::Cursor,
-        viewport: &Rectangle,
-    ) {
-        self.child.as_widget().draw(
-            &tree.children[0],
-            renderer,
-            theme,
-            style,
-            layout,
-            cursor,
-            viewport,
-        );
-    }
-
-    fn overlay<'b>(
-        &'b mut self,
-        tree: &'b mut widget::Tree,
-        layout: Layout<'b>,
-        renderer: &Renderer,
-        viewport: &Rectangle,
-        translation: Vector,
-    ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
-        self.child.as_widget_mut().overlay(
-            &mut tree.children[0],
-            layout,
-            renderer,
-            viewport,
-            translation,
-        )
-    }
-}
-
-impl<'a> From<RightPress<'a>> for Element<'a, Message> {
-    fn from(w: RightPress<'a>) -> Self {
-        Element::new(w)
     }
 }
 

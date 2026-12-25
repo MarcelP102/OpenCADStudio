@@ -895,18 +895,6 @@ impl Ribbon {
         self.show_a_visible_tab();
     }
 
-    /// The user's own panels of before the customization file held them;
-    /// only the window for the user's commands still reads them.
-    pub fn custom_panels(&self) -> &[CustomPanel] {
-        &self.layout.custom_panels
-    }
-
-    /// Change the user's panels of before.
-    pub fn set_custom_panels(&mut self, panels: Vec<CustomPanel>) {
-        self.layout.custom_panels = panels;
-        self.refresh_user_commands();
-    }
-
     /// The commands the user made.
     pub fn user_commands(&self) -> &[UserCommand] {
         &self.layout.user_commands
@@ -915,28 +903,6 @@ impl Ribbon {
     /// Change the user's commands and everything that shows them.
     pub fn set_user_commands(&mut self, commands: Vec<UserCommand>) {
         self.layout.user_commands = commands;
-        self.refresh_user_commands();
-    }
-
-    /// The user's command `from` is now `to`, or gone: the panels and the
-    /// Quick Access Toolbar follow.
-    pub fn follow_user_command(&mut self, from: &str, to: Option<&str>) {
-        let follow = |held: &mut String| {
-            if !held.trim().eq_ignore_ascii_case(from) {
-                return true;
-            }
-            if let Some(to) = to {
-                *held = to.to_string();
-            }
-            to.is_some()
-        };
-        for panel in &mut self.layout.custom_panels {
-            panel.commands.retain_mut(follow);
-        }
-        self.layout.qat.retain_mut(|item| match item {
-            QatItem::Command(held) => follow(held),
-            _ => true,
-        });
         self.refresh_user_commands();
     }
 
@@ -2085,7 +2051,7 @@ impl Ribbon {
             .width(Length::Fill);
 
         // Right-clicked, the tab row also offers where the toolbar shows.
-        let tab_bar = ribbon_menu::RightPress::for_target(ribbon_menu::MenuTarget::TabRow, tab_bar);
+        let tab_bar = ribbon_menu::menu_on_right_press(ribbon_menu::MenuTarget::TabRow, tab_bar);
         let tab_bar = PosReport::new(minimize::TAB_BAR_ID, tab_bar);
         let top: Element<'a, Message> = match menu_row {
             // The title bar holds the logo and the search box: the menu row
@@ -2153,7 +2119,7 @@ impl Ribbon {
         // changed the room for the search box: the redraw asks for a view
         // that knows.
         let wheel_on = !closed && self.layout.wheel_switches_tabs;
-        keytips::ribbon_area(ribbon_menu::RightPress::new(PosReport::new(
+        keytips::ribbon_area(ribbon_menu::menu_on_right_press(ribbon_menu::MenuTarget::Ribbon, PosReport::new(
             RIBBON_ID,
             wheel::WheelTabs::new(ribbon, wheel_on).refit_when(|| self.search_fit_stale()),
         )))
@@ -2239,7 +2205,7 @@ impl Ribbon {
         }
         // Right-clicked, the logo and the toolbar offer where the toolbar
         // shows, as the tab row does; the menus keep their own presses.
-        let mut start = row![ribbon_menu::RightPress::for_target(
+        let mut start = row![ribbon_menu::menu_on_right_press(
             ribbon_menu::MenuTarget::TabRow,
             own
         )]

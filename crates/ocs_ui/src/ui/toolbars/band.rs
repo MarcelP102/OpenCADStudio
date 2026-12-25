@@ -165,7 +165,7 @@ pub fn docked_toolbar<'a>(
     };
     let body = container(body).padding(tm::DOCK_PAD);
     let body = crate::ui::wrap_bar::PosReport::owned(bounds_id(&toolbar.alias), body);
-    super::menu::RightPress::new(Some(toolbar.alias.clone()), body).into()
+    super::menu::menu_on_right_press(Some(toolbar.alias.clone()), body)
 }
 
 /// A dot of the line between buttons, to stretch across or down.
@@ -244,7 +244,7 @@ pub fn band<'a>(ctx: &Ctx<'a, '_>, side: Side, band_len: f32) -> Option<Element<
         row(lines).height(Length::Fill).into()
     };
     // The ribbon's background, as the toolbars stand in for it.
-    let band = container(super::menu::RightPress::new(None, stacked))
+    let band = container(super::menu::menu_on_right_press(None, stacked))
         .clip(true)
         .style(|theme: &Theme| container::Style {
             background: Some(Background::Color(chrome::panel(theme))),

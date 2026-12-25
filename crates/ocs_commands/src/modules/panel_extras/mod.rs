@@ -113,9 +113,5 @@ pub const LEADER_LAUNCHER: &str = "LEADER_LAUNCHER";
 /// Annotate > Tables: the corner arrow to the table styles.
 pub const TABLE_LAUNCHER: &str = "TABLE_LAUNCHER";
 
-pub const DRAW_ID: &str = "draw_extension";
-pub const MODIFY_ID: &str = "modify_extension";
 pub const REFERENCE_ID: &str = "reference_extension";
-pub const TEXT_ID: &str = "text_extension";
-pub const DIMENSIONS_ID: &str = "dimensions_extension";
 pub const CENTERLINES_ID: &str = "centerlines_extension";

@@ -1095,13 +1095,6 @@ pub fn themed_success<'a, M: 'a>(bytes: &'static [u8], size: f32) -> Element<'a,
     })
 }
 
-/// Render an icon with the foreground chosen for a success-coloured surface.
-pub fn themed_success_text<'a, M: 'a>(bytes: &'static [u8], size: f32) -> Element<'a, M> {
-    tinted(bytes, size, |theme: &Theme| {
-        theme.palette().success.base.text
-    })
-}
-
 /// Render a warning-state chrome icon from the active Iced theme.
 pub fn themed_warning<'a, M: 'a>(bytes: &'static [u8], size: f32) -> Element<'a, M> {
     tinted(bytes, size, |theme: &Theme| {

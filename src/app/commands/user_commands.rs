@@ -161,7 +161,7 @@ fn macro_entries(sequence: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::ribbon::{CustomPanel, RibbonLayout};
+    use crate::ui::ribbon::RibbonLayout;
     use crate::ui::user_commands::UserCommand;
 
     fn command(name: &str, sequence: &str) -> UserCommand {
@@ -215,10 +215,6 @@ mod tests {
     #[test]
     fn a_panel_button_runs_its_sequence() {
         let mut app = app_with(&[("MARK", "CIRCLE\n5,5\n2\nLINE;0,0;10,0;;")]);
-        app.ribbon.set_custom_panels(vec![CustomPanel {
-            title: "Mine".into(),
-            commands: vec!["MARK".into()],
-        }]);
         type_line(&mut app, "PLINE");
         let task = app.update(Message::Ribbon(crate::ui::ribbon::RibbonMsg::ToolClick {
             tool_id: "MARK".into(),
