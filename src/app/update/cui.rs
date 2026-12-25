@@ -552,9 +552,6 @@ mod tests {
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
-    /// The commands an older settings file kept move into the user's
-    /// customization file once, typed by their names; the command line
-    /// knows them from there.
     /// Import… adds a file's workspaces to the user's.
     #[test]
     fn a_files_workspaces_go_into_the_users() {

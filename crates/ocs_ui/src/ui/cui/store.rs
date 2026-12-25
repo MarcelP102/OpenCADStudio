@@ -37,13 +37,17 @@ pub struct Loaded {
 pub fn load() -> Loaded {
     let mut problems = Vec::new();
     let user = match read_text(USER) {
-        None => CuiFile::default(),
-        Some(text) => match xml::read(&text) {
+        Ok(None) => CuiFile::default(),
+        Err(err) => {
+            problems.push(format!("user.cui: {err}"));
+            CuiFile::default()
+        }
+        Ok(Some(text)) => match xml::read(&text) {
             Ok(file) => file,
             Err(err) => {
                 // Kept aside before the next edit writes over it (a file of
                 // a later version, say).
-                keep_unread(USER, &text);
+                keep_unread(USER, text.as_bytes());
                 problems.push(format!("user.cui: {err}"));
                 CuiFile::default()
             }
@@ -51,10 +55,17 @@ pub fn load() -> Loaded {
     };
     let mut partials = Vec::new();
     for (name, text) in read_partial_texts() {
+        let text = match text {
+            Ok(text) => text,
+            Err(err) => {
+                problems.push(format!("{name}: {err}"));
+                continue;
+            }
+        };
         match xml::read(&text) {
             Ok(file) => partials.push(file),
             Err(err) => {
-                keep_unread(&name, &text);
+                keep_unread(&name, text.as_bytes());
                 problems.push(format!("{name}: {err}"));
             }
         }
@@ -160,15 +171,33 @@ mod disk {
 /// A copy of the file `name` that could not be read, as `<name>.bak` beside
 /// the user's file: what the next save writes does not take its place.
 #[cfg(not(target_arch = "wasm32"))]
-fn keep_unread(name: &str, text: &str) {
+fn keep_unread(name: &str, bytes: &[u8]) {
     if let Some(folder) = disk::folder() {
-        let _ = std::fs::write(folder.join(format!("{name}.bak")), text);
+        let _ = std::fs::write(folder.join(format!("{name}.bak")), bytes);
+    }
+}
+
+/// The text of the file at `path`, `None` when there is none. One that is
+/// there but holds no text is an error, and goes to `keep` first: what is
+/// saved next takes its place.
+#[cfg(not(target_arch = "wasm32"))]
+fn text_at(path: &std::path::Path, keep: impl FnOnce(&[u8])) -> Result<Option<String>, String> {
+    match std::fs::read(path) {
+        Ok(bytes) => String::from_utf8(bytes).map(Some).map_err(|err| {
+            keep(err.as_bytes());
+            err.to_string()
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn read_text(file: &str) -> Option<String> {
-    std::fs::read_to_string(disk::folder()?.join(file)).ok()
+fn read_text(file: &str) -> Result<Option<String>, String> {
+    let Some(folder) = disk::folder() else {
+        return Ok(None);
+    };
+    text_at(&folder.join(file), |bytes| keep_unread(file, bytes))
 }
 
 /// Write `file`, or remove it (`None`).
@@ -179,7 +208,7 @@ fn write_text(file: &str, text: Option<&str>) -> Result<(), String> {
     match text {
         Some(text) => {
             std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-            std::fs::write(&path, text).map_err(|e| e.to_string())
+            crate::io::write_file_atomic(&path, text.as_bytes()).map_err(|e| e.to_string())
         }
         None => match std::fs::remove_file(&path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
@@ -189,7 +218,7 @@ fn write_text(file: &str, text: Option<&str>) -> Result<(), String> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn read_partial_texts() -> Vec<(String, String)> {
+fn read_partial_texts() -> Vec<(String, Result<String, String>)> {
     let Some(folder) = disk::folder() else {
         return Vec::new();
     };
@@ -202,8 +231,8 @@ fn read_partial_texts() -> Vec<(String, String)> {
         .map(str::trim)
         .filter(|name| !name.is_empty())
         .filter_map(|name| {
-            let text = std::fs::read_to_string(partials.join(name)).ok()?;
-            Some((name.to_string(), text))
+            let text = text_at(&partials.join(name), |bytes| keep_unread(name, bytes));
+            Some((name.to_string(), text.transpose()?))
         })
         .collect()
 }
@@ -223,7 +252,8 @@ fn write_partial_texts(texts: &[(String, String)]) -> Result<(), String> {
                 .any(|n| n.eq_ignore_ascii_case(&format!("{taken}.cui")))
         });
         let name = format!("{stem}.cui");
-        std::fs::write(partials.join(&name), text).map_err(|e| e.to_string())?;
+        crate::io::write_file_atomic(&partials.join(&name), text.as_bytes())
+            .map_err(|e| e.to_string())?;
         names.push(name);
     }
     // Copies of groups no longer loaded go.
@@ -237,7 +267,8 @@ fn write_partial_texts(texts: &[(String, String)]) -> Result<(), String> {
     }
     let mut order = names.join("\n");
     order.push('\n');
-    std::fs::write(folder.join(disk::ORDER), order).map_err(|e| e.to_string())
+    crate::io::write_file_atomic(&folder.join(disk::ORDER), order.as_bytes())
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -257,15 +288,15 @@ mod web {
 /// A copy of the file `name` that could not be read, kept in the browser's
 /// storage beside it.
 #[cfg(target_arch = "wasm32")]
-fn keep_unread(name: &str, text: &str) {
-    if let Some(storage) = web::storage() {
+fn keep_unread(name: &str, bytes: &[u8]) {
+    if let (Some(storage), Ok(text)) = (web::storage(), std::str::from_utf8(bytes)) {
         let _ = storage.set_item(&format!("opencadstudio.cui.{name}.bak"), text);
     }
 }
 
 #[cfg(target_arch = "wasm32")]
-fn read_text(file: &str) -> Option<String> {
-    web::storage()?.get_item(&web::key(file)).ok().flatten()
+fn read_text(file: &str) -> Result<Option<String>, String> {
+    Ok(web::storage().and_then(|storage| storage.get_item(&web::key(file)).ok().flatten()))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -279,11 +310,14 @@ fn write_text(file: &str, text: Option<&str>) -> Result<(), String> {
 }
 
 #[cfg(target_arch = "wasm32")]
-fn read_partial_texts() -> Vec<(String, String)> {
+fn read_partial_texts() -> Vec<(String, Result<String, String>)> {
     web::storage()
         .and_then(|storage| storage.get_item(web::PARTIALS_KEY).ok().flatten())
         .and_then(|json| serde_json::from_str::<Vec<(String, String)>>(&json).ok())
         .unwrap_or_default()
+        .into_iter()
+        .map(|(name, text)| (name, Ok(text)))
+        .collect()
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -303,6 +337,20 @@ mod tests {
     fn group_names_become_safe_file_names() {
         assert_eq!(file_stem("ET Tools/1"), "ET_Tools_1");
         assert_eq!(file_stem(""), "partial");
+    }
+
+    /// A file that is there but is no text is kept aside and said, not
+    /// taken for a missing one the next save writes over.
+    #[test]
+    fn a_file_that_is_no_text_is_kept_aside() {
+        let path = std::env::temp_dir().join(format!("ocs-cui-text-{}.cui", std::process::id()));
+        let read = |kept: &mut Vec<u8>| text_at(&path, |bytes| kept.extend_from_slice(bytes));
+        let mut kept = Vec::new();
+        assert_eq!(read(&mut kept), Ok(None));
+        std::fs::write(&path, b"<CustSection>\xe9").expect("written");
+        assert!(read(&mut kept).is_err());
+        assert_eq!(kept, b"<CustSection>\xe9");
+        let _ = std::fs::remove_file(&path);
     }
 
     /// A tab shown while something happens is a change to keep, also when
