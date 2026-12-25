@@ -5,6 +5,7 @@ use iced::Task;
 
 use super::toolbar::{origin_path, parse_cui, read_bytes};
 use crate::app::OpenCADStudio;
+use crate::ui::cui::partial_move::What;
 use crate::ui::cui::{self, share};
 use crate::ui::message::Message;
 use crate::ui::window::cui_editor::{Dialog, LoadedFile, Msg, Then};
@@ -291,14 +292,48 @@ impl OpenCADStudio {
 
     /// A partial file read while the Customize window is open: in its
     /// working copy (Apply puts it in effect), asking first when it takes
-    /// the place of one with unsaved changes.
-    pub(in crate::app) fn take_in_partial(&mut self, file: LoadedFile) {
+    /// the place of one with unsaved changes. Whether it is in.
+    pub(in crate::app) fn take_in_partial(&mut self, file: LoadedFile) -> bool {
         if self.unsaved_in_window(&file.file.group) {
             let group = file.file.group.clone();
             let then = Then::Load(Box::new(file));
             self.ask_in_customize(Dialog::UnsavedPartial(group, then));
-        } else {
-            self.load_in_window(file);
+            return false;
+        }
+        self.load_in_window(file);
+        true
+    }
+
+    /// Put `what` in the partial file of `group` (an edit of the Customize
+    /// window): shown and picked there. A toolbar that moved stays where it
+    /// is on the screen.
+    pub(in crate::app) fn put_in_partial(&mut self, what: &What, group: &str) {
+        let main = cui::main_cui();
+        let taken = self.edit_toolboxes(|files, resolved| {
+            cui::partial_move::take(files, main, resolved, what, group)
+        });
+        let Some(taken) = taken else {
+            return;
+        };
+        for layout in self.prefs.toolbar_layouts.values_mut() {
+            let shown = layout.shown.iter_mut().map(|(alias, _)| alias);
+            for alias in shown.chain(&mut layout.z) {
+                let new = taken
+                    .toolbars
+                    .iter()
+                    .find(|(old, _)| old.eq_ignore_ascii_case(alias));
+                if let Some((_, new)) = new {
+                    alias.clone_from(new);
+                }
+            }
+        }
+        let Some(state) = self.cui_editor.as_mut() else {
+            return;
+        };
+        if let What::Toolbar(_) = what {
+            state.open.insert(taken.alias.clone());
+            state.toolbar = Some(taken.alias);
+            state.item = None;
         }
     }
 

@@ -18,12 +18,12 @@ use super::merge::{group_alias, put, unprefixed, without_group};
 use super::rename::{menu_ids, renamed, Renames};
 use super::{CuiFile, Menu, Workspace};
 
-fn same(a: &str, b: &str) -> bool {
+pub(super) fn same(a: &str, b: &str) -> bool {
     a.eq_ignore_ascii_case(b)
 }
 
 /// The partial file whose group is in front of `alias`.
-fn owner(partials: &[CuiFile], alias: &str) -> Option<usize> {
+pub(super) fn owner(partials: &[CuiFile], alias: &str) -> Option<usize> {
     partials
         .iter()
         .position(|p| without_group(&p.group, alias).is_some())
@@ -262,7 +262,7 @@ impl Settling<'_> {
 
 /// Whether a toolbar, menu, tab or panel `one` refers to that is not
 /// `partial`'s would be read as `partial`'s, which has one of that name.
-fn refers_wrongly(one: &CuiFile, partial: &CuiFile) -> bool {
+pub(super) fn refers_wrongly(one: &CuiFile, partial: &CuiFile) -> bool {
     fn plain<'a>(names: impl Iterator<Item = &'a String>) -> HashMap<String, String> {
         names
             .map(|name| (name.to_ascii_lowercase(), String::from("\0")))
@@ -303,7 +303,7 @@ fn refers_wrongly(one: &CuiFile, partial: &CuiFile) -> bool {
 }
 
 /// `alias` without the group of whichever file it is from.
-fn plain_id<'a>(alias: &'a str, groups: impl Iterator<Item = &'a str>) -> &'a str {
+pub(super) fn plain_id<'a>(alias: &'a str, groups: impl Iterator<Item = &'a str>) -> &'a str {
     groups
         .filter_map(|group| without_group(group, alias))
         .next()
@@ -321,14 +321,16 @@ fn same_command(a: &CommandDef, b: &CommandDef) -> bool {
 }
 
 /// The commands the places of `one` use that are neither `partial`'s nor
-/// OCS's go into `partial`, and the places refer to the copies.
-fn copy_own_commands(
+/// OCS's go into `partial`, and the places refer to the copies: the id of
+/// each before, and of its copy.
+pub(super) fn copy_own_commands(
     one: &mut CuiFile,
     main: &CuiFile,
     resolved: &CuiFile,
     user: &CuiFile,
     partial: &mut CuiFile,
-) {
+) -> Vec<(String, String)> {
+    let mut copied = Vec::new();
     let group = partial.group.clone();
     let mut on_switch: Vec<String> = one
         .workspaces
@@ -346,6 +348,7 @@ fn copy_own_commands(
         let command = user.command(id).or_else(|| resolved.command(id))?.clone();
         // A copy made before is used again.
         if let Some(have) = partial.commands.iter().find(|c| same_command(c, &command)) {
+            copied.push((id.to_string(), have.id.clone()));
             return Some(have.id.clone());
         }
         // `ET:x` of another file is `x` here.
@@ -363,6 +366,7 @@ fn copy_own_commands(
             group: toolbox,
             ..command
         });
+        copied.push((id.to_string(), own.clone()));
         Some(own)
     };
     command::for_each_tool(one, &mut |tool| {
@@ -395,6 +399,7 @@ fn copy_own_commands(
             *id = new;
         }
     }
+    copied
 }
 
 /// What the edit changed in a workspace (from `was`, in effect before, to

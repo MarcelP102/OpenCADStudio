@@ -66,6 +66,9 @@ pub fn renamed(file: &CuiFile, to: &Renames) -> CuiFile {
         for panel in &mut tab.panels {
             name(&to.ribbon_panels, panel);
         }
+        for (panel, _) in &mut tab.collapse {
+            name(&to.ribbon_panels, panel);
+        }
     }
     for tab in out.tab_rules.iter_mut().flat_map(|rule| &mut rule.tabs) {
         name(&to.ribbon_tabs, tab);

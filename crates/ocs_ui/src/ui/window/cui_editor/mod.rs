@@ -31,6 +31,7 @@ use std::collections::BTreeSet;
 use iced::widget::{container, row, text};
 use iced::{Element, Length};
 
+use crate::ui::cui::partial_move::What;
 use crate::ui::cui::{ControlKind, CuiFile, ToolbarPos};
 use crate::ui::kit;
 use crate::ui::message::Message;
@@ -485,6 +486,8 @@ pub struct State {
     pub drafting: bool,
     /// The right-click menu: its row, and where (inside the window).
     pub tree_menu: Option<TreeTarget>,
+    /// Its list of partial files is open (see [`Msg::PartialMenu`]).
+    pub partial_menu: bool,
     /// The menu of what + above the tree adds is open.
     pub add_menu: bool,
     pub menu_at: Option<iced::Point>,
@@ -694,6 +697,14 @@ pub enum Msg {
     SavePartialAs(String),
     /// Save partial file as… picked where the file of group `.0` goes.
     SavePartialTo(String, String, Then),
+    /// The list of partial files an element can go to, beside its menu.
+    PartialMenu,
+    /// Move or copy an element into the partial file of that group.
+    ToPartial(What, String),
+    /// The same into a new partial file: it asks where, and then
+    /// [`Msg::ToMadePartial`] loads the file and puts the element in it.
+    ToNewPartial(What),
+    ToMadePartial(What, Box<LoadedFile>),
     /// The answer to [`Dialog::PartialChanged`] (`Some(true)` overwrites,
     /// `Some(false)` saves elsewhere) or [`Dialog::UnsavedPartial`]
     /// (`Some(true)` saves, `Some(false)` does not); `None` goes back.

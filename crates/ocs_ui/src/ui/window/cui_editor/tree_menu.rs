@@ -3,6 +3,7 @@
 //! add what goes in it; on an item, add after it, move it, delete it.
 
 use super::{msg, Ctx, Dialog, Msg, Node, TitleFor, TreeTarget};
+use crate::ui::cui::partial_move::What;
 use crate::ui::kit::menu::Item;
 use crate::ui::message::Message;
 
@@ -62,6 +63,36 @@ fn loaded_items(group: &str) -> Vec<Item> {
         ),
         Item::Separator,
     ]
+}
+
+/// Move to partial file ▸ or, for what is not the user's `own`, Copy to
+/// partial file ▸: the loaded files but the one `alias` is in, and a new
+/// one.
+pub(super) fn to_partial(ctx: &Ctx<'_>, what: What, alias: &str, own: bool) -> Item {
+    let label = if own {
+        crate::tr!("cui", "move-to-partial")
+    } else {
+        crate::tr!("cui", "copy-to-partial")
+    };
+    let mut files: Vec<Item> = ctx
+        .partials
+        .iter()
+        .filter(|group| crate::ui::cui::merge::without_group(group, alias).is_none())
+        .map(|group| {
+            Item::new(
+                group.clone(),
+                msg(Msg::ToPartial(what.clone(), group.clone())),
+            )
+        })
+        .collect();
+    // The browser has no place to make a file in.
+    if cfg!(not(target_arch = "wasm32")) {
+        if !files.is_empty() {
+            files.push(Item::Separator);
+        }
+        files.push(item!("to-new-partial", Msg::ToNewPartial(what)));
+    }
+    Item::submenu(label, msg(Msg::PartialMenu), files).open(ctx.state.partial_menu)
 }
 
 /// The right-click menu of a row of the Command List: a file, a toolbox
@@ -182,6 +213,8 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
             if shipped {
                 out.push(item!("revert", Msg::Revert).enabled(edited));
             }
+            let what = What::Toolbar(alias.clone());
+            out.push(to_partial(ctx, what, alias, !shipped));
             // A partial file's goes from that file.
             out.push(item!("delete", Msg::Delete).enabled(ctx.main.toolbar(alias).is_none()));
             out

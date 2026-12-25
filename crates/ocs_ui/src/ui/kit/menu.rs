@@ -569,7 +569,7 @@ pub fn popup_at<'a>(
 
 /// [`popup_at`] in `look`.
 pub fn popup_at_look<'a>(
-    items: Vec<Item>,
+    mut items: Vec<Item>,
     at: iced::Point,
     area: iced::Size,
     close: Message,
@@ -586,6 +586,7 @@ pub fn popup_at_look<'a>(
     };
     let x = x.clamp(0.0, (area.width - w).max(0.0));
     let y = at.y.min(area.height - h).max(0.0);
+    let beside = open_submenu(&mut items, iced::Point::new(x, y), w, area, look);
     let catcher = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
         .on_press(close.clone())
         .on_right_press(close);
@@ -624,7 +625,41 @@ pub fn popup_at_look<'a>(
         .width(Length::Fill)
         .height(Length::Fill)
         .padding(iced::Padding::ZERO.top(y).left(x));
-    iced::widget::stack![catcher, menu].into()
+    iced::widget::stack![catcher, menu].push(beside).into()
+}
+
+/// The items of the open submenu of a menu `w` wide at `at`, taken out and
+/// shown beside its row: to the right, or to the left when it would cross the area's edge.
+fn open_submenu<'a>(
+    items: &mut [Item],
+    at: iced::Point,
+    w: f32,
+    area: iced::Size,
+    look: Look,
+) -> Option<Element<'a, Message>> {
+    let mut top = at.y;
+    let items = items.iter_mut().find_map(|it| match it {
+        Item::Submenu {
+            open: true, items, ..
+        } => Some(std::mem::take(items)),
+        it => {
+            top += item_height(it, look);
+            None
+        }
+    })?;
+    let own = width_look(&items, look);
+    let x = if at.x + w + own <= area.width {
+        at.x + w
+    } else {
+        at.x - own
+    };
+    let y = top.min(area.height - height_look(&items, look)).max(0.0);
+    let list = mouse_area(view_look(items, 0.0, look)).interaction(iced::mouse::Interaction::Idle);
+    let placed = container(list)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .padding(iced::Padding::ZERO.top(y).left(x.max(0.0)));
+    Some(placed.into())
 }
 
 /// Whether a [`popup_at`] menu of `items` scrolls in an area `area_h` tall.

@@ -22,6 +22,7 @@ pub mod merge;
 pub mod rename;
 pub mod palette_layout;
 pub mod partial;
+pub mod partial_move;
 pub mod qat;
 pub mod ribbon;
 pub mod share;

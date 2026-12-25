@@ -6,12 +6,13 @@ use iced::Task;
 
 use crate::app::OpenCADStudio;
 use crate::ui::cui::edit::{self, EditError};
+use crate::ui::cui::partial_move::What;
 use crate::ui::cui::{partial, ControlKind, CuiFile, Image, Toolbar, ToolbarItem};
 use crate::ui::message::Message;
 use crate::ui::window::cui_editor::tree::menu_key;
 use crate::ui::window::cui_editor::workspaces::WsEdit;
 use crate::ui::window::cui_editor::{
-    Dialog, Draft, Drag, Msg, Node, Then, TitleFor, ToolDraft, ToolField, TreeTarget,
+    Dialog, Draft, Drag, LoadedFile, Msg, Node, Then, TitleFor, ToolDraft, ToolField, TreeTarget,
 };
 
 /// Tool image's grid scrolled to its picked icon, once drawn.
@@ -202,7 +203,7 @@ impl OpenCADStudio {
     /// Run a toolbox edit on the user's and the partial files, as
     /// [`Self::edit_cui`] does on the user's: the partial files it changes
     /// are written on Apply.
-    pub(super) fn edit_toolboxes<T>(
+    pub(in crate::app) fn edit_toolboxes<T>(
         &mut self,
         change: impl FnOnce(crate::ui::cui::edit_toolbox::Files<'_>, &CuiFile) -> Result<T, EditError>,
     ) -> Option<T> {
@@ -699,6 +700,7 @@ impl OpenCADStudio {
             if !matches!(
                 msg,
                 Msg::AddMenu
+                    | Msg::PartialMenu
                     | Msg::TreeMenu(_)
                     | Msg::MoreMenu(..)
                     | Msg::PressAt(..)
@@ -709,6 +711,7 @@ impl OpenCADStudio {
             ) {
                 state.add_menu = false;
                 state.tree_menu = None;
+                state.partial_menu = false;
             }
             // A row of the files menu picked closes it too.
             if state.list == Some("file")
@@ -825,6 +828,20 @@ impl OpenCADStudio {
             Msg::SavePartialAs(group) => self.save_partial_as(&group, Then::Stay),
             Msg::SavePartialTo(group, path, then) => self.write_partial_file(&group, &path, then),
             Msg::PartialAnswer(answer) => self.answer_partial(answer),
+            Msg::ToPartial(what, group) => {
+                self.with_cui_draft(|app| app.put_in_partial(&what, &group));
+                Task::none()
+            }
+            Msg::ToNewPartial(what) => new_partial(Some(what)),
+            Msg::ToMadePartial(what, file) => {
+                let group = file.file.group.clone();
+                // One of that group with unsaved changes asks first: then
+                // the element stays where it is.
+                if self.take_in_partial(*file) {
+                    self.with_cui_draft(|app| app.put_in_partial(&what, &group));
+                }
+                Task::none()
+            }
             msg => self.with_cui_draft(|app| app.update_cui_draft(msg)),
         }
     }
@@ -1102,6 +1119,7 @@ impl OpenCADStudio {
                 // Its right edge on the pointer, as under a row's ⋯.
                 state.menu_below = true;
             }
+            Msg::PartialMenu => state.partial_menu = true,
             Msg::TreeMenu(target) => self.cui_tree_menu(target),
             Msg::MoreMenu(target, to_corner) => {
                 state.menu_at = state.menu_at.map(|at| at + to_corner);
@@ -1198,7 +1216,7 @@ impl OpenCADStudio {
             Msg::NewPartial => {
                 state.list = None;
                 state.tree_menu = None;
-                return Ok(new_partial());
+                return Ok(new_partial(None));
             }
             Msg::ShowFile => {
                 #[cfg(not(target_arch = "wasm32"))]
@@ -1254,6 +1272,7 @@ impl OpenCADStudio {
         };
         state.list = None;
         state.tree_menu = Some(target);
+        state.partial_menu = false;
         if let Some(select) = select {
             let _ = self.update_cui_node(select);
         }
@@ -2121,10 +2140,12 @@ impl OpenCADStudio {
 }
 
 /// File ▸ Create new partial customization file…: an empty file, its group
-/// named after it, saved where the user picks and loaded.
-fn new_partial() -> Task<Message> {
+/// named after it, saved where the user picks and loaded; `what` then goes
+/// in it.
+fn new_partial(what: Option<What>) -> Task<Message> {
     #[cfg(target_arch = "wasm32")]
     {
+        let _ = what;
         Task::none()
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -2150,11 +2171,17 @@ fn new_partial() -> Task<Message> {
             let text = crate::ui::cui::xml::write(&file);
             std::fs::write(&path, &text).ok()?;
             let print = crate::ui::cui::merge::print_of(text.as_bytes());
-            Some((path.display().to_string(), Ok((file, print))))
+            let path = path.display().to_string();
+            Some(LoadedFile { path, file, print })
         },
-        |made| match made {
-            Some((path, file)) => Message::Cui(crate::ui::cui::Msg::Loaded(path, file)),
-            None => Message::Noop,
+        move |made| match (made, what.clone()) {
+            (Some(file), Some(what)) => Message::Cui(crate::ui::cui::Msg::Editor(
+                Msg::ToMadePartial(what, Box::new(file)),
+            )),
+            (Some(LoadedFile { path, file, print }), None) => {
+                Message::Cui(crate::ui::cui::Msg::Loaded(path, Ok((file, print))))
+            }
+            (None, _) => Message::Noop,
         },
     )
 }

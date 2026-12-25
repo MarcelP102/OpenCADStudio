@@ -13,7 +13,7 @@ impl OpenCADStudio {
             // With the Customize window open it goes in its working copy:
             // Apply puts it in effect, Cancel drops it.
             Msg::Loaded(path, Ok((file, print))) if self.cui_editor.is_some() => {
-                self.take_in_partial(LoadedFile { path, file, print });
+                let _ = self.take_in_partial(LoadedFile { path, file, print });
             }
             Msg::Loaded(path, file) => self.finish_partial_load(&path, file),
             Msg::ExportTo(path) => self.export_customizations_to(&path),
