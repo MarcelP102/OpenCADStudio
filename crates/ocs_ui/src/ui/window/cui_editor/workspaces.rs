@@ -9,6 +9,7 @@ use super::props::{prop_head, prop_marked, prop_note, prop_row, Prop};
 use super::{msg, Ctx, Dialog, Msg, Node, TitleFor, ToolDraft, TreeTarget};
 use crate::ui::cui::edit_workspace::{ref_shown, PaletteSide, WsList};
 use crate::ui::cui::palette_layout::SideFold;
+use crate::ui::cui::partial_move::What;
 use crate::ui::cui::{
     ButtonSize, CuiFile, PanelState, ToolbarPos, Tristate, Workspace, WsListEntry, WsPanel, WsQat,
 };
@@ -471,14 +472,25 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
             let list = ctx.cui.switch_list();
             let entry = list.get(*index);
             let separator = entry.is_some_and(WsListEntry::is_separator);
+            // A workspace is only copied, under a name typed after this.
+            let copy = entry.filter(|_| !separator).map(|entry| {
+                let what = What::Workspace {
+                    name: entry.name.clone(),
+                    title: String::new(),
+                };
+                super::tree_menu::to_partial(ctx, what, &entry.name, false)
+            });
             vec![
                 item!(dialog "new-workspace", name_dialog(Some(*index + 1))),
                 item!("duplicate", WsEdit::AddCopy(*index)).enabled(!separator),
+            ]
+            .into_iter()
+            .chain(copy)
+            .chain([
                 item!("add-separator", WsEdit::AddSeparator(Some(*index + 1))),
                 item!("ws-delete", WsEdit::Delete(*index))
                     .enabled(crate::ui::cui::edit_workspace::can_remove(ctx.cui, *index)),
-            ]
-            .into_iter()
+            ])
             .chain(moves(*index, list.len(), &TreeTarget::WsEntry))
             .collect()
         }

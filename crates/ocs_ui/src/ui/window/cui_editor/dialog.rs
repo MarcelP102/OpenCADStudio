@@ -357,16 +357,28 @@ pub fn view<'a>(ctx: &Ctx<'a>, dialog: &Dialog) -> Element<'a, Message> {
                 TitleFor::Submenu => crate::tr!("cui", "add-submenu"),
                 TitleFor::Workspace(_) => crate::tr!("cui", "new-workspace"),
                 TitleFor::Toolbox(_) => crate::tr!("cui", "new-toolbox"),
+                TitleFor::WorkspaceCopy { .. } => crate::tr!("cui", "copy-to-partial"),
             };
             let label = match kind {
-                TitleFor::Workspace(_) => crate::tr!("cui", "ws-name"),
+                TitleFor::Workspace(_) | TitleFor::WorkspaceCopy { .. } => {
+                    crate::tr!("cui", "ws-name")
+                }
                 TitleFor::Toolbox(_) => crate::tr!("cui", "prop-name"),
                 _ => crate::tr!("cui", "prop-title"),
             };
+            let mut rows = vec![kit::form::row(label, field(title, Msg::DialogTitle))];
+            if let TitleFor::WorkspaceCopy { along, .. } = kind {
+                if !along.is_empty() {
+                    let list = along.join(", ");
+                    let text = crate::tr!("cui", "ws-copy-along", list = list);
+                    rows.push(kit::form::hint(text, false));
+                }
+                rows.push(kit::form::hint(crate::tr!("cui", "ws-copy-not"), false));
+            }
             popover(
                 heading,
                 close,
-                kit::form::rows(vec![kit::form::row(label, field(title, Msg::DialogTitle))]),
+                kit::form::rows(rows),
                 Some(ok_cancel(!title.trim().is_empty())),
             )
         }

@@ -8,7 +8,7 @@ use crate::app::OpenCADStudio;
 use crate::ui::cui::partial_move::What;
 use crate::ui::cui::{self, share};
 use crate::ui::message::Message;
-use crate::ui::window::cui_editor::{Dialog, LoadedFile, Msg, Then};
+use crate::ui::window::cui_editor::{Dialog, LoadedFile, Msg, Then, TitleFor, TreeTarget};
 
 /// A message to the Customize window.
 fn window(msg: Msg) -> Message {
@@ -304,16 +304,55 @@ impl OpenCADStudio {
         true
     }
 
+    /// Move or copy to partial file, picked: a workspace asks for the name
+    /// of its copy first, and says what goes along.
+    pub(in crate::app) fn start_partial_move(&mut self, what: &What, group: &str) {
+        let What::Workspace { name, title } = what else {
+            self.put_in_partial(what, group);
+            return;
+        };
+        if !title.is_empty() {
+            self.put_in_partial(what, group);
+            return;
+        }
+        // Tried on copies of the files: what would go along.
+        let resolved = self.cui.resolved();
+        let mut user = self.cui.user().clone();
+        let mut partials = self.cui.partials().to_vec();
+        let title = cui::edit::unique(&format!("{name} {group}"), |title| {
+            resolved.workspace(title).is_some()
+        });
+        let copy = What::Workspace {
+            name: name.clone(),
+            title: title.clone(),
+        };
+        let files = cui::edit_toolbox::Files {
+            user: &mut user,
+            partials: &mut partials,
+        };
+        let along = cui::partial_move::take(files, cui::main_cui(), resolved, &copy, group)
+            .map(|taken| taken.along)
+            .unwrap_or_default();
+        if let Some(state) = self.cui_editor.as_mut() {
+            let kind = TitleFor::WorkspaceCopy {
+                from: name.clone(),
+                group: group.to_string(),
+                along,
+            };
+            state.dialog = Some(Dialog::Title(kind, title));
+        }
+    }
+
     /// Put `what` in the partial file of `group` (an edit of the Customize
     /// window): shown and picked there. A toolbar that moved stays where it
     /// is on the screen.
-    pub(in crate::app) fn put_in_partial(&mut self, what: &What, group: &str) {
+    pub(in crate::app) fn put_in_partial(&mut self, what: &What, group: &str) -> bool {
         let main = cui::main_cui();
         let taken = self.edit_toolboxes(|files, resolved| {
             cui::partial_move::take(files, main, resolved, what, group)
         });
         let Some(taken) = taken else {
-            return;
+            return false;
         };
         for layout in self.prefs.toolbar_layouts.values_mut() {
             let shown = layout.shown.iter_mut().map(|(alias, _)| alias);
@@ -327,14 +366,27 @@ impl OpenCADStudio {
                 }
             }
         }
-        let Some(state) = self.cui_editor.as_mut() else {
-            return;
+        let row = match what {
+            What::Toolbar(_) => {
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.open.insert(taken.alias.clone());
+                }
+                TreeTarget::Toolbar(taken.alias)
+            }
+            What::Menu(_) | What::ShortcutMenu(_) => TreeTarget::Menu((taken.alias, Vec::new())),
+            What::Tab(_) => TreeTarget::RibbonTab(taken.alias),
+            What::Panel(_) => TreeTarget::RibbonPanel(taken.alias),
+            What::Workspace { .. } => {
+                let list = self.cui.resolved().switch_list();
+                let at = list.iter().position(|entry| entry.name == taken.alias);
+                if let Some(state) = self.cui_editor.as_mut() {
+                    state.ws_pick = at.map(TreeTarget::WsEntry).or(state.ws_pick.take());
+                }
+                return true;
+            }
         };
-        if let What::Toolbar(_) = what {
-            state.open.insert(taken.alias.clone());
-            state.toolbar = Some(taken.alias);
-            state.item = None;
-        }
+        let _ = self.cui_reveal(row);
+        true
     }
 
     fn load_in_window(&mut self, read: LoadedFile) {
@@ -517,6 +569,41 @@ mod tests {
         let new = format!("PMOVE:{old}");
         assert_eq!(app.toolbar_layout().placement(&new), place);
         assert!(app.cui.user().toolbar(&old).is_none());
+
+        // A menu stays in the menu bar.
+        app.cui_editor.as_mut().unwrap().menu_draft = "Mine".into();
+        send(&mut app, Msg::AppendMenu);
+        let (menu, _) = app.cui_editor.as_ref().unwrap().menu.clone().unwrap();
+        send(&mut app, Msg::Apply);
+        let row = TreeTarget::Menu((menu.clone(), Vec::new()));
+        send(&mut app, Msg::TreeMenu(row));
+        let _ = app.view_main();
+        send(
+            &mut app,
+            Msg::ToPartial(What::Menu(menu.clone()), "PMOVE".into()),
+        );
+        send(&mut app, Msg::Apply);
+        let menu = format!("PMOVE:{menu}");
+        let workspace = app.cui.resolved().workspace("Classic").unwrap();
+        assert!(workspace.shown_menus().unwrap().contains(&menu.as_str()));
+
+        // A workspace asks for the name of its copy, with what goes along.
+        let what = What::Workspace {
+            name: "Classic".into(),
+            title: String::new(),
+        };
+        send(&mut app, Msg::ToPartial(what, "PMOVE".into()));
+        let asked = app.cui_editor.as_ref().unwrap().dialog.clone();
+        assert!(matches!(
+            asked,
+            Some(Dialog::Title(TitleFor::WorkspaceCopy { .. }, _))
+        ));
+        let _ = app.view_main();
+        send(&mut app, Msg::DialogTitle("Office".into()));
+        send(&mut app, Msg::DialogOk);
+        send(&mut app, Msg::Apply);
+        let file = app.cui.partial("PMOVE").unwrap();
+        assert!(file.workspace("Office").is_some() && file.toolbars.len() == 1);
         send(&mut app, Msg::Close);
         let _ = store::save_partials(&[]);
         let _ = store::save_user(&CuiFile::default());

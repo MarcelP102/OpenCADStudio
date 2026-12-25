@@ -351,6 +351,13 @@ pub enum TitleFor {
     /// A new toolbox of the Command List, in the main file (`None`)
     /// or the partial file of that group.
     Toolbox(Option<String>),
+    /// The copy of workspace `from` in the partial file of `group`, with
+    /// the titles of what goes along.
+    WorkspaceCopy {
+        from: String,
+        group: String,
+        along: Vec<String>,
+    },
 }
 
 /// "Manage your customizations…": the changes unchecked (put back on OK),

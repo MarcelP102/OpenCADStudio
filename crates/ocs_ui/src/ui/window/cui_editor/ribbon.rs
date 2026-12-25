@@ -8,6 +8,7 @@ use iced::Element;
 
 use super::props::{prop_head, prop_head_edited, prop_note, prop_row, Prop};
 use super::{msg, Ctx, Msg, Node, TreeTarget};
+use crate::ui::cui::partial_move::What;
 use crate::ui::cui::ribbon::{
     ButtonStyle, ContextRule, PanelItem, PanelRow, Part, RibbonPanelDef, SplitEntry, MY_TOOLS,
 };
@@ -536,17 +537,23 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
         }
         TreeTarget::RibbonTab(alias) => {
             let shipped = ctx.below_user.ribbon_tab(alias).is_some();
-            vec![
+            let my_tools = alias.eq_ignore_ascii_case(MY_TOOLS);
+            let mut out = vec![
                 item!("add-panel", RibbonEdit::PickPanel(None)),
                 Item::Separator,
                 item!("paste", RibbonEdit::Paste).enabled(paste_panel),
                 Item::Separator,
                 item!("revert", RibbonEdit::Revert)
                     .enabled(shipped && ctx.user.ribbon_tab(alias).is_some()),
-                item!("delete", RibbonEdit::Delete).enabled(
-                    ctx.main.ribbon_tab(alias).is_none() && !alias.eq_ignore_ascii_case(MY_TOOLS),
-                ),
-            ]
+                item!("delete", RibbonEdit::Delete)
+                    .enabled(ctx.main.ribbon_tab(alias).is_none() && !my_tools),
+            ];
+            if !my_tools {
+                let what = What::Tab(alias.clone());
+                let at = out.len() - 1;
+                out.insert(at, super::tree_menu::to_partial(ctx, what, alias, !shipped));
+            }
+            out
         }
         TreeTarget::TabRule(key) => {
             let rule = ContextRule::from_key(key);
@@ -592,6 +599,7 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
                 Item::Separator,
                 item!("revert", RibbonEdit::Revert)
                     .enabled(shipped && ctx.user.ribbon_panel(alias).is_some()),
+                super::tree_menu::to_partial(ctx, What::Panel(alias.clone()), alias, !shipped),
                 item!("delete", RibbonEdit::Delete).enabled(ctx.main.ribbon_panel(alias).is_none()),
             ]
         }

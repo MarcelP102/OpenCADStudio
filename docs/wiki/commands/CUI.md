@@ -165,6 +165,8 @@ A partial file is a customization file loaded beside your own, to share a setup 
 - Right-click its name for **Save partial file**, which writes it back to where you loaded it from, or **Save partial file as…**, after which Save goes to the new place. Both apply the open changes first. The pictures its buttons show go along. If somebody else changed the file meanwhile, it asks before it overwrites it. A `.cuix` file, or one that cannot be written, is saved as a `.cui` in a place you pick.
 - Unloading a file with changes that are not saved to it, or loading another one of the same group, asks first: save, don't save or cancel.
 - Right-click a toolbar for **Move to partial file**, with the loaded files and **New partial file…**. Your own toolbar moves, with your own commands on it and the toolbars of yours its flyouts open; what something else uses too is copied. It stays where it is on the screen. A toolbar that comes with OCS, or is in another partial file, is copied.
+- A menu, a right-click menu, a ribbon tab (not My Tools) and a ribbon panel have **Move to partial file** as well. A tab takes your own panels on it along, and what you move still shows where it did.
+- Right-click a workspace for **Copy to partial file** and type a name for the copy. It keeps everything the workspace shows, and takes along your own toolbars, menus, ribbon tabs and commands it uses; the dialog lists them. The buttons of the Quick Access Toolbar, your keyboard shortcuts and your aliases are not in it.
 - If you put a toolbar or ribbon panel of your own on something in a partial file (a flyout, a tab), the file only refers to it: move it into the file too before you share it.
 
 ## IDs

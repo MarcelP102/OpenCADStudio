@@ -246,6 +246,14 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
                     && shipped;
                 out.push(Item::Separator);
                 out.push(item!("revert", Msg::Revert).enabled(edited));
+                let (what, below) = if shortcut {
+                    let below = ctx.below_user.shortcut_menu(top).is_some();
+                    (What::ShortcutMenu(top.clone()), below)
+                } else {
+                    let below = ctx.below_user.menu(top).is_some();
+                    (What::Menu(top.clone()), below)
+                };
+                out.push(to_partial(ctx, what, top, !below));
                 out.push(item!("delete", Msg::Delete));
             } else {
                 edits(&mut out, true);

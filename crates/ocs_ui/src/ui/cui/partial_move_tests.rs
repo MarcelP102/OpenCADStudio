@@ -144,7 +144,7 @@ fn a_moved_menu_stays_in_the_menu_bar() {
         items,
         ..Menu::default()
     };
-    let item = MenuItem::Tool(Tool {
+    let item = MenuItem::Item(Tool {
         cmd: "mine".into(),
         ..Tool::default()
     });
@@ -184,13 +184,13 @@ fn ribbon() -> CuiFile {
             alias: "RP_Mine".into(),
             title: "Mine".into(),
             rows: vec![PanelRow {
-                items: vec![PanelItem::Button(crate::ui::cui::ribbon::ButtonDef {
+                items: vec![PanelItem::Button {
                     tool: Tool {
                         cmd: "mine".into(),
                         ..Tool::default()
                     },
-                    ..Default::default()
-                })],
+                    style: Default::default(),
+                }],
                 ..Default::default()
             }],
             ..RibbonPanelDef::default()

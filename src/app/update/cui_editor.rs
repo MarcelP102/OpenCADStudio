@@ -829,7 +829,7 @@ impl OpenCADStudio {
             Msg::SavePartialTo(group, path, then) => self.write_partial_file(&group, &path, then),
             Msg::PartialAnswer(answer) => self.answer_partial(answer),
             Msg::ToPartial(what, group) => {
-                self.with_cui_draft(|app| app.put_in_partial(&what, &group));
+                self.with_cui_draft(|app| app.start_partial_move(&what, &group));
                 Task::none()
             }
             Msg::ToNewPartial(what) => new_partial(Some(what)),
@@ -838,7 +838,7 @@ impl OpenCADStudio {
                 // One of that group with unsaved changes asks first: then
                 // the element stays where it is.
                 if self.take_in_partial(*file) {
-                    self.with_cui_draft(|app| app.put_in_partial(&what, &group));
+                    self.with_cui_draft(|app| app.start_partial_move(&what, &group));
                 }
                 Task::none()
             }
@@ -1280,7 +1280,7 @@ impl OpenCADStudio {
 
     /// Open `target` on its page, picked and scrolled into view (a
     /// double-click on a row that stands for it elsewhere).
-    fn cui_reveal(&mut self, target: TreeTarget) -> Task<Message> {
+    pub(in crate::app) fn cui_reveal(&mut self, target: TreeTarget) -> Task<Message> {
         let Some(state) = self.cui_editor.as_mut() else {
             return Task::none();
         };
@@ -1384,6 +1384,20 @@ impl OpenCADStudio {
                     }
                     TitleFor::Toolbox(group) => {
                         self.cui_add_toolbox(group, &title);
+                        return Task::none();
+                    }
+                    TitleFor::WorkspaceCopy { from, group, along } => {
+                        let what = What::Workspace {
+                            name: from.clone(),
+                            title: title.clone(),
+                        };
+                        // A name that cannot be used: the dialog stays.
+                        if !self.put_in_partial(&what, &group) {
+                            if let Some(state) = self.cui_editor.as_mut() {
+                                let kind = TitleFor::WorkspaceCopy { from, group, along };
+                                state.dialog = Some(Dialog::Title(kind, title));
+                            }
+                        }
                         return Task::none();
                     }
                     TitleFor::Toolbar(Some(group)) => {
