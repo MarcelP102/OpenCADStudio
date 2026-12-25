@@ -65,6 +65,8 @@ A command's macro is what it types, entry by entry:
 
 For example `^C^C_LINE;\;\;;` starts a line, waits for two points and ends the command. Command names are read in any case. A macro that starts with `$M=` is DIESEL: its value is the macro that runs. Toolbars, menus, the ribbon, the Quick Access Toolbar and the right-click menus all run macros this way.
 
+A macro can run LISP: `^C^C(load "C:/lisp/my.lsp");MYCMD` loads a file and runs a command it defines. In a path write `/`, or put the path in quotes, as a bare `\` waits for your input; `^\` types the character itself. A command of a LISP file is grey in the menus until that file is loaded.
+
 A menu label may hold DIESEL too: `$(if,$(getvar,GRIDMODE),!.)&Grid` ticks **Grid** while the grid is on, and a value that starts with `~` greys the item out. `getvar` reads the drawing's system variables and those OCS keeps itself, such as `GRIDMODE`, `SNAPMODE`, `ORTHOMODE`, `TILEMODE`, `CTAB`, `CMDACTIVE`, `MENUBAR`, `STATUSBAR` and `WSCURRENT`. A label whose DIESEL cannot be worked out shows without it.
 
 ## Menus
