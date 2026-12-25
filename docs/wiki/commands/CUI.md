@@ -8,7 +8,7 @@ web: Available in the web app.
 ## Usage
 Start the command, or right-click a toolbar and choose **Customize…** to open the window on that toolbar. **Customize…** at the bottom of the right-click menu in the drawing opens it on that menu, and **Customize…** in Interface Settings opens it on the ribbon or the toolbars, as the layout shows. **Customize…** in the ribbon's right-click menu opens it on your ribbon panels, with the panel of your tab on show picked.
 
-The pages are listed in a column on the left: **Workspaces**, **Ribbon**, **Toolbars**, **Quick Access Toolbar**, **Menus**, **Right-click Menus**, **Keyboard Shortcuts** and **Command Aliases**. A page shows its tree, the **Command List** beside it, the properties of what is picked below them and, for toolbars and ribbon panels, a preview. The search box at the top finds commands; Enter (or F3) goes to the next match. After a click in the tree, the **Command List** or the **Keyboard Shortcuts** rows, Up and Down pick the row above or below, as a click on it does; typing elsewhere in the window gives the arrow keys back to the field. Each partial customization file you loaded is a group of its own in the tree, under the main file's; right-click its name to unload it. Each group folds shut by its caret, as do the Ribbon page's **Tabs** and **Panels**.
+The pages are listed in a column on the left: **Workspaces**, **Ribbon**, **Toolbars**, **Quick Access Toolbar**, **Menus**, **Right-click Menus**, **Keyboard Shortcuts** and **Command Aliases**. A page shows its tree, the **Command List** beside it, the properties of what is picked below them and, for toolbars and ribbon panels, a preview. The search box at the top finds commands; Enter (or F3) goes to the next match. After a click in the tree, the **Command List** or the **Keyboard Shortcuts** rows, Up and Down pick the row above or below, as a click on it does; typing elsewhere in the window gives the arrow keys back to the field. Each partial customization file you loaded is a group of its own in the tree, under the main file's; right-click its name to save or unload it. Each group folds shut by its caret, as do the Ribbon page's **Tabs** and **Panels**.
 
 A property you changed since the window opened shows its name in bold.
 
@@ -23,7 +23,7 @@ Each command is defined once: its name, macro, help and images. Toolbar buttons,
 - A row's right-click menu also opens from the **⋯** button at its end, shown while the pointer is on the row or the row is picked.
 - Right-click a file to load or create a partial file, unload it, or **New toolbox…**. Right-click a toolbox for **Add tool…** (title, help, command and image) or **Delete**; right-click a tool for **Add tool…** after it, or **Delete**. A toolbox is only deleted when it is empty, and a tool only when no menu, toolbar or shortcut uses it and it did not come with OCS; otherwise a message says why.
 - Drag a tool onto another toolbox to move it there (the toolbox opens), or onto a tool to put it in that place.
-- Changes to the main file's toolboxes are kept in your customization file; a partial file's toolboxes are saved in that file on Apply or OK.
+- Changes to the main file's toolboxes are kept in your customization file; a partial file's toolboxes go in that file (see [Partial files](#partial-files)).
 
 A command's properties are **Name**, **Command ID** (fixed), **Command** (the macro), **Command name** (a name of its own to type it by at the command line; empty: it is typed as the command its macro starts), **Help**, **Small** and **Large image** (**Browse…** picks an SVG or PNG file of your own), and **Used in** (the toolbars, menus and panels that use it). Changing them changes every place. A shipped command you changed has **Revert to default**; a tool of your own, or a partial file's, has **Delete tool**, as in its right-click menu. Picking a button or menu item in the tree shows its command's properties, with its own properties above them.
 
@@ -156,6 +156,16 @@ The **Customization files** button at the bottom left of the window:
 - **Export…** saves all your own customizations to one file, see [`CUIEXPORT`](CUIEXPORT-Command).
 - **Load partial customization file…** does what [`CUILOAD`](CUILOAD-Command) does; **New partial customization file…** starts an empty one.
 - **Import…** copies what you pick from another customization file into yours, see [`CUIIMPORT`](CUIIMPORT-Command).
+
+## Partial files
+A partial file is a customization file loaded beside your own, to share a setup or keep it apart. It is a group of its own in the tree and the Command List.
+
+- What you change in it, its toolbars, menus, right-click menus, ribbon tabs and panels, commands and workspaces, goes into that file and not into your own customizations. Your keyboard shortcuts, the Contextual Tab States, the Quick Access Toolbar and the layout [`WSAUTOSAVE`](WSAUTOSAVE-System-Variable) keeps stay yours.
+- **Apply** keeps the changes in OCS's own copy of the file. Until they are in the file itself, its name shows *(not saved to file)*.
+- Right-click its name for **Save partial file**, which writes it back to where you loaded it from, or **Save partial file as…**, after which Save goes to the new place. Both apply the open changes first. The pictures its buttons show go along. If somebody else changed the file meanwhile, it asks before it overwrites it. A `.cuix` file, or one that cannot be written, is saved as a `.cui` in a place you pick.
+- Unloading a file with changes that are not saved to it, or loading another one of the same group, asks first: save, don't save or cancel.
+- Right-click a toolbar for **Move to partial file**, with the loaded files and **New partial file…**. Your own toolbar moves, with your own commands on it and the toolbars of yours its flyouts open; what something else uses too is copied. It stays where it is on the screen. A toolbar that comes with OCS, or is in another partial file, is copied.
+- If you put a toolbar or ribbon panel of your own on something in a partial file (a flyout, a tab), the file only refers to it: move it into the file too before you share it.
 
 ## IDs
 Every element of a customization file has an ID that says what it is:

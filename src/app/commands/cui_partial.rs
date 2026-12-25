@@ -374,3 +374,151 @@ impl OpenCADStudio {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::update::customization_file_lock;
+    use crate::ui::cui::{store, CuiFile, Toolbar};
+
+    fn send(app: &mut OpenCADStudio, msg: Msg) {
+        let task = app.update_cui_editor(msg);
+        app.drive_headless_task(task).expect("runs");
+    }
+
+    /// Load `path` with the Customize window open, and apply it.
+    fn load(app: &mut OpenCADStudio, path: &str) {
+        let read = super::super::toolbar::read_partial(path);
+        let _ = app.update_cui(cui::Msg::Loaded(path.to_string(), read));
+        send(app, Msg::Apply);
+    }
+
+    fn rename(app: &mut OpenCADStudio, title: &str) {
+        send(app, Msg::SelectToolbar("PSAVE:TB_One".into()));
+        send(app, Msg::Title(title.into()));
+    }
+
+    /// Save writes the file, not over somebody else's change; unloading
+    /// asks while there are unsaved changes, and CUIUNLOAD keeps a copy.
+    #[test]
+    fn a_partial_file_is_saved_and_asked_about() {
+        let _file = customization_file_lock();
+        let _ = store::save_user(&CuiFile::default());
+        let _ = store::save_partials(&[]);
+        let folder = std::env::temp_dir().join(format!("ocs-psave-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("psave.cui").display().to_string();
+        let file = CuiFile {
+            group: "PSAVE".into(),
+            toolbars: vec![Toolbar {
+                alias: "TB_One".into(),
+                title: "One".into(),
+                ..Toolbar::default()
+            }],
+            ..CuiFile::default()
+        };
+        std::fs::write(&path, cui::xml::write(&file)).unwrap();
+        let on_disk = || std::fs::read_to_string(&path).unwrap();
+        let dialog = |app: &OpenCADStudio| app.cui_editor.as_ref().unwrap().dialog.clone();
+        let loaded = |app: &OpenCADStudio| app.cui.partial("PSAVE").is_some();
+
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.open_customize(None);
+        load(&mut app, &path);
+        assert!(!app.cui.unsaved("PSAVE"));
+
+        // Saved with a change that was not applied yet.
+        rename(&mut app, "Two");
+        send(&mut app, Msg::SavePartial("PSAVE".into()));
+        assert!(on_disk().contains("Two"));
+        assert!(!app.cui.unsaved("PSAVE") && !app.cui_draft_changed());
+
+        // Somebody else changed the file: nothing is written without a yes.
+        let theirs = on_disk().replace("Two", "Theirs");
+        std::fs::write(&path, &theirs).unwrap();
+        rename(&mut app, "Three");
+        send(&mut app, Msg::SavePartial("PSAVE".into()));
+        assert!(matches!(dialog(&app), Some(Dialog::PartialChanged(..))));
+        let _ = app.view_main();
+        send(&mut app, Msg::PartialAnswer(None));
+        assert_eq!(on_disk(), theirs);
+        send(&mut app, Msg::SavePartial("PSAVE".into()));
+        send(&mut app, Msg::PartialAnswer(Some(true)));
+        assert!(on_disk().contains("Three"));
+
+        // Unloading asks; Cancel keeps it, Save saves it first.
+        rename(&mut app, "Four");
+        send(&mut app, Msg::UnloadPartial("PSAVE".into()));
+        assert!(matches!(dialog(&app), Some(Dialog::UnsavedPartial(..))));
+        let _ = app.view_main();
+        send(&mut app, Msg::PartialAnswer(None));
+        send(&mut app, Msg::Apply);
+        assert!(loaded(&app) && !on_disk().contains("Four"));
+        send(&mut app, Msg::UnloadPartial("PSAVE".into()));
+        send(&mut app, Msg::PartialAnswer(Some(true)));
+        assert!(on_disk().contains("Four"));
+        send(&mut app, Msg::Ok);
+        assert!(!loaded(&app));
+
+        // The command does not ask: it keeps a copy.
+        let _ = app.open_customize(None);
+        load(&mut app, &path);
+        rename(&mut app, "Five");
+        send(&mut app, Msg::Ok);
+        let _ = app.dispatch_command("CUIUNLOAD PSAVE");
+        assert!(!loaded(&app) && !on_disk().contains("Five"));
+        let copy = crate::config::config_dir()
+            .unwrap()
+            .join("cui/PSAVE.cui.bak");
+        assert!(std::fs::read_to_string(&copy).unwrap().contains("Five"));
+
+        let _ = std::fs::remove_file(copy);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    /// A toolbar that moves into a partial file stays on the screen.
+    #[test]
+    fn a_moved_toolbar_stays_where_it_is() {
+        let _file = customization_file_lock();
+        let _ = store::save_user(&CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let _ = app.open_customize(None);
+        app.cui_editor.as_mut().unwrap().toolbar_draft = "Movable".into();
+        send(&mut app, Msg::AppendToolbar);
+        let old = app.cui_editor.as_ref().unwrap().toolbar.clone().unwrap();
+        app.cui.load_partial(CuiFile {
+            group: "PMOVE".into(),
+            ..CuiFile::default()
+        });
+        app.with_cui_draft(|app| {
+            app.cui.load_partial(CuiFile {
+                group: "PMOVE".into(),
+                ..CuiFile::default()
+            })
+        });
+        send(&mut app, Msg::Apply);
+        let place = app.toolbar_layout().placement(&old);
+        assert!(place.is_some());
+        send(
+            &mut app,
+            Msg::TreeMenu(crate::ui::window::cui_editor::TreeTarget::Toolbar(
+                old.clone(),
+            )),
+        );
+        send(&mut app, Msg::PartialMenu);
+        let _ = app.view_main();
+        send(
+            &mut app,
+            Msg::ToPartial(What::Toolbar(old.clone()), "PMOVE".into()),
+        );
+        send(&mut app, Msg::Apply);
+        let new = format!("PMOVE:{old}");
+        assert_eq!(app.toolbar_layout().placement(&new), place);
+        assert!(app.cui.user().toolbar(&old).is_none());
+        send(&mut app, Msg::Close);
+        let _ = store::save_partials(&[]);
+        let _ = store::save_user(&CuiFile::default());
+    }
+}

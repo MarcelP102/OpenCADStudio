@@ -14,8 +14,9 @@ You can also give the path directly: `CUILOAD C:\path\tools.cui`.
 ## Notes
 - A partial file adds its toolbars, menus, right-click menus, ribbon panels and tabs, and workspaces to the ones OCS ships. Its toolbar names get the file's group name in front, for example `ET:Blocks`, so they never clash with other toolbars.
 - A copy of the file is kept with your settings, so it stays loaded after a restart, even if the original moves.
-- Loading a file whose group is already loaded replaces it.
-- A `.cuix` file is a zip with the same content cut into parts. OCS reads it and keeps its copy as a `.cui`; it does not write `.cuix` files.
+- Loading a file whose group is already loaded replaces it. Changes that were not saved to its file are kept as `<group>.cui.bak` in the `cui` folder of your settings.
+- What you change in a partial file in the Customize window is kept in OCS's copy. **Save partial file** there writes it to the file you loaded, see [`CUI`](CUI-Command).
+- A `.cuix` file is a zip with the same content cut into parts. OCS reads it and keeps its copy as a `.cui`; it does not write `.cuix` files, so saving one asks for a place for a `.cui`.
 - A workspace of the file shows the file's own menus, without those of OCS. A key the file writes behind a menu label is left out; the menus show the key that runs the command in OCS.
 - OCS stays in the workspace you are in, now and at the next start, also when the file marks one of its own as the default.
 - Its keyboard shortcuts work where the key is still free. A key OCS, you or a file loaded earlier already use keeps doing what it did.
