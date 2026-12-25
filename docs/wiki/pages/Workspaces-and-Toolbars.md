@@ -38,6 +38,8 @@ Every ribbon panel can also be shown as a floating toolbar.
 
 Drag a toolbar by its handle to move it.
 
+Ribbon panels you docked at a side of the window in an earlier version are not carried over: show the toolbar of that name there, or make one in [`CUI`](CUI-Command).
+
 ## The menu bar
 
 `MENUBAR` set to 1 shows the classic menu bar (File, Edit, View, Insert, Format, Tools, Draw, Dimension, Modify, Parametric, Window, Help) above the ribbon. The workspaces that come with OCS all show it. Press and release **Alt** to underline the letter of each menu; press that letter to open the menu, then the letter of an item to run it. The arrow keys, Enter and Esc work too.

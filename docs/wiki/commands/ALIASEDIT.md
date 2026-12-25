@@ -1,11 +1,11 @@
 ---
-summary: Opens the Command Aliases dialog to view, add, edit, delete, import and export command aliases.
+summary: Opens the Command aliases page of the Customize window to view, add, edit, delete, import and export command aliases.
 related: CUI, SHORTCUTS
 ribbon: Manage tab › Customization panel
 ---
 
 ## Usage
-1. Start the command. [`CUI`](CUI-Command) opens on its **Aliases** tab, with every alias and its command.
+1. Start the command. [`CUI`](CUI-Command) opens on its **Command aliases** page, with every alias and its command.
 2. Edit an alias or command in the list, or click the trash button on a row to delete it.
 3. To add one, click **+ Add alias**, type the alias and the command, and accept the row. Press Esc to cancel the new row.
 4. Changes are kept as you make them; a new row is kept once it has an alias and a command.
@@ -15,4 +15,4 @@ ribbon: Manage tab › Customization panel
 - A command that does not exist is shown as an unknown command.
 - **Reset to default** restores the default aliases after you confirm. Your own aliases are lost.
 - **Export...** saves the aliases to a file. **Import PGP…** reads aliases from a PGP alias file.
-- Keyboard shortcuts are on the **Keyboard** tab of the same window.
+- Keyboard shortcuts are on the **Keyboard shortcuts** page of the same window.

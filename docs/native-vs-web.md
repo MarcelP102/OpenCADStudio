@@ -81,7 +81,8 @@ partial file in the settings folder. The web keeps the same XML text in the
 browser's local storage, so it stays for that browser only. `CUILOAD` without
 a path opens the browser picker and reads the picked file's bytes, as
 `CUIIMPORT` does; a typed path cannot be read on the web. `CUIEXPORT`
-downloads its file there, and pictures of the user's own are not kept. A partial file is limited to 1 MB on both.
+downloads its file there, and pictures of the user's own are not kept. A partial
+file is limited to 1 MB there, and to 8 MB on the desktop.
 
 ### Windowing — web: single window, in-canvas modals
 The desktop uses `iced::daemon` and opens secondary OS windows for every
