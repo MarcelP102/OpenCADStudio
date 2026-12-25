@@ -1064,24 +1064,33 @@ mod cui_key_tests {
         assert_eq!(app.ribbon.menu_set.key_of("mredo"), Some("Ctrl+Y"));
     }
 
-    /// Each shipped key is given once, and Ctrl+A to the Select All the
-    /// Keyboard shortcuts page changes: a second one would bring back a key
-    /// taken away.
+    /// Each shipped key is given once, to the command the Keyboard shortcuts
+    /// page changes (another one would bring back a key taken away), and
+    /// that command runs.
     #[test]
-    fn each_shipped_key_is_given_once() {
+    fn shipped_keys_can_be_changed_and_run() {
         let file = crate::ui::cui::main_cui();
-        let mut keys: Vec<String> = file
-            .accelerators
-            .iter()
-            .filter(|a| !a.key.is_empty())
-            .map(|a| super::table_key(&a.key))
-            .collect();
-        let given = keys.len();
-        keys.sort();
-        keys.dedup();
-        assert_eq!(keys.len(), given);
-        let select_all = &super::commands_by_action(file)["SELECTALL"];
-        assert_eq!(file.keys_of(select_all), ["Ctrl+A"]);
+        let by_action = super::commands_by_action(file);
+        let names = crate::app::commands::command_names();
+        let mut seen = std::collections::HashSet::new();
+        let mut wrong = Vec::new();
+        for accelerator in file.accelerators.iter().filter(|a| !a.key.is_empty()) {
+            let action = file
+                .command(&accelerator.command)
+                .and_then(super::command_action);
+            let runs = action.as_ref().is_some_and(|action| {
+                super::INPUT_ACTIONS.contains(&action.as_str())
+                    || names.iter().any(|name| name.eq_ignore_ascii_case(action))
+            });
+            let changed = action.and_then(|action| by_action.get(&action));
+            if !seen.insert(super::table_key(&accelerator.key))
+                || !runs
+                || !changed.is_some_and(|id| id.eq_ignore_ascii_case(&accelerator.command))
+            {
+                wrong.push((&accelerator.key, &accelerator.command, runs, changed));
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:?}");
     }
 
     /// A key bound to a command on the Keyboard shortcuts page lands in

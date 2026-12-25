@@ -9982,7 +9982,7 @@
           <Accelerator>
             <KeyCombo accKeys="Ctrl" AccelChar="Y" bUseVirtual="false"/>
             <MenuItem>
-              <MacroRef MenuMacroID="mredo"/>
+              <MacroRef MenuMacroID="redo"/>
             </MenuItem>
           </Accelerator>
         </MenuAccelerator>
@@ -10103,14 +10103,6 @@
             <KeyCombo accKeys="Ctrl" AccelChar="4" bUseVirtual="false"/>
             <MenuItem>
               <MacroRef MenuMacroID="sheetset"/>
-            </MenuItem>
-          </Accelerator>
-        </MenuAccelerator>
-        <MenuAccelerator>
-          <Accelerator>
-            <KeyCombo accKeys="Ctrl" AccelChar="7" bUseVirtual="false"/>
-            <MenuItem>
-              <MacroRef MenuMacroID="markup"/>
             </MenuItem>
           </Accelerator>
         </MenuAccelerator>
