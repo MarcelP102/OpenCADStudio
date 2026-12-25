@@ -25,6 +25,9 @@ pub fn too_large() -> String {
 /// The user's file.
 const USER: &str = "user.cui";
 
+/// Where the loaded partial files came from (see [`super::merge::Origin`]).
+const FROM: &str = "partials-from.json";
+
 /// What was read, and what could not be.
 pub struct Loaded {
     pub cui: Cui,
@@ -54,6 +57,8 @@ pub fn load() -> Loaded {
         },
     };
     let mut partials = Vec::new();
+    // The print of each partial file's text as it was read, by group.
+    let mut read = std::collections::HashMap::new();
     for (name, text) in read_partial_texts() {
         let text = match text {
             Ok(text) => text,
@@ -63,14 +68,22 @@ pub fn load() -> Loaded {
             }
         };
         match xml::read(&text) {
-            Ok(file) => partials.push(file),
+            Ok(file) => {
+                let print = super::merge::print_of(text.as_bytes());
+                read.insert(file.group.to_ascii_lowercase(), print);
+                partials.push(file);
+            }
             Err(err) => {
                 keep_unread(&name, text.as_bytes());
                 problems.push(format!("{name}: {err}"));
             }
         }
     }
-    let cui = Cui::new(main_cui().clone(), partials, user);
+    let mut cui = Cui::new(main_cui().clone(), partials, user);
+    let from = read_text(FROM).ok().flatten();
+    if let Some(from) = from.and_then(|text| serde_json::from_str(&text).ok()) {
+        cui.take_in_origins(from, &read);
+    }
     Loaded { cui, problems }
 }
 
@@ -126,6 +139,14 @@ pub fn partial_file(group: &str) -> Option<std::path::PathBuf> {
 #[cfg(target_arch = "wasm32")]
 pub fn partial_file(_group: &str) -> Option<std::path::PathBuf> {
     None
+}
+
+/// Save the partial files loaded in `cui`, and where they came from.
+pub fn save_loaded(cui: &Cui) -> Result<(), String> {
+    save_partials(cui.partials())?;
+    let from = (!cui.partials().is_empty()).then(|| cui.origins());
+    let text = from.map(serde_json::to_string_pretty).transpose();
+    write_text(FROM, text.map_err(|e| e.to_string())?.as_deref())
 }
 
 /// Save the loaded partial files, in load order.

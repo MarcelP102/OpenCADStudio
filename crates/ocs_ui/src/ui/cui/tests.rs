@@ -878,8 +878,31 @@ mod merging {
             .collect();
         assert_eq!(groups, ["ET Tools", "ET_Tools"]);
 
+        // Changes that are not in the file a partial file came from are
+        // known after a restart too; written to it, they are in it. A file
+        // with everything in it reads back as it was written.
+        let mut all = main_cui().clone();
+        all.group = "ET".into();
+        for file in [partial(), all] {
+            let mut cui = Cui::new(main_cui().clone(), vec![file], CuiFile::default());
+            cui.set_origin("et", Some("/office/et.cui".into()), "print".into());
+            store::save_loaded(&cui).expect("saves");
+            let mut cui = store::load().cui;
+            assert!(!cui.unsaved("ET"));
+            assert_eq!(cui.origins()["et"].path.as_deref(), Some("/office/et.cui"));
+            let mut edited = cui.partials().to_vec();
+            edited[0].toolbars[0].title = "Changed".into();
+            cui.set_edited(cui.user().clone(), edited);
+            store::save_loaded(&cui).expect("saves");
+            let mut cui = store::load().cui;
+            assert!(cui.unsaved("ET"));
+            cui.set_origin("ET", Some("/office/et.cui".into()), "print".into());
+            assert!(!cui.unsaved("ET"));
+        }
+
         store::save_user(&CuiFile::default()).expect("removes");
-        store::save_partials(&[]).expect("clears");
+        store::save_loaded(&Cui::shipped()).expect("clears");
+        assert!(!folder.join("partials-from.json").exists());
         assert!(store::load().cui.partials().is_empty());
     }
 }

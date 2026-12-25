@@ -332,6 +332,7 @@ impl OpenCADStudio {
                 .iter()
                 .map(|partial| partial.group.clone())
                 .collect(),
+            loaded: cui,
             main_file: crate::ui::cui::store::user_file()
                 .map(|file| file.display().to_string())
                 .unwrap_or_default(),

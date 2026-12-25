@@ -42,8 +42,9 @@ use crate::ui::ribbon::QatPosition;
 /// What happened to the customization files.
 #[derive(Clone, Debug)]
 pub enum Msg {
-    /// CUILOAD read a partial file: its path and what it held.
-    Loaded(String, Result<CuiFile, String>),
+    /// CUILOAD read a partial file: its path, what it held, and the print
+    /// of its bytes (see [`merge::print_of`]).
+    Loaded(String, Result<(CuiFile, String), String>),
     /// Import… or CUIIMPORT read a file: its path and what it held.
     ImportRead(String, Result<Box<import::Incoming>, String>),
     /// Export… picked where the user's customizations go.

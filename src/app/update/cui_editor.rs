@@ -266,8 +266,8 @@ impl OpenCADStudio {
     }
 
     /// Write the loaded partial files (a toolbox edit changes them).
-    fn save_cui_partials(&mut self) {
-        let saved = crate::ui::cui::store::save_partials(self.cui.partials());
+    pub(in crate::app) fn save_cui_partials(&mut self) {
+        let saved = crate::ui::cui::store::save_loaded(&self.cui);
         self.note_cui_save(saved);
     }
 
@@ -334,6 +334,7 @@ impl OpenCADStudio {
                 || state.draft.as_ref().is_some_and(|draft| {
                     draft.cui.user() != self.cui.user()
                         || draft.cui.partials() != self.cui.partials()
+                        || draft.cui.origins() != self.cui.origins()
                         || draft.layouts != self.prefs.toolbar_layouts
                         || draft.sizes != self.prefs.toolbar_button_sizes
                 })
@@ -359,7 +360,8 @@ impl OpenCADStudio {
             self.keep_live_palettes(&mut draft.cui);
         }
         let user_changed = draft.cui.user() != self.cui.user();
-        let partials_changed = draft.cui.partials() != self.cui.partials();
+        let partials_changed = draft.cui.partials() != self.cui.partials()
+            || draft.cui.origins() != self.cui.origins();
         let current = |app: &Self| {
             let name = app.workspace_name();
             app.cui.resolved().workspace(&name).cloned()
@@ -2116,8 +2118,10 @@ fn new_partial() -> Task<Message> {
                 group,
                 ..CuiFile::default()
             };
-            std::fs::write(&path, crate::ui::cui::xml::write(&file)).ok()?;
-            Some((path.display().to_string(), Ok(file)))
+            let text = crate::ui::cui::xml::write(&file);
+            std::fs::write(&path, &text).ok()?;
+            let print = crate::ui::cui::merge::print_of(text.as_bytes());
+            Some((path.display().to_string(), Ok((file, print))))
         },
         |made| match made {
             Some((path, file)) => Message::Cui(crate::ui::cui::Msg::Loaded(path, file)),
@@ -2264,7 +2268,10 @@ mod tests {
         let loaded =
             |cui: &crate::ui::cui::merge::Cui| cui.partials().iter().any(|p| p.group == "PTEST");
         let load = |app: &mut OpenCADStudio| {
-            let _ = app.update_cui(crate::ui::cui::Msg::Loaded("p.cui".into(), Ok(partial())));
+            let _ = app.update_cui(crate::ui::cui::Msg::Loaded(
+                "p.cui".into(),
+                Ok((partial(), String::new())),
+            ));
         };
         let _ = app.open_customize(None);
         load(&mut app);

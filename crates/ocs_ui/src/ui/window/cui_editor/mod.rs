@@ -835,6 +835,9 @@ pub struct Ctx<'a> {
     pub toolboxes: Vec<&'a CuiFile>,
     /// The loaded partial files' groups.
     pub partials: Vec<String>,
+    /// The files as loaded, for where a partial file came from and whether
+    /// it has changes that are not in that file.
+    pub loaded: &'a crate::ui::cui::merge::Cui,
     /// Where the user's file is kept.
     pub main_file: String,
     /// The user's changes, while "Manage your customizations…" is open.
@@ -882,6 +885,16 @@ impl Ctx<'_> {
         let slot = if list == KeyList::Commands { 1 } else { 0 };
         self.state.key_rows.borrow_mut()[slot] = guides.clone();
         self.guides.replace(guides);
+    }
+
+    /// The name of partial file `group` in the lists: marked while it has
+    /// changes that are not in the file it came from.
+    pub fn partial_name(&self, group: &str) -> String {
+        if self.loaded.unsaved(group) {
+            format!("{group}  ({})", crate::tr!("cui", "not-in-file"))
+        } else {
+            group.to_string()
+        }
     }
 
     /// A row of the tree being built, with its lines.

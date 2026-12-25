@@ -598,16 +598,26 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
 fn tools_props<'a>(ctx: &Ctx<'a>, target: &TreeTarget) -> Vec<Prop<'a>> {
     match target {
         TreeTarget::FileGroup(None) | TreeTarget::Group => group_props(ctx),
-        TreeTarget::FileGroup(Some(group)) | TreeTarget::Partial(group) => vec![
-            prop_head(crate::tr!("cui", "menu-group")),
-            read_only(crate::tr!("cui", "prop-name"), group),
-            read_only(
-                crate::tr!("cui", "prop-file"),
-                &crate::ui::cui::store::partial_file(group)
-                    .map(|path| path.display().to_string())
-                    .unwrap_or_default(),
-            ),
-        ],
+        TreeTarget::FileGroup(Some(group)) | TreeTarget::Partial(group) => {
+            // The file it came from, where Save writes, and OCS's copy.
+            let origin = ctx.loaded.origins().get(&group.to_ascii_lowercase());
+            let path = origin.and_then(|origin| origin.path.clone());
+            let mut out = vec![
+                prop_head(crate::tr!("cui", "menu-group")),
+                read_only(crate::tr!("cui", "prop-name"), &ctx.partial_name(group)),
+                read_only(
+                    crate::tr!("cui", "prop-file"),
+                    &path.unwrap_or_else(|| crate::tr!("cui", "file-unknown")),
+                ),
+            ];
+            if let Some(copy) = crate::ui::cui::store::partial_file(group) {
+                out.push(read_only(
+                    crate::tr!("cui", "prop-copy"),
+                    &copy.display().to_string(),
+                ));
+            }
+            out
+        }
         TreeTarget::Toolbox(name) => {
             let shown = super::tools::toolbox_title(&ctx.partials, name);
             let typed = ctx

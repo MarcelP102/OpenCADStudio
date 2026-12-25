@@ -401,7 +401,10 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
     }
     let (name, target) = match group {
         None => (group_name(ctx.main), TreeTarget::Group),
-        Some(group) => (group.to_string(), TreeTarget::Partial(group.to_string())),
+        Some(group) => (
+            ctx.partial_name(group),
+            TreeTarget::Partial(group.to_string()),
+        ),
     };
     // A page of one kind of element shows no row for it: the group's row
     // stands in for it (its menu, and picking nothing).

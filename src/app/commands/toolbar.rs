@@ -16,8 +16,9 @@ pub(in crate::app) fn read_bytes(path: &str) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|e| e.to_string())
 }
 
-/// A CUILOAD reader: the file's customization, or why it cannot be read.
-pub(in crate::app) fn read_partial(path: &str) -> Result<cui::CuiFile, String> {
+/// A CUILOAD reader: the file's customization and the print of its bytes,
+/// or why it cannot be read.
+pub(in crate::app) fn read_partial(path: &str) -> Result<(cui::CuiFile, String), String> {
     parse_partial(read_bytes(path)?)
 }
 
@@ -36,7 +37,8 @@ pub(in crate::app) fn parse_cui(bytes: Vec<u8>) -> Result<cui::CuiFile, String> 
 
 /// A partial customization file from its bytes: a file read from disk, or
 /// one picked in the browser. It names its group.
-fn parse_partial(bytes: Vec<u8>) -> Result<cui::CuiFile, String> {
+fn parse_partial(bytes: Vec<u8>) -> Result<(cui::CuiFile, String), String> {
+    let print = cui::merge::print_of(&bytes);
     let mut file = parse_cui(bytes)?;
     // An exported file brings the pictures its buttons show.
     if let Some(shared) = cui::share::unpack(&mut file) {
@@ -45,7 +47,17 @@ fn parse_partial(bytes: Vec<u8>) -> Result<cui::CuiFile, String> {
     if file.group.trim().is_empty() {
         return Err(crate::tr!("cui", "no-group"));
     }
-    Ok(file)
+    Ok((file, print))
+}
+
+/// Where a partial file picked or typed as `path` is, to write it again:
+/// the whole path. The browser gives none.
+pub(in crate::app) fn origin_path(path: &str) -> Option<String> {
+    if cfg!(target_arch = "wasm32") {
+        return None;
+    }
+    let whole = std::path::absolute(path).ok()?;
+    Some(whole.display().to_string())
 }
 
 impl OpenCADStudio {
@@ -70,15 +82,15 @@ impl OpenCADStudio {
     pub(in crate::app) fn finish_partial_load(
         &mut self,
         path: &str,
-        file: Result<cui::CuiFile, String>,
+        file: Result<(cui::CuiFile, String), String>,
     ) {
         match file {
-            Ok(file) => {
+            Ok((file, print)) => {
                 let group = file.group.clone();
                 self.cui.load_partial(file);
+                self.cui.set_origin(&group, origin_path(path), print);
                 self.cui_changed();
-                let saved = cui::store::save_partials(self.cui.partials());
-                self.note_cui_save(saved);
+                self.save_cui_partials();
                 self.command_line.push_output(&crate::tr!(
                     "cui",
                     "loaded",
@@ -169,8 +181,7 @@ fn start_cuiunload(
     }
     if app.cui.unload_partial(&group) {
         app.cui_changed();
-        let saved = cui::store::save_partials(app.cui.partials());
-        app.note_cui_save(saved);
+        app.save_cui_partials();
         app.command_line
             .push_output(&crate::tr!("cui", "unloaded", group = group));
     } else {
@@ -233,6 +244,10 @@ mod tests {
             .partials()
             .iter()
             .any(|p| p.group == "ETEST"));
+        // Where it came from is kept with it.
+        let kept = crate::ui::cui::store::load().cui;
+        assert_eq!(kept.origins()["etest"].path.as_deref(), Some(&*shown));
+        assert!(!kept.unsaved("ETEST"));
 
         let _ = app.dispatch_command("CUIUNLOAD ETEST");
         assert!(app.cui.resolved().toolbar("ETEST:Blocks").is_none());

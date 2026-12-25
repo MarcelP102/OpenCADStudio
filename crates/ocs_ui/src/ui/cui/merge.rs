@@ -13,7 +13,7 @@
 //! is added: what it kept apart is in [`Cui::kept_apart`].
 
 use std::collections::hash_map::Entry;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use super::command::{self, CommandDef, Kept};
 use super::rename::{menu_ids, renamed, Renames};
@@ -40,6 +40,36 @@ pub struct Cui {
     below_user: CuiFile,
     /// The ribbon tabs that come with OCS (see `CuiFile::shipped_tabs`).
     shipped_tabs: Vec<String>,
+    /// Where each partial file came from, by its group in lower case.
+    origins: BTreeMap<String, Origin>,
+    /// The print of each partial file's text, in the order of `partials`.
+    prints: Vec<String>,
+}
+
+/// Where a loaded partial file came from: OCS edits a copy of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Origin {
+    /// The file; `None` when it is not known (loaded by an earlier version,
+    /// or in a browser).
+    #[serde(default)]
+    pub path: Option<String>,
+    /// The print of the file as it was last read or written.
+    #[serde(default)]
+    pub file: String,
+    /// The print of OCS's copy at that moment: another now, the copy has
+    /// changes that are not in the file.
+    #[serde(default)]
+    pub copy: String,
+}
+
+/// A short print of `bytes`: another for other bytes.
+pub fn print_of(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .take(16)
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 impl Cui {
@@ -53,6 +83,8 @@ impl Cui {
             kept_apart: Vec::new(),
             below_user: CuiFile::default(),
             shipped_tabs: Vec::new(),
+            origins: BTreeMap::new(),
+            prints: Vec::new(),
         };
         for partial in partials {
             cui.add_partial(partial);
@@ -135,21 +167,82 @@ impl Cui {
     /// user's file, in one go.
     pub fn set_edited(&mut self, user: CuiFile, partials: Vec<CuiFile>) {
         if partials.len() == self.partials.len() {
-            self.partials = partials;
+            for (at, partial) in partials.into_iter().enumerate() {
+                if partial != self.partials[at] {
+                    self.prints[at] = text_print(&partial);
+                    self.partials[at] = partial;
+                }
+            }
         }
         self.set_user(user);
     }
 
     /// Unload the partial group `group`. Answers whether it was loaded.
     pub fn unload_partial(&mut self, group: &str) -> bool {
-        let before = self.partials.len();
+        let Some(at) = self.partial_at(group) else {
+            return false;
+        };
+        self.partials.remove(at);
+        self.prints.remove(at);
+        self.origins.remove(&group.to_ascii_lowercase());
+        self.resolve();
+        true
+    }
+
+    fn partial_at(&self, group: &str) -> Option<usize> {
         self.partials
-            .retain(|partial| !partial.group.eq_ignore_ascii_case(group));
-        let removed = self.partials.len() != before;
-        if removed {
-            self.resolve();
+            .iter()
+            .position(|partial| partial.group.eq_ignore_ascii_case(group))
+    }
+
+    /// The loaded partial file of `group`.
+    pub fn partial(&self, group: &str) -> Option<&CuiFile> {
+        self.partial_at(group).map(|at| &self.partials[at])
+    }
+
+    /// Where the loaded partial files came from, by group in lower case.
+    pub fn origins(&self) -> &BTreeMap<String, Origin> {
+        &self.origins
+    }
+
+    /// The partial file of `group` is as the file `path` holds it, whose
+    /// print is `file`: it was just read from it, or written to it.
+    pub fn set_origin(&mut self, group: &str, path: Option<String>, file: String) {
+        if let Some(at) = self.partial_at(group) {
+            let copy = self.prints[at].clone();
+            self.origins
+                .insert(group.to_ascii_lowercase(), Origin { path, file, copy });
         }
-        removed
+    }
+
+    /// The origins as they were kept, of the files that are loaded; `read`
+    /// is the print of each copy as it was on disk. A copy without changes
+    /// stays so when this version writes it another way than the one that
+    /// saved it.
+    pub fn take_in_origins(
+        &mut self,
+        kept: BTreeMap<String, Origin>,
+        read: &HashMap<String, String>,
+    ) {
+        for (group, mut origin) in kept {
+            let group = group.to_ascii_lowercase();
+            if let Some(known) = self.origins.get_mut(&group) {
+                if read.get(&group) == Some(&origin.copy) {
+                    origin.copy.clone_from(&known.copy);
+                }
+                *known = origin;
+            }
+        }
+    }
+
+    /// Whether the partial file of `group` has changes that are not in the
+    /// file it came from.
+    pub fn unsaved(&self, group: &str) -> bool {
+        self.partial_at(group).is_some_and(|at| {
+            self.origins
+                .get(&group.to_ascii_lowercase())
+                .is_some_and(|origin| origin.copy != self.prints[at])
+        })
     }
 
     /// Replace the user's file (an edit, or a fresh read). A tool it holds
@@ -198,17 +291,23 @@ impl Cui {
         let group = partial.group.clone();
         self.kept_apart
             .extend(kept.into_iter().map(|k| (group.clone(), k)));
-        match self
-            .partials
-            .iter_mut()
-            .find(|loaded| loaded.group.eq_ignore_ascii_case(&partial.group))
-        {
-            Some(loaded) => {
-                *loaded = partial;
+        let print = text_print(&partial);
+        self.origins.insert(
+            group.to_ascii_lowercase(),
+            Origin {
+                copy: print.clone(),
+                ..Origin::default()
+            },
+        );
+        match self.partial_at(&group) {
+            Some(at) => {
+                self.partials[at] = partial;
+                self.prints[at] = print;
                 true
             }
             None => {
                 self.partials.push(partial);
+                self.prints.push(print);
                 false
             }
         }
@@ -323,6 +422,11 @@ impl Cui {
         self.toolboxes = out.toolbox_index();
         self.resolved = out;
     }
+}
+
+/// The print of a partial file as OCS writes it.
+fn text_print(partial: &CuiFile) -> String {
+    print_of(super::xml::write(partial).as_bytes())
 }
 
 /// A workspace's toolbar named by its ID (a file made elsewhere refers to

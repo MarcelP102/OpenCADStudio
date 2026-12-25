@@ -17,9 +17,11 @@ impl OpenCADStudio {
                     .as_mut()
                     .and_then(|state| state.draft.as_mut());
                 match (draft, file) {
-                    (Some(draft), Ok(file)) => {
+                    (Some(draft), Ok((file, print))) => {
                         let group = file.group.clone();
                         draft.cui.load_partial(file);
+                        let from = crate::app::commands::toolbar::origin_path(&path);
+                        draft.cui.set_origin(&group, from, print);
                         self.command_line.push_output(&crate::tr!(
                             "cui",
                             "loaded",

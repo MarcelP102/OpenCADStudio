@@ -447,7 +447,7 @@ pub fn list<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
         out.push(match entry {
             Entry::Group(group, open) => {
                 let name = match group {
-                    Some(group) => group.to_string(),
+                    Some(group) => ctx.partial_name(group),
                     None => super::tree::group_name(ctx.main),
                 };
                 let target = TreeTarget::FileGroup(group.map(str::to_string));
