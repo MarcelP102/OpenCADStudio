@@ -368,11 +368,13 @@ impl OpenCADStudio {
             app.cui.resolved().workspace(&name).cloned()
         };
         let before = current(self);
+        let old_user = self.cui.user().clone();
         self.cui = draft.cui;
         self.prefs.toolbar_layouts = draft.layouts;
         self.prefs.toolbar_button_sizes = draft.sizes;
         self.cui_changed();
         if user_changed {
+            self.keys_follow_names(&old_user);
             self.save_cui_user();
         }
         if let Some(state) = self.cui_editor.as_mut() {

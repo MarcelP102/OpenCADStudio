@@ -594,6 +594,35 @@ impl OpenCADStudio {
         sync_space_dispatch_flag(&editor.shortcut_bindings);
     }
 
+    /// The user's customization file changed from `before`: a key that runs
+    /// a command of theirs by the name typed for it takes the new name, and
+    /// goes when nothing runs by the old one any more.
+    pub(in crate::app) fn keys_follow_names(&mut self, before: &crate::ui::cui::CuiFile) {
+        for command in &before.commands {
+            let Some(old) = command.typed_name() else {
+                continue;
+            };
+            // Another command, or a plugin's, has the name.
+            if crate::ui::runnable::runs(&old) {
+                continue;
+            }
+            let new = self
+                .cui
+                .resolved()
+                .command(&command.id)
+                .and_then(|command| command.typed_name());
+            let bindings = &mut self.shortcut_editor.shortcut_bindings;
+            match new {
+                Some(new) => bindings
+                    .values_mut()
+                    .filter(|action| action.eq_ignore_ascii_case(&old))
+                    .for_each(|action| *action = new.clone()),
+                None => bindings.retain(|_, action| !action.eq_ignore_ascii_case(&old)),
+            }
+        }
+        sync_space_dispatch_flag(&self.shortcut_editor.shortcut_bindings);
+    }
+
     /// The keys the settings keep (not the customization file) that are not
     /// OCS's own: added or changed ones, and OCS's the user took out, with
     /// an empty command.
@@ -1166,6 +1195,43 @@ mod cui_key_tests {
         app.cui_changed();
         assert_eq!(bound(&app), before);
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+    }
+
+    /// A key given to the user's own command by its typed name follows a
+    /// new name, and goes with the command.
+    #[test]
+    fn a_key_follows_the_new_name_of_an_own_command() {
+        use crate::ui::cui::{command::CommandDef, CuiFile};
+        let _file = crate::app::update::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&CuiFile::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.automation_op(r#"{"op":"new"}"#);
+        let with = |cli: &str| CuiFile {
+            commands: vec![CommandDef {
+                id: "keyed".into(),
+                name: "Keyed".into(),
+                macro_: "^C^C_LINE 0,0 9,0".into(),
+                cli: cli.into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        app.cui.set_user(with("KEYEDONE"));
+        app.cui_changed();
+        let bindings = &mut app.shortcut_editor.shortcut_bindings;
+        bindings.insert("CTRL+ALT+9".into(), "KEYEDONE".into());
+        bindings.insert("CTRL+ALT+8".into(), "CIRCLE".into());
+        let _ = app.open_customize(None);
+        let mut apply = |user: CuiFile| {
+            app.with_cui_draft(|app| app.cui.set_user(user));
+            app.apply_open_customize();
+            ["CTRL+ALT+9", "CTRL+ALT+8"]
+                .map(|key| app.shortcut_editor.shortcut_bindings.get(key).cloned())
+        };
+        let circle = Some("CIRCLE".to_string());
+        assert_eq!(apply(with("KEYEDTWO")), [Some("KEYEDTWO".into()), circle.clone()]);
+        assert_eq!(apply(CuiFile::default()), [None, circle]);
+        let _ = crate::ui::cui::store::save_user(&CuiFile::default());
     }
 }
 
