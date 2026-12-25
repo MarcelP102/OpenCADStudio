@@ -232,6 +232,9 @@ fn write_workspace(out: &mut String, file: &CuiFile, workspace: &Workspace, dept
             if toolbar.pos == ToolbarPos::Floating {
                 attrs.push(("xval", toolbar.x.to_string()));
                 attrs.push(("yval", toolbar.y.to_string()));
+                if toolbar.cols != 0 {
+                    attrs.push(("OcsColumns", toolbar.cols.to_string()));
+                }
             } else {
                 attrs.push(("dockrow", toolbar.row.to_string()));
                 attrs.push(("dockcolumn", toolbar.offset.to_string()));

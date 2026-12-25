@@ -67,6 +67,7 @@ fn a_workspace_seeds_its_layout() {
                 pos: ToolbarPos::Floating,
                 x: 40.0,
                 y: 50.0,
+                cols: 3,
                 ..WorkspaceToolbar::default()
             },
         ],
@@ -82,9 +83,10 @@ fn a_workspace_seeds_its_layout() {
         Some(Placement::Floating {
             x: 40.0,
             y: 50.0,
-            cols: 0
+            cols: 3
         })
     );
+    assert_eq!(ToolbarLayout::seed(&Workspace { toolbars: layout.to_workspace(), ..Workspace::default() }), layout);
     let classic = ToolbarLayout::seed(main_cui().workspace("classic").expect("classic"));
     assert_eq!(classic.shown.len(), 6);
 }

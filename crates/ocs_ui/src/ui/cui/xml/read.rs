@@ -542,6 +542,7 @@ impl<'a, 'input> Reader<'a, 'input> {
                             offset: self.num_attr(bar, "dockcolumn", 0.0f32)?,
                             x: self.num_attr(bar, "xval", 0.0f32)?,
                             y: self.num_attr(bar, "yval", 0.0f32)?,
+                            cols: self.num_attr(bar, "OcsColumns", 0u16)?,
                         });
                     }
                 }

@@ -187,6 +187,7 @@ fn sample() -> CuiFile {
                     pos: ToolbarPos::Floating,
                     x: 300.0,
                     y: 200.5,
+                    cols: 3,
                     ..WorkspaceToolbar::default()
                 },
             ],

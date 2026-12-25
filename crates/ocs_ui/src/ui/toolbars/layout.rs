@@ -127,7 +127,14 @@ impl ToolbarLayout {
                     row: shown.row,
                     offset: shown.offset,
                 },
-                None => layout.floating_at(shown.x, shown.y),
+                None => match layout.floating_at(shown.x, shown.y) {
+                    Placement::Floating { x, y, .. } => Placement::Floating {
+                        x,
+                        y,
+                        cols: shown.cols,
+                    },
+                    docked => docked,
+                },
             };
             layout.show(&shown.alias, placement);
         }
@@ -148,11 +155,12 @@ impl ToolbarLayout {
                     offset,
                     ..WorkspaceToolbar::default()
                 },
-                Placement::Floating { x, y, .. } => WorkspaceToolbar {
+                Placement::Floating { x, y, cols } => WorkspaceToolbar {
                     alias: alias.clone(),
                     pos: ToolbarPos::Floating,
                     x,
                     y,
+                    cols,
                     ..WorkspaceToolbar::default()
                 },
             })

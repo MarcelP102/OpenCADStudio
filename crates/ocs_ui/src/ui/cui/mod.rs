@@ -1000,6 +1000,8 @@ pub struct WorkspaceToolbar {
     /// Floating: the top-left corner.
     pub x: f32,
     pub y: f32,
+    /// Floating: the buttons per line (0: all in one line).
+    pub cols: u16,
 }
 
 impl Default for WorkspaceToolbar {
@@ -1012,6 +1014,7 @@ impl Default for WorkspaceToolbar {
             offset: 0.0,
             x: 0.0,
             y: 0.0,
+            cols: 0,
         }
     }
 }
