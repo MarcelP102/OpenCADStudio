@@ -305,7 +305,20 @@ fn partial_files<'a, 'c>(ctx: &'c Ctx<'a>) -> impl DoubleEndedIterator<Item = &'
 /// The partial file an element of `node` (in effect, by its alias or its
 /// name) comes from; `None` for the main file and the user's own.
 pub(super) fn owner<'a>(ctx: &Ctx<'a>, node: Node, key: &str) -> Option<&'a str> {
-    partial_files(ctx)
+    file_among(partial_files(ctx), node, key)
+}
+
+/// [`owner`] among the loaded partial files `partials`.
+pub fn file_of<'p>(partials: &'p [CuiFile], node: Node, key: &str) -> Option<&'p str> {
+    file_among(partials.iter(), node, key)
+}
+
+fn file_among<'p>(
+    partials: impl DoubleEndedIterator<Item = &'p CuiFile>,
+    node: Node,
+    key: &str,
+) -> Option<&'p str> {
+    partials
         .rev()
         .find(|partial| match node {
             Node::Toolbars | Node::Menus | Node::RibbonTabs | Node::RibbonPanels => {
@@ -340,6 +353,16 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
 /// The key a group's or node's fold is kept under in `State::folded`.
 pub fn fold_key(what: &str) -> String {
     format!("tree:{what}")
+}
+
+/// [`fold_key`] of a file's group (empty: the main file).
+pub fn group_fold(group: &str) -> String {
+    fold_key(&format!("group:{group}"))
+}
+
+/// [`fold_key`] of page `node` in a file's group.
+pub fn node_fold(group: &str, node: Node) -> String {
+    fold_key(&format!("node:{group}:{}", node.key()))
 }
 
 /// Whether page `node` is on show with nothing of it picked.
@@ -383,7 +406,7 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
     // A page of one kind of element shows no row for it: the group's row
     // stands in for it (its menu, and picking nothing).
     let single = nodes.len() == 1;
-    let group_key = fold_key(&format!("group:{}", group.unwrap_or_default()));
+    let group_key = group_fold(group.unwrap_or_default());
     let group_open = !ctx.state.folded.contains(&group_key);
     let menu_target = match nodes {
         [Node::Workspaces] if group.is_none() => TreeTarget::WsRoot,
@@ -403,11 +426,7 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
     }
     for &node in nodes {
         // The Ribbon's Tabs and Panels fold shut each.
-        let node_key = fold_key(&format!(
-            "node:{}:{}",
-            group.unwrap_or_default(),
-            node.key()
-        ));
+        let node_key = node_fold(group.unwrap_or_default(), node);
         let node_open = !ctx.state.folded.contains(&node_key);
         if !single {
             // The Ribbon's Tabs and Panels make new ones, in their file.
@@ -444,7 +463,17 @@ fn group_rows<'a>(ctx: &Ctx<'a>, group: Option<&'a str>, rows: &mut Vec<Element<
             // Pages of rows of their own, without a tree.
             Node::Keyboard | Node::Aliases => {}
             Node::Toolbars => {
-                for toolbar in ctx.cui.toolbars.iter().filter(|t| mine(node, &t.alias)) {
+                // By their shown title: their order does nothing.
+                let mut toolbars: Vec<&Toolbar> = ctx
+                    .cui
+                    .toolbars
+                    .iter()
+                    .filter(|t| mine(node, &t.alias))
+                    .collect();
+                toolbars.sort_by_cached_key(|t| {
+                    crate::ui::toolbars::button::title(&t.title).to_lowercase()
+                });
+                for toolbar in toolbars {
                     toolbar_rows(ctx, toolbar, rows);
                 }
             }

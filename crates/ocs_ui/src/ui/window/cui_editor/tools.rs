@@ -322,6 +322,26 @@ pub fn reveal(
     let row = entries_of(cui, toolboxes, partials, state)
         .iter()
         .position(|e| matches!(e, Entry::Command(c) if std::ptr::eq(*c, command)))?;
+    offset_for(state, row)
+}
+
+/// The offset to scroll the list to for toolbox `name`, when its row is
+/// out of view.
+pub fn offset_of_toolbox(
+    state: &State,
+    cui: &crate::ui::cui::merge::Cui,
+    partials: &[String],
+    name: &str,
+) -> Option<f32> {
+    let row = entries_of(cui.resolved(), cui.toolboxes(), partials, state)
+        .iter()
+        .position(|e| matches!(e, Entry::Toolbox(n, _) if n.eq_ignore_ascii_case(name)))?;
+    offset_for(state, row)
+}
+
+/// The offset that shows row `row` of the list in its middle; `None` when
+/// it is in view.
+fn offset_for(state: &State, row: usize) -> Option<f32> {
     let top = row as f32 * km::TREE_ROW_H;
     let (offset, view_h) = state.list_view;
     let view_h = if view_h > 0.0 {
@@ -330,7 +350,6 @@ pub fn reveal(
         km::LIST_FIRST_VIEW_H
     };
     let shown = top >= offset && top + km::TREE_ROW_H <= offset + view_h;
-    // Out of view: scrolled to the middle.
     (!shown).then(|| (top - (view_h - km::TREE_ROW_H) / 2.0).max(0.0))
 }
 

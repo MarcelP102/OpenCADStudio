@@ -5,7 +5,7 @@
 use iced::Task;
 
 use crate::app::OpenCADStudio;
-use crate::ui::cui::{palette_layout, PanelState, Tristate, Workspace, WsPanel, WsStack};
+use crate::ui::cui::{palette_layout, PanelState, Tristate, Workspace, WsPanel, WsQat, WsStack};
 use crate::ui::dock::{DockGroup, FloatPanel, PanelId};
 use crate::ui::message::Message;
 use crate::ui::prefs::DockSide;
@@ -94,7 +94,7 @@ impl OpenCADStudio {
             .menu_set
             .next_for(self.cui.resolved(), &workspace.name);
         let mut layout = self.ribbon.layout().clone();
-        layout.qat_position = workspace.qat_position;
+        workspace.qat.apply(&mut layout);
         // Its ribbon tabs follow in `show_user_ribbon`.
         if layout != *self.ribbon.layout() {
             self.ribbon.set_layout(layout);
@@ -214,7 +214,9 @@ impl OpenCADStudio {
         if after.ribbon != Tristate::Keep {
             after.ribbon = Tristate::of(!self.ribbon.closed);
         }
-        after.qat_position = self.ribbon.layout().qat_position;
+        if after.qat != WsQat::Keep {
+            after.qat = WsQat::of(self.ribbon.layout());
+        }
         // Toolbars moved this session; the ones it keeps hidden stay.
         if let Some(layout) = self.prefs.toolbar_layouts.get(&name) {
             after.toolbars = with_hidden(layout.to_workspace(), &before.toolbars);
@@ -704,6 +706,33 @@ mod tests {
         app.prefs.ws_autosave = true;
         let _ = app.switch_workspace("Classic");
         assert_eq!(kept(&app), Tristate::On);
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
+
+    /// A workspace hides the Quick Access Toolbar, puts it somewhere or
+    /// leaves it alone; one that leaves it alone keeps doing so when what is
+    /// on screen is saved into it.
+    #[test]
+    fn a_workspace_hides_places_or_leaves_the_quick_access_toolbar() {
+        use crate::ui::cui::WsQat;
+        use crate::ui::ribbon::QatPosition;
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = app();
+        let shown = |app: &OpenCADStudio| WsQat::of(app.ribbon.layout());
+        change(&mut app, |w| w.qat = WsQat::Hidden);
+        let _ = app.switch_workspace("Ribbon");
+        assert_eq!(shown(&app), WsQat::Hidden);
+        let below = WsQat::At(QatPosition::BelowRibbon);
+        change(&mut app, |w| w.qat = below);
+        let _ = app.switch_workspace("Ribbon");
+        assert_eq!(shown(&app), below);
+        change(&mut app, |w| w.qat = WsQat::Keep);
+        let _ = app.switch_workspace("Ribbon");
+        assert_eq!(shown(&app), below);
+        app.prefs.ws_autosave = true;
+        let _ = app.switch_workspace("Classic");
+        let saved = app.cui.resolved().workspace("Ribbon").unwrap();
+        assert_eq!(saved.qat, WsQat::Keep);
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 

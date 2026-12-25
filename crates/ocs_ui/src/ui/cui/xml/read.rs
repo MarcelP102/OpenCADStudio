@@ -13,9 +13,9 @@ use crate::ui::cui::ribbon::{
     SplitDef, SubRows,
 };
 use crate::ui::cui::{
-    qat_position_from_key, workspace, Accelerator, ButtonSize, CuiFile, Flyout, Image, Menu,
-    MenuItem, PanelState, QatDef, Tool, Toolbar, ToolbarItem, ToolbarPos, Tristate, Workspace,
-    WorkspaceToolbar, WsListEntry, WsPanel, WsRef, WsStack,
+    workspace, Accelerator, ButtonSize, CuiFile, Flyout, Image, Menu, MenuItem, PanelState, QatDef,
+    Tool, Toolbar, ToolbarItem, ToolbarPos, Tristate, Workspace, WorkspaceToolbar, WsListEntry,
+    WsPanel, WsQat, WsRef, WsStack,
 };
 
 /// The deepest chain of submenus followed; a file whose menus refer to
@@ -499,7 +499,7 @@ impl<'a, 'input> Reader<'a, 'input> {
             }
         }
         if let Some(text) = node.attribute("OcsQatPosition") {
-            workspace.qat_position = qat_position_from_key(text)
+            workspace.qat = WsQat::from_key(text)
                 .ok_or_else(|| self.error(node, format!("unknown QAT position: {text}")))?;
         }
         if let Some(size) = node

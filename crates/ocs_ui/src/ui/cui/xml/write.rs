@@ -7,8 +7,7 @@ use super::{close, open, tag_of, text_element, write_kept, CUSTOM_GROUP};
 use crate::ui::cui::command::{self, CommandDef};
 use crate::ui::cui::ribbon::{PanelItem, PanelRow, RibbonPanelDef, RibbonTabDef};
 use crate::ui::cui::{
-    qat_position_key, CuiFile, Menu, MenuItem, Tool, Toolbar, ToolbarItem, ToolbarPos, Tristate,
-    Workspace,
+    CuiFile, Menu, MenuItem, Tool, Toolbar, ToolbarItem, ToolbarPos, Tristate, Workspace,
 };
 
 /// Where kept source text goes back, by its element name.
@@ -176,10 +175,7 @@ fn write_workspace(out: &mut String, file: &CuiFile, workspace: &Workspace, dept
         attrs.push(("DefaultWorkspace", "true".to_string()));
     }
     attrs.push(("ToolButtonSize", workspace.button_size.key().to_string()));
-    attrs.push((
-        "OcsQatPosition",
-        qat_position_key(workspace.qat_position).to_string(),
-    ));
+    attrs.push(("OcsQatPosition", workspace.qat.key().to_string()));
     let kept: Vec<(&str, String)> = workspace
         .attrs
         .iter()

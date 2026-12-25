@@ -319,9 +319,7 @@ fn workspace_props(before: Option<&super::Workspace>, workspace: &super::Workspa
         one("ws-prop-menubar", &|w| tristate(w.menubar)),
         one("ws-prop-ribbon", &|w| tristate(w.ribbon)),
         one("ws-prop-default", &|w| yes_no(w.default)),
-        one("ws-prop-qat", &|w| {
-            crate::ui::interface_settings::qat_position_label(w.qat_position)
-        }),
+        one("ws-prop-qat", &|w| w.qat.label()),
         one("ws-size", &|w| size(w.button_size)),
         one("ws-on-switch", &|w| w.on_switch.join(", ")),
     ];

@@ -29,6 +29,7 @@
       </WorkspaceConfigRoot>
       <Workspace UID="wsRibbon" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
         <Name>Ribbon</Name>
+        <Description>The ribbon with all its tabs, for 2D and 3D drawing.</Description>
         <WSPopRoot>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
@@ -70,6 +71,7 @@
       </Workspace>
       <Workspace UID="wsDraftingAnnotation" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
         <Name>Drafting &amp; Annotation</Name>
+        <Description>The ribbon with the tabs for 2D drawing, dimensions and text.</Description>
         <WSPopRoot>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
@@ -108,6 +110,7 @@
       </Workspace>
       <Workspace UID="ws3dBasics" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
         <Name>3D Basics</Name>
+        <Description>The ribbon with the tabs for simple 3D models.</Description>
         <WSPopRoot>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
@@ -145,6 +148,7 @@
       </Workspace>
       <Workspace UID="ws3dModeling" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
         <Name>3D Modeling</Name>
+        <Description>The ribbon with the tabs for 3D models, surfaces and meshes.</Description>
         <WSPopRoot>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
@@ -186,6 +190,7 @@
       </Workspace>
       <Workspace UID="wsClassic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
         <Name>Classic</Name>
+        <Description>Menus and toolbars instead of the ribbon, for 2D drawing.</Description>
         <WSPopRoot>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
@@ -235,6 +240,7 @@
       </Workspace>
       <Workspace UID="ws3dModelingClassic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
         <Name>3D Modeling Classic</Name>
+        <Description>Menus and toolbars instead of the ribbon, for 3D models.</Description>
         <WSPopRoot>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>
@@ -285,6 +291,7 @@
       </Workspace>
       <Workspace UID="wsCivilClassic" MenuBar="on" ToolButtonSize="small" OcsQatPosition="title-bar">
         <Name>Civil Classic</Name>
+        <Description>Menus and toolbars instead of the ribbon, for civil engineering.</Description>
         <WSPopRoot>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnFile"/>
           <WSPop Display="1" MenuGroup="OCS" pUID="mnEdit"/>

@@ -535,6 +535,11 @@ pub struct State {
     pub open_ws: BTreeSet<String>,
     /// A Workspaces property as typed, before Enter.
     pub ws_draft: Option<(workspaces::WsField, String)>,
+    /// The description or help text the properties show, in the editor
+    /// that is as high as it (see `props::long_field`).
+    pub long_text: iced::widget::text_editor::Content,
+    /// A row's own press is on its way: it is in view.
+    pub row_pressed: bool,
     /// Where the next On Switch tool goes: workspace, place (the end when
     /// `None`).
     pub ws_tool_at: Option<(String, Option<usize>)>,
@@ -602,6 +607,9 @@ pub fn keyed(list: KeyList, press: Message) -> Message {
 pub enum Msg {
     /// A press on a row of `list`, which then takes Up and Down.
     Keyed(KeyList, Box<Message>),
+    /// Typing in the description or help text; changed, it goes on as the
+    /// second makes of it.
+    LongText(iced::widget::text_editor::Action, fn(String) -> Msg),
     Node(Node),
     Tab(Tab),
     /// Fold a group of the tree, or the Ribbon's Tabs or Panels, open or

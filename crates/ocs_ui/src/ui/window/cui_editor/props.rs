@@ -31,6 +31,59 @@ fn hinted_field<'a>(
         .into()
 }
 
+/// A text field as high as its text, for a description or a help text.
+/// What is typed goes to `to`; Enter sends `on_enter`. The editor is the
+/// window's one ([`super::State::long_text`]), kept at the text shown; until
+/// it is, a field of one line stands in.
+pub(super) fn long_field<'a>(
+    ctx: &Ctx<'a>,
+    value: &str,
+    hint: &str,
+    to: fn(String) -> Msg,
+    on_enter: Option<Message>,
+) -> Element<'a, Message> {
+    use iced::keyboard::{key::Named, Key};
+    use iced::widget::text_editor::{Binding, Status};
+    use iced::widget::{stack, text_editor};
+    let content = &ctx.state.long_text;
+    if content.text().trim() != value.trim() {
+        return text_input(hint, value)
+            .on_input(move |s| msg(to(s)))
+            .size(13)
+            .padding(FIELD_PAD)
+            .style(pl::input_style)
+            .into();
+    }
+    let editor = text_editor(content)
+        .placeholder(hint.to_string())
+        .on_action(move |action| msg(Msg::LongText(action, to)))
+        .key_binding(move |press| match press.key.as_ref() {
+            Key::Named(Named::Enter) => match press.status {
+                Status::Focused { .. } => on_enter.clone().map(Binding::Custom),
+                _ => None,
+            },
+            _ => Binding::from_key_press(press),
+        })
+        .size(13)
+        .padding(FIELD_PAD)
+        .style(pl::editor);
+    if !value.is_empty() || hint.is_empty() {
+        return editor.into();
+    }
+    // The hint gives an empty field its height.
+    stack![
+        container(
+            text(hint.to_string())
+                .size(13)
+                .color(iced::Color::TRANSPARENT)
+        )
+        .padding(FIELD_PAD)
+        .width(Length::Fill),
+        editor.height(Length::Fill),
+    ]
+    .into()
+}
+
 /// A text field's padding in the property cards.
 pub(super) const FIELD_PAD: [u16; 2] = [5, 8];
 
@@ -164,7 +217,15 @@ pub(super) enum CmdField {
 }
 
 /// A command's property field that changes it as it is typed.
-pub(super) fn instant_field<'a>(which: CmdField, value: &str, hint: &str) -> Element<'a, Message> {
+pub(super) fn instant_field<'a>(
+    ctx: &Ctx<'a>,
+    which: CmdField,
+    value: &str,
+    hint: &str,
+) -> Element<'a, Message> {
+    if which == CmdField::Help {
+        return long_field(ctx, value, hint, Msg::Help, None);
+    }
     let to: fn(String) -> Msg = match which {
         CmdField::Name => Msg::ToolTitle,
         CmdField::Macro => Msg::Command,
@@ -378,7 +439,9 @@ fn toolbar_props<'a>(ctx: &Ctx<'a>, toolbar: &'a Toolbar) -> Vec<Prop<'a>> {
 
 fn item_props<'a>(ctx: &Ctx<'a>, item: &'a ToolbarItem) -> Vec<Prop<'a>> {
     match item {
-        ToolbarItem::Tool(tool) => command_props(ctx, &tool.cmd, &instant_field),
+        ToolbarItem::Tool(tool) => {
+            command_props(ctx, &tool.cmd, &|w, v, h| instant_field(ctx, w, v, h))
+        }
         ToolbarItem::Flyout(flyout) => {
             let targets: Vec<(usize, String)> = ctx
                 .cui
@@ -468,7 +531,9 @@ pub fn view<'a>(ctx: &Ctx<'a>) -> Element<'a, Message> {
     // A command picked in the Command List shows until a row of the tree
     // is picked.
     if let Some(id) = &state.command_pick {
-        parts.extend(command_props(ctx, id, &instant_field));
+        parts.extend(command_props(ctx, id, &|w, v, h| {
+            instant_field(ctx, w, v, h)
+        }));
         return sections(parts);
     }
     // So does a file or toolbox picked there.
@@ -776,7 +841,9 @@ fn menu_props<'a>(ctx: &Ctx<'a>) -> Vec<Prop<'a>> {
                 ),
                 prop_note(crate::tr!("cui", "mnemonic-hint"), false),
             ];
-            out.extend(command_props(ctx, &tool.cmd, &instant_field));
+            out.extend(command_props(ctx, &tool.cmd, &|w, v, h| {
+                instant_field(ctx, w, v, h)
+            }));
             out
         }
         Some(MenuItem::Sub(sub)) => vec![

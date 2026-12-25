@@ -191,7 +191,7 @@ fn sample() -> CuiFile {
                     ..WorkspaceToolbar::default()
                 },
             ],
-            qat_position: QatPosition::BelowRibbon,
+            qat: WsQat::At(QatPosition::BelowRibbon),
             button_size: ButtonSize::Large,
             ribbon_tabs: Some(vec![WsRef::new("MyTools"), WsRef::new("mine")]),
             panels: vec![WsPanel {
@@ -383,6 +383,13 @@ fn every_item_kind_survives_a_round_trip() {
     assert_eq!(without_ids(back.clone()), without_ids(file));
     // Writing again gives the same text.
     assert_eq!(write(&back), text);
+    // Every choice for the Quick Access Toolbar too.
+    for qat in WsQat::ALL {
+        let mut file = sample();
+        file.workspaces[0].qat = qat;
+        let back = read(&write(&file)).expect("reads back");
+        assert_eq!(back.workspaces[0].qat, qat);
+    }
     // Each place got an id from where it is.
     let ToolbarItem::Tool(line) = &back.toolbars[0].items[0] else {
         panic!("a tool")

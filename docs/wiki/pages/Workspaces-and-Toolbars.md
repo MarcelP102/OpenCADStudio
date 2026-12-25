@@ -2,16 +2,21 @@
 
 ## Workspaces
 
-`WSCURRENT` switches between the two workspaces:
+OCS comes with seven workspaces:
 
 | Workspace | What you get |
 |---|---|
-| **Ribbon** | The ribbon with its tabs and panels. The default. |
-| **Classic** | No ribbon; the menu bar and floating toolbars instead. The first time, the Draw, Modify, Layers and Properties toolbars are shown. |
+| **Ribbon** | The ribbon with all its tabs. The default. |
+| **Drafting & Annotation** | The ribbon with the tabs for 2D drawing, dimensions and text. |
+| **3D Basics** | The ribbon with the tabs for simple 3D models. |
+| **3D Modeling** | The ribbon with the tabs for 3D models, surfaces and meshes. |
+| **Classic** | Menus and toolbars instead of the ribbon, for 2D drawing. |
+| **3D Modeling Classic** | Menus and toolbars instead of the ribbon, for 3D models. |
+| **Civil Classic** | Menus and toolbars instead of the ribbon, for civil engineering. |
 
-Type `WSCURRENT` alone to see the current workspace. To switch, give the choice on the same line: `>WSCURRENT C` for Classic, `>WSCURRENT R` for Ribbon (the leading `>` keeps the space in the line; see [Command Modifiers](Command-Modifiers#typing-a-whole-line-with-spaces)).
+Switch with the Workspace Switching gear in the status bar or the workspace list in the Quick Access Toolbar. Both also have **Save Current As…** ([`WSSAVE`](WSSAVE-Command)) to keep what is on screen as a workspace of your own, **Workspace Settings…** ([`WSSETTINGS`](WSSETTINGS-Command)) and **Customize…**.
 
-In the Classic workspace, **Tools › Workspaces** in the menu bar switches between the two as well. The Workspace Switching gear in the status bar and the workspace list in the Quick Access Toolbar list every workspace, with **Save Current As…** ([`WSSAVE`](WSSAVE-Command)) to keep what is on screen as a workspace of your own, **Workspace Settings…** ([`WSSETTINGS`](WSSETTINGS-Command)) and **Customize…**.
+Type [`WSCURRENT`](WSCURRENT-Command) to see the current workspace, or give the new one on the same line: `>WSCURRENT Classic` (the leading `>` keeps the space in the line; see [Command Modifiers](Command-Modifiers#typing-a-whole-line-with-spaces)).
 
 A workspace also chooses its menus, ribbon tabs and palettes, and can run commands when you switch to it; [`WORKSPACE`](WORKSPACE-Command) renames and deletes workspaces from the command line, and [`WSAUTOSAVE`](WSAUTOSAVE-System-Variable) keeps how you left a workspace when you switch away.
 
@@ -35,7 +40,7 @@ Drag a toolbar by its handle to move it.
 
 ## The menu bar
 
-`MENUBAR` set to 1 shows the classic menu bar (File, Edit, View, Insert, Format, Tools, Draw, Dimension, Modify, Parametric, Window, Help) above the ribbon. It is always shown in the Classic workspace.
+`MENUBAR` set to 1 shows the classic menu bar (File, Edit, View, Insert, Format, Tools, Draw, Dimension, Modify, Parametric, Window, Help) above the ribbon. The workspaces that come with OCS all show it. Press and release **Alt** to underline the letter of each menu; press that letter to open the menu, then the letter of an item to run it. The arrow keys, Enter and Esc work too.
 
 ## Showing and hiding parts of the window
 
@@ -53,7 +58,7 @@ Drag a toolbar by its handle to move it.
 
 ## The Quick Access Toolbar
 
-The small toolbar beside the application menu holds the commands you use most, the current layer and window switching. The arrow at its end adds and removes commands.
+The small toolbar beside the application menu holds the commands you use most, the current layer and window switching. The arrow at its end adds and removes commands; **More Commands…** there opens its page in the [`CUI`](CUI-Command) window. A workspace can hide the toolbar, choose its place or leave it as it is.
 
 ## Your own ribbon panels
 

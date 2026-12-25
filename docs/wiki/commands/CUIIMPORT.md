@@ -5,7 +5,7 @@ ribbon: Manage tab › Customization panel
 ---
 
 ## Usage
-1. Run `CUIIMPORT`, or choose **File › Import…** in the [`CUI`](CUI-Command) window.
+1. Run `CUIIMPORT`, or choose **Customization files › Import…** at the bottom left of the [`CUI`](CUI-Command) window.
 2. Pick the file. The Customize window opens with a list of what the file holds.
 3. Tick what to copy and press **Import**.
 4. Press **Apply** or **OK** in the Customize window to keep it. **Cancel** drops it.

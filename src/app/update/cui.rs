@@ -3,7 +3,7 @@
 use iced::Task;
 
 use crate::app::OpenCADStudio;
-use crate::ui::cui::{Msg, Tristate};
+use crate::ui::cui::{Msg, Tristate, WsQat};
 use crate::ui::message::Message;
 
 impl OpenCADStudio {
@@ -294,8 +294,10 @@ impl OpenCADStudio {
         let ribbon_hidden = !layout.hidden_tabs.is_empty() || !layout.hidden_panels.is_empty();
         let panels = self.workspace_panels_now();
         let mut names = vec![current.clone()];
-        // Hidden tabs and panels were hidden in every workspace.
-        if ribbon_hidden {
+        // Hidden tabs and panels were hidden in every workspace, and so
+        // was the Quick Access Toolbar.
+        let qat_hidden = layout.qat_hidden;
+        if ribbon_hidden || qat_hidden {
             names.extend(resolved.workspaces.iter().map(|w| w.name.clone()));
         }
         names.extend(self.prefs.toolbar_layouts.keys().cloned());
@@ -307,7 +309,7 @@ impl OpenCADStudio {
                 if name.eq_ignore_ascii_case(&current) {
                     w.menubar = Tristate::of(self.prefs.show_menu_bar);
                     w.ribbon = Tristate::of(!self.prefs.ribbon_closed);
-                    w.qat_position = self.ribbon.layout().qat_position;
+                    w.qat = WsQat::of(layout);
                     // The pallets, all of them, where they are.
                     w.panels = super::workspace_switch::with_kept(panels.clone(), &w.panels);
                     w.stacks = self.workspace_stacks_now(&w.stacks);
@@ -325,6 +327,9 @@ impl OpenCADStudio {
                     w.button_size = size;
                 }
                 if ribbon_hidden {
+                if qat_hidden {
+                    w.qat = WsQat::Hidden;
+                }
                     self.move_ribbon_hidden(w);
                 }
             });

@@ -481,8 +481,25 @@ impl OpenCADStudio {
                 .as_ref()
                 .map(|state| (state.node, state.ribbon_pick.clone(), state.toolbar.clone()))
         };
+        // The row picked in the tree.
+        let picked = |app: &Self| {
+            app.cui_editor.as_ref().map(|state| {
+                (
+                    (state.toolbar.clone(), state.item, state.menu.clone()),
+                    (state.qat_item, state.ws_pick.clone()),
+                    (state.ribbon_pick.clone(), state.tools_pick.clone()),
+                )
+            })
+        };
         let before = shown(self);
-        let task = self.update_cui_editor_msg(msg);
+        let before_pick = picked(self);
+        let mut task = self.update_cui_editor_msg(msg);
+        self.with_cui_draft(Self::show_cui_long_text);
+        let pressed = self.cui_editor.as_ref().is_none_or(|s| s.row_pressed);
+        if !pressed && picked(self) != before_pick {
+            // What was just made or moved: in view.
+            task = Task::batch([task, self.with_cui_draft(Self::show_picked_row)]);
+        }
         if shown(self) == before {
             return task;
         }
@@ -502,12 +519,119 @@ impl OpenCADStudio {
         ])
     }
 
+    /// The editor of a description or help text holds the one the
+    /// properties show now.
+    pub(super) fn show_cui_long_text(&mut self) {
+        use crate::ui::window::cui_editor::{ribbon, workspaces};
+        let resolved = self.cui.resolved();
+        let Some(state) = self.cui_editor.as_ref() else {
+            return;
+        };
+        let command = self.picked_command_id();
+        let text = match (&command, &state.ws_pick) {
+            (None, Some(TreeTarget::WsEntry(index))) if state.node == Node::Workspaces => {
+                workspaces::entry_workspace(resolved, *index)
+                    .and_then(|name| resolved.workspace(&name))
+                    .map(|w| workspaces::shown_description(state, w))
+            }
+            (Some(id), _) => resolved
+                .command(id)
+                .map(|c| ribbon::shown_help(state, &c.help).to_string()),
+            _ => None,
+        };
+        let Some(text) = text.filter(|t| t.trim() != state.long_text.text().trim()) else {
+            return;
+        };
+        if let Some(state) = self.cui_editor.as_mut() {
+            use iced::widget::text_editor::{Action, Content, Motion};
+            state.long_text = Content::with_text(&text);
+            state.long_text.perform(Action::Move(Motion::DocumentEnd));
+        }
+    }
+
+    /// The picked row in view: its file and kind unfolded, the lists
+    /// scrolled to it.
+    fn show_picked_row(&mut self) -> Task<Message> {
+        use crate::ui::window::cui_editor::{tools, tree};
+        let groups: Vec<String> = self
+            .cui
+            .partials()
+            .iter()
+            .map(|p| p.group.clone())
+            .collect();
+        let resolved = self.cui.resolved();
+        let Some(state) = self.cui_editor.as_ref() else {
+            return Task::none();
+        };
+        if let Some(TreeTarget::Toolbox(name)) = &state.tools_pick {
+            let offset = tools::offset_of_toolbox(state, &self.cui, &groups, name);
+            return offset.map_or_else(Task::none, |y| {
+                iced::widget::operation::scroll_to(
+                    iced::widget::Id::new(tools::LIST_ID),
+                    iced::widget::scrollable::AbsoluteOffset {
+                        x: None,
+                        y: Some(y),
+                    },
+                )
+            });
+        }
+        let key = match (&state.node, &state.ribbon_pick, &state.ws_pick) {
+            (Node::Toolbars, ..) => state.toolbar.clone(),
+            (Node::Menus | Node::ShortcutMenus, ..) => state.menu.as_ref().map(|m| m.0.clone()),
+            (
+                Node::RibbonTabs | Node::RibbonPanels,
+                Some(
+                    TreeTarget::RibbonTab(alias)
+                    | TreeTarget::RibbonTabPanel(alias, _)
+                    | TreeTarget::RibbonPanel(alias)
+                    | TreeTarget::PanelPart(alias, _),
+                ),
+                _,
+            ) => Some(alias.clone()),
+            (Node::Workspaces, _, Some(TreeTarget::WsEntry(index))) => {
+                crate::ui::window::cui_editor::workspaces::entry_workspace(resolved, *index)
+            }
+            _ => None,
+        };
+        let group = key
+            .and_then(|key| tree::file_of(self.cui.partials(), state.node, &key))
+            .unwrap_or_default()
+            .to_string();
+        if let Some(state) = self.cui_editor.as_mut() {
+            state.folded.remove(&tree::group_fold(&group));
+            state.folded.remove(&tree::node_fold(&group, state.node));
+        }
+        crate::ui::kit::reveal_picked(tree::TREE_ID)
+    }
+
     fn update_cui_editor_msg(&mut self, msg: Msg) -> Task<Message> {
+        if let Msg::LongText(action, to) = msg {
+            let Some(state) = self.cui_editor.as_mut() else {
+                return Task::none();
+            };
+            let typed = action.is_edit();
+            state.long_text.perform(action);
+            // One paragraph: a pasted line break becomes a space.
+            let text = state
+                .long_text
+                .text()
+                .replace("\r\n", " ")
+                .replace('\n', " ");
+            return if typed {
+                self.update_cui_editor_msg(to(text))
+            } else {
+                Task::none()
+            };
+        }
         // A press on a row gives its list the arrow keys; anything else
         // clicked or typed in the window takes them away again.
         if let Msg::Keyed(list, press) = msg {
+            if let Some(state) = self.cui_editor.as_mut() {
+                state.row_pressed = true;
+            }
             let task = self.update(*press);
             if let Some(state) = self.cui_editor.as_mut() {
+                state.row_pressed = false;
                 state.list_keys = Some(list);
             }
             return task;
@@ -2179,8 +2303,15 @@ mod tests {
             Some("TB_Draw")
         );
 
+        // Its list, folded shut, unfolds to show the new one.
+        let fold = crate::ui::window::cui_editor::tree::node_fold(
+            "",
+            crate::ui::window::cui_editor::Node::Toolbars,
+        );
+        app.cui_editor.as_mut().unwrap().folded.insert(fold.clone());
         add_toolbar(&mut app, "My Toolbar");
         assert!(app.toolbar_layout().is_shown("TB_MyToolbar"));
+        assert!(!app.cui_editor.as_ref().unwrap().folded.contains(&fold));
         add_command(&mut app, "LINE");
         editor(&mut app, Msg::AppendFlyout);
         editor(&mut app, Msg::AppendSeparator);

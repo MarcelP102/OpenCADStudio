@@ -407,7 +407,12 @@ pub fn tree_rows<'a>(
             }
         }
         Node::RibbonPanels => {
-            for panel in own_panels(ctx, group) {
+            // By their shown title: a tab has the order.
+            let mut panels: Vec<&RibbonPanelDef> = own_panels(ctx, group).collect();
+            panels.sort_by_cached_key(|p| {
+                crate::ui::toolbars::button::title(p.tree_title()).to_lowercase()
+            });
+            for panel in panels {
                 let key = panel_key(&panel.alias);
                 let open = state.open_ribbon.contains(&key);
                 let target = TreeTarget::RibbonPanel(panel.alias.clone());
@@ -640,6 +645,14 @@ fn field<'a>(ctx: &Ctx<'a>, which: Field, value: &str) -> Element<'a, Message> {
     hinted_field(ctx, which, value, "")
 }
 
+/// The help text in its field: as typed, else `help`.
+pub fn shown_help<'s>(state: &'s super::State, help: &'s str) -> &'s str {
+    match &state.ribbon_draft {
+        Some((Field::Help, text)) => text,
+        _ => help,
+    }
+}
+
 /// [`field`] showing `hint` greyed while it is empty.
 fn hinted_field<'a>(ctx: &Ctx<'a>, which: Field, value: &str, hint: &str) -> Element<'a, Message> {
     let shown = match &ctx.state.ribbon_draft {
@@ -747,6 +760,15 @@ fn tool_props<'a>(ctx: &Ctx<'a>, tool: &crate::ui::cui::Tool) -> Vec<Prop<'a>> {
             CmdField::Small => Field::SmallImage,
             CmdField::Large => Field::LargeImage,
         };
+        if which == Field::Help {
+            return super::props::long_field(
+                ctx,
+                shown_help(ctx.state, value),
+                hint,
+                |text| Msg::Ribbon(RibbonEdit::Draft(Field::Help, text)),
+                Some(edit(RibbonEdit::Commit)),
+            );
+        }
         hinted_field(ctx, which, value, hint)
     };
     out.extend(super::props::command_props(ctx, &tool.cmd, &draft));

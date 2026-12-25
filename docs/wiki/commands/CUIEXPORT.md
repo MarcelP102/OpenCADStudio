@@ -5,7 +5,7 @@ ribbon: Manage tab › Customization panel
 ---
 
 ## Usage
-1. Run `CUIEXPORT`, or choose **File › Export…** in the [`CUI`](CUI-Command) window.
+1. Run `CUIEXPORT`, or choose **Customization files › Export…** at the bottom left of the [`CUI`](CUI-Command) window.
 2. Choose the folder and name of the file (`.cui`). In the browser the file is downloaded.
 
 ## Command-line form

@@ -391,7 +391,7 @@ impl CuiFile {
             out.push(SwitchItem {
                 name: workspace.name.clone(),
                 title: workspace_title(&workspace.name),
-                description: workspace.description.clone(),
+                description: workspace_description(workspace),
             });
         }
         if out.last().is_some_and(SwitchItem::is_separator) {
@@ -849,6 +849,22 @@ pub fn workspace_title(name: &str) -> String {
     shipped.unwrap_or_else(|| name.to_string())
 }
 
+/// A workspace's description as shown: the one that comes with OCS,
+/// translated, until the user writes another.
+pub fn workspace_description(workspace: &Workspace) -> String {
+    let shipped = main_cui()
+        .workspaces
+        .iter()
+        .find(|w| w.uid().eq_ignore_ascii_case(workspace.uid()))
+        .map(|w| w.description.as_str())
+        .unwrap_or_default();
+    if workspace.description.is_empty() || workspace.description == shipped {
+        crate::t!(shipped).into_owned()
+    } else {
+        workspace.description.clone()
+    }
+}
+
 /// The tool button size: 16, 24 or 32 px.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ButtonSize {
@@ -891,7 +907,7 @@ impl ButtonSize {
     }
 }
 
-pub fn qat_position_key(pos: QatPosition) -> &'static str {
+fn qat_position_key(pos: QatPosition) -> &'static str {
     match pos {
         QatPosition::TitleBar => "title-bar",
         QatPosition::BeforeTabs => "before-tabs",
@@ -899,14 +915,75 @@ pub fn qat_position_key(pos: QatPosition) -> &'static str {
     }
 }
 
-pub fn qat_position_from_key(key: &str) -> Option<QatPosition> {
-    [
-        QatPosition::TitleBar,
-        QatPosition::BeforeTabs,
-        QatPosition::BelowRibbon,
-    ]
-    .into_iter()
-    .find(|pos| qat_position_key(*pos).eq_ignore_ascii_case(key.trim()))
+/// What a workspace does with the Quick Access Toolbar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WsQat {
+    /// It stays as it is.
+    Keep,
+    Hidden,
+    /// It shows, there.
+    At(QatPosition),
+}
+
+impl Default for WsQat {
+    fn default() -> Self {
+        WsQat::At(QatPosition::default())
+    }
+}
+
+impl WsQat {
+    /// The choices, as the lists show them.
+    pub const ALL: [WsQat; 5] = [
+        WsQat::Keep,
+        WsQat::Hidden,
+        WsQat::At(QatPosition::TitleBar),
+        WsQat::At(QatPosition::BeforeTabs),
+        WsQat::At(QatPosition::BelowRibbon),
+    ];
+
+    /// The toolbar as `layout` shows it now.
+    pub fn of(layout: &crate::ui::ribbon::RibbonLayout) -> WsQat {
+        if layout.qat_hidden {
+            WsQat::Hidden
+        } else {
+            WsQat::At(layout.qat_position)
+        }
+    }
+
+    /// Puts `layout`'s toolbar as this says.
+    pub fn apply(self, layout: &mut crate::ui::ribbon::RibbonLayout) {
+        match self {
+            WsQat::Keep => {}
+            WsQat::Hidden => layout.qat_hidden = true,
+            WsQat::At(position) => {
+                layout.qat_hidden = false;
+                layout.qat_position = position;
+            }
+        }
+    }
+
+    /// Its value in the file (`OcsQatPosition`).
+    pub fn key(self) -> &'static str {
+        match self {
+            WsQat::Keep => "keep",
+            WsQat::Hidden => "hidden",
+            WsQat::At(position) => qat_position_key(position),
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<WsQat> {
+        Self::ALL
+            .into_iter()
+            .find(|qat| qat.key().eq_ignore_ascii_case(key.trim()))
+    }
+
+    pub fn label(self) -> String {
+        match self {
+            WsQat::Keep => crate::tr!("cui", "ws-keep"),
+            WsQat::Hidden => crate::tr!("cui", "ws-hidden"),
+            WsQat::At(position) => crate::ui::interface_settings::qat_position_label(position),
+        }
+    }
 }
 
 /// A workspace: which bars, menus, toolbars, ribbon tabs and panels show,
@@ -925,7 +1002,7 @@ pub struct Workspace {
     /// The menus on its menu bar, in order; `None` shows the file's menus.
     pub menus: Option<Vec<WsRef>>,
     pub toolbars: Vec<WorkspaceToolbar>,
-    pub qat_position: QatPosition,
+    pub qat: WsQat,
     pub button_size: ButtonSize,
     /// The ribbon tabs it shows, by id; `None` shows them all.
     pub ribbon_tabs: Option<Vec<WsRef>>,

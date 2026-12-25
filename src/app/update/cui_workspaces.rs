@@ -51,6 +51,7 @@ impl OpenCADStudio {
             if let Some(state) = self.cui_editor.as_mut() {
                 state.open_ws.insert(fold_key(&current, None));
             }
+            self.show_cui_long_text();
         }
         task
     }
@@ -408,7 +409,12 @@ impl OpenCADStudio {
             }
             (WsField::Description, TreeTarget::WsEntry(_)) => {
                 let text = text.trim().to_string();
-                self.ws_change(|w| w.description = text);
+                self.ws_change(|w| {
+                    // The shipped one, shown translated, stays as it is.
+                    if text != crate::ui::cui::workspace_description(w) {
+                        w.description = text;
+                    }
+                });
             }
             (
                 WsField::Row | WsField::Column | WsField::X | WsField::Y,
@@ -505,7 +511,7 @@ impl OpenCADStudio {
             }
             (WsEdit::Menubar(value), _) => self.ws_change(|w| w.menubar = value),
             (WsEdit::Ribbon(value), _) => self.ws_change(|w| w.ribbon = value),
-            (WsEdit::Qat(value), _) => self.ws_change(|w| w.qat_position = value),
+            (WsEdit::Qat(value), _) => self.ws_change(|w| w.qat = value),
             (WsEdit::Size(size), _) => {
                 if let Some(name) = self.ws_picked_name() {
                     self.prefs.toolbar_button_sizes.remove(&name);

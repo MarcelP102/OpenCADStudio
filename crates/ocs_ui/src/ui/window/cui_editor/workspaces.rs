@@ -10,12 +10,11 @@ use super::{msg, Ctx, Dialog, Msg, Node, TitleFor, ToolDraft, TreeTarget};
 use crate::ui::cui::edit_workspace::{ref_shown, PaletteSide, WsList};
 use crate::ui::cui::palette_layout::SideFold;
 use crate::ui::cui::{
-    ButtonSize, CuiFile, PanelState, ToolbarPos, Tristate, Workspace, WsListEntry, WsPanel,
+    ButtonSize, CuiFile, PanelState, ToolbarPos, Tristate, Workspace, WsListEntry, WsPanel, WsQat,
 };
 use crate::ui::kit;
 use crate::ui::kit::menu::{Item, Mark};
 use crate::ui::message::Message;
-use crate::ui::ribbon::QatPosition;
 use crate::ui::style::panel_look as pl;
 
 /// An edit on the Workspaces page.
@@ -56,7 +55,7 @@ pub enum WsEdit {
     Default(bool),
     Menubar(Tristate),
     Ribbon(Tristate),
-    Qat(QatPosition),
+    Qat(WsQat),
     Size(ButtonSize),
     // An entry's.
     /// The menu, toolbar or tab the picked entry points at.
@@ -577,6 +576,14 @@ fn field<'a>(ctx: &Ctx<'a>, which: WsField, value: &str) -> Element<'a, Message>
         .into()
 }
 
+/// The workspace's description in its field: as typed, else as it is.
+pub fn shown_description(state: &super::State, workspace: &Workspace) -> String {
+    match &state.ws_draft {
+        Some((WsField::Description, text)) => text.clone(),
+        _ => crate::ui::cui::workspace_description(workspace),
+    }
+}
+
 /// A palette's position or size, in whole pixels.
 fn num(value: Option<f32>) -> String {
     value
@@ -682,14 +689,7 @@ fn workspace_props<'a>(
             crate::tr!("toolbar", "size-extra-large"),
         ),
     ];
-    let qats = [
-        QatPosition::TitleBar,
-        QatPosition::BeforeTabs,
-        QatPosition::BelowRibbon,
-    ]
-    .into_iter()
-    .map(|p| (p, crate::ui::interface_settings::qat_position_label(p)))
-    .collect();
+    let qats = WsQat::ALL.into_iter().map(|q| (q, q.label())).collect();
     vec![
         prop_head(crate::tr!("cui", "ws-head-workspace")),
         marked(
@@ -704,7 +704,13 @@ fn workspace_props<'a>(
         ),
         marked(
             crate::tr!("cui", "ws-prop-description"),
-            field(ctx, WsField::Description, &workspace.description),
+            super::props::long_field(
+                ctx,
+                &shown_description(ctx.state, workspace),
+                "",
+                |text| Msg::Ws(WsEdit::Draft(WsField::Description, text)),
+                Some(edit(WsEdit::Commit)),
+            ),
             changed(&|w| w.description != workspace.description),
         ),
         grey(crate::tr!("cui", "ws-prop-id"), workspace.uid()),
@@ -725,8 +731,8 @@ fn workspace_props<'a>(
         ),
         marked(
             crate::tr!("cui", "ws-prop-qat"),
-            select(workspace.qat_position, qats, WsEdit::Qat),
-            changed(&|w| w.qat_position != workspace.qat_position),
+            select(workspace.qat, qats, WsEdit::Qat),
+            changed(&|w| w.qat != workspace.qat),
         ),
         marked(
             crate::tr!("toolbar", "menu-size"),
@@ -899,11 +905,9 @@ fn item_props<'a>(
                 prop_head(crate::tr!("cui", "ws-head-tool")),
                 grey(crate::tr!("cui", "ws-prop-tool-id"), &id),
             ];
-            out.extend(super::props::command_props(
-                ctx,
-                &id,
-                &super::props::instant_field,
-            ));
+            out.extend(super::props::command_props(ctx, &id, &|w, v, h| {
+                super::props::instant_field(ctx, w, v, h)
+            }));
             out
         }
     }
