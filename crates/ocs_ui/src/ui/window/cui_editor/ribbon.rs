@@ -543,8 +543,9 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
                 Item::Separator,
                 item!("revert", RibbonEdit::Revert)
                     .enabled(shipped && ctx.user.ribbon_tab(alias).is_some()),
-                item!("delete", RibbonEdit::Delete)
-                    .enabled(!shipped && !alias.eq_ignore_ascii_case(MY_TOOLS)),
+                item!("delete", RibbonEdit::Delete).enabled(
+                    ctx.main.ribbon_tab(alias).is_none() && !alias.eq_ignore_ascii_case(MY_TOOLS),
+                ),
             ]
         }
         TreeTarget::TabRule(key) => {
@@ -591,7 +592,7 @@ pub fn menu_items(ctx: &Ctx<'_>, target: &TreeTarget) -> Option<Vec<Item>> {
                 Item::Separator,
                 item!("revert", RibbonEdit::Revert)
                     .enabled(shipped && ctx.user.ribbon_panel(alias).is_some()),
-                item!("delete", RibbonEdit::Delete).enabled(!shipped),
+                item!("delete", RibbonEdit::Delete).enabled(ctx.main.ribbon_panel(alias).is_none()),
             ]
         }
         TreeTarget::PanelPart(_, part) => {

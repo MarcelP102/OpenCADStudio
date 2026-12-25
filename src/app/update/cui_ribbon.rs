@@ -497,6 +497,7 @@ impl OpenCADStudio {
                     })
                 });
                 if let Some(alias) = made {
+                    let alias = crate::ui::cui::merge::group_alias(&group, &alias);
                     self.set_ribbon_pick(Some(if tab {
                         TreeTarget::RibbonTab(alias)
                     } else {
@@ -679,6 +680,12 @@ impl OpenCADStudio {
                     let rule = crate::ui::cui::ribbon::ContextRule::from_key(&key);
                     er::remove_tab_from_rule(user, resolved, &rule, index)
                 })
+                .is_some(),
+            Some(TreeTarget::RibbonPanel(alias)) if self.cui.from_partial(&alias) => self
+                .edit_toolboxes(|files, _| crate::ui::cui::partial::delete_panel(files, &alias))
+                .is_some(),
+            Some(TreeTarget::RibbonTab(alias)) if self.cui.from_partial(&alias) => self
+                .edit_toolboxes(|files, _| crate::ui::cui::partial::delete_tab(files, &alias))
                 .is_some(),
             Some(TreeTarget::RibbonPanel(alias)) => self
                 .edit_cui(|user, resolved| er::delete_panel(user, resolved, &others, &alias))
@@ -1202,8 +1209,13 @@ mod tests {
             let state = app.cui_editor.as_ref().expect("Customize");
             let cui = &state.draft.as_ref().expect("a working copy").cui;
             let mine = &cui.partials()[0];
-            assert!(mine.ribbon_panel(&panel).is_some());
-            assert!(mine.ribbon_tabs.iter().any(|t| t.alias == tab));
+            // Picked as they are in effect: with the group in front.
+            let own = |alias: &str| {
+                let own = crate::ui::cui::merge::without_group("MINE", alias);
+                own.expect("of the file").to_string()
+            };
+            assert!(mine.ribbon_panel(&own(&panel)).is_some());
+            assert!(mine.ribbon_tab(&own(&tab)).is_some());
             assert!(cui.user().ribbon_panels.is_empty() && cui.user().ribbon_tabs.is_empty());
         }
     }

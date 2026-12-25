@@ -179,7 +179,8 @@ pub fn items(ctx: &Ctx<'_>, target: &TreeTarget) -> Vec<Item> {
             if shipped {
                 out.push(item!("revert", Msg::Revert).enabled(edited));
             }
-            out.push(item!("delete", Msg::Delete).enabled(!shipped));
+            // A partial file's goes from that file.
+            out.push(item!("delete", Msg::Delete).enabled(ctx.main.toolbar(alias).is_none()));
             out
         }
         TreeTarget::ToolbarItem(..) | TreeTarget::QatItem(_) => {

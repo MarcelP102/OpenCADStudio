@@ -497,6 +497,84 @@ pub fn prefixed(partial: &CuiFile) -> CuiFile {
     out
 }
 
+/// Elements of partial file `partial` as they are in effect (`file`), named
+/// as in that file: the reverse of [`prefixed`].
+pub fn unprefixed(file: &CuiFile, partial: &CuiFile) -> CuiFile {
+    let group = partial.group.as_str();
+    /// The names the file gives what it holds, by the ones in effect; a
+    /// new one goes without the group.
+    fn names<'a>(
+        group: &str,
+        own: impl Iterator<Item = &'a String>,
+        new: impl Iterator<Item = &'a String>,
+    ) -> HashMap<String, String> {
+        let mut out: HashMap<String, String> = new
+            .filter_map(|name| {
+                let plain = without_group(group, name)?;
+                Some((name.to_ascii_lowercase(), plain.to_string()))
+            })
+            .collect();
+        out.extend(own.map(|name| (group_alias(group, name).to_ascii_lowercase(), name.clone())));
+        out
+    }
+    let menus = |file: &CuiFile| {
+        let mut out = Vec::new();
+        for menu in &file.menus {
+            menu_ids(menu, &mut out);
+        }
+        out
+    };
+    let (own_menus, new_menus) = (menus(partial), menus(file));
+    let to = Renames {
+        commands: names(
+            group,
+            partial.commands.iter().map(|c| &c.id),
+            file.commands.iter().map(|c| &c.id),
+        ),
+        toolbars: names(
+            group,
+            partial.toolbars.iter().map(|t| &t.alias),
+            file.toolbars.iter().map(|t| &t.alias),
+        ),
+        menus: names(
+            group,
+            own_menus.iter().map(|(alias, _)| alias),
+            new_menus.iter().map(|(alias, _)| alias),
+        ),
+        ribbon_tabs: names(
+            group,
+            partial.ribbon_tabs.iter().map(|t| &t.alias),
+            file.ribbon_tabs.iter().map(|t| &t.alias),
+        ),
+        ribbon_panels: names(
+            group,
+            partial.ribbon_panels.iter().map(|p| &p.alias),
+            file.ribbon_panels.iter().map(|p| &p.alias),
+        ),
+    };
+    let plain = |name: &mut String| {
+        if let Some(own) = without_group(group, name) {
+            *name = own.to_string();
+        }
+    };
+    let mut out = renamed(file, &to);
+    for command in &mut out.commands {
+        plain(&mut command.group);
+    }
+    for toolbox in &mut out.toolboxes {
+        plain(&mut toolbox.name);
+    }
+    for toolbar in &mut out.toolbars {
+        plain(&mut toolbar.uid);
+        for item in &mut toolbar.items {
+            if let ToolbarItem::Flyout(flyout) = item {
+                plain(&mut flyout.id);
+            }
+        }
+    }
+    out
+}
+
 /// The resolved switch list: the user's own when it has one, else the main
 /// file's followed by the partial files' workspaces, each file's after a
 /// separator. A partial file's workspaces the user's list does not name

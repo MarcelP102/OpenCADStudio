@@ -202,6 +202,13 @@ impl OpenCADStudio {
             return false;
         };
         if let Some(name) = removed {
+            // One of a partial file goes from that file.
+            if self.cui_editor.is_some() {
+                self.edit_toolboxes(|files, _| {
+                    crate::ui::cui::partial::delete_workspace(files.partials, &name);
+                    Ok(())
+                });
+            }
             self.prefs.toolbar_layouts.remove(&name);
             self.prefs.toolbar_button_sizes.remove(&name);
             if name.eq_ignore_ascii_case(&current) {

@@ -215,7 +215,7 @@ pub fn same_macro(a: &str, b: &str) -> bool {
 
 /// Whether `tool`'s help and pictures agree with `command`'s: the same, or
 /// left empty (then it shows the command's).
-fn agrees(tool: &Tool, command: &CommandDef) -> bool {
+pub(super) fn agrees(tool: &Tool, command: &CommandDef) -> bool {
     let image = |own: &Option<Image>, theirs: &Option<Image>| own.is_none() || own == theirs;
     same_macro(&tool.command, &command.macro_)
         && (tool.help.is_empty() || tool.help == command.help)

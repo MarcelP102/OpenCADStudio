@@ -6,7 +6,7 @@ use iced::Task;
 
 use crate::app::OpenCADStudio;
 use crate::ui::cui::edit::{self, EditError};
-use crate::ui::cui::{ControlKind, CuiFile, Image, Toolbar, ToolbarItem};
+use crate::ui::cui::{partial, ControlKind, CuiFile, Image, Toolbar, ToolbarItem};
 use crate::ui::message::Message;
 use crate::ui::window::cui_editor::tree::menu_key;
 use crate::ui::window::cui_editor::workspaces::WsEdit;
@@ -160,7 +160,21 @@ impl OpenCADStudio {
         let mut user = self.cui.user().clone();
         match change(&mut user, self.cui.resolved()) {
             Ok(value) => {
-                self.cui.set_user(user);
+                // In the Customize window what is changed of a partial
+                // file is kept in that file.
+                if self.cui_editor.is_some() && !self.cui.partials().is_empty() {
+                    let mut partials = self.cui.partials().to_vec();
+                    crate::ui::cui::partial::settle(
+                        self.cui.main(),
+                        self.cui.user(),
+                        self.cui.resolved(),
+                        &mut user,
+                        &mut partials,
+                    );
+                    self.cui.set_edited(user, partials);
+                } else {
+                    self.cui.set_user(user);
+                }
                 match self.cui_editor.as_mut() {
                     Some(state) => state.error = None,
                     None => {
@@ -427,16 +441,23 @@ impl OpenCADStudio {
             return;
         };
         change(&mut props);
-        let new_alias = props.alias.clone();
+        let mut new_alias = props.alias.clone();
+        let of_partial = self.cui.from_partial(&alias);
         if !new_alias.eq_ignore_ascii_case(&alias) {
             // A layout still the file's default is stored first, so the
             // rename below reaches it.
             let _ = self.toolbar_layout_mut();
         }
-        if self
-            .edit_cui(|user, resolved| edit::set_toolbar(user, resolved, &alias, &props))
-            .is_some()
-        {
+        // A partial file's gets its new alias in that file.
+        let done = if of_partial && !new_alias.eq_ignore_ascii_case(&alias) {
+            self.edit_toolboxes(|files, resolved| {
+                partial::rename_toolbar(files, resolved, &alias, &new_alias)
+            })
+            .map(|named| new_alias = named)
+        } else {
+            self.edit_cui(|user, resolved| edit::set_toolbar(user, resolved, &alias, &props))
+        };
+        if done.is_some() {
             if let Some(state) = self.cui_editor.as_mut() {
                 if !new_alias.eq_ignore_ascii_case(&alias) {
                     state.open.remove(&alias);
@@ -1547,11 +1568,13 @@ impl OpenCADStudio {
                         }
                     }
                     None => {
-                        let below = self.cui.below_user().clone();
-                        if self
-                            .edit_cui(|user, _| edit::delete_toolbar(user, &below, &alias))
-                            .is_some()
-                        {
+                        let done = if self.cui.from_partial(&alias) {
+                            self.edit_toolboxes(|files, _| partial::delete_toolbar(files, &alias))
+                        } else {
+                            let below = self.cui.below_user().clone();
+                            self.edit_cui(|user, _| edit::delete_toolbar(user, &below, &alias))
+                        };
+                        if done.is_some() {
                             self.hide_toolbar(&alias);
                             self.save_config();
                             if let Some(state) = self.cui_editor.as_mut() {
@@ -1818,10 +1841,12 @@ impl OpenCADStudio {
                 let Some(path) = picked else {
                     return Ok(Task::none());
                 };
-                if self
-                    .edit_cui(|user, resolved| edit::delete_menu_entry(user, resolved, &path))
-                    .is_some()
-                {
+                let done = if path.1.is_empty() && self.cui.from_partial(&path.0) {
+                    self.edit_toolboxes(|files, _| partial::delete_menu(files, &path.0))
+                } else {
+                    self.edit_cui(|user, resolved| edit::delete_menu_entry(user, resolved, &path))
+                };
+                if done.is_some() {
                     if let Some(state) = self.cui_state() {
                         state.menu = None;
                     }
