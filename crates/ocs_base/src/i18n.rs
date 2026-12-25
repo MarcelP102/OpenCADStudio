@@ -1290,8 +1290,6 @@ mod tests {
             "status-bar",
             "customize-qat",
             "more-commands",
-            "more-commands-title",
-            "find-command-to-add",
             "show-below",
             "show-above",
             "qat-place-unavailable",

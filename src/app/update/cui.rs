@@ -327,10 +327,10 @@ impl OpenCADStudio {
                 {
                     w.button_size = size;
                 }
-                if ribbon_hidden {
                 if qat_hidden {
                     w.qat = WsQat::Hidden;
                 }
+                if ribbon_hidden {
                     self.move_ribbon_hidden(w);
                 }
             });

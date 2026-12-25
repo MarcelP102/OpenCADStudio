@@ -97,20 +97,6 @@ pub const QAT_MENU_SEP_PAD: [f32; 2] = [3.0, 6.0];
 pub const QAT_MENU_CHECK: f32 = 10.0;
 pub const QAT_TEXT_SIZE: f32 = 11.0;
 pub const QAT_ARROW_GAP: f32 = 2.0;
-/// More Commands: its width, the most its result list grows to, a result
-/// row's height and room, the gap after a result's icon, its name and
-/// place sizes, the search field's text size and room, and the room
-/// around "no matches".
-pub const QAT_PICKER_W: f32 = 340.0;
-pub const QAT_PICKER_LIST_H: f32 = 320.0;
-pub const QAT_PICKER_ROW_H: f32 = 34.0;
-pub const QAT_PICKER_ROW_PAD: [f32; 2] = [3.0, 10.0];
-pub const QAT_PICKER_ICON_GAP: f32 = 8.0;
-pub const QAT_PICKER_LABEL_SIZE: f32 = 12.0;
-pub const QAT_PICKER_PATH_SIZE: f32 = 10.0;
-pub const QAT_PICKER_INPUT_SIZE: f32 = super::text::UI;
-pub const QAT_PICKER_INPUT_PAD: [f32; 2] = [4.0, 6.0];
-pub const QAT_PICKER_EMPTY_PAD: [f32; 2] = [6.0, 10.0];
 /// Gap between a ribbon control and its tooltip.
 pub const TIP_GAP: f32 = 6.0;
 /// Gap between two tabs: none, so a hovered tab meets the active one.

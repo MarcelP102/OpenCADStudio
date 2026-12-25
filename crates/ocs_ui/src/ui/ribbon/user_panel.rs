@@ -380,24 +380,6 @@ impl Ribbon {
             .map(|(_, built)| built)
     }
 
-    /// The lists and boxes panel `built` holds, in its rows and its
-    /// slide-out.
-    pub(super) fn built_controls(built: &Built) -> Vec<ControlKind> {
-        fn walk(rows: &[Vec<Part>], out: &mut Vec<ControlKind>) {
-            for part in rows.iter().flatten() {
-                match part {
-                    Part::Control(kind, _) => out.push(*kind),
-                    Part::SubPanel(rows, _) => walk(rows, out),
-                    _ => {}
-                }
-            }
-        }
-        let mut out = Vec::new();
-        walk(&built.main, &mut out);
-        walk(&built.slide, &mut out);
-        out
-    }
-
     /// How the slide-out of `built` shows: open while it, or a list opened
     /// from it, is.
     pub(super) fn user_slide_look(&self, built: &Built) -> SlideLook {

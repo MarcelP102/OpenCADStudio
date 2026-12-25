@@ -27,7 +27,6 @@ use crate::modules::{IconKind, ModuleEvent, RibbonItem, ToolDef};
 use crate::ui::icons;
 use crate::ui::message::Message;
 use crate::ui::messages::HistoryMsg;
-use crate::ui::messages::PanelsMsg;
 use crate::ui::ribbon::RibbonMsg;
 use crate::ui::style::{chrome, ribbon_metrics as metrics};
 use crate::ui::wrap_bar::{recent_bounds, PosReport};
@@ -183,19 +182,6 @@ pub(super) struct SearchState {
     flash: Option<(&'static str, Instant)>,
     /// What the ribbon lights while the button blinks.
     lit: Option<String>,
-}
-
-/// How many results More Commands lists.
-const QAT_CANDIDATES: usize = 30;
-
-/// A command More Commands can add to the Quick Access Toolbar.
-#[derive(Clone)]
-pub(super) struct QatCandidate {
-    pub label: String,
-    /// Where the search found it.
-    pub path: String,
-    pub icon: Option<IconKind>,
-    pub item: QatItem,
 }
 
 /// The Quick Access item that runs what a search result's message runs.
@@ -441,137 +427,6 @@ impl Ribbon {
                 place: None,
             });
         }
-    }
-
-    /// What More Commands offers for the lower-case `query`: each command
-    /// the search finds, once, as (label, where it is, icon, the Quick
-    /// Access item it would add), the best matches first.
-    pub(super) fn qat_candidates(&self, query: &str) -> Vec<QatCandidate> {
-        let query = query.trim().to_lowercase();
-        if query.is_empty() {
-            return Vec::new();
-        }
-        // The commands, then the ribbon's lists.
-        let hits: Vec<(Hit, QatItem)> = self
-            .search_index()
-            .into_iter()
-            .filter_map(|hit| qat_item_of(&hit.run).map(|item| (hit, item)))
-            .chain(self.list_hits())
-            .collect();
-        let mut ranked: Vec<(u8, usize)> = hits
-            .iter()
-            .enumerate()
-            .filter_map(|(i, (hit, _))| hit.rank(&query).map(|rank| (rank, i)))
-            .collect();
-        ranked.sort_by_key(|&(rank, i)| (rank, hits[i].0.group != Group::Ribbon, i));
-        let mut seen: Vec<QatItem> = Vec::new();
-        let mut out = Vec::new();
-        for (_, i) in ranked {
-            let (hit, item) = &hits[i];
-            let item = item.clone();
-            if seen.iter().any(|known| known.same(&item)) {
-                continue;
-            }
-            seen.push(item.clone());
-            out.push(QatCandidate {
-                label: hit.label.clone(),
-                path: hit.path.clone(),
-                icon: hit.icon,
-                item,
-            });
-            if out.len() == QAT_CANDIDATES {
-                break;
-            }
-        }
-        out
-    }
-
-    /// The ribbon's lists the Quick Access Toolbar can hold, each found by
-    /// its name or the system variable it sets, under the panel it is on.
-    fn list_hits(&self) -> Vec<(Hit, QatItem)> {
-        let ribbon_tab = crate::tr!("ribbon-menu", "ribbon-tab");
-        // Where each list is: the first panel holding it.
-        let mut paths: Vec<(QatBuiltin, String)> = Vec::new();
-        for (index, module) in self.modules.iter().enumerate() {
-            let tab = crate::i18n::ribbon_module_title(module.id(), module.title());
-            // Hidden panels too: their lists still work on the toolbar.
-            for group in self.ordered_groups(index) {
-                let path = format!("{ribbon_tab}: {tab} › {}", crate::t!(group.title));
-                let key = extras::panel_key(module.id(), group.title);
-                let mut held: Vec<QatBuiltin> = Vec::new();
-                for item in &group.tools {
-                    match item {
-                        RibbonItem::LayerComboGroup { .. } => held.push(QatBuiltin::LayerCombo),
-                        RibbonItem::PropertiesGroup { .. } => held.extend([
-                            QatBuiltin::Color,
-                            QatBuiltin::Linetype,
-                            QatBuiltin::Lineweight,
-                        ]),
-                        RibbonItem::StyleComboGroup {
-                            style_key,
-                            combo_id,
-                            ..
-                        } => {
-                            held.extend(super::qat::list_control(combo_id));
-                            match style_key {
-                                crate::modules::StyleKey::DimStyle => {
-                                    held.push(QatBuiltin::DimLayer)
-                                }
-                                crate::modules::StyleKey::MLeaderStyle => {
-                                    held.push(QatBuiltin::MleaderLayer)
-                                }
-                                _ => {}
-                            }
-                        }
-                        _ => {}
-                    }
-                }
-                // A panel drawn from the CUI: the lists in its rows.
-                if let Some((_, built)) = self
-                    .user_built
-                    .iter()
-                    .find(|(id, built)| *id == module.id() && built.group.title == group.title)
-                {
-                    held.extend(
-                        Self::built_controls(built)
-                            .into_iter()
-                            .filter_map(crate::ui::toolbars::controls::ribbon_list),
-                    );
-                }
-                if draw_panel::panel_for_group(&key)
-                    .is_some_and(|panel| panel.layout == extras::Layout::CenterLayer)
-                {
-                    held.push(QatBuiltin::CenterLayer);
-                }
-                for control in held {
-                    if !paths.iter().any(|(known, _)| *known == control) {
-                        paths.push((control, path.clone()));
-                    }
-                }
-            }
-        }
-        super::qat::list_controls()
-            .map(|(control, variable)| {
-                let path = paths
-                    .iter()
-                    .find(|(known, _)| *known == control)
-                    .map_or_else(|| ribbon_tab.clone(), |(_, path)| path.clone());
-                let open = super::qat::list_ids(control)
-                    .map(|(_, source)| source)
-                    .unwrap_or_default();
-                let hit = Hit {
-                    group: Group::Ribbon,
-                    label: super::qat::list_name(control),
-                    path,
-                    command: Some(variable.to_string()),
-                    icon: None,
-                    // Never run: More Commands adds the list instead.
-                    run: Message::Panels(PanelsMsg::ToggleRibbonDropdown(open.to_string())),
-                    place: None,
-                };
-                (hit, QatItem::Builtin(control))
-            })
-            .collect()
     }
 
     /// Match the query against a fresh index.
@@ -1576,7 +1431,6 @@ mod tests {
         let _ = ribbon.on_search(SearchMsg::Input("bscale".into()), Instant::now());
         let (_, best) = &ribbon.search.shown[0];
         assert_eq!(ribbon.search.hits[best[0]].label, "Scale Blocks");
-        assert!(ribbon.qat_candidates("bscale").iter().any(|c| c.label == "Scale Blocks"));
     }
 
     #[test]

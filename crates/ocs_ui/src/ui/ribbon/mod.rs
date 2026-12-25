@@ -88,7 +88,7 @@ pub use layout::{
 };
 pub use minimize::{MinimizeMsg, Opener};
 pub use qat::{list_source as qat_list_source, toolbar_list_id, workspace_actions, QAT_SWITCH_ID};
-pub use qat::{QatMsg, QatOutcome, QAT_PICKER_INPUT};
+pub use qat::{QatMsg, QatOutcome};
 pub use ribbon_menu::{MenuTarget, RibbonMenuMsg, Submenu};
 pub use search::{results_scroll_id, SearchMsg, SearchOutcome, SEARCH_INPUT_ID};
 
@@ -616,9 +616,6 @@ pub struct Ribbon {
     wheel: wheel::WheelState,
     /// Open key tips (Alt).
     keytips: Option<keytips::State>,
-    /// What More Commands searches for, and what it found.
-    qat_query: String,
-    qat_found: Vec<search::QatCandidate>,
     /// What each Quick Access command item is, worked out once.
     qat_cache: qat::QatLooks,
     /// The floating panels' moves and extra tools.
@@ -843,8 +840,6 @@ impl Ribbon {
             wheel: wheel::WheelState::default(),
             mleader_layer: String::new(),
             keytips: None,
-            qat_query: String::new(),
-            qat_found: Vec::new(),
             qat_cache: qat::QatLooks::default(),
             float_ui: floating::FloatUi::default(),
         }

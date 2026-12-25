@@ -164,15 +164,11 @@ impl OpenCADStudio {
                 if out.save {
                     self.save_config();
                 }
-                let focus = if out.focus {
-                    iced::widget::operation::focus(iced::widget::Id::new(
-                        crate::ui::ribbon::QAT_PICKER_INPUT,
-                    ))
-                } else {
-                    Task::none()
-                };
-                let run = out.run.map_or_else(Task::none, |run| self.update(run));
-                Task::batch([focus, run])
+                if out.customize {
+                    return self
+                        .open_customize_at(crate::ui::window::cui_editor::Node::Qat);
+                }
+                out.run.map_or_else(Task::none, |run| self.update(run))
             }
             Message::RibbonSlideOut(msg) => {
                 if self.ribbon.on_slide_out(msg, iced::time::Instant::now()) {
