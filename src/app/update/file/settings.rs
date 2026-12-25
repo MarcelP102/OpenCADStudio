@@ -886,6 +886,10 @@ impl OpenCADStudio {
                     .filter(|(key, command)| {
                         self.shortcut_editor.cui_bindings.get(*key) != Some(*command)
                     })
+                    .chain(self.shortcut_editor.replaced_keys.iter().filter(|(key, _)| {
+                        self.shortcut_editor.shortcut_bindings.get(*key)
+                            == self.shortcut_editor.cui_bindings.get(*key)
+                    }))
                     .map(|(key, command)| (key.clone(), command.clone()))
                     .collect(),
                 keys_in_cui: self.shortcut_editor.keys_in_cui,
@@ -994,6 +998,7 @@ impl OpenCADStudio {
         let known = cfg.shortcuts.known_defaults;
         self.shortcut_editor.keys_in_cui = cfg.shortcuts.keys_in_cui;
         self.shortcut_editor.cui_bindings.clear();
+        self.shortcut_editor.replaced_keys.clear();
         self.shortcut_editor.removed_keys = if cfg.shortcuts.keys_in_cui {
             Default::default()
         } else {

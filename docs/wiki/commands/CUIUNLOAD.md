@@ -10,5 +10,6 @@ web: Available in the web app.
 
 ## Notes
 - The group's toolbars, menus and workspaces go away at once.
+- The keyboard shortcuts it added go away too. The keys you had before you loaded it stay.
 - Your own changes to the group's toolbars, made in the Customize window, are kept.
 - An unknown group name is reported on the command line.

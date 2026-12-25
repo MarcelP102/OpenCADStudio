@@ -18,5 +18,6 @@ You can also manage shortcuts without the dialog:
 
 ## Notes
 - A right-click with a modifier is a key too: `SHIFT+RIGHTCLICK`, `CTRL+RIGHTCLICK` and `CTRL+SHIFT+RIGHTCLICK`. By default Shift+right-click (and Ctrl+right-click outside macOS) opens the object snap menu (`SNAPMENU`); bind them to any command, for example `SHORTCUTS SET CTRL+RIGHTCLICK LINE`.
-- Changes are saved with your settings.
+- A key you give to a command of the customization file is saved in your customization file, other keys with your settings.
+- A key in your customization file wins over the key OCS comes with, also for keys such as F3, Ctrl+S and Delete. When you take it out of the file, the key does again what it did. A key you changed in your settings stays.
 - The dialog is also reachable from the Options dialog.

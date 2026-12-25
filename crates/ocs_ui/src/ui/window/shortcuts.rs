@@ -846,8 +846,11 @@ pub struct ShortcutEditor {
     /// and those of the customization file's commands.
     pub shortcut_bindings: rustc_hash::FxHashMap<String, String>,
     /// The keys the customization file gives its commands, as last taken
-    /// into `shortcut_bindings` (a settings key of the same key wins).
+    /// into `shortcut_bindings`. The settings do not keep these.
     pub cui_bindings: rustc_hash::FxHashMap<String, String>,
+    /// OCS's own keys the user's customization file gives to another
+    /// command, with what they ran: they come back when it no longer does.
+    pub replaced_keys: rustc_hash::FxHashMap<String, String>,
     /// The settings' keys of commands were moved into the user's
     /// customization file (once).
     pub keys_in_cui: bool,

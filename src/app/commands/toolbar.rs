@@ -248,10 +248,10 @@ mod tests {
     fn cuiload_reads_a_cuix_and_leaves_keys_in_use_alone() {
         use std::io::Write as _;
         let _file = crate::app::update::customization_file_lock();
-        let key = |key: &str| {
+        let key = |key: &str, id: &str| {
             format!(
                 "<MenuAccelerator><Accelerator><KeyCombo accKeys=\"CTRL\" AccelChar=\"{key}\"/>\
-                 <MenuItem><MacroRef MenuMacroID=\"go\"/></MenuItem></Accelerator></MenuAccelerator>"
+                 <MenuItem><MacroRef MenuMacroID=\"{id}\"/></MenuItem></Accelerator></MenuAccelerator>"
             )
         };
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -259,16 +259,19 @@ mod tests {
             (
                 "MenuGroup.cui",
                 "<MenuGroup Name=\"XTEST\"><MacroGroup Name=\"Go\"><MenuMacro UID=\"go\"><Macro>\
-                 <Name>Go</Name><Command>^C^C_circle</Command></Macro></MenuMacro></MacroGroup></MenuGroup>"
+                 <Name>Go</Name><Command>^C^C_circle</Command></Macro></MenuMacro>\
+                 <MenuMacro UID=\"seek\"><Macro><Name>Seek</Name><Command>^C^C_find</Command></Macro>\
+                 </MenuMacro></MacroGroup></MenuGroup>"
                     .to_string(),
             ),
             (
                 "AcceleratorRoot.cui",
                 format!(
-                    "<AcceleratorRoot>{}{}{}</AcceleratorRoot>",
-                    key("C"),
-                    key("R"),
-                    key("J")
+                    "<AcceleratorRoot>{}{}{}{}</AcceleratorRoot>",
+                    key("C", "go"),
+                    key("R", "go"),
+                    key("J", "go"),
+                    key("F", "seek")
                 ),
             ),
         ] {
@@ -293,8 +296,12 @@ mod tests {
         assert!(app.cui.partials().iter().any(|p| p.group == "XTEST"));
         assert_eq!([bound(&app, "CTRL+C"), bound(&app, "CTRL+R")], before);
         assert_eq!(bound(&app, "CTRL+J").as_deref(), Some("CIRCLE"));
+        // A key the file gives the command it already ran (Ctrl+F) stays
+        // the settings' own: it is there after the file goes.
         let _ = app.dispatch_command("CUIUNLOAD XTEST");
         assert_eq!(bound(&app, "CTRL+J"), None);
+        assert_eq!(bound(&app, "CTRL+F").as_deref(), Some("FIND"));
+        assert!(app.current_config().shortcuts.bindings.contains_key("CTRL+F"));
         let _ = std::fs::remove_file(path);
     }
 

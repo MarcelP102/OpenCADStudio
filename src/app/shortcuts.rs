@@ -2,7 +2,7 @@
 
 use super::{Message, OpenCADStudio};
 use iced::Task;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 #[cfg(test)]
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -353,6 +353,19 @@ fn commands_by_action(file: &crate::ui::cui::CuiFile) -> FxHashMap<String, Strin
     out
 }
 
+/// Whether OCS's key action `own` is what `command` does, with more to it:
+/// it also works in the text editor, a list or a running command.
+fn same_action(own: &str, command: &str) -> bool {
+    own == command
+        || [
+            ("SAVE", "QSAVE"),
+            ("UNDO", "U"),
+            ("DELETESELECTED", "ERASE"),
+            ("SELECTALL", "AI_SELALL"),
+        ]
+        .contains(&(own, command))
+}
+
 /// The keys `file` gives its commands, as the key table holds them.
 fn cui_key_bindings(file: &crate::ui::cui::CuiFile) -> FxHashMap<String, String> {
     let mut out = FxHashMap::default();
@@ -588,24 +601,58 @@ impl OpenCADStudio {
 
     /// Take the keys the customization file gives its commands into the
     /// key table: in place of those it gave before, except where a key of
-    /// the settings is bound to something else.
+    /// the settings is bound to something else. A key in the user's own
+    /// file wins over one of OCS's the user did not change.
     pub(in crate::app) fn refresh_cui_bindings(&mut self) {
-        let new = cui_key_bindings(self.cui.resolved());
+        let given = |file: &crate::ui::cui::CuiFile| -> FxHashSet<String> {
+            let keys = file.accelerators.iter().filter(|a| !a.key.is_empty());
+            keys.map(|a| table_key(&a.key)).collect()
+        };
+        let own = given(self.cui.user());
+        let shipped = given(crate::ui::cui::main_cui());
+        let defaults = default_bindings();
+        let mut new = cui_key_bindings(self.cui.resolved());
         let editor = &mut self.shortcut_editor;
+        let bindings = &mut editor.shortcut_bindings;
         let old = std::mem::take(&mut editor.cui_bindings);
+        for (key, action) in std::mem::take(&mut editor.replaced_keys) {
+            if bindings.get(&key) == old.get(&key) {
+                bindings.insert(key, action);
+            }
+        }
+        // A key the settings had before a loaded file (or the user's, for
+        // one of OCS's) gave it the same command stays theirs, so it is
+        // still there when that file goes.
+        new.retain(|key, action| {
+            let action = &*action;
+            let settings_have = !shipped.contains(key)
+                && old.get(key) != Some(action)
+                && bindings.get(key) == Some(action);
+            !settings_have || (own.contains(key) && defaults.get(key) != Some(action))
+        });
         for (key, action) in &old {
-            if editor.shortcut_bindings.get(key) == Some(action) && new.get(key) != Some(action) {
-                editor.shortcut_bindings.remove(key);
+            if bindings.get(key) == Some(action) && new.get(key) != Some(action) {
+                bindings.remove(key);
             }
         }
         for (key, action) in &new {
             if editor.removed_keys.contains(key) {
                 continue;
             }
-            editor
-                .shortcut_bindings
-                .entry(key.clone())
-                .or_insert_with(|| action.clone());
+            match bindings.get(key) {
+                None => {
+                    bindings.insert(key.clone(), action.clone());
+                }
+                Some(have)
+                    if own.contains(key)
+                        && defaults.get(key) == Some(have)
+                        && !same_action(have, action) =>
+                {
+                    editor.replaced_keys.insert(key.clone(), have.clone());
+                    bindings.insert(key.clone(), action.clone());
+                }
+                Some(_) => {}
+            }
         }
         editor.cui_bindings = new;
         sync_space_dispatch_flag(&editor.shortcut_bindings);
@@ -651,7 +698,7 @@ impl OpenCADStudio {
             }
         }
         // A key of the file, in effect, taken away or bound to another.
-        for (key, action) in &self.shortcut_editor.cui_bindings {
+        for (key, action) in &cui_key_bindings(resolved) {
             if before.get(key) == Some(action) && bindings.get(key) != Some(action) {
                 if let Some(id) = by_action.get(action) {
                     note(id);
@@ -1139,6 +1186,49 @@ mod cui_key_tests {
         // Written, and read back.
         let stored = crate::ui::cui::store::load();
         assert!(stored.cui.user().keys_of(&circle).contains(&"Ctrl+Shift+K"));
+        let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
+    }
+
+    /// A key in the user's customization file runs its command, also one of
+    /// OCS's own keys (Ctrl+S, Del, F3), and those come back when the file
+    /// no longer has them. A key changed in the settings stays, and so does
+    /// Ctrl+Z given to its usual command.
+    #[test]
+    fn a_key_in_the_users_file_wins_over_ocs_own() {
+        let _file = crate::app::update::customization_file_lock();
+        let mut app = OpenCADStudio::new_for_test();
+        let by_action = super::commands_by_action(app.cui.resolved());
+        let give = |key: &str, action: &str| crate::ui::cui::Accelerator {
+            key: key.into(),
+            command: by_action[action].clone(),
+        };
+        let user = crate::ui::cui::CuiFile {
+            accelerators: vec![
+                give("Ctrl+S", "CIRCLE"),
+                give("Del", "CIRCLE"),
+                give("F3", "CIRCLE"),
+                give("F8", "CIRCLE"),
+                give("Ctrl+Z", "U"),
+            ],
+            ..Default::default()
+        };
+        let bound = |app: &OpenCADStudio| {
+            ["CTRL+S", "DELETE", "F3", "F8", "CTRL+Z"]
+                .map(|key| app.shortcut_editor.shortcut_bindings[key].clone())
+        };
+        app.shortcut_editor.shortcut_bindings.insert("F8".into(), "GRID".into());
+        let before = bound(&app);
+        assert_eq!(before, ["SAVE", "DELETESELECTED", "TOGGLEOSNAP", "GRID", "UNDO"]);
+        app.cui.set_user(user);
+        app.cui_changed();
+        let given = ["CIRCLE", "CIRCLE", "CIRCLE", "GRID", "UNDO"];
+        assert_eq!(bound(&app), given);
+        // As after a restart.
+        app.apply_config(app.current_config());
+        assert_eq!(bound(&app), given);
+        app.cui.set_user(Default::default());
+        app.cui_changed();
+        assert_eq!(bound(&app), before);
         let _ = crate::ui::cui::store::save_user(&crate::ui::cui::CuiFile::default());
     }
 }
