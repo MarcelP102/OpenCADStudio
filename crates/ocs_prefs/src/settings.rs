@@ -273,6 +273,19 @@ pub const DEFAULT_GRIP_OBJECT_LIMIT: i32 = 100;
 /// constant alongside the application's `apply_grip_budget` as `ui_grip_budget`.
 pub const MAX_SELECTED_GRIPS: usize = 4096;
 
+/// A workspace as WSSAVE kept it in the settings.
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedWorkspace {
+    pub name: String,
+    /// The Toolbar layout (Classic): the ribbon was closed.
+    pub toolbar: bool,
+    /// The ribbon tabs hidden, by module.
+    pub hidden_tabs: std::collections::BTreeSet<String>,
+    /// The ribbon panels hidden, by panel key.
+    pub hidden_panels: std::collections::BTreeSet<String>,
+}
+
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UserSettings {
@@ -375,6 +388,11 @@ pub struct UserSettings {
     /// WSCURRENT: the current workspace of the customization file. Empty:
     /// Ribbon, or Classic while the ribbon is closed (older settings).
     pub workspace: String,
+    /// The workspaces WSSAVE kept here before they had a place in the
+    /// customization file: read once, to move them there. Written only as
+    /// long as they have not moved.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub saved_workspaces: Vec<SavedWorkspace>,
     /// The tool each flyout shows on its face (the last one picked), by
     /// flyout id.
     pub flyout_last: std::collections::BTreeMap<String, String>,
@@ -1160,6 +1178,7 @@ impl Default for UserSettings {
             toolbar_layouts: Default::default(),
             layout_in_cui: true,
             workspace: String::new(),
+            saved_workspaces: Vec::new(),
             flyout_last: Default::default(),
             toolbar_button_sizes: Default::default(),
             lockui: 0,

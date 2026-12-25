@@ -39,7 +39,7 @@ impl OpenCADStudio {
     /// Workspace `workspace` hides tabs `tabs` (by module) and panels
     /// `panels` (by panel key), and shows the others it lists. One that
     /// lists no tabs (all of them) lists them all first, to hide one.
-    fn set_ribbon_hidden(
+    pub(super) fn set_ribbon_hidden(
         &self,
         workspace: &mut Workspace,
         tabs: &BTreeSet<String>,

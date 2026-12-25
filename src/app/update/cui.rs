@@ -66,6 +66,7 @@ impl OpenCADStudio {
         self.migrate_user_commands();
         self.migrate_ribbon_panels();
         self.migrate_shortcut_keys();
+        self.migrate_saved_workspaces();
         self.cui_changed();
         // The workspace in use shows as the customization keeps it (its
         // ribbon, menu bar, toolbars and panels); one that is gone, the one
@@ -350,6 +351,56 @@ impl OpenCADStudio {
         self.save_config();
     }
 
+    /// The workspaces WSSAVE kept in the settings move into the user's
+    /// customization file, once: each like Classic or Ribbon, with the
+    /// ribbon tabs and panels it hid. One whose name is taken stays out.
+    /// Not written, they stay for the next start.
+    fn migrate_saved_workspaces(&mut self) {
+        use crate::ui::cui::workspace::new_workspace_id;
+        if self.prefs.saved_workspaces.is_empty() {
+            return;
+        }
+        // The names were compared without case and punctuation.
+        let plain = |name: &str| -> String {
+            name.chars()
+                .filter(|c| c.is_alphanumeric())
+                .flat_map(char::to_lowercase)
+                .collect()
+        };
+        let resolved = self.cui.resolved();
+        let mut user = self.cui.user().clone();
+        let mut names: Vec<String> = Vec::new();
+        let mut ids: Vec<String> = Vec::new();
+        for workspace in &resolved.workspaces {
+            names.push(plain(&workspace.name));
+            ids.push(workspace.uid().to_ascii_lowercase());
+        }
+        for old in &self.prefs.saved_workspaces {
+            let name = old.name.trim();
+            if name.is_empty() || names.contains(&plain(name)) {
+                continue;
+            }
+            let like = if old.toolbar { "Classic" } else { "Ribbon" };
+            let mut workspace = resolved.workspace(like).cloned().unwrap_or_default();
+            workspace.id = new_workspace_id(name, |id| ids.contains(&id.to_ascii_lowercase()));
+            workspace.name = name.to_string();
+            workspace.description.clear();
+            workspace.default = false;
+            workspace.ribbon = Tristate::of(!old.toolbar);
+            self.set_ribbon_hidden(&mut workspace, &old.hidden_tabs, &old.hidden_panels);
+            crate::ui::cui::edit::stamp_known(&mut workspace, resolved);
+            names.push(plain(name));
+            ids.push(workspace.uid().to_ascii_lowercase());
+            user.workspaces.push(workspace);
+        }
+        if crate::ui::cui::store::save_user(&user).is_err() {
+            return;
+        }
+        self.cui.set_user(user);
+        self.prefs.saved_workspaces.clear();
+        self.save_config();
+    }
+
     /// A workspace moved from older settings may name its toolbars as
     /// they were named before they started with `TB_` (`draw`): they get
     /// their names of today, once.
@@ -462,6 +513,45 @@ mod tests {
             app.cui.resolved().workspace(&name).unwrap().menubar,
             crate::ui::cui::Tristate::Off
         );
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+    }
+
+    /// Workspaces WSSAVE kept in older settings move into the file once,
+    /// with what they hid; one whose name is taken changes nothing.
+    #[test]
+    fn workspaces_saved_in_older_settings_move_into_the_file() {
+        use crate::ui::cui::Tristate;
+        let _file = super::customization_file_lock();
+        let _ = crate::ui::cui::store::save_user(&Default::default());
+        let mut app = OpenCADStudio::new_for_test();
+        app.prefs = serde_json::from_str(
+            r#"{"layout_in_cui":true,"saved_workspaces":[
+                {"name":"Plan work","toolbar":false,
+                 "hidden_tabs":["insert"],"hidden_panels":["draw/Modify"]},
+                {"name":"Old look","toolbar":true},
+                {"name":"classic","toolbar":false}]}"#,
+        )
+        .expect("older settings");
+        app.load_customization();
+        let resolved = app.cui.resolved();
+        let plan = resolved.workspace("Plan work").expect("moved");
+        assert_eq!(plan.ribbon, Tristate::On);
+        let (tabs, panels) = app.ribbon_hidden_of(plan);
+        assert!(tabs.contains("insert"), "{tabs:?}");
+        assert!(panels.contains("draw/Modify"), "{panels:?}");
+        let classic = resolved.workspace("Classic").unwrap();
+        let old = resolved.workspace("Old look").expect("moved");
+        assert_eq!(old.ribbon, Tristate::Off);
+        assert_eq!(old.menubar, classic.menubar);
+        assert_eq!(old.toolbars, classic.toolbars);
+        assert_ne!(old.uid(), classic.uid());
+        assert_eq!(classic.ribbon, Tristate::Off);
+        assert_eq!(app.cui.user().workspaces.len(), 2);
+        let config = serde_json::to_string(&app.current_config()).unwrap();
+        assert!(!config.contains("saved_workspaces"));
+        // The next start finds them in the file and adds nothing.
+        app.load_customization();
+        assert_eq!(app.cui.user().workspaces.len(), 2);
         let _ = crate::ui::cui::store::save_user(&Default::default());
     }
 
