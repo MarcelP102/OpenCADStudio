@@ -3,7 +3,7 @@
 //! implementation of it.
 
 use crate::ui::cui;
-use crate::ui::menu_keys::Key;
+use crate::ui::menu_keys::{Key, Letter};
 use crate::ui::message::Message;
 use crate::ui::style::{chrome, kit_metrics as km, text as ui_text};
 use iced::advanced::layout::{self, Layout};
@@ -199,6 +199,60 @@ pub fn plain_title(title: &str) -> String {
         .replace('\u{1}', "&")
 }
 
+/// Where in `shown` (the title as shown, perhaps translated) the letter is
+/// that the `&` in `title` marks; `None` when it has no such letter.
+fn marked_at(title: &str, shown: &str) -> Option<usize> {
+    let letter = access_letter(title, shown)?;
+    let is_letter = |c: char| c.to_uppercase().next() == Some(letter);
+    let plain = cui::xml::without_diesel(title);
+    let before = plain
+        .split_once('&')
+        .map_or("", |(before, _)| before.trim_start_matches(['!', '.', '~']));
+    // Untranslated: the very letter behind the `&`.
+    shown
+        .strip_prefix(before)
+        .filter(|rest| rest.chars().next().is_some_and(is_letter))
+        .map(|_| before.len())
+        .or_else(|| {
+            shown
+                .char_indices()
+                .find(|(_, c)| is_letter(*c))
+                .map(|(i, _)| i)
+        })
+}
+
+/// Where in a menu's title as shown the letters of its key tip `code` are:
+/// the marked letter, then the others in turn. `None` when it lacks one.
+pub fn code_marks(title: &str, shown: &str, code: &str) -> Option<Vec<usize>> {
+    let mut marks: Vec<usize> = Vec::new();
+    for want in code.chars() {
+        let is_it = |c: char| c.to_uppercase().next() == Some(want);
+        let marked = marked_at(title, shown)
+            .filter(|_| marks.is_empty())
+            .filter(|&at| shown[at..].chars().next().is_some_and(is_it));
+        let at = marked.or_else(|| {
+            shown
+                .char_indices()
+                .find(|(i, c)| is_it(*c) && !marks.contains(i))
+                .map(|(i, _)| i)
+        })?;
+        marks.push(at);
+    }
+    Some(marks)
+}
+
+/// `label` with the letters at `marks` underlined.
+fn underlined<'a>(label: String, marks: &[usize], size: f32) -> Element<'a, Message> {
+    if marks.is_empty() {
+        return text(label).size(size).into();
+    }
+    let spans: Vec<iced::widget::text::Span<'a, ()>> = label
+        .char_indices()
+        .map(|(i, c)| iced::widget::span(c.to_string()).underline(marks.contains(&i)))
+        .collect();
+    iced::widget::rich_text(spans).size(size).into()
+}
+
 /// The letter the `&` in `title` marks, upper case, when `shown` (the title
 /// as shown, perhaps translated) still has it; else the menu gives the row
 /// a letter of its own.
@@ -284,6 +338,9 @@ const TAIL_SIZE: f32 = ui_text::UI;
 const ROW_SPACING: f32 = 8.0;
 const ROW_PAD: f32 = km::MENU_PAD_X;
 const TAIL_GAP: f32 = 8.0;
+/// How far a letter's underline is below the middle of its row, as a part
+/// of the text size: just under the baseline.
+const UNDERLINE_BELOW: f32 = 0.45;
 const ARROW: f32 = km::CARET;
 /// The menus the Start tab keeps: it has no drawing for the others.
 const START_MENUS: [&str; 3] = ["mnfile", "mnwindow", "mnhelp"];
@@ -327,6 +384,9 @@ pub struct MenuContext<'a> {
     /// The menu Alt+letter or its key tip opens (index in `set`), once for
     /// each new number beside it.
     pub open: Option<(usize, u64)>,
+    /// While the key tips show: the letters underlined in each menu's title
+    /// (index in `set`, places in the title as shown).
+    pub marks: Vec<(usize, Vec<usize>)>,
     /// The rows grayed out or checked now.
     pub state: MenuState,
 }
@@ -387,9 +447,17 @@ fn menus<'a>(context: MenuContext<'_>, width: iced::Length) -> Element<'a, Messa
             let item = Item::with_menu(
                 Title::new(crate::ui::ribbon::menu_title_anchor(
                     index,
-                    container(text(shown_title(&def.title)).size(12))
-                        .center_y(TITLE_H)
-                        .padding([0, 9]),
+                    container(underlined(
+                        shown_title(&def.title),
+                        context
+                            .marks
+                            .iter()
+                            .find(|(n, _)| *n == index)
+                            .map_or(&[], |(_, marks)| marks),
+                        12.0,
+                    ))
+                    .center_y(TITLE_H)
+                    .padding([0, 9]),
                 )),
                 menu,
             );
@@ -708,12 +776,12 @@ enum Row {
         label: String,
         tail: String,
         on_press: Option<Box<Message>>,
-        /// The letter its `&` marks, when the shown label has it.
-        key: Option<char>,
+        /// Where the letter its `&` marks is, when the shown label has it.
+        key: Option<usize>,
     },
     Sep,
-    /// A submenu: its label, rows and the letter its `&` marks.
-    Sub(String, Vec<Row>, Option<char>),
+    /// A submenu: its label, rows and where the letter its `&` marks is.
+    Sub(String, Vec<Row>, Option<usize>),
 }
 
 impl Row {
@@ -802,7 +870,7 @@ fn menu<'a>(
                     on_press.as_deref().cloned(),
                     false,
                 )),
-                Key::Cmd(key.or_else(|| first_letter(label))),
+                Key::Cmd(letter(label, *key)),
             ),
             Row::Sep => (Item::new(idle(separator())), Key::Sep),
             Row::Sub(label, rows, key) => {
@@ -816,7 +884,7 @@ fn menu<'a>(
                 );
                 (
                     Item::with_menu(entry(None, label.clone(), String::new(), None, true), sub),
-                    Key::Sub(key.or_else(|| first_letter(label)), sub_keys),
+                    Key::Sub(letter(label, *key), sub_keys),
                 )
             }
         })
@@ -826,7 +894,7 @@ fn menu<'a>(
         keys.push(Key::Sep);
         let (max, top) = place(y + km::MENU_SEPARATOR_H, rest.len(), h);
         let (sub, sub_keys) = menu(rest, -crate::ui::icons::hairline(), max, top, h);
-        keys.push(Key::Sub(first_letter(&more), sub_keys));
+        keys.push(Key::Sub(letter(&more, None), sub_keys));
         items.push(Item::with_menu(
             entry(None, more, String::new(), None, true),
             sub,
@@ -841,12 +909,25 @@ fn menu<'a>(
     (menu, keys)
 }
 
-/// The letter a row without a marked one goes by: its first.
-fn first_letter(label: &str) -> Option<char> {
-    label
-        .chars()
-        .find(|c| c.is_alphanumeric())
-        .and_then(|c| c.to_uppercase().next())
+/// The letter a row goes by, and its line: the one at `marked` in its
+/// label, else its first.
+fn letter(label: &str, marked: Option<usize>) -> Option<Letter> {
+    use crate::ui::style::text_metrics::width;
+    let at = marked.or_else(|| {
+        label
+            .char_indices()
+            .find(|(_, c)| c.is_alphanumeric())
+            .map(|(i, _)| i)
+    })?;
+    let own = label[at..].chars().next()?;
+    let end = at + own.len_utf8();
+    let before = width(&label[..at], LABEL_SIZE, false);
+    Some(Letter {
+        key: own.to_uppercase().next()?,
+        x: ROW_PAD + ICON + ROW_SPACING + before,
+        width: width(&label[..end], LABEL_SIZE, false) - before,
+        below: LABEL_SIZE * UNDERLINE_BELOW,
+    })
 }
 
 fn rows(
@@ -892,7 +973,7 @@ fn rows(
                     } else {
                         item_icon(tool)
                     },
-                    key: access_letter(&tool.title, &label),
+                    key: marked_at(&tool.title, &label),
                     label,
                     tail,
                     on_press: (implemented(command) && !greyed)
@@ -926,11 +1007,11 @@ fn rows(
                     },
                     &|label, rows| Row::Sub(label, rows, None),
                 ),
-                access_letter(&sub.title, &shown_title(&sub.title)),
+                marked_at(&sub.title, &shown_title(&sub.title)),
             ),
             cui::MenuItem::Sub(sub) => {
                 let label = marked_title(&sub.title, diesel).0;
-                let key = access_letter(&sub.title, &label);
+                let key = marked_at(&sub.title, &label);
                 Row::Sub(
                     label,
                     rows(&sub.items, keys, toolbars, shown, aliases, diesel, state),
@@ -1214,13 +1295,21 @@ mod tests {
                     (super::Row::Cmd { label: shown, .. }, super::Key::Cmd(letter))
                         if *shown == label =>
                     {
-                        *letter
+                        letter.map(|l| l.key)
                     }
                     _ => None,
                 })
         };
         assert_eq!(letter("Open..."), Some('O'));
         assert_eq!(letter("Plotter Manager..."), Some('M'));
+        // The marked letter itself is underlined, not the first like it.
+        assert_eq!(super::marked_at("Save &As...", "Save As..."), Some(5));
+        assert_eq!(super::marked_at("Save &As...", "Opslaan als"), Some(4));
+        // A key tip's letters in a title: the marked one, then the next.
+        let marks = |code| super::code_marks("&Help", "Help", code);
+        assert_eq!(marks("H"), Some(vec![0]));
+        assert_eq!(marks("HE"), Some(vec![0, 1]));
+        assert_eq!(marks("HX"), None);
     }
 
     #[test]
@@ -1237,6 +1326,7 @@ mod tests {
             diesel: Vec::new(),
             room: 600.0,
             open: None,
+            marks: Vec::new(),
             state: super::MenuState::default(),
         };
         // In the title bar the menus take their own width, so the rest of

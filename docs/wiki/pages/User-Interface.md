@@ -36,9 +36,9 @@ Some tabs appear only when they apply: **Block Editor** while you edit a block, 
 
 **Tooltips.** Hold the pointer over a ribbon or Quick Access button to see its name, a one-line description of what it does and the command it runs. The tooltips of the common solid and modify tools (Sweep, Loft, Slice, Trim, Fillet and others) also play a short preview of the command. **Options › Display › Animated Previews in Command Tooltips** turns the previews off.
 
-**Keyboard access.** Press and release **Alt**: every tab and Quick Access button shows a key tip. Type a tab's letters to open it, then a button's letters to run it. **Esc** goes back one level.
+**Keyboard access.** Press and release **Alt**: every tab and Quick Access button shows a key tip. Type a tab's letters to open it, then a button's letters to run it. **Esc** goes back one level. With the menu bar on, the letter of each menu is underlined instead: type it to open the menu. In the open menu, type the underlined letter of an item, or use the arrow keys and Enter.
 
-**Search.** The search box finds any command on the ribbon, the menus or the Quick Access Toolbar by name and runs it as its button would. Commands that have no button or menu item, such as `BURST`, come last under **Command List**, with their toolbox. The search of **More Commands** for the Quick Access Toolbar finds them too.
+**Search.** The search box finds any command on the ribbon, the menus or the Quick Access Toolbar by name and runs it as its button would. Commands that have no button or menu item, such as `BURST`, come last under **Command List**, with their toolbox.
 
 To hide the ribbon, use `RIBBONCLOSE`; `RIBBON` brings it back. `CLEANSCREEN` (**Ctrl+0**) hides the ribbon and the palettes together.
 

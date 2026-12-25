@@ -5841,6 +5841,7 @@ impl OpenCADStudio {
             diesel: self.menu_diesel(),
             room: self.win_size.1,
             open: self.menus.menu_bar_open,
+            marks: self.ribbon.menu_marks(),
             state: self.menu_state(),
         }
     }

@@ -9,25 +9,36 @@
 
 use iced::advanced::layout::{self, Layout};
 use iced::advanced::widget::{tree, Operation, Tree, Widget};
-use iced::advanced::{mouse, overlay, renderer, Shell};
+use iced::advanced::{mouse, overlay, renderer, Renderer as _, Shell};
 use iced::keyboard::{self, key::Named, Key as KeyCode};
 use iced::{Element, Event, Length, Point, Rectangle, Renderer, Size, Theme, Vector};
 
 use crate::ui::message::Message;
 use crate::ui::redraw_through::pass;
 
+/// The letter that picks a row, upper case, and the line under it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Letter {
+    pub key: char,
+    /// Where the line starts from the row's left edge, its width, and how
+    /// far it is below the row's middle.
+    pub x: f32,
+    pub width: f32,
+    pub below: f32,
+}
+
 /// One row of a menu, for the keyboard.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Key {
     Sep,
     /// A command, with the letter that picks it.
-    Cmd(Option<char>),
+    Cmd(Option<Letter>),
     /// A submenu, with its letter and its rows.
-    Sub(Option<char>, Vec<Key>),
+    Sub(Option<Letter>, Vec<Key>),
 }
 
 impl Key {
-    fn letter(&self) -> Option<char> {
+    pub fn letter(&self) -> Option<Letter> {
         match self {
             Key::Cmd(letter) | Key::Sub(letter, _) => *letter,
             Key::Sep => None,
@@ -451,6 +462,39 @@ impl KeyOverlay<'_> {
         self.pick_pending(layout, renderer, shell);
     }
 
+    /// The letters of the open menus' rows, underlined while the keyboard
+    /// drives them.
+    fn underline(&self, renderer: &mut Renderer, theme: &Theme, layout: Layout<'_>) {
+        let path = &self.state.path;
+        let color = crate::ui::style::chrome::text(theme);
+        let line = crate::ui::icons::hairline();
+        for depth in 0..=path.len() {
+            let rows = rows(layout, depth);
+            let keys = keys_at(self.menus, self.state.root, &path[..depth]);
+            let Some(keys) = keys.filter(|keys| keys.len() == rows.len()) else {
+                return;
+            };
+            for (row, letter) in rows
+                .iter()
+                .zip(keys)
+                .filter_map(|(row, key)| Some((row, key.letter()?)))
+            {
+                renderer.fill_quad(
+                    renderer::Quad {
+                        bounds: Rectangle {
+                            x: row.x + letter.x,
+                            y: (row.center_y() + letter.below).round(),
+                            width: letter.width,
+                            height: line,
+                        },
+                        ..renderer::Quad::default()
+                    },
+                    color,
+                );
+            }
+        }
+    }
+
     /// Click the picked row: its command runs and the menus close.
     fn click(&mut self, layout: Layout<'_>, renderer: &Renderer, shell: &mut Shell<'_, Message>) {
         self.send(PRESS, layout, renderer, shell);
@@ -522,11 +566,7 @@ impl KeyOverlay<'_> {
                 let matches: Vec<usize> = keys
                     .iter()
                     .enumerate()
-                    .filter(|(_, row)| {
-                        row.letter()
-                            .and_then(|c| c.to_uppercase().next())
-                            .is_some_and(|c| c == letter)
-                    })
+                    .filter(|(_, row)| row.letter().is_some_and(|own| own.key == letter))
                     .map(|(index, _)| index)
                     .collect();
                 let Some(&first) = matches.first() else {
@@ -570,6 +610,11 @@ impl overlay::Overlay<Message, Theme, Renderer> for KeyOverlay<'_> {
         self.inner
             .as_overlay()
             .draw(renderer, theme, style, layout, cursor);
+        if self.state.active && !self.state.stale {
+            renderer.with_layer(layout.bounds(), |renderer| {
+                self.underline(renderer, theme, layout);
+            });
+        }
     }
 
     fn operate(&mut self, layout: Layout<'_>, renderer: &Renderer, operation: &mut dyn Operation) {
@@ -646,16 +691,24 @@ impl overlay::Overlay<Message, Theme, Renderer> for KeyOverlay<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{keys_at, step, Key};
+    use super::{keys_at, step, Key, Letter};
 
     /// Up and Down skip the separators and go round the ends; the rows of a
     /// submenu are found through its row.
     #[test]
     fn the_arrows_skip_separators_and_reach_submenus() {
+        let letter = |key| {
+            Some(Letter {
+                key,
+                x: 0.0,
+                width: 0.0,
+                below: 0.0,
+            })
+        };
         let menu = vec![
-            Key::Cmd(Some('N')),
+            Key::Cmd(letter('N')),
             Key::Sep,
-            Key::Sub(Some('E'), vec![Key::Sep, Key::Cmd(Some('A'))]),
+            Key::Sub(letter('E'), vec![Key::Sep, Key::Cmd(letter('A'))]),
             Key::Sep,
         ];
         assert_eq!(step(&menu, None, true), Some(0));

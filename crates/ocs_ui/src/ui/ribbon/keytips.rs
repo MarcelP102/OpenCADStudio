@@ -141,9 +141,12 @@ pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed)
 }
 
+/// Starts the anchor of a menu title.
+const MENU_PREFIX: &str = "menu:";
+
 /// The anchor of the menu bar's `index`th menu title.
 pub fn menu_anchor(index: usize) -> String {
-    format!("menu:{index}")
+    format!("{MENU_PREFIX}{index}")
 }
 
 /// Record the bounds of the menu bar's `index`th title while key tips show.
@@ -1124,6 +1127,32 @@ impl Ribbon {
         out
     }
 
+    /// While the key tips show, the letters underlined in the menu bar's
+    /// titles: each menu's index and the places of its code's letters in the
+    /// title as shown, for the codes that can still be typed.
+    pub fn menu_marks(&self) -> Vec<(usize, Vec<usize>)> {
+        let Some(state) = self.keytips.as_ref().filter(|s| s.top && s.menus) else {
+            return Vec::new();
+        };
+        self.keytip_list()
+            .iter()
+            .filter_map(|tip| {
+                let code = tip.code.as_deref()?;
+                let marks = self.marks_of(&tip.anchor, code)?;
+                code.starts_with(&state.typed).then_some(marks)
+            })
+            .collect()
+    }
+
+    /// Menu title `anchor`'s index and the places of `code`'s letters in it;
+    /// `None` for another anchor or when the title lacks one of them.
+    fn marks_of(&self, anchor: &str, code: &str) -> Option<(usize, Vec<usize>)> {
+        let index: usize = anchor.strip_prefix(MENU_PREFIX)?.parse().ok()?;
+        let title = &self.menu_set.menus().get(index)?.title;
+        let shown = crate::ui::menu_bar::shown_title(title);
+        Some((index, crate::ui::menu_bar::code_marks(title, &shown, code)?))
+    }
+
     /// The hint bar layer and the codes layer.
     pub fn keytip_layers(&self) -> Option<(Element<'_, Message>, Element<'_, Message>)> {
         let state = self.keytips.as_ref()?;
@@ -1132,6 +1161,10 @@ impl Ribbon {
             .into_iter()
             .filter_map(|tip| {
                 let code = tip.code?;
+                // A menu's code is underlined in its title.
+                if self.marks_of(&tip.anchor, &code).is_some() {
+                    return None;
+                }
                 let dropdown = matches!(
                     tip.action,
                     Action::Open(Message::Panels(PanelsMsg::ToggleRibbonDropdown(_)))
@@ -1758,6 +1791,10 @@ mod tests {
         for (n, c) in codes.iter().enumerate() {
             assert!(!codes[n + 1..].contains(c), "{c} twice");
         }
+        // They show underlined in the titles.
+        let marks = ribbon.menu_marks();
+        assert_eq!(marks.len(), ribbon.menu_set.menus().len());
+        assert!(marks.contains(&(0, vec![0])), "{marks:?}");
         ribbon.hide_keytips();
     }
 
