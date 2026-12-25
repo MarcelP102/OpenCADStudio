@@ -1,6 +1,7 @@
 //! The command search box: finds a command among the quick-access buttons,
 //! the application menu, the menu bar and the ribbon, and runs it the way its
-//! button or menu item would.
+//! button or menu item would. A command none of them has comes from the
+//! customization's Command List.
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -90,6 +91,7 @@ enum Group {
     AppMenu,
     Ribbon,
     MenuBar,
+    CommandList,
 }
 
 impl Group {
@@ -100,6 +102,7 @@ impl Group {
             Group::AppMenu => crate::tr!("ribbon-menu", "application-menu"),
             Group::Ribbon => crate::tr!("ribbon-menu", "ribbon"),
             Group::MenuBar => crate::tr!("ribbon-menu", "menu-bar"),
+            Group::CommandList => crate::tr!("cui", "command-list"),
         }
     }
 }
@@ -287,7 +290,7 @@ impl Ribbon {
                 group: Group::MenuBar,
                 label: entry.label,
                 path: format!("{menu_bar}: {}", entry.path),
-                command: entry.line.split_whitespace().next().map(str::to_string),
+                command: crate::ui::cui::xml::macro_command(&entry.line),
                 icon: entry.icon.map(IconKind::Svg),
                 run: Message::MenuCommand(entry.line.to_string()),
                 place: None,
@@ -409,7 +412,35 @@ impl Ribbon {
                 }
             }
         }
+        self.add_listed(&mut hits);
         hits
+    }
+
+    /// The commands of the Command List that no button or menu item among
+    /// `hits` runs.
+    fn add_listed(&self, hits: &mut Vec<Hit>) {
+        let runs: std::collections::HashSet<String> = hits
+            .iter()
+            .filter_map(|hit| match qat_item_of(&hit.run)? {
+                QatItem::Command(line) => Some(crate::ui::menu_bar::run_key(&line)),
+                _ => hit.command.clone(),
+            })
+            .collect();
+        let title = Group::CommandList.title();
+        for listed in self.menu_set.commands() {
+            if runs.contains(&listed.key) {
+                continue;
+            }
+            hits.push(Hit {
+                group: Group::CommandList,
+                label: crate::t!(&listed.name).into_owned(),
+                path: format!("{title}: {}", crate::t!(&listed.group)),
+                command: Some(listed.command.clone()),
+                icon: listed.icon.map(IconKind::Svg),
+                run: Message::MenuCommand(listed.macro_.clone()),
+                place: None,
+            });
+        }
     }
 
     /// What More Commands offers for the lower-case `query`: each command
@@ -565,6 +596,7 @@ impl Ribbon {
             Group::Ribbon => 0,
             Group::QuickAccess => 1,
             Group::AppMenu => 2,
+            Group::CommandList => 4,
             _ => 3,
         };
         let mut best: Vec<(usize, u8)> = ranked.iter().copied().filter(|&(_, r)| r <= 1).collect();
@@ -587,6 +619,7 @@ impl Ribbon {
             Group::AppMenu,
             Group::Ribbon,
             Group::MenuBar,
+            Group::CommandList,
         ] {
             let mut members: Vec<(usize, u8)> = ranked
                 .iter()
@@ -1526,6 +1559,24 @@ mod tests {
             assert!(members.len() <= PER_GROUP);
             assert!(members.iter().all(|i| !best.contains(i)));
         }
+        // The Command List gives only what no button or menu item runs.
+        let lines = |hits: &[Hit], command: &str| -> Vec<Group> {
+            hits.iter()
+                .filter(|hit| match qat_item_of(&hit.run) {
+                    Some(QatItem::Command(line)) => {
+                        crate::ui::menu_bar::run_key(&line) == command
+                    }
+                    _ => false,
+                })
+                .map(|hit| hit.group)
+                .collect()
+        };
+        assert!(!lines(&ribbon.search.hits, "LINE").contains(&Group::CommandList));
+        assert_eq!(lines(&ribbon.search.hits, "BSCALE"), [Group::CommandList]);
+        let _ = ribbon.on_search(SearchMsg::Input("bscale".into()), Instant::now());
+        let (_, best) = &ribbon.search.shown[0];
+        assert_eq!(ribbon.search.hits[best[0]].label, "Scale Blocks");
+        assert!(ribbon.qat_candidates("bscale").iter().any(|c| c.label == "Scale Blocks"));
     }
 
     #[test]

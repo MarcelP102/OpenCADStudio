@@ -38,7 +38,7 @@ Some tabs appear only when they apply: **Block Editor** while you edit a block, 
 
 **Keyboard access.** Press and release **Alt**: every tab and Quick Access button shows a key tip. Type a tab's letters to open it, then a button's letters to run it. **Esc** goes back one level.
 
-**Search.** The search box finds any command on the ribbon, the menus or the Quick Access Toolbar by name and runs it as its button would.
+**Search.** The search box finds any command on the ribbon, the menus or the Quick Access Toolbar by name and runs it as its button would. Commands that have no button or menu item, such as `BURST`, come last under **Command List**, with their toolbox. The search of **More Commands** for the Quick Access Toolbar finds them too.
 
 To hide the ribbon, use `RIBBONCLOSE`; `RIBBON` brings it back. `CLEANSCREEN` (**Ctrl+0**) hides the ribbon and the palettes together.
 

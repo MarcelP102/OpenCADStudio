@@ -54,6 +54,8 @@ pub struct MenuSet {
     keys: rustc_hash::FxHashMap<String, String>,
     /// The labels with DIESEL in them (see [`diesel_labels`]).
     diesel: Vec<String>,
+    /// The Command List, for the command search.
+    commands: Vec<ListedCommand>,
     /// Counts the changes, so cached rows are rebuilt.
     generation: u64,
 }
@@ -106,6 +108,7 @@ impl MenuSet {
             diesel: diesel_labels(&file.menus),
             menus: file.menus.clone(),
             toolbars: listable_toolbars(file),
+            commands: listed_commands(file),
             keys,
             generation,
         }
@@ -139,6 +142,11 @@ impl MenuSet {
     /// them for [`MenuContext::diesel`].
     pub fn diesel(&self) -> &[String] {
         &self.diesel
+    }
+
+    /// The commands of the Command List that OCS has.
+    pub fn commands(&self) -> &[ListedCommand] {
+        &self.commands
     }
 
     /// The key a menu row of command `id` shows, if it has one.
@@ -592,6 +600,53 @@ pub struct SearchEntry {
     /// Its command line.
     pub line: String,
     pub icon: Option<&'static [u8]>,
+}
+
+/// A command of the Command List as the command search lists it.
+#[derive(Clone, Debug)]
+pub struct ListedCommand {
+    /// Its name, untranslated.
+    pub name: String,
+    /// The toolbox it is in, untranslated.
+    pub group: String,
+    /// The name typed to run it.
+    pub command: String,
+    /// The command line it stands for ([`run_key`]).
+    pub key: String,
+    pub macro_: String,
+    pub icon: Option<&'static [u8]>,
+}
+
+/// The command line `line` or macro stands for, in capitals: the same for
+/// two buttons that do the same.
+pub fn run_key(line: &str) -> String {
+    cui::xml::shown_line(line)
+        .trim_start_matches('\'')
+        .to_ascii_uppercase()
+}
+
+/// The commands of `file` that OCS has, one for each command line.
+fn listed_commands(file: &cui::CuiFile) -> Vec<ListedCommand> {
+    let mut seen = rustc_hash::FxHashSet::default();
+    file.commands
+        .iter()
+        .filter(|c| implemented(&c.macro_))
+        .filter_map(|c| {
+            let key = run_key(&c.macro_);
+            if key.is_empty() || !seen.insert(key.clone()) {
+                return None;
+            }
+            let verb = || key.split([' ', ';']).next().unwrap_or_default().to_string();
+            Some(ListedCommand {
+                name: plain_title(&c.name),
+                group: c.group.clone(),
+                command: c.typed_name().unwrap_or_else(verb),
+                icon: c.picture(),
+                macro_: c.macro_.clone(),
+                key,
+            })
+        })
+        .collect()
 }
 
 /// The label and icon of the first menu item that runs the command line

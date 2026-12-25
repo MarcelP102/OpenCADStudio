@@ -52,6 +52,15 @@ impl CommandDef {
         }
     }
 
+    /// The picture it shows: its own, else that of the command it starts.
+    pub fn picture(&self) -> Option<&'static [u8]> {
+        super::tool_icon(&Tool {
+            command: self.macro_.clone(),
+            small: self.small.as_ref().or(self.large.as_ref()).cloned(),
+            ..Tool::default()
+        })
+    }
+
     /// The name typed to run it, when it has one of its own
     /// ([`Self::cli`]), in capitals.
     pub fn typed_name(&self) -> Option<String> {
