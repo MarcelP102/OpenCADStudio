@@ -16131,6 +16131,7 @@ cui-title =
     .scale-blocks = Mettre des blocs à l'échelle
     .clip-to-boundary = Découper selon une limite
     .count-table = Tableau de comptage
+    .drape-image = Draper une image
     .polyline-3d-polyline-linetype-off = Désactiver le type de ligne des polylignes 3D
     .polyline-3d-polyline-linetype-on = Activer le type de ligne des polylignes 3D
     .move-copy-rotate-scale = Déplacer, copier, pivoter, mettre à l'échelle

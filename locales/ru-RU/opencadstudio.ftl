@@ -16135,6 +16135,7 @@ cui-title =
     .scale-blocks = Масштабировать блоки
     .clip-to-boundary = Обрезать по границе
     .count-table = Таблица количества
+    .drape-image = Наложить изображение
     .polyline-3d-polyline-linetype-off = Отключить тип линий 3D полилиний
     .polyline-3d-polyline-linetype-on = Включить тип линий 3D полилиний
     .move-copy-rotate-scale = Переместить, копировать, повернуть, масштабировать

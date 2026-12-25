@@ -232,7 +232,8 @@ fn a_workspace_is_copied_with_what_it_shows() {
         alias: "TB_Mine".into(),
         ..WorkspaceToolbar::default()
     }];
-    let mut cui = setup(user.clone());
+    let mut cui = setup(user);
+    let before = cui.user().clone();
     let taken = put(
         &mut cui,
         What::Workspace {
@@ -241,7 +242,7 @@ fn a_workspace_is_copied_with_what_it_shows() {
         },
     );
     assert_eq!(taken.alias, "Office");
-    assert!(cui.user() == &user, "the user's own stays as it is");
+    assert!(cui.user() == &before, "the user's own stays as it is");
     let fresh = elsewhere(&cui);
     let office = fresh.resolved().workspace("Office").expect("office");
     assert_eq!(office.toolbars[0].alias, "ET:TB_Mine");

@@ -16131,6 +16131,7 @@ cui-title =
     .scale-blocks = Escalar bloques
     .clip-to-boundary = Recortar por contorno
     .count-table = Tabla de recuento
+    .drape-image = Cubrir con imagen
     .polyline-3d-polyline-linetype-off = Desactivar tipo de línea de polilíneas 3D
     .polyline-3d-polyline-linetype-on = Activar tipo de línea de polilíneas 3D
     .move-copy-rotate-scale = Desplazar, copiar, girar, escalar

@@ -16130,6 +16130,7 @@ cui-title =
     .scale-blocks = Κλιμάκωση μπλοκ
     .clip-to-boundary = Αποκοπή στο όριο
     .count-table = Πίνακας καταμέτρησης
+    .drape-image = Επίστρωση εικόνας
     .polyline-3d-polyline-linetype-off = Απενεργοποίηση τύπου γραμμής πολυγραμμών 3D
     .polyline-3d-polyline-linetype-on = Ενεργοποίηση τύπου γραμμής πολυγραμμών 3D
     .move-copy-rotate-scale = Μετακίνηση, αντιγραφή, περιστροφή, κλίμακα

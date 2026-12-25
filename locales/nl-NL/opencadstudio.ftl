@@ -16128,6 +16128,7 @@ cui-title =
     .scale-blocks = Symbolen schalen
     .clip-to-boundary = Bijsnijden tot begrenzing
     .count-table = Teltabel
+    .drape-image = Afbeelding over mesh leggen
     .polyline-3d-polyline-linetype-off = Lijntype van 3D-polylijnen uit
     .polyline-3d-polyline-linetype-on = Lijntype van 3D-polylijnen aan
     .move-copy-rotate-scale = Verplaatsen, kopiëren, roteren, schalen

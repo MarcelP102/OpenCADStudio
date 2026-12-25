@@ -16127,6 +16127,7 @@ cui-title =
     .scale-blocks = Skaalaa lohkot
     .clip-to-boundary = Leikkaa rajaan
     .count-table = Lukumäärätaulukko
+    .drape-image = Aseta kuva verkon päälle
     .polyline-3d-polyline-linetype-off = 3D-moniviivojen viivatyyppi pois
     .polyline-3d-polyline-linetype-on = 3D-moniviivojen viivatyyppi päälle
     .move-copy-rotate-scale = Siirrä, kopioi, kierrä, skaalaa

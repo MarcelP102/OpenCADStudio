@@ -4452,6 +4452,13 @@
           <CLICommand>IMAGECLIP</CLICommand>
         </Macro>
       </MenuMacro>
+      <MenuMacro UID="drapeimage">
+        <Macro>
+          <Name>Drape Image</Name>
+          <Command>^C^C_DRAPEIMAGE</Command>
+          <CLICommand>DRAPEIMAGE</CLICommand>
+        </Macro>
+      </MenuMacro>
     </MacroGroup>
     <MacroGroup Name="Inquiry">
       <MenuMacro UID="massprop">

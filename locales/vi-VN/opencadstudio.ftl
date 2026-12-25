@@ -16127,6 +16127,7 @@ cui-title =
     .scale-blocks = Đổi tỷ lệ khối
     .clip-to-boundary = Cắt xén theo đường biên
     .count-table = Bảng đếm
+    .drape-image = Phủ hình ảnh
     .polyline-3d-polyline-linetype-off = Tắt kiểu đường của Polyline 3D
     .polyline-3d-polyline-linetype-on = Bật kiểu đường của Polyline 3D
     .move-copy-rotate-scale = Di chuyển, sao chép, xoay, đổi tỷ lệ

@@ -16137,6 +16137,7 @@ cui-title =
     .scale-blocks = Změnit měřítko bloků
     .clip-to-boundary = Oříznout podle hranice
     .count-table = Tabulka počtů
+    .drape-image = Přetáhnout obrázek přes síť
     .polyline-3d-polyline-linetype-off = Vypnout typ čáry 3D křivek
     .polyline-3d-polyline-linetype-on = Zapnout typ čáry 3D křivek
     .move-copy-rotate-scale = Přesunout, kopírovat, otočit, měřítko

@@ -12325,6 +12325,7 @@ pub(super) fn message_attribute(source: &str) -> Option<(&'static str, &'static 
         "Scale Blocks" => Some(("cui-title", "scale-blocks")),
         "Clip to Boundary" => Some(("cui-title", "clip-to-boundary")),
         "Count Table" => Some(("cui-title", "count-table")),
+        "Drape Image" => Some(("cui-title", "drape-image")),
         "3D Polyline Linetype Off" => Some(("cui-title", "polyline-3d-polyline-linetype-off")),
         "3D Polyline Linetype On" => Some(("cui-title", "polyline-3d-polyline-linetype-on")),
         "Move, Copy, Rotate, Scale" => Some(("cui-title", "move-copy-rotate-scale")),

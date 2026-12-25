@@ -528,7 +528,7 @@ mod tests {
         )
         .expect("reads");
         assert!(file.workspaces[0].default);
-        app.finish_partial_load("acme.cui", Ok(file));
+        app.finish_partial_load("acme.cui", Ok((file, String::new())));
         assert_eq!(app.workspace_name(), before);
         app.start_in_default_workspace();
         assert_eq!(app.workspace_name(), before);
@@ -569,7 +569,7 @@ mod tests {
              </RibbonTabSourceCollection></RibbonRoot></MenuRoot></MenuGroup></CustSection>",
         )
         .expect("reads");
-        app.finish_partial_load("acme.cui", Ok(file));
+        app.finish_partial_load("acme.cui", Ok((file, String::new())));
         let _ = app.set_workspace("Acme");
         let tab = app.ribbon.tab_state("").0;
         let items = app
@@ -621,7 +621,7 @@ mod tests {
         )
         .expect("reads");
         assert_eq!(file.menus.len(), 2);
-        app.finish_partial_load("acme.cui", Ok(file));
+        app.finish_partial_load("acme.cui", Ok((file, String::new())));
         assert_eq!(titles(&app), shipped);
         let _ = app.set_workspace("Acme");
         let shown = titles(&app);

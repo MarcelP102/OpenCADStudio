@@ -16121,6 +16121,7 @@ cui-title =
     .scale-blocks = ປັບມາດຕາສ່ວນບລັອກ
     .clip-to-boundary = ຕັດຕາມຂອບເຂດ
     .count-table = ຕາຕະລາງຈຳນວນ
+    .drape-image = ປູຮູບພາບ
     .polyline-3d-polyline-linetype-off = ປິດປະເພດເສັ້ນຂອງໂພລີລາຍ 3D
     .polyline-3d-polyline-linetype-on = ເປີດປະເພດເສັ້ນຂອງໂພລີລາຍ 3D
     .move-copy-rotate-scale = ຍ້າຍ, ຄັດລອກ, ໝຸນ, ປັບມາດຕາສ່ວນ

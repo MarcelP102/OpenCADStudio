@@ -16129,6 +16129,7 @@ cui-title =
     .scale-blocks = Scale Blocks
     .clip-to-boundary = Clip to Boundary
     .count-table = Count Table
+    .drape-image = Drape Image
     .polyline-3d-polyline-linetype-off = 3D Polyline Linetype Off
     .polyline-3d-polyline-linetype-on = 3D Polyline Linetype On
     .move-copy-rotate-scale = Move, Copy, Rotate, Scale

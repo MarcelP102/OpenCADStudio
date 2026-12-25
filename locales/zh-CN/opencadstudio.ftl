@@ -16095,6 +16095,7 @@ cui-title =
     .scale-blocks = 缩放块
     .clip-to-boundary = 剪裁到边界
     .count-table = 计数表格
+    .drape-image = 披覆图像
     .polyline-3d-polyline-linetype-off = 关闭三维多段线线型
     .polyline-3d-polyline-linetype-on = 打开三维多段线线型
     .move-copy-rotate-scale = 移动、复制、旋转、缩放

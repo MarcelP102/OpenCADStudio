@@ -16114,6 +16114,7 @@ cui-title =
     .scale-blocks = ब्लॉक स्केल करें
     .clip-to-boundary = सीमा तक क्लिप करें
     .count-table = गणना टेबल
+    .drape-image = छवि बिछाएँ
     .polyline-3d-polyline-linetype-off = 3D पॉलीलाइन लाइनटाइप बंद
     .polyline-3d-polyline-linetype-on = 3D पॉलीलाइन लाइनटाइप चालू
     .move-copy-rotate-scale = ले जाएँ, कॉपी करें, घुमाएँ, स्केल करें

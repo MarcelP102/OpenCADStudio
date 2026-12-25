@@ -571,6 +571,10 @@ mod tests {
         assert!(app.cui.user().toolbar(&old).is_none());
 
         // A menu stays in the menu bar.
+        send(
+            &mut app,
+            Msg::Node(crate::ui::window::cui_editor::Node::Menus),
+        );
         app.cui_editor.as_mut().unwrap().menu_draft = "Mine".into();
         send(&mut app, Msg::AppendMenu);
         let (menu, _) = app.cui_editor.as_ref().unwrap().menu.clone().unwrap();

@@ -16105,6 +16105,7 @@ cui-title =
     .scale-blocks = ブロックを尺度変更
     .clip-to-boundary = 境界でクリップ
     .count-table = 個数表
+    .drape-image = 画像をドレープ
     .polyline-3d-polyline-linetype-off = 3D ポリラインの線種オフ
     .polyline-3d-polyline-linetype-on = 3D ポリラインの線種オン
     .move-copy-rotate-scale = 移動、コピー、回転、尺度変更

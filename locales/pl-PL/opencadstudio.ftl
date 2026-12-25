@@ -16132,6 +16132,7 @@ cui-title =
     .scale-blocks = Skaluj bloki
     .clip-to-boundary = Przytnij do granicy
     .count-table = Tabela liczności
+    .drape-image = Nałóż obraz na siatkę
     .polyline-3d-polyline-linetype-off = Wyłącz rodzaj linii polilinii 3D
     .polyline-3d-polyline-linetype-on = Włącz rodzaj linii polilinii 3D
     .move-copy-rotate-scale = Przesuń, kopiuj, obróć, skaluj

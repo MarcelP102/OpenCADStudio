@@ -16130,6 +16130,7 @@ cui-title =
     .scale-blocks = Bloklarni masştablaş
     .clip-to-boundary = Çegara böyiça qirqiş
     .count-table = Sanoq jadvali
+    .drape-image = Tasvirni yoyish
     .polyline-3d-polyline-linetype-off = 3D poliçiziq çiziq turini öçiriş
     .polyline-3d-polyline-linetype-on = 3D poliçiziq çiziq turini yoqiş
     .move-copy-rotate-scale = Siljitiş, nusxalaş, buraş, masştablaş

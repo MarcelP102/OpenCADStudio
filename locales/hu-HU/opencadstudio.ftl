@@ -16108,6 +16108,7 @@ cui-title =
     .scale-blocks = Blokkok méretezése
     .clip-to-boundary = Körülvágás kontúrra
     .count-table = Darabszám-táblázat
+    .drape-image = Kép ráterítése
     .polyline-3d-polyline-linetype-off = 3D vonalláncok vonaltípusa ki
     .polyline-3d-polyline-linetype-on = 3D vonalláncok vonaltípusa be
     .move-copy-rotate-scale = Mozgatás, másolás, forgatás, méretezés

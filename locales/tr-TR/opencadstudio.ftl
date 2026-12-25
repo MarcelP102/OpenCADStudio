@@ -16042,6 +16042,7 @@ cui-title =
     .scale-blocks = Blokları Ölçekle
     .clip-to-boundary = Sınıra Göre Kırp
     .count-table = Sayım Tablosu
+    .drape-image = Görüntü Kapla
     .polyline-3d-polyline-linetype-off = 3B Çoklu Çizgi Çizgi Tipini Kapat
     .polyline-3d-polyline-linetype-on = 3B Çoklu Çizgi Çizgi Tipini Aç
     .move-copy-rotate-scale = Taşı, Kopyala, Döndür, Ölçekle

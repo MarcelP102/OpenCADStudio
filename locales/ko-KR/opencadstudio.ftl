@@ -16119,6 +16119,7 @@ cui-title =
     .scale-blocks = 블록 축척 변경
     .clip-to-boundary = 경계로 클립
     .count-table = 개수 테이블
+    .drape-image = 이미지 드레이프
     .polyline-3d-polyline-linetype-off = 3D 폴리라인 선종류 끄기
     .polyline-3d-polyline-linetype-on = 3D 폴리라인 선종류 켜기
     .move-copy-rotate-scale = 이동, 복사, 회전, 축척

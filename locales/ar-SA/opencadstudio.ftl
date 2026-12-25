@@ -16137,6 +16137,7 @@ cui-title =
     .scale-blocks = تغيير مقياس الكتل
     .clip-to-boundary = قص إلى الحد
     .count-table = جدول العدد
+    .drape-image = إسدال صورة
     .polyline-3d-polyline-linetype-off = إيقاف نوع خط الخطوط المتعددة ثلاثية الأبعاد
     .polyline-3d-polyline-linetype-on = تشغيل نوع خط الخطوط المتعددة ثلاثية الأبعاد
     .move-copy-rotate-scale = نقل، نسخ، تدوير، تغيير المقياس

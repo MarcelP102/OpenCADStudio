@@ -16128,6 +16128,7 @@ cui-title =
     .scale-blocks = Blöcke skalieren
     .clip-to-boundary = An Begrenzung zuschneiden
     .count-table = Zähltabelle
+    .drape-image = Bild auf Netz legen
     .polyline-3d-polyline-linetype-off = Linientyp für 3D-Polylinien aus
     .polyline-3d-polyline-linetype-on = Linientyp für 3D-Polylinien ein
     .move-copy-rotate-scale = Bewegen, Kopieren, Rotieren, Skalieren
