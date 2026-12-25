@@ -206,10 +206,7 @@ fn record(list: &mut Vec<String>, command: &str) {
 /// The ribbon label of `command`, the command line itself when the registry
 /// has no entry for it.
 fn quad_command_label(command: &str) -> String {
-    let key = command.trim().trim_start_matches('\'').to_ascii_uppercase();
-    crate::ui::command_table::ribbon_commands()
-        .get(&key)
-        .map_or_else(|| command.to_string(), |&(label, _)| label.to_string())
+    crate::ui::command_table::command_name(command).unwrap_or_else(|| command.to_string())
 }
 
 /// Resolve a command's icon: registry SVGs to [`QuadIcon::Svg`], else the

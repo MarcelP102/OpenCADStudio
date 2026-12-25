@@ -185,6 +185,38 @@ thread_local! {
     static LETTERS: RefCell<FxHashMap<String, &'static [u8]>> = RefCell::new(FxHashMap::default());
     /// The help texts of the customization, by command line in capitals.
     static HELP: RefCell<FxHashMap<String, String>> = RefCell::new(FxHashMap::default());
+    /// The names and pictures the user changed, by command line in capitals.
+    static FACES: RefCell<FxHashMap<String, OwnFace>> = RefCell::new(FxHashMap::default());
+}
+
+/// What the user changed of a command's name and picture.
+#[derive(Clone, Debug, Default)]
+pub struct OwnFace {
+    pub name: Option<String>,
+    pub icon: Option<&'static [u8]>,
+}
+
+/// Make `faces` the changed names and pictures the command table gives
+/// before its own ([`super::cui::command::own_faces`]).
+pub fn publish_faces(faces: Vec<(String, OwnFace)>) {
+    FACES.set(faces.into_iter().collect());
+}
+
+/// What the user changed of the command `line` starts, if anything.
+pub fn own_face(line: &str) -> Option<OwnFace> {
+    FACES.with_borrow(|faces| {
+        if faces.is_empty() {
+            return None;
+        }
+        let line = super::cui::xml::shown_line(line.trim().trim_start_matches('\''));
+        faces.get(&line.to_ascii_uppercase()).cloned()
+    })
+}
+
+/// Whether an icon's `bytes` stand for a picture of the user's, which only
+/// [`element`] draws (not a canvas).
+pub fn is_own_art(bytes: &'static [u8]) -> bool {
+    BY_ART.with_borrow(|by_art| by_art.contains_key(&(bytes.as_ptr() as usize)))
 }
 
 /// The picture of letters `key`, made by `make` the first time and kept

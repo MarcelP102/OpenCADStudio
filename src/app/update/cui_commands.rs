@@ -539,13 +539,28 @@ mod tests {
         let mut app = open();
         editor(&mut app, Msg::SelectItem("TB_Draw".into(), 0));
         assert_eq!(draw_line(&app).cmd, "line");
-        editor(&mut app, Msg::SmallImage("draw/arc".into()));
-        let arc = Some(Image::Builtin("draw/arc".into()));
+        editor(&mut app, Msg::SmallImage("arc_3p".into()));
+        let arc = Some(Image::Builtin("arc_3p".into()));
         assert_eq!(draw_line(&app).small, arc);
         assert_eq!(menu_line(&app).small, arc);
         assert!(app.cui.user().command("line").is_some());
+        // The command line, right-click menus and pallets look the command
+        // up in the table: they show the user's picture and name too.
+        let table_icon = || crate::ui::command_table::command_icon("LINE");
+        let arc_icon = crate::ui::icons::builtin_icon("arc_3p");
+        assert!(arc_icon.is_some());
+        assert_eq!(table_icon(), arc_icon);
+        let mut user = app.cui.user().clone();
+        let line = user.commands.iter_mut().find(|c| c.id == "line").unwrap();
+        line.name = "My line".into();
+        app.cui.set_user(user);
+        app.cui_changed();
+        let table_name = || crate::ui::command_table::command_name("LINE");
+        assert_eq!(table_name().as_deref(), Some("My line"));
 
         editor(&mut app, Msg::RevertCommand("line".into()));
+        assert_ne!(table_icon(), arc_icon);
+        assert_eq!(table_name().as_deref(), Some("Line"));
         assert!(app.cui.user().command("line").is_none());
         assert_eq!(
             draw_line(&app).small,

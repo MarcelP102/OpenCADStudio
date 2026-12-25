@@ -502,6 +502,32 @@ pub fn own_help(file: &CuiFile) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The commands of OCS or a loaded file the user gave another name or
+/// picture: the command line each runs, and what changed. The first command
+/// with a line gives it.
+pub fn own_faces(cui: &super::merge::Cui) -> Vec<(String, crate::ui::user_commands::OwnFace)> {
+    let mut seen = std::collections::HashSet::new();
+    cui.user()
+        .commands
+        .iter()
+        .filter_map(|c| {
+            let below = cui.below_user().command(&c.id)?;
+            let name = plain_name(&c.name);
+            let name = (!name.is_empty() && name != plain_name(&below.name)).then_some(name);
+            let pictures = (&c.small, &c.large);
+            let icon = (pictures != (&below.small, &below.large) && pictures != (&None, &None))
+                .then(|| c.picture())
+                .flatten();
+            if name.is_none() && icon.is_none() {
+                return None;
+            }
+            let line = super::xml::shown_line(&c.macro_).to_ascii_uppercase();
+            Some((line, crate::ui::user_commands::OwnFace { name, icon }))
+        })
+        .filter(|(line, _)| !line.is_empty() && seen.insert(line.clone()))
+        .collect()
+}
+
 /// A macro as the lines a typed name runs: without the `^C^C` that cancels
 /// what runs first.
 fn run_text(macro_: &str) -> String {

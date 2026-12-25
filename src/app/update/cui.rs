@@ -99,15 +99,17 @@ impl OpenCADStudio {
         if self.cui_drafting() {
             return;
         }
+        // The user's pictures first: the menus and the search look them up.
+        let resolved = self.cui.resolved();
+        crate::ui::user_commands::publish_help(crate::ui::cui::command::own_help(resolved));
+        self.ribbon
+            .set_user_commands(crate::ui::cui::command::user_commands(resolved));
+        crate::ui::user_commands::publish_faces(crate::ui::cui::command::own_faces(&self.cui));
         let workspace = self.workspace_name();
         self.ribbon.menu_set = self
             .ribbon
             .menu_set
             .next_for(self.cui.resolved(), &workspace);
-        let resolved = self.cui.resolved();
-        crate::ui::user_commands::publish_help(crate::ui::cui::command::own_help(resolved));
-        self.ribbon
-            .set_user_commands(crate::ui::cui::command::user_commands(resolved));
         self.apply_cui_qat();
         self.show_user_ribbon();
         self.refresh_cui_bindings();

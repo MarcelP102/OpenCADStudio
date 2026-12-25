@@ -19,6 +19,9 @@
 //!    stand for, also when that is an alias itself.
 //!
 //! A `-` form shows the picture of its command (see [`command_icon`]).
+//!
+//! A name or picture the user gave a command comes before the table's
+//! ([`command_name`], [`command_icon`]).
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -40,8 +43,31 @@ pub fn ribbon_commands() -> &'static HashMap<String, Entry> {
 
 /// The picture of a command line, for surfaces that show the command
 /// outside the ribbon. A leading `'` (transparent use) or `-` (command-line
-/// variant) is ignored when looking up the base command's picture.
+/// variant) is ignored when looking up the base command's picture. The
+/// user's own picture of the command comes first.
 pub fn command_icon(command: &str) -> Option<&'static [u8]> {
+    crate::ui::user_commands::own_face(command)
+        .and_then(|own| own.icon)
+        .or_else(|| shipped_icon(command))
+}
+
+/// [`command_icon`] for a canvas, which cannot draw a picture from a file:
+/// the shipped one stands in for it.
+pub fn canvas_icon(command: &str) -> Option<&'static [u8]> {
+    command_icon(command)
+        .filter(|bytes| !crate::ui::user_commands::is_own_art(bytes))
+        .or_else(|| shipped_icon(command))
+}
+
+/// The name of a command line, untranslated: the user's, else the table's.
+pub fn command_name(command: &str) -> Option<String> {
+    let key = command.trim().trim_start_matches('\'').to_ascii_uppercase();
+    crate::ui::user_commands::own_face(&key)
+        .and_then(|own| own.name)
+        .or_else(|| ribbon_commands().get(&key).map(|(name, _)| name.to_string()))
+}
+
+fn shipped_icon(command: &str) -> Option<&'static [u8]> {
     let key = crate::ui::cui::xml::plain_line(command.trim().trim_start_matches('\''))
         .to_ascii_uppercase();
     let commands = ribbon_commands();

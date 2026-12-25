@@ -15,7 +15,7 @@ A property you changed since the window opened shows its name in bold.
 Changes show in the window first. **Apply** puts them in effect and keeps them in your own customization file; **OK** does the same and closes the window. If you close the window with **Cancel**, ✕ or Esc while changes are not applied, it asks whether to apply them, close without them, or go back.
 
 ## Command List
-Each command is defined once: its name, macro, help and images. Toolbar buttons, menu items, the Quick Access Toolbar and your ribbon panels refer to it, so a change to the command shows everywhere it is used.
+Each command is defined once: its name, macro, help and images. Toolbar buttons, menu items, the Quick Access Toolbar and your ribbon panels refer to it, so a change to the command shows everywhere it is used. The command line, the right-click menus, the quad menu and the keyboard shortcuts show the name and picture you gave a command too, and the command line shows your Help text instead of its own description. The small list at the cursor cannot draw a picture file of your own; it keeps the picture OCS has.
 
 - The **Command List** is a tree: the main file (OCS) and each partial file you loaded, with their **toolboxes** (Draw, Modify, Dimensions, …) and the tools in each. A shipped tool you changed is marked *edited*. **All commands** at the end lists every command OCS knows. Each row folds by its caret; the search above narrows the tree and opens what it finds.
 - Click a tool to see its properties. Drag it into the tree of the page, or double-click it to add it after the picked row; the new button or menu item refers to that tool.

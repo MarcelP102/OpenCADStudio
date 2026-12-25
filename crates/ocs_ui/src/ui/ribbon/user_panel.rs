@@ -62,10 +62,7 @@ fn raw_label(tool: &Tool) -> String {
         return tool.title.clone();
     }
     let verb = command_verb(&tool.command).to_ascii_uppercase();
-    match crate::ui::command_table::ribbon_commands().get(&verb) {
-        Some((label, _)) => label.to_string(),
-        None => tool.command.trim().to_string(),
-    }
+    crate::ui::command_table::command_name(&verb).unwrap_or_else(|| tool.command.trim().to_string())
 }
 
 /// A tool's shown name, translated.
